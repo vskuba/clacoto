@@ -80,10 +80,12 @@ broken page.
 
 ## 3. Known problems — self-refresh
 
-A normal `cct stats` reads the stable cache when it is fresh and starts the background refresh
-when it is stale; `--refresh` recomputes in the foreground. A filtered request (`--project`,
-`--root`, `--days`, `--hide-queries`, `all`) takes the legacy fresh-collect path. A stale lock is
-recovered; a lock naming a dead process is stale. A missing or broken renderer is a message, not a
+A normal `cct stats` answers from the stable cache when it is fresh and recomputes in the
+foreground when it is stale (waiting for a concurrent refresher's model rather than building a
+second copy); the background refresh is started by the prompt tick, not by the command.
+`--refresh` forces the foreground recompute. A filtered request (`--project`,
+`--root`, `--days`, `--hide-queries`, `all`) takes the fresh-collect path and never touches the
+cache. A stale lock is recovered; a lock naming a dead process is stale. A missing or broken renderer is a message, not a
 crash. A failed section collector leaves the rest of the report intact.
 
 The prompt tick is `hooks/claude_hook/claude_hook_stats_refresh.py` (the `UserPromptSubmit` row),
@@ -117,6 +119,6 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ff445335
-tool_stats_base 129762be  unverified
+page          33b403ad
+tool_stats_base 129762be
 -->

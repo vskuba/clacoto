@@ -18,7 +18,9 @@ output did not show, with address and a description line:
 ```
 
 The model is `bge-m3` int8 ONNX (1024 dimensions, CPU, onnxruntime + tokenizers): one vector per
-first docstring line and per `Search:` phrase. The model is multilingual (XLM-RoBERTa, over 100
+first docstring line and per `Search:` phrase. In a project search the block splits by halves: local
+findings first (up to three), then the shared layer (up to two) — the layer is many times bigger and
+would take every place of a single shared list. The model is multilingual (XLM-RoBERTa, over 100
 languages including Russian), so a Russian query is encoded directly; the semantic path needs no
 ru→en dictionary. The top-up is optional: no dependencies or model, or a load failure, skips the
 block after the encoder's bounded wait, with one stderr line per process saying the answer is
@@ -70,15 +72,17 @@ machine.
 
 The model and index cost about 1.8 s on a warm process, and they warm up even when the lexis already
 answered confidently. The top-up is called conditionally (`tool_find_semantic_needed`): only when
-the answer is weak — no finding reached `TOOL_FIND_WEAK` (0.8) or fewer than three are shown — or
-when asked explicitly with `--sem`. On a confident lexis the block is replaced by one line "by
-meaning — `--sem`"; a warm `tool_find` fits in about 0.5 s instead of about 2.5 s. The threshold
-looks at coverage; a local project finding has no coverage and counts as full. The hint is not
-printed when the meaning is off; when the encoder is unreachable, `--sem` is replaced by one line
+fewer than three findings are shown (the card is not full), or the verdict is not confident
+(`tool_find_weak` — the same `search.found_min_percent` law, not a second threshold) — or when asked
+explicitly with `--sem`. On a confident lexis the block is replaced by one line "by
+meaning — `--sem`"; a warm `tool_find` fits in about 0.5 s instead of about 2.5 s. A row without a
+normalized confidence is never confident, so a purely local answer calls the top-up too. The hint is
+not printed when the meaning is off; when the encoder is unreachable, `--sem` is replaced by one line
 naming the base plugin as the owner.
 
 Vectors are cached on disk at `~/.cache/tool_find_semantic/vectors.npz` by text hash — only changed
-docstrings are re-encoded. A vendored copy of `clacoto` inside a project is not indexed as a
+docstrings are re-encoded; the file is stamped with the model tag, a vector of another model is
+ignored. A vendored copy of `clacoto` inside a project is not indexed as a
 separate root: it is the same library as the shared layer, and its vectors would drown the project's
 own tools.
 
@@ -101,8 +105,8 @@ The encoder is optional: without its dependencies or model, the search stays lex
 never reorders the lexical findings, and a disk fault in the cache is silent.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a1194d85
-tool_find_semantic 4b1494e7  unverified
-tool_find_semantic_measure 838c2847  unverified
-tool_semantic_encoder 7e0a0260  unverified
+page          3779c57b
+tool_find_semantic 4b1494e7
+tool_find_semantic_measure 838c2847
+tool_semantic_encoder 7e0a0260
 -->

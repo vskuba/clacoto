@@ -27,7 +27,7 @@ from a plugin-side collect.
 | extract only the block | `clacoto_retro_extract(text)` |
 | normalize block text | `clacoto_retro_normalize(block_text)` |
 | the dedupe key | `clacoto_retro_hash(normalized)` |
-| the effective channel rows | `clacoto_retro_channels_get()` |
+| the effective channel rows | `_clacoto_retro_channels_get()` (internal; the owner rows alone come from `config_retro_channels_get()`) |
 
 There is no standalone CLI: the instruction and parser are called by the sender and the
 ingesting hook. A quick parse from Python:
@@ -69,6 +69,6 @@ about a minute, keyed by the settings and registry stamps.
    stores it as a signal record; decisions and the retro page read the core store.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3505fc42
-clacoto_retro 01b75bf2  unverified
+page          00a43df9
+clacoto_retro 01b75bf2
 -->

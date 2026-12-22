@@ -48,7 +48,8 @@ deliberately: a zero of complexity costs a zero of minutes). `fit` prints `rms` 
 ## 3. Where the "executed part" comes from
 
 1. **Coverage** — more precise than statics. If `.coverage*` or a `coverage json` export lie
-   near the run (a `COVERAGE_PROCESS_START` in the stand gives birth to them), a tool's file
+   near the run (a `COVERAGE_PROCESS_START` in the stand gives birth to them; `--coverage DIR…`
+   names the folders explicitly), a tool's file
    is taken from it: `file → executed lines`. The sqlite format (a `.coverage`,
    a `context` table, a `line_bits` column: `CTR_` + zlib-compressed intervals `1,3-7`)
    is unfolded in place.
@@ -70,8 +71,8 @@ A tool-step — a `tool_use` named `Bash` in whose command you can see:
 a `python3 -m ns_.mod` or a `from ns_.mod import …` inside a `python -c`. With a `--repo` foreign
 imports are cut: a tool is only a module whose file lies in the repository. A step's time —
 between the timestamp of the `tool_use` line and its `tool_result`; in log versions where an `assistant`
-has no timestamp, the beginning serves as the last timestamp before it. A run's measurement — the `duration_ms`
-of the `result` line, the last date — otherwise the gap of the first-last timestamps. Steps given
+has no timestamp, the beginning serves as the last timestamp before it. A run's measurement — the
+largest `duration_ms` among the `result` lines — otherwise the gap of the first-last timestamps. Steps given
 by one message (several tools in one `tool_use` block) divide their time
 among the tools evenly.
 
@@ -94,11 +95,13 @@ explodes, that is not "the tool is expensive", but the run went astray — look 
   evenly, the tools' `seconds` add up — a step must not be counted twice.
 - **The blame is a line's last commit, not the whole history**: a line touched by a fix, then
   rewritten by an edit, is taken off the accounting; `-w` ignores a whitespace edit, `-l` — a full
-  sha (with `-t` the blame shows the commit's seconds instead of a sha — the pitfall is verified).
+  sha (with `-t` the blame shows the commit's seconds instead of a sha — the pitfall is verified);
+  `--no-blame` skips the trap counting altogether — a fast pass without git.
 - **A file's head imports execute always**, therefore they are in the complexity of any
   reached file; for optional ones — the `try` lines stay, but the foreign module itself does not.
-- A fit **through zero**: if the data say a zero complexity took minutes, the k
-  will be inflated — that is an honest price of a linear model without overshoot, not a bug.
+- A fit **through zero**: the points enter `k = Σ c·m / Σ c²` weighted by `c²`, so a row of zero
+  complexity with a positive minutes moves `k` not at all — it only lifts the `rms`; that is an
+  honest price of a linear model without an intercept, not a bug.
 
 ## 7. Check
 
@@ -108,6 +111,6 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_cost_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          65aca847
-tool_cost     eae4bab0  unverified
+page          48a11454
+tool_cost     eae4bab0
 -->

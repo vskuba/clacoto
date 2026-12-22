@@ -76,9 +76,9 @@ A provider returns records of this shape; each is normalized to the schema below
 | `note` | free note; for a crash it may carry the last error line |
 | `proposed` | optional `{name, namespace, scope}`; validated against naming rules and live inventories |
 
-`searched_not_found`, `hand_written`, `gate_block`, and `suggestion` become `create` candidates,
-merged into an existing decision by intent overlap. `time_sink` only adds its minutes to a matching
-decision; it never opens a row by itself. A record with an unknown `kind`, or with no intent text
+Only `searched_not_found` and a reusable `hand_written` open a `create` decision of their own; a
+matching decision takes them in by intent overlap. `gate_block` and `suggestion` add weight to a
+matching decision, `time_sink` adds its minutes; none of the three opens a row by itself. A record with an unknown `kind`, or with no intent text
 except `time_sink`, is dropped.
 
 ## 4. Discovery

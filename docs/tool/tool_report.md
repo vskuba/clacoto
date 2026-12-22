@@ -56,13 +56,18 @@ section has `id`, `title`, `description`, `group`, `order`, `widgets`, `data` an
 Overview folds one key KPI per section into health tiles and flags. The exact tiles and widgets
 are in [tool_stats_sections.md](tool_stats_sections.md).
 
-The widget vocabulary is fixed: `kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`, `donut`,
-`hourbars`, `searchlog`, `recipelog`, `chainlog`, `execlog`, `candidates`, `gauge`, `pipeline` and
-`planned`. Every series names a semantic `kind` (`neutral`/`volume`, `neutral2`, `neutral3`,
-`neutral4`, `failure`/`miss`/`deny`, `success`, `warning`, and the categorical slots `cat7`…`cat13`,
-theme tokens `--cat-7`…`--cat-10` and `--cat-11`…`--cat-13`); the renderer picks the palette token by meaning, never by series
-index. The Time page's thirteen
-categories use the categorical ramp so no two slices share a colour. The guard-rail pages (Tests,
+The widget vocabulary is fixed and it is exactly the block types the section registry names:
+`verdict`, `kpi`, `flags`, `timeseries`, `bar`, `hbars`, `share`, `heatmap`, `gauge`, `knobs`,
+`table`, `list`, `console`, `searchlog`, `execlog`, `changes`, `needs`, `facts`, `memory`,
+`pipeline`, `stagepipe`, `planned`, `slots`, `settled_days`, `usebands`, `tools_changed`,
+`decisions`, `decisions_states`, `failtable`, `candidates` and `assembled` (the per-section list is
+in `tool_stats_sections.md`; shapes like `funnel`, `donut`, `hourbars`, `recipelog` and `chainlog`
+stand only in the area ranking — no base section names them anymore). Every series names a
+semantic `kind` (the neutral tiers `neutral`…`neutral4`, the verdicts `failure`/`warning`/`success`,
+the outcome hues `used`/`other`/`unclear`/`solved`/`nothing`, and the categorical slots
+`cat7`…`cat13`); the renderer picks the palette token by meaning, never by series index. Each of the
+Time page's thirteen categories gets one distinct kind — six ride the semantic kinds, the tail of
+seven rides the categorical ramp — so no two slices share a colour. The guard-rail pages (Tests,
 Hooks & gates, Code lint, Deploy) share one frame: verdict, goal tiles, flags and a section header
 carrying the loop number and parts.
 
@@ -77,8 +82,10 @@ intent and by similar wording, result cache hit rate, followed-by-a-run, found t
 tool used, solved without a tool, unclear, sessions, search cards shown/recipe runs, zero-result
 searches, miss registry events, gate denies, converted and tokens in/out. A delta reads `—` when
 the previous interval has no data at all for that section; `new` only when the section had data but
-this metric was 0 and is now > 0. "Followed by a run" is a launch of a top hit within
-`TOOL_USAGE_WINDOW_MIN` (10) minutes after the search. "Failures" counts runs with `rc != 0`.
+this metric was 0 and is now > 0. "Followed by a run" is a launch of any hit the search offered
+within `TOOL_USAGE_WINDOW_MIN` (10) minutes after it. "Failures (crashes)" counts crashed runs only
+— exit by a signal, code 70, or the extra crash codes the module's docstring contract declares;
+any other non-zero code is a working answer and rides the separate "Non-zero exits" line.
 "Gate denies" counts `deny` verdicts only; `cancel_once` is not a deny. "Converted" is the share of
 denies that a search and then a pass converted. "Tokens in/out" is uncached input plus
 cache-creation over output.
@@ -107,7 +114,9 @@ and `run`) resolved to the git top-level, with a worktree mapped to its main rep
 git common dir; a session map (`session -> cwd`) comes from `recipes.jsonl` plus
 `claude_session_transcript_cwd`; a label is the last layer. A synthetic temp `cwd` (`/tmp`,
 `/var/tmp`, `pytest-of-*`, `pytest-N`) is dropped from usage buckets; a `cwd` inside the collection
-root is never dropped. Journal hook/deploy events from a synthetic `cwd` are kept under `(unknown)`.
+root is never dropped. Journal hook and memory events from a synthetic `cwd` have no project
+answer and are kept under the `Other` bucket (the old `(unknown)` label is gone; the rule is
+`_tool_stats_event_project` in `tool_stats_base`, the single writer of every project label).
 The Projects table hides rows with zero runs and zero searches. The retired `#projects` link lands
 on the projects table.
 
@@ -124,7 +133,10 @@ background self-refresh off. A per-project copy goes to `.clacoto/report/` (or t
 project's `.clacoto/report/` (a `report/` row is added to `.clacoto/.gitignore`), else
 `~/.cache/clacoto/report/`; the override comes from the environment, then `.env.local` and `.env`
 of the root, and a relative value is from the root. A project's copy is visible deliberately:
-snap browsers (Firefox) do not open files from a hidden `~/.cache`.
+snap browsers (Firefox) do not open files from a hidden `~/.cache`. When another refresh already
+holds the lock, a synchronous refresh waits for that run's model instead of building a second
+copy, up to `TOOL_STATS_REFRESH_WAIT_S` (600 s), and then fails with a plain
+"stats refresh is already running" error.
 
 | What | Where | Notes |
 |------|-------|-------|
@@ -211,9 +223,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bb9069bf
-tool_stable_test_clock 48b296a7  unverified
-tool_stats    657b547c  unverified
-tool_stats_changes bec162a6  unverified
-tool_stats_tokens 52bc4f6d  unverified
+page          4270e65d
+tool_stable_test_clock 48b296a7
+tool_stats    657b547c
+tool_stats_changes bec162a6
+tool_stats_tokens 52bc4f6d
 -->

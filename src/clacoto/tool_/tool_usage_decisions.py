@@ -2,30 +2,33 @@
 Tool decisions: one report that weighs every signal together — what to create, reword, fix, retire.
 
 The retrospective and `cct usage` are one system here. The weak-search clusters
-(`tool_usage_weak`), the run journal's crashes, the inventory's untouched tools and the
-signals contributed by other plugins (`usage_signals` extension hook) are folded into a
-single ranked list of **decisions**, each with a stable id, a weight, evidence grouped by
-source, the nearest existing tools and — for a new tool — a suggested name and place.
+(`tool_usage_weak`), the run journal's crashes, the inventory's untouched tools, the
+signals contributed by other plugins (`usage_signals` extension hook) and the search-memory
+outcomes (`tool_usage_memory`) are folded into a single ranked list of **decisions**, each
+with a stable id, a weight, evidence grouped by source, the nearest existing tools and —
+for a new tool — a suggested name and place.
 
 Four kinds, each a different remedy:
 
-* `create` — a weak-search cluster with no same-project target, or a contributed signal
-  (`searched_not_found`, `hand_written`, `gate_block`, `suggestion` — a `time_sink` only adds its
-  lost minutes to a matching row): there is no tool for the intent, write one. A contributed
-  intent stands on its own only when REPEATED across cards, or when it is this project's own
-  evidence in a project-scoped report — the machine-wide store is a stream of one-off notes.
-  When the intent names the nearest existing tool, that match clears the search's found
-  threshold, and the target is the SAME project's own tool that covers the need, the CREATE is
-  reclassified as IMPROVE of that tool (same id, `improve_from_create`, `improve_tool`, `missing`,
-  `intent_key`) so a missing option or behaviour extends the existing tool instead of creating
-  another. A shared-layer or foreign hit never turns the need into their IMPROVE;
+* `create` — a weak-search cluster with no same-project target, a contributed signal
+  (`searched_not_found`, or a reusable `hand_written`; `gate_block` / `suggestion` only add
+  weight to a matching row and a `time_sink` only adds its lost minutes to one), or a repeated
+  own-code/shell outcome from search memory: there is no tool for the intent, write one. A
+  contributed intent stands on its own only when REPEATED across cards, or when it is this
+  project's own evidence in a project-scoped report — the machine-wide store is a stream of
+  one-off notes. When the intent names the nearest existing tool, that match clears the search's
+  found threshold, and the target is the SAME project's own tool that covers the need, the CREATE
+  is reclassified as IMPROVE of that tool (same id, `improve_from_create`, `improve_tool`,
+  `missing`, `intent_key`) so a missing option or behaviour extends the existing tool instead of
+  creating another. A shared-layer or foreign hit never turns the need into their IMPROVE;
 * `improve_description` — a weak cluster of class "described with other words" whose best hit is
   this project's own tool and whose namespace or summary shares a concept token with the query
-  (the target is named in `improve_tool`), a tool the search shows but nobody runs, or a converted
-  CREATE whose nearest same-project tool is the target: fix the docstring / "Search:" line or
-  extend the existing tool, not a new one. A reword cluster with only a shared-layer or unrelated
-  hit stays a CREATE of the need;
-* `fix` — a tool that crashes (return code outside 0/1/2 — a traceback or a signal):
+  (the target is named in `improve_tool`), a tool the search shows but nobody runs, a search-memory
+  proposal (an other-tool outcome or an Avoid clarification), or a converted CREATE whose nearest
+  same-project tool is the target: fix the docstring / "Search:" line or extend the existing
+  tool, not a new one. A reword cluster with only a shared-layer or unrelated hit stays a CREATE
+  of the need;
+* `fix` — a tool that crashes (code 70, a signal, or a code its docstring declares a crash):
   counts, distinct days, the last error line when a contributed signal carries it;
 * `remove_merge` — a tool never shown and never run over a long window (default 60 days);
   a tool younger than the window (its first git commit date, or the file mtime when

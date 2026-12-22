@@ -26,7 +26,8 @@ A clean output looks like this:
 no mechanical edit traces (spelling is not checked — see --prose)
 ```
 
-(the code's literal output line)
+(the code's literal output line) The exit code is the number of findings, capped at 125
+(0 — clean), so a commit hook can read the code instead of the output.
 
 ## 2. What is caught and what is not
 
@@ -39,9 +40,9 @@ no mechanical edit traces (spelling is not checked — see --prose)
 | spelling, agreement, meaning | «полевом пояснем» (a misspelled Russian phrase) | **not caught** |
 
 `cjk` is a model's separate luck, not a keyboard typo: an ideograph or a CJK sign
-of punctuation (`、`) in a Cyrillic line — a trace of an insert from someone else's source,
+of punctuation (`、`) in prose — a trace of an insert from someone else's source,
 what `mixed` does not see (in CJK there is no "own" Latin neighbor in a word).
-The symbol itself and the context word from both sides are caught.
+The symbol itself and the context around it from both sides are caught.
 
 A repeat is searched **inside a paragraph**: a line wrap is allowed, an empty line is not.
 A heading "…when there is a suite" and an paragraph's first word "The suite checks" are a document's
@@ -50,12 +51,12 @@ norm, not a trace of an edit.
 The last line is not an underwork but a boundary. There is no Russian dictionary in the system, and
 **a clean output means "there are no mechanical traces", not "the text is without errors"**.
 
-## 3. Why there is no "by similarness" check
+## 3. Why there is no "by similarity" check
 
 A lonely form one edit away from a frequent word is not a reliable signal. A search over
 508 records gave 1932 candidates and failed the main test:
 
-| Pair | Similarness | What it really is |
+| Pair | Similarity | What it really is |
 |------|-----------|----------------------|
 | `сериалу` ↔ `сериал` (dative vs nominative of "series") | 0.92 | legitimate forms |
 | `сохранять` ↔ `сохранить` (imperfective vs perfective of "to save") | 0.89 | legitimate forms |
@@ -76,7 +77,7 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --prose | head -400 \
          'find errors, answer format: file:line|word|how correct'
 ```
 
-⚠ The volume is about 13 thousand lines (1.6 MB). It will not fit into a prompt whole: cut it into parts
+⚠ The volume is about 96 thousand lines (11 MB) on this checkout. It will not fit into a prompt whole: cut it into parts
 or narrow it by a root through `text_prose_lines(root=...)` (`clacoto_tools.text_.text_prose`).
 
 ## 5. JS comments: prose without a tree
@@ -90,11 +91,12 @@ types (`"`, `'`, `` ` ``) are balanced to its left and there is no sign of an ad
 ## 6. Names and keys — not a typo but a rule (`--cyrillic`)
 
 Here the tool is already not about prose but about code: a `*.py` is parsed by a syntax
-tree, and function names and dictionary keys on Cyrillic are shown — what the
+tree, and function, class, variable and parameter names and dictionary keys on Cyrillic are
+shown — what the
 `rule/code_latin.md` §1 rule does not tolerate. Unlike grep templates, a tree does not
 guess by layout and catches even mixed names (`test_metadata_строкой`).
 
-A key counts as a key in four records: a dictionary literal (`{'ключ': 1}`), an index
+A key counts as a key in three forms: a dictionary literal (`{'ключ': 1}`), an index
 (`row['ключ']`), and a read by method — `get`, `pop`, `setdefault`.
 
 ⚠ A tree does not see SQL and markup — grep templates in `code_latin.md` §1 remain for them. The tool
@@ -158,6 +160,6 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_typo_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f4c9b35e
-tool_typo     052a7c94  unverified
+page          c4f12eba
+tool_typo     052a7c94
 -->

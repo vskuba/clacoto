@@ -89,7 +89,7 @@ Fields: `t` (unix time), `session`, `cwd`, `kind` (`chain`|`flat`), `query`, `se
 `ambiguous`, `verdict`, `steps`. A step carries `text`, `lexical` with raw weight `lexical_score`
 and normalized `confidence` percent, `choices`, `shown` (the human hint's candidate rows with their
 own `weight`, `confidence` and `perfect_weight`), `ambiguous`, `affinity_moved`, `weak`, `verdict`
-(`confident`|`weak`|`none`), and `saved_recipe` (`title` + `similarity`, or `null`). The record is
+(`confident`|`weak`|`none`|`agent` for an agent-work step), and `saved_recipe` (`title` + `similarity`, or `null`). The record is
 assembled from what the search already counted: no external reranker is called and the inventory is
 not rebuilt. `TOOL_USAGE_OFF=1` stops the writing; a write failure is silent.
 
@@ -111,8 +111,9 @@ first and after. The show is one-shot: after the show the cursor is at the time 
 record; the next call is silent; the exit code is always `0`; its own error is a silent skip. The
 color does not get into the journal.
 
-Records are written only by the points that print the result to the human: the `tool_recipe_block_show`
-library (called from the library and the CLI) and the `--map` branch. A broken journal line is
+Records are written only by the points that print the result to the human: `tool_find`,
+`tool_find_steps` and the `ToolFindProject` printing; library calls, gates and benches do not
+multiply journal records. A broken journal line is
 skipped and does not drop the reading; a cursor write failure is silent, so the show repeats.
 
 ## 3. Miss registry
@@ -182,10 +183,10 @@ Known problems: a broken journal line is skipped; a cursor write failure repeats
 registry understates synonyms and can lack context in long sessions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          663f1452
-tool_find_choices 6714d34c  unverified
-tool_find_journal d111ca35  unverified
-tool_instead  79a9e703  unverified
-tool_missing  030406d0  unverified
-tool_search_results ec609f64  unverified
+page          7b51292d
+tool_find_choices 6714d34c
+tool_find_journal d111ca35
+tool_instead  79a9e703
+tool_missing  030406d0
+tool_search_results ec609f64
 -->

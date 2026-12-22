@@ -31,9 +31,8 @@ A multi-step query ("…, then …") is answered by the CLI as a chain of steps,
 the chain is a property of the entry point, not of the ranker.
 
 Functions from test files — `*_test.py` and `test_*.py` — and names starting with `test_*`
-are not in the output: a test's title describes a check, not a tool. When a test matches,
-its weight is passed to the functions of the module it checks (`--tests` returns tests in
-the output as they are).
+are not in the output: a test's title describes a check, not a tool. Its weight is not passed
+to the functions of the module it checks; `--tests` keeps the tests in the output as they are.
 
 Search spans several layers: besides `clacoto` itself — project roots (`--root DIR`
 repeatable or `TOOL_FIND_ROOTS` via `os.pathsep`). A root is a directory whose

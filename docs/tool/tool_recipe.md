@@ -64,7 +64,8 @@ overrides the legacy folder for tests and special cases.
 
 `tool_recipe_live` checks each step against the search roots: the file exists and declares the
 function. A file that does not parse is trusted by its existence; a missing file is dead. The
-check parses only the files of the shown recipes and caches the parse per process.
+search marks every stored recipe live before ranking, so the step files of all stored recipes
+are parsed — one AST parse per file, cached per process.
 
 ## 5. Candidates
 
@@ -99,12 +100,12 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/tool_recipe_block_test.p
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a0844d58
-tool_recipe_block 455d2b51  unverified
-tool_recipe_candidates 1d2ec5d0  unverified
-tool_recipe_files ece941d2  unverified
-tool_recipe_live 77998d03  unverified
-tool_recipe_save 36e8203b  unverified
-tool_recipe_search 235b6a03  unverified
-tool_recipe_store 406df4f5  unverified
+page          08c7b813
+tool_recipe_block 455d2b51
+tool_recipe_candidates 1d2ec5d0
+tool_recipe_files ece941d2
+tool_recipe_live 77998d03
+tool_recipe_save 36e8203b
+tool_recipe_search 235b6a03
+tool_recipe_store 406df4f5
 -->

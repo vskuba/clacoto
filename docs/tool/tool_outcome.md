@@ -221,11 +221,11 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_outcome_draft_test.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f898915e
-outcome       26792a8e  unverified
-outcome_base  62cd9f1e  unverified
-outcome_draft 1c7074d5  unverified
-outcome_match 9b2bfcb6  unverified
-outcome_store f7683933  unverified
-tool_find_memory 009a4e5c  unverified
-tool_find_outcome b71acc51  unverified
+outcome       26792a8e
+outcome_base  62cd9f1e
+outcome_draft 1c7074d5
+outcome_match 9b2bfcb6
+outcome_store f7683933
+tool_find_memory 009a4e5c
+tool_find_outcome b71acc51
 -->

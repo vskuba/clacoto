@@ -24,7 +24,7 @@ envelopes back into the legacy shapes. A plugin or tool should append through
 | the default files | `python -c "from clacoto.clacoto.clacoto_journal import CLACOTO_JOURNAL_FILE; print(CLACOTO_JOURNAL_FILE)"` |
 | a windowed read from Python | `clacoto_journal_load(days=7, kind='tool.run', session='…', project='…')` |
 
-`clacoto_journal_append(kind, payload, session='', project='', cwd='', ts=None, path='')` adds
+`clacoto_journal_append(kind, payload, *, session='', project='', cwd='', ts=None, path='')` adds
 one event and returns whether it was written. `clacoto_journal_load(path='', days=0, kind='',
 session='', project='', prefix='')` returns envelopes oldest first; `clacoto_journal_tail` and
 `clacoto_journal_window_text` are the cheap window readers; `clacoto_journal_rotate` enforces
@@ -62,10 +62,11 @@ alone. Unknown kinds are appendable; registration is policy, not permission.
    reached it. A failed legacy write is journal-only, not the other way around.
 5. **`--rotate --path` prints one JSON result, not a progress report** — `--kinds` and
    `--rotate` are the only actions, and no arguments prints help.
-6. **A rotation timestamp collides** — two rotations in one second get a `-2` suffix, so the
-   newest segment is still ordered by name. Do not rename segments by hand.
+6. **A rotation timestamp collides** — two rotations in one second get a `-2` suffix; that name
+   sorts before the plain one, but readers re-sort by the event's `t`, so nothing shifts out of
+   time order. Do not rename segments by hand.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          230c3247
-clacoto_journal 0704069a  unverified
+page          c8225df2
+clacoto_journal 0704069a
 -->

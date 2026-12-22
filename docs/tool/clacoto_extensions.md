@@ -73,7 +73,7 @@ stays `0` — status informs, it does not gate.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          4287abba
-clacoto_api   c0bb6094  unverified
-clacoto_extensions aa1f8022  unverified
-clacoto_versions 17123168  unverified
+clacoto_api   c0bb6094
+clacoto_extensions aa1f8022
+clacoto_versions 17123168
 -->

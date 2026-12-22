@@ -18,11 +18,14 @@ Every cluster gets a class, and the class decides the remedy:
   there is no tool for the intent, write one;
 * `described_with_other_words` — a decent hit exists but nobody ran it: the tool is
   described with words people do not use — fix its docstring / "Search:" line, not a new tool.
+  The decisions report only rewords the project's own covering tool; a shared-layer or
+  unrelated hit leaves the need a create (`tool_usage_decisions`).
 
 The journal is read-only here; nothing is written. `cct usage` prints the top clusters as
-a "Missing tools — candidates" table, `--weak` prints all of them, `--json` prints the
-versioned contract (`tool_usage_weak_contract`, documented in `docs/reference/project_usage_contract.md` §1)
-that the retrospective plugin reads; `--all-projects` aggregates the whole machine journal
+a "Missing tools — candidates" table and `--weak` prints all of them; `--json` prints the
+whole decisions report (`tool_usage_decisions`), not the weak-cluster contract alone
+(`tool_usage_weak_contract`, documented in `docs/reference/project_usage_contract.md` §1);
+`--all-projects` aggregates the whole machine journal
 (the journal is one file with a `project` label per record — there is no project registry),
 `--roots dir1 dir2` narrows it to events whose `cwd` lies under the given directories.
 

@@ -60,31 +60,43 @@ Jaccard, and ranks clusters by count, sessions and recency. Each cluster gets a 
 
 * `no_tool` — the best score stays below `TOOL_USAGE_WEAK_TOOL`; there is no tool for the intent;
 * `described_with_other_words` — a decent hit exists but nobody ran it; fix its docstring or
-  `Search:` line, not a new tool.
+  `Search:` line, not a new tool. In the decisions report that advice holds only when the hit is
+  this project's own tool; a reword cluster with only a shared-layer or unrelated hit stays a
+  create (§4).
 
 The journal is read-only here. The summary prints the top clusters as "Missing tools —
-candidates"; `--weak` prints all; `--json` prints the versioned contract. `--all-projects`
-aggregates the machine journal. The reader ignores legacy whole-query rows that glued a chain's
-steps into one string.
+candidates"; `--weak` prints all; `--json` prints the versioned whole decisions report of §4,
+not the weak-cluster contract alone. `--all-projects` aggregates the machine journal. The
+reader ignores legacy whole-query rows that glued a chain's steps into one string.
 
 ## 4. The decisions report
 
-`tool_usage_decisions` folds four signal families into one ranked list: weak-search clusters, the
-run journal's crashes, the inventory's untouched tools and signals contributed by plugins
-(`usage_signals`). Each decision has a stable id, a weight, evidence grouped by source, the
-nearest existing tools, and for a new tool a suggested name and place. Four kinds:
+`tool_usage_decisions` folds the signals into one ranked list: weak-search clusters, the run
+journal's crashes, the inventory's untouched tools, signals contributed by plugins
+(`usage_signals`) and the search-memory proposals of §5. Each decision has a stable id, a weight,
+evidence grouped by source, the nearest existing tools, and for a new tool a suggested name and
+place. Four kinds:
 
 * `create` — no tool covers the intent; write one. A contributed intent stands alone only when
-  repeated, or when it is this project's own evidence in a project-scoped report. A create whose
-  nearest same-project tool clears the found threshold is reclassified as IMPROVE of that tool.
-* `improve_description` — a weak cluster described in other words, a shown-but-never-run tool, or
-  a converted create; fix the `Search:` line or extend the tool.
-* `fix` — crashes and repeated failures; repair the tool.
-* `remove_merge` — never shown and never run for the retire window; merge or retire.
+  repeated, or when it is this project's own evidence in a project-scoped report; only a
+  `searched_not_found` signal or a reusable `hand_written` one can open a row, while `gate_block`
+  and `suggestion` add weight to a matching row and `time_sink` adds its minutes. A create whose
+  query names the nearest same-project tool, whose match clears the found threshold, and whose
+  tool shares a concept token with the intent is reclassified as IMPROVE of that tool.
+* `improve_description` — a weak cluster described in other words, a shown-but-never-run tool, a
+  converted create, or a search-memory proposal (an other-tool outcome or an Avoid
+  clarification); fix the `Search:` line or extend the tool.
+* `fix` — a tool whose runs crash (exit 70, a signal, or a code its docstring declares a crash);
+  repair the tool.
+* `remove_merge` — never shown and never run for the retire window; merge or retire. An absence
+  claim needs at least 3 distinct days in the journal, and a retire candidate must be older than
+  the window.
 
 The state is machine-wide under `~/.cache/clacoto/usage/`, keyed by decision id, so a settle
-survives a report refresh. `--pending` is the cheap one-line summary for a hook. The Retro report
-section is the light render of this same engine.
+survives a report refresh. `--pending` is the cheap one-line summary for a hook (it skips the
+nearest-tool lookup, the meaning match and the name suggestion). The Retro report section renders
+this same engine in its full contract (`light=False`): nearest tools, suggested name and place,
+the meaning match and the redundancy probe.
 
 ## 5. Memory proposals
 
@@ -103,11 +115,13 @@ the tool ranks confident alone, `tool_find_memory_redundant_mark` marks the reco
 `local/`; the read side stops showing and indexing it, and the pattern stays. The full report
 probes lazily and drops an already-redundant proposal.
 
-Create proposals need 2+ trusted records (`TOOL_USAGE_MEMORY_CREATE_TRUSTED`) or 3+ identical
-successful drafts (`TOOL_USAGE_MEMORY_CREATE_DRAFTS`); the place follows
-`tool_usage_memory_place`: a record tied to project addresses (a Look project file or a Do project
-tool) lives in `.clacoto/tools/`, a clearly generic one in `src/clacoto/`, and doubt goes to the
-project.
+A trusted own-code/shell record counts as 2 occurrences (`TOOL_USAGE_MEMORY_CREATE_TRUSTED`), so
+a single trusted record proposes a create; 3+ identical successful drafts
+(`TOOL_USAGE_MEMORY_CREATE_DRAFTS`) do the same. The place follows `tool_usage_memory_place`: a
+record tied to project addresses (a Look project file or a Do project tool) lives in
+`.clacoto/tools/`, a clearly generic one in `src/clacoto/` only in maintainer mode
+(`loop.universal_checkout` valid) — for a public user even a generic record collapses to
+`.clacoto/tools/` — and doubt goes to the project.
 
 Avoid names a catalog tool W (`outcome_avoid_tool`, gated by `outcome_avoid_tool_keys` on a real
 module). It feeds a ranking penalty for W on that intent and a clarify proposal for W (narrow its
@@ -142,9 +156,9 @@ importing the tile. The weak table, the decisions report and the memory proposal
 
 `tool_retro_signal` stores parsed ```retro blocks outside any repository
 (`~/.cache/clacoto/usage/retro-signals.jsonl`). Each item is a contributed decision signal:
-`searched_not_found`, `hand_written`, `gate_block` and `suggestion` are create candidates;
-`time_sink` adds lost minutes. A content hash dedupes a repeated block. A retro signal never
-promotes to trusted search memory by itself.
+`searched_not_found` and reusable `hand_written` can open a create row; `gate_block` and
+`suggestion` only add weight to a matching row, and `time_sink` adds lost minutes. A content hash
+dedupes a repeated block. A retro signal never promotes to trusted search memory by itself.
 
 `tool_live_example` reads the public journal, outcome store and retro seams and picks one real
 tool loop for the About page. It prefers a search whose choices and outcome the hook captured;
@@ -183,16 +197,16 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          43e34b49
-tool_live_example d611bdb1  unverified
-tool_retro_signal f08d3092  unverified
-tool_run      28f624de  unverified
-tool_usage    38bbef2b  unverified
-tool_usage_bash b42722a9  unverified
-tool_usage_decisions 7e99251a  unverified
-tool_usage_journal 3e99001e  unverified
-tool_usage_memory 27d81072  unverified
-tool_usage_sections 4ab0ce24  unverified
-tool_usage_session 47f46cf5  unverified
-tool_usage_weak 24128b71  unverified
+page          374d96e7
+tool_live_example d611bdb1
+tool_retro_signal 5e45b74b
+tool_run      28f624de
+tool_usage    38bbef2b
+tool_usage_bash b42722a9
+tool_usage_decisions 1560c841
+tool_usage_journal 3e99001e
+tool_usage_memory 27d81072
+tool_usage_sections 4ab0ce24
+tool_usage_session 47f46cf5
+tool_usage_weak 5bd4c7d7
 -->

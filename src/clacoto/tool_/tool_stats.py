@@ -4107,9 +4107,10 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
 
     All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
     duration lists) so the HTML can aggregate any interval client-side. `followed` is decided here
-    at collect time (a run of a top hit within TOOL_USAGE_WINDOW_MIN after the search) and bucketed
-    by the search day. With `show_queries` False, query/step/recipe texts are reduced to top words
-    (length >= 4) and their group keys anonymized, so the embedded page carries no full query text.
+    at collect time (a run of any offered hit within TOOL_USAGE_WINDOW_MIN after the search) and
+    bucketed by the search day. With `show_queries` False, query/step/recipe texts are reduced to
+    top words (length >= 4) and their group keys anonymized, so the embedded page carries no full
+    query text.
 
     Projects are attributed by the resolved cwd (the git main repo, `_tool_stats_project_for_cwd`);
     a synthetic temp cwd drops the record. `origin` classifies a run as layer/project/extension;

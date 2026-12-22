@@ -118,7 +118,8 @@ Where the time of Claude Code sessions goes. The collector `tool_stats_time` rea
 and turns gaps and tool calls into a fixed category set: model, human, tests, land, poll,
 subagent, and the rest of the palette. It buckets seconds per day, hour of day, project and
 operation. Widgets: counted hours, waits and polling, blocked on subagents, human wait, landing
-and integrate, cut-next flags, the donut, time by hour and the longest operations. The category
+and integrate, cut-next flags, the where-the-time-goes ranking (`hbars`), time across the window,
+when the top cut happens and the longest operations. The category
 order and labels are `TOOL_STATS_TIME_ORDER` and `TOOL_STATS_TIME_CATEGORIES`; the full order is
 `model`, `human`, `tests`, `land`, `subagent`, `poll`, `build`, `files`, `web`, `vcs`, `tools`,
 `shell`, `other`. The tail rides the categorical ramp `cat7`…`cat13` so no two donut slices share
@@ -145,19 +146,22 @@ the gap evenly; a background task (`run_in_background`, `dsh-board wait`, a suba
 only for the stretch the session blocked on it, via `tool_result` or a `<task-notification>` row
 naming its `tool-use-id`; a subagent's own rows (`isSidechain`) are skipped. A human wait counts up
 to the wait cap per gap and the rest lands in `hr_wait`; `hr_total` is the time the session spent.
-`AskUserQuestion`, `job_output` and `job_kill` are classified by their argument head. The widget
-kinds include `hbars`, `heatmap`, `hourstrip` and `series_items`; a 24 h window reads the `profile`
+`AskUserQuestion` is a human wait by its tool name; `job_output` and `job_kill` are classified by
+their argument head. The widget kinds are `verdict`, `kpi`, `flags`, `hbars`, `timeseries`, `table`,
+`heatmap` and `knobs`; a 24 h window reads the `profile`
 hour map (`'00'`…`'23'`) and labels ticks `HH:00` or `HH:MM`.
 
 ## 6. Retro
 
 The tool-gap view. The centre is one ranked list of candidates to create or improve tools: the
-render of one `tool_usage_decisions` report with `light=True`, the same engine as
+render of one `tool_usage_decisions` report in its full contract (`light=False`, so the page
+carries `nearest`, `suggest` and the task text an accept copies), the same engine as
 `cct usage --decisions`. The section owns no second candidate engine. It also carries the day
 counters (misses, weak searches, own code, denies, records, sink minutes) and the secondary blocks
 (gate friction, time sinks, suggestions). Candidate rows carry the decision ids, so a pass and the
-rolling-hour pass settle the same metadata. `tool_stats_retro` owns the section; the signals come
-from the retro store, the weak clusters, the crashes and the inventory.
+rolling-hour pass settle the same metadata. `tool_stats_retro` owns the section; the feeds are
+the weak clusters, the crashes, the inventory, the retro-store signals and the search-memory
+proposals.
 
 ## 7. Tests
 
@@ -196,7 +200,7 @@ cannot compute still releases the turn; its failure is a visible event, not a mi
 the same gate on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within
 10 minutes of the search. A silent gate pass writes no `gate.decision`, so the successful-run
 branch is what makes a find-first conversion observable. Each gate row carries `[deny, ask,
-cancel, allow, valve, searched, converted, followed]`; `dur_from` names the event durations for
+cancel_once, allow, valve, searched, converted, followed]`; `dur_from` names the event durations for
 the median/p95 chart, and `gate.stray_file` is the stray-facts row; a gate with no declared follow shows
 silence, never a 0% score. "Valve right after deny" flags an `allow` released by a valve within 10
 minutes of a deny of the same gate in the same session. Goals: denies followed 25/10% with at
@@ -237,11 +241,11 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ce5d41bd
-tool_stats_lint 431240d5  unverified
-tool_stats_memory ea661d2d  unverified
-tool_stats_recipes 65bc6252  unverified
-tool_stats_retro 3bfb8de0  unverified
-tool_stats_tests 1d980425  unverified
-tool_stats_time 5b54e5b6  unverified
+page          24c53279
+tool_stats_lint 431240d5
+tool_stats_memory ea661d2d
+tool_stats_recipes 65bc6252
+tool_stats_retro b8ef0427
+tool_stats_tests 1d980425
+tool_stats_time 5b54e5b6
 -->

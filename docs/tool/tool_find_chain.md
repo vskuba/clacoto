@@ -147,7 +147,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_semantic_test.py src/
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          e0084f9f
-tool_find_affinity a6836a3a  unverified
-tool_find_bench f7e9a4f6  unverified
-tool_find_steps 112d7e78  unverified
+tool_find_affinity a6836a3a
+tool_find_bench f7e9a4f6
+tool_find_steps 112d7e78
 -->

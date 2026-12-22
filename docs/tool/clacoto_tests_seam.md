@@ -38,13 +38,15 @@ python -c "from importlib.metadata import entry_points; print([e.value for e in 
 / `CLACOTO_JOURNAL_DIR`, else the launch home's default), and declares the checkout trees
 static for the catalog memo. **record** writes one `tests.run` or `tests.memory` event to the
 journal, attributed to the repo's **main** checkout (the envelope cwd the stats resolver
-buckets by), honors the journal off switch and is failure-soft. **relay** runs before a
+buckets by), honors the journal off switch and is failure-soft; the budget setter also calls it
+for the `tests.slots.set` event. **relay** runs before a
 sandboxed session's temp home is removed: it reads that home's journal and appends the suite
 events to the real target, preserving time, session, project, main-checkout cwd and the
 synthetic verdict; an explicit env override means there is nothing to relay. **select** asks
 `code_deps_tests` which tests a change touches; an error propagates to the seam, which treats
 it as no answer and the run stays the full suite. **lints** offers the repository lints a test run
-can carry (`docs`; see `clacoto-tools/docs/tool/tests_lint.md`). **caches** declares the core's dict, lru,
+can carry — `docs` (`docs_lint`) and `pattern` (`pattern_lint`); see
+`clacoto-tools/docs/tool/tests_lint.md`. **caches** declares the core's dict, lru,
 singleton and ContextVar caches in the shapes the universal reset walks; only already-imported
 modules are touched.
 
@@ -69,6 +71,6 @@ modules are touched.
    or the project's path bootstrap. Check the metadata above.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          54147849
-clacoto_tests_seam e4ab5d20  unverified
+page          626f8177
+clacoto_tests_seam e4ab5d20
 -->

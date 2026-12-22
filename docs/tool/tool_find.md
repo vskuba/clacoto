@@ -28,7 +28,7 @@ of Clacoto and its installed extensions. It prints the page and its best matchin
 A normal call prints a card with the top findings, each with its confidence percent and run line.
 The head line carries the verdict: a confident hit, numbered weak choices, or `not found ⚠`.
 `--all` shows the full list. `--verbose` adds the raw weight. `--json` is the machine answer
-(`query`, `verdict`, `confidence`, `candidates`). `--tests` keeps test functions in the output;
+(`query`, `verdict`, `confidence`, `head`, `choices`, `results`). `--tests` keeps test functions in the output;
 `--probe` marks a verification search so it stays out of usage statistics.
 
 ## 2. Search roots and layers
@@ -41,7 +41,8 @@ paths count once; a root inside a root goes out before the scan, so the tree is 
 the outer walk prunes keeps its own scan.
 
 Neither `--root` nor the variable: the roots are taken automatically from the git toplevel's tool
-directories (`.clacoto/tools/`, on un-migrated ones `.clacoto/`, `project_ai/` and `src/`; for
+directories (`.clacoto/tools/`, on un-migrated ones `.clacoto/src/`, `.clacoto/`, `project_ai/`
+and `src/`; for
 example `acme-service-ai/.clacoto/tools`), if they
 hold namespace folders (`dashboard_/` form). No git, or no namespaces in it, is silence, not a
 warning. The first printed line names the roots that were really searched, then the universal tools
@@ -183,7 +184,8 @@ or "find errors in the logic" dragged the map onto foreign queries. Write the wo
 8. **A typo in the `Search:` line silently returns it to ordinary prose.** `Search phrase —` and
    `Search -` are not indexed; `tool_catalog --typos` exits 1 when a line will not be seen.
 9. **Service folders do not get into the inventory.** The walk cuts any branch with a dot
-   (`.claude/worktrees`), or each branch would double half the output.
+   (`.claude/worktrees`) — `.clacoto/` is the named exception, it is walked — or each branch
+   would double half the output.
 10. **Only ordinary files go into the inventory.** A link to a device or a fifo inside the root
     (`zero.py -> /dev/zero`) is not read at all.
 11. **The inventory is built every launch** (about 2 s for 500 records), but each root once per
@@ -201,11 +203,11 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b6cd71e4
-tool_catalog  41a641cc  unverified
-tool_collections 178485f6  unverified
-tool_find     ae2f95a6  unverified
-tool_find_docs 5a75f4a7  unverified
-tool_find_project e33949dc  unverified
-tool_find_roots 21118696  unverified
+page          df938641
+tool_catalog  41a641cc
+tool_collections 178485f6
+tool_find     27fb298e
+tool_find_docs 5a75f4a7
+tool_find_project e33949dc
+tool_find_roots 21118696
 -->

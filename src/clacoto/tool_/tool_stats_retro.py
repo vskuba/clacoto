@@ -6,14 +6,15 @@ Documentation: tool_stats_sections
 
 The centre of the section is ONE ranked list — "Candidates to create or improve tools" — and it
 is the render of ONE tool-decisions report (`tool_.tool_usage_decisions.tool_usage_decisions`
-with `light=True`), the same engine `cct usage --decisions` and the SessionStart pending line
-read: the weak-search clusters, the contributed signals, the crashes and the inventory's untouched
-tools, grouped by the report's Jaccard law, weighted, settled against the machine's decision
-state. The section holds no candidate engine of its own — no second grouping, no second ranking,
-no top-20 truncation of a differently-keyed map — it was the §8-1 divergence (page 0 candidates
-while `--decisions` listed its rows). What the streams still feed directly are the COUNTERS of the
-day buckets (`misses`, `weak_searches`, `own_code`, `denies`, `records`, `sink_minutes`) and the
-secondary blocks (gate friction, time sinks, suggestions) — metrics and evidence, not candidates.
+with `light=False`), the same engine `cct usage --decisions` and the SessionStart pending line
+read: the weak-search clusters, the retro signals, the crashes, the inventory's untouched
+tools and the search-memory proposals, grouped by the report's Jaccard law, weighted, settled
+against the machine's decision state. The section holds no candidate engine of its own — no
+second grouping, no second ranking, no top-20 truncation of a differently-keyed map — it was the
+§8-1 divergence (page 0 candidates while `--decisions` listed its rows). What the streams still
+feed directly are the COUNTERS of the day buckets (`misses`, `weak_searches`, `own_code`,
+`denies`, `records`, `sink_minutes`) and the secondary blocks (gate friction, time sinks,
+suggestions) — metrics and evidence, not candidates.
 
 The candidate rows carry the report's own ids (`decisions[i]['id']`), so the marks a day pass and
 the rolling-hour pass write point at the same metadata, and the future dashboard decision tile

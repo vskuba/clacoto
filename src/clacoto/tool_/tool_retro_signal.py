@@ -4,9 +4,9 @@ Search: retro decision signals, retro signal store, content hash dedupe, retro s
 Documentation: tool_usage
 
 The core PostToolUse hook parses one ```retro block and calls `tool_retro_signal_add`. Every retro
-item becomes one contributed decision signal:
-`searched_not_found` / `hand_written` / `gate_block` / `suggestion` are create candidates and a
-`time_sink` adds its lost minutes. The entries are SIGNAL material only: they never promote to a
+item becomes one contributed decision signal: `searched_not_found` and a reusable `hand_written`
+can open a create row; `gate_block` / `suggestion` add weight to a matching row, and a `time_sink`
+adds its lost minutes. The entries are SIGNAL material only: they never promote to a
 trusted search-memory record by themselves. A content hash dedupes the same retro delivered more
 than once, and every row names the session and project it arrived at.
 

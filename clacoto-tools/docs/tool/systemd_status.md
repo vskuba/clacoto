@@ -71,8 +71,9 @@ bring lines from the previous life of the same number.
 
 ## 5. Unit installation
 
-`systemd_unit` installs a user unit from a template. `systemd_unit_render` fills its `@EXEC_START@` token with the `ExecStart` the caller
-supplies — typically a console script beside the interpreter from `systemd_unit_exec_start`.
+`systemd_unit` owns these helpers: `systemd_unit_render` fills the template's `@EXEC_START@`
+token with the `ExecStart` the caller supplies — typically a console script beside the
+interpreter from `systemd_unit_exec_start`.
 `systemd_unit_install` backs up a differing previous unit with a timestamp, writes the new text,
 then runs `daemon-reload` and `enable --now`. `enable=False` leaves only the reload, for a service
 unit whose timer owns autostart. `systemd_service` is the public idempotent seam: an identical unit
@@ -113,7 +114,7 @@ asked separately; this module does not give it.
   not mean "error level".
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a26ab0ee
+page          f2a190d9
 systemd_journal 8f8c363d
 systemd_service d423fc02
 systemd_status 3876e397
