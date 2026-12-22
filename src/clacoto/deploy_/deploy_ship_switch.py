@@ -497,7 +497,7 @@ def _ship_environment_probe(env_python, main, profile, post_switch=False):
     probe = {'ok': None, 'detail': 'no environment interpreter to probe'}
     if env_python:
         try:
-            result = claude_plugin_venv_probe(env_python, root=main, timeout=timeout)
+            result = claude_plugin_venv_probe(env_python, timeout=timeout, isolated=True)
         except Exception as bad:                     # noqa: BLE001 — probe failure is evidence
             result = (False, str(bad) or type(bad).__name__)
         if isinstance(result, dict):

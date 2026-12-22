@@ -81,7 +81,7 @@ def _fake_release_env(tmp_path, monkeypatch):
             pass
         return {'ok': True, 'previous': previous}
 
-    def probe(python, root=None, timeout=None):
+    def probe(python, timeout=None, isolated=False):
         if _FAKE_RELEASE_FLAGS['probe_red']:
             return {'ok': False, 'detail': 'fake environment probe red'}
         if _FAKE_RELEASE_FLAGS['live_red'] and '/current/' in str(python):
@@ -277,12 +277,12 @@ def _use_real_release_env(monkeypatch):
                         claude_plugin_venv.claude_plugin_venv_release_switch)
     real_probe = claude_plugin_venv.claude_plugin_venv_probe
 
-    def probe(python, root=None, timeout=None):
+    def probe(python, timeout=None, isolated=False):
         if _FAKE_RELEASE_FLAGS['probe_red']:
             return False, 'fake environment probe red'
         if _FAKE_RELEASE_FLAGS['live_red'] and '/current/' in str(python):
             return False, 'fake live probe red'
-        return real_probe(python, root=root, timeout=timeout)
+        return real_probe(python, timeout=timeout, isolated=isolated)
 
     monkeypatch.setattr(dw, 'claude_plugin_venv_probe', probe)
     monkeypatch.setattr(dw, 'claude_plugin_venv_python_path',

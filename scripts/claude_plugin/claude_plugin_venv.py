@@ -382,19 +382,27 @@ def claude_plugin_venv_env_probe(root=None) -> dict:
 
 
 def claude_plugin_venv_probe(venv_python, root=None, timeout=CLAUDE_PLUGIN_VENV_PROBE_TIMEOUT,
-                             run=None):
+                             run=None, isolated=False):
     """Whether the venv imports `clacoto_tools` and the alias `clacoto.text_`; `(ok, detail)`.
 
     Search: plugin venv import probe, clacoto_tools alias import check, clacoto.text_ import check.
+
+    `isolated` probes a release environment, which carries the core as a package: the interpreter
+    sees its own packages only, no checkout, no working directory and no `PYTHON*` of the caller.
+    Without it the core comes from the plugin checkout `root`.
     """
     python = Path(str(venv_python))
     if not python.is_file():
         return False, 'the venv python is missing'
     runner = run if run is not None else subprocess.run
     try:
-        done = runner([str(python), '-c', CLAUDE_PLUGIN_VENV_PROBE],
-                      capture_output=True, text=True, env=claude_plugin_venv_env_probe(root),
-                      timeout=timeout)
+        if isolated:
+            env = {key: value for key, value in os.environ.items() if key != 'CLACOTO_PATH_ROOT'}
+            env[CLAUDE_PLUGIN_VENV_SYNCING_ENV] = '1'
+        else:
+            env = claude_plugin_venv_env_probe(root)
+        done = runner([str(python), *(['-I'] if isolated else []), '-c', CLAUDE_PLUGIN_VENV_PROBE],
+                      capture_output=True, text=True, env=env, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, str(exc)
     if getattr(done, 'returncode', 1) == 0:
@@ -779,7 +787,7 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
             _venv_run(_venv_pip_argv(venv_python, 'install', ['--no-deps', f'{name}=={version}']),
                       log, run, seconds)
         _venv_run(_venv_pip_check_argv(venv_python), log, run, seconds)
-        ok, detail = claude_plugin_venv_probe(venv_python, root=target, run=run)
+        ok, detail = claude_plugin_venv_probe(venv_python, run=run, isolated=True)
         if not ok:
             raise RuntimeError(f'release environment probe failed: {detail or "import failed"}')
         _venv_write_atomic(target / CLAUDE_PLUGIN_VENV_RELEASE_FILE,
@@ -854,7 +862,7 @@ def claude_plugin_venv_release_switch(data_dir, stamp, run=None) -> dict:
         report['error'] = 'another plugin venv build holds the build lock'
         return report
     try:
-        ok, detail = claude_plugin_venv_probe(target / 'bin' / 'python', root=target, run=run)
+        ok, detail = claude_plugin_venv_probe(target / 'bin' / 'python', run=run, isolated=True)
         if not ok:
             report['error'] = f'release environment {stamp} failed its probe: {detail or "import failed"}'
             return report

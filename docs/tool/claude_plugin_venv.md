@@ -61,6 +61,10 @@ The probe runs `import clacoto_tools; import clacoto.text_.text_short` with
 `CLACOTO_PLUGIN_VENV_SYNCING=1`; the timeout is 15 seconds. Success is recorded only after
 this probe passes. A failure never switches `current` and keeps the old working venv.
 
+A release environment carries the core as a package, so its probe is `isolated`: the interpreter
+starts with `-I` and without `CLACOTO_PATH_ROOT`. Sources beside it, on the caller's `PYTHONPATH`
+or in the working directory, neither hide a broken environment nor break a good one.
+
 ### 3.3 Sync, ensure and failure lines
 
 `claude_plugin_venv_sync(root, data, create_missing=True, ...)` is the explicit install or
@@ -102,6 +106,6 @@ lock files are `venv-install.lock`, `venv-install.flock`, `venv-reload.stamp` an
   writes the data directory, so its first build cannot start there.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          30e1f96a
-claude_plugin_venv 4c4f69fb
+page          9372f29c
+claude_plugin_venv d1ddae78
 -->

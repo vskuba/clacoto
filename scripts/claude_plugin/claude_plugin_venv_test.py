@@ -1193,6 +1193,21 @@ def test_release_build_installs_only_the_release_list_and_copies_it(tmp_path):
     assert done.returncode == 0 and done.stdout.strip() == '0.1.0', done.stderr
 
 
+def test_release_probe_sees_the_environment_and_never_the_sources_beside_it(tmp_path, monkeypatch):
+    """Sources on the caller's PYTHONPATH neither hide a broken environment nor break a good one."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '', 'clacoto_tools/__init__.py': ''})
+    good = tmp_path / 'good'
+    (good / 'clacoto' / 'text_').mkdir(parents=True)
+    for name in ('clacoto/__init__.py', 'clacoto/text_/__init__.py', 'clacoto/text_/text_short.py'):
+        (good / name).write_text('', encoding='utf-8')
+    monkeypatch.setenv('PYTHONPATH', str(good))
+    report = claude_plugin_venv.claude_plugin_venv_release_build(
+        tmp_path / 'data', _release('0.1.0@broken', [_core_row(core, core_commit)]), timeout=120)
+    assert not report['ok'] and 'text_' in report['error']
+
+
 def test_release_build_timeout_keeps_current_and_removes_its_target(tmp_path):
     """A timed-out build removes its own unfinished directory and leaves current untouched."""
     _root_dir, core, core_commit = _tiny_repo(
