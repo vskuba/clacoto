@@ -174,7 +174,3 @@ The registration moves with the hook: its event row lands in `CLACOTO_HOOK_EVENT
 generated `hooks.json` names the dispatcher for that event. How to register a new one is on
 [`docs/guide/hook_dispatcher.md`](../guide/hook_dispatcher.md); how to choose its budget is on
 [`pattern_hook_budget.md`](pattern_hook_budget.md).
-
-<!-- docs_lint:synced — written by docs_lint, do not edit
-page          355716d9
--->
