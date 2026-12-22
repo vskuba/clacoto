@@ -186,7 +186,7 @@ def pdf_diff(path_a: str, path_b: str, dpi: int = 150, out_dir: str | None = Non
     `side-by-side.png` (A | B | a difference heatmap).
 
     `max_diff` up to ~30 — the copies match within rasterization; single 200+ at
-    glyph edges is engines' antialiasing, not an error (see `pdf_tooling.md`, §2).
+    glyph edges is engines' antialiasing, not an error (see `clacoto-tools/docs/pdf_tooling.md`, §2).
     """
     import tempfile
 

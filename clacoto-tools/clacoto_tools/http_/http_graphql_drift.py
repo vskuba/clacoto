@@ -16,7 +16,7 @@ from the operation to the field, and the closest-by-spelling name from the schem
 
 ⚠ The schema is brought by the caller: a live crawl for it does not belong here. `${…}`
 spots from JS count as opaque and are not checked; enum values and the optionality of
-input fields are not matched (see docs/http_graphql_drift.md).
+input fields are not matched (see clacoto-tools/docs/http_graphql_drift.md).
 """
 import argparse
 import difflib

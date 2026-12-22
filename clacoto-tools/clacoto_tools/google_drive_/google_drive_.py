@@ -35,7 +35,7 @@ Console.
 
 Page walking, recursive tree walking and bytes live in the sibling modules
 (`google_drive_walk.py`, `google_drive_bytes.py`). The whole topic —
-`docs/google_drive.md`.
+`clacoto-tools/docs/google_drive.md`.
 """
 
 import asyncio

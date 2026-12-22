@@ -101,7 +101,7 @@ promise, otherwise ten components will make ten requests at page start.
 Beyond the files, every variable the layer reads is **declared once** in
 `clacoto/config_/config_env.py` — name, purpose, generic default, secret flag, owner. The
 machine-file template, the lint rule that flags an undeclared read (`code_lint`, the
-precheck `env` gate) and the generated `docs/env_registry.md` all answer from that one
+precheck `env` gate) and the generated `clacoto-tools/docs/env_registry.md` all answer from that one
 registry, so the three cannot drift. A name carrying `*` is a family: an open set derived
 at run time (`LLM_*_API_KEY`), matched with `fnmatch`.
 
@@ -121,7 +121,7 @@ name `clacoto.env.json` instead, or allow the plain path with the lines
 `!.clacoto/`, `.clacoto/*`, `!.clacoto/env.json` (in that order — git cannot re-include a
 file under an excluded directory; the setup guards ignore exactly `.clacoto/.env` and
 `.clacoto/dsh.json`, so without a folder-wide line nothing extra is needed). The generated
-`docs/env_registry.md` stays the base registry alone — an extension's table is its own file,
+`clacoto-tools/docs/env_registry.md` stays the base registry alone — an extension's table is its own file,
 printed by `python -m clacoto_tools.config_.config_env --extensions` or `--repo PATH`.
 
 ## Rakes

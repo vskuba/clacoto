@@ -155,7 +155,7 @@ def adb_device_info(serial: str = '') -> dict:
     Taken live before any dp/px computation and hardcoded nowhere: the numbers
     of the previous session or a foreign phone silently become a lie, and the resolution override
     the user turns on when he wants, even under running code
-    (`mobile_hardware.md`).
+    (`clacoto-tools/docs/mobile_hardware.md`).
 
     Args:
         serial: the device; empty — the only connected one.

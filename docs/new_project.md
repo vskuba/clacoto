@@ -363,7 +363,7 @@ with pages for people, settings, seed, and backups — about an hour.
    ⚠ The system python is closed for installation (PEP 668), and the project's
    packages are not needed by it.
 10. The suite: `pyproject.toml` with `pythonpath = [".", ".clacoto", ".clacoto/core"]`,
-    `tests/conftest.py` on the shared harness (`tests_panel.md`). ⚠⚠ The line order
+    `tests/conftest.py` on the shared harness (`clacoto-tools/docs/tests_panel.md`). ⚠⚠ The line order
     in it is critical — §10.
 11. `CLAUDE.md` and `.claude/docs/`: overview, run, key files, the docs index.
 12. If the project visits a neighbor — create a service account there with a narrow
@@ -474,7 +474,7 @@ network, and seizing its addresses will leave the host without internet.
 | What is already in the shared layer | `clacoto.md` |
 | **The panel skeleton's internals: agreements, seed, restrictions** | **`panel.md`** |
 | **What lives in the pages skeleton and under which permissions** | **`dashboard/README.md`** (in the submodule itself) |
-| **The suite harness: clients, guards, cleanup** | **`tests_panel.md`** |
+| **The suite harness: clients, guards, cleanup** | **`clacoto-tools/docs/tests_panel.md`** |
 | Where to write: a library or a tool | `tool_rules.md`, §1 |
 | Naming, splitting files | `code_rules.md` |
 | The answer and error contract | `api_rules.md` |

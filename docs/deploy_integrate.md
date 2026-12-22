@@ -583,7 +583,7 @@ Python), the selector is retried once on the interpreter running the integration
 
 Whatever the loop runs as the whole suite — a `--full` land, a FULL decision, a command that
 cannot take paths — carries `CLACOTO_TESTS_FULL=1` in the check environment, and the sandbox
-budget plan (`tests_budget`, `docs/tests_sandbox.md` § 8) schedules it: a full-suite slot from
+budget plan (`tests_budget`, `clacoto-tools/docs/tests_sandbox.md` § 8) schedules it: a full-suite slot from
 the machine's pool, a wait that names its holders, and `-n` bounded by cores over the active
 runs (the plan cuts the profile's number under contention, it never widens it). A selected run
 takes no slot.
@@ -660,7 +660,7 @@ When the mechanical resolver cannot finish, the shared-counter rules get the con
 (`deploy_.deploy_counters`, § 13.9). What still has markers goes to `deploy_.deploy_regen`: it asks
 whether EVERY conflicted hunk lies in generated content the layer can render again: a docs block of
 the `docs_blocks.DOCS_BLOCKS` registry (the about page's fact blocks included), the whole generated
-pages `docs/env_registry.md` and `docs/alias_registry.md`, or the packaged About mirror
+pages `clacoto-tools/docs/env_registry.md` and `docs/alias_registry.md`, or the packaged About mirror
 `src/clacoto/docs_/about/clacoto.html`. If so, it takes either side of each hunk, reruns the
 generators in the integration worktree on its own code (`docs_blocks --docs --only <files>`, the
 page modules' `--docs`, the packaged sync), and the pick is staged and continued the same way — the
@@ -725,7 +725,7 @@ them mid-pick; the `counters` step applies them after it):
 | drift: names differ from the default branch, the level did not move | level: base + 1 (this is exactly the precheck `api` stop, repaired) |
 | drift: names added by two or more branches | level: max(base, tree, every contributing branch) + 1 |
 | drift: the tree's version below the default's | version: max(tree, base) + 1 |
-| anything moved | the generated docs re-render from the merged tree: `docs/env_registry.md`, `docs/alias_registry.md`, the About page and its packaged copy, the api-names/env/about blocks (`deploy_.deploy_regen`) |
+| anything moved | the generated docs re-render from the merged tree: `clacoto-tools/docs/env_registry.md`, `docs/alias_registry.md`, the About page and its packaged copy, the api-names/env/about blocks (`deploy_.deploy_regen`) |
 | the profile declares `regen_goldens` | the command runs in the worktree after the picks; the files it rewrote are committed and named in the row |
 
 ⚠ These rules own **declaration lines only**: whole-line integer constants and the named
@@ -905,7 +905,7 @@ gets switched off, and the real finds go with it.
 one); `unguarded`, `no-stage-markers`, `non-latin-in-query` — `look` (cosmetics).
 
 `merged-statements` means that yoyo cuts the file differently than it is written; why a rehearsal does
-not show it — `db_sync.md` § 4.
+not show it — `clacoto-tools/docs/db_sync.md` § 4.
 
 ### 14.4 ⚠⚠ What is checked is what leaves, not the whole project
 
@@ -1022,8 +1022,8 @@ What is judged, per commit:
 
 - `ecosystem.md` — layers, extension points, the API level contract
 - `plugin.md` — installing the plugin and what it gives
-- `testing_rules.md`, `tests_sandbox.md` — how tests are written and isolated
+- `testing_rules.md`, `clacoto-tools/docs/tests_sandbox.md` — how tests are written and isolated
 - `deploy_rules.md` — blue-green deploy of an application, `deploy_sha.md` — static pages
 - `claude/hook/` — the hooks' contract, the gates and the interruption policy
 - `tool_find.md` — searching by words; `code_rules.md` — "first look for a ready one"
-- `code_cyrillic.md`, `js_check.md` — individual checks in detail
+- `code_cyrillic.md`, `clacoto-tools/docs/js_check.md` — individual checks in detail

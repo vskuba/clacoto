@@ -29,7 +29,7 @@ hand such a file outward — neither as an API answer nor into the journal.
 ## A second cookie picker lives nearby, and that is no accident
 
 `http_heartbeat_cookies(storage_state, base)` does the same for its
-consumer — the holder of someone else's session without a browser (`http_heartbeat.md`) — but
+consumer — the holder of someone else's session without a browser (`clacoto-tools/docs/http_heartbeat.md`) — but
 picks **softer**: by second-level domain, without checking path, `secure` or term,
 and returns a dict for `httpx`, not a header string.
 

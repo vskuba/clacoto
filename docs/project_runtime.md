@@ -146,7 +146,7 @@ an edit of the shared environment.
 `MYSQL_<NAME>_WIREGUARD=<config>` — a database behind a VPN **without a VPN on the machine**: with a switched-off
 system `wg0` a userspace tunnel is raised for the time of the query (`net_wireguard_tcp`,
 `wireproxy`, without root, ~0.8 s); with a raised `wg0` we go through it — the same key in two
-tunnels at once the server tears. The device and the pitfalls — `docs/net_wireguard.md`.
+tunnels at once the server tears. The device and the pitfalls — `clacoto-tools/docs/net_wireguard.md`.
 
 The credentials are taken from the project's settings and go into the driver as connection parameters —
 they are not on the command line, and in the process list they are not visible. A query that changes data,

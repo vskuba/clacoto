@@ -95,7 +95,7 @@ restates them for a reader of the layer alone.
 9. **Not only imports**: files on disk, env variables, HTTP ports and command calls are
    dependencies too and follow rules 1–8. Each channel has **one owner** that declares its
    name in one place (public API or extension point); consumers ask, never hard-code; an
-   absent owner degrades softly. Env names live in `docs/env_registry.md`; the paths and ports
+   absent owner degrades softly. Env names live in `clacoto-tools/docs/env_registry.md`; the paths and ports
    of rule 9 have their own ledger — `clacoto_tools.config_.config_channel` (§3.6).
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports today: a universal tool reaching
@@ -306,7 +306,7 @@ is. A broken or malformed file, like a broken entry point, declares nothing — 
 cached per root. `config_env_known` consults the base registry first and the extension
 slices after it, so the env lint (`code_lint`, the precheck `env` gate) knows the
 extension's variables when linting the extension's own repo — with no extension name in
-the base. The committed docs page (`docs/env_registry.md`) stays the base registry alone;
+the base. The committed docs page (`clacoto-tools/docs/env_registry.md`) stays the base registry alone;
 `python -m clacoto_tools.config_.config_env --extensions` prints what the installed plugins
 declare, `--repo PATH` what the repo at PATH declares. See `docs/env_config_rules.md`.
 
@@ -540,7 +540,7 @@ ways —
 * **the base ledger**: `CONFIG_CHANNELS` names the layer's state folders (journal, report cache,
   config home); an env row whose name ends in `PORT` and whose default is digits declares a
   port, and a `~/…` path default declares a path — one place holds the value, the `owner` column
-  says who answers for it (`docs/env_registry.md` stays the same one registry for names).
+  says who answers for it (`clacoto-tools/docs/env_registry.md` stays the same one registry for names).
 * **the repo declaration file** (§3.4): an extension's `.clacoto/env.json` is read by the same
   derivation — declaring `CLACOTO_<DOMAIN>_PORT` with a default *is* declaring the port channel —
   and the file may also be an object `{"vars": [...], "channels": [...]}`, the explicit rows
@@ -593,7 +593,7 @@ foreign row would also break the base's own gates: the precheck `alias` check re
 row's `where` against the checked-out tree and walls each passed `remove_after`, so a plugin
 path in the list would stop the base over another repository's debt. The base's readers
 (`clacoto_alias_rows`, `clacoto_alias_expired`) and the generated page therefore stay the base
-registry alone — identical with or without an extension installed, as `docs/env_registry.md`
+registry alone — identical with or without an extension installed, as `clacoto-tools/docs/env_registry.md`
 is (§3.4). The **plugin's own suite** holds its registry to the same properties: a valid
 `DeprecatedAlias` shape, a `kind` from the base's vocabulary, a `where` that still names a live
 line in the plugin's tree, and a `remove_after` that has not passed (the wall, judged at test

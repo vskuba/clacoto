@@ -16,7 +16,7 @@ import pytest
 from clacoto.tool_.tool_catalog import (TOOL_CATALOG_FLOOR, TOOL_CATALOG_SUBS_SHOWN, tool_catalog,
                                 tool_catalog_cli_mark, tool_catalog_module_name,
                                 tool_catalog_search_typos, tool_catalog_subcommand,
-                                _import_present, _module_name_helper)
+                                _import_present, _module_name_helper, _topics)
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -532,6 +532,19 @@ def test_exit_contract_is_a_catalog_record_field(tmp_path):
     rows = tool_catalog(base)
     func = next(r for r in rows if r['name'] == 'demo_tool_run')
     assert func['exit'] == {'crash': (42, 70), 'usage': (2,)}
+
+
+def test_topics_read_both_docs_indexes(tmp_path):
+    """The catalog takes topics from the core index and the tools index alike."""
+    core = tmp_path / 'docs'
+    tools = tmp_path / 'clacoto-tools' / 'docs'
+    core.mkdir()
+    tools.mkdir(parents=True)
+    (core / 'readme.md').write_text('| File | Contents |\n|---|---|\n| `core_page.md` | Core page |\n', encoding='utf-8')
+    (tools / 'readme.md').write_text('| File | Contents |\n|---|---|\n| `tool_page.md` | Tool page |\n', encoding='utf-8')
+    got = {one['name']: one['where'] for one in _topics(tmp_path)}
+    assert got == {'core_page': 'docs/core_page.md', 'tool_page': 'clacoto-tools/docs/tool_page.md'}
+
 
 def _by_name(root):
     return {r['name']: r for r in tool_catalog(root) if r['kind'] == 'func'}

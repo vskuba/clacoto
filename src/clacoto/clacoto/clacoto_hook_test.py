@@ -618,7 +618,7 @@ def test_record_cap_default_is_declared_and_the_env_is_registered():
     from clacoto_tools.config_.config_env import CONFIG_ENV_VARS
 
     assert ch.CLACOTO_HOOK_RECORD_CAP_ENV in {one.name for one in CONFIG_ENV_VARS}, \
-        'an env the dispatcher reads must be in the registry, and so in docs/env_registry.md'
+        'an env the dispatcher reads must be in the registry, and so in clacoto-tools/docs/env_registry.md'
 
 
 def test_checks_table_is_self_consistent():

@@ -44,7 +44,7 @@ def test_namespace_border_holds_candidates(monkeypatch):
 
 def test_topic_rows_are_not_candidates(monkeypatch):
     """A topic from `docs/` with the same words — not a function: it is not in the output."""
-    _catalog(monkeypatch, [{'kind': 'topic', 'where': 'docs/web_shot.md', 'name': 'web_shot.md',
+    _catalog(monkeypatch, [{'kind': 'topic', 'where': 'clacoto-tools/docs/web_shot.md', 'name': 'web_shot.md',
                             'summary': 'страница скрипт снимок вход'}])
     assert tool_instead('page.goto(url)') == []
 

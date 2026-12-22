@@ -167,7 +167,7 @@ def useragent_make_headers(shape: dict) -> dict:
 
     ⚠ Client hints go only to the Chromium family: Safari and Firefox have none
     at all, and attaching them gives you away with the very thing you covered
-    with (`useragent.md`, §2).
+    with (`clacoto-tools/docs/useragent.md`, §2).
     """
     headers = dict(USERAGENT_COMMON_HEADERS)
     headers['User-Agent'] = shape['user_agent']

@@ -31,8 +31,9 @@ entries keyed under the run's temp tree after every test and keeps the checkout'
 switches the memo off; the command line declares nothing and changes not at all.
 
 The two halves of the inventory answer different questions. A function says "what does it do"
-(`uvicorn_panel_request`), a topic from `docs/readme.md` — "how it is built and what already
-tripped people up". People usually look for the second and call the first, so both live in the inventory.
+(`uvicorn_panel_request`), a topic from the core or tools docs index (`docs/readme.md`,
+`clacoto-tools/docs/readme.md`) — "how it is built and what already tripped people up". People
+usually look for the second and call the first, so both live in the inventory.
 
 The `[CLI]` mark is computed per function, not per module: the function is reachable from the
 module's CLI — called (directly or through helpers) from the `__main__` block, or named like
@@ -77,12 +78,13 @@ from clacoto.project.project import (CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO
                                CLACOTO_SRC_LEGACY_NAME, CLACOTO_SUBMODULE_HOME, CLACOTO_TOOLS_NAME,
                                CLACOTO_TOOLS_DIR, PROJECT_LEGACY_ENTRY,
                                PROJECT_LEGACY_TOOLS_DIR, project_is_layer_dir)
+from clacoto.docs_.docs_paths import docs_paths_indexes
 
 # The inventory root: the checkout root in a checkout, the installed package directory
 # in a wheel (`site-packages/clacoto`) — never the floors above it (`lib/pythonX` would
 # sweep all site-packages into the inventory).
 TOOL_CATALOG_ROOT = Path(__file__).resolve().parents[config_root_layer_up(__file__)]
-TOOL_CATALOG_TOPICS = 'docs/readme.md'
+TOOL_CATALOG_TOPICS = docs_paths_indexes()
 
 # A row of the «Contents» table in the docs index: | `name.md` | description |
 TOOL_CATALOG_TOPIC_ROW = re.compile(r'^\|\s*`([\w./-]+\.md)`\s*\|\s*(.+?)\s*\|\s*$')
@@ -118,9 +120,10 @@ TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' 
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
-TOOL_CATALOG_CACHE_VERSION = 7    # cache format; editing record fields — +1
-                                  # (7: the module rare-by-design flag; 4: the module exit contract
-                                  #  field; 3: the src/clacoto layout; 2: the hooks/scripts floors)
+TOOL_CATALOG_CACHE_VERSION = 8    # cache format; editing record fields — +1
+                                  # (8: topics from both docs folders; 7: the module rare-by-design
+                                  #  flag; 4: the module exit contract field; 3: the src/clacoto
+                                  #  layout; 2: the hooks/scripts floors)
 # The exit-code contract a module declares in its docstring, the ONE parser the decisions, the
 # catalog and the usage stats share. A module writes one line per kind of non-zero answer:
 #   Crash codes: 70            — a traceback or an unhandled defect (also 70 and signals by default)
@@ -363,8 +366,9 @@ def tool_catalog_covers(outer, inner) -> bool:
     only by the path prefix, and the search pays for it with a full second walk of the tree.
     The inner root is covered when the outer walk really reaches it — no step of the path is
     a service directory or a dot (except `.clacoto`), no branch on the way is cut by
-    `_prune_branch` — and when the inner inventory has nothing outside that walk: the topics
-    index `docs/readme.md` is read from a root itself, not from a nested tree.
+    `_prune_branch` — and when the inner inventory has nothing outside that walk: the core or
+    tools docs index (`docs/readme.md`, `clacoto-tools/docs/readme.md`) is read from a root
+    itself, not from a nested tree.
 
     Symlinks answer through the resolved paths: both roots are walked resolved in the search
     (`tool_find._roots`), and a resolved path has no symlink steps left in it.
@@ -376,7 +380,7 @@ def tool_catalog_covers(outer, inner) -> bool:
         return False                                   # a different tree altogether
     if not rel.parts:
         return False                                   # the same path — not an inner root
-    if (inner_base / TOOL_CATALOG_TOPICS).exists():
+    if any((inner_base / one).exists() for one in TOOL_CATALOG_TOPICS):
         return False                 # the topics of a nested root the outer walk does not see
     path = outer_base
     for part in rel.parts:
@@ -818,7 +822,7 @@ def _stamps(base: Path) -> tuple[dict, dict]:
     """Tree stamps for the cache: folders `{path: mtime_ns}` and files `{path: (mtime_ns, size)}`.
 
     One `os.walk` by the same rules as `file_walk` (service branches and dots —
-    past, `prune` — in place), plus the topics file `docs/readme.md`. All walked folders are recorded —
+    past, `prune` — in place), plus the topic index files of both docs folders. All walked folders are recorded —
     including the pruned ones (`_prune_branch`): the content of a pruned branch can change the pruning decision.
     Paths — from the root; a root move is caught by the `roots` check, not by these paths. An unreachable stamp is not written: the check will not find it and
     will rebuild the inventory.
@@ -848,9 +852,10 @@ def _stamps(base: Path) -> tuple[dict, dict]:
                 if mark:
                     files[(Path(folder) / name).relative_to(base).as_posix()] = mark
 
-    mark = _file_mark(base / TOOL_CATALOG_TOPICS)      # the `.md` is not taken by the `.py` walk
-    if mark:
-        files[TOOL_CATALOG_TOPICS] = mark
+    for rel in TOOL_CATALOG_TOPICS:                    # `.md` indexes are not taken by the `.py` walk
+        mark = _file_mark(base / rel)
+        if mark:
+            files[rel] = mark
     return dirs, files
 
 
@@ -966,36 +971,38 @@ def _functions(base: Path, package: str = '') -> list[dict]:
 
 
 def _topics(base: Path) -> list[dict]:
-    """Documentation topics — rows of the «Contents» table from the `docs/readme.md` index."""
-    index = base / TOOL_CATALOG_TOPICS
-    try:
-        lines = index.read_text(encoding='utf-8').splitlines()
-    except OSError:
-        return []
-
+    """Documentation topics — rows of the «Contents» tables of both docs indexes."""
     out = []
-    for number, line in enumerate(lines, 1):
-        found = TOOL_CATALOG_TOPIC_ROW.match(line)
-        if not found:
+    for rel in TOOL_CATALOG_TOPICS:
+        index = base / rel
+        try:
+            lines = index.read_text(encoding='utf-8').splitlines()
+        except OSError:
             continue
+        folder = Path(rel).parent.as_posix()
 
-        name, about = found.group(1), found.group(2)
-        # The table header («| File | Contents |») does not fit the pattern,
-        # and the separator row — fits only in the form of an empty name.
-        if not name.endswith('.md'):
-            continue
+        for number, line in enumerate(lines, 1):
+            found = TOOL_CATALOG_TOPIC_ROW.match(line)
+            if not found:
+                continue
 
-        out.append({
-            'kind': 'topic',
-            'where': f'docs/{name}',
-            'name': name[:-3],
-            'summary': about,
-            'text': about,
-            'search': '',
-            'cli': False,
-            'subs': (),
-            'line': number,
-        })
+            name, about = found.group(1), found.group(2)
+            # The table header («| File | Contents |») does not fit the pattern,
+            # and the separator row — fits only in the form of an empty name.
+            if not name.endswith('.md'):
+                continue
+
+            out.append({
+                'kind': 'topic',
+                'where': f'{folder}/{name}',
+                'name': name[:-3],
+                'summary': about,
+                'text': about,
+                'search': '',
+                'cli': False,
+                'subs': (),
+                'line': number,
+            })
 
     return out
 

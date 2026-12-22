@@ -50,7 +50,7 @@ TOOL_USAGE_BASH_SHARED = Path(__file__).resolve().parents[config_root_layer_up(_
 # How many bytes of a console script to read looking for its module.
 TOOL_USAGE_BASH_SCRIPT_HEAD = 2048
 # `0` — even a detached call records in process; unset or anything else — the journal goes to a
-# child. Owner: this module (`docs/env_registry.md`).
+# child. Owner: this module (`clacoto-tools/docs/env_registry.md`).
 TOOL_USAGE_BASH_DETACH_ENV = 'CLACOTO_TOOL_USAGE_DETACH'
 
 _MODULE_CLI = re.compile(r'(?:^|\s)-m\s+([A-Za-z_][\w.]*)')

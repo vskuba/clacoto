@@ -59,7 +59,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_legacy,
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
-from clacoto.docs_.docs_about import docs_about_packaged
+from clacoto.docs_.docs_about import DOCS_ABOUT_PAGE, docs_about_packaged
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
@@ -1745,7 +1745,7 @@ def _tool_stats_about_copy(folder: str) -> bool:
     from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     target = os.path.join(folder, 'about.html')
     checkout = config_root_layer_checkout(__file__)
-    source = checkout / 'docs' / 'about' / 'clacoto.html' if checkout else None
+    source = checkout / DOCS_ABOUT_PAGE if checkout else None
     if source is not None and source.is_file():
         try:
             shutil.copyfile(source, target)

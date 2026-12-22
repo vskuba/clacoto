@@ -284,7 +284,7 @@ is not over-caution: without it "no such user" answers noticeably faster than "w
 password", and name enumeration becomes possible without a single password guess.
 
 ⚠ The `/auth` name is fixed: it is looked at by the session liveness probe in the suite
-harness (`tests_panel.md`) and by the panel client for one-off checks.
+harness (`clacoto-tools/docs/tests_panel.md`) and by the panel client for one-off checks.
 
 ⚠ A project that writes the sign-in into its own event feed gets the `on_login`
 argument — the skeleton does not know about feeds.

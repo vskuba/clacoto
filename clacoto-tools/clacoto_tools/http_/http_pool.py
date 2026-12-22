@@ -37,7 +37,7 @@ site would see the same account from someone else's IP (`http_proxy.py`).
 
 The border with the neighbour: `http_heartbeat_client()` solves the same task from the
 other side — there it is **one** long-lived client for all sessions, and cookies are
-passed with every request (`http_heartbeat.md`, §1). That is cheaper and more correct
+passed with every request (`clacoto-tools/docs/http_heartbeat.md`, §1). That is cheaper and more correct
 where someone can keep such a client; here — where the calls are scattered across the
 code and there is no one to keep it.
 """

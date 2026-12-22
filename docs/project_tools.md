@@ -226,7 +226,7 @@ The dispatcher looks a short name up by file: `.clacoto/tools/*/<name>.py`, then
 modules are called by it too (`cct text_.text_cyrillic "Hello"`).
 A name that was not found is not a traceback but a hint (`difflib` over the live inventory of the tool
 directories and Clacoto) and code 2; before the hint the dispatcher asks the rename hook
-(§6). The same mechanism as in `docs/cli_argparse.md`.
+(§6). The same mechanism as in `clacoto-tools/docs/cli_argparse.md`.
 
 If stems match in two packages — the short name refuses to guess and asks for the full one;
 `list` in that case prints the full launch lines right away.

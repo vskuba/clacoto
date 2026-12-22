@@ -695,7 +695,7 @@ describes the CLI: `"""CLI: python3 -m clacoto_tools.image_.image_tone rows|band
 
 A CLI with subcommands is built on `ToolArgumentParser` (`from clacoto_tools.cli_.cli_argparse import
 ToolArgumentParser`) — instead of argparse's dry refusals it says `did you mean:
-<closest>` and itself accepts a name variant with `_` instead of `-`; details — `cli_argparse.md`.
+<closest>` and itself accepts a name variant with `_` instead of `-`; details — `clacoto-tools/docs/cli_argparse.md`.
 
 ### 7.2 Volume — by complexity, not by a single template
 

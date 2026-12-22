@@ -18,7 +18,7 @@ them chose the names, and tomorrow they will add a third level.
 every leaf carries a `path` from the entry point — one groups by it without
 inventing categories.
 
-The whole topic — `docs/google_drive.md`.
+The whole topic — `clacoto-tools/docs/google_drive.md`.
 """
 
 import asyncio

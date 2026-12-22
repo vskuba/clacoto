@@ -19,7 +19,7 @@ the filters and the exit code.
 
 ## 2. Where to look when it is red
 
-The suite goes to the **running** panel (see `uvicorn_dev.md`): before blaming the
+The suite goes to the **running** panel (see `clacoto-tools/docs/uvicorn_dev.md`): before blaming the
 test, compare the panel's line with the edit — `project_submodule_state()`. A run
 of a piece of the suite — `project_test('tests/test_x.py::test_y')`; a green piece with
 the whole red — this is already a question of `-k`, not of the layer.

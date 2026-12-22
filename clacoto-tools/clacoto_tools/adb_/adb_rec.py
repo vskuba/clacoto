@@ -128,7 +128,7 @@ def adb_rec_record(out: str = '/tmp/adb_rec.mp4', during: str = '',
                 f'{recorded:.1f} s: this is how HyperOS silently breaks the recording after '
                 f'a USB reconnection (there is no permissions dialog, replugging is '
                 f'pointless). The fallback is a series of frames: python -m adb_.adb_burst '
-                f'launch PACKAGE, see mobile_device.md')
+                f'launch PACKAGE, see clacoto-tools/docs/mobile_device.md')
     finally:
         if proc.poll() is None:
             proc.kill()

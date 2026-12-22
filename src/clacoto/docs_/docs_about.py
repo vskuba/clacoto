@@ -31,8 +31,10 @@ import os
 import tomllib
 from pathlib import Path
 
+from clacoto.docs_.docs_paths import CLACOTO_DOCS_DIR
+
 # The page these blocks render into — registered in `docs_blocks.DOCS_BLOCKS`.
-DOCS_ABOUT_PAGE = 'docs/about/clacoto.html'
+DOCS_ABOUT_PAGE = f'{CLACOTO_DOCS_DIR}/about/clacoto.html'
 
 # The copy shipped inside the package so a pip/wheel install (which carries no `docs/`) still
 # serves the About page beside the stats report. `docs_about_packaged_sync` mirrors the generated
@@ -403,7 +405,7 @@ def docs_about_html(folder: str = '') -> str:
     from clacoto_tools.config_.config_root import config_root_layer_checkout  # noqa: PLC0415
     checkout = config_root_layer_checkout(__file__)
     if checkout:
-        src = checkout / 'docs' / 'about' / 'clacoto.html'
+        src = checkout / CLACOTO_DOCS_DIR / 'about' / 'clacoto.html'
         try:
             if src.is_file():
                 return src.read_text(encoding='utf-8')

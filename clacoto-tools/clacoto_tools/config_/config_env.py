@@ -9,7 +9,7 @@ Variables used to sprawl: `CLACOTO_*`, `LLM_*`, `DSH_*`, `CLAUDE_GATE_*_PASS`, `
 modules with no single place that said what each one is for, what it falls back to, whether it
 is a secret, and who owns it. This module is that place. Every variable the layer reads is
 declared here once; the machine-file template (`config_local`), the lint rule that flags an
-undeclared read (`code_lint`), and the docs table (`docs/env_registry.md`) all answer from it,
+undeclared read (`code_lint`), and the docs table (`clacoto-tools/docs/env_registry.md`) all answer from it,
 so the three cannot drift.
 
 Two kinds of entry live in `CONFIG_ENV_VARS`:
@@ -146,7 +146,7 @@ CONFIG_ENV_VARS = (
                  default='http://127.0.0.1:8000/v1', owner='ai_/ai_local.py', local=True),
     ConfigEnvVar('LLM_VISION_API_URL',
                  'the vision server address, with the /v1 tail — one card answers all roles '
-                 '(docs/vision_llm.md)', default='http://127.0.0.1:8000/v1',
+                 '(clacoto-tools/docs/vision_llm.md)', default='http://127.0.0.1:8000/v1',
                  owner='ai_/vision.py', local=True),
     ConfigEnvVar('LLM_VISION_API_URL_FALLBACK',
                  'the spare vision machine, asked when the first goes silent mid-story; empty — no spare',
@@ -778,9 +778,9 @@ def config_env_table() -> str:
 
 
 def config_env_page() -> str:
-    """The whole docs page `docs/env_registry.md`: a header, the table, and the family note.
+    """The whole docs page `clacoto-tools/docs/env_registry.md`: a header, the table, and the family note.
 
-    Search: generate the env registry docs, the env var docs page, env_registry.md content.
+    Search: generate the env registry docs, the env var docs page, clacoto-tools/docs/env_registry.md content.
     """
     exact = sum(1 for var in CONFIG_ENV_VARS if '*' not in var.name)
     families = len(CONFIG_ENV_FAMILIES)
@@ -810,10 +810,10 @@ def config_env_page() -> str:
 def config_env_page_drift(path: str) -> list:
     """Findings where the committed docs page differs from the registry-generated one.
 
-    Search: env docs drift, is the env registry page in sync, check env_registry.md against the registry.
+    Search: env docs drift, is the env registry page in sync, check clacoto-tools/docs/env_registry.md against the registry.
 
     Args:
-        path: the docs page to check (`docs/env_registry.md`).
+        path: the docs page to check (`clacoto-tools/docs/env_registry.md`).
 
     Returns:
         A list of one finding dict when the page is missing or differs, else empty.

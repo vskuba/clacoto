@@ -18,7 +18,7 @@ background + image layer" build — the rounded-rectangle alpha cutout
 
 The threshold numbers here are defaults, not truth: a concrete screen usually
 wants its own windows (taken with the same `edge`/`dots` on this frame).
-Measure rakes — `image_layout.md`.
+Measure rakes — `clacoto-tools/docs/image_layout.md`.
 """
 import argparse
 from pathlib import Path

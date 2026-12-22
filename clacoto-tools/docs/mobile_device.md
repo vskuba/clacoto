@@ -152,7 +152,7 @@ spaces goes to the end of the line, `total` and junk must not land in the result
 | Function | Contract |
 |---------|----------|
 | `ai_vision_normalize(image, max_side=1600) -> bytes` | any Pillow-readable image — into JPEG without alpha |
-| `ai_vision_describe(image, ...) -> str` (async) | describe a frame with the model; the address and key come from the provider registry (`llm_rules.md`) |
+| `ai_vision_describe(image, ...) -> str` (async) | describe a frame with the model; the address and key come from the provider registry (`docs/llm_rules.md`) |
 | `ai_vision_describe_wait(...) -> str` | a synchronous wrapper |
 
 CLI — for an image from disk, not from a phone (a clipboard screenshot, a scheme,

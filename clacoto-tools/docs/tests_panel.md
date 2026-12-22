@@ -136,6 +136,6 @@ passed — that is, it reddens the next one with itself.
 
 The cleanup of **your own rows** from the database: which tables, by which sign, what counts as
 seed data — that is installation's subject knowledge, and it does not move into the layer
-(`tool_rules.md`, §1). It has only one common rule, and it is written in words:
+(`docs/tool_rules.md`, §1). It has only one common rule, and it is written in words:
 the cleanup goes **also before a run**, because a tail remains exactly from a `Ctrl-C` and
 a fallen fixture — that is, exactly when "clean up at the end" does not fire.

@@ -40,13 +40,14 @@ from pathlib import Path
 from clacoto.docs_.docs_about import (DOCS_ABOUT_PACKAGED, DOCS_ABOUT_PAGE,
                                       docs_about_packaged_sync)
 from clacoto.docs_.docs_blocks import DOCS_BLOCKS, docs_blocks_begin, docs_blocks_end
+from clacoto.docs_.docs_paths import CLACOTO_DOCS_DIR, CLACOTO_TOOLS_DOCS_DIR
 from clacoto_tools.git_.git_command import git_command_ask
 
 # The whole generated pages and the module whose `--docs` prints them: the page is generated
 # from the RUNNING code's registry, so the generator must run on the worktree's own code.
 DEPLOY_REGEN_PAGES = (
-    ('docs/env_registry.md', 'clacoto_tools.config_.config_env'),
-    ('docs/alias_registry.md', 'clacoto.clacoto.clacoto_alias'),
+    (f'{CLACOTO_TOOLS_DOCS_DIR}/env_registry.md', 'clacoto_tools.config_.config_env'),
+    (f'{CLACOTO_DOCS_DIR}/alias_registry.md', 'clacoto.clacoto.clacoto_alias'),
 )
 
 # One generator run's ceiling, seconds: the renderers walk the tree with ast and os only,
@@ -252,12 +253,21 @@ def _regen_env(root: Path) -> dict:
     """
     env = {key: value for key, value in os.environ.items()
            if key not in ('PYTHONPATH', 'PYTHONHOME', 'VIRTUAL_ENV', 'CLACOTO_PATH_ROOT')}
+    tools = root / 'clacoto-tools'
     if ((root / 'src' / 'clacoto' / 'clacoto').is_dir()
             or (root / 'src' / 'clacoto' / 'cct.py').is_file()):
-        env['PYTHONPATH'] = f'{root / "src"}:{root}'
+        paths = [str(root / 'src')]
+        if tools.is_dir():
+            paths.append(str(tools))
+        paths.append(str(root))
+        env['PYTHONPATH'] = ':'.join(paths)
         return env
     layer_src = str(Path(__file__).resolve().parents[1].parent)
-    env['PYTHONPATH'] = f'{layer_src}:{root / "src"}:{root}'
+    paths = [layer_src]
+    if (Path(layer_src).parent / 'clacoto-tools').is_dir():
+        paths.append(str(Path(layer_src).parent / 'clacoto-tools'))
+    paths.extend((str(root / 'src'), str(root)))
+    env['PYTHONPATH'] = ':'.join(paths)
     return env
 
 

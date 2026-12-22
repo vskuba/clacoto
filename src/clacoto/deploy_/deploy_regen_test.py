@@ -95,22 +95,22 @@ def test_generated_and_code_conflict_together_refuse(tmp_path):
 def test_env_registry_page_conflict_regenerates(tmp_path):
     """Both sides edited the generated env page: it is rendered over from the registry."""
     repo = _repo(tmp_path)
-    page = repo / 'docs' / 'env_registry.md'
+    page = repo / 'clacoto-tools' / 'docs' / 'env_registry.md'
     page.parent.mkdir(parents=True)
     page.write_text(config_env_page(), encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'base: the env page')
-    sha = _plain_branch(repo, 'docs/env_registry.md',
+    sha = _plain_branch(repo, 'clacoto-tools/docs/env_registry.md',
                         config_env_page().replace('The layer declares', 'Feature declares', 1),
                         'feature: hand edit')
-    _commit(repo, 'docs/env_registry.md',
+    _commit(repo, 'clacoto-tools/docs/env_registry.md',
             config_env_page().replace('The layer declares', 'Master declares', 1),
             'master: hand edit')
     _git(repo, 'cherry-pick', sha, check=False)
 
     got = deploy_regen_conflicts(repo)
 
-    assert got == ['docs/env_registry.md']
+    assert got == ['clacoto-tools/docs/env_registry.md']
     assert page.read_text(encoding='utf-8') == config_env_page()
     m.git_pick_abort(repo)
 

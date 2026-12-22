@@ -23,7 +23,7 @@ luma, black is pinned at zero, white at 255. The dark-text-on-background
 contrast is preserved; only the backdrop's "exposure" changes. The profile is
 idempotent only against the original, so `image_match` with `backup` always
 edits from the untouched copy: a rerun repeats the first pass instead of adding
-brightness twice. Measurement rakes — `image_tooling.md`.
+brightness twice. Measurement rakes — `clacoto-tools/docs/image_tooling.md`.
 """
 import re
 from collections import Counter
@@ -157,7 +157,7 @@ def image_measure(path: str, box: tuple = None, top: int = 0) -> dict:
             top edge (e.g. `(0.55, 0.015, 0.95, 0.06)`) takes a band where the
             heading text is known to be absent. Before editing by a window,
             check its representativeness with `image_audit` — see
-            `image_tooling.md`.
+            `clacoto-tools/docs/image_tooling.md`.
         top: how many of the window's top colors to return under 'top'
             (0 — do not compute); answers "what fills this region at all".
 

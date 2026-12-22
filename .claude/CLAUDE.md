@@ -20,25 +20,25 @@ Before editing **any** code, read `docs/code_rules.md` (naming, privates at the 
 splitting), `docs/clacoto.md` (layer boundaries, double import), `docs/tool_rules.md` §1,
 `docs/docs_rules.md` if `docs/` is edited. Then the doc of what you edit, if one exists:
 
-| Editing | Read (in `docs/`) |
+| Editing | Read (`docs/` or `clacoto-tools/docs/`) |
 |---------|------|
-| `adb_` | `mobile_hardware.md`, `mobile_device.md`, `mobile_rec.md`, `mobile_control.md`, `mobile_steps.md`, `mobile_emulator.md` |
-| `pdf_/`, `docx_/` | `pdf_tooling.md`, `pdf_report.md`, `docx.md` |
-| `web_/`, `mail_wait` | `web_shot.md`, `web_peek.md`, `web_signup_flow.md`, `web_gallery.md`, `web_grab.md` |
-| `image_/`, `insta_`, `tiktok_`, `video` | one `image_*.md` page per module, plus `insta.md`, `tiktok.md`, `video.md` |
-| `js_/` | `js_check.md`, `js_test_skip.md`, `js_mask.md` |
-| `browser/` | `browser_control.md`, `browser_page.md`, `browser_scenario.md` |
-| `cloudflare_`, `font_/` | `cloudflare.md`, `font_tooling.md`, `image_font_pick.md` |
-| `ai_/`, `ai_thread` | `comfyui_gen.md` §3, `ai_mask.md`, `llm_rules.md`, `vision_llm.md` |
-| `apk_`, `google_drive_/`, `comfyui_/` | `apk_inspect.md`, `google_drive.md`, `comfyui_gen.md`, `comfyui_trainer.md` |
-| `whatsapp/`, `text_*` | `whatsapp.md`, `text_humanize.md`, `translate.md`, `text_cyrillic.md`, `text_emoji.md` |
-| `http_/`, `ssh_/`, `net_/` | `http_card.md`, `http_graphql_drift.md`, `ssh_fleet.md`, `net_serve.md`, `net_sockets.md`, `net_sub.md`, `net_who.md`, `net_wireguard.md` |
-| `page_/`, `panel`, `tests_panel` | `page_slice.md`, `panel.md`, `tests_panel.md` |
-| `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `git_conflict.md`, `journal.md`, `round.md`, `cli_argparse.md`, `docker.md`, `plugin.md` |
-| `deploy_/` | `deploy_rules.md`, `deploy_integrate.md`, `deploy_sha.md` |
-| `sql_/`, `mysql_`, `qdrant/` | `database_rules.md`, `api_rules.md`, `auth_rules.md`, `new_project.md` |
-| `project_/` | `new_project.md`, `deploy_rules.md`, `project_probe_ssh.md`, `project_runtime.md`, `project_submodule.md`, `project_test.md` |
-| `tool_/` | `tool_rules.md`, `tool_cost.md`, `tool_find.md`, `tool_report.md`, `tool_typo.md` |
+| `adb_` | `clacoto-tools/docs/mobile_hardware.md`, `clacoto-tools/docs/mobile_device.md`, `clacoto-tools/docs/mobile_rec.md`, `clacoto-tools/docs/mobile_control.md`, `clacoto-tools/docs/mobile_steps.md`, `clacoto-tools/docs/mobile_emulator.md` |
+| `pdf_/`, `docx_/` | `clacoto-tools/docs/pdf_tooling.md`, `clacoto-tools/docs/pdf_report.md`, `clacoto-tools/docs/docx.md` |
+| `web_/`, `mail_wait` | `clacoto-tools/docs/web_shot.md`, `clacoto-tools/docs/web_peek.md`, `clacoto-tools/docs/web_signup_flow.md`, `clacoto-tools/docs/web_gallery.md`, `clacoto-tools/docs/web_grab.md` |
+| `image_/`, `insta_`, `tiktok_`, `video` | one `image_*.md` page per module, plus `clacoto-tools/docs/insta.md`, `clacoto-tools/docs/tiktok.md`, `clacoto-tools/docs/video.md` |
+| `js_/` | `clacoto-tools/docs/js_check.md`, `clacoto-tools/docs/js_test_skip.md`, `clacoto-tools/docs/js_mask.md` |
+| `browser/` | `clacoto-tools/docs/browser_control.md`, `clacoto-tools/docs/browser_page.md`, `clacoto-tools/docs/browser_scenario.md` |
+| `cloudflare_`, `font_/` | `clacoto-tools/docs/cloudflare.md`, `docs/font_tooling.md`, `clacoto-tools/docs/image_font_pick.md` |
+| `ai_/`, `ai_thread` | `clacoto-tools/docs/comfyui_gen.md` §3, `clacoto-tools/docs/ai_mask.md`, `docs/llm_rules.md`, `clacoto-tools/docs/vision_llm.md` |
+| `apk_`, `google_drive_/`, `comfyui_/` | `clacoto-tools/docs/apk_inspect.md`, `clacoto-tools/docs/google_drive.md`, `clacoto-tools/docs/comfyui_gen.md`, `clacoto-tools/docs/comfyui_trainer.md` |
+| `whatsapp/`, `text_*` | `clacoto-tools/docs/whatsapp.md`, `clacoto-tools/docs/text_humanize.md`, `clacoto-tools/docs/translate.md`, `clacoto-tools/docs/text_cyrillic.md`, `clacoto-tools/docs/text_emoji.md` |
+| `http_/`, `ssh_/`, `net_/` | `clacoto-tools/docs/http_card.md`, `clacoto-tools/docs/http_graphql_drift.md`, `clacoto-tools/docs/ssh_fleet.md`, `clacoto-tools/docs/net_serve.md`, `clacoto-tools/docs/net_sockets.md`, `clacoto-tools/docs/net_sub.md`, `clacoto-tools/docs/net_who.md`, `clacoto-tools/docs/net_wireguard.md` |
+| `page_/`, `panel`, `tests_panel` | `clacoto-tools/docs/page_slice.md`, `docs/panel.md`, `clacoto-tools/docs/tests_panel.md` |
+| `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/git_conflict.md`, `clacoto-tools/docs/journal.md`, `clacoto-tools/docs/round.md`, `clacoto-tools/docs/cli_argparse.md`, `docker.md`, `docs/plugin.md` |
+| `deploy_/` | `docs/deploy_rules.md`, `docs/deploy_integrate.md`, `docs/deploy_sha.md` |
+| `sql_/`, `mysql_`, `qdrant/` | `docs/database_rules.md`, `docs/api_rules.md`, `docs/auth_rules.md`, `docs/new_project.md` |
+| `project_/` | `docs/new_project.md`, `docs/deploy_rules.md`, `docs/project_probe_ssh.md`, `docs/project_runtime.md`, `docs/project_submodule.md`, `docs/project_test.md` |
+| `tool_/` | `docs/tool_rules.md`, `docs/tool_cost.md`, `docs/tool_find.md`, `docs/tool_report.md`, `docs/tool_typo.md` |
 
 From `docs/code_rules.md`, most often missed:
 

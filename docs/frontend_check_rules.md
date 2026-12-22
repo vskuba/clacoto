@@ -10,8 +10,8 @@
 > block you cannot use is a defect entirely. The model's eyesight is the last judge, not the first.
 
 The page's device (templates, routes, menu, shared modules) — `frontend_rules.md`;
-here only the acceptance of the result. The tools are described in `web_shot.md`,
-`image_tooling.md`, `image_scan.md`, `image_layout.md` — this page says
+here only the acceptance of the result. The tools are described in `clacoto-tools/docs/web_shot.md`,
+`clacoto-tools/docs/image_tooling.md`, `clacoto-tools/docs/image_scan.md`, `clacoto-tools/docs/image_layout.md` — this page says
 **in what order to call them and what counts as proof**.
 
 ## 1. Why "looked at the code — correct" is not a check
@@ -321,7 +321,7 @@ command:
   `--seed-js`, seeding `localStorage` in `<head>`, before the page's scripts. The frame
   of a state the page reads at start is taken from a seed page
   (`pdf_seed_page(name, storage)` — writes the storage and navigates to the page) or by a
-  `web_drive` run. The two slots and their order — `web_shot.md`, § 3, § 5 and
+  `web_drive` run. The two slots and their order — `clacoto-tools/docs/web_shot.md`, § 3, § 5 and
   rake 8.
 - **theme**: if there is a dark one — a separate run, not "the same spacings there".
 
@@ -335,14 +335,14 @@ python3 -m clacoto_tools.image_.image_frames grid /tmp/ui/w360.png /tmp/ui/w768.
 ## 8. A live page: the shot does not answer for dynamics
 
 Under `virtual-time-budget` asynchronous chains never land: `FileReader` and
-`Image.onload` never fire (`web_shot.md`, rake 5). Therefore:
+`Image.onload` never fire (`clacoto-tools/docs/web_shot.md`, rake 5). Therefore:
 
 | What is checked | By what |
 |-----------------|-----|
 | markup and geometry at rest | `web_shot`, `web_probe` |
 | behavior: click, feeding a file, asynchronous extra loading, console | `web_drive` (CDP, `--shot` gives a frame after the run) |
 | an inline script's logic without a browser | `web_unit` (exit code 1 — there are failures) |
-| a page behind a login form, a long session | `browser_` — `browser_page.md` |
+| a page behind a login form, a long session | `browser_` — `clacoto-tools/docs/browser_page.md` |
 | a panel page that is not a separate file | `uvicorn_mirror` — a copy as the source for probe/shot |
 
 The console is always read: `web_drive` collects `console`, exceptions, and
@@ -355,7 +355,7 @@ some handlers never attached — a frame will not show that.
 broken", "the button does not look like a button", "the blocks do not group" — and the
 "what can be done here and with what" question from § 2.6. And it does not answer
 "how many pixels" — in coordinates and small details a vision model
-confidently lies (`vision_llm.md`). The order: first §§ 4–6, then the glance, and
+confidently lies (`clacoto-tools/docs/vision_llm.md`). The order: first §§ 4–6, then the glance, and
 every claim of the model about size or position is rechecked with a probe.
 
 ## 10. An element's acceptance — by aspects, not by eyes
@@ -429,7 +429,7 @@ silently skipped.
    width diverge, and the frame is right.
 8. **The scrollbar and the middle of an animation** — the viewport "slides" by 15 px, and
    a translucent layer lies with tone 233 instead of 255: `--hide-scrollbars` is built in,
-   `--budget` is set deliberately (`web_shot.md`, § 2 and § 4).
+   `--budget` is set deliberately (`clacoto-tools/docs/web_shot.md`, § 2 and § 4).
 9. **`file://` without assets** — the page shot without pictures and fonts, the line
    metrics are wrong; local HTML is served by serving, it is built in.
 10. **A probe instead of a shot and a shot instead of a probe** — the DOM knows nothing of tone and seams,
@@ -437,7 +437,7 @@ silently skipped.
 11. **Virtual time ate the asynchrony** — an empty widget in a frame means not
     "broken" but "`web_shot` did not wait"; check with `web_drive`.
 12. **Measuring by the mean color** — the background is measured by the mode; the mean is dragged by cards and
-    text (`image_tooling.md`, § 1).
+    text (`clacoto-tools/docs/image_tooling.md`, § 1).
 13. **A vision model as a measuring instrument** — "the button is about centered" comes from it
     confidently and wrongly; numbers are taken by probe.
 14. **The frames stayed in the repository** — proof for an hour turns into

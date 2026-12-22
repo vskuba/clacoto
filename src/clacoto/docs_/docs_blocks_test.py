@@ -89,6 +89,35 @@ def test_docs_toc_missing_dir_is_a_note_row():
     assert db.docs_blocks_docs_toc('/tmp/does-not-exist-xyz') == '_(no docs found)_'
 
 
+def test_tools_docs_toc_covers_the_tools_folder_and_is_registered(tmp_path):
+    """The tools index has its own contents table, fed from `clacoto-tools/docs`."""
+    root = _fake_tree(tmp_path)
+    (root / 'clacoto-tools' / 'docs').mkdir(parents=True)
+    (root / 'clacoto-tools' / 'docs' / 'tool_page.md').write_text('# Tool page\n', encoding='utf-8')
+    table = db.docs_blocks_tools_docs_toc(root)
+    assert '| `tool_page.md` | Tool page |' in table
+    assert 'readme.md' not in table
+    assert ('clacoto-tools/docs/readme.md', 'docs-toc', db.docs_blocks_tools_docs_toc) in db.DOCS_BLOCKS
+
+
+def test_page_home_drift_stops_a_page_whose_module_lives_in_the_other_package(tmp_path):
+    """A page placed away from the module it names is a stop; the right folder passes."""
+    core = tmp_path / 'src' / 'clacoto' / 'code_'
+    core.mkdir(parents=True)
+    (core / 'code_widget.py').write_text('"""Widget."""\n', encoding='utf-8')
+    wrong = tmp_path / 'clacoto-tools' / 'docs' / 'code_widget.md'
+    wrong.parent.mkdir(parents=True)
+    wrong.write_text('# Widget\n', encoding='utf-8')
+    findings = db.docs_blocks_page_home_drift(tmp_path)
+    assert [(one['where'], one['level']) for one in findings] == [
+        ('clacoto-tools/docs/code_widget.md', 'stop')]
+    assert 'move the page to docs/' in findings[0]['what']
+    moved = tmp_path / 'docs' / 'code_widget.md'
+    moved.parent.mkdir(parents=True)
+    wrong.rename(moved)
+    assert db.docs_blocks_page_home_drift(tmp_path) == []
+
+
 def test_api_names_renders_the_level_and_the_frozen_addresses(tmp_path):
     """The block reads the level and names from clacoto_api.py — never importing it."""
     spot = tmp_path / 'src' / 'clacoto' / 'clacoto' / 'clacoto_api.py'

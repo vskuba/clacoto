@@ -36,6 +36,8 @@ from clacoto.docs_.docs_about import (DOCS_ABOUT_PAGE, docs_about_entry_points,
                                       docs_about_extensions, docs_about_glance,
                                       docs_about_hooks, docs_about_namespaces,
                                       docs_about_package_count, docs_about_packaged_sync)
+from clacoto.docs_.docs_paths import (CLACOTO_DOCS_DIR, CLACOTO_TOOLS_DOCS_DIR,
+                                      docs_paths_page_home)
 
 # ⚠ The command the findings name: a doc that drifted is fixed by running it, not by hand.
 DOCS_BLOCKS_REGENERATE = 'python -m clacoto.docs_.docs_blocks --docs'
@@ -158,7 +160,7 @@ def docs_blocks_gate_table(root) -> str:
         for gate in gates:
             row = checks.get(f'hooks/claude_hook/gate/{gate.name}', {})
             tools = ', '.join(f'`{t}`' for t in row.get('tools', ()))
-            page = (root / 'docs' / 'claude' / 'hook' / f'{gate.stem}.md').is_file()
+            page = (root / CLACOTO_DOCS_DIR / 'claude' / 'hook' / f'{gate.stem}.md').is_file()
             label = f'[`{gate.name}`]({gate.stem}.md)' if page else f'`{gate.name}`'
             rows.append(f'| {label} | {_docs_blocks_escape(tools)} | {_docs_blocks_escape(_docs_blocks_summary(gate))} |')
     if not rows:
@@ -167,25 +169,28 @@ def docs_blocks_gate_table(root) -> str:
 
 
 def docs_blocks_docs_toc(root) -> str:
-    """The contents table of `docs/`: every markdown file, one row, its first heading.
+    """The contents table of the core `docs/`: every markdown file, one row, its first heading.
 
     Search: docs contents table, table of contents from headings, list docs pages
 
-    `docs/` is walked recursively; the heading is the first `# ` line of the file, falling
-    back to the file stem when there is none. Nothing is imported. A missing `docs/` renders
-    a single note row.
+    The core folder is walked recursively; the heading is the first `# ` line of the file,
+    falling back to the file stem when there is none. Nothing is imported. A missing folder
+    renders a single note row. Universal tool pages live in `clacoto-tools/docs/` and have
+    their own table (`docs_blocks_tools_docs_toc`).
     """
-    root = Path(root)
-    docs = root / 'docs'
-    rows = []
-    if docs.is_dir():
-        pages = sorted(docs.rglob('*.md'), key=lambda p: p.relative_to(docs).as_posix())
-        for page in pages:
-            rel = page.relative_to(docs).as_posix()
-            rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
-    if not rows:
-        return '_(no docs found)_'
-    return '| File | Contents |\n|------|----------|\n' + '\n'.join(rows)
+    return _docs_blocks_folder_toc(root, CLACOTO_DOCS_DIR)
+
+
+def docs_blocks_tools_docs_toc(root) -> str:
+    """The contents table of `clacoto-tools/docs/`: every markdown file, one row, its heading.
+
+    Search: tools docs contents table, table of contents of universal tool pages, list tools docs pages
+
+    The tools folder is walked recursively; the heading is the first `# ` line of the file,
+    falling back to the file stem when there is none. Nothing is imported. A missing folder
+    renders a single note row.
+    """
+    return _docs_blocks_folder_toc(root, CLACOTO_TOOLS_DOCS_DIR)
 
 
 def docs_blocks_api_names(root) -> str:
@@ -212,15 +217,16 @@ def docs_blocks_api_names(root) -> str:
 # The clacoto layer's blocks: the hook gate table and the docs contents table. A project adds
 # its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
 DOCS_BLOCKS = [
-    ('docs/claude/hook/readme.md', 'hook-gates', docs_blocks_gate_table),
-    ('docs/readme.md', 'docs-toc', docs_blocks_docs_toc),
-    ('docs/ecosystem.md', 'api-names', docs_blocks_api_names),
+    (f'{CLACOTO_DOCS_DIR}/claude/hook/readme.md', 'hook-gates', docs_blocks_gate_table),
+    (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
+    (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),
+    (f'{CLACOTO_DOCS_DIR}/ecosystem.md', 'api-names', docs_blocks_api_names),
     # The About page — its fact lists render from the code, its layout is hand-written.
-    ('docs/about/clacoto.html', 'about-glance', docs_about_glance),
-    ('docs/about/clacoto.html', 'about-namespaces', docs_about_namespaces),
-    ('docs/about/clacoto.html', 'about-hooks', docs_about_hooks),
-    ('docs/about/clacoto.html', 'about-entry-points', docs_about_entry_points),
-    ('docs/about/clacoto.html', 'about-extensions', docs_about_extensions),
+    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-glance', docs_about_glance),
+    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-namespaces', docs_about_namespaces),
+    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-hooks', docs_about_hooks),
+    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-entry-points', docs_about_entry_points),
+    (f'{CLACOTO_DOCS_DIR}/about/clacoto.html', 'about-extensions', docs_about_extensions),
 ]
 
 
@@ -236,7 +242,7 @@ def docs_blocks_layer_dir(base):
     """
     base = Path(base)
     for candidate in (base / '.clacoto' / 'core', base):
-        docs = candidate / 'docs'
+        docs = candidate / CLACOTO_DOCS_DIR
         if (docs.is_dir() and (candidate / DOCS_BLOCKS_LAYER_MARK).is_file()
                 and any((candidate / rel).is_file() for rel, _, _ in DOCS_BLOCKS)):
             return candidate
@@ -324,6 +330,36 @@ def docs_blocks_regenerate(root, registry=None) -> list:
     return results
 
 
+def docs_blocks_page_home_drift(root) -> list:
+    """Pages whose code lives in the other package: a cheap home-folder check.
+
+    Search: docs page in the wrong package folder, page names a module of the other package, move the page home.
+
+    The two docs trees mirror the split: `docs/` describes the core, `clacoto-tools/docs/`
+    the universal tools. A page whose stem names a module found only on the other side is a
+    stop — the reader looking in the package of the code will not find it, and the package
+    that owns it has a stale index. The verdict comes from `docs_paths_page_home` (module
+    stems only); a rule, a guide or a shared topic has no single module home and passes.
+    """
+    root = Path(root)
+    findings = []
+    for folder in (CLACOTO_DOCS_DIR, CLACOTO_TOOLS_DOCS_DIR):
+        docs = root / folder
+        if not docs.is_dir():
+            continue
+        for page in sorted(docs.rglob('*.md')):
+            home = docs_paths_page_home(root, page.stem)
+            if not home or home == folder:
+                continue
+            rel = page.relative_to(root).as_posix()
+            findings.append({
+                'where': rel, 'level': DOCS_BLOCKS_LEVEL_STOP,
+                'what': (f'{rel} documents code whose module lives in the other package — '
+                         f'move the page to {home}/'),
+            })
+    return findings
+
+
 def docs_blocks_prose_numbers(root) -> list:
     """The hand-typed package counts in the prose docs: one finding per number the tree disagrees with.
 
@@ -381,6 +417,20 @@ def _docs_blocks_number_lines(text: str) -> list:
     """(count, line number) of every `the N packages` mention in a text, the lines 1-based."""
     return [(int(match.group(1)), text.count('\n', 0, match.start()) + 1)
             for match in DOCS_BLOCKS_PROSE_NUMBER.finditer(text)]
+
+def _docs_blocks_folder_toc(root, folder: str) -> str:
+    """The contents table of one docs folder: every markdown page with its first heading."""
+    docs = Path(root) / folder
+    rows = []
+    if docs.is_dir():
+        pages = sorted(docs.rglob('*.md'), key=lambda p: p.relative_to(docs).as_posix())
+        for page in pages:
+            rel = page.relative_to(docs).as_posix()
+            rows.append(f'| `{rel}` | {_docs_blocks_escape(_docs_blocks_first_heading(page))} |')
+    if not rows:
+        return '_(no docs found)_'
+    return '| File | Contents |\n|------|----------|\n' + '\n'.join(rows)
+
 
 def _docs_blocks_summary(path: Path) -> str:
     """The first non-empty line of a module's docstring, read by parsing — never by importing."""

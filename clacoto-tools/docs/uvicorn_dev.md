@@ -17,11 +17,11 @@ gives a literate error of what the unhealthiness ended with.
 ## 2. The cycle: pointer → restart → client → suite
 
 1. `python3 -m clacoto.project.project_submodule state` — the panel spins on the same
-   line as the edit (see `project_submodule.md`); otherwise everything below
+   line as the edit (see `docs/project_submodule.md`); otherwise everything below
    checks an old version.
 2. an edit → `python3 -m clacoto_tools.uvicorn_.uvicorn_dev up` — a restart and the health.
 3. `python3 -m clacoto_tools.uvicorn_.uvicorn_panel GET /api/...` — an answer under an account.
-4. the suite — `project_test` (see `project_test.md`), not with curl.
+4. the suite — `project_test` (see `docs/project_test.md`), not with curl.
 
 ## Pitfalls
 

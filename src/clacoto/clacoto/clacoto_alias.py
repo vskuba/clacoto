@@ -181,7 +181,7 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('project_main_root', 'config_root_main_root', 'function',
                     'project/project.py:74', '2026-12-16', '2027-01-15',
                     'no code reader — only three docs name it (clacoto.md, project_runtime.md, '
-                    'uvicorn_dev.md); re-point them with the cut'),
+                    'clacoto-tools/docs/uvicorn_dev.md); re-point them with the cut'),
     DeprecatedAlias('project_layer_up', 'config_root_layer_up', 'function',
                     'project/project.py:75', '2026-12-16', '2027-01-15',
                     'no reader anywhere (scan of the six repos and the siblings, 2026-12-19)'),

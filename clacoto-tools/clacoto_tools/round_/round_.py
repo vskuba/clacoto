@@ -39,7 +39,7 @@ daily quota — `round_day.py`.
 is, a set of rounds of a concrete project plus its own household: one has three
 rounds and `asyncio.gather`, another twenty-one plus a socket holder and awaiting
 service tasks. They share exactly one call: `round_deadline`. Details —
-`docs/round.md`.
+`clacoto-tools/docs/round.md`.
 """
 
 import asyncio

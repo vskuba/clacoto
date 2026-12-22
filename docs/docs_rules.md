@@ -74,10 +74,12 @@ all without.
 
 - lowercase, `snake_case`, extension `.md`
 - **a tool doc's name — the module's full namespace**: `clacoto_tools/setting_/setting_state.py` →
-  `setting_state.md`, `clacoto_tools/image_/body_/body_.py` → `image_body.md`; namespaces — only
+  `clacoto-tools/docs/setting_state.md`, `clacoto_tools/image_/body_/body_.py` → `clacoto-tools/docs/image_body.md`; namespaces — only
   existing folders, invent nothing
 - one file — one topic; the guideline is ~200 lines, exceeding it is a signal to split
-- an index file (`readme.md`) with a contents table — so the folder reads without `ls`
+- an index file (`readme.md`) with a contents table — so the folder reads without `ls`;
+  the layer has two: `docs/readme.md` for the core and `clacoto-tools/docs/readme.md` for the
+  universal tools
 
 ## 6. Keeping current
 
@@ -112,11 +114,14 @@ goes in one commit:
 | What | Where | Why |
 |-----|------|-------|
 | docstrings of public functions | next to the code | the call contract; format — `code_rules.md`, §7 |
-| the page `docs/<namespace>.md` | `docs/` | the module's device, work order, rakes |
-| a line in `docs/readme.md` | the index | without it the page is not found |
+| the page `<name>.md` | `clacoto-tools/docs/` for code in `clacoto-tools/clacoto_tools/`; `docs/` for core code | the module's device, work order, rakes; the page lives with the package that owns the code it describes |
+| a line in the folder's `readme.md` | `clacoto-tools/docs/readme.md` for a tools page; `docs/readme.md` for a core page | without it the page is not found |
 | a line in the root `CLAUDE.md` table | repository root | what to read before editing the namespace |
 
 Separated across commits, the code and the documentation never meet (§6.1).
+A universal tool page stays in the core `docs/` only when it describes the core itself; the
+precheck `docs` check stops a page whose name matches a module, or is listed in the index of the
+other folder.
 
 **A page is mandatory for what is called by hand**: there is a CLI, there are modes, there is a call
 order. A wrapper of three functions without rakes gets by with docstrings — giving it a file

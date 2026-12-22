@@ -172,7 +172,9 @@ from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_
                                            clacoto_alias_sites)
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_journal_load
 from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
+                                       docs_blocks_page_home_drift,
                                        docs_blocks_prose_numbers)
+from clacoto.docs_.docs_paths import docs_paths_page
 from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_shape
 from clacoto_tools.git_.git_ref import (git_ref_branch, git_ref_default_branch,
@@ -799,14 +801,14 @@ def _check_env(base: Path, going) -> list[dict]:
     """The env registry docs page held to the registry: a drifted table misnames a variable.
 
     ⚠ Like `smoke` and `plugin`, applicability depends on the **repository**, not the change:
-    the check runs where the layer's `docs/env_registry.md` lives and is skipped with a note
-    elsewhere. The page is generated from `config_.config_env`; a hand edit or a registry
-    change without a regenerate leaves the two out of sync, and the table then lies about a
-    variable's default or owner. Deterministic and cheap, so a drift is `stop`.
+    the check runs where the layer's `clacoto-tools/docs/env_registry.md` lives and is skipped
+    with a note elsewhere. The page is generated from `config_.config_env`; a hand edit or a
+    registry change without a regenerate leaves the two out of sync, and the table then lies
+    about a variable's default or owner. Deterministic and cheap, so a drift is `stop`.
     """
-    page = base / 'docs' / 'env_registry.md'
-    if not page.is_file():
-        return [_note('env', 'no docs/env_registry.md — skipped')]
+    page = docs_paths_page(base, 'env_registry.md')
+    if page is None:
+        return [_note('env', 'no clacoto-tools/docs/env_registry.md — skipped')]
 
     return [{'check': 'env', 'level': DEPLOY_PRECHECK_STOP,
              'where': _short(base, one['where']), 'what': one['what']}
@@ -832,8 +834,8 @@ def _check_alias(base: Path, going) -> list[dict]:
     A deprecated env entry (its purpose names a legacy/deprecated name, env or fallback) must
     carry `replaces` — the env rename is registered in `config_env` once, never left implicit.
     """
-    page = base / 'docs' / 'alias_registry.md'
-    if not page.is_file():
+    page = docs_paths_page(base, 'alias_registry.md')
+    if page is None:
         return [_note('alias', 'no docs/alias_registry.md — skipped')]
 
     out = [{'check': 'alias', 'level': DEPLOY_PRECHECK_STOP,
@@ -931,7 +933,10 @@ def _check_docs(base: Path, going) -> list[dict]:
              for one in docs_blocks_drift(root)]
             + [{'check': 'docs', 'level': one['level'],
                 'where': _short(base, root / one['where']), 'what': one['what']}
-               for one in docs_blocks_prose_numbers(root)])
+               for one in docs_blocks_prose_numbers(root)]
+            + [{'check': 'docs', 'level': one['level'],
+                'where': _short(base, root / one['where']), 'what': one['what']}
+               for one in docs_blocks_page_home_drift(root)])
 
 
 def _check_isolation(base: Path, going) -> list[dict]:

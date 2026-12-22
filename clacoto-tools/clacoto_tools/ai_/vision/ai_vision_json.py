@@ -20,7 +20,7 @@ now `text`, now `summary`, and there will be nothing to fill the column with.
 nothing in the shot" are different outcomes, and the first must be a refusal: a quiet `{}`
 lands in the database as a trustworthy "nothing" and is never revisited.
 
-The whole topic — `docs/vision_llm.md`.
+The whole topic — `clacoto-tools/docs/vision_llm.md`.
 """
 
 import asyncio

@@ -28,7 +28,7 @@ extension installed (`docs/ecosystem.md`).
 | `LLM_LOCAL_BIN` | the local model binary, an absolute path to the wrapper over the server; empty — the newest machine-shaped wrapper in `~/.claude/bin` | `(empty)` | no | ai_/ai_local.py | yes | — |
 | `LLM_MODEL` | the served model name the local server knows; empty — the registry name as is | `(empty)` | no | ai_/ai_local.py | yes | — |
 | `LLM_LARGE_API_URL` | the address of the large local model, with the /v1 tail — the local server port by default; per-role keys keep the role word: LLM_<SIZE>_API_URL, LLM_<SIZE>_API_KEY, LLM_<SIZE>_MODEL | `http://127.0.0.1:8000/v1` | no | ai_/ai_local.py | yes | — |
-| `LLM_VISION_API_URL` | the vision server address, with the /v1 tail — one card answers all roles (docs/vision_llm.md) | `http://127.0.0.1:8000/v1` | no | ai_/vision.py | yes | — |
+| `LLM_VISION_API_URL` | the vision server address, with the /v1 tail — one card answers all roles (clacoto-tools/docs/vision_llm.md) | `http://127.0.0.1:8000/v1` | no | ai_/vision.py | yes | — |
 | `LLM_VISION_API_URL_FALLBACK` | the spare vision machine, asked when the first goes silent mid-story; empty — no spare | `(empty)` | no | ai_/vision.py | yes | — |
 | `LLM_RERANK_API_URL` | the optional reranker service address of the universal client, with the /v1 tail, a local llama-server on http://127.0.0.1:8080/v1 by default; empty — the universal client stays off (search never calls it) | `(empty)` | no | ai_/ai_llm_rerank.py | yes | — |
 | `LLM_API_KEY` | the one key of the local server, shared by all roles | `(empty)` | yes | ai_/ai_local.py | yes | — |

@@ -68,5 +68,5 @@ python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test_sandbox_test.py
 
 ## See also
 
-* [`tests_sandbox.md`](../../tests_sandbox.md) — the sandbox itself.
+* [`tests_sandbox.md`](../../../clacoto-tools/docs/tests_sandbox.md) — the sandbox itself.
 * `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate module.

@@ -220,9 +220,9 @@ The plugin is the second line of defence. The first is an **OS-level sandbox**: 
 `python -m pytest` re-execs itself under `bwrap` before any test code runs, with the real home bound
 read-only and a fresh temporary home in its place — a write into the real `~` fails `EROFS` whatever
 the test does, and the sandbox is inherited by xdist workers and subprocesses. It is a wrapper command
-and a pytest hook, not a test-code convention. See [`tests_sandbox.md`](tests_sandbox.md).
+and a pytest hook, not a test-code convention. See [`tests_sandbox.md`](../clacoto-tools/docs/tests_sandbox.md).
 
-The same entrances **plan the run's price** (`tests_budget`, `docs/tests_sandbox.md` § 8): a bare
+The same entrances **plan the run's price** (`tests_budget`, `clacoto-tools/docs/tests_sandbox.md` § 8): a bare
 whole-suite `pytest -q -n 8` runs the `code_deps_tests` selection against the default branch
 instead of the suite; a FULL run — forced by the selector or chosen with `--full` /
 `CLACOTO_TESTS_FULL=1` — waits for one of the machine's full-suite slots (default 2) and gets its

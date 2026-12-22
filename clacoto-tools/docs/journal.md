@@ -24,7 +24,7 @@ a line in the journal.
 
 ## 1. What is here, and what is in the project
 
-The border runs by the rule `tool_rules.md`, §1: domain knowledge — tables,
+The border runs by the rule `docs/tool_rules.md`, §1: domain knowledge — tables,
 columns, captions for a human — does not leave into the layer.
 
 | | Layer | Project |
