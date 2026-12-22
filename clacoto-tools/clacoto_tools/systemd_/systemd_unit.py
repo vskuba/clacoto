@@ -65,7 +65,8 @@ def systemd_unit_backup(path: Path, now=None) -> Path:
 
 
 def systemd_unit_install(unit_path: Path, text: str, service: str, *, dry_run: bool = False,
-                         now=None, runner=None, skip_unchanged: bool = False) -> dict:
+                         now=None, runner=None, skip_unchanged: bool = False,
+                         enable: bool = True) -> dict:
     """Write a user unit, back up a differing previous one, reload and enable it; returns a report.
 
     Search: install user unit, write systemd unit file, daemon-reload enable now service,
@@ -81,6 +82,8 @@ def systemd_unit_install(unit_path: Path, text: str, service: str, *, dry_run: b
         skip_unchanged: an identical previous unit is left alone — no write, no backup, the
             action says 'unchanged' (systemctl still runs: the service must be enabled).
             False — the unit is rewritten every call, as this function always did.
+        enable: run `enable --now <service>` after `daemon-reload`; False — only the reload,
+            for a service unit a timer enables (or a unit installed beside its timer).
 
     Returns:
         dict: `{action, dest, backup, commands}` — `action` is 'written', 'would write'
@@ -91,8 +94,9 @@ def systemd_unit_install(unit_path: Path, text: str, service: str, *, dry_run: b
     ⚠ An identical previous unit is left byte-identical and makes no backup (idempotent re-run).
     """
     run = runner or _systemd_unit_runner
-    commands = ['systemctl --user daemon-reload',
-                f'systemctl --user enable --now {service}']
+    commands = ['systemctl --user daemon-reload']
+    if enable:
+        commands.append(f'systemctl --user enable --now {service}')
     dest = Path(unit_path)
     differs = dest.is_file() and dest.read_text(encoding='utf-8') != text
     unchanged = skip_unchanged and dest.is_file() and not differs
@@ -106,7 +110,8 @@ def systemd_unit_install(unit_path: Path, text: str, service: str, *, dry_run: b
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text, encoding='utf-8')
     run(['systemctl', '--user', 'daemon-reload'])
-    run(['systemctl', '--user', 'enable', '--now', service])
+    if enable:
+        run(['systemctl', '--user', 'enable', '--now', service])
     return {'action': 'unchanged' if unchanged else 'written', 'dest': str(dest),
             'backup': str(backup) if backup else None, 'commands': commands}
 

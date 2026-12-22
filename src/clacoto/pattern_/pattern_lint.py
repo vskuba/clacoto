@@ -95,6 +95,32 @@ def pattern_lint_report(root, cards=None, live: bool = False) -> dict:
     return {'findings': findings, 'files': len(matched), 'exceptions': exceptions}
 
 
+def pattern_lint_findings(items, check) -> list:
+    """Collect findings for many items in one file, each finding keeping its own line.
+
+    Search: several findings per rule, findings with lines, rule over records in one file.
+
+    A rule that reads a file with several records (a service record file, a settings file)
+    calls this with `(line, item)` pairs and a `check(item)` that returns one finding dict or
+    a list of them. The helper flattens the answers and sets each finding's `line` when the
+    check did not name one itself. The engine already runs every returned row as its own
+    finding; this is the small shared spelling for the rules that have many records per file.
+    """
+    out = []
+    for line, item in items:
+        found = check(item)
+        if not found:
+            continue
+        rows = found if isinstance(found, (list, tuple)) else [found]
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            row = dict(row)
+            row.setdefault('line', line)
+            out.append(row)
+    return out
+
+
 def pattern_lint_format(found: list, meta: dict = None) -> str:
     """Render findings as text, with the exception count and the summary line.
 

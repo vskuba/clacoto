@@ -1,10 +1,10 @@
-# Extension declarations — env variables, channels and deprecated names
+# Extension declarations — env variables, channels, deprecated names and service records
 
-> Three declarations travel in an extension's own repository: the environment variables its
-> tools read, the paths and ports it owns, and the old names it still answers to. The base
-> learns them without naming the extension.
+> Four declarations travel in an extension's own repository: the environment variables its
+> tools read, the paths and ports it owns, the old names it still answers to, and the services
+> it runs. The base learns them without naming the extension.
 
-Search: extension env variables declaration, env.json repo file, channel ledger extension paths ports, extension deprecated alias rows, plugin-sidecar declarations
+Search: extension env variables declaration, env.json repo file, channel ledger extension paths ports, extension deprecated alias rows, service record declarations, clacoto.services entry point
 
 ## 1. Environment variables
 
@@ -117,14 +117,29 @@ event), so a hook would read an empty list while adding a schema to hold. The ro
 the stable seam: when a real reader arrives, the group and the fold land then, and no plugin
 rewrite follows.
 
-## 4. Why
+## 4. Service records
+
+A service is declared once in the package's `service_/service.py` as a frozen `ServiceRecord`
+([`pattern_service.md`](pattern_service.md)). Installed packages expose those records through the
+standard entry-point group `clacoto.services`; the one spelling of an entry point is
+`<package>.service_.service:SERVICES`, where `SERVICES` is a list of `ServiceRecord` objects.
+The lint reads that same module and the release tool reads the same entry point with
+`systemd_service_record_discover`. There is no repo file and no second written copy of the
+record: all packages live in one runtime environment.
+
+Discovery returns `{'records': [...], 'errors': [{'package', 'reason'}]}`. A package whose entry
+point is misspelled, does not load, or is not that list is in `errors`; the release tool decides
+what to do instead of treating the missing service as healthy.
+
+
+## 5. Why
 
 A name is declared where its owner can change it: env keys, paths and ports belong to the
 extension that reads them, so the base must not hard-code them. Keeping the declaration in
 the extension's repo lets the extension rename or remove a channel without editing the base,
 and lets the guard point at the one owner when a literal appears elsewhere.
 
-## 5. Example
+## 6. Example
 
 ❌ The base hard-codes `~/.cache/my-agent` in a module.
 ✅ The extension declares the path in `.clacoto/env.json`; the base reads it through

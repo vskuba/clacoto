@@ -103,6 +103,16 @@ def test_install_dry_run_writes_nothing_runs_nothing(tmp_path):
     assert 'systemctl --user enable --now x.service' in report['commands']
 
 
+def test_install_without_enable_runs_only_reload(tmp_path):
+    """`enable=False` reloads the unit and leaves autostart to the timer."""
+    dest = tmp_path / 'x.service'
+    run, calls = _fake_systemctl()
+    report = systemd_unit_install(dest, 'text', 'x.service', runner=run, enable=False)
+    assert report['action'] == 'written'
+    assert calls == [['systemctl', '--user', 'daemon-reload']]
+    assert report['commands'] == ['systemctl --user daemon-reload']
+
+
 def _fake_systemctl():
     """A runner that records the calls; nothing real runs."""
     calls = []

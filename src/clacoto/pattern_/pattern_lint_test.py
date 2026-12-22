@@ -2,13 +2,14 @@
 from pathlib import Path
 
 from clacoto.pattern_.pattern_lint import (_pattern_lint_main, pattern_lint_cards,
-                                           pattern_lint_format, pattern_lint_report)
+                                           pattern_lint_findings, pattern_lint_format,
+                                           pattern_lint_report)
 
 
-def test_pattern_lint_cards_lists_the_three_kinds():
-    """The package exposes the plugin, skill and pattern cards."""
+def test_pattern_lint_cards_lists_the_four_kinds():
+    """The package exposes the plugin, skill, pattern and service cards."""
     cards = pattern_lint_cards()
-    assert {card['entity'] for card in cards} == {'plugin', 'skill', 'pattern'}
+    assert {card['entity'] for card in cards} == {'plugin', 'skill', 'pattern', 'service'}
 
 
 def test_pattern_lint_report_finds_a_bad_skill(tmp_path):
@@ -17,6 +18,20 @@ def test_pattern_lint_report_finds_a_bad_skill(tmp_path):
     report = pattern_lint_report(tmp_path)
     assert report['files'] == 1
     assert any(row['kind'] == 'skill_link' for row in report['findings'])
+
+
+def test_pattern_lint_findings_keeps_each_record_line():
+    """The helper flattens several findings per file and keeps the record line."""
+    items = [(3, {'name': 'a'}), (9, {'name': 'b'})]
+
+    def check(item):
+        if item['name'] == 'a':
+            return [{'expected': 'x', 'found': 'y'}, {'expected': 'z', 'found': 'w'}]
+        return {'expected': 'only', 'found': 'one', 'line': 11}
+
+    found = pattern_lint_findings(items, check)
+    assert [one['line'] for one in found] == [3, 3, 11]
+    assert [one['expected'] for one in found] == ['x', 'z', 'only']
 
 
 def test_pattern_lint_allow_silences_a_finding(tmp_path):

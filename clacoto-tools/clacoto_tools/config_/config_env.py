@@ -553,6 +553,14 @@ CONFIG_ENV_VARS = (
                  'the per-test allowance is the clacoto_real_env mark instead',
                  owner='tests_/tests_live_home_guard.py'),
 
+    # --- service record live rules ---
+    ConfigEnvVar('CLACOTO_SERVICE_RUNTIME', 'the runtime environment directory the live service '
+                 'rules read instead of ~/.claude/plugins/data/clacoto*/venvs/current',
+                 owner='pattern_/pattern_service.py'),
+    ConfigEnvVar('CLACOTO_SERVICE_UNIT_DIR', 'the systemd user unit directory the live service '
+                 'rules read instead of ~/.config/systemd/user',
+                 default='~/.config/systemd/user', owner='pattern_/pattern_service.py'),
+
     # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
     ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',
                  owner='ai_/ai_local.py', replaces=r'[A-Za-z]+\d+_*', renamed_on='2026-12-15',

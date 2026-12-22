@@ -43,7 +43,7 @@ The page and the check have the same name, so knowing one means knowing the othe
 | the page | `docs/rule/pattern_<entity>.md` |
 | the check | `pattern_/pattern_<entity>.py`, with `pattern_<entity>_test.py` beside it |
 
-`<entity>` is one short word: `tool`, `hook`, `test`, `docs`, `plugin`, `skill`. This page is the root of the others, so
+`<entity>` is one short word: `tool`, `hook`, `test`, `docs`, `plugin`, `skill`, `service`. This page is the root of the others, so
 it differs in two things only: its name has no entity, and its sections are its own, not those of § 4.
 
 ### 3.1 The entities
@@ -59,6 +59,7 @@ pattern itself comes first: it is checked by the same command as the others.
 | `hook` | [pattern_hook.md](pattern_hook.md) | A hook is one function of the event, named as its file, with a `HOOK` card saying where it hangs. One dispatcher process per event imports every hook and… | `code_lint` |
 | `outcome` | [pattern_outcome.md](pattern_outcome.md) | One outcome is one learned answer to a search intent: `Outcome / Kind / Do / Look / Avoid / Guard`. The record is English, values are `<snake_case>`… | `code_lint` |
 | `plugin` | [pattern_plugin.md](pattern_plugin.md) | A plugin is a repository with a `.claude-plugin/plugin.json` manifest, a Python package folder named after the plugin, and matching names and versions in the… | `pattern_lint` |
+| `service` | [pattern_service.md](pattern_service.md) | A service is one frozen `ServiceRecord` in the package's `service_/service.py`: its name, description, console script, port, health path, restart policy… | `pattern_lint` |
 | `skill` | [pattern_skill.md](pattern_skill.md) | A skill is one folder under `skills/` with a `SKILL.md` file. Its front matter names it after the folder, describes it, and keeps the combined description… | `pattern_lint` |
 | `test` | [pattern_test.md](pattern_test.md) | A test is not a tool: the catalog does not index it, so the tool naming, Search and CLI rules stand down. The test rules keep a test next to its module, named… | `code_lint` |
 | `tool` | [pattern_tool.md](pattern_tool.md) | Every module tool in the layer and in a project has the same name grammar, order, docstrings and command-line contract. One shape lets a reader find the tool… | `code_lint` |
@@ -69,7 +70,6 @@ Planned, in this order. The row leaves this table when the page appears:
 | Entity | What it will describe |
 |--------|-----------------------|
 | `setting` | one setting: its key, type, default and who reads it |
-| `service` | a process that keeps running: its unit, port and check |
 | `event` | one kind of journal record: its name, its required fields, who writes it and who reads it |
 | `widget` | a block of the terminal: what it shows and how wide it is |
 

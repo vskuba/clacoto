@@ -7,8 +7,9 @@
 Search: run pattern lint, check files against PATTERN cards, pattern lint report, pattern lint json, pattern lint live rules, pattern lint exceptions
 
 The contract is [`docs/rule/pattern.md`](../rule/pattern.md). The cards have their own pages:
-[`pattern_plugin.md`](../rule/pattern_plugin.md), [`pattern_skill.md`](../rule/pattern_skill.md)
-and [`pattern_pattern.md`](../rule/pattern.md) (the pattern pattern itself, in § 7). This page is
+[`pattern_plugin.md`](../rule/pattern_plugin.md), [`pattern_skill.md`](../rule/pattern_skill.md),
+[`pattern_service.md`](../rule/pattern_service.md) and
+[`pattern_pattern.md`](../rule/pattern.md) (the pattern pattern itself, in § 7). This page is
 the command, the file kinds and the accounting around the findings.
 
 ## 1. What it is for
@@ -52,6 +53,7 @@ The tools are:
 | `pattern_lint` | loads the cards, finds the kind, runs the rules, applies allows and prints the report |
 | `pattern_plugin` | the plugin kind: a repository with `.claude-plugin/plugin.json` |
 | `pattern_skill` | the skill kind: `skills/<name>/SKILL.md` |
+| `pattern_service` | the service kind: `service_/service.py` records and their units |
 | `pattern_pattern` | the pattern kind: a pattern page and its check module |
 
 A rule is `lint`, `live` or `reader`. `lint` reads the file and always runs; `live` runs the thing
@@ -86,9 +88,10 @@ run does not include it. Run the command by hand or enable the lint when its deb
   sample cannot test a live rule and cannot recurse into itself.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          321a6050
-pattern_lint  b90e515e  unverified
+page          faaab3b9
+pattern_lint  7055d441  unverified
 pattern_pattern 15ee2898  unverified
 pattern_plugin 1bc0b93d  unverified
+pattern_service ca3e032c  unverified
 pattern_skill db48e8eb  unverified
 -->

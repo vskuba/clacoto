@@ -73,8 +73,9 @@ bring lines from the previous life of the same number.
 
 `systemd_unit` installs a user unit from a template: `@EXEC_START@` is filled with a console
 script beside the interpreter, a differing previous unit is backed up with a timestamp, then
-`daemon-reload` and `enable --now` run. `systemd_service` is the public idempotent seam: an
-identical unit is left byte-identical, but `systemctl` still runs so the service is enabled.
+`daemon-reload` and `enable --now` run. `enable=False` leaves only the reload, for a service unit
+whose timer owns autostart. `systemd_service` is the public idempotent seam: an identical unit is
+left byte-identical, but `systemctl` still runs so the service is enabled.
 
 The caller owns the template text, file name, and service name. A dry run writes nothing and runs
 nothing.
@@ -111,9 +112,9 @@ asked separately; this module does not give it.
   not mean "error level".
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          94e36ad3
+page          db61c659
 systemd_journal 8f8c363d  unverified
 systemd_service d423fc02  unverified
 systemd_status 3876e397  unverified
-systemd_unit  0d1fd39e  unverified
+systemd_unit  27ffce91  unverified
 -->

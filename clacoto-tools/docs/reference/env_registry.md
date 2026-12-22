@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 184 exact variables and 14 open families.
+The layer declares 186 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -215,6 +215,8 @@ extension installed (`docs/rule/ecosystem.md`).
 | `PYTEST_CURRENT_TEST` | the running pytest node id — the tools detect a test run by it | `(empty)` | no | tool_/tool_catalog.py | no | — |
 | `CLACOTO_TESTS_NO_REAL_MODEL` | the test-session switch forbidding a real model load (1 — on); set by the isolation plugin, inherited by subprocesses, lifted by the clacoto_real_encoder marker | `(empty)` | no | tests_/tests_model_guard.py | no | — |
 | `CLACOTO_TESTS_ALLOW_REAL_HOME` | the whole-run escape hatch of the live-HOME guard (1 — the audit hook records nothing, for a deliberate machine-facing run); the per-test allowance is the clacoto_real_env mark instead | `(empty)` | no | tests_/tests_live_home_guard.py | no | — |
+| `CLACOTO_SERVICE_RUNTIME` | the runtime environment directory the live service rules read instead of ~/.claude/plugins/data/clacoto*/venvs/current | `(empty)` | no | pattern_/pattern_service.py | no | — |
+| `CLACOTO_SERVICE_UNIT_DIR` | the systemd user unit directory the live service rules read instead of ~/.config/systemd/user | `~/.config/systemd/user` | no | pattern_/pattern_service.py | no | — |
 | `LLM_*_API_URL` | per-role local server address (the role word stands for <SIZE>) | `(empty)` | no | ai_/ai_local.py | no | `[A-Za-z]+\d+_*` |
 | `LLM_*_API_KEY` | per-role local server key | `(empty)` | yes | ai_/ai_local.py | no | — |
 | `LLM_*_MODEL` | per-role served model name | `(empty)` | no | ai_/ai_local.py | no | — |
