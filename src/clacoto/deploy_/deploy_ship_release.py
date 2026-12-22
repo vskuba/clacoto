@@ -1,0 +1,647 @@
+"""The release list: package discovery, versions, the stamp and the release states.
+
+Search: build the release list, discover installed packages for a release, release stamp
+digest, read and write release states, release lock.
+Documentation: deploy_ship
+"""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import tomllib
+from pathlib import Path
+from packaging.markers import default_environment
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
+from clacoto.deploy_.deploy_plugin import (deploy_plugin_installed_info, deploy_plugin_registry_file)
+from clacoto.deploy_.deploy_integrate import (
+    deploy_integrate_shared_git_head,
+    deploy_integrate_shared_git_source,
+    deploy_integrate_shared_normalize_name,
+    deploy_integrate_shared_project,
+    deploy_integrate_shared_pyprojects,
+)
+from clacoto_tools.file_.file_write_atomic import file_write_atomic
+from clacoto_tools.git_.git_command import git_command_ask
+
+DEPLOY_SHIP_RELEASE_DIR = 'releases'
+DEPLOY_SHIP_VENVS_DIR = 'venvs'
+DEPLOY_SHIP_CURRENT_LINK = 'current'
+DEPLOY_SHIP_RELEASE_LOCK = 'ship.lock'
+
+
+def _ship_data_dir(data_dir='', claude_home=None):
+    if str(data_dir or '').strip():
+        return Path(str(data_dir)).expanduser()
+    env = os.environ.get('CLAUDE_PLUGIN_DATA', '').strip()
+    if env:
+        return Path(env).expanduser()
+    home = Path(claude_home).expanduser() if claude_home else Path(
+        os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
+    plugins = home / 'plugins' / 'data'
+    try:
+        if plugins.is_dir():
+            for name in sorted(os.listdir(plugins)):
+                candidate = plugins / name
+                if (name == 'clacoto' or name.startswith('clacoto-')) and candidate.is_dir():
+                    return candidate
+    except OSError:
+        pass
+    return plugins / 'clacoto-clacoto'
+
+
+def _ship_release_prepare(data_dir, main, head, claude_home, update):
+    base = _ship_release_base(data_dir)
+    base_rows = base.get('packages') if isinstance(base.get('packages'), list) else []
+    known = {deploy_integrate_shared_normalize_name(one.get('name')) for one in base_rows
+             if isinstance(one, dict)}
+    known.update(_ship_repo_dependency_names(main))
+    installed_rows, installed_roots = _ship_installed_rows(
+        claude_home, known_names=known, with_roots=True)
+    if not base_rows and installed_rows:
+        base = {'packages': installed_rows, 'locked': base.get('locked') or {}}
+    target_rows = (_ship_package_rows(main, head, update=update, claude_home=claude_home)
+                   if main else installed_rows if update else [])
+    merged = _ship_release_merge(base.get('packages') or [], target_rows)
+    if not merged:
+        return {'merged': [], 'payload': None}
+    roots = dict(installed_roots)
+    roots.update(_ship_repo_roots(main))
+    locked, conflicts, any_root = _ship_release_locked(merged, roots)
+    if not any_root:
+        locked = base.get('locked') if isinstance(base.get('locked'), dict) else {}
+    locked_error = ('incompatible third-party demands: ' + ' | '.join(conflicts) if conflicts else '')
+    core_version = _ship_core_version(merged)
+    stamp = _ship_release_stamp(merged, locked, core_version)
+    release_path = Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json'
+    existing = _ship_read_release(release_path)
+    try:
+        present = release_path.exists()
+    except OSError as bad:
+        raise RuntimeError(f'cannot inspect release list {release_path}: {bad}') from bad
+    if present and existing is None:
+        raise RuntimeError(f'release list {release_path} is unreadable; refusing to overwrite it')
+    previous_stamp = _ship_current_stamp(data_dir)
+    if existing and existing.get('stamp') == stamp:
+        payload, state = existing, _ship_release_state(existing, previous_stamp, stamp)
+    else:
+        payload, state = _ship_new_release(stamp, merged, locked, release_path), 'from_start'
+    return {'base': base, 'target_rows': target_rows, 'merged': merged, 'locked': locked,
+            'locked_error': locked_error, 'core_version': core_version, 'stamp': stamp,
+            'release_path': release_path, 'existing': existing, 'roots': roots,
+            'previous_stamp': previous_stamp, 'payload': payload, 'state': state}
+
+
+def _ship_release_base(data_dir):
+    data = Path(data_dir)
+    link = data / DEPLOY_SHIP_VENVS_DIR / DEPLOY_SHIP_CURRENT_LINK
+    try:
+        has_link = link.is_symlink()
+    except OSError as bad:
+        raise RuntimeError(f'cannot inspect current release link {link}: {bad}') from bad
+    if has_link:
+        stamp = _ship_current_stamp(data)
+        current = _ship_read_release(data / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json') if stamp else None
+        # A generation before release lists has no base: packages come from discovery.
+        return current or {'packages': [], 'locked': {}}
+    path = _ship_latest_release(data)
+    got = _ship_read_release(path) if path else None
+    if got and str(got.get('result') or '') not in ('failed', 'rolled_back'):
+        return got
+    return {'packages': [], 'locked': {}}
+
+
+def _ship_latest_release(data_dir):
+    directory = Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR
+    try:
+        files = [one for one in directory.glob('*.json') if one.is_file()]
+        files.sort(key=lambda one: one.stat().st_mtime)
+    except OSError as bad:
+        raise RuntimeError(f'cannot read release lists in {directory}: {bad}') from bad
+    return files[-1] if files else None
+
+
+def _ship_read_release(path):
+    try:
+        with open(path, encoding='utf-8') as handle:
+            got = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) else None
+
+
+def _ship_current_release(data_dir):
+    stamp = _ship_current_stamp(data_dir)
+    return (_ship_read_release(Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json')
+            if stamp else None)
+
+
+def _ship_current_stamp(data_dir):
+    link = Path(data_dir) / DEPLOY_SHIP_VENVS_DIR / DEPLOY_SHIP_CURRENT_LINK
+    try:
+        return Path(os.readlink(link)).name if link.is_symlink() else ''
+    except FileNotFoundError:
+        return ''
+    except OSError as bad:
+        raise RuntimeError(f'cannot read current release link {link}: {bad}') from bad
+
+
+def _ship_release_state(payload, current_stamp, stamp):
+    result = str(payload.get('result') or '')
+    if current_stamp == stamp and result == 'live':
+        return 'live'
+    if current_stamp == stamp and result in ('checked', 'built', 'live'):
+        return 'after_switch'
+    return 'from_start'
+
+
+def _ship_new_release(stamp, packages, locked, path):
+    now = _ship_now()
+    return {'stamp': stamp, 'created': now, 'packages': packages, 'locked': locked,
+            'result': 'planned', 'reason': '',
+            'journal': [{'at': now, 'result': 'planned', 'reason': ''}]}
+
+
+def _ship_release_reset(payload):
+    """A finished attempt starts over: its unit snapshot is of that day, the check takes a new one."""
+    payload = dict(payload)
+    payload.pop('services', None)
+    payload.pop('previous', None)
+    payload.update(result='planned', reason='', journal=list(payload.get('journal') or []))
+    return payload
+
+
+def _ship_release_mark(data_dir, payload, status, reason, write=True):
+    now = _ship_now()
+    payload.update(result=status, reason=reason or '',
+                   journal=list(payload.get('journal') or []) +
+                   [{'at': now, 'result': status, 'reason': reason or ''}])
+    if write:
+        _ship_write_release(data_dir, payload)
+    return payload
+
+
+def _ship_write_release(data_dir, payload):
+    path = Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{payload["stamp"]}.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    file_write_atomic(str(path), json.dumps(payload, indent=2, sort_keys=True) + '\n')
+
+
+def _ship_now():
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+
+
+def _ship_package_rows(main, head, update=False, claude_home=None):
+    repo_rows = _ship_repo_rows(main, head, update=update, claude_home=claude_home)
+    known = {deploy_integrate_shared_normalize_name(one.get('name')) for one in repo_rows
+             if one.get('name')}
+    known.update(_ship_repo_dependency_names(main))
+    installed_rows, roots = _ship_installed_rows(claude_home, known_names=known, with_roots=True)
+    rows = _ship_release_merge(installed_rows, repo_rows)
+    roots.update(_ship_repo_roots(main))
+    return _ship_add_git_libraries(rows, roots)
+
+
+def _ship_repo_rows(main, head, update=False, claude_home=None):
+    rows = []
+    if not main:
+        return rows
+    root = Path(main)
+    try:
+        remote = git_command_ask(root, 'remote', 'get-url', 'origin') or ''
+    except Exception:                                # noqa: BLE001 — source may be a local path
+        remote = ''
+    for pyproject in (root / 'pyproject.toml', root / 'clacoto-tools' / 'pyproject.toml'):
+        try:
+            with open(pyproject, 'rb') as handle:
+                data = tomllib.load(handle)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError) as bad:
+            raise RuntimeError(f'cannot read package metadata {pyproject}: {bad}') from bad
+        project = data.get('project') if isinstance(data, dict) else None
+        if not isinstance(project, dict):
+            continue
+        name = str(project.get('name') or '').strip()
+        if not name:
+            continue
+        commit = str(head or '').strip()
+        if not commit and update:
+            try:
+                commit = str(deploy_plugin_installed_info(root, claude_home).get('commit') or '')
+            except Exception:                        # noqa: BLE001 — fall back to an empty commit
+                commit = ''
+        row = {'name': name, 'version': str(project.get('version') or '').strip(),
+               'source': remote or str(root), 'commit': commit}
+        if pyproject.parent.name == 'clacoto-tools':
+            row['subdirectory'] = 'clacoto-tools'
+        rows.append(row)
+    return rows
+
+
+def _ship_installed_rows(claude_home=None, known_names=(), with_roots=False):
+    entries, roots = _ship_registry_entries(claude_home, known_names=known_names)
+    rows = _ship_add_git_libraries([one['row'] for one in entries], roots)
+    return (rows, roots) if with_roots else rows
+
+
+def _ship_registry_entries(claude_home=None, known_names=()):
+    home = Path(claude_home) if claude_home else Path(
+        os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
+    try:
+        registry = deploy_plugin_registry_file(home)
+    except Exception as bad:                         # noqa: BLE001 — a registry read failure must refuse
+        raise RuntimeError(f'cannot find the installed plugin registry: {bad}') from bad
+    if registry is None:
+        return [], {}
+    try:
+        with open(registry, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as bad:
+        raise RuntimeError(f'cannot read the installed plugin registry {registry}: {bad}') from bad
+    plugins = data.get('plugins') if isinstance(data, dict) else None
+    if not isinstance(plugins, dict):
+        raise RuntimeError(f'installed plugin registry {registry} has no plugins table')
+    marketplaces = _ship_marketplaces(home)
+    known = {deploy_integrate_shared_normalize_name(one) for one in known_names if one}
+    entries, roots = [], {}
+    for key in sorted(plugins):
+        raw_entries = plugins[key]
+        if isinstance(raw_entries, dict):
+            raw_entries = [raw_entries]
+        if not isinstance(raw_entries, list):
+            continue
+        for entry in raw_entries:
+            if not isinstance(entry, dict):
+                continue
+            install = str(entry.get('installPath') or '').strip()
+            root = Path(install) if install else None
+            project, tool_project = deploy_integrate_shared_project(root, tools=True) if root else ({}, {})
+            name = str(project.get('name') or '').strip()
+            version = str(project.get('version') or '').strip()
+            if not name and root is not None:
+                try:
+                    with open(root / '.claude-plugin' / 'plugin.json', encoding='utf-8') as handle:
+                        meta = json.load(handle)
+                    if isinstance(meta, dict):
+                        name = str(meta.get('name') or '').strip()
+                        version = str(meta.get('version') or version).strip()
+                except (OSError, ValueError):
+                    pass
+            if not name:
+                name = str(key).split('@', 1)[0]
+                version = str(entry.get('version') or '').strip()
+            if not name or (not project and
+                            deploy_integrate_shared_normalize_name(name) not in known):
+                continue
+            commit = str(entry.get('gitCommitSha') or '').strip()
+            source = _ship_installed_source(home, key, root, marketplaces)
+            if not commit:
+                commit = deploy_integrate_shared_git_head(root if root is not None else Path(source))
+            entries.append({'row': {'name': name, 'version': version, 'source': source,
+                                    'commit': commit}, 'root': root, 'key': key, 'entry': entry})
+            if root is not None:
+                roots[deploy_integrate_shared_normalize_name(name)] = root
+            if tool_project.get('name'):
+                tool_row = {'name': str(tool_project['name']),
+                            'version': str(tool_project.get('version') or ''),
+                            'source': source, 'commit': commit, 'subdirectory': 'clacoto-tools'}
+                entries.append({'row': tool_row, 'root': root / 'clacoto-tools',
+                                'key': key, 'entry': entry})
+                roots[deploy_integrate_shared_normalize_name(tool_row['name'])] = root / 'clacoto-tools'
+    return entries, roots
+
+
+def _ship_marketplaces(home):
+    try:
+        with open(Path(home) / 'plugins' / 'known_marketplaces.json', encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _ship_installed_source(home, key, root, marketplaces):
+    if root is not None:
+        remote = deploy_integrate_shared_git_source(root)
+        if remote:
+            return remote
+    marketplace = str(key).split('@', 1)[1] if '@' in str(key) else ''
+    one = marketplaces.get(marketplace) if isinstance(marketplaces, dict) else None
+    if isinstance(one, dict):
+        location = one.get('installLocation')
+        source = one.get('source')
+        if isinstance(source, dict):
+            kind = str(source.get('source') or '')
+            if kind == 'github' and source.get('repo'):
+                return 'https://github.com/' + str(source['repo']).rstrip('/')
+            if kind == 'git' and source.get('url'):
+                return str(source['url'])
+            if kind == 'directory' and source.get('path'):
+                path = Path(str(source['path'])).expanduser()
+                return deploy_integrate_shared_git_source(path) or str(path)
+        if location:
+            path = Path(str(location)).expanduser()
+            remote = deploy_integrate_shared_git_source(path)
+            if remote:
+                return remote
+    return str(root) if root is not None else ''
+
+
+def _ship_repo_dependency_names(main):
+    names = set()
+    if not main:
+        return names
+    for pyproject in deploy_integrate_shared_pyprojects(Path(main)):
+        try:
+            with open(pyproject, 'rb') as handle:
+                data = tomllib.load(handle)
+        except (OSError, ValueError):
+            continue
+        project = data.get('project') if isinstance(data, dict) else None
+        deps = project.get('dependencies') if isinstance(project, dict) else None
+        for one in deps if isinstance(deps, list) else []:
+            name = re.split(r'[\s<>=!~;\[@]', str(one).strip(), maxsplit=1)[0]
+            if name:
+                names.add(deploy_integrate_shared_normalize_name(name))
+    return names
+
+
+def _ship_repo_roots(main):
+    roots = {}
+    if not main:
+        return roots
+    for pyproject in deploy_integrate_shared_pyprojects(Path(main)):
+        try:
+            with open(pyproject, 'rb') as handle:
+                data = tomllib.load(handle)
+        except (OSError, ValueError):
+            continue
+        project = data.get('project') if isinstance(data, dict) else None
+        if isinstance(project, dict) and project.get('name'):
+            roots[deploy_integrate_shared_normalize_name(project['name'])] = pyproject.parent
+    return roots
+
+
+def _ship_add_git_libraries(rows, roots):
+    by_name = {deploy_integrate_shared_normalize_name(one.get('name')): dict(one)
+               for one in rows if isinstance(one, dict) and one.get('name')}
+    for name in list(by_name):
+        root = roots.get(name)
+        if root is None or not (Path(root) / 'pyproject.toml').is_file():
+            continue
+        try:
+            with open(Path(root) / 'pyproject.toml', 'rb') as handle:
+                data = tomllib.load(handle)
+        except (OSError, ValueError):
+            continue
+        sources = (data.get('tool') or {}).get('uv', {}).get('sources') \
+            if isinstance(data, dict) else None
+        if isinstance(sources, dict):
+            for library, source in sorted(sources.items()):
+                git = str((source or {}).get('git') or '').strip() \
+                    if isinstance(source, dict) else ''
+                rev = str((source or {}).get('rev') or '').strip() \
+                    if isinstance(source, dict) else ''
+                key = deploy_integrate_shared_normalize_name(library)
+                if git and rev and key not in by_name:
+                    by_name[key] = {
+                        'name': str(library), 'source': git, 'commit': rev,
+                        'version': _ship_locked_library_version(Path(root), library, git, rev)}
+        pinned = Path(root) / 'requirements-pinned.txt'
+        for line in _ship_pinned_lines(pinned):
+            match = re.match(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*@\s*'
+                             r'git\+(?P<url>[^\s@]+?)@(?P<rev>[0-9a-fA-F]{40,64})(?:#.*)?$', line)
+            if not match:
+                continue
+            key = deploy_integrate_shared_normalize_name(match.group(1))
+            if key not in by_name:
+                by_name[key] = {
+                    'name': match.group(1), 'source': match.group('url'), 'commit': match.group('rev'),
+                    'version': _ship_locked_library_version(
+                        Path(root), match.group(1), match.group('url'), match.group('rev'))}
+    return [by_name[name] for name in sorted(by_name)]
+
+
+def _ship_locked_library_version(root, name, git, rev):
+    try:
+        with open(Path(root) / 'uv.lock', 'rb') as handle:
+            data = tomllib.load(handle)
+    except (OSError, ValueError):
+        data = {}
+    packages = data.get('package') if isinstance(data, dict) else None
+    if isinstance(packages, list):
+        for one in packages:
+            if not isinstance(one, dict) or \
+                    deploy_integrate_shared_normalize_name(one.get('name')) != \
+                    deploy_integrate_shared_normalize_name(name):
+                continue
+            source = one.get('source')
+            if isinstance(source, dict) and rev and (
+                    rev in str(source.get('git') or '') or rev == str(source.get('rev') or '')):
+                if one.get('version'):
+                    return str(one['version'])
+    return ''
+
+
+def _ship_release_locked(packages, roots):
+    package_names = {deploy_integrate_shared_normalize_name(one.get('name'))
+                     for one in packages if one.get('name')}
+    origins, any_root = {}, False
+    for name, root in sorted(roots.items()):
+        path = Path(root) / 'requirements-pinned.txt'
+        if not path.is_file():
+            continue
+        any_root = True
+        for line in _ship_pinned_lines(path):
+            requirement = _ship_requirement(line)
+            if requirement is None:
+                continue
+            req_name, version, marker_ok = requirement
+            if not marker_ok or not req_name or not version or req_name in package_names:
+                continue
+            origins.setdefault(req_name, {}).setdefault(version, set()).add(name)
+    locked, conflicts = {}, []
+    for name in sorted(origins):
+        versions = origins[name]
+        if len(versions) > 1:
+            conflicts.append('; '.join(
+                f'{", ".join(sorted(origins[name][version]))} requires {name}=={version}'
+                for version in sorted(versions)))
+            continue
+        locked[name] = next(iter(versions))
+    return locked, conflicts, any_root
+
+
+def _ship_pinned_lines(path):
+    try:
+        text = Path(path).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return []
+    return [line.strip() for line in text.splitlines()
+            if line.strip() and not line.lstrip().startswith(('#', '-'))]
+
+
+def _ship_requirement(line):
+    text = str(line).split(' #', 1)[0].strip()
+    if not text or '@' in text:
+        return None
+    try:
+        req = Requirement(text)
+    except Exception:                                # noqa: BLE001 — a malformed line is not a pin
+        return None
+    if req.url or (req.marker is not None and not req.marker.evaluate(default_environment())):
+        return None
+    version = next((spec.version for spec in req.specifier if spec.operator in ('==', '===')), '')
+    return deploy_integrate_shared_normalize_name(req.name), version, True
+
+
+def _ship_release_merge(base_packages, target_rows):
+    by_name = {str(one['name']): dict(one) for one in base_packages
+               if isinstance(one, dict) and one.get('name')}
+    by_name.update({str(one['name']): dict(one) for one in target_rows if one.get('name')})
+    return [by_name[name] for name in sorted(by_name)]
+
+
+def _ship_core_version(packages):
+    for one in packages:
+        if str(one.get('name') or '').strip().lower().replace('_', '-') == 'clacoto':
+            return str(one.get('version') or '')
+    return str((packages[0] if packages else {}).get('version') or '')
+
+
+def _ship_release_stamp(packages, locked, core_version):
+    canonical = json.dumps({'packages': packages, 'locked': locked}, sort_keys=True,
+                           separators=(',', ':'), ensure_ascii=True).encode('utf-8')
+    return f'{core_version}@{hashlib.sha256(canonical).hexdigest()}'
+
+
+def _ship_package_roots(main):
+    roots = [Path(main)] if main else []
+    try:
+        roots.extend(Path(one) for one in deploy_dependent_roots())
+    except Exception:                                # noqa: BLE001 — discovery is best effort
+        pass
+    out, seen = [], set()
+    for root in roots:
+        try:
+            key = str(root.resolve())
+        except OSError:
+            key = str(root)
+        if key not in seen and root.is_dir():
+            seen.add(key)
+            out.append(root)
+    return out
+
+
+def _ship_check_ranges(roots, packages):
+    versions = {deploy_integrate_shared_normalize_name(one.get('name')): str(one.get('version') or '')
+                for one in packages if deploy_integrate_shared_normalize_name(one.get('name'))}
+    for root in roots:
+        for pyproject in deploy_integrate_shared_pyprojects(Path(root)):
+            try:
+                with open(pyproject, 'rb') as handle:
+                    data = tomllib.load(handle)
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError) as bad:
+                return f'cannot read {pyproject} for the dependency range check: {bad}'
+            project = data.get('project') if isinstance(data, dict) else None
+            if not isinstance(project, dict):
+                continue
+            requirements = list(project.get('dependencies') or [])
+            optional = project.get('optional-dependencies')
+            if isinstance(optional, dict):
+                for group in optional.values():
+                    requirements.extend(group or [])
+            groups = data.get('dependency-groups')
+            if isinstance(groups, dict):
+                for group in groups.values():
+                    if isinstance(group, list):
+                        requirements.extend(one for one in group if isinstance(one, str))
+            for requirement in requirements:
+                if not isinstance(requirement, str):
+                    continue
+                match = re.match(
+                    r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*([^;]*?)(?:\s*;.*)?$',
+                    requirement)
+                if not match:
+                    continue
+                name = deploy_integrate_shared_normalize_name(match.group(1))
+                spec = (match.group(2) or '').strip()
+                if name in versions and spec and not _ship_version_matches(versions[name], spec):
+                    floor_higher = False
+                    try:
+                        current = Version(versions[name])
+                        for one_spec in SpecifierSet(spec):
+                            if one_spec.operator == '>' and current <= Version(one_spec.version):
+                                floor_higher = True
+                            elif one_spec.operator == '>=' and current < Version(one_spec.version):
+                                floor_higher = True
+                            elif one_spec.operator in ('==', '===') and \
+                                    current != Version(one_spec.version) and \
+                                    current < Version(one_spec.version):
+                                floor_higher = True
+                    except Exception:                # noqa: BLE001 — malformed spec is not a floor
+                        floor_higher = False
+                    provider = ''
+                    if floor_higher:
+                        for row in packages:
+                            if deploy_integrate_shared_normalize_name(row.get('name')) != name:
+                                continue
+                            source = str(row.get('source') or '').split('#', 1)[0].rstrip('/')
+                            provider = Path(source).name
+                            if provider.endswith('.git'):
+                                provider = provider[:-4]
+                            if re.fullmatch(r'[0-9a-fA-F]{7,64}', provider):
+                                provider = ''
+                            break
+                        provider = provider or name
+                    if floor_higher:
+                        return (f'dependency range excludes {name} {versions[name]}: '
+                                f'{pyproject} requires {requirement!r}; release {provider} first, '
+                                'before building anything')
+                    return (f'dependency range excludes {name} {versions[name]}: '
+                            f'{pyproject} requires {requirement!r}')
+    return ''
+
+
+def _ship_version_matches(version, spec):
+    return Version(str(version)) in SpecifierSet(str(spec))
+
+
+def _ship_release_lock_acquire(data_dir, main, res):
+    data = Path(data_dir)
+    data.mkdir(parents=True, exist_ok=True)
+    path = data / DEPLOY_SHIP_RELEASE_LOCK
+    handle = open(path, 'a+', encoding='utf-8')
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.seek(0)
+        holder = handle.read().strip() or 'unknown holder'
+        handle.close()
+        return None, holder
+    handle.seek(0)
+    handle.truncate()
+    handle.write(json.dumps({'pid': os.getpid(), 'user': os.environ.get('USER', ''),
+                             'started': int(time.time()), 'repo': str(main or ''),
+                             'argv': ' '.join(sys.argv)}))
+    handle.flush()
+    return handle, path
+
+
+def _ship_lock_release(handle):
+    if handle is None:
+        return
+    for action in (lambda: (handle.seek(0), handle.truncate(), handle.flush()),
+                   lambda: fcntl.flock(handle.fileno(), fcntl.LOCK_UN), handle.close):
+        try:
+            action()
+        except OSError:
+            pass

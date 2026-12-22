@@ -758,6 +758,7 @@ source = { editable = "." }
 dependencies = [
     { name = "clacoto-tools" },
     { name = "httpx" },
+    { name = "packaging" },
 ]
 
 [package.optional-dependencies]
@@ -782,6 +783,7 @@ requires-dist = [
     { name = "clacoto-tools", extras = ["tools"], marker = "extra == 'tools'", editable = "clacoto-tools" },
     { name = "clacoto-tools", extras = ["vision"], marker = "extra == 'vision'", editable = "clacoto-tools" },
     { name = "httpx", specifier = ">=0.28" },
+    { name = "packaging", specifier = ">=23" },
 ]
 provides-extras = ["tools", "doc", "vision", "rerank"]
 

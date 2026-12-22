@@ -141,6 +141,85 @@ def deploy_plugin_registry_file(home):
     return None
 
 
+def deploy_plugin_identity(base) -> dict:
+    """The plugin and marketplace names a repo declares, and its registry key.
+
+    Search: plugin identity name marketplace, plugin install key, read plugin manifest name.
+
+    A repo without `.claude-plugin/plugin.json` is not a plugin: every name is empty. The
+    marketplace name comes from the marketplace manifest when there is one, else the plugin
+    name (the single-plugin marketplace convention); the key is `<plugin>@<marketplace>`.
+    Broken manifests degrade to empty names, never an exception.
+    """
+    root = Path(base)
+    out = {'plugin': '', 'marketplace': '', 'key': '', 'version': '', 'manifest': {},
+           'plugin_repo': False}
+    data, error = _deploy_plugin_read_json(root / '.claude-plugin' / 'plugin.json')
+    if error or not isinstance(data, dict):
+        return out
+    name = str(data.get('name') or '').strip()
+    if not name:
+        return out
+    marketplace = _deploy_plugin_marketplace_name(root) or name
+    out.update(plugin=name, marketplace=marketplace, key=f'{name}@{marketplace}',
+               version=str(data.get('version') or '').strip(), manifest=data,
+               plugin_repo=True)
+    return out
+
+
+def deploy_plugin_installed_info(base, claude_home=None) -> dict:
+    """What the machine's installed-plugin registry says about this repo's plugin.
+
+    Search: installed plugin version and commit, installed_plugins.json entry lookup, plugin
+    install path and registry state.
+
+    Reads the registry the plugin consistency check and the cache sweep already share
+    (`deploy_plugin_registry_file`), never writes it. Entries may be a list (one per scope)
+    or a single object; the first non-empty commit, version and install path answer. A
+    missing registry is an uninstalled plugin, a broken one carries `error`, never a crash.
+    """
+    root = Path(base)
+    home = Path(claude_home) if claude_home else Path(
+        os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
+    identity = deploy_plugin_identity(root)
+    out = {'home': str(home), 'registry': '', 'plugin': identity['plugin'],
+           'marketplace': identity['marketplace'], 'key': identity['key'],
+           'manifest_version': identity['version'], 'installed': False, 'entries': [],
+           'commit': '', 'version': '', 'path': '', 'error': ''}
+    registry = deploy_plugin_registry_file(home)
+    if registry is None:
+        return out
+    out['registry'] = str(registry)
+    data, error = _deploy_plugin_read_json(registry)
+    if error:
+        out['error'] = error
+        return out
+    plugins = data.get('plugins') if isinstance(data, dict) else None
+    if not isinstance(plugins, dict):
+        out['error'] = f'{registry} has no `plugins` table'
+        return out
+    entries = plugins.get(identity['key'])
+    if isinstance(entries, dict):
+        entries = [entries]
+    if not isinstance(entries, list):
+        return out
+    out['entries'] = entries
+    out['installed'] = bool(entries)
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        commit = str(entry.get('gitCommitSha') or '').strip()
+        if commit and not out['commit']:
+            out['commit'] = commit
+        version = str(entry.get('version') or '').strip()
+        if version and not out['version']:
+            out['version'] = version
+        path = str(entry.get('installPath') or '').strip()
+        if path and not out['path']:
+            out['path'] = path
+    return out
+
+
 def _deploy_plugin_entry_check(base, key, entry, head, upstream):
     """One installed entry: the install path exists, and its commit is not behind HEAD/upstream."""
     if not isinstance(entry, dict):

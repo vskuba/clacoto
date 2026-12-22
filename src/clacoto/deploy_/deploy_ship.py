@@ -1,0 +1,605 @@
+"""Ship a release: integrate, push, release, verify and bump pins.
+Search: push landed branch and update the installed plugin, bump a pinned git dependency and
+relock, land and release a plugin, ship a land to live, deploy ship, update installed plugin
+after push, pins consumer worktrees, ship status, release list build switch rollback, audit
+release rules.
+Documentation: deploy_ship
+`deploy_ship` orders the steps, reports each row and returns the exit code. The release list,
+switch, pins and read-only status/audit live in their own modules.
+    cct deploy_.deploy_ship <repo> <branch> [<branch> ...] [--push] [--dry-run]
+    cct deploy_.deploy_ship <repo> --resume [--push] [--pins]
+    cct deploy_.deploy_ship <repo> --update [--dry-run]
+    cct deploy_.deploy_ship --status <repo>
+    cct deploy_.deploy_ship --audit <repo>
+"""
+import argparse
+import os
+import shlex
+import sys
+import time
+from pathlib import Path
+from clacoto.deploy_.deploy_integrate import (
+    DEPLOY_SHARED_COMMAND_TIMEOUT,
+    DEPLOY_SHARED_GIT_TIMEOUT,
+    DEPLOY_SHARED_TAIL,
+    DeployLog,
+    deploy_integrate,
+    deploy_integrate_format,
+    deploy_integrate_profile,
+    deploy_integrate_shared_fill,
+    deploy_integrate_shared_git,
+    deploy_integrate_shared_remote_state,
+    deploy_integrate_shared_remote_url,
+    deploy_integrate_shared_row,
+    deploy_integrate_shared_run,
+    deploy_integrate_shared_tail,
+)
+from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
+from clacoto.deploy_.deploy_precheck import deploy_precheck
+from clacoto.deploy_.deploy_ship_audit import (
+    _ship_audit_format,
+    _ship_audit_rule_names,
+    _ship_status_format,
+    deploy_ship_audit,
+    deploy_ship_audit_status,
+)
+from clacoto.deploy_.deploy_ship_release import (
+    DEPLOY_SHIP_CURRENT_LINK,
+    DEPLOY_SHIP_RELEASE_DIR,
+    DEPLOY_SHIP_VENVS_DIR,
+    _ship_core_version,
+    _ship_current_release,
+    _ship_current_stamp,
+    _ship_data_dir,
+    _ship_lock_release,
+    _ship_new_release,
+    _ship_package_rows,
+    _ship_release_base,
+    _ship_release_mark,
+    _ship_release_merge,
+    _ship_release_prepare,
+    _ship_release_stamp,
+)
+from clacoto.deploy_.deploy_ship_pins import deploy_ship_pins, _ship_pins_step
+from clacoto.deploy_.deploy_ship_switch import (
+    _ship_after_switch,
+    _ship_release_flow,
+    _ship_release_lock_acquire,
+)
+from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
+from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
+from clacoto_tools.git_.git_command import git_command_ask, git_command_run
+from clacoto_tools.git_.git_ref import (
+    git_ref_default_branch,
+    git_ref_is_ancestor,
+    git_ref_rev_parse,
+)
+
+DEPLOY_SHIP_RELEASE_LOCK = 'ship.lock'
+
+
+def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=False,
+                worktree_root='', claude_home=None, data_dir='', update=False) -> dict:
+    """Ship one repository: integrate, optionally push, release, verify, and bump pins.
+
+    Search: push landed branch and update the installed plugin, bump a pinned git dependency
+    and relock, land and release a plugin, ship a land to live, deploy ship, update mode.
+    """
+    res = {
+        'ok': False,
+        'repo': '',
+        'main': '',
+        'default': '',
+        'head': '',
+        'remote': '',
+        'steps': [],
+        'commands': [],
+        'error': '',
+        'tail': '',
+        'log': '',
+        'next': '',
+        'pins': [],
+        'dry_run': bool(dry_run),
+        'resume': bool(resume),
+        'update': bool(update),
+        'lock': '',
+        'data_dir': '',
+        'release': {},
+    }
+    log = DeployLog(None)
+    try:
+        main, name, base, profile, default, head = _ship_target(
+            repo, update, worktree_root)
+        data = _ship_data_dir(data_dir, claude_home)
+        res.update(
+            repo=name,
+            main=str(main or ''),
+            base=str(base),
+            default=default,
+            head=head,
+            data_dir=str(data),
+        )
+        if not dry_run:
+            log_path = base / (
+                f'{name or "release"}-ship-'
+                f'{time.strftime("%Y%m%d-%H%M%S")}-{os.getpid()}.log')
+            log = DeployLog(log_path)
+            res['log'] = str(log_path)
+        wanted = list(refs or []) if not isinstance(refs, str) else [refs]
+        if resume and not dry_run:
+            log.write(f'# resume {main or "(release list)"} at {head}')
+        if update and wanted:
+            return _ship_stop(
+                res, log, 'update_refs', '--update takes no branches or commits', main, base)
+        if not _ship_integrate_step(
+                res, log, main, base, profile, update, resume, wanted, dry_run):
+            return _ship_end(res, log, None, main, base)
+        if main:
+            default = git_ref_default_branch(main)
+            head = git_ref_rev_parse(main, default)
+            profile = deploy_integrate_profile(main)
+            res.update(default=default, head=head)
+        if not _ship_push_step(
+                res, log, main, default, head, profile, push, dry_run, pins):
+            return _ship_end(res, log, None, main, base)
+        if not _ship_release_flow(
+                res, log, main, head, profile, data, claude_home, update, dry_run):
+            return _ship_end(res, log, None, main, base)
+        if not _ship_pins_stage(
+                res, log, main, head, worktree_root, pins, dry_run):
+            return _ship_end(res, log, None, main, base)
+        res['ok'] = True
+        return _ship_end(res, log, None, main, base)
+    except Exception as bad:                         # noqa: BLE001 — one report, never a traceback
+        res['error'] = str(bad) or type(bad).__name__
+        res['tail'] = deploy_integrate_shared_tail(f'{type(bad).__name__}: {bad}')
+        if not any(one['result'] == 'failed' for one in res['steps']):
+            deploy_integrate_shared_row(
+                res, 'ship', time.monotonic(), 'failed', res['error'], reason='error')
+        log.write(f'FAILED: {res["error"]}')
+        return _ship_end(
+            res, log, None, main if res.get('main') else None,
+            Path(res['base']) if res.get('base') else None)
+
+
+def deploy_ship_status(repo, claude_home=None, data_dir='') -> dict:
+    """Read-only status for one repository: land, push, install, services, release and pins.
+
+    Search: ship status, is the land pushed, installed plugin version, service running,
+    pinned consumer versions, deploy ship --status, current release list.
+    """
+    return deploy_ship_audit_status(repo, claude_home=claude_home, data_dir=data_dir)
+
+
+def deploy_ship_format(res) -> str:
+    """The compact terminal report: step/result/seconds/reason table, then what is live.
+
+    Search: ship report table, ship failure reason and log path, ship status output.
+    """
+    if isinstance(res, dict) and 'landed' in res and 'steps' not in res:
+        return _ship_status_format(res)
+    lines = [
+        f'ship {res.get("repo", "")}: {res.get("default", "")} @ '
+        f'{(res.get("head") or "")[:12]}'
+    ]
+    if res.get('dry_run'):
+        lines.append('dry-run: nothing is changed')
+    lines.append(f'{"step":<12} {"result":<8} {"seconds":>8}  reason')
+    for row in res.get('steps') or []:
+        reason, detail = row.get('reason') or '', row.get('detail') or ''
+        text = f'{reason}: {detail}' if reason and detail else (reason or detail)
+        lines.append(
+            f'{row["step"]:<12} {row["result"]:<8} {row["sec"]:>7.2f}s  {text}')
+    release = res.get('release') if isinstance(res.get('release'), dict) else {}
+    result = str(release.get('result') or '')
+    if result == 'live' and release.get('stamp'):
+        live = f'{release["stamp"]} (live)'
+    elif result == 'rolled_back':
+        live = f'{release.get("previous") or "previous environment"} (rolled back)'
+    else:
+        live = 'unchanged'
+    lines.append(f'live: {live}')
+    if res.get('commands'):
+        lines.append('commands:')
+        lines.extend(f'  $ {one}' for one in res['commands'])
+    if res.get('ok'):
+        if res.get('next'):
+            lines.append(f'next: {res["next"]}')
+        elif res.get('error'):
+            lines.append(f'ok with a failure note: {res["error"]}')
+    else:
+        lines.append(f'FAILED: {res.get("error", "")}')
+        tail = (res.get('tail') or '').strip()
+        if tail:
+            lines.append('last relevant lines:')
+            lines.extend(
+                '  ' + one for one in tail.splitlines()[-DEPLOY_SHARED_TAIL:])
+    if res.get('log'):
+        lines.append(f'log: {res["log"]}')
+    if res.get('lock'):
+        lines.append(f'lock: {res["lock"]}')
+    return '\n'.join(lines)
+
+
+def _ship_target(repo, update, worktree_root):
+    if update and not repo:
+        return None, '', deploy_workdirs_root(worktree_root), {}, '', ''
+    main = config_root_main_root(Path(repo).resolve())
+    if not config_root_git(main, 'rev-parse', '--git-dir'):
+        raise RuntimeError(f'{main} is not a git repository')
+    default = git_ref_default_branch(main)
+    return (
+        main,
+        main.name,
+        deploy_workdirs_root(worktree_root),
+        deploy_integrate_profile(main),
+        default,
+        git_ref_rev_parse(main, default),
+    )
+
+
+def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, dry_run):
+    started = time.monotonic()
+    if update:
+        deploy_integrate_shared_row(
+            res, 'integrate', started, 'skipped',
+            'update mode: no landing, no push', reason='update')
+    elif resume:
+        deploy_integrate_shared_row(
+            res, 'integrate', started, 'skipped',
+            'already landed (--resume)', reason='resume')
+    elif not wanted:
+        return _ship_stop(
+            res, log, 'no_refs',
+            'name at least one branch or commit to integrate (or use --resume)',
+            main, base)
+    elif dry_run:
+        cmd = 'cct deploy_.deploy_integrate %s %s --land' % (
+            shlex.quote(str(main)),
+            ' '.join(shlex.quote(str(one)) for one in wanted))
+        res['commands'].append(cmd)
+        deploy_integrate_shared_row(
+            res, 'integrate', started, 'skipped', cmd, reason='dry-run')
+    else:
+        log.write(f'# integrate {main}: {wanted}')
+        try:
+            got = deploy_integrate(
+                str(main), wanted, land=True, worktree_root=str(base))
+        except Exception as bad:                     # noqa: BLE001 — crash is a failed row
+            message = str(bad) or type(bad).__name__
+            return _ship_fail(
+                res, log, 'integrate', started, message, 'integrate_failed',
+                tail=deploy_integrate_shared_tail(message), main=main, base=base)
+        log.write(deploy_integrate_format(got))
+        if not got.get('ok'):
+            message = got.get('error') or 'integrate failed'
+            return _ship_fail(
+                res, log, 'integrate', started,
+                f'{message} (full output: {got.get("log") or res["log"]})',
+                'integrate_failed',
+                tail=deploy_integrate_shared_tail(deploy_integrate_format(got)),
+                main=main, base=base)
+        deploy_integrate_shared_row(
+            res, 'integrate', started, 'ok',
+            f'{got.get("head", "")[:12]} landed on {got.get("default", "")}',
+            reason='')
+    return True
+
+
+def _ship_stop(res, log, reason, message, main, base):
+    deploy_integrate_shared_row(
+        res, 'ship' if reason != 'no_refs' else 'integrate',
+        time.monotonic(), 'failed', message, reason=reason, error=message)
+    res['error'] = message
+    return False
+
+
+def _ship_fail(res, log, step, started, message, reason, tail='', main=None, base=None):
+    res['error'] = message
+    res['tail'] = tail or deploy_integrate_shared_tail(message)
+    deploy_integrate_shared_row(
+        res, step, started, 'failed', message, reason=reason,
+        error=message, tail=res['tail'])
+    return False
+
+
+def _ship_push_fail(res, started, message, reason, tail=''):
+    deploy_integrate_shared_row(
+        res, 'push', started, 'failed', message, reason=reason,
+        error=message, tail=tail)
+    res['error'] = message
+    return False
+
+
+def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins):
+    if res.get('update'):
+        deploy_integrate_shared_row(
+            res, 'push', time.monotonic(), 'skipped',
+            'update mode: no landing, no push', reason='update')
+        return True
+    started = time.monotonic()
+    remote_name, _url, remote_sha, remote_error = deploy_integrate_shared_remote_state(
+        main, default, log=log)
+    next_command = _ship_next_command(res['main'], push=True, pins=pins)
+    if remote_error:
+        if not push:
+            deploy_integrate_shared_row(
+                res, 'push', started, 'skipped', next_command, reason='push_required')
+            return _ship_skip_after_push(res, next_command, remote_sha)
+        reason = 'no_remote' if remote_error == 'no remote configured' else 'remote_unreadable'
+        return _ship_push_fail(
+            res, started, f'cannot read the remote: {remote_error}', reason)
+    if remote_sha and remote_sha == head:
+        deploy_integrate_shared_row(
+            res, 'push', started, 'skipped',
+            f'{remote_name}/{default} already at {head[:12]}', reason='already_pushed')
+        res['remote'] = remote_sha
+        return True
+    if not push:
+        deploy_integrate_shared_row(
+            res, 'push', started, 'skipped', next_command, reason='push_required')
+        return _ship_skip_after_push(res, next_command, remote_sha)
+    if not remote_name or not deploy_integrate_shared_remote_url(main, remote_name):
+        return _ship_push_fail(
+            res, started, 'no remote configured — cannot push the default branch', 'no_remote')
+    push_ref = f'{head}:refs/heads/{default}'
+    if dry_run:
+        if remote_sha:
+            res['commands'].append(
+                f'git -C {shlex.quote(str(main))} fetch '
+                f'{shlex.quote(remote_name)} {shlex.quote(default)}')
+        res['commands'].append(
+            f'git -C {shlex.quote(str(main))} push '
+            f'{shlex.quote(remote_name)} {shlex.quote(push_ref)}')
+        _ship_gate_commands(res, main, profile, remote_sha, head)
+        deploy_integrate_shared_row(
+            res, 'push', started, 'skipped',
+            '; '.join(res['commands'][-2:]), reason='dry-run')
+        res['remote'] = remote_sha
+        return True
+    rc, _out, _err = git_command_run(main, 'cat-file', '-e', f'{remote_sha}^{{commit}}')
+    if rc != 0 and remote_sha:
+        fetch = deploy_integrate_shared_run(
+            ['git', '-C', str(main), 'fetch', remote_name, default],
+            cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+        if fetch['rc'] != 0:
+            return _ship_push_fail(
+                res, started,
+                f'fetching {remote_name}/{default} failed: '
+                f'{deploy_integrate_shared_tail(fetch["out"], 1)}',
+                'push_fetch_failed', deploy_integrate_shared_tail(fetch['out']))
+    if remote_sha and not git_ref_is_ancestor(main, remote_sha, head):
+        return _ship_push_fail(
+            res, started,
+            f'remote {remote_name}/{default} at {remote_sha[:12]} '
+            f'is not an ancestor of local {head[:12]} — refusing a non-fast-forward push',
+            'diverged_remote')
+    gate_ok, gate_reason, gate_tail = _ship_push_gates(
+        main, profile, remote_sha, head, log)
+    if not gate_ok:
+        return _ship_push_fail(
+            res, started, f'push gate refused: {gate_reason}',
+            'push_gate_failed', gate_tail)
+    log.write(f'# push {remote_name} {push_ref}: {head[:12]}')
+    done = deploy_integrate_shared_run(
+        ['git', '-C', str(main), 'push', remote_name, push_ref],
+        cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+    if done['rc'] != 0:
+        return _ship_push_fail(
+            res, started,
+            f'git push failed (rc {done["rc"]}): '
+            f'{deploy_integrate_shared_tail(done["out"], 1)}',
+            'push_failed', deploy_integrate_shared_tail(done['out']))
+    _name, _url, after, error = deploy_integrate_shared_remote_state(
+        main, default, log=log)
+    if error:
+        return _ship_push_fail(
+            res, started, f'cannot verify the push: {error}', 'push_verify_failed')
+    if after != head:
+        return _ship_push_fail(
+            res, started,
+            f'remote sha {after[:12] or "(missing)"} differs from local '
+            f'{head[:12]} after the push',
+            'push_sha_mismatch')
+    deploy_integrate_shared_row(
+        res, 'push', started, 'ok',
+        f'pushed {head[:12]} to {remote_name}/{default} (remote verified)', reason='')
+    res['remote'] = after
+    return True
+
+
+def _ship_skip_after_push(res, next_command, remote_sha):
+    res['remote'] = remote_sha
+    res['next'] = next_command
+    for step in ('release_list', 'build', 'check', 'switch',
+                 'publish', 'restart', 'pins'):
+        deploy_integrate_shared_row(
+            res, step, time.monotonic(), 'skipped',
+            f'not run: {next_command}', reason='push_required')
+    res['ok'] = True
+    return False
+
+
+def _ship_pins_stage(res, log, main, head, worktree_root, pins, dry_run):
+    if not pins:
+        deploy_integrate_shared_row(
+            res, 'pins', time.monotonic(), 'skipped',
+            '--pins not requested', reason='not_requested')
+        return True
+    row = _ship_pins_step(res, log, main, head, worktree_root, dry_run)
+    if row['result'] == 'failed':
+        res['error'] = row.get('error') or row['detail']
+        res['tail'] = row.get('tail') or res['tail']
+        return False
+    return True
+
+
+def _ship_gate_commands(res, main, profile, remote_sha, head):
+    if str(profile.get('identity_email') or '').strip():
+        base = remote_sha or f'{git_ref_default_branch(main)}~1'
+        res['commands'].append(
+            f'git -C {shlex.quote(str(main))} log --format=... '
+            f'{shlex.quote(base)}..{shlex.quote(head)}  # identity gate')
+    res['commands'].append(
+        f'python -m clacoto.deploy_.deploy_precheck {shlex.quote(str(main))} --only private')
+
+
+def _ship_push_gates(main, profile, remote_sha, head, log):
+    email = str(profile.get('identity_email') or '').strip()
+    if email:
+        want_name = str(profile.get('identity_name') or '').strip()
+        argv = ('rev-list', f'{remote_sha}..{head}') if remote_sha else (
+            'rev-list', head, '--not', '--remotes')
+        try:
+            rc, out, err = git_command_run(main, *argv)
+        except RuntimeError as bad:
+            rc, out, err = 1, '', str(bad)
+        if rc != 0:
+            why = deploy_integrate_shared_tail(err or out, 1) or f'git rev-list exited {rc}'
+            message = f'identity gate cannot read commits: {why}'
+            log.write(f'# identity gate: {message}')
+            return False, message, message
+        shas = (out or '').split()
+        bad = []
+        for sha in shas:
+            try:
+                rc, out, err = git_command_run(
+                    main, 'show', '-s', '--format=%ae%x00%ce%x00%an%x00%cn', sha)
+            except RuntimeError as bad_error:
+                rc, out, err = 1, '', str(bad_error)
+            if rc != 0:
+                why = deploy_integrate_shared_tail(err or out, 1) or f'git show exited {rc}'
+                message = f'identity gate cannot read commit {sha[:12]}: {why}'
+                log.write(f'# identity gate: {message}')
+                return False, message, message
+            line = (out or '').strip()
+            parts = line.split('\x00') if line else []
+            if len(parts) != 4:
+                message = (
+                    f'identity gate cannot parse commit {sha[:12]} '
+                    f'from git show: {line or "(empty)"}')
+                log.write(f'# identity gate: {message}')
+                return False, message, message
+            ae, ce, an, cn = parts
+            if ae.lower() != email.lower() or ce.lower() != email.lower():
+                bad.append(
+                    f'{sha[:12]}: author {ae}, committer {ce} — expected {email}')
+            elif want_name and (an != want_name or cn != want_name):
+                bad.append(
+                    f'{sha[:12]}: author name {an!r}, committer name {cn!r} — '
+                    f'expected {want_name!r}')
+        log.write(f'# identity gate: {len(shas)} commit(s) checked against {email}')
+        if bad:
+            log.write('\n'.join(bad))
+            message = 'identity mismatch: ' + '; '.join(bad)
+            return False, message, '\n'.join(bad)
+    try:
+        found = deploy_precheck(str(main), only=('private',))
+    except Exception as bad:                         # noqa: BLE001 — a gate that cannot run refuses
+        message = f'privacy precheck failed to run: {bad}'
+        return False, message, message
+    stops = [one for one in found if one.get('level') == 'stop']
+    log.write(f'# privacy precheck: {len(stops)} stop(s)')
+    if stops:
+        lines = [f'{one.get("where", "")}: {one.get("what", "")}' for one in stops]
+        log.write('\n'.join(lines))
+        message = 'privacy precheck stop: ' + '; '.join(lines)
+        return False, message, '\n'.join(lines)
+    return True, '', ''
+
+
+def _ship_next_command(repo, push=False, pins=False):
+    parts = ['cct', 'deploy_.deploy_ship', shlex.quote(str(repo)), '--resume']
+    if push:
+        parts.append('--push')
+    if pins:
+        parts.append('--pins')
+    return ' '.join(parts)
+
+
+def _ship_logs_prune(base, repo, keep_path):
+    if not repo:
+        return
+    try:
+        logs = sorted(
+            base.glob(f'{repo}-ship-*.log'),
+            key=lambda one: one.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        return
+    for one in logs[5:]:
+        if str(one) != str(keep_path):
+            try:
+                one.unlink()
+            except OSError:
+                pass
+
+
+def _ship_end(res, log, lock_handle, main, base):
+    _ship_lock_release(lock_handle)
+    try:
+        if res.get('log') and base is not None:
+            _ship_logs_prune(Path(base), res.get('repo', ''), res['log'])
+    except OSError:
+        pass
+    return res
+
+
+def _main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        prog='deploy_ship',
+        description='Ship a landed default branch: release list, build, check, switch, '
+                    'plugin copies, restart, live check, pins.')
+    ap.add_argument('repo', nargs='?', default='', help='the repository to ship')
+    ap.add_argument('refs', nargs='*',
+                    help='branches or commits to integrate (not with --resume/--update)')
+    ap.add_argument('--push', action='store_true',
+                    help='push the default branch fast-forward-only (never without this flag)')
+    ap.add_argument('--dry-run', action='store_true',
+                    help='print every command; change nothing')
+    ap.add_argument('--resume', action='store_true',
+                    help='the default branch is already landed: run only the remaining steps')
+    ap.add_argument('--update', action='store_true',
+                    help='§ 6.5 update mode: no landing and no push, release steps only')
+    ap.add_argument('--pins', action='store_true',
+                    help='prepare pin-bump worktree branches in consumer repos')
+    ap.add_argument('--status', action='store_true',
+                    help='report landed/pushed/installed/running/pinned and exit')
+    ap.add_argument('--audit', action='store_true',
+                    help='read-only automatic check of the § 9 release rules and exit')
+    ap.add_argument('--worktree-root', default='',
+                    help='base directory for the integration worktree and log')
+    ap.add_argument('--claude-home', default='',
+                    help='the Claude home holding installed_plugins.json')
+    ap.add_argument('--data-dir', default='',
+                    help='the runtime data directory (default: CLAUDE_PLUGIN_DATA or the reader rule)')
+    ns = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if not ns.repo and not (ns.update or ns.audit):
+        ap.error('name a repository')
+    if ns.status:
+        if not ns.repo:
+            ap.error('--status needs a repository')
+        res = deploy_ship_audit_status(
+            ns.repo, claude_home=ns.claude_home or None, data_dir=ns.data_dir)
+        print(deploy_ship_format(res))
+        return 0 if res.get('ok') else 1
+    if ns.audit:
+        res = deploy_ship_audit(
+            ns.repo, data_dir=ns.data_dir, claude_home=ns.claude_home or None)
+        print(_ship_audit_format(res))
+        return 0 if res.get('ok') else 1
+    if ns.resume and ns.refs:
+        ap.error('--resume runs the remaining steps of an already landed branch and takes no refs')
+    if ns.update and ns.refs:
+        ap.error('--update takes no branches or commits')
+    res = deploy_ship(
+        ns.repo, ns.refs, push=ns.push, dry_run=ns.dry_run,
+        resume=ns.resume, pins=ns.pins, worktree_root=ns.worktree_root,
+        claude_home=ns.claude_home or None, data_dir=ns.data_dir, update=ns.update)
+    print(deploy_ship_format(res))
+    return 0 if res.get('ok') else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(_main())

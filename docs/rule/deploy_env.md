@@ -54,10 +54,9 @@ Search: environments on the machine and who writes each, project venv versus plu
   current and stamped old, and one line names the repair command and the log.
 * **A build becomes `current` only after its check passed.** A failed build changes nothing
   except the log and one line with the command that repairs it.
-* **A build carries over what another plugin installed.** Distributions present in the previous
-  or legacy venv, absent from the new build and not pinned, are copied with their console scripts
-  and corrected shebangs before the switch, and each is imported there first. A failed carry-over
-  blocks the switch: the old environment stays active, and one line says what to do.
+* **A build contains only the release list.** Distributions absent from the list are absent from
+  the new environment; nothing is copied from the previous or legacy venv. The copy of the list
+  lives inside the environment and the active stamp names its generation.
 * **A checkout of the same version but another commit never installs and never rewrites the
   stamp** from a session; the release or update command is what settles the digest.
 * **An older plugin copy never replaces a newer environment.** Sessions opened before an update
@@ -66,9 +65,8 @@ Search: environments on the machine and who writes each, project venv versus plu
   one is the way back (`guide/deploy_ship.md` § 11). Any generation a live process uses stays
   (checked through `/proc`); a finished one is removed only when unused and older than a day.
 
-The legacy in-place `venv/` is read at the first migration and carried into the versioned
-generations; the first-install builder, the wrapper and the carry-over all treat it as a source,
-never as a target.
+The legacy in-place `venv/` is read only as a discovery source and fallback address; the
+versioned builder does not copy its packages.
 
 ### 2.1 The plugin copy is not the environment
 

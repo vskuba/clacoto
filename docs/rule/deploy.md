@@ -52,28 +52,18 @@ are steps 5–7 of `guide/deploy_ship.md` § 3 and its § 11.
 
 ## 4. What works today and what does not yet
 
-Rules above are the target. This table is the honest state; a row leaves it together with the
-commit that closes the gap.
+Rules above are the target. This table lists only the gaps still open; a row leaves it together
+with the commit that closes the gap.
 
-| Rule | Today |
+| Rule | Missing today |
 |---|---|
-| one runtime environment (§ 1) | **two**: the plugin's, and a second one that the session extension keeps for its services and the dashboard |
-| a worktree never writes to it (§ 2) | **works**: the write gate admits only the installed copy named in the registry, or an exported data directory |
-| versioned environments and the switch (`rule/deploy_env.md` § 2) | **works**: `venvs/<stamp>` generations, the atomic `venvs/current`, the flock; a dead old process lock never blocks |
-| only the release or update command builds (§ 2, `rule/deploy_env.md` § 2) | **works**: hooks never build; only a machine with no working environment starts one detached builder from the session start |
-| hooks run on the runtime environment (`rule/deploy_env.md` § 3) | **partly**: `hooks/hook.sh` tries the `.venv` of the current project first |
-| the release list and its journal (`guide/deploy_ship.md` § 4.1) | **missing**: every repository has its own lock, nothing compares them |
-| real floors (`guide/deploy_ship.md` § 4) | **partly**: some extensions still declare `clacoto>=0.1.0` |
-| the lock and the export agree (`guide/deploy_ship.md` § 4) | works — precheck `lock` |
-| land, version, local tag (`guide/deploy_ship.md` § 3, step 1) | works — `deploy_integrate` |
-| one command for steps 2–7 (`guide/deploy_ship.md` § 3) | **missing**: push, install and restart are separate manual steps; `deploy_ship` is in work |
-| the update command (`guide/deploy_ship.md` § 7–8) | **missing**: the session after an update builds nothing and prints the command; running it is still a separate step until `deploy_ship` |
-| an extension's refresh installs no packages (`guide/deploy_ship.md` § 10) | **not yet**: some extensions reinstall themselves into the environment at session start |
-| check before the restart (`guide/deploy_ship.md` § 3, step 5) | **partly**: only the dashboard's refresh verifies versions and imports |
-| all Python code comes from the environment (`rule/deploy_env.md` § 2.1) | **not yet**: the launcher puts the plugin copy's `src/`, `hooks/` and `scripts/` first, so the core of the hooks changes with `claude plugin update`, not with the switch |
-| packages declare their services (`guide/deploy_ship.md` § 3) | **missing**: restarts are typed by hand |
-| the previous version can read the data (`guide/deploy_ship.md` § 11) | **not checked**: nothing tests an old version against new files |
-| rollback by switching back (`guide/deploy_ship.md` § 11) | **works**: the previous generation stays, `current` is pointed back at it; the restart of services is still typed by hand |
+| one runtime environment (§ 1) | **not yet**: the session extension still keeps a second environment for its services and dashboard; the plugin environment is one release list, the session one is outside it |
+| hooks run on the runtime environment (`rule/deploy_env.md` § 3) | **partly**: `hooks/hook.sh` still tries the current project's `.venv` first; only that fallback is missing |
+| real floors (`guide/deploy_ship.md` § 4) | **partly**: some extensions still declare `clacoto>=0.1.0`; their floors must be raised, the release list and range check are in place |
+| an extension's refresh installs no packages (`guide/deploy_ship.md` § 10) | **not yet**: some extensions still reinstall themselves into the runtime environment at session start; each must stop and use the release command |
+| check before the restart (`guide/deploy_ship.md` § 3, step 5) | **partly**: the command checks versions, `pip check`, imports and declared services; a hook answer check in the release command is still missing |
+| all Python code comes from the environment (`rule/deploy_env.md` § 2.1) | **not yet**: the launcher still puts the plugin copy's `src/`, `hooks/` and `scripts/` first, so the core of the hooks changes with `claude plugin update`, not with the switch |
+| the previous version can read the data (`guide/deploy_ship.md` § 11) | **not checked**: nothing tests an old version against files written by the new one; the two-release rule is still a hand check |
 
 ## 5. Example
 

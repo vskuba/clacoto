@@ -166,9 +166,12 @@ import itertools
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
+import threading
 import time
+import tomllib
 
 from pathlib import Path
 
@@ -221,11 +224,8 @@ DEPLOY_INTEGRATE_CHECKS = ('precheck', 'lint', 'test', 'smoke')
 
 # One check's ceiling, seconds: the suite of a live repo takes minutes, a hang must not hold
 # the loop forever. Git questions get their own, shorter ceiling.
-DEPLOY_INTEGRATE_CHECK_TIMEOUT = 3600.0
-DEPLOY_INTEGRATE_GIT_TIMEOUT = 120.0
 
 # How many tail lines of a failing output are printed; the whole output goes to the log file.
-DEPLOY_INTEGRATE_TAIL = 20
 # The machine reason codes a failed step journals (owner 20.12, the guard-rail review bug 6:
 # the failure stored only the log PATH — the Deploy page could not say WHY a step stopped).
 # One of these per fail row, plus the error tail: the first line the check spoke, capped —
@@ -583,6 +583,394 @@ def deploy_integrate_gc(repo, worktree_root='') -> dict:
         res['error'] = str(err)
     res['cache'] = _gc_cache()
     return res
+
+
+# One command's ceiling, seconds; a hang must not hold the fleet.
+DEPLOY_SHARED_COMMAND_TIMEOUT = 3600.0
+DEPLOY_SHARED_GIT_TIMEOUT = 120.0
+DEPLOY_SHARED_TOOL_TIMEOUT = 300.0
+# Lines of relevant output kept for the terminal on failure.
+DEPLOY_SHARED_TAIL = 20
+
+
+class DeployLog:
+    """The run's full-output log: append-only, thread-safe, absent in a dry run."""
+
+    def __init__(self, path=None):
+        self.path = Path(path) if path else None
+        self._lock = threading.Lock()
+        if self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text('', encoding='utf-8')
+
+    def write(self, text):
+        """Append one block of text, newline-terminated, to the log."""
+        if self.path is None or not text:
+            return
+        with self._lock:
+            with open(self.path, 'a', encoding='utf-8') as handle:
+                handle.write(text.rstrip('\n') + '\n')
+
+    def command(self, display):
+        """Record the command that is about to run."""
+        self.write(f'$ {display}')
+
+    def result(self, rc, out=''):
+        """Record the command's exit code and full output."""
+        self.write(f'[rc {rc}]')
+        if out:
+            self.write(out)
+
+
+def deploy_integrate_shared_decoded(value):
+    """Decode timeout output; TimeoutExpired carries bytes even when text=True.
+
+Search: shared deploy helper decoded, shared deploy deploy_integrate_shared_decoded."""
+    if isinstance(value, bytes):
+        return value.decode('utf-8', 'replace')
+    return str(value or '')
+
+
+def deploy_integrate_shared_tail(text, count=DEPLOY_SHARED_TAIL):
+    """The last non-empty lines of a command's output, joined for the terminal and the log.
+
+Search: shared deploy helper tail, shared deploy deploy_integrate_shared_tail."""
+    lines = [one for one in str(text or '').splitlines() if one.strip()]
+    return '\n'.join(lines[-count:])
+
+
+def deploy_integrate_shared_row(res, step, started, result, detail='', reason='', error='', tail=''):
+    """Append one step row in the deploy shape; every row carries a reason field.
+
+Search: shared deploy helper row, shared deploy deploy_integrate_shared_row."""
+    row = {'step': step, 'result': result, 'sec': round(time.monotonic() - started, 3),
+           'detail': detail or '', 'reason': reason or '', 'error': error or ''}
+    if tail:
+        row['tail'] = tail
+    res['steps'].append(row)
+    return row
+
+
+def deploy_integrate_shared_run(argv, cwd, env=None, timeout=DEPLOY_SHARED_COMMAND_TIMEOUT, log=None,
+                                display=''):
+    """Run one command, record its output, kill its process group on timeout.
+
+Search: shared deploy helper run, shared deploy deploy_integrate_shared_run."""
+    argv = [str(one) for one in argv]
+    text = display or shlex.join(argv)
+    if log is not None:
+        log.command(text)
+    started = time.monotonic()
+    try:
+        proc = subprocess.Popen(
+            argv, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, start_new_session=(os.name == 'posix'))
+        try:
+            out, err = proc.communicate(timeout=timeout)
+            rc = proc.returncode
+            out = (out or '') + (err or '')
+            timed_out = False
+        except subprocess.TimeoutExpired as bad:
+            part = ''.join(
+                deploy_integrate_shared_decoded(one) for one in (bad.stdout, bad.stderr) if one)
+            try:
+                if os.name == 'posix':
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            except OSError:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+            try:
+                rest, rest_err = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                rest, rest_err = '', ''
+            if not part:
+                part = (rest or '') + (rest_err or '')
+            rc = None
+            out = part + f'\ntimed out after {timeout:g} s'
+            timed_out = True
+    except OSError as bad:
+        rc = None
+        out = f'could not run: {bad}'
+        timed_out = False
+    if log is not None:
+        log.result(rc, out)
+    return {'rc': rc, 'out': out, 'sec': round(time.monotonic() - started, 3),
+            'timeout': timed_out, 'argv': argv, 'display': text}
+
+
+def deploy_integrate_shared_spawn(argv, cwd, env=None, log=None):
+    """Start a long-running command in its own process group; output appends to the run log.
+
+Search: shared deploy helper spawn, shared deploy deploy_integrate_shared_spawn."""
+    argv = [str(one) for one in argv]
+    if log is not None:
+        log.command(shlex.join(argv))
+    handle = None
+    if log is not None and log.path is not None:
+        handle = open(log.path, 'a', encoding='utf-8')
+    try:
+        return subprocess.Popen(
+            argv, cwd=str(cwd), env=env,
+            stdout=handle if handle is not None else subprocess.DEVNULL,
+            stderr=subprocess.STDOUT, start_new_session=(os.name == 'posix'))
+    finally:
+        if handle is not None:
+            handle.close()
+
+
+def deploy_integrate_shared_stop(proc, timeout=5.0):
+    """Stop a spawned process and its whole group; a missing process is not an error.
+
+Search: shared deploy helper stop, shared deploy deploy_integrate_shared_stop."""
+    if proc is None:
+        return
+    if proc.poll() is None:
+        try:
+            if os.name == 'posix':
+                os.killpg(proc.pid, signal.SIGTERM)
+            else:
+                proc.terminate()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                if os.name == 'posix':
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+def deploy_integrate_shared_git(repo, *args, env=None, timeout=DEPLOY_SHARED_GIT_TIMEOUT):
+    """One git command whose answer is needed; a refusal raises with git's own words.
+
+Search: shared deploy helper git, shared deploy deploy_integrate_shared_git."""
+    return git_command_need(repo, *args, env=env, timeout=timeout)
+
+
+def deploy_integrate_shared_layer_src() -> str:
+    """The holder of the `clacoto` package that runs this code — the layer's src.
+
+Search: shared deploy helper layer src, shared deploy deploy_integrate_shared_layer_src."""
+    return str(Path(__file__).resolve().parents[1].parent)
+
+
+def deploy_integrate_shared_fill(main, worktree=None):
+    """The profile command tokens, the same vocabulary the integration loop fills.
+
+Search: shared deploy helper fill, shared deploy deploy_integrate_shared_fill."""
+    return {'python': project_setup_python(str(main)), 'repo': str(main),
+            'worktree': str(worktree if worktree is not None else main),
+            'layer_src': deploy_integrate_shared_layer_src()}
+
+
+def deploy_integrate_shared_commit_env(root, profile):
+    """The commit environment: the profile identity as author and committer when it is set.
+
+Search: shared deploy helper commit env, shared deploy deploy_integrate_shared_commit_env."""
+    env = dict(os.environ)
+    email = str(profile.get('identity_email') or '').strip()
+    if email:
+        name = (str(profile.get('identity_name') or '').strip()
+                or git_command_ask(root, 'config', 'user.name')
+                or email.split('@')[0])
+        env['GIT_AUTHOR_NAME'] = env['GIT_COMMITTER_NAME'] = name
+        env['GIT_AUTHOR_EMAIL'] = env['GIT_COMMITTER_EMAIL'] = email
+        return env
+    return env
+
+
+def deploy_integrate_shared_env_for_python(env_python):
+    """A sanitized profile environment with the chosen interpreter first on PATH.
+
+Search: shared deploy helper env for python, shared deploy deploy_integrate_shared_env_for_python."""
+    from clacoto.deploy_.deploy_profile import deploy_profile_env
+    env = deploy_profile_env()
+    if env_python:
+        binary = str(Path(env_python).parent)
+        env['PATH'] = binary + os.pathsep + env.get('PATH', '')
+        env['VIRTUAL_ENV'] = str(Path(env_python).parent.parent)
+        env['CLACOTO_SHIP_PYTHON'] = str(env_python)
+    return env
+
+
+def deploy_integrate_shared_number(value, default):
+    """A non-negative profile number, else the default — a broken value never crashes a run.
+
+Search: shared deploy helper number, shared deploy deploy_integrate_shared_number."""
+    try:
+        got = float(value)
+    except (TypeError, ValueError):
+        return default
+    return got if got >= 0 else default
+
+
+def deploy_integrate_shared_normalize_name(name):
+    """PEP 503-ish package name for matching release rows to requirements.
+
+Search: shared deploy helper normalize name, shared deploy deploy_integrate_shared_normalize_name."""
+    return str(name or '').strip().lower().replace('_', '-').replace('.', '-')
+
+
+def deploy_integrate_shared_pyprojects(root):
+    """The repo's pyproject files, including the monorepo tools member.
+
+Search: shared deploy helper pyprojects, shared deploy deploy_integrate_shared_pyprojects."""
+    return [one for one in (Path(root) / 'pyproject.toml', Path(root) / 'clacoto-tools' / 'pyproject.toml')
+            if one.is_file()]
+
+
+def deploy_integrate_shared_project(root, tools=False):
+    """`(project dict, tools project dict)` from one installed plugin root.
+
+Search: shared deploy helper project, shared deploy deploy_integrate_shared_project."""
+    project = {}
+    try:
+        with open(Path(root) / 'pyproject.toml', 'rb') as handle:
+            data = tomllib.load(handle)
+        if isinstance(data.get('project'), dict):
+            project = data['project']
+    except (OSError, ValueError):
+        pass
+    tool_project = {}
+    if tools:
+        try:
+            with open(Path(root) / 'clacoto-tools' / 'pyproject.toml', 'rb') as handle:
+                data = tomllib.load(handle)
+            if isinstance(data.get('project'), dict):
+                tool_project = data['project']
+        except (OSError, ValueError):
+            pass
+    return project, tool_project
+
+
+def deploy_integrate_shared_git_source(path):
+    """The origin URL of a local git checkout, or '' when it is not one.
+
+Search: shared deploy helper git source, shared deploy deploy_integrate_shared_git_source."""
+    try:
+        path = Path(path)
+        return ((git_command_ask(path, 'remote', 'get-url', 'origin') or '').strip()
+                if (path / '.git').exists() else '')
+    except Exception:                            # noqa: BLE001 — a source probe is best effort
+        return ''
+
+
+def deploy_integrate_shared_git_head(path):
+    """The HEAD commit of a local git checkout, or ''.
+
+Search: shared deploy helper git head, shared deploy deploy_integrate_shared_git_head."""
+    try:
+        path = Path(path)
+        return ((git_command_ask(path, 'rev-parse', 'HEAD') or '').strip()
+                if (path / '.git').exists() else '')
+    except Exception:                            # noqa: BLE001 — a source probe is best effort
+        return ''
+
+
+def deploy_integrate_shared_remote_state(main, default, log=None):
+    """`(remote name, url, remote default-branch sha, error)` — read-only `ls-remote`.
+
+Search: shared deploy helper remote state, shared deploy deploy_integrate_shared_remote_state."""
+    name = 'origin'
+    remotes = (git_command_ask(main, 'remote') or '').split()
+    if remotes and 'origin' not in remotes:
+        name = remotes[0]
+    url = git_command_ask(main, 'remote', 'get-url', name) if remotes else ''
+    if not remotes:
+        return name, '', '', 'no remote configured'
+    try:
+        done = deploy_integrate_shared_run(
+            ['git', '-C', str(main), 'ls-remote', '--heads', name, f'refs/heads/{default}'],
+            cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+    except Exception as bad:                     # noqa: BLE001 — a remote that cannot answer is a fact
+        return name, url, '', str(bad)
+    if done['rc'] != 0:
+        return (name, url, '',
+                deploy_integrate_shared_tail(done['out'], 1) or f'ls-remote rc {done["rc"]}')
+    sha = ''
+    for line in done['out'].splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == f'refs/heads/{default}':
+            sha = parts[0]
+            break
+    return name, url, sha, ''
+
+
+def deploy_integrate_shared_remote_url(main, remote):
+    """The configured URL of a remote, or '' when there is none.
+
+Search: shared deploy helper remote url, shared deploy deploy_integrate_shared_remote_url."""
+    return git_command_ask(main, 'remote', 'get-url', remote)
+
+
+def deploy_integrate_shared_commits_ahead(main, base, head):
+    """How many commits `head` has ahead of `base`; None when git cannot count.
+
+Search: shared deploy helper commits ahead, shared deploy deploy_integrate_shared_commits_ahead."""
+    try:
+        return int(git_command_ask(main, 'rev-list', '--count', f'{base}..{head}'))
+    except (TypeError, ValueError):
+        return None
+
+
+def deploy_integrate_shared_url_normalize(url):
+    """A git URL/path in the one spelling pins are compared by (scheme, .git and slash folded).
+
+Search: shared deploy helper url normalize, shared deploy deploy_integrate_shared_url_normalize."""
+    text = str(url or '').strip().strip('"\'')
+    if text.startswith('git+'):
+        text = text[4:]
+    if text.startswith('file://'):
+        text = text[7:]
+    if '://' not in text and not text.startswith('git@') and text:
+        try:
+            text = str(Path(os.path.expanduser(text)).resolve())
+        except OSError:
+            text = text
+    text = text.rstrip('/')
+    if text.endswith('.git'):
+        text = text[:-4]
+    if '://' in text:
+        scheme, _, rest = text.partition('://')
+        host, sep, path = rest.partition('/')
+        text = f'{scheme.lower()}://{host.lower()}{sep}{path}'.rstrip('/')
+        return text
+    return text
+
+
+def deploy_integrate_shared_url_matches(url, urls):
+    """Whether a pin's git URL names this repository.
+
+Search: shared deploy helper url matches, shared deploy deploy_integrate_shared_url_matches."""
+    return deploy_integrate_shared_url_normalize(url) in urls
+
+
+def deploy_integrate_shared_repo_urls(main):
+    """The normalized URLs that identify this repo: its remotes and main checkout path.
+
+Search: shared deploy helper repo urls, shared deploy deploy_integrate_shared_repo_urls."""
+    main = Path(main)
+    urls = set()
+    for remote in (git_command_ask(main, 'remote') or '').split():
+        url = git_command_ask(main, 'remote', 'get-url', remote)
+        if url:
+            urls.add(deploy_integrate_shared_url_normalize(url))
+    for one in (str(main), f'file://{main}'):
+        urls.add(deploy_integrate_shared_url_normalize(one))
+    urls.discard('')
+    return urls
 
 
 def _main(argv: list) -> int:
@@ -958,7 +1346,7 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     git_command_need(wt, 'add', '-A', env=env)
     commit = ''
     if git_command_run(wt, 'diff', '--cached', '--quiet', env=env,
-                       timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)[0] != 0:
+                       timeout=DEPLOY_SHARED_GIT_TIMEOUT)[0] != 0:
         git_command_need(wt, 'commit', '-q', '-m', DEPLOY_COUNTERS_COMMIT_MARK, env=env)
         commit = git_command_ask(wt, 'rev-parse', '--short', 'HEAD')
     bits = [f'{one["file"]}: {one["what"]}' for one in got['changes']]
@@ -971,14 +1359,7 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
 
 def _commit_env(wt, profile: dict) -> dict:
     """The commit environment: the profile identity as author AND committer when it is set."""
-    env = dict(os.environ)
-    email = str(profile.get('identity_email') or '').strip()
-    if email:
-        name = (str(profile.get('identity_name') or '').strip()
-                or config_root_git(wt, 'config', 'user.name') or email.split('@')[0])
-        env['GIT_AUTHOR_NAME'] = env['GIT_COMMITTER_NAME'] = name
-        env['GIT_AUTHOR_EMAIL'] = env['GIT_COMMITTER_EMAIL'] = email
-    return env
+    return deploy_integrate_shared_commit_env(wt, profile)
 
 
 def _pick_env(wt: str, profile: dict) -> dict:
@@ -1104,7 +1485,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                     base_sha=(res.get('base_sha')
                               or _git(main, 'rev-parse', res['default'])),
                     land_root=Path(wt).parent / f'{res["repo"]}-land',
-                    fallback_python=python, timeout=DEPLOY_INTEGRATE_CHECK_TIMEOUT)
+                    fallback_python=python, timeout=DEPLOY_SHARED_COMMAND_TIMEOUT)
             except (RuntimeError, OSError) as err:
                 if name == 'test' and full_run:
                     env.pop(TESTS_BUDGET_FULL_ENV, None)
@@ -1148,7 +1529,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
-            tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
+            tail = '\n'.join(out.splitlines()[-DEPLOY_SHARED_TAIL:])
             matrix_detail = (matrix_result.get('detail', '') + '; '
                              if matrix_result else '')
             _row(res, name, started, 'fail',
@@ -1180,15 +1561,10 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
 
 def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
     """One check command: (return code, whole output); a timeout is a failure with its partial output."""
-    try:
-        done = subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True,
-                              timeout=DEPLOY_INTEGRATE_CHECK_TIMEOUT)
-    except subprocess.TimeoutExpired as bad:
-        part = ''.join(one for one in (bad.stdout, bad.stderr) if isinstance(one, str))
-        return None, part + f'\ntimed out after {DEPLOY_INTEGRATE_CHECK_TIMEOUT:g} s'
-    except OSError as bad:
-        return 127, f'could not run: {bad}'
-    return done.returncode, (done.stdout or '') + (done.stderr or '')
+    done = deploy_integrate_shared_run(argv, cwd, env=env, timeout=DEPLOY_SHARED_COMMAND_TIMEOUT)
+    if done['rc'] is None and not done['timeout']:
+        return 127, done['out']
+    return done['rc'], done['out']
 
 
 def _dependent(res: dict, main: Path, base: Path) -> None:
@@ -1262,7 +1638,7 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
-            tail = '\n'.join(out.splitlines()[-DEPLOY_INTEGRATE_TAIL:])
+            tail = '\n'.join(out.splitlines()[-DEPLOY_SHARED_TAIL:])
             _row(res, 'dependent', started, 'fail', f'{root.name}: rc {rc}; full output: {log}',
                  reason='timeout' if rc is None else 'dependent',
                  error=last or _first_line(tail))
@@ -1316,7 +1692,7 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
             candidate_ref=_git(wt, 'rev-parse', 'HEAD'),
             land_root=Path(wt).parent / f'{res["repo"]}-land',
             fallback_python=project_setup_python(str(main)),
-            timeout=DEPLOY_INTEGRATE_CHECK_TIMEOUT)
+            timeout=DEPLOY_SHARED_COMMAND_TIMEOUT)
     except (RuntimeError, OSError) as err:
         message = str(err)
         _row(res, 'downstream', started, 'fail', message, reason='downstream',
@@ -1327,7 +1703,7 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_text(got.get('log') or '', encoding='utf-8')
         res['log'] = str(log)
-        tail = '\n'.join((got.get('log') or '').splitlines()[-DEPLOY_INTEGRATE_TAIL:])
+        tail = '\n'.join((got.get('log') or '').splitlines()[-DEPLOY_SHARED_TAIL:])
         _row(res, 'downstream', started, 'fail',
              (got.get('detail') or '') + f'; full output: {log}',
              reason='downstream', error=got.get('error') or _first_line(tail))
@@ -1340,12 +1716,8 @@ def _deploy_integrate_layer_src() -> str:
     """The holder of the `clacoto` package that runs this integration — the layer's src.
 
     Search: layer src for PYTHONPATH, the package holder of the running layer.
-
-    One floor up from this module is the package itself in both layouts (a checkout's `src/`
-    and an installed package), its parent is the holder — no constant climb of two floors,
-    which lands in `lib/pythonX` and sweeps site-packages in a wheel.
     """
-    return str(Path(__file__).resolve().parents[1].parent)
+    return deploy_integrate_shared_layer_src()
 
 
 def _fast_select_reason(out: str) -> str:
@@ -1678,7 +2050,7 @@ def _gc_format(res: dict) -> str:
 
 def _git(repo, *args, env=None) -> str:
     """A git command whose answer is needed; a refusal raises with git's own words."""
-    return git_command_need(repo, *args, env=env, timeout=DEPLOY_INTEGRATE_GIT_TIMEOUT)
+    return deploy_integrate_shared_git(repo, *args, env=env, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
 
 
 _run_seq = itertools.count(1)

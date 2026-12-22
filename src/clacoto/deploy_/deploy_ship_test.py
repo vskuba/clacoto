@@ -1,0 +1,356 @@
+"""Tests for `deploy_ship`: command flow, landing, push gates, locking and dry runs."""
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+import pytest
+import clacoto.deploy_.deploy_ship as ds
+import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.deploy_.deploy_ship_release as dl
+import clacoto.deploy_.deploy_ship_pins as dp
+import clacoto.deploy_.deploy_ship_audit as da
+from claude_plugin import claude_plugin_venv
+from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
+from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
+
+def test_no_push_without_flag_stops_after_land_and_resume_pushes(tmp_path):
+    """Without --push only the local default branch moves; --resume --push sends it and verifies."""
+    repo, remote = _make_repo(tmp_path)
+    old_remote = _git(remote, 'rev-parse', 'master')
+    _feature(repo)
+    claude = tmp_path / 'claude'
+
+    res = ds.deploy_ship(repo, ['feature'], worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert res['ok'], res['error']
+    assert _git(repo, 'rev-parse', 'master') != old_remote
+    assert _git(remote, 'rev-parse', 'master') == old_remote
+    push = _row(res, 'push')
+    assert push['result'] == 'skipped' and push['reason'] == 'push_required'
+    assert '--resume --push' in res['next']
+    assert Path(res['log']).is_file()
+    assert 'deploy_integrate' in ds.deploy_ship_format(res) or 'next:' in ds.deploy_ship_format(res)
+
+    resumed = ds.deploy_ship(repo, None, push=True, resume=True,
+                             worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert resumed['ok'], resumed['error']
+    assert _git(remote, 'rev-parse', 'master') == _git(repo, 'rev-parse', 'master')
+    assert _row(resumed, 'integrate')['result'] == 'skipped'
+    assert _row(resumed, 'push')['result'] == 'ok'
+    assert 'pushed' in _row(resumed, 'push')['detail']
+    assert '$ git -C' in Path(resumed['log']).read_text(encoding='utf-8')
+
+def test_integrate_failure_is_nonzero_and_a_fixed_profile_resumes(tmp_path, monkeypatch):
+    """A red integrate row stops the ship with a non-zero exit; fixing the check lets it land."""
+    repo, remote = _make_repo(tmp_path, profile={'test': 'test "$CHECK_OK" = 1'})
+    _feature(repo)
+    original = ds.deploy_integrate
+
+    def full_integrate(*args, **kwargs):
+        kwargs['fast'] = False
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(ds, 'deploy_integrate', full_integrate)
+    monkeypatch.setenv('CHECK_OK', '0')
+    before = _git(repo, 'rev-parse', 'master')
+    failed = _cli(repo, 'feature', worktree_root=tmp_path / 'base')
+    assert failed == 1
+    assert _git(repo, 'rev-parse', 'master') == before
+    assert _git(remote, 'rev-parse', 'master') == before
+    monkeypatch.setenv('CHECK_OK', '1')
+    again = ds.deploy_ship(repo, ['feature'], worktree_root=tmp_path / 'base',
+                           claude_home=tmp_path / 'claude')
+
+    assert again['ok'], again['error']
+    assert _row(again, 'integrate')['result'] == 'ok'
+    assert _git(remote, 'rev-parse', 'master') == _git(remote, 'rev-parse', 'master')
+    assert _row(again, 'push')['reason'] == 'push_required'
+
+def test_diverged_remote_is_refused_not_forced(tmp_path):
+    """A remote that moved independently is not an ancestor: push fails, remote stays untouched."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    landed = ds.deploy_ship(repo, ['feature'], worktree_root=tmp_path / 'base',
+                            claude_home=tmp_path / 'claude')
+    assert landed['ok'], landed['error']
+    other = tmp_path / 'other'
+    subprocess.run(['git', 'clone', '-q', str(remote), str(other)], check=True)
+    _commit(other, 'other.txt', 'lines\n', 'remote moved', identity=_IDENTITY)
+    _git(other, 'push', '-q', 'origin', 'master')
+    moved = _git(remote, 'rev-parse', 'master')
+
+    res = ds.deploy_ship(repo, None, push=True, resume=True,
+                         worktree_root=tmp_path / 'base', claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    push = _row(res, 'push')
+    assert push['result'] == 'failed' and push['reason'] == 'diverged_remote'
+    assert 'not an ancestor' in push['detail']
+    assert _git(remote, 'rev-parse', 'master') == moved
+    assert _git(repo, 'rev-parse', 'master') != moved
+
+def test_push_gate_checks_identity_of_commits_since_remote(tmp_path):
+    """The profile identity gate reads the unpushed range and refuses a foreign author."""
+    repo, remote = _make_repo(tmp_path, profile={'identity_email': 'author@example.com',
+                                                 'identity_name': 'Test Author'})
+    base = _git(repo, 'rev-parse', 'master')
+    _commit(repo, 'bad.txt', 'one\n', 'foreign author',
+            identity={**_IDENTITY, 'GIT_AUTHOR_EMAIL': 'stranger@example.com'})
+    head = _git(repo, 'rev-parse', 'master')
+    profile = ds.deploy_integrate_profile(repo)
+    log = ds.DeployLog(None)
+
+    ok, reason, tail = ds._ship_push_gates(repo, profile, base, head, log)
+
+    assert not ok
+    assert 'identity mismatch' in reason
+    assert 'stranger@example.com' in reason
+    assert 'stranger@example.com' in tail
+
+def test_publish_failure_is_nonzero_and_resume_updates_the_plugin(tmp_path, monkeypatch):
+    """Fake claude failing on `plugin update` fails publish (exit 1); resume retries and verifies."""
+    repo, remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    old = _git(repo, 'rev-parse', 'master')
+    claude = tmp_path / 'claude'
+    _registry(claude, 'demo@demo', old, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    monkeypatch.setenv('FAKE_CLAUDE_FAIL', '1')
+    failed = _cli(repo, 'feature', '--push', worktree_root=tmp_path / 'base',
+                  claude_home=claude)
+    assert failed == 1
+    monkeypatch.delenv('FAKE_CLAUDE_FAIL', raising=False)
+    again = ds.deploy_ship(repo, None, push=True, resume=True,
+                           worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert again['ok'], again['error']
+    publish = _row(again, 'publish')
+    assert publish['result'] == 'ok'
+    head = _git(repo, 'rev-parse', 'master')
+    data = json.loads((claude / 'plugins' / 'installed_plugins.json').read_text(encoding='utf-8'))
+    assert data['plugins']['demo@demo'][0]['gitCommitSha'] == head
+    assert _git(remote, 'rev-parse', 'master') == head
+
+def test_privacy_gate_refuses_push_and_resume_pushes_after_it_clears(tmp_path, monkeypatch):
+    """The privacy precheck gates the push; a stop fails the row and the next resume pushes."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(ds, 'deploy_precheck',
+                        lambda main, only=(): [{'level': 'stop', 'where': 'secret.txt',
+                                                'what': 'private word found'}])
+    failed = ds.deploy_ship(repo, ['feature'], push=True,
+                            worktree_root=tmp_path / 'base',
+                            claude_home=tmp_path / 'claude')
+
+    assert not failed['ok']
+    push = _row(failed, 'push')
+    assert push['result'] == 'failed' and push['reason'] == 'push_gate_failed'
+    assert 'private word found' in push['detail']
+    assert _git(remote, 'rev-parse', 'master') != _git(repo, 'rev-parse', 'master')
+    assert 'secret.txt' in Path(failed['log']).read_text(encoding='utf-8')
+
+    monkeypatch.setattr(ds, 'deploy_precheck', lambda main, only=(): [])
+    again = ds.deploy_ship(repo, None, push=True, resume=True,
+                           worktree_root=tmp_path / 'base',
+                           claude_home=tmp_path / 'claude')
+
+    assert again['ok'], again['error']
+    assert _row(again, 'push')['result'] == 'ok'
+    assert _git(remote, 'rev-parse', 'master') == _git(repo, 'rev-parse', 'master')
+
+def test_release_lock_is_one_data_dir_flock_and_names_the_holder(tmp_path, monkeypatch):
+    """Landings of two repos run in parallel; a second release waits nowhere and names the holder."""
+    first_repo, _first_remote = _make_repo(tmp_path, name='first')
+    second_repo, _second_remote = _make_repo(tmp_path, name='second')
+    _feature(first_repo)
+    _feature(second_repo)
+    _fake_bins(tmp_path, monkeypatch)
+    data_dir = tmp_path / 'runtime-data'
+    entered, release = threading.Event(), threading.Event()
+    old_build = dw.claude_plugin_venv_release_build
+
+    def blocking_build(data, payload, timeout=None):
+        if not entered.is_set():
+            entered.set()
+            assert release.wait(10)
+        return old_build(data, payload, timeout=timeout)
+
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', blocking_build)
+    first = {}
+
+    def run_first():
+        first['res'] = ds.deploy_ship(first_repo, ['feature'], push=True,
+                                      worktree_root=tmp_path / 'base-first',
+                                      claude_home=tmp_path / 'claude', data_dir=data_dir)
+
+    worker = threading.Thread(target=run_first)
+    worker.start()
+    assert entered.wait(10)
+    second = ds.deploy_ship(second_repo, ['feature'], push=True,
+                            worktree_root=tmp_path / 'base-second',
+                            claude_home=tmp_path / 'claude', data_dir=data_dir)
+    release.set()
+    worker.join(10)
+
+    assert not worker.is_alive()
+    assert first['res']['ok'], first['res']['error']
+    assert not second['ok']
+    assert _row(second, 'lock')['result'] == 'failed'
+    assert 'another release is running' in second['error']
+    assert 'pid' in second['error']
+    # The second repo landed while the first held the release lock.
+    assert _row(second, 'integrate')['result'] == 'ok'
+    assert _row(second, 'push')['result'] == 'ok'
+    assert first['res']['lock'] == str(data_dir / 'ship.lock')
+
+def test_dry_run_prints_every_command_and_changes_nothing(tmp_path, monkeypatch):
+    """--dry-run plans integrate/push/publish/restart/pins, yet no file, lock, log or branch moves."""
+    base, base_remote = _make_repo(tmp_path, name='base', plugin=True)
+    old = _git(base, 'rev-parse', 'master')
+    _git(base, 'remote', 'add', 'github', 'https://github.com/example/base')
+    _feature(base)
+    head = _git(base, 'rev-parse', 'master')
+    remote_before = _git(base_remote, 'rev-parse', 'master')
+    consumer, consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
+    claude = tmp_path / 'claude'
+    _registry(claude, 'base@base', old, '0.9.0')
+    log_path = tmp_path / 'fake-tools.log'
+    monkeypatch.setenv('FAKE_TOOL_LOG', str(log_path))
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(base))
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
+    worktree_root = tmp_path / 'base-ship-scratch'
+    profile = ds.deploy_integrate_profile(base)
+    profile.update({
+        'regen_goldens': 'echo golden > regenerated.txt',
+    })
+    _write_profile_file(base, **{k: v for k, v in profile.items()
+                                 if k not in ('precheck', 'lint', 'test', 'smoke')})
+    _git(base, 'add', '-A')
+    _git(base, 'commit', '-qm', 'ship profile')
+    head = _git(base, 'rev-parse', 'master')
+    remote_before = _git(base_remote, 'rev-parse', 'master')
+    consumer_before = _git(consumer, 'rev-parse', 'master')
+
+    res = ds.deploy_ship(base, ['feature'], push=True, pins=True, dry_run=True,
+                         worktree_root=worktree_root, claude_home=claude)
+
+    assert res['ok'], res['error']
+    assert res['log'] == '' and res['lock'] == ''
+    assert not worktree_root.exists()
+    assert not log_path.exists()
+    assert _git(base, 'rev-parse', 'master') == head
+    assert _git(base_remote, 'rev-parse', 'master') == remote_before
+    assert _git(consumer, 'rev-parse', 'master') == consumer_before
+    assert _git(consumer_remote, 'rev-parse', 'master') == consumer_before
+    assert not _git(consumer, 'branch', '--list', f'ship-pins-{head[:12]}')
+    text = '\n'.join(res['commands'])
+    assert 'cct deploy_.deploy_integrate' in text
+    assert 'git -C' in text and 'push' in text
+    assert 'claude plugin marketplace update base' in text
+    assert 'claude plugin update base@base' in text
+    assert 'uv lock' in text
+    assert all(one['result'] == 'skipped' for one in res['steps'])
+    assert json.loads((claude / 'plugins' / 'installed_plugins.json').read_text(
+        encoding='utf-8'))['plugins']['base@base'][0]['gitCommitSha'] == old
+
+def test_no_refs_without_resume_is_a_nonzero_refusal(tmp_path):
+    """A ship with no branch and no --resume fails before any lock/log or git write."""
+    repo, remote = _make_repo(tmp_path)
+    before = _git(repo, 'rev-parse', 'master')
+
+    code = _cli(repo)
+
+    assert code == 1
+    assert _git(repo, 'rev-parse', 'master') == before
+    assert _git(remote, 'rev-parse', 'master') == before
+
+def test_push_sends_the_checked_sha_and_dry_run_shows_the_same_ref(tmp_path, monkeypatch):
+    """A default branch that moves during the gate cannot add unchecked commits to the push."""
+    repo, remote = _make_repo(tmp_path, name='dry')
+    _commit(repo, 'ahead.txt', 'ahead\n', 'ahead commit')
+    ahead = _git(repo, 'rev-parse', 'master')
+    dry = ds.deploy_ship(repo, resume=True, push=True, dry_run=True,
+                         worktree_root=tmp_path / 'dry-base', claude_home=tmp_path / 'dry-claude')
+    assert dry['ok'], dry['error']
+    assert any(f'{ahead}:refs/heads/master' in one for one in dry['commands'])
+    assert not any(' master:master' in one or ' master:refs/heads/master' in one
+                   for one in dry['commands'])
+
+    race_repo, race_remote = _make_repo(tmp_path, name='race')
+    _feature(race_repo)
+    real_precheck = ds.deploy_precheck
+    moved = []
+
+    def moving_precheck(path, only=None):
+        if not moved:
+            _commit(race_repo, 'unchecked.txt', 'unchecked\n', 'unchecked commit')
+            moved.append(_git(race_repo, 'rev-parse', 'master'))
+        return real_precheck(path, only=only)
+
+    monkeypatch.setattr(ds, 'deploy_precheck', moving_precheck)
+    res = ds.deploy_ship(race_repo, ['feature'], push=True,
+                         worktree_root=tmp_path / 'race-base',
+                         claude_home=tmp_path / 'race-claude')
+    assert res['ok'], res['error']
+    checked = res['head']
+    assert _git(race_remote, 'rev-parse', 'master') == checked
+    assert moved and moved[0] != checked
+
+def test_identity_gate_refuses_when_rev_list_cannot_read(tmp_path, monkeypatch):
+    """A failing git rev-list refuses the push instead of looking like an empty range."""
+    repo, _remote = _make_repo(tmp_path)
+    head = _git(repo, 'rev-parse', 'master')
+    old = _git(repo, 'rev-parse', 'master~1')
+    real_run = ds.git_command_run
+    real_ask = ds.git_command_ask
+
+    def broken_run(repo_arg, *args, **kwargs):
+        if args and args[0] == 'rev-list':
+            return 1, '', 'rev-list broke'
+        return real_run(repo_arg, *args, **kwargs)
+
+    def broken_ask(repo_arg, *args, **kwargs):
+        if args and args[0] == 'rev-list':
+            return ''
+        return real_ask(repo_arg, *args, **kwargs)
+
+    monkeypatch.setattr(ds, 'git_command_run', broken_run)
+    monkeypatch.setattr(ds, 'git_command_ask', broken_ask)
+    ok, reason, _tail = ds._ship_push_gates(
+        repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployLog(None))
+    assert not ok
+    assert 'cannot read' in reason
+
+def test_identity_gate_refuses_when_show_line_does_not_parse(tmp_path, monkeypatch):
+    """An unparseable git show answer refuses the push instead of skipping the commit."""
+    repo, _remote = _make_repo(tmp_path)
+    head = _git(repo, 'rev-parse', 'master')
+    old = _git(repo, 'rev-parse', 'master~1')
+    real_run = ds.git_command_run
+    real_ask = ds.git_command_ask
+
+    def broken_run(repo_arg, *args, **kwargs):
+        if args and args[0] == 'show':
+            return 0, 'not four fields', ''
+        return real_run(repo_arg, *args, **kwargs)
+
+    def broken_ask(repo_arg, *args, **kwargs):
+        if args and args[0] == 'show':
+            return 'not four fields'
+        return real_ask(repo_arg, *args, **kwargs)
+
+    monkeypatch.setattr(ds, 'git_command_run', broken_run)
+    monkeypatch.setattr(ds, 'git_command_ask', broken_ask)
+    ok, reason, _tail = ds._ship_push_gates(
+        repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployLog(None))
+    assert not ok
+    assert 'cannot parse' in reason
+

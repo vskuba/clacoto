@@ -3,3 +3,4 @@
 # its own packages import directly.
 clacoto-tools>=1.0,<2
 httpx>=0.28
+packaging>=23

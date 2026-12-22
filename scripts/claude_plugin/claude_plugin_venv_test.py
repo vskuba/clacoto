@@ -27,25 +27,6 @@ from claude_plugin import claude_plugin_venv
 ROOT = claude_plugin_venv.CLAUDE_PLUGIN_VENV_ROOT
 
 
-@pytest.fixture(autouse=True)
-def _home(tmp_path, monkeypatch):
-    """Replaced home and plugin data directory: no test touches the real `~/.claude`.
-
-    `CLAUDE_PLUGIN_DATA` set (any value) is the write gate: every test here names its data
-    directory explicitly, so the gate is open by default; read-only tests clear it.
-    """
-    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
-
-
-@pytest.fixture(autouse=True)
-def _no_real_uv(monkeypatch):
-    """Hide the machine's `uv`: a fake interpreter must meet pip, and no test may install for real."""
-    kept = [one for one in os.environ.get('PATH', '').split(os.pathsep)
-            if one and not os.path.exists(os.path.join(one, 'uv'))]
-    monkeypatch.setenv('PATH', os.pathsep.join(kept))
-
-
 def test_stamp_moves_on_version_and_requirements(tmp_path):
     """The stamp is `<version>@<pinned hash>`: a new plugin version always moves it, an old plain hash never matches."""
     root = _root(tmp_path, version='1.0.0', pinned='one\n')
@@ -276,7 +257,7 @@ def test_sync_installs_the_member_non_editably(tmp_path):
     member_run = [one for one in installs if str(member) in ' '.join(one)]
     assert member_run and '--no-deps' in member_run[0]
     assert not any(one == '-e' or one.startswith('--editable') for one in calls for one in one)
-    command = claude_plugin_venv.claude_plugin_venv_install_command(
+    command = claude_plugin_venv.claude_plugin_venv_command_install(
         data, root, which=lambda name: '/usr/bin/uv')
     assert command.count('&&') == 1 and '--no-deps' in command
 
@@ -284,10 +265,10 @@ def test_sync_installs_the_member_non_editably(tmp_path):
 def test_split_repo_cache_keeps_one_install_command(tmp_path):
     """A cache without the member (the split-repo era) keeps the single pinned-install behaviour."""
     root = _root(tmp_path, version='1.0.0', pinned='one\n')
-    argvs = claude_plugin_venv.claude_plugin_venv_install_argvs(
+    argvs = claude_plugin_venv.claude_plugin_venv_argvs_install(
         tmp_path / 'data', root, which=lambda name: '/usr/bin/uv')
     assert len(argvs) == 1 and '-r' in argvs[0]
-    assert '&&' not in claude_plugin_venv.claude_plugin_venv_install_command(
+    assert '&&' not in claude_plugin_venv.claude_plugin_venv_command_install(
         tmp_path / 'data', root, which=lambda name: '/usr/bin/uv')
 
 
@@ -862,6 +843,44 @@ def test_cleanup_keeps_previous_and_live_generations(tmp_path, monkeypatch):
     assert unknown.is_dir()
 
 
+def test_release_cleanup_keeps_current_two_newest_and_live(tmp_path, monkeypatch):
+    """Green-release cleanup keeps current, the two newest listed older generations and live ones."""
+    data = _versioned_current(tmp_path, '1.0.0@current')
+    venvs = data / 'venvs'
+    old_time = time.time()
+    for index in range(4):
+        target = venvs / f'1.0.0@old-{index}'
+        _make_generation(target, f'1.0.0@old-{index}')
+        (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+            json.dumps(_release(f'1.0.0@old-{index}', [])), encoding='utf-8')
+        stamp_time = old_time - (4 - index) * 3600
+        os.utime(target, (stamp_time, stamp_time))
+    monkeypatch.setattr(claude_plugin_venv, '_venv_live_generations',
+                                        lambda data: {'1.0.0@old-0'})
+    report = claude_plugin_venv.claude_plugin_venv_release_cleanup(data)
+
+    assert report['ok'], report
+    assert (venvs / 'current').is_symlink()
+    assert (venvs / '1.0.0@old-3').is_dir() and (venvs / '1.0.0@old-2').is_dir()
+    assert (venvs / '1.0.0@old-0').is_dir()
+    assert not (venvs / '1.0.0@old-1').exists()
+    assert '1.0.0@old-1' in report['removed']
+    assert (venvs / '1.0.0@old-3' /
+            claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).is_file()
+
+
+def test_release_cleanup_keeps_the_previous_generation_without_a_list(tmp_path, monkeypatch):
+    """The first release replaces a generation older than release lists: it stays as the way back."""
+    data = _versioned_current(tmp_path, '1.0.0@current')
+    for name in ('1.0.0@previous', '1.0.0@older'):
+        _make_generation(data / 'venvs' / name, name)
+    monkeypatch.setattr(claude_plugin_venv, '_venv_live_generations', lambda data: set())
+    report = claude_plugin_venv.claude_plugin_venv_release_cleanup(data, previous='1.0.0@previous')
+
+    assert report['ok'] and report['removed'] == ['1.0.0@older'], report
+    assert (data / 'venvs' / '1.0.0@previous').is_dir()
+
+
 def test_cleanup_logs_when_more_than_four_generations_stay(tmp_path):
     """Five recent generations stay and the install log gets one warning line."""
     data = _versioned_current(tmp_path, '1.0.0@one')
@@ -1098,6 +1117,230 @@ def test_old_rename_bug_python_legacy_link_is_repaired(tmp_path):
     assert done.returncode == 0 and b'BASE' in done.stdout, done
 
 
+# ------------------------------------------------------------------ release builder
+
+_TINY_IDENTITY = {
+    'GIT_AUTHOR_NAME': 'Test Author', 'GIT_AUTHOR_EMAIL': 'author@example.com',
+    'GIT_COMMITTER_NAME': 'Test Author', 'GIT_COMMITTER_EMAIL': 'author@example.com',
+}
+
+_TINY_BACKEND = '''import base64, hashlib, pathlib, re, zipfile
+
+
+def _meta():
+    text = pathlib.Path('pyproject.toml').read_text(encoding='utf-8')
+    name = re.search(r'(?m)^name\\s*=\\s*"([^"]+)"', text).group(1)
+    version = re.search(r'(?m)^version\\s*=\\s*"([^"]+)"', text).group(1)
+    return name, version
+
+
+def get_requires_for_build_wheel(config_settings=None):
+    return []
+
+
+def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+    name, version = _meta()
+    dist = name.replace('-', '_')
+    root = pathlib.Path('.')
+    files = []
+    for path in sorted(root.rglob('*.py')):
+        if path.name == 'backend.py':
+            continue
+        files.append((path.as_posix(), path.read_bytes()))
+    metadata = f'Metadata-Version: 2.1\\nName: {name}\\nVersion: {version}\\n'.encode()
+    files.append((f'{dist}-{version}.dist-info/METADATA', metadata))
+    files.append((f'{dist}-{version}.dist-info/WHEEL',
+                  b'Wheel-Version: 1.0\\nGenerator: tiny\\nRoot-Is-Purelib: true\\n'
+                  b'Tag: py3-none-any\\n'))
+    records = []
+    for rel, data in files:
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode()
+        records.append(f'{rel},sha256={digest},{len(data)}')
+    records.append(f'{dist}-{version}.dist-info/RECORD,,')
+    wheel = pathlib.Path(wheel_directory) / f'{dist}-{version}-py3-none-any.whl'
+    with zipfile.ZipFile(wheel, 'w') as z:
+        for rel, data in files:
+            z.writestr(rel, data)
+        z.writestr(f'{dist}-{version}.dist-info/RECORD', '\\n'.join(records) + '\\n')
+    return wheel.name
+'''
+
+
+def test_release_build_installs_only_the_release_list_and_copies_it(tmp_path):
+    """A release build is a fresh generation from the list; no current, no carry-over, list inside."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    release = _release('0.1.0@release', [_core_row(core, core_commit)])
+    report = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+
+    assert report['ok'], report
+    target = data / 'venvs' / '0.1.0@release'
+    assert target.is_dir()
+    assert not (data / 'venvs' / 'current').exists()
+    assert json.loads((target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(
+        encoding='utf-8')) == release
+    assert (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).read_text(
+        encoding='utf-8').strip() == '0.1.0@release'
+    done = subprocess.run([str(target / 'bin' / 'python'), '-c',
+                           'import clacoto, clacoto_tools, clacoto.text_; print(clacoto.__version__)'],
+                          capture_output=True, text=True, timeout=60,
+                          env={**os.environ, 'PYTHONPATH': ''})
+    assert done.returncode == 0 and done.stdout.strip() == '0.1.0', done.stderr
+
+
+def test_release_build_timeout_keeps_current_and_removes_its_target(tmp_path):
+    """A timed-out build removes its own unfinished directory and leaves current untouched."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    first = claude_plugin_venv.claude_plugin_venv_release_build(
+        data, _release('0.1.0@good', [_core_row(core, core_commit)]), timeout=120)
+    assert first['ok'], first
+    switched = claude_plugin_venv.claude_plugin_venv_release_switch(data, '0.1.0@good')
+    assert switched['ok'], switched
+    old_link = os.readlink(data / 'venvs' / 'current')
+
+    def timeout_run(cmd, **kw):
+        target = Path(cmd[-1])
+        target.mkdir(parents=True, exist_ok=True)
+        raise subprocess.TimeoutExpired(cmd, kw.get('timeout') or 0)
+
+    failed = claude_plugin_venv.claude_plugin_venv_release_build(
+        data, _release('0.1.0@slow', [_core_row(core, core_commit)]), timeout=0.01,
+        run=timeout_run)
+
+    assert not failed['ok']
+    assert 'timed out' in failed['error']
+    assert os.readlink(data / 'venvs' / 'current') == old_link
+    assert not (data / 'venvs' / '0.1.0@slow').exists()
+
+
+def test_release_build_failure_keeps_current_and_other_generations(tmp_path):
+    """A failed build removes only its own unfinished directory and never moves current."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    first = claude_plugin_venv.claude_plugin_venv_release_build(
+        data, _release('0.1.0@good', [_core_row(core, core_commit)]), timeout=120)
+    assert first['ok'], first
+    switched = claude_plugin_venv.claude_plugin_venv_release_switch(data, '0.1.0@good')
+    assert switched['ok'], switched
+    old_link = os.readlink(data / 'venvs' / 'current')
+
+    broken = _release('0.1.0@bad', [
+        {'name': 'clacoto', 'version': '0.1.0', 'source': str(core),
+         'commit': '0' * 40}])
+    failed = claude_plugin_venv.claude_plugin_venv_release_build(data, broken, timeout=120)
+
+    assert not failed['ok']
+    assert os.readlink(data / 'venvs' / 'current') == old_link
+    assert (data / 'venvs' / '0.1.0@good').is_dir()
+    assert not (data / 'venvs' / '0.1.0@bad').exists()
+
+
+def test_release_switch_refuses_missing_unfinished_and_red_probe(tmp_path):
+    """Switch only accepts a complete generation whose release list and probe are green."""
+    data = tmp_path / 'data'
+    missing = claude_plugin_venv.claude_plugin_venv_release_switch(data, '1.0.0@missing')
+    assert not missing['ok'] and 'missing' in missing['error']
+
+    target = data / 'venvs' / '1.0.0@unfinished'
+    (target / 'bin').mkdir(parents=True)
+    python = target / 'bin' / 'python'
+    python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    python.chmod(0o755)
+    (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+        json.dumps(_release('1.0.0@unfinished', [])), encoding='utf-8')
+    unfinished = claude_plugin_venv.claude_plugin_venv_release_switch(data, '1.0.0@unfinished')
+    assert not unfinished['ok'] and 'unfinished' in unfinished['error']
+    assert not (data / 'venvs' / 'current').exists()
+
+    (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).write_text(
+        '1.0.0@unfinished', encoding='utf-8')
+
+    def red_probe(cmd, **kw):
+        return SimpleNamespace(returncode=1, stdout='', stderr='probe red')
+
+    refused = claude_plugin_venv.claude_plugin_venv_release_switch(
+        data, '1.0.0@unfinished', run=red_probe)
+    assert not refused['ok'] and 'probe' in refused['error']
+    assert not (data / 'venvs' / 'current').exists()
+
+
+def test_session_start_accepts_a_release_generation_as_current(tmp_path):
+    """Stamp compare, fast report, ensure, sync and cleanup accept a release environment."""
+    root = _root(tmp_path, version='0.1.0', pinned='')
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    release_stamp = '0.1.0@release-list-digest'
+    built = claude_plugin_venv.claude_plugin_venv_release_build(
+        data, _release(release_stamp, [_core_row(core, core_commit)]), timeout=120)
+    assert built['ok'], built
+    switched = claude_plugin_venv.claude_plugin_venv_release_switch(data, release_stamp)
+    assert switched['ok'], switched
+    root_stamp = claude_plugin_venv.claude_plugin_venv_stamp(root)
+    assert root_stamp.startswith('0.1.0@') and root_stamp != release_stamp
+
+    assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == release_stamp
+    fast = claude_plugin_venv._venv_fast_report(
+        data, root, root_stamp, release_stamp, data / 'venvs' / 'current' / 'bin' / 'python',
+        sys.executable)
+    assert fast and fast['action'] == 'current', fast
+    ensured = claude_plugin_venv.claude_plugin_venv_ensure(root, data)
+    assert ensured['action'] == 'current' and ensured['ok'] and not ensured['line'], ensured
+
+    calls = []
+
+    def no_build(cmd, **kw):
+        calls.append([str(one) for one in cmd])
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    synced = claude_plugin_venv.claude_plugin_venv_sync(
+        root, data, create_missing=False, run=no_build)
+    assert synced['action'] == 'current' and synced['ok'], synced
+    assert not any('venv' in one or 'install' in one for one in calls), calls
+
+    claude_plugin_venv._venv_cleanup_children(data)
+    assert (data / 'venvs' / release_stamp).is_dir()
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    """Replaced home and plugin data directory: no test touches the real `~/.claude`.
+
+    `CLAUDE_PLUGIN_DATA` set (any value) is the write gate: every test here names its data
+    directory explicitly, so the gate is open by default; read-only tests clear it.
+    """
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_uv(monkeypatch):
+    """Hide the machine's `uv`: a fake interpreter must meet pip, and no test may install for real."""
+    kept = [one for one in os.environ.get('PATH', '').split(os.pathsep)
+            if one and not os.path.exists(os.path.join(one, 'uv'))]
+    monkeypatch.setenv('PATH', os.pathsep.join(kept))
+
+
 # ------------------------------------------------------------------ helpers
 
 def _tree_state(data: Path):
@@ -1214,3 +1457,50 @@ def _make_venv_python(cmd, execute=False):
     else:
         python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
     python.chmod(0o755)
+
+
+def _tiny_git(repo, *args):
+    done = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True,
+                          env={**os.environ, **_TINY_IDENTITY}, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def _tiny_repo(root, name, version, modules=None, dependencies=()):
+    """A tiny installable package with a local bare origin and a full commit."""
+    root.mkdir(parents=True)
+    (root / 'backend.py').write_text(_TINY_BACKEND, encoding='utf-8')
+    (root / 'pyproject.toml').write_text(
+        '[build-system]\nrequires = []\nbuild-backend = "backend"\nbackend-path = ["."]\n\n'
+        f'[project]\nname = "{name}"\nversion = "{version}"\n'
+        f'dependencies = {json.dumps(list(dependencies))}\n', encoding='utf-8')
+    for rel, text in (modules or {f'{name.replace("-", "_")}/__init__.py':
+                                   f'VALUE = "{version}"\n'}).items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+    _tiny_git(root, 'init', '-q', '-b', 'main')
+    _tiny_git(root, 'add', '-A')
+    _tiny_git(root, 'commit', '-qm', 'base')
+    bare = root.parent / f'{root.name}.git'
+    bare.mkdir()
+    _tiny_git(bare, 'init', '-q', '--bare')
+    _tiny_git(bare, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+    _tiny_git(root, 'remote', 'add', 'origin', str(bare))
+    _tiny_git(root, 'push', '-q', 'origin', 'main')
+    return root, bare, _tiny_git(root, 'rev-parse', 'HEAD')
+
+
+def _tiny_commit(repo, message='change'):
+    _tiny_git(repo, 'add', '-A')
+    _tiny_git(repo, 'commit', '-qm', message)
+    _tiny_git(repo, 'push', '-q', 'origin', 'main')
+    return _tiny_git(repo, 'rev-parse', 'HEAD')
+
+
+def _release(stamp, packages, locked=None):
+    return {'stamp': stamp, 'packages': packages, 'locked': locked or {}}
+
+
+def _core_row(bare, commit, version='0.1.0'):
+    return {'name': 'clacoto', 'version': version, 'source': str(bare), 'commit': commit}

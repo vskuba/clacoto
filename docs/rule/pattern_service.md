@@ -54,14 +54,34 @@ the rest have defaults. `env` is a mapping of variable name to value. `port` is 
 the service has no port, and then `health` is empty. With a port,
 `health` is `/health`; the live rule asks it for HTTP 200. Every service with a
 port answers `/health` with 200 and the JSON object `{"service", "version"}`; the live rule also
-compares `version` with the version installed in the runtime environment. `command` is the
-console script name plus arguments, never an interpreter path and never the port (the renderer
-adds `--port <port>`). `schedule` is a systemd calendar expression or an interval; empty means
-the service keeps running. An interval timer uses `OnActiveSec` and `OnUnitActiveSec` without
-`Persistent=true`; a calendar timer uses `OnCalendar` with `Persistent=true`. A running service
-always gets `Restart=on-failure`, `RestartSec=<wait_s>` and `StartLimitIntervalSec=0`.
+compares `version` with the version installed in the runtime environment. The version in the
+answer is the version the process started with, read once at start; metadata read later through
+the switched path may already name the new version while the old process still answers.
+
+`command` is the console script name plus arguments, never an interpreter path and never the port
+(the renderer adds `--port <port>`). `schedule` is a systemd calendar expression or an interval;
+empty means the service keeps running. An interval timer uses `OnActiveSec` and
+`OnUnitActiveSec` without `Persistent=true`; a calendar timer uses `OnCalendar` with
+`Persistent=true`. A running service always gets `Restart=on-failure`,
+`RestartSec=<wait_s>` and `StartLimitIntervalSec=0`. `wait_s` is only the systemd `RestartSec`
+pause before a failed service is restarted; it is not the release health deadline. The release
+uses one own deadline, 30 seconds by default and tuned by the profile key
+`ship_service_timeout`, for both the spare-port check and the live health check.
+
+`replaces` is a tuple of older unit names ending in `.service` or `.timer`. The release stops,
+disables and removes them after the switch and before the new unit starts, because they may hold
+the same port; a missing old unit is fine, and rollback restores the snapshotted units. A unit
+that disappears from the release list's stored records is treated the same way and reported; a
+unit no release ever wrote and no `replaces` names is never touched. `after_release` is one line of
+plain text naming a step a person runs, for example a session installer command; the release
+prints it as `next:` after a live release and never executes it.
+
 `may_restart` is the release policy: the release tool restarts every changed or updated service
-with it; the install function does not restart anything.
+with it; the install function does not restart anything. A scheduled record's `may_restart`
+concerns the job, not the timer: the release never starts the job itself. A changed timer is
+always re-read with `systemctl --user restart <name>.timer`. A service with `may_restart=False`
+that still answers from the old version after the switch is not red; the report says `still old`,
+and its health answer must name either the old or the new version.
 
 Each block below starts with its `file:` marker; together they form one repository you can copy:
 
@@ -128,8 +148,8 @@ SERVICES = [
 | `service_health` | stop | lint | a service with a port declares health path `/health` | a service without a health address cannot be checked before the switch |
 | `service_unit_installed` | stop | live | the installed unit (and timer) equals the rendered record | a unit edited by hand or left from an older record is not the record |
 | `service_active` | stop | live | the service unit is active; a scheduled service checks its timer | a declared service that is not running is not serving |
-| `service_health_live` | stop | live | the health address answers 200 with JSON `{service, version}` and the version equals the runtime-installed version | a port that accepts connections but fails the route or runs old code is not healthy |
-| `service_runtime` | stop | live | the running process's script directory resolves under the runtime environment, and the process started after the `current` link changed | a process started from a checkout or before the last switch survives updates |
+| `service_health_live` | stop | live | the health address answers 200 with JSON `{service, version}` and the version equals the runtime-installed version; a wrong name or version is not final before the deadline, and the last answer is reported when time is over | a port that accepts connections but fails the route or runs old code is not healthy, while a slow restart may still answer from the old process |
+| `service_runtime` | stop | live | the running process's script directory resolves under the runtime environment, and the process started after the `current` link changed; a scheduled record checks that its timer is enabled and active and its service `ExecStart` points into the runtime `bin/`, and a record without port and schedule has the same main PID over two reads one second apart | a process started from a checkout or before the last switch survives updates, and a timer that is disabled or points elsewhere never runs the new job |
 
 The route-answer half of health is live: `service_health` reads the declaration, and
 `service_health_live` asks the address. The checker does not prove that package code answers a
@@ -158,8 +178,10 @@ when it may end.
 3. Delete the hand-written `.service` and `.timer` templates from the package.
 4. Install the unit and timer through `systemd_service_record_install` from the release tool, and
    replace the installer's own port and command constants with the record. The release tool
-   restarts every changed or updated service whose `may_restart` is true; the install function
-   itself never restarts.
+   restarts every changed or updated service whose `may_restart` is true, and compares
+   systemd's `MainPID` and `ExecMainStartTimestampMonotonic` before and after the restart; an
+   unchanged process is an error even when health answers right. The install function itself
+   never restarts.
 5. Declare the records through the `clacoto.services` entry point spelled
    `<package>.service_.service:SERVICES`, a list of `ServiceRecord` objects.
 6. Give every ported service a `/health` route that answers 200 with `{"service", "version"}`.

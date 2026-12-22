@@ -319,6 +319,7 @@ opentelemetry-util-http==0.66b3
     # via opentelemetry-instrumentation-httpx
 packaging==26.4
     # via
+    #   clacoto
     #   opentelemetry-instrumentation
     #   pytest
 pillow==12.3.0 ; python_full_version < '3.11'

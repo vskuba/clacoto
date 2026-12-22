@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 from pathlib import Path
@@ -22,7 +23,24 @@ from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_ import deploy_workdirs as wd
 from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
 from clacoto.deploy_.deploy_integrate import (deploy_integrate, deploy_integrate_format,
-                                              deploy_integrate_profile)
+                                              deploy_integrate_profile,
+                                              deploy_integrate_shared_commit_env,
+                                              deploy_integrate_shared_decoded,
+                                              deploy_integrate_shared_env_for_python,
+                                              deploy_integrate_shared_fill,
+                                              deploy_integrate_shared_git_head,
+                                              deploy_integrate_shared_git_source,
+                                              deploy_integrate_shared_normalize_name,
+                                              deploy_integrate_shared_number,
+                                              deploy_integrate_shared_project,
+                                              deploy_integrate_shared_pyprojects,
+                                              deploy_integrate_shared_remote_state,
+                                              deploy_integrate_shared_row,
+                                              deploy_integrate_shared_run,
+                                              deploy_integrate_shared_tail,
+                                              deploy_integrate_shared_url_matches,
+                                              deploy_integrate_shared_url_normalize)
+from clacoto.deploy_.deploy_ship_test_helpers import _make_repo
 from clacoto.docs_.docs_about import DOCS_ABOUT_TOOLS_MANIFEST
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 
@@ -1916,6 +1934,73 @@ def test_landed_packages_of_a_one_package_repo_is_core(tmp_path):
     _commit(repo, 'note.txt', 'core note\n', 'core note')
     ahead = _git(repo, 'log', '--format=%h %s', 'HEAD~1..HEAD').splitlines()
     assert di._landed_packages(repo, ahead) == ('core',)
+
+
+def test_run_timeout_keeps_partial_output_and_kills_the_grandchild(tmp_path):
+    """TimeoutExpired bytes are decoded and the whole process group is killed."""
+    marker = tmp_path / 'grandchild-alive'
+    script = (
+        "import subprocess, sys, time\n"
+        "print('before hang', flush=True)\n"
+        "subprocess.Popen([sys.executable, '-c', "
+        "'import pathlib, sys, time; time.sleep(1.0); pathlib.Path(sys.argv[1]).write_text(\"alive\")', "
+        "sys.argv[1]])\n"
+        "time.sleep(60)\n")
+    done = deploy_integrate_shared_run([sys.executable, '-c', script, str(marker)], cwd=tmp_path, timeout=0.4)
+    assert done['timeout']
+    assert 'before hang' in done['out']
+    time.sleep(1.2)
+    assert not marker.exists()
+
+
+
+
+def test_shared_pure_helpers_keep_their_contract():
+    """Decoded, tail, row, number and name normalization keep the shared vocabulary."""
+    assert deploy_integrate_shared_decoded(b'bad\xff') == 'bad\ufffd'
+    assert deploy_integrate_shared_decoded(None) == ''
+    assert deploy_integrate_shared_tail('a\n\nb\nc', 2) == 'b\nc'
+    res = {'steps': []}
+    row = deploy_integrate_shared_row(res, 'step', time.monotonic(), 'ok', reason='')
+    assert row['reason'] == '' and res['steps'] == [row]
+    assert deploy_integrate_shared_number('4', 10) == 4.0
+    assert deploy_integrate_shared_number('-1', 10) == 10
+    assert deploy_integrate_shared_number('x', 10) == 10
+    assert deploy_integrate_shared_normalize_name('My_Pkg.Name') == 'my-pkg-name'
+
+
+def test_shared_url_and_python_environment_helpers(tmp_path):
+    """URLs fold scheme, host, .git and trailing slash; a venv interpreter leads PATH."""
+    urls = {deploy_integrate_shared_url_normalize('https://GitHub.com/Example/Repo.git')}
+    assert 'https://github.com/Example/Repo' in urls
+    assert deploy_integrate_shared_url_matches('git+https://github.com/Example/Repo.git', urls)
+    python = tmp_path / 'env' / 'bin' / 'python'
+    python.parent.mkdir(parents=True)
+    python.write_text('')
+    env = deploy_integrate_shared_env_for_python(str(python))
+    assert env['VIRTUAL_ENV'] == str(python.parent.parent)
+    assert env['CLACOTO_SHIP_PYTHON'] == str(python)
+    assert env['PATH'].startswith(str(python.parent) + os.pathsep)
+
+
+def test_shared_git_state_and_profile_fill(tmp_path):
+    """Git head/source/remote state and the profile token vocabulary read a real temp repo."""
+    repo, remote = _make_repo(tmp_path, name='shared')
+    head = _git(repo, 'rev-parse', 'master')
+    assert deploy_integrate_shared_git_head(repo) == head
+    assert deploy_integrate_shared_git_source(repo) == str(remote)
+    name, url, sha, error = deploy_integrate_shared_remote_state(repo, 'master')
+    assert name == 'origin' and url == str(remote) and sha == head and not error
+    profile = deploy_integrate_shared_project(repo)[0]
+    assert profile['name'] == 'clacoto'
+    assert deploy_integrate_shared_pyprojects(repo) == [repo / 'pyproject.toml']
+    fill = deploy_integrate_shared_fill(repo, tmp_path)
+    assert fill['repo'] == str(repo) and fill['worktree'] == str(tmp_path)
+    assert fill['python'] and fill['layer_src']
+    env = deploy_integrate_shared_commit_env(repo, {'identity_email': 'a@example.com',
+                                              'identity_name': 'A'})
+    assert env['GIT_AUTHOR_EMAIL'] == env['GIT_COMMITTER_EMAIL'] == 'a@example.com'
+    assert env['GIT_AUTHOR_NAME'] == env['GIT_COMMITTER_NAME'] == 'A'
 
 
 def _counters_repo(tmp_path) -> Path:

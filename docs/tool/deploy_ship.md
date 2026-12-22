@@ -1,0 +1,148 @@
+# Deploy Ship — the release command after a landing
+
+> One command takes a landed repository to the live machine: push, release list, a new
+> environment beside the active one, checks, the switch, plugin copies, package-declared
+> services and the live check; a red post-switch check switches back.
+
+Search: deploy_ship command and flags, release command report rows, ship profile keys, package service record, deploy_ship exit codes, deploy_ship failures
+
+## 1. Purpose and commands
+
+`deploy_ship` owns the release path after `deploy_integrate --land`. It reads git, the release
+list and `venvs/current`; it does not remember a step number. One flock in the runtime data
+directory keeps releases one at a time, while different repositories may land in parallel.
+
+```bash
+cct deploy_.deploy_ship <repo> <branch> [<branch> ...] [--push] [--dry-run]
+cct deploy_.deploy_ship <repo> --resume [--push] [--pins]
+cct deploy_.deploy_ship <repo> --update [--dry-run]
+cct deploy_.deploy_ship --status <repo>
+cct deploy_.deploy_ship --audit <repo>
+```
+
+`--push` is explicit: without it the run stops after the landing and prints the command that
+continues. `--resume` continues an already landed branch; `--update` skips landing and push and
+uses the installed plugin copies. `--dry-run` prints commands and changes nothing. `--status`
+and `--audit` are read-only. `--pins` prepares consumer pin-bump worktree branches after the
+release, never lands or pushes them.
+
+The command is split by job: `deploy_ship` owns the order, report and exit codes;
+`deploy_ship_release` discovers packages, versions, stamp and states; `deploy_ship_switch` builds,
+checks, switches, applies service records and rolls back; `deploy_ship_pins` prepares consumer
+pins; `deploy_ship_audit` implements `--status` and `--audit`. The shared command, git, timeout,
+log and profile-token mechanics live once in `deploy_integrate`, the shared helper module used by the landing loop and
+the ship modules; the synthetic-repo and fake-tool fixtures for those modules' tests live in
+`deploy_ship_test_helpers`.
+
+## 2. Step rows
+
+The report is one table row per step with `step`, `result`, `seconds` and `reason`; a failed row
+carries its detail and the log path. A run returns non-zero on the first failed step. The step
+order and what stops each step are in [the guide's step table](../guide/deploy_ship.md#3-the-release-steps);
+this page does not repeat that table.
+
+The release list is built from the repository's core and tools member, every installed Python
+extension from the plugin registry (enabled or not), and git libraries those packages declare.
+Third-party versions come from the packages' pinned exports and are resolved once for the whole
+list; an incompatible pair stops before any build and names both demands. A package absent from
+the list is absent from the new environment: the builder carries nothing over.
+
+The release builder and switch behind `build` and `switch` are
+`scripts/claude_plugin/claude_plugin_venv.py` (`claude_plugin_venv`): it builds a new generation
+beside `current`, refuses an unfinished or red generation, and lets session start accept that
+generation as current without rebuilding it.
+
+The same tool runs the update path without landing or push; the first installation uses the
+same `--update` path once the plugin copies are installed. `--dry-run` performs the discovery and
+range checks without writing the list or starting a build; it parses `service_/service.py` from the
+checkouts and prints planned unit writes, replacements, removals and restarts, or reports an
+unreadable record. A range error names the repository that must be released first when a floor is
+higher than the release list, before anything is built.
+
+## 3. Profile keys and service records
+
+The profile is `<repo>/.clacoto/dsh.json`. `{python}` in a command is the release environment
+interpreter; `{repo}`, `{worktree}` and `{layer_src}` keep their profile meanings.
+
+| Key | Shape | Meaning |
+|---|---|---|
+| `ship_build_timeout` | seconds | ceiling for one build (default 1800) |
+| `ship_service_timeout` | seconds | release health deadline for spare-port and live checks (default 30); `wait_s` is only systemd `RestartSec` |
+| `identity_email` | email string | when set, every pushed commit must match this author and committer email |
+| `identity_name` | name string | when set with `identity_email`, the author and committer name must match too |
+
+There are no profile keys for delivery commands, live checks or service declarations. A package
+that owns a service declares it as a record in its `service_/service.py` module, exported through
+the package entry point and read by `systemd_service_record_discover`
+(`clacoto_tools/systemd_/systemd_service_record.py`). A record names the unit, the command that
+starts it on a port, the health check, how long to wait, whether `may_restart` permits a restart,
+its schedule and environment.
+
+Before the switch, the release starts each record's command from the NEW environment on a spare
+port, asks `/health` and compares the returned version with the version in the release list,
+retrying until the release deadline; a wrong name or version may still turn right before the
+deadline, so the last answer is reported only when time is over. It snapshots every unit it may write, stop or
+remove into the release list. A package whose records cannot be read stops the release before
+the switch. After the switch it stops, disables and removes `replaces` units and records that
+disappeared from the package, installs changed units, restarts a changed timer with
+`restart <name>.timer` (never starting the scheduled job), and restarts running services with
+`may_restart` while comparing systemd `MainPID` and `ExecMainStartTimestampMonotonic`; an
+unchanged process is an error. The live check asks `/health` on the live port, checks timers and
+the runtime `ExecStart`, or checks the same main PID over two reads one second apart for a
+service without port and schedule. A red answer rolls back to the stored snapshot, restoring old
+unit text or absence, enabled and active state without asking the old environment for records. A
+repeated release after a red one takes a new snapshot; only an interrupted one keeps its own. A
+service with `may_restart` false that still answers from the old version is reported `still old`,
+not red. `after_release` text is printed as `next:` and never executed.
+
+## 4. Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | every step succeeded, or a step was skipped with a successful run (`--dry-run`, a missing `--push`) |
+| 1 | a step failed, or `--status` / `--audit` reported a red state |
+| 2 | command-line usage error: missing repository, branches with `--update` or `--resume`, unknown option |
+
+A failed release leaves the previous `current` active. If the failure comes after the switch,
+the previous generation becomes current again, restartable services restart, and the failed
+environment and its log stay; the release is marked `rolled_back`. After a green release the
+previous environment always stays, also one older than release lists; it is the way back.
+
+## 5. Known problems
+
+* **A new package is missing from the environment.** Check that the extension is installed in
+  the plugin registry and has a `pyproject.toml`; official plugins without Python metadata are
+  not ecosystem packages. The list lives beside the environments, not in the public repository.
+* **The release refuses before the build with incompatible demands.** Two packages pin different
+  exact versions of one third-party distribution; fix one declaration and run again. The error
+  names both packages and both demands.
+* **The build left a directory behind after a kill.** The next run removes only its own target
+  generation before building; a failed build never changes `current`.
+* **The command is interrupted after the switch.** Run it again with `--resume`; the state is
+  read from the release list and the `current` link, not from a step counter.
+* **The plugin copy is newer than the environment after a rollback.** That is expected: the
+  launcher works with the previous environment, and the plugin copy is not downgraded.
+* **`--push` is missing.** The run lands and prints the next command; rerun with `--resume
+  --push` when the push is intended.
+* **A service is not restarted.** It is either not declared by any package, or its record has
+  `may_restart` false; the report names it as still old.
+* **The live check is red after a release.** The release has already rolled back; read the failed
+  environment and its log, fix the cause, then land and release again. Never edit `venvs/current`
+  by hand.
+
+## 6. Related
+
+* `guide/deploy_ship.md` — the release job, first installation, update and rollback; its § 3 is
+  the one step table.
+* `rule/deploy.md` — the release rules and the remaining gaps; `rule/deploy_env.md` — environments.
+* `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2dc4ec0f
+deploy_ship   bcd660b9  unverified
+deploy_ship_audit 791fbdfa  unverified
+deploy_ship_pins b1f9916d  unverified
+deploy_ship_release afa7b196  unverified
+deploy_ship_switch 8fba6898  unverified
+deploy_ship_test_helpers e07a78c3  unverified
+-->

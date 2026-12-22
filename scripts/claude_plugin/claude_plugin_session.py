@@ -41,7 +41,7 @@ from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_everywhere,
                                                    claude_plugin_launcher_project)
 from claude_plugin.claude_plugin_venv import (claude_plugin_venv_ensure,
-                                              claude_plugin_venv_install_command,
+                                              claude_plugin_venv_command_install,
                                               claude_plugin_venv_refresh_start,
                                               claude_plugin_venv_requirements_hash,
                                               claude_plugin_venv_stamp,
@@ -170,7 +170,7 @@ def _venv_install_command(data: Path) -> str:
 
     Search: install plugin venv from pinned requirements, uv pip install pinned export.
     """
-    return claude_plugin_venv_install_command(data, CLAUDE_PLUGIN_ROOT, which=shutil.which)
+    return claude_plugin_venv_command_install(data, CLAUDE_PLUGIN_ROOT, which=shutil.which)
 
 
 def _venv_requirements_hash() -> str:

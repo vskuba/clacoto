@@ -44,9 +44,16 @@ _SERVICE_RECORD_INTERPRETERS = frozenset(('python', 'python3', 'sh', 'bash', 'en
 
 @dataclass(frozen=True)
 class ServiceRecord:
-    """One service: its name, command, port, health path, restart policy, schedule and env.
+    """One service: its name, command, port, health path, restart policy, schedule, env and release hooks.
 
-    Search: service declaration, systemd service record, service name command port health.
+    Search: service declaration, systemd service record, service name command port health,
+    service replaces old unit, service after release step.
+
+    `wait_s` is the pause systemd makes before restarting a failed running service (`RestartSec`); it
+    is not the release health deadline.  `replaces` names older units (with `.service` or `.timer`
+    suffix) this record supersedes, so the release stops, disables and removes them before starting
+    the new unit.  `after_release` is one optional person-run command printed by the release; the
+    release never runs it.
     """
     name: str
     description: str
@@ -57,6 +64,8 @@ class ServiceRecord:
     wait_s: int = 2
     schedule: str = ''
     env: dict = None
+    replaces: tuple = ()
+    after_release: str = ''
 
     def __post_init__(self):
         name = self.name
@@ -97,6 +106,30 @@ class ServiceRecord:
         if '\n' in self.schedule or '\r' in self.schedule:
             raise ValueError(
                 f"service {name!r}: field 'schedule' must be one line, found a newline")
+        if isinstance(self.replaces, str) or not isinstance(self.replaces, (tuple, list)):
+            raise ValueError(
+                f"service {name!r}: field 'replaces' must be a tuple of unit names, "
+                f"found {self.replaces!r}")
+        replaces = []
+        for unit in self.replaces:
+            if not isinstance(unit, str) or not unit.endswith(('.service', '.timer')):
+                raise ValueError(
+                    f"service {name!r}: field 'replaces' names must end with .service or .timer, "
+                    f"found {unit!r}")
+            _systemd_service_record_validate_name(unit[:-len('.service')]
+                                                  if unit.endswith('.service')
+                                                  else unit[:-len('.timer')])
+            replaces.append(unit)
+        if len(set(replaces)) != len(replaces):
+            raise ValueError(f"service {name!r}: field 'replaces' has a repeated unit name")
+        object.__setattr__(self, 'replaces', tuple(replaces))
+        if not isinstance(self.after_release, str):
+            raise ValueError(
+                f"service {name!r}: field 'after_release' must be a string, "
+                f"found {self.after_release!r}")
+        if '\n' in self.after_release or '\r' in self.after_release:
+            raise ValueError(
+                f"service {name!r}: field 'after_release' must be one line, found a newline")
         env = {} if self.env is None else self.env
         if not isinstance(env, Mapping):
             raise ValueError(

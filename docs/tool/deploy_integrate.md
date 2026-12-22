@@ -11,6 +11,8 @@ an integration branch, land several branches at once, why the land was refused, 
     cct deploy_.deploy_integrate <repo> <branch1> <branch2> ... [--batch|--no-batch] [--land] [--no-bump]
     cct deploy_.deploy_integrate <repo> --gc
 
+The shared command, git, timeout, log and profile-token mechanics live in this module.
+
 ## 1. Purpose and commands — the steps
 ```bash
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_integrate <repo> <ref> [ref…]   # land refs
@@ -263,10 +265,10 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          072e9bff
+page          9bd10193
 deploy_baseland e440ac00
 deploy_dependent 58a07ebc
-deploy_integrate 0735c27c
+deploy_integrate da4ad202
 deploy_plugin_cache 82edb14b
 deploy_profile 70aed0b6
 deploy_regen  d66ad1c7

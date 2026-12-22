@@ -176,6 +176,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto_tools.git_.git_worktree:git_worktree_create',
     'clacoto_tools.git_.git_worktree:git_worktree_list',
     'clacoto_tools.git_.git_worktree:git_worktree_lock',
+    'clacoto_tools.git_.git_worktree:git_worktree_main_root',
     'clacoto_tools.git_.git_worktree:git_worktree_prune',
     'clacoto_tools.git_.git_worktree:git_worktree_remove',
     'clacoto_tools.git_.git_worktree:git_worktree_reuse',

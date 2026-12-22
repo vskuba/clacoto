@@ -195,15 +195,6 @@ def config_setting_registry(refresh: bool = False) -> dict:
     return {'rows': rows, 'refused': refused}
 
 
-def _config_setting_tools_rows() -> list:
-    """The universal tools' own rows, imported lazily from the same package.
-
-    Search: universal tools settings rows, direct settings import, tools settings alone.
-    """
-    from clacoto_tools.settings_.settings import SETTINGS  # noqa: PLC0415 — avoids the import cycle
-    return list(SETTINGS)
-
-
 def config_setting_declaration(key: str):
     """The row behind a key; None when nothing declares it (an orphaned value has no row).
 
@@ -513,34 +504,6 @@ def config_setting_cli(argv=None, apply=None) -> int:
     return 0
 
 
-def _config_setting_extension_rows() -> list:
-    """Rows and sidecars the installed extensions offer; every failure passes by silently.
-
-    Search: clacoto.settings entry point discovery, settings sidecar discovery
-    """
-    out = []
-    try:
-        points = importlib.metadata.entry_points(group=CLACOTO_SETTINGS_EXTENSION_GROUP)
-    except Exception:                                     # noqa: BLE001 — no metadata, no rows
-        points = ()
-    for point in points:
-        try:
-            out.extend(_config_setting_registration(point.load()))
-        except Exception:                                 # noqa: BLE001 — a broken plugin passes by
-            continue
-    for path in _config_setting_sidecar_paths():
-        try:
-            out.extend(_config_setting_registration(json.loads(path.read_text(encoding='utf-8'))))
-        except (OSError, ValueError, TypeError):
-            continue
-    if not _MANUAL:
-        try:
-            out.extend(config_setting_source_rows())
-        except Exception:                                 # noqa: BLE001 — a checkout is optional
-            pass
-    return out
-
-
 def config_setting_source_rows(root=None) -> list:
     """Rows from the checkout's own `clacoto.settings` entry points, without installed metadata.
 
@@ -586,6 +549,43 @@ def config_setting_source_rows(root=None) -> list:
         except Exception:                                 # noqa: BLE001 — one broken package passes by
             continue
     return rows
+
+
+def _config_setting_tools_rows() -> list:
+    """The universal tools' own rows, imported lazily from the same package.
+
+    Search: universal tools settings rows, direct settings import, tools settings alone.
+    """
+    from clacoto_tools.settings_.settings import SETTINGS  # noqa: PLC0415 — avoids the import cycle
+    return list(SETTINGS)
+
+
+def _config_setting_extension_rows() -> list:
+    """Rows and sidecars the installed extensions offer; every failure passes by silently.
+
+    Search: clacoto.settings entry point discovery, settings sidecar discovery
+    """
+    out = []
+    try:
+        points = importlib.metadata.entry_points(group=CLACOTO_SETTINGS_EXTENSION_GROUP)
+    except Exception:                                     # noqa: BLE001 — no metadata, no rows
+        points = ()
+    for point in points:
+        try:
+            out.extend(_config_setting_registration(point.load()))
+        except Exception:                                 # noqa: BLE001 — a broken plugin passes by
+            continue
+    for path in _config_setting_sidecar_paths():
+        try:
+            out.extend(_config_setting_registration(json.loads(path.read_text(encoding='utf-8'))))
+        except (OSError, ValueError, TypeError):
+            continue
+    if not _MANUAL:
+        try:
+            out.extend(config_setting_source_rows())
+        except Exception:                                 # noqa: BLE001 — a checkout is optional
+            pass
+    return out
 
 
 def _config_setting_registration(raw) -> list:

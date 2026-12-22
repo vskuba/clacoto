@@ -48,13 +48,13 @@ interpreter, and `bin/python-legacy` is the real base interpreter for old
 
 ### 3.2 Install and probe
 
-`claude_plugin_venv_install_argv` uses `uv pip install --python <venv_python> -q -r
+`claude_plugin_venv_argv_install` uses `uv pip install --python <venv_python> -q -r
 <requirements-pinned.txt>` when `uv` is on PATH, otherwise `<venv_python> -m pip install -q
 -r ...`; an older cache without the export falls back to `requirements-tools.txt`.
 `claude_plugin_venv_tools_argv` installs the `clacoto-tools` member non-editably with
 `--no-deps` from the plugin cache, and returns `[]` when the member is absent.
-`claude_plugin_venv_install_argvs` returns the pinned export command followed by the tools
-command. The shell-quoted form is `claude_plugin_venv_install_command`.
+`claude_plugin_venv_argvs_install` returns the pinned export command followed by the tools
+command. The shell-quoted form is `claude_plugin_venv_command_install`.
 
 The probe runs `import clacoto_tools; import clacoto.text_.text_short` with
 `CLACOTO_PATH_ROOT` set to the plugin root, the plugin floors on `PYTHONPATH`, and
@@ -102,6 +102,6 @@ lock files are `venv-install.lock`, `venv-install.flock`, `venv-reload.stamp` an
   writes the data directory, so its first build cannot start there.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          254c9fc5
-claude_plugin_venv d9e36b5f
+page          30e1f96a
+claude_plugin_venv 4c4f69fb
 -->
