@@ -1,7 +1,7 @@
 """The core's settings: every knob the core reads, declared once.
 
 Search: core settings, settings declarations core, loop settings, search settings, memory settings,
-dashboard layout settings, retro channels settings, report refresh settings.
+retro channels settings, report refresh settings.
 Documentation: clacoto_settings
 
 The core declares its knobs once here, in the one settings file of the package; the universal
@@ -11,7 +11,6 @@ asks `config_setting_get`.
 """
 from clacoto_tools.config_.config_setting import ConfigSetting
 
-# pattern_lint: allow setting_owner — dashboard.layout.* records move to the dashboard add-on with its adoption; no core reader remains
 SETTINGS = (
     ConfigSetting(key='memory.similarity', label='Memory match by meaning', kind='float',
                   default=0.70,
@@ -70,21 +69,6 @@ SETTINGS = (
                        'the background spawn off.',
                   bounds=(300, 7200), step=60, unit='s', tab='report', order=10,
                   env='CLACOTO_STATS_REFRESH', owner='clacoto/clacoto_report.py'),
-    ConfigSetting(key='dashboard.layout.project', label='Dashboard layout — this project',
-                  kind='json', default={},
-                  help='Saved page-constructor layouts per project: JSON '
-                       '{projects: {<project id>: {pages: {<page id>: layout state}}}}; the '
-                       'dashboard reads and writes it through the settings action, '
-                       'localStorage is only the offline cache.',
-                  tab='report', group='layout', order=20,
-                  owner='clacoto/clacoto_settings.py'),
-    ConfigSetting(key='dashboard.layout.global', label='Dashboard layout — all projects',
-                  kind='json', default={},
-                  help='Saved page-constructor layouts shared by all projects: JSON '
-                       '{pages: {<page id>: layout state}}; the dashboard reads and writes it '
-                       'through the settings action, localStorage is only the offline cache.',
-                  tab='report', group='layout', order=30,
-                  owner='clacoto/clacoto_settings.py'),
     ConfigSetting(key='loop.enabled', label='Offer project tools at turn end', kind='bool',
                   default=True,
                   help='The creation hook asks about matured project-scope candidates at the '

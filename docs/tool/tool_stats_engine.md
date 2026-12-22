@@ -54,9 +54,8 @@ key` tells them apart (`tool_stats_base_is_hour_key`). A selection is always one
 without hour buckets reads the calendar days the window touches (`_tool_stats_family_days`). A
 section is `{id, title, description, group, order, data, items, widgets}`, optionally with a
 `layout` naming widget ids per slot and `containers` (default page-constructor containers with
-`id`, `title`, `w`, `blocks`). The dashboard stores viewer changes under
-`dashboard.layout.project` and `dashboard.layout.global` (JSON: per-project and shared pages) and
-keeps localStorage only as its offline cache.
+`id`, `title`, `w`, `blocks`). The dashboard add-on stores viewer
+changes in settings it declares itself and keeps localStorage only as its offline cache.
 
 A timeseries series names a `metric` or a `num`/`den` ratio (pooled across the projects of the day
 before dividing); it may carry `refs` — dashed horizontal lines at the interval max of named
@@ -118,6 +117,6 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          35b706ed
+page          ff445335
 tool_stats_base 129762be  unverified
 -->

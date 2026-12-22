@@ -59,8 +59,8 @@ and an empty `title` gives a titleless container (frame, menu and resize handle,
 row). The dashboard starts the page from these containers and keeps every viewer change —
 hide, move, resize, rename, added or deleted containers — in the layout store, so the spec
 stays the default. The section's own areas are declared this way today. The
-`dashboard.layout.project` and `dashboard.layout.global` settings keys
-(`src/clacoto/config_/config_setting.py`) are the server truth behind that store, with
+`dashboard.layout.project` and `dashboard.layout.global` settings keys, declared by the dashboard
+add-on, are the server truth behind that store, with
 localStorage only as the offline cache. The project key holds `{projects: {<project id>:
 {pages: {<page>: layout}}}}` and the global key `{pages: {<page>: layout}}`, so the scope
 switch keeps one project's changes out of another and global changes visible everywhere.
