@@ -38,6 +38,14 @@ def _home(tmp_path, monkeypatch):
     monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
 
 
+@pytest.fixture(autouse=True)
+def _no_real_uv(monkeypatch):
+    """Hide the machine's `uv`: a fake interpreter must meet pip, and no test may install for real."""
+    kept = [one for one in os.environ.get('PATH', '').split(os.pathsep)
+            if one and not os.path.exists(os.path.join(one, 'uv'))]
+    monkeypatch.setenv('PATH', os.pathsep.join(kept))
+
+
 def test_stamp_moves_on_version_and_requirements(tmp_path):
     """The stamp is `<version>@<pinned hash>`: a new plugin version always moves it, an old plain hash never matches."""
     root = _root(tmp_path, version='1.0.0', pinned='one\n')
