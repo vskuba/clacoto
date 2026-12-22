@@ -4,7 +4,7 @@
 > healthcheck. The source of truth about the current slot — the **proxy config**, not the
 > runtime.
 
-Search: blue green deploy slots, active slot in proxy config, healthcheck of the target slot, rollback keeps previous slot, deploy checklist
+Search: blue green deploy slots, active slot in proxy config, healthcheck of the target slot, rollback keeps previous slot, blue green runtime switch
 
 ## 1. The scheme
 
@@ -93,3 +93,11 @@ A slot that has not passed the healthcheck must never take traffic; the proxy co
 
 ❌ Switching traffic to the new slot before the healthcheck answers.
 ✅ Start the new slot, wait for the healthcheck, then switch the proxy config; keep the old slot for rollback.
+
+## 10. Adjacent
+
+* Releasing Clacoto itself — [`guide/deploy_ship.md`](../guide/deploy_ship.md); this page is about deploying an application.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d80cb12d
+-->

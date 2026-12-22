@@ -1,6 +1,8 @@
 """
 The gate before a deploy: recognize the deploy command and not let it through with failed checks.
 
+Documentation: claude_hook_gate_deploy
+
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"./deploy.sh"},"cwd":"."}' \\

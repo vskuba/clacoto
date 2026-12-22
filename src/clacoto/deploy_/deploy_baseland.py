@@ -2,6 +2,7 @@
 
 Search: extension tests against base master, land-owned base venv, base dependency profile,
 test interpreter sees current base, isolate extension land from shared venv.
+Documentation: deploy_integrate
 
 An extension repository lands through the base's integration loop. Its test command was written
 against the base, but the interpreter the profile names may carry an old installed snapshot of

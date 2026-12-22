@@ -1,14 +1,17 @@
 # The deploy gate — do not let a deploy command through with unpassed checks
 
-> There is no `pre_deploy` event in Claude Code: for hooks a deploy is an ordinary `Bash`
-> launch, indistinguishable from `ls`. The gate stands at every `Bash`, looks at **the command's text**
-> and wakes up only on deploy signs; the checks are the `deploy_precheck` set (see
-> `docs/tool/deploy_integrate.md` § 14), run by the repo's own code when it has any (§ 4).
+> There is no `pre_deploy` event in Claude Code: to the hook layer a deploy is just another
+> line a `Bash` call carries. The gate wakes on every `Bash`, reads the text of the command
+> and acts only on deploy signs; the checks are the `deploy_precheck` set (see
+> `docs/tool/deploy_precheck.md`, the table in `docs/reference/deploy_checks.md`), run by the repo's own code when it has any (§ 4). How gates answer
+> in general — the valve, the budget, the memory — is `docs/tool/claude_hook_gate.md`, said once there.
 
-## 1. The order, not a list of functions
+Search: deploy gate holds a git push, deploy signs in the command text, CLAUDE_GATE_DEPLOY_PASS valve, gate checks the repo where the push runs, stale gate cache holds a valid push
 
-The gate answers in seconds — otherwise it will be removed together with the benefit: it does not run the suite,
-does not look at prod, does not go to the database.
+## 1. What the gate is for — the order, not a list of functions
+
+The gate answers in seconds — a slow gate gets switched off by lunchtime, so it never runs the suite,
+never looks at prod, never goes to the database.
 
      a command without a deploy sign → instant exit, silently
      a deploy, checks clean           → code 0, the agent noticed nothing
@@ -114,31 +117,16 @@ first judge, as in § 4.
 ## 5. There is no nitpick memory — deliberately
 
 A deploy is repeated until success, and "the second time we let through" would mean "deploy
-unchecked from the second attempt". Only the valve works here, in either of its two forms
-(see `tool/claude_hook_gate.md`):
+unchecked from the second attempt". Only the valve releases a held deploy, in either of its
+forms — `CLAUDE_GATE_DEPLOY_PASS=1` in the session environment, or the same as a leading
+assignment on the command; `tool/claude_hook_gate.md` has the mechanics once.
 
-    CLAUDE_GATE_DEPLOY_PASS=1 in the session environment        # the human's own setting
-    CLAUDE_GATE_DEPLOY_PASS=1 git push                          # the agent's one-pass prefix
+⚠⚠ This gate adds one rule of its own: the prefix must stand on the **same segment as the
+matched deploy** — `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` does not release the push. The
+release is reported in the hook's `allow` output (`permissionDecision: allow`, the valve
+named in the reason), so the bypass is visible in the transcript; the environment form stays silent.
 
-⚠⚠ The prefix form is the one an agent can actually reach: the hook process inherits the
-Claude Code process environment, not the command's, so the prefix never arrives through
-`os.environ` — the gate reads it from the command text, on the **same segment as the matched
-deploy** (`CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` does not release the push). A release by
-the command valve is reported in the hook's `allow` output (`hookSpecificOutput` with
-`permissionDecision: allow` and the valve named in the reason), so the transcript shows the
-bypass; the environment form keeps its former silent pass.
-
-## Rakes
-
-1. **Code `2`, not `1`**: for a hook one means "the hook itself broke", and the call
-   passes with it — the remark will not reach the agent
-2. **`--marks` is not decoration but part of the device**: the list is checked by hand in the same
-   way it is built, because both mistakes in it are invisible
-3. **Under a foreign harness the same gate catches lowercase `bash`**: the name is filtered through
-   `claude_hook_is_tool`, and the bridge passes the command's text as is — the sign list
-   needs no changing (`docs/reference/claude_hooks.md`)
-
-## How to check
+## 6. How to check it by hand
 
 ```bash
 python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py --marks   # the sign list
@@ -146,3 +134,16 @@ echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' \
   | python3 .clacoto/core/hooks/claude_hook/gate/claude_hook_gate_deploy.py       # exit 0 or 2
 python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_deploy_test.py
 ```
+
+## 7. Known problems and rakes
+
+1. **`--marks` is not decoration but part of the device**: the list is checked by hand in the same
+   way it is built, because both mistakes in it are invisible
+2. **Under a foreign harness the same gate catches lowercase `bash`**: the name is filtered through
+   `claude_hook_is_tool`, and the bridge passes the command's text as is — the sign list
+   needs no changing (`docs/reference/claude_hooks.md`)
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3c6890c0
+claude_hook_gate_deploy 290c5b3c  unverified
+-->

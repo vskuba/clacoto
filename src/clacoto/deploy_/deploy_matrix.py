@@ -2,6 +2,7 @@
 
 Search: dependency matrix, test floor and newest dependency, downstream suite against candidate
 build, deploy matrix outside land, matrix_deps profile key, downstream profile key.
+Documentation: deploy_matrix
 
 A repository that depends on a separately released package declares its range in `pyproject.toml`
 (`dep>=X.Y,<X+1`). Its land test step can run the same suite twice in clean land-owned

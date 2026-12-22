@@ -139,7 +139,7 @@ launch's working directory.
    ([testing isolation](testing_isolation.md) §2)
 
 Which environment tests run in, and which tests a landing runs —
-[deploy integrate](../tool/deploy_integrate.md) §8, §13.3.
+[`rule/deploy_env.md`](deploy_env.md) § 4, [`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 3.
 
 ## 8. Why
 

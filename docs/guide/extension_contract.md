@@ -107,7 +107,7 @@ its owner — the declaration names it; the base itself names no CLI.
 `~/.claude/plugins/cache/…`, *not* pip-installed, so its entry points are not registered
 automatically. The clean bridge: the extension is installed as a normal package into the
 runtime environment by the release or update command
-([deploy_integrate.md](../tool/deploy_integrate.md) §6; never by a hook and never with
+([deploy_ship.md](deploy_ship.md) § 3; never by a hook and never with
 `-e`), so its `clacoto.extensions` entry point registers and **one** discovery path
 (`importlib.metadata`) serves both the pip/submodule and the plugin mode. A manifest-declared
 `clacoto` block carrying the same fields is the fallback for a plugin that is never
@@ -146,3 +146,7 @@ evidence in a project-scoped report ([project_usage_contract.md](project_usage_c
 extension never reads or writes the base's decision state directly;
 `cct usage --signals-check` prints the discovered sources, their row counts and their import
 failures.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          37aa889b
+-->

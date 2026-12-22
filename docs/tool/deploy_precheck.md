@@ -1,0 +1,204 @@
+# Deploy Precheck — what holds a deploy
+
+> Fast static checks over the code that **leaves** with the edit, not over the whole project.
+> Called from the gate `claude_hook_gate_deploy` (how gates work — `tool/claude_hook.md`), and the
+> same module is used by hand. Half of the checks are the layer's house rules, asked of a Clacoto
+> repository only (§ 2). The table of every check is `docs/reference/deploy_checks.md`.
+
+Search: pre-deploy checks, static checks before deploy, deploy pre-flight, precheck stops before
+merge, check only what the change leaves, gate before deploy
+
+    cct deploy_.deploy_precheck <root>                 # the departing selection
+    cct deploy_.deploy_precheck <root> --only js,migrations
+    cct deploy_.deploy_precheck <root> --base <ref>    # summary names the base
+    cct deploy_.deploy_precheck <root> --whole         # full pass, one-off debt review
+
+## 1. Why a check when there is a suite
+
+The suite checks behavior, and for what breaks exactly at deploy it has neither eyes nor
+reason: a Cyrillic name works, the function order works, a `.js` with a typo breaks the page
+silently (the suite never loads it), and a migration in a subfolder simply does not run. Live
+things — the suite, production state, applied migrations — are deliberately not here: a check
+that takes minutes stops being run before every deploy, and it is needed exactly every time.
+
+## 2. Two scopes: what any repository owes, and what only a Clacoto one does
+
+The checks are split in half by **whose rule they hold**, and the split is decided once, by
+`project_.project.project_is_clacoto(root)`:
+
+| Scope | Checks | Asked of |
+|-------|--------|----------|
+| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself |
+| conventions | `cyrillic`, `lint`, `debt`, `env`, `alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `tools_face`, `instead`, `hooks`, `memory` (`DEPLOY_PRECHECK_CONVENTIONS`) | a repository **of the ecosystem** only: the layer's own checkout, or one with tools on the layer, the layer vendored, or `clacoto` among its dependencies |
+
+A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
+adopt the base isolation plugin, name its folders by the tool pattern, or keep the env and alias
+registries in step: it never asked for the layer, and a gate that holds such a push is a gate
+that gets bypassed. On a skipped run the report carries one line, `conventions: not a Clacoto
+project — conventions skipped`, so the absent sections read as a decision rather than as a
+broken set.
+
+The repository answers for itself through its profile, `.clacoto/dsh.json`
+(`tool/deploy_integrate.md` § 2):
+
+```json
+{"clacoto_conventions": false}      // or true: the signs are overruled either way
+```
+
+⚠ A key that is not a boolean is not an answer — a typo (`"false"` as a string) never silently
+switches the checks off; the structural signs decide. An explicit `--only isolation` outranks the
+predicate too: naming a check is asking a question, not requesting a scope.
+
+## 3. ⚠⚠ Two severities, and the difference is material
+
+`stop` holds the deploy; `look` prints but does not hold; a **note** only says that a check had
+nothing to look at. Guesses are obliged to be `look`: `collate` searches by pattern, `pages`
+cannot know a page is hidden deliberately, `instead` returns candidates. A suite that holds on
+guesses gets switched off, and the real finds go with it.
+
+⚠ For migrations the severity depends on the find type: `alter-before-create`, `shared-label`,
+`re-runs-on-start`, `merged-statements` — stop (the migration will not run or will run the wrong
+one); `unguarded`, `no-stage-markers`, `non-latin-in-query` — `look` (cosmetics).
+`merged-statements` means that yoyo cuts the file differently than it is written; why a rehearsal
+does not show it — `clacoto-tools/docs/tool/mysql_sync.md` § 4.
+
+## 4. ⚠⚠ What is checked is what leaves, not the whole project
+
+The most important setting. A full pass reports the whole accumulated debt at once, and a check
+that demands fixing all of it does not get used. So only what leaves is checked: `git diff`
+against the base branch plus the working tree. The base branch defaults to the repository's
+default branch; `--base <ref>` compares against the merge-base with another ref and names it in
+the summary line (`N stops vs <ref> @ <sha>`). `--whole` returns the full pass — for a one-off
+debt review, not for a deploy.
+
+⚠ The selection goes **by files**, not by lines: a find in a file you touched shows even if the
+line is old. This is a deliberate trade — checking against line ranges would cost more than it
+saves.
+
+**The debt ratchet (`debt`).** The departing selection keeps a deploy from demanding the whole
+debt at once — but it also lets the debt grow unseen, because an old file's new violation can
+ride in as `look`, and an untracked new file is outside the diff entirely. The `debt` check is
+the complement: it counts every rule's `--full` findings over the **whole** tree under check and
+compares them with the counts on the base (`origin/master`). A rule whose count **grew** stops the
+deploy, naming the rule, the before → after counts and the new offenders; a rule that shrank or held
+passes — paying debt down is optional, adding it is not. The base counts are cached by tree hash
+(`~/.cache/clacoto/lint_debt/`), so linting the base revision runs only when the base moves; with no
+visible base the check is a silent note, never a hold. Each run records its per-rule counts as a
+`lint.debt` journal event, which the stats report's Clacoto "Lint debt" table reads (rule × repo,
+latest count, change vs the previous interval).
+
+**The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is
+a separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop
+in **every** file, touched or not. It names `CODE_LINT_SEARCH`: every missing line stops the
+deploy, not just the ones in changed files (`tool/code_lint.md`).
+
+## 5. The two live checks: `smoke` and `hooks`
+
+The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
+run them — in a subprocess, with a clean environment, from a temp dir, inside a 120-second
+budget (`DEPLOY_SMOKE_BUDGET`, one probe at most 45 s). It applies when the repository IS the
+layer (structural signs: `src/clacoto/cct.py` and `hooks/claude_hook`) or any Claude Code plugin
+repo (`.claude-plugin/plugin.json`); elsewhere it is skipped with a note. A plugin repo runs the
+`plugin_installed` probe only: the copy installed under the Claude home must not be a stale
+commit of the repo.
+
+The probes: `bin/cct` in a synthetic new-layout project (the project tool must be found and
+listed), `bin/cct` in a synthetic old-layout project (the `tools/dev/project_` stub must be
+reached), `bin/cct` with no project around, `bin/cct` in a synthetic pip project (its
+`.venv/bin/cct` stub must be exec'd, args and cwd through), the same pip project nested under a
+checkout with the submodule layout (the walk must stop at the nearest `.clacoto/`, not climb to
+the outer project), `hooks/hook.sh` for a PreToolUse Bash and Write event, and one subprocess
+importing every `src/clacoto/<pkg>`. Each failing probe is one `stop` finding with the command
+and the last lines of its stderr. An extension ships the probes of its own parts. Standalone:
+`python -m clacoto.deploy_.deploy_smoke <checkout>` — exit 1 on a `stop`.
+
+`hooks` runs the same way — one subprocess per hook, a made-up event on stdin, a temp `HOME` and
+a temp `cwd`, 60 seconds for the whole check — but it runs the **whole registry**, not the
+launcher. `plugin` already reads a plugin's `hooks.json` and asks whether the paths it names
+exist; `hooks` asks the rest, which only running can answer: that every registered hook is a
+file, that the file's own `HOOK` card names the event the wiring calls it at (a hook moved to
+another event keeps running where its answer means nothing), that it neither raises nor exits
+`1` nor prints prose where Claude Code parses JSON, and that it answers inside its `budget_ms`.
+An overrun is a `look`; it becomes a `stop` only when the fastest of five cold runs is also past
+twice the budget on a machine that is not busy. A hook file nothing registers is a `look`, and
+so is a registered file with no card — nothing times those, they are debt. A gate that stops the
+made-up event exited `2` and is not a finding: it worked. Standalone:
+`python -m clacoto.deploy_.deploy_hooks <checkout>` — exit 1 on a `stop`; the shape a hook is
+written for is `rule/pattern_hook.md`.
+
+## 6. `private` — traces of the private machine in a public repo
+
+The repo is public; the machine that works on it is not. Two kinds of traces get here.
+**Words the owner knows** — brands, machines, handles — come from the denylist file that
+deliberately lives OUTSIDE the repo (`code_private_words`, `~/.config/clacoto/private-words.txt`,
+`CLACOTO_PRIVATE_WORDS_FILE`): in the repo it would publish the very words it guards. One entry
+per line: a bare line is a word, `/.../` is a regex, `#` is a comment. No file — the words part
+says "skipped". **Shapes anyone can recognize** run always, with or without that file: a
+routable IPv4 outside the RFC 5737 documentation ranges (documentation ranges and loopback are
+the clean style; LAN ranges get a `look`, not a stop), an e-mail at a real domain (`example.*`,
+reserved `.test`-class TLDs, GitHub `noreply` and the canonical public examples are quiet;
+`a@2x.jpg` is a file, `app@home.service` a unit, `git@github.com` ssh notation).
+
+⚠ The words are read from every **tracked file** (`git ls-files`; a folder without git falls back
+to the selected files), not only the departing lines: a name usually arrived earlier and sits in
+an untouched file. The shape detectors read the departing files (or the whole tree under `--whole
+--only private`); the layer's own fixture addresses answer for themselves in
+`code_private_allow.txt` next to the tool.
+
+## 7. `commits` — the commits that leave for the upstream
+
+The selection here is **commits, not files**: everything in `origin/<branch>..HEAD` is judged
+whole, and `--whole` does not widen it. No upstream (a fresh branch nobody pushed, a detached
+HEAD) — the check is skipped with a note. What is judged, per commit:
+
+* **Author and committer e-mail.** On a **public** repository only a GitHub noreply address
+  (`*@users.noreply.github.com`) is allowed — anything else is a `stop`. Public is decided by
+  `gh repo view --json visibility` when the remote is github.com and `gh` is available;
+  otherwise the explicit marker the `private` check already lives by: the owner's denylist file
+  exists because the repo is public. A gh that cannot answer falls back to the marker too. The
+  visibility answer is taken **once per run** — the only network this check may touch is that
+  one optional gh call. On **any** repository an address matched by the private words file is a
+  `stop`.
+* **Message shape — `look`:** an English subject (no Cyrillic), at most 72 characters, a blank
+  line between the subject and the body.
+* **A required trailer.** `CLACOTO_COMMIT_TRAILER` (e.g. `Co-Authored-By:`) names a trailer every
+  departing commit must carry; a commit without it is a `stop`. Unset by default — no check, the
+  layer invents no obligations for a foreign project.
+
+## 8. How to run it
+```bash
+    PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .            # all checks, diff against HEAD~
+    PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --only lint,debt,docs,env .   # a subset
+    PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --base master .               # compare with a ref
+    PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --full .                      # nothing truncated
+```
+Exit code 0 with no stops means the deploy is not held; the deploy gate runs the same module
+(`tool/claude_hook_gate_deploy.md`).
+
+## 9. Known problems
+
+* Precheck does not run the test suite — it is seconds, not minutes; the suite is the landing's
+  job (`tool/deploy_integrate.md` § 3).
+* The debt rows count findings over the whole tree and compare with the base: on a young branch
+  the counts move for reasons outside the change; read the delta, not the total (§ 3).
+* `smoke` imports entry points in a subprocess, so a service that dies only under systemd is
+  not this check's find.
+
+## 10. Adjacent
+
+* `reference/deploy_checks.md` — every check, its tool and its severity
+* `deploy_.deploy_conflict`, `deploy_.deploy_lock`, `deploy_.deploy_plugin` — three of the
+  universal checks answer for themselves: merge markers, lock drift, plugin wiring
+* `tool/deploy_integrate.md` — the loop that runs the checks as its `precheck` step
+* `guide/deploy_ship.md` § 3 — the step of a release the checks hold; `tool/code_cyrillic.md`,
+  `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          de9cd8fc
+deploy_conflict ef51b863  unverified
+deploy_hooks  cdfe317e  unverified
+deploy_lock   68ddc0d1  unverified
+deploy_plugin 2a3b4b01  unverified
+deploy_precheck c4901c91  unverified
+deploy_smoke  ada1c0a8  unverified
+-->

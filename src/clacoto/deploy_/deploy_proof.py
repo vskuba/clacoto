@@ -2,6 +2,7 @@
 Whether prod shows the rules are new: change markers in the live loop.
 
 Search: prove the new code runs on prod, change markers from the diff in the live loop, is the loop working after deploy
+Documentation: deploy_sha
 
 `deploy_wait` answers "did the code arrive". This is the next question — "does
 the behaviour work": a commit on prod does not yet mean the loop calls the new

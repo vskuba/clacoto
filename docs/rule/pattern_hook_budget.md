@@ -7,7 +7,7 @@
 Search: choose hook budget, hook timing budget, measured median budget, deploy hook budget, budget_why sentence
 
 The card key is documented with the hook shape on [`pattern_hook.md`](pattern_hook.md); the live
-check is the `hooks` line of `deploy_precheck`, described on `docs/tool/deploy_integrate.md` § 14.5.
+check is the `hooks` line of `deploy_precheck`, described on `docs/tool/deploy_precheck.md` § 5.
 
 ## 1. What it is for
 

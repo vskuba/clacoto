@@ -2,6 +2,7 @@
 
 Search: extension dependent tests, run extension tests against an integrated base, dependent_tests
 profile key, discover extension dependent tests generically, integration dependent step.
+Documentation: deploy_integrate
 
 The base owns the integration loop (`deploy_integrate`); an extension that renders or contracts
 against the base's model — a render identity of its own, say — declares a `dependent_tests`

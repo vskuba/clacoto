@@ -1,6 +1,7 @@
 """The precheck report: the finding vocabulary and the rendering of findings in words.
 
 Search: precheck report rendering, findings in words, stop findings count, deploy report leaf.
+Documentation: deploy_integrate
 
 A leaf of the deploy package. `deploy_precheck` imports the checks (smoke, hooks, integrate)
 at load, and the CLIs of those checks render their findings through this module — importing

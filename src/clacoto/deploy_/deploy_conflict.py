@@ -3,6 +3,7 @@ Merge markers left in the tree: the deploy gate's universal check, owed by any r
 
 Search: conflict markers before deploy, unresolved merge in the working tree, a left-over
 open and close marker pair in a file, finish the merge before pushing, git ls-files unmerged.
+Documentation: deploy_precheck
 
 A repository can be pushed with a conflict still in it. Git does not forbid it: `git add`
 accepts a file whose lines read `<<<<<<< HEAD`, a commit takes it, and the deploy carries it.

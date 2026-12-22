@@ -35,7 +35,7 @@ bottom), `docs/rule/code_structure.md` (file splitting), `docs/guide/clacoto.md`
 | `http_/`, `ssh_/`, `net_/` | `clacoto-tools/docs/tool/media_http_card.md`, `clacoto-tools/docs/tool/http_graphql_drift.md`, `clacoto-tools/docs/tool/ssh_fleet.md`, `clacoto-tools/docs/tool/net_serve.md`, `clacoto-tools/docs/tool/net_sockets.md`, `clacoto-tools/docs/tool/net_sub.md`, `clacoto-tools/docs/tool/net_who.md`, `clacoto-tools/docs/tool/net_wireguard.md` |
 | `page_/`, `panel`, `tests_panel` | `clacoto-tools/docs/tool/page_slice.md`, `dashboard/README.md`, `clacoto-tools/docs/tool/tests_panel.md` |
 | `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/tool/git_conflict.md`, `clacoto-tools/docs/tool/journal.md`, `clacoto-tools/docs/tool/round.md`, `clacoto-tools/docs/tool/cli_argparse.md`, `docker.md`, `docs/guide/plugin.md` |
-| `deploy_/` | `docs/rule/deploy_blue_green.md`, `docs/tool/deploy_integrate.md`, `docs/tool/deploy_sha.md` |
+| `deploy_/` | `docs/guide/deploy_ship.md`, `docs/rule/deploy.md`, `docs/rule/deploy_env.md`, `docs/tool/deploy_integrate.md`, `docs/tool/deploy_precheck.md`, `docs/tool/deploy_sha.md`, `docs/rule/deploy_blue_green.md` |
 | `sql_/`, `mysql_`, `qdrant/` | `docs/rule/database.md`, `docs/rule/api.md`, `docs/rule/auth.md`, `docs/guide/new_project.md` |
 | `project_/` | `docs/guide/new_project.md`, `docs/rule/deploy_blue_green.md`, `docs/tool/project_probe_ssh.md`, `docs/guide/project_runtime.md`, `docs/tool/project_submodule.md`, `docs/tool/project_test.md` |
 | `tool_/` | `docs/rule/llm_tool.md`, `docs/tool/tool_cost.md`, `docs/tool/tool_find.md`, `docs/tool/tool_report.md`, `docs/tool/tool_typo.md` |

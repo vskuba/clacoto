@@ -57,4 +57,4 @@ without moving the pointer means live sessions already work the new way while th
 the old: move the pointer together with the edit.
 
 Which interpreter a hook runs on and how a new version reaches the machine —
-[`tool/deploy_integrate.md`](../tool/deploy_integrate.md) § 4, § 6.
+[`rule/deploy_env.md`](../rule/deploy_env.md) § 3 and [`guide/deploy_ship.md`](../guide/deploy_ship.md) § 3.

@@ -2,6 +2,7 @@
 Wait for the deploy and answer: is prod already on the new code or still old.
 
 Search: wait for the deploy to finish, is prod on the new code yet, poll the CI run until the deploy lands
+Documentation: deploy_sha
 
 A deploy takes minutes, and all that time every check on prod is about the
 **old** code. Hence two misses that repeat:

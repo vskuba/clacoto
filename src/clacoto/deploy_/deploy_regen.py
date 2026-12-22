@@ -3,6 +3,7 @@
 Search: regenerate generated docs to resolve a conflict, cherry-pick conflict in generated
 blocks, resolve about page conflict, env registry conflict regeneration, generated content
 conflict, regenerate instead of rebasing by hand.
+Documentation: deploy_integrate
 
 In a busy integration loop almost every landing conflicts in GENERATED content only: the
 about-glance count strip, the hook-check table rendered from `CLACOTO_HOOK_CHECKS`, the env

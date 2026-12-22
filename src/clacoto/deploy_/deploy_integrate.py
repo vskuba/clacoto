@@ -3,6 +3,7 @@
 Search: integrate branches into the default branch, cherry-pick into an integration worktree,
 run repo checks before landing, land an integration branch fast-forward, batch land several
 branches at once, bisect the branch that broke the suite, resolve shared counters on a pick.
+Documentation: deploy_integrate
 
 The orchestrator's loop, done by hand dozens of times a day: raise a scratch worktree,
 fast-forward it to the default branch, cherry-pick the given commits (a branch — its commits

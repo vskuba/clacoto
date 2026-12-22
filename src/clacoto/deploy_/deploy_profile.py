@@ -2,6 +2,7 @@
 
 Search: run a profile command, profile command tokens, sanitized check environment,
 dsh.json precheck command, profile command argv fill
+Documentation: deploy_integrate
 
 A repository's check profile (`<repo>/.clacoto/dsh.json`, keys `precheck`, `lint`, `test`,
 `smoke`) carries its commands as a shell string or an argv list. This module is the one place

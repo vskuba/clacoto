@@ -87,7 +87,7 @@ Want the gates in all folders — that is the plugin's `everywhere` userConfig a
 checkbox at installation; a stale equivalent — a string in `~/.claude/settings.json`:
 `"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). What to run the hooks with — the `python`
 userConfig (a stale equivalent — `CLACOTO_PLUGIN_PYTHON`); without an answer —
-[../tool/deploy_integrate.md](../tool/deploy_integrate.md) §4.
+[../rule/deploy_env.md](../rule/deploy_env.md) § 4.
 
 `hooks/hooks.json` is generated from the same `PROJECT_SETUP_HOOKS` table as the setup's
 writing (`python3 -m claude_plugin.claude_plugin_hooks` after editing the table; a test
@@ -97,16 +97,17 @@ compares the file with the table byte for byte).
 
 The plugin installs nothing at install time. Today its environment is built in the data
 directory at the first session, in the background; the rule it moves to is one explicit
-command ([../tool/deploy_integrate.md](../tool/deploy_integrate.md) §6.4, §9). What it is
-made of, who may change it, which interpreter runs a hook and how a release reaches it —
-[../tool/deploy_integrate.md](../tool/deploy_integrate.md) §1–7.
+command ([deploy_ship.md](deploy_ship.md) § 7; what is not built yet —
+[../rule/deploy.md](../rule/deploy.md) § 4). What it is made of, who may change it, which
+interpreter runs a hook and how a release reaches it —
+[../rule/deploy_env.md](../rule/deploy_env.md), [deploy_ship.md](deploy_ship.md).
 
 **Update** — by the means of Claude Code (`/plugin` → marketplaces → auto-update or
 `claude plugin update clacoto@clacoto`): the repository is pulled, the cache is repacked,
 **the state from the data directory (venv, logs) is not touched**. For third-party
 marketplaces the auto-update is off by default — the update is on the human's request. What
 happens to the environment after that —
-[../tool/deploy_integrate.md](../tool/deploy_integrate.md) §6.5.
+[deploy_ship.md](deploy_ship.md) § 8.
 
 **Removal** — `/plugin uninstall clacoto@clacoto`; the venv with the whole data directory
 stays on disk (a few dozen MB) — remove by hand: `rm -rf ~/.claude/plugins/data/clacoto*`.
@@ -151,3 +152,7 @@ board of prompts). It lives in its own repository and its own marketplace
 MIT — the [`LICENSE`](../LICENSE) file at the repository root; it is also declared in the
 manifests (`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketplace entry),
 so that the Claude Code showcase shows the license without reading the repository.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          cde1f0d9
+-->

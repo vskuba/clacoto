@@ -2,6 +2,7 @@
 
 Search: land work dirs self-clean, temp volume full guard, keep newest land base dirs,
 crashed land run cleanup next run, deploy temp root size report, run deploy gc.
+Documentation: deploy_integrate
 
 The land tools (`deploy_baseland`, `deploy_matrix`, `deploy_integrate`) build their caches and
 scratch under the temp root `/tmp/<user>`: per base-sha base venvs and snapshots under

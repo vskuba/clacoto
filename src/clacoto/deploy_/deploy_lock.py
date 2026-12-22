@@ -3,6 +3,7 @@ Pinned dependencies: the uv lock, its exported requirements, and the drift gate.
 
 Search: pin dependencies uv lock, export pinned requirements, lock drift check, deps changed lock
 stale, regenerate uv lock and export, requirements-pinned install.
+Documentation: deploy_precheck
 
 Every venv rebuild used to pull new versions because nothing was pinned (`>=` floors, no `==`).
 The fix is a committed `uv.lock` per repository that has dependencies, plus a committed

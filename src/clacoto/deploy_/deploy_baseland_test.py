@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from clacoto.deploy_ import deploy_baseland as bl
+from clacoto.deploy_ import deploy_profile as dp
 from clacoto.deploy_ import deploy_workdirs as wd
 from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
 
@@ -90,7 +91,8 @@ def test_prepare_builds_a_cached_land_venv_seeing_the_base_src(tmp_path):
     assert Path(first['python']).is_relative_to(Path(first['venv']))
     done = subprocess.run([first['python'], '-c',
                            'import clacoto; print(clacoto.MARK)'],
-                          capture_output=True, text=True, check=False, cwd=str(tmp_path))
+                          capture_output=True, text=True, check=False, cwd=str(tmp_path),
+                          env=dp.deploy_profile_env())  # the probe never inherits the caller's PYTHONPATH — the loop's own contract
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'first'
 
@@ -105,7 +107,8 @@ def test_prepare_builds_a_cached_land_venv_seeing_the_base_src(tmp_path):
     assert second['base_sha'] == moved
     done = subprocess.run([second['python'], '-c',
                            'import clacoto; print(clacoto.MARK)'],
-                          capture_output=True, text=True, check=False, cwd=str(tmp_path))
+                          capture_output=True, text=True, check=False, cwd=str(tmp_path),
+                          env=dp.deploy_profile_env())
     assert done.returncode == 0, done.stderr
     assert done.stdout.strip() == 'second'
 
@@ -295,7 +298,8 @@ def _wheel(tmp_path, name, version) -> Path:
 def _package_version(python, name) -> str:
     """The version of a package as the given interpreter imports it."""
     done = subprocess.run([str(python), '-c', f'import {name}; print({name}.__version__)'],
-                          capture_output=True, text=True, check=False, cwd='/')
+                          capture_output=True, text=True, check=False, cwd='/',
+                          env=dp.deploy_profile_env())
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
 

@@ -2,6 +2,7 @@
 
 Search: resolve a shared counter conflict, api level union of names, stats model version max,
 repair counter drift, regenerate docs after a pick, dashboard golden regeneration on integrate.
+Documentation: deploy_counters
 
 In a busy integration period several branches touch the same few SHARED numbers and lists:
 `CLACOTO_API_LEVEL` / `CLACOTO_API_NAMES` in `clacoto_api.py`, `TOOL_STATS_MODEL_VERSION` in

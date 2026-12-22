@@ -40,7 +40,7 @@ The layer's hooks are under `hooks/claude_hook/**` (gates in `gate/`), the plugi
 test is `<stem>_test.py`. The dispatcher and registration tables are in
 `src/clacoto/clacoto/clacoto_hook.py`; `hooks/hooks.json` is generated from them and must not be
 edited by hand. The live check is `python -m clacoto.deploy_.deploy_hooks .`; the page of the
-`deploy_precheck` `hooks` line is `docs/tool/deploy_integrate.md` § 14.5; the live `hooks` rows are in § 5.
+`deploy_precheck` `hooks` line is `docs/tool/deploy_precheck.md` § 5; the live `hooks` rows of the shape are in § 5.
 
 ## 4. The shape
 

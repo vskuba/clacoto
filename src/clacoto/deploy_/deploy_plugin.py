@@ -18,6 +18,7 @@ The check applies to any repo with a `.claude-plugin/plugin.json` — the layer 
 first one. A repo without the manifest gets a note, not a finding.
 
 Search: plugin manifest check; hook wiring check; stale plugin install; skill frontmatter check; plugin version bump check.
+Documentation: deploy_precheck
 """
 import json
 import os

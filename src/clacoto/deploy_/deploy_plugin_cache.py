@@ -28,6 +28,7 @@ the card promises cannot be honoured.
 Search: plugin cache cleanup, delete old plugin versions, keep installed plus newest two,
 installed_plugins.json protection, fresh versions twenty-four hours, dry run apply flag,
 daily throttled housekeeping from integrate gc, orphan plugin versions.
+Documentation: deploy_integrate
 """
 import json
 import os

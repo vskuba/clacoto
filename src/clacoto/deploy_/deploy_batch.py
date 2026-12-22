@@ -2,6 +2,7 @@
 
 Search: batch land several branches, bisect which branch broke the suite, green prefix landing,
 docs-only fast test selection, pick conflict skip branch continue batch.
+Documentation: deploy_batch
 
 The retro of a busy period: ~110 integrate attempts and 99 full suite runs (~113 s each) for
 maybe a dozen real integrations — one worktree cycle per branch, serial. The dominant cost is

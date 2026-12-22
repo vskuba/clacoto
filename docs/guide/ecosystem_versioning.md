@@ -18,7 +18,7 @@ Search: ecosystem versioning API level, semver per repository, min api level ext
   `importlib.metadata.version("clacoto")` for a pip install, the constant for the
   submodule/checkout mode.
 * The bump cannot be forgotten: the landing does it ([deploy_integrate.md](../tool/deploy_integrate.md)
-  §13.1, step `bump`); which part of the number moves when is §5.2 there.
+  § 1, step `bump`); which part of the number moves when — [deploy_ship.md](deploy_ship.md) § 4.
 * `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
   level of the base and every extension on this machine — read-only — and flags mismatches.
   The second line names the universal tools half: it carries the installed `clacoto-tools`
@@ -67,7 +67,7 @@ Search: ecosystem versioning API level, semver per repository, min api level ext
 
 `clacoto_machine_stamp` and `clacoto_machine_refresh`, the pinned export and the installers
 that read it are described once, in
-[deploy_integrate.md](../tool/deploy_integrate.md) §5–6.
+[deploy_ship.md](deploy_ship.md) § 4 and § 10.
 
 ## 3. The report seam
 
@@ -96,3 +96,7 @@ The dashboard page and the base meet at exactly two public places, both frozen a
   `{ok, message, path}`, failure-soft. A dashboard declares
   `CLACOTO_DASHBOARD_MIN_API_LEVEL = 3`; on an older base every page and action degrades to
   the one `clacoto_api_check` line instead of importing internals.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2baa1329
+-->

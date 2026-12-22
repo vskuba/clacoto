@@ -134,7 +134,9 @@ Dependency halves are declared as `clacoto-tools` extras:
 in `[tool.uv.sources]`, so `uv sync --extra tools` builds the universal side from the checkout.
 The requirements files stay beside the base so a project's docker can still install them by path.
 
-**Environments, versions, landing and releases** are described in one place:
+**Environments, versions, landing and releases**: the release is
+[docs/guide/deploy_ship.md](docs/guide/deploy_ship.md), the rules are
+[docs/rule/deploy.md](docs/rule/deploy.md), the landing loop is
 [docs/tool/deploy_integrate.md](docs/tool/deploy_integrate.md).
 
 ## Layer extension plugins

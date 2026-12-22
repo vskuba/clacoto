@@ -1,6 +1,7 @@
 """Deploying static files to surge and checking by hash: what was pushed is what is served.
 
 Search: static site deploy check by hash, surge deploy sha256 comparison, verify the pushed file is what is served
+Documentation: deploy_sha
 
 `deploy_wait` and `deploy_proof` watch the live backend; a static site (an
 exploration map, a report) has a different and shorter question: **did the file
