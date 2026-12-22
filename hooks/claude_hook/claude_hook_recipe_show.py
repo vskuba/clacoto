@@ -489,8 +489,7 @@ def _bar(confidence: float, bar_color: str, color_on: bool) -> str:
     empty = SEARCH_HINT_BAR_CELLS - full
     bar = _seg(bar_color, SEARCH_HINT_BAR_FULL * full, color_on) if full else ''
     if empty:
-        glyph = SEARCH_HINT_BAR_FULL if color_on else SEARCH_HINT_BAR_EMPTY
-        bar += _seg(SEARCH_HINT_BAR_EMPTY_COLOR, glyph * empty, color_on)
+        bar += _seg(SEARCH_HINT_BAR_EMPTY_COLOR, SEARCH_HINT_BAR_EMPTY * empty, color_on)
     return bar
 
 

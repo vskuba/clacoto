@@ -667,6 +667,20 @@ def test_public_message_renderer_is_the_shared_human_hint(tmp_path):
     assert said['systemMessage'] == '\n' + gate.claude_hook_recipe_show_message(shown, total, width=100)
 
 
+def test_bar_is_bricks_and_only_a_full_hundred_fills_it():
+    """A nearly full bar must not look complete, and a tiny share must not look empty."""
+    bricks = {percent: gate._bar(percent, gate.RECIPE_SHOW_GREEN, False).count('◼')
+              for percent in (0, 1, 55, 92, 97, 99.4, 99.6, 100)}
+    assert bricks == {0: 0, 1: 1, 55: 6, 92: 9, 97: 9, 99.4: 9, 99.6: 10, 100: 10}
+
+
+def test_colored_empty_bricks_are_gray_not_the_bar_color():
+    """Empty bricks painted in the level color would read as filled ones."""
+    painted = gate._bar(40, gate.RECIPE_SHOW_GREEN, True)
+    assert gate.RECIPE_SHOW_GREEN + '◼◼◼◼' + gate.RECIPE_SHOW_RESET in painted
+    assert gate.SEARCH_HINT_BAR_EMPTY_COLOR + '◻' * 6 + gate.RECIPE_SHOW_RESET in painted
+
+
 # ── the implementation details: below the public ones (code_rules.md, §3) ──
 
 
@@ -767,15 +781,3 @@ def _text(data: dict, width=None) -> str:
     shown, total = gate._new_records(data)
 
     return gate._paint(gate._message_text(shown, total, width=width)) if shown else ''
-
-
-def test_bar_is_bricks_and_only_a_full_hundred_fills_it():
-    bricks = {percent: gate._bar(percent, gate.RECIPE_SHOW_GREEN, False).count('◼')
-              for percent in (0, 1, 55, 92, 97, 99.4, 99.6, 100)}
-    assert bricks == {0: 0, 1: 1, 55: 6, 92: 9, 97: 9, 99.4: 9, 99.6: 10, 100: 10}
-
-
-def test_colored_empty_bricks_are_gray_not_the_bar_color():
-    painted = gate._bar(40, gate.RECIPE_SHOW_GREEN, True)
-    assert gate.RECIPE_SHOW_GREEN + '◼◼◼◼' + gate.RECIPE_SHOW_RESET in painted
-    assert gate.SEARCH_HINT_BAR_EMPTY_COLOR + '◼' * 6 + gate.RECIPE_SHOW_RESET in painted
