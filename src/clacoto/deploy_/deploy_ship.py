@@ -36,11 +36,9 @@ from clacoto.deploy_.deploy_integrate import (
 )
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
 from clacoto.deploy_.deploy_precheck import deploy_precheck
+from clacoto.deploy_.deploy_lint import deploy_lint, deploy_lint_format
 from clacoto.deploy_.deploy_ship_audit import (
-    _ship_audit_format,
-    _ship_audit_rule_names,
     _ship_status_format,
-    deploy_ship_audit,
     deploy_ship_audit_status,
 )
 from clacoto.deploy_.deploy_ship_release import (
@@ -567,7 +565,7 @@ def _main(argv=None) -> int:
     ap.add_argument('--status', action='store_true',
                     help='report landed/pushed/installed/running/pinned and exit')
     ap.add_argument('--audit', action='store_true',
-                    help='read-only automatic check of the § 9 release rules and exit')
+                    help='read-only machine release lint and exit')
     ap.add_argument('--worktree-root', default='',
                     help='base directory for the integration worktree and log')
     ap.add_argument('--claude-home', default='',
@@ -585,9 +583,9 @@ def _main(argv=None) -> int:
         print(deploy_ship_format(res))
         return 0 if res.get('ok') else 1
     if ns.audit:
-        res = deploy_ship_audit(
-            ns.repo, data_dir=ns.data_dir, claude_home=ns.claude_home or None)
-        print(_ship_audit_format(res))
+        res = deploy_lint(
+            machine=True, data_dir=ns.data_dir, claude_home=ns.claude_home or None)
+        print(deploy_lint_format(res))
         return 0 if res.get('ok') else 1
     if ns.resume and ns.refs:
         ap.error('--resume runs the remaining steps of an already landed branch and takes no refs')

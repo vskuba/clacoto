@@ -100,7 +100,7 @@ private packages.
 | Field | Meaning |
 |---|---|
 | `stamp`, `created` | which environment, when it was created |
-| `packages[]`: `name`, `version`, `source`, `commit`; optional `subdirectory` | one row per ecosystem package; `commit` is full; `subdirectory` names the tools member in a monorepo |
+| `packages[]`: `name`, `version`, `source`, `commit`, `plugin_copy`; optional `subdirectory` | one row per ecosystem package; `commit` is full; `plugin_copy` says whether a Claude plugin copy is expected (false for a git library or a subdirectory member); `subdirectory` names the tools member in a monorepo |
 | `locked` | object `name -> exact version` for third-party packages, resolved once for all ecosystem packages together |
 | `result` | `planned`, `built`, `checked`, `live`, `failed` or `rolled_back` |
 | `reason` | why the last transition happened; empty on success |
@@ -195,7 +195,8 @@ once (§ 7). The release command does the same after a landing; there is one imp
   removes the unit and reports it; `replaces` names older units that are still around under
   another name. Its status line pieces are removed by its own uninstall command.
 * **Outside `venvs/`:** an environment outside `venvs/` (the legacy `venv/` wrapper) is never
-  deleted by a release. `--audit` names it when a unit file or a pinned file still points into it.
+  deleted by a release. `--audit` calls `deploy_lint --machine` (`tool/deploy_lint.md` § 5), which
+  names it when a unit, settings or command file still points into it.
 * **Disk:** old environments are cleaned by the release command (`rule/deploy_env.md` § 2), check
   logs and old plugin copies by `gc` (`tool/deploy_integrate.md` § 7).
 

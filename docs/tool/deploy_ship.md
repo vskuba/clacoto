@@ -29,7 +29,8 @@ release, never lands or pushes them.
 The command is split by job: `deploy_ship` owns the order, report and exit codes;
 `deploy_ship_release` discovers packages, versions, stamp and states; `deploy_ship_switch` builds,
 checks, switches, applies service records and rolls back; `deploy_ship_pins` prepares consumer
-pins; `deploy_ship_audit` implements `--status` and `--audit`. The shared command, git, timeout,
+pins; `deploy_ship_audit` implements `--status` and delegates `--audit` to `deploy_lint --machine`.
+The shared command, git, timeout,
 log and profile-token mechanics live once in `deploy_integrate`, the shared helper module used by the landing loop and
 the ship modules; the synthetic-repo and fake-tool fixtures for those modules' tests live in
 `deploy_ship_test_helpers`.
@@ -138,9 +139,9 @@ previous environment always stays, also one older than release lists; it is the 
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2dc4ec0f
+page          56069ec9
 deploy_ship   bcd660b9  unverified
-deploy_ship_audit 791fbdfa  unverified
+deploy_ship_audit a7b1a4b5  unverified
 deploy_ship_pins b1f9916d  unverified
 deploy_ship_release afa7b196  unverified
 deploy_ship_switch 8fba6898  unverified

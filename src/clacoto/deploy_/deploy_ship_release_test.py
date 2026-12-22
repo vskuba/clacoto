@@ -215,5 +215,7 @@ def test_release_list_discovers_disabled_extensions_and_git_library(tmp_path):
     assert names['ui-kit']['source'] == 'https://example.com/ui-kit.git'
     assert names['ui-kit']['commit'] == library_rev
     assert names['ui-kit']['version'] == '0.1.23'
+    assert names['ext']['plugin_copy'] is True
+    assert names['ui-kit']['plugin_copy'] is False
     assert prepared['locked'] == {'shared': '1.0'}
 

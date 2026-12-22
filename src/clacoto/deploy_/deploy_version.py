@@ -105,6 +105,54 @@ def deploy_version_read(root) -> dict:
     return out
 
 
+def deploy_version_places(root) -> list:
+    """Every file that carries a package version and the value it carries.
+
+    Search: version declarations every package, version places core and tools, read version files.
+
+    Uses the one version reader for the core (`deploy_version_read`) and the workspace member's
+    packaging file; the member's `__version__` and About manifest are read here because they are
+    version places of the same member, not a second reader of the core's declarations.
+
+    Returns:
+        list[dict]: `{'package', 'file', 'version'}` for each place that exists, in declaration
+        order; a file that declares no version contributes no row.
+    """
+    root = Path(root)
+    core = deploy_version_read(root)
+    rows = [
+        ('core', DEPLOY_VERSION_PYPROJECT, core['pyproject']),
+        ('core', DEPLOY_VERSION_PLUGIN, core['plugin']),
+        ('core', DEPLOY_VERSION_CONSTANT_FILE, core['constant']),
+    ]
+    tools = _tools_declared(root)
+    rows.append(('tools', DEPLOY_VERSION_TOOLS_PYPROJECT, tools))
+    for package, relative, pattern in (
+            ('tools', DEPLOY_VERSION_TOOLS_INIT,
+             re.compile(r"(?m)^__version__\s*=\s*['\"]([^'\"]+)['\"]")),
+            ('tools', DEPLOY_VERSION_TOOLS_MANIFEST, None)):
+        path = root / relative
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError):
+            continue
+        if pattern is None:
+            try:
+                data = json.loads(text)
+            except ValueError:
+                data = {}
+            value = str((data if isinstance(data, dict) else {}).get('version') or '')
+        else:
+            match = pattern.search(text)
+            value = match.group(1) if match else ''
+        rows.append((package, relative, value))
+    return [{'package': package, 'file': relative, 'version': value}
+            for package, relative, value in rows
+            if (root / relative).is_file()]
+
+
 def deploy_version_bump(root, python=None, packages=None) -> dict:
     """Bump the PATCH in every declared place of each named package, then regen the docs.
 

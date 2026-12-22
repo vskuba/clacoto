@@ -32,6 +32,18 @@ def test_pattern_service_match_recognises_record_and_template(tmp_path):
     assert pattern_service_match(tmp_path / 'README.md') is False
 
 
+def test_pattern_service_match_skips_a_record_rebuilt_from_read_data(tmp_path):
+    """`ServiceRecord(**fields)` declares nothing; one named field, or the record file, does."""
+    reader = _write_sample(tmp_path, 'sample_plugin/reader.py', 'record = ServiceRecord(**fields)\n')
+    mixed = _write_sample(tmp_path, 'sample_plugin/mixed.py',
+                          "record = ServiceRecord(name='sample', **fields)\n")
+    record = _write_sample(tmp_path, 'sample_plugin/service_/service.py',
+                           'record = ServiceRecord(**fields)\n')
+    assert pattern_service_match(reader) is False
+    assert pattern_service_match(mixed) is True
+    assert pattern_service_match(record) is True
+
+
 def test_service_place_wrong(tmp_path):
     """A record declared outside service_/service.py is a finding with its file and line."""
     wrong = _write_sample(tmp_path, 'sample_plugin/wrong.py', _record_text())

@@ -55,9 +55,9 @@ def pattern_service_match(path) -> bool:
     if spot.suffix != '.py':
         return False
     text, error = _pattern_lint_read_text(spot)
-    if error:
+    if error or not re.search(r'\bServiceRecord\s*\(', text):
         return False
-    return bool(re.search(r'\bServiceRecord\s*\(', text))
+    return _pattern_service_declares(text)
 
 
 def pattern_service_place(path) -> list:
@@ -446,6 +446,17 @@ def _pattern_service_records(path) -> list:
             row[field] = None if value is _SERVICE_UNREADABLE else value
         rows.append(row)
     return rows
+
+
+def _pattern_service_declares(text: str) -> bool:
+    """True when the text names a record's fields; `ServiceRecord(**read)` rebuilds a record already read."""
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return True                                       # unreadable: the rules must still see it
+    return any(isinstance(node, ast.Call) and _pattern_service_call_name(node.func)
+               and (node.args or not node.keywords or any(kw.arg for kw in node.keywords))
+               for node in ast.walk(tree))
 
 
 def _pattern_service_call_name(func) -> bool:

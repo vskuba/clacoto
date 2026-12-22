@@ -1,0 +1,183 @@
+# Deploy Lint — one rule table for repository and machine release fitness
+
+> One table of small rules answers whether a repository and this machine are fit to release.
+> Each finding names the file, the fact and the fix; a decided rule returns `ok` or `stop`, never
+> `not_checked`. A rule waiting for the release list says `wait`, not `ok`.
+
+Search: release lint, repository release rules, machine release audit, fit to release, version floors git pins services current generation, deploy lint findings
+
+## 1. What it is for
+
+A release can fail for a reason already visible in files: a version declaration differs, a
+git pin is short or disagrees with the lock, two services claim one port, a unit names an old
+environment, `venvs/current` points at an incomplete generation, or a release list was left
+halfway without a living process. The tool checks those facts before or beside a release.
+
+`deploy_ship --audit` is a call of `deploy_lint --machine`; `deploy_ship --status` stays a
+separate read-only report. The tool reads files and local git tags; it never fetches, writes,
+switches, restarts a service or takes a lock.
+
+## 2. Commands
+
+```bash
+cct deploy_.deploy_lint <repo>
+cct deploy_.deploy_lint --machine
+cct deploy_.deploy_lint --machine --data-dir <data> --claude-home <home>
+cct deploy_.deploy_lint <repo> --help
+```
+
+`<repo>` is the repository root for the repository rules; empty means the current directory.
+`--machine` selects the machine rules. `--data-dir` overrides the runtime data directory, and
+`--claude-home` overrides the Claude home holding the plugin registry, settings and commands.
+The command exits 0 for `ok` and 1 for `stop`.
+
+## 3. How it works
+
+Each rule in the table is a small function. It returns a list of findings:
+
+```json
+{"file": "pyproject.toml", "fact": "clacoto version 0.1.0 differs from 0.1.1",
+ "fix": "make every declaration of this package carry the same version"}
+```
+
+No findings is `ok`; one finding or more is `stop`. A rule that cannot be decided exactly is
+not in the table. An unreadable input or an exception inside a rule is itself a `stop`
+finding, so the report has no missing row. The report is
+`{ok, result, machine, repo, data_dir, claude_home, rules, error}` and every rule row is
+`{rule, status, findings}`. A rule that needs the current release list carries `waiting_for`
+instead of an own stop while that list is missing: `current_generation_complete` reports the
+one cause, the dependent row has `status: "wait"`, no findings and `waiting_for:
+"current_generation_complete"`, and the result and exit code stay `stop` and 1 because of the
+cause. The waiting row is printed as `wait`, never as `ok`.
+
+## 4. Repository rules
+
+| Rule | What it checks | A stop names |
+|------|----------------|--------------|
+| `version_agrees` | every declaration of the core and of the tools member carries one version | the differing file and both values |
+| `floors_cover_pins` | the repository's core and tools floors are not lower than the versions in `uv.lock` or an exact pin in the requirements export; versions compare as PEP 440 versions | the floor file and the pinned release |
+| `git_pins_agree` | every git dependency is a full 40-character commit and pyproject, `uv.lock` and `requirements-pinned.txt` name the same one; a package named by the uv export header's `--no-emit-package` may be absent from the export, but a present pin must still agree | the short or differing pin |
+| `services_declare_cleanly` | each `service_/service.py` loads, names and ports are unique, and `replaces` names no declared service | the record and the duplicate or replacement |
+| `runtime_paths_only_current` | no unit template, shell/launcher script, service record field or setting default names a runtime environment outside `venvs/current`; a project `.venv` is legitimate. The named exception is the legacy plugin `venv/bin/python` fallback in launcher scripts, required by `rule/deploy_env.md` §2–§3 | the file, line or field and the path |
+| `unreleased_version_has_entry` | a version behind the newest local tag has a changelog or release entry **only where the repository already keeps one** | the package and the missing version |
+
+The version rule reads declarations through `deploy_version` (`deploy_version_places` and
+`deploy_version_read`), not through a second parser. The floors rule reads `pyproject.toml`
+dependencies, optional dependencies and `requirements*.txt` except the pinned export, then compares the
+highest pinned release of each package with the floor. Version identity, ordering and tag
+matching all use PEP 440 (`1.0` and `1.0.0` are the same version), never text or length. The
+git-pin rule reads `[tool.uv.sources]`, direct URL dependencies, `uv.lock` sources and every
+`requirements*.txt`; it requires all three pin files to name the commit when the dependency is
+a named git pin. An omission named by `--no-emit-package` in the `requirements-pinned.txt`
+header removes only the export requirement for that package; an exported pin with another
+commit still stops.
+
+The service rule parses each `ServiceRecord(...)` call literally, constructs the real record to
+validate its fields, and requires at least one record per service file. `replaces` may name an
+older unit, never a unit declared by the current records.
+
+The runtime-path rule scans unit templates (`.service`, `.timer`, `.service.tmpl`,
+`.timer.tmpl`), shell scripts and executable `bin/`/`scripts/` files, service record strings, and
+the `ConfigSetting` defaults of `settings_/settings.py`. It reports only a runtime path: one
+that contains the plugin data directory (`plugins/data/<name>/...`, `$CLAUDE_PLUGIN_DATA`, or
+the repository's `$data`/`$base` aliases) or another fixed environment under the user's home
+(`$HOME/...`, `~/...`, `/home/<user>/...`), when it is not `venvs/current`. A project `.venv`
+is the development environment and is not a finding. The named exception is the legacy plugin
+`venv/bin/python` wrapper fallback in launcher scripts, because `rule/deploy_env.md` §2–§3
+require that wrapper as a stable address that dispatches to `current`; the exception does not
+cover units, settings or a foreign home environment. Comments are skipped.
+
+The git-pin rule and the precheck `lock` row compare different facts. `deploy_lock_drift`
+(the `lock` row) compares the departing change against its base: a dependency declaration that
+changed without `uv.lock`, or a lock that changed without `requirements-pinned.txt`. It does
+not read commit values or their length. `git_pins_agree` compares the content at rest: the
+full 40-character commit and equality across `pyproject.toml`, `uv.lock` and
+`requirements-pinned.txt`. It does not use a base ref and does not reimplement the drift check.
+
+The changelog rule looks at local git tags only. Core tags are `v<version>` or
+`<core-name>-v<version>`; tools tags are `<tools-name>-v<version>`. The rule is silent when the
+repository keeps no changelog/release convention or has no tags; otherwise a differing current
+version needs an entry that contains that version.
+
+## 5. Machine rules
+
+| Rule | What it checks | A stop names |
+|------|----------------|--------------|
+| `current_generation_complete` | `venvs/current` is a relative link to a generation with `bin/python`, a matching active stamp, and release lists whose stamps match; without a usable current list it is the one stop and the next three list-dependent rows wait | the link, marker, interpreter or list |
+| `installed_versions_match_list` | versions installed in the active generation equal the current release list's packages and locked versions | the package and both versions |
+| `services_run_current` | every declared service has its unit (and timer when scheduled), the unit and its running process use the current generation; a console-script shebang may name `venvs/<stamp>` when that stamp is what `venvs/current` resolves to, but any other generation stops; a unit counts only when its name is declared or named in `replaces`, or its text points into this data dir, and settings/command files count only when they point into this data dir | the unit, process, settings line or command line |
+| `previous_generation_complete` | the current release list names a previous generation that exists with its interpreter and stamp, and its list stamp when present | the missing or incomplete generation |
+| `release_lists_not_orphaned` | no list in `planned`, `built` or `checked` lacks a living release process holding the data directory's `ship.lock` | the list and its intermediate result |
+| `plugin_copies_match_list` | installed plugin copies equal the current release list in name, version and commit; the release-list fact `plugin_copy` says which rows need a copy, so git libraries and `subdirectory` members need none; versions compare as PEP 440 versions | the copy, the missing copy, the extra list row or the missing `plugin_copy` fact |
+
+The current generation is read through `venvs/current`; the installed versions come from the
+site-packages metadata of that generation. The service rule uses the records stored in the
+release list, or falls back to `systemd_service_record_discover`, reads running state with
+`systemd_status_get` and the process command line through the existing `proc_ps_list`; a
+scheduled service is checked by its timer and needs no persistent process. A healthy console
+script may show `venvs/<stamp>/bin/python venvs/current/bin/<command>`; the stamp is current
+only when it is the generation `venvs/current` resolves to. Units outside the
+scope above are not read into the report, so a foreign product with its own `.venv` is silent.
+The previous-generation check accepts a pre-list generation with the matching marker and
+interpreter, because that is what rollback has to support. The plugin-copy rule reads the
+Claude home's plugin registry through the same helper the release list uses. The release
+list writes `plugin_copy` true for a plugin copy and false for a library or a subdirectory
+member; a list without the fact still compares copies it has, and for a row with no installed
+copy it stops and names the field the release must write.
+
+## 6. Read-only and exact
+
+Both modes are read-only. Repository mode uses `pyproject.toml`, requirements files, lock and
+version files, service declarations, unit/script/settings files and local git tags. Machine
+mode reads the runtime data directory, the Claude home, systemd state and `/proc`. Neither mode
+uses the network. A rule does not guess a fact it cannot read exactly: missing or malformed
+input becomes a stop finding, and the report always has one row for every rule of that mode.
+
+## 7. Known problems
+
+* The legacy `venv/bin/python` fallback is allowed only in launcher scripts. A unit or setting
+  that still names that wrapper is a stop, because the machine rule requires the declared
+  runtime to use `venvs/current`.
+* Machine mode depends on local systemd and `/proc`; when either cannot be read, the service
+  rule stops instead of guessing the process environment.
+* The changelog rule uses local git tags and recognizes only the repository's existing
+  changelog/release convention. A repository that keeps no such convention gets no rule, as
+  required, rather than a guessed release-note location.
+* A machine without a usable current release list gets one `current_generation_complete` stop;
+  the three list-dependent rows carry `status: "wait"` and `waiting_for`, and are not stops of
+  their own; the result remains `stop` because of the cause.
+* A release list written before `plugin_copy` has no fact for a new library row. The rule keeps
+  checking existing copies, then asks the release to write `plugin_copy` when a row has no
+  installed copy to decide it from.
+
+## 8. Tests and the rule table
+
+`deploy_lint_test.py` holds one good case per rule and one breaking case for every way the rule
+can fail. `test_every_rule_has_a_breaking_test` asserts that every name in
+`_DEPLOY_LINT_RULES` has a breaking test. The two real-release tests use the
+`deploy_ship_switch_test.py` helpers (`_use_real_release_env`) to build a real generation, a
+port service, a timer, two releases so `previous` exists, and a git library in the list; the
+first asserts machine lint is `ok` with all six rules decided, and the second starts from that
+release for the old-generation and missing-fact stops. The table is the one place a rule is
+registered: `(name, scope, function, waits_for)`. The code is split at the same boundary:
+`deploy_lint_repo` holds the repository rules and their helpers, `deploy_lint_machine` the
+machine rules and their helpers, and `deploy_lint` the one table, report, formatter and CLI.
+The shared file walk, git ref snapshot and process command-line reader come from
+`clacoto_tools`. `deploy_ship_audit_test.py` keeps the status tests and proves that
+`deploy_ship --audit` calls the machine lint.
+
+## 9. Adjacent
+
+* `guide/deploy_ship.md` § 9 — adding/removing a package and the outside-`venvs/` note
+* `tool/deploy_ship.md` — the release command and its `--audit` / `--status` flags
+* `rule/deploy.md` — the five release rules and the remaining gaps
+* `rule/deploy_env.md` — the runtime environment and its legacy `venv/`
+* `rule/pattern_service.md` — the service record shape and its own lint rules
+* `tool/deploy_version.md` — version declarations and tags consumed by the repository rules
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f1c0ab8b
+deploy_lint   0670dfbc  unverified
+deploy_lint_machine 3598ad1e  unverified
+deploy_lint_repo 187d10ec  unverified
+-->

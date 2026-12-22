@@ -202,6 +202,12 @@ def _ship_package_rows(main, head, update=False, claude_home=None):
              if one.get('name')}
     known.update(_ship_repo_dependency_names(main))
     installed_rows, roots = _ship_installed_rows(claude_home, known_names=known, with_roots=True)
+    plugin_names = {deploy_integrate_shared_normalize_name(one.get('name'))
+                    for one in installed_rows if one.get('plugin_copy')}
+    for one in repo_rows:
+        one['plugin_copy'] = bool(
+            not one.get('subdirectory')
+            and deploy_integrate_shared_normalize_name(one.get('name')) in plugin_names)
     rows = _ship_release_merge(installed_rows, repo_rows)
     roots.update(_ship_repo_roots(main))
     return _ship_add_git_libraries(rows, roots)
@@ -304,13 +310,15 @@ def _ship_registry_entries(claude_home=None, known_names=()):
             if not commit:
                 commit = deploy_integrate_shared_git_head(root if root is not None else Path(source))
             entries.append({'row': {'name': name, 'version': version, 'source': source,
-                                    'commit': commit}, 'root': root, 'key': key, 'entry': entry})
+                                    'commit': commit, 'plugin_copy': True},
+                            'root': root, 'key': key, 'entry': entry})
             if root is not None:
                 roots[deploy_integrate_shared_normalize_name(name)] = root
             if tool_project.get('name'):
                 tool_row = {'name': str(tool_project['name']),
                             'version': str(tool_project.get('version') or ''),
-                            'source': source, 'commit': commit, 'subdirectory': 'clacoto-tools'}
+                            'source': source, 'commit': commit, 'subdirectory': 'clacoto-tools',
+                            'plugin_copy': False}
                 entries.append({'row': tool_row, 'root': root / 'clacoto-tools',
                                 'key': key, 'entry': entry})
                 roots[deploy_integrate_shared_normalize_name(tool_row['name'])] = root / 'clacoto-tools'
@@ -412,7 +420,8 @@ def _ship_add_git_libraries(rows, roots):
                 if git and rev and key not in by_name:
                     by_name[key] = {
                         'name': str(library), 'source': git, 'commit': rev,
-                        'version': _ship_locked_library_version(Path(root), library, git, rev)}
+                        'version': _ship_locked_library_version(Path(root), library, git, rev),
+                        'plugin_copy': False}
         pinned = Path(root) / 'requirements-pinned.txt'
         for line in _ship_pinned_lines(pinned):
             match = re.match(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*@\s*'
@@ -424,7 +433,8 @@ def _ship_add_git_libraries(rows, roots):
                 by_name[key] = {
                     'name': match.group(1), 'source': match.group('url'), 'commit': match.group('rev'),
                     'version': _ship_locked_library_version(
-                        Path(root), match.group(1), match.group('url'), match.group('rev'))}
+                        Path(root), match.group(1), match.group('url'), match.group('rev')),
+                    'plugin_copy': False}
     return [by_name[name] for name in sorted(by_name)]
 
 
