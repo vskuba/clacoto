@@ -29,6 +29,10 @@ entry falls back to `git rev-parse HEAD`. `clacoto_machine_refresh` compares tha
 the one stored beside the plugin's data directory, and only when it differs claims the refresh
 with a lock, runs `refresh` or spawns `command`, and records the outcome.
 
+```bash
+python -m clacoto.clacoto.clacoto_machine /path/to/plugin
+```
+
 ## 3. How it works
 
 The stamp is claimed **before** the work, so a refresh happens at most once per new version
@@ -53,3 +57,8 @@ directory name, which is why the commit is part of the stamp; the registry match
 5. **The stamp has no commit part without git metadata** — a dev checkout without a registry
    entry uses `git rev-parse HEAD`; with no git metadata the sha is empty, so same-version
    edits are invisible. Use a real install when you need the commit part.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4fea9e1e
+clacoto_machine 1991b1e9  unverified
+-->

@@ -36,7 +36,7 @@ dependencies = ["clacoto>=0.1"]          # minimal base version
 clacoto_example = "clacoto_example.extension:extension"
 ```
 
-The entry point resolves to a **registration object** (a dict, or a callable returning one)
+The resolved value is a **registration object** (a dict, or a callable returning one)
 with a fixed, versioned schema. The base already uses entry points itself — `[project.scripts]
 cct`, `[project.entry-points.pytest11]` in the tools distribution, and its own
 `clacoto.tests_seam` / `clacoto.settings` groups — so this is the native path: no registry file,
@@ -107,7 +107,7 @@ its owner — the declaration names it; the base itself names no CLI.
 `~/.claude/plugins/cache/…`, *not* pip-installed, so its entry points are not registered
 automatically. The clean bridge: the extension is installed as a normal package into the
 runtime environment by the release or update command
-([deploy_ship.md](deploy_ship.md) § 3; never by a hook and never with
+([deploy_ship.md](../guide/deploy_ship.md) § 3; never by a hook and never with
 `-e`), so its `clacoto.extensions` entry point registers and **one** discovery path
 (`importlib.metadata`) serves both the pip/submodule and the plugin mode. A manifest-declared
 `clacoto` block carrying the same fields is the fallback for a plugin that is never
@@ -142,11 +142,20 @@ report walks when no registration answers. Records are normalized to the version
 **must** check `TOOL_USAGE_SIGNALS_VERSION` before contributing and feed nothing on a
 mismatch. The base folds all contributions into `cct usage --decisions`; a standalone create
 candidate from a signal needs the intent repeated across records, or to be this project's own
-evidence in a project-scoped report ([project_usage_contract.md](project_usage_contract.md) §3). An
+evidence in a project-scoped report ([project_usage_contract.md](../reference/project_usage_contract.md) §3). An
 extension never reads or writes the base's decision state directly;
 `cct usage --signals-check` prints the discovered sources, their row counts and their import
 failures.
 
-<!-- docs_lint:synced — written by docs_lint, do not edit
-page          37aa889b
--->
+## 5. Why
+
+The base cannot name an extension: a plugin may be installed after the base, or not at all.
+Entry points let the base receive tool roots, hooks and signals as data, while the extension
+keeps its own names and release. A broken registration degrades to "not present" so one bad
+plugin cannot stop the base from starting.
+
+## 6. Example
+
+❌ The base imports `clacoto_example` to find its tool roots.
+✅ The base reads the `clacoto.extensions` entry point; the registration returns `tool_roots`,
+and an import error is reported as skipped.

@@ -25,7 +25,7 @@ There is no separate database or downloadable model "for humanizing": commercial
 humanizers are a language model with a prompt. Ours already stands (a local
 Qwen3.8-27B, the binary picked by `ai_local_bin()` in `~/.claude/bin`); the quality is determined by the **system prompt and the reconciliation after
 the edit**. This is a style fix **in the same language**; translation is the job of
-`html_translate`, a tool that graduated into an extension plugin (`docs/guide/ecosystem.md`).
+`html_translate`, a tool that graduated into an extension plugin (`docs/rule/ecosystem.md`).
 
 `text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}`;
 `text_humanize_file(src, out)` — a file nearby `<name>.human<ext>`; the CLI —
@@ -88,7 +88,7 @@ Before handing to people, the edit is looked over by eye.
 - ⚠ Blocks shorter than 40 characters are not rewritten in html; text straight in an `<li>` next to a nested list — either.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9e63528e
-text_humanize f2767da5  unverified
+page          8a987f35
+text_humanize bd442db3  unverified
 text_humanize_diff accc6388  unverified
 -->

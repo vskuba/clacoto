@@ -8,7 +8,7 @@ Search: extension report section, stats_sections entry point, report section reg
 
 ## 1. What a section declares
 
-Each section ships one entry point:
+A section registers one entry point:
 
 ```toml
 # extension's pyproject.toml
@@ -16,7 +16,7 @@ Each section ships one entry point:
 clacoto_dsh_subagents = "dsh_.dsh_stats:subagents_section"
 ```
 
-The entry point resolves to a **registration object** (a dict, or a callable returning one):
+The value it resolves to is a **registration object** — a dict, or a callable returning one:
 
 ```python
 # dsh_/dsh_stats.py
@@ -196,4 +196,17 @@ from the streams it reads directly. The OUT/IN hooks write records to
 `~/.cache/clacoto/usage/retro-signals.jsonl`; the core exposes them through the public
 `tool_retro_signal_records()` reader. There is no plugin-side retro feed. The record shape
 and the decision loop are documented once in
-[project_usage_contract.md](project_usage_contract.md) §3 and [../tool/tool_report.md](../tool/tool_report.md).
+[project_usage_contract.md](../reference/project_usage_contract.md) §3 and [../tool/tool_report.md](../tool/tool_report.md).
+
+## 6. Why
+
+A report section is a contract between the base and an extension, not a template in the
+base: the extension owns its data and widgets, the base owns the fold, the time box and the
+one failure line. Entry points and the plugin sidecar let either installation mode deliver
+the same section without the base importing the extension's package.
+
+## 7. Example
+
+❌ The base imports `example_` to collect its report section.
+✅ The extension registers a `clacoto.stats_sections` entry point; the base calls it with the
+window and degrades a throwing section to one "unavailable" line.

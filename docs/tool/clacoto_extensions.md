@@ -11,8 +11,8 @@ Search: base API level check, frozen names an extension may import, discover ins
 Take this page when you **write an extension** (what may I import, what do I declare), or when
 you **diagnose a machine** (which extension was found, which was skipped and why). The
 registration fields themselves are documented in
-[../guide/extension_contract.md](../guide/extension_contract.md); the per-repo semver and the
-bump rule are in [../guide/ecosystem_versioning.md](../guide/ecosystem_versioning.md).
+[../rule/extension_contract.md](../rule/extension_contract.md); the per-repo semver and the
+bump rule are in [../rule/ecosystem_versioning.md](../rule/ecosystem_versioning.md).
 
 ## 2. Commands
 
@@ -27,6 +27,10 @@ bump rule are in [../guide/ecosystem_versioning.md](../guide/ecosystem_versionin
 `clacoto_api_check(level, name)` answers `''` when the installed base is compatible, else one
 clear line naming what to update; call it at session start, print the line, never crash. The
 generated list of frozen names is [../reference/api_names.md](../reference/api_names.md).
+
+```bash
+python -m clacoto.clacoto.clacoto_extensions
+```
 
 ## 3. How it works
 
@@ -66,3 +70,10 @@ stays `0` — status informs, it does not gate.
 6. **`clacoto-tools` is missing or out of range** — the core declares `clacoto-tools>=1.0,<2`;
    an installed pair outside that range is reported, and a missing distribution is reported as
    missing, not hidden. Install both halves from the same release.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4287abba
+clacoto_api   c0bb6094  unverified
+clacoto_extensions aa1f8022  unverified
+clacoto_versions 17123168  unverified
+-->

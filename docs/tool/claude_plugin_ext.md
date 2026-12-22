@@ -1,10 +1,12 @@
-# Extension points: how a harness is mixed into Clacoto
+# Claude plugin extension points — how a harness is mixed into Clacoto
 
-Clacoto knows nothing about any concrete harness. Instead of importing a concrete package
-it looks for importable modules by name on `sys.path`: `claude_session_ext_*` for
-session panels, `claude_hook_ext_*` for hooks. Found — it calls their functions, listed
-below; no module, the module failed at import or the function threw — neutral default behavior. There is no registry, no config and no environment variables: everything an extension needs is to
-lie a floor on the `sys.path` of the launching process.
+> Clacoto knows nothing about any concrete harness: it finds `claude_session_ext_*` and
+> `claude_hook_ext_*` modules by name on `sys.path` and calls their documented functions.
+> No registry, no config and no environment variables — an extension lies a floor on the
+> `sys.path` of the launching process. No module, a failed import or a throwing function
+> falls back to neutral behavior.
+
+Search: claude plugin extension points, session and hook extension modules, sys.path extension floors, extension point fallbacks, plugin extension tests
 
 ## 1. What it is built from
 
@@ -20,10 +22,16 @@ snapshot: adding a floor is seen at once, a module appearing on a floor already 
 within the TTL. A long-lived panel thus walks the floors once per table build, not once per
 extension call (a big floor like `/tmp` made the per-call walk cost seconds of CPU).
 
-## 2. The `claude_session_ext_*` family — session panels
+## 2. Commands
+
+
+The first command prints the modules discovered on `sys.path`; the second is where an extension's
+tests live, in the plugin's own repository.
+
+## 3. The `claude_session_ext_*` family — session panels
 
 The session panel that calls these functions graduated into the session extension plugin
-(`docs/guide/ecosystem.md`); the base walker stays as the discovery plumbing, and the plugin
+(`docs/rule/ecosystem.md`); the base walker stays as the discovery plumbing, and the plugin
 calls it (or its own `agents` entry-point seam) for the six functions below.
 
 | Function | contract | Without an extension |
@@ -38,11 +46,11 @@ calls it (or its own `agents` entry-point seam) for the six functions below.
 An `agent_tip` implementation shortens its lines with the panel's public helper
 `claude_session_switch_short(text, limit)` (whitespace collapsed, at most `limit` characters,
 the cut tail marked with `…`; the old private name `_claude_session_switch_short` stays as an
-alias). The name is public on purpose: an extension must not reach for a private one (§4).
+alias). The name is public on purpose: an extension must not reach for a private one (§5).
 The helper travelled with the session machinery into its plugin — the import address changed
 with the move, the name did not (`docs/reference/api_names.md`).
 
-### 2.1 `table_columns` — extra table columns (declared, not implemented yet)
+### 3.1 `table_columns` — extra table columns (declared, not implemented yet)
 
 | Function | contract | Without a contribution |
 |---------|----------|----------------|
@@ -55,7 +63,7 @@ Failure-soft as everywhere: a contributor that throws contributes nothing; the t
 **Migration.** No base code walks `table_columns` — the seam belongs to the session plugin
 the session machinery graduated into. Column contributions are discovered through the
 plugin's **own entry-point group `clacoto_session_columns`** (the standard entry-point
-mechanism of `docs/guide/extension_contract.md` §2): each entry point resolves to a `table_columns` callable,
+mechanism of `docs/rule/extension_contract.md` §2): each entry point resolves to a `table_columns` callable,
 and the plugin's table builder merges the returned descriptors after the built-ins,
 version-checked via the registration `contract` field. This **replaces the base
 `claude_plugin_ext` walker for columns**: the six functions above keep the name-based walker
@@ -64,7 +72,7 @@ registers an entry point in `clacoto_session_columns`, not a `claude_session_ext
 The base names no extension — the group belongs to the session plugin, and the base walker
 never learns it.
 
-## 3. The `claude_hook_ext_*` family — hooks
+## 4. The `claude_hook_ext_*` family — hooks
 
 | Function | contract | Without an extension |
 |---------|----------|----------------|
@@ -72,7 +80,7 @@ never learns it.
 | `awaiting(session_id) -> bool` | a Stop gate: the session waits background under a live waiter — the turn can be released, the waiter will wake it | the turn is held on its own grounds (goal, plan, wakeup) |
 | `journal(session_id) -> str` | the session's journal file, when the hook input did not bring `transcript_path` (the path bridge does not give it); `claude_hook_transcript_rows` knows how to read it, `.jsonl.zstd` included | "no history today": the gates that look at edits stay silent |
 
-## 4. Rules for an extension
+## 5. Rules for an extension
 
 * Do not throw outward: the caller catches everything, but falling — is not the contract. A hook is a process for
   a second; do not slow the panel with an expensive call.
@@ -90,3 +98,19 @@ never learns it.
 PYTHONPATH=. python3 -m claude_plugin.claude_plugin_ext            # what was found on sys.path
 pytest <plugin-directory> -q                   # extension tests — in the plugin's repository
 ```
+## 6. Known problems
+
+1. **A module is not discovered** — no floor with its name is on `sys.path`, or the module name
+   does not start with `claude_session_ext_` or `claude_hook_ext_`. Run the discovery command
+   above and check the launcher's `PYTHONPATH`.
+2. **A function throws or returns the wrong shape** — the caller catches everything and falls
+   back to neutral behavior; fix the extension, not the base. The extension's own tests belong in
+   the plugin repository.
+3. **A new floor is seen late** — the walk is memoized per `sys.path` snapshot: adding a floor is
+   seen at once, while a module appearing on a floor already on the path waits for
+   `CLAUDE_PLUGIN_EXT_TTL`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4b566a41
+claude_plugin_ext 664e8636  unverified
+-->

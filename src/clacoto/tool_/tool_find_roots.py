@@ -9,7 +9,7 @@ Documentation: tool_find
 legacy `src`), the roots installed extensions declare, every discovered tool collection and the
 core itself. `tool_find_roots_extension_rows` is the ONE resolver of extension tool roots — the
 `clacoto.extensions` entry points ∪ the sidecar roots of the installed plugins (the plugin mode,
-`docs/guide/ecosystem.md`) — used by the search floors and by the usage stats alike. It is a catalog
+`docs/rule/ecosystem.md`) — used by the search floors and by the usage stats alike. It is a catalog
 law, not a ranking law — it needs `tool_catalog`, `project` and `clacoto_extensions`, and nothing
 of the search hub. It lives here for the consumers that stand below the hub and may not import
 it: the outcome record (`outcome_base` asks it which Do modules the catalog knows), the recipe
@@ -80,7 +80,7 @@ Search: search roots of a project, which folders the search looks at, resolve th
     todo = [(item, True, {}) for item in given]
     todo += [(item, False, {}) for item in ([] if given else tool_find_roots_auto())]
     # Installed extensions are machine-wide, like the layer itself: their tool roots are
-    # searched even when the human named project roots (docs/guide/ecosystem.md, base ← extensions).
+    # searched even when the human named project roots (docs/rule/ecosystem.md, base ← extensions).
     todo += [(item, False, {}) for item in tool_find_roots_extensions()]
     # Every collection is one root; the discovery is the entry-point group, never a hardcoded
     # import. The monorepo exception: when the checkout carries the tools member tree, that
@@ -213,7 +213,7 @@ Search: auto tool roots from cwd, project clacoto tools folder, find the project
 def tool_find_roots_extension_rows() -> list:
     """(tool root, extension name) rows of every installed extension — the one resolver the search and the stats share.
 
-Search: extension tool root rows, entry points union plugin sidecars, which extension owns a root, newest installed plugin version.    Two sources, both discovered and neither named (rule 6, `docs/guide/ecosystem.md`): the
+Search: extension tool root rows, entry points union plugin sidecars, which extension owns a root, newest installed plugin version.    Two sources, both discovered and neither named (rule 6, `docs/rule/ecosystem.md`): the
     `clacoto.extensions` entry-point registrations (pip mode) and the sidecar `tool_roots` of
     the installed enabled plugins (plugin mode — the registry names them, the newest installed
     record per plugin). The roots keep their declaring extension's name so the Retro chip can
@@ -269,7 +269,7 @@ def tool_find_roots_extensions() -> tuple:
 
 Search: extension tool roots, installed plugin floors to search, discover extension roots.    The base names no extension: it discovers whatever declares the `clacoto.extensions`
     entry point AND whatever the installed plugin registry lists with a sidecar
-    (`docs/guide/ecosystem.md`) — one resolver, `tool_find_roots_extension_rows`. A broken or
+    (`docs/rule/ecosystem.md`) — one resolver, `tool_find_roots_extension_rows`. A broken or
     absent discovery is an empty tuple, never a crash of the search.
     """
     global _EXTENSION_ROWS_CACHE, _EXTENSION_ROWS_SOURCE

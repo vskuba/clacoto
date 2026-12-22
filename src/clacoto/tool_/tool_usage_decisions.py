@@ -224,7 +224,7 @@ def tool_usage_decisions_signals_text() -> str:
     if not check['providers']:
         lines.append('  no provider discovered — neither an extension registration with a '
                      '`usage_signals` field, nor a plugin sidecar row, nor a `claude_hook_ext_*` '
-                     'module on the floors: the loop cannot close here (docs/guide/extension_contract.md` §4)')
+                     'module on the floors: the loop cannot close here (docs/rule/extension_contract.md` §4)')
     if check['deduped']:
         lines.append(f"  {check['deduped']} row(s) arrived through two addresses and counted once")
     return '\n'.join(lines)
@@ -813,7 +813,7 @@ def tool_usage_decisions_sections() -> dict:
     `probe` carries the layer's own finder: `tool_usage.tool_usage_catalog_probe` asks which catalog
     tools the search cannot surface, and the search is this tile's business too (`_nearest_tools`
     resolves it the same way) — the hub, which sits below the search floor, must not name it.
-    Contributing here is the contract of `usage_signals` (`docs/guide/extension_contract.md` §4) turned one
+    Contributing here is the contract of `usage_signals` (`docs/rule/extension_contract.md` §4) turned one
     floor inward: the hub reads the table `tool_usage_sections` collects, it imports no tile.
     """
     def _finder(query: str, limit: int, root=None, roots=()):

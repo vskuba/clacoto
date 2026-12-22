@@ -33,7 +33,7 @@ The parameters (a plugin's own shape, never hard-coded in the generated text):
 
 The generated Python is stdlib-only and names no core module: the kit answers where the base
 is, so it cannot lean on the base. Nothing here names a particular plugin — the parameters say
-everything; the reference copies lived in plugin repositories (see `docs/guide/ecosystem.md` §2).
+everything; the reference copies lived in plugin repositories (see `docs/rule/ecosystem.md` §2).
 """
 import argparse
 import re

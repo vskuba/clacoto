@@ -69,7 +69,7 @@ descriptions.
   Claude Code hooks and semantic search.
 - [`docs/guide/plugin.md`](docs/guide/plugin.md) — plugins: `clacoto` (this layer) and the extension
    mechanism for plugins that depend on clacoto.
-- [`docs/guide/ecosystem.md`](docs/guide/ecosystem.md) — the base ← extensions architecture: the extension
+- [`docs/rule/ecosystem.md`](docs/rule/ecosystem.md) — the base ← extensions architecture: the extension
    contract (entry-point tool roots, hooks, skills, `usage_signals`), versioning, domain
    incubation/graduation and the mechanical guards (`cct code_deps --domains`).
 - [`docs/guide/project_tools.md`](docs/guide/project_tools.md) — the mechanics of the `cct` entry point:

@@ -5,7 +5,7 @@ Search: domain boundary check, base imports domain package, graduation edge debt
 cross-domain reference look, domain package reference report.
 Documentation: code_deps
 
-The companion of `code_deps_layers.py` turned outward (`docs/guide/ecosystem.md`): the base
+The companion of `code_deps_layers.py` turned outward (`docs/rule/ecosystem.md`): the base
 (core + universal) never reads a domain package, because a domain graduates into an
 extension and the base must not depend on an extension. The graph is built with the
 domain subpackages kept unfolded (`code_domain_keep()`) so an edge into one is seen
@@ -27,7 +27,7 @@ def code_deps_domains(root='.', base='') -> list:
 
     Search: domain boundary check, base imports domain package, graduation edge debt.
 
-    The companion of `code_deps_layers` turned outward (`docs/guide/ecosystem.md`): the base
+    The companion of `code_deps_layers` turned outward (`docs/rule/ecosystem.md`): the base
     (core + universal) never reads a domain package, because a domain graduates into an
     extension and the base must not depend on an extension. A reference **into** a domain
     package (`code_domain.CODE_DOMAINS`) from a base namespace is a finding — `stop` when

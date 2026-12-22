@@ -13,7 +13,7 @@ Take this when a subagent answer should carry evidence the main agent can use to
 tools and friction, or when you ingest such a block. The block has five keys:
 `searched_not_found`, `hand_written`, `gate_blocks`, `time_sinks`, `suggestions`. The
 record shape and the decision loop are described once in
-[../guide/project_usage_contract.md](../guide/project_usage_contract.md) §3 and
+[../reference/project_usage_contract.md](../reference/project_usage_contract.md) §3 and
 [tool_report.md](tool_report.md). Retro records themselves are read from the core store, not
 from a plugin-side collect.
 
@@ -67,3 +67,8 @@ about a minute, keyed by the settings and registry stamps.
    not set.
 6. **A retro block is treated as a committed record** — it is signal material. The receiver
    stores it as a signal record; decisions and the retro page read the core store.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3505fc42
+clacoto_retro 01b75bf2  unverified
+-->

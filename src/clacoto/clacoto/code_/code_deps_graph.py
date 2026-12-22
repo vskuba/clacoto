@@ -33,8 +33,8 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 # About-page generator and the docs-blocks engine render the layer's own facts — core by
 # nature, so their reads of core constants and discovery helpers are core reading core, not
 # a tool reaching in).
-# This is the one core list the nine rules state (`docs/guide/clacoto.md`, `docs/guide/ecosystem.md`);
-# keep it in step with them. `commit_`/`claude_` are core per guide/ecosystem.md §1. The root
+# This is the one core list the nine rules state (`docs/guide/clacoto.md`, `docs/rule/ecosystem.md`);
+# keep it in step with them. `commit_`/`claude_` are core per rule/ecosystem.md §1. The root
 # `clacoto_tools.path` is the universal paths/roots bootstrap, not core: every universal tool may
 # import it (universal → universal), and the core uses it too (core → universal, allowed).
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',

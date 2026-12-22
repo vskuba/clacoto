@@ -4,15 +4,33 @@
 > code. The contract is short, but it has three places where it is easy to do harm, and all three
 > are the same for any gate — therefore they are here, and not in every gate separately.
 
-## 1. How the answer is built
+Search: hook contract return codes, hook stdin and exit code, stop hook transcript tail, foreign harness hook names, hook gate let through
+
+The plugin hook launcher (`scripts/claude_plugin/claude_plugin_launcher.py`) chooses the
+interpreter and whether a hook stays silent before this contract runs.
+
+## 1. What it is for
+
+Take this page when you write or debug a Claude Code hook: the return codes, the three
+places a gate must let through, the Stop point, and the transcript window are one contract
+for every gate. The plugin hook launcher chooses the interpreter before this contract runs.
+
+## 2. Commands
+
+```bash
+echo '{}' | python3 .clacoto/core/hooks/claude_hook/claude_hook.py    # no live input — silent
+python3 -m pytest hooks/claude_hook/claude_hook_test.py               # the hook contract
+```
+
+## 3. How the answer is built
 
 | Code | Meaning |
 |-----|----------|
 | `0` | lets through: the call goes, the agent noticed nothing |
 | `2` | cancels the call, `stderr` goes to the agent as a remark |
 
-⚠ Not `1`: for a hook, one means "the hook itself broke", and the call passes with it —
-the remark would not reach the agent at all.
+⚠ Do not use `1` for a gate verdict: that code means the hook broke, and Claude Code lets
+the call through without showing the remark.
 
 ⚠ On `PostToolUse` a two **cancels nothing** — the tool already ran, and `stderr`
 comes to the agent as a remark to the already-made call. For a checker this changes one wording:
@@ -23,7 +41,7 @@ The check function receives parsed input and returns **the remark's text**; an e
 line means "let through". It touches neither return codes, nor `stderr`, nor JSON parsing —
 this module occupies itself with all of that.
 
-## 2. The three places where a gate is obliged to let through
+## 4. The three places where a gate is obliged to let through
 
      broken input     → let through, not fall
      one's own error   → let through, not forbid everything
@@ -35,7 +53,7 @@ that did not parse is not a "suspicious call" but a broken pipe: it is let throu
 silently. An exception inside the check turns into a line in `stderr` and code `0` —
 the text is printed meanwhile: a silent broken gate is worse than a visible one.
 
-## 3. The `Stop` point: there is no tool, and the contract is the same
+## 5. The `Stop` point: there is no tool, and the contract is the same
 
 A gate at the turn's closing comes without `tool_name` and `tool_input`: there is nothing
 to cancel, the turn's end itself is in question. For it there is `claude_hook_stop_run(look)`;
@@ -49,7 +67,7 @@ anew — it calls itself. The input carries `stop_hook_active: true` on returned
 turns; the nitpick policy is read by the gate by its own mark, not by the flag: the flag means
 only "the turn was already returned", while the limit is — how many times we managed to ask.
 
-## 4. The transcript — the tail only
+## 6. The transcript — the tail only
 
 A gate at `Stop` has nothing to look at except the transcript: `claude_hook_transcript_rows`
 reads the last kilobytes of the `.jsonl` and gives parsed lines from old to new.
@@ -66,7 +84,7 @@ is the only job that two gates (`claude_hook_gate_design_review_live`,
 ⚠ The `at` mark is the record's `timestamp` string, not a number: the order is left
 for the gate to judge, it knows exactly what it compares (for markup — "an edit after a frame").
 
-## 5. The harness is not always the only one
+## 7. The harness is not always the only one
 
 Gates are written once and work in any harness that calls them with the same commands.
 The module closes the difference between harnesses itself — a gate does not know where it ended up:
@@ -98,7 +116,7 @@ The module closes the difference between harnesses itself — a gate does not kn
 is silent. The silence here is deliberate: a broken gate must let through, not hold
 (`docs/tool/claude_hook_gate.md`).
 
-## Rakes
+## 8. Known problems
 
 1. **A gate's valve has two forms, and the environment one is not reachable by a prefix**:
    `CLAUDE_GATE_*_PASS` set in the hook process environment removes the gate from everything
@@ -117,9 +135,7 @@ is silent. The silence here is deliberate: a broken gate must let through, not h
    each name whole, without case; a lowercase `edit` from a foreign harness will not get into
    the group while the list lacks the lowercase form too
 
-## How to check
-
-```bash
-echo '{}' | python3 .clacoto/core/hooks/claude_hook/claude_hook.py    # no live input — silent
-python3 -m pytest hooks/claude_hook/claude_hook_test.py               # the hook contract
-```
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0ff62a7a
+claude_plugin_launcher fea25b6b  unverified
+-->

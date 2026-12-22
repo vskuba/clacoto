@@ -18,7 +18,7 @@ Search: ecosystem versioning API level, semver per repository, min api level ext
   `importlib.metadata.version("clacoto")` for a pip install, the constant for the
   submodule/checkout mode.
 * The bump cannot be forgotten: the landing does it ([deploy_integrate.md](../tool/deploy_integrate.md)
-  § 1, step `bump`); which part of the number moves when — [deploy_ship.md](deploy_ship.md) § 4.
+  § 1, step `bump`); which part of the number moves when — [deploy_ship.md](../guide/deploy_ship.md) § 4.
 * `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
   level of the base and every extension on this machine — read-only — and flags mismatches.
   The second line names the universal tools half: it carries the installed `clacoto-tools`
@@ -60,14 +60,14 @@ Search: ecosystem versioning API level, semver per repository, min api level ext
   (`TOOL_USAGE_SIGNALS_VERSION`) and the decisions-report version
   (`TOOL_USAGE_DECISIONS_VERSION`) remain the compatibility handshake for contributed
   signals ([extension_contract.md](extension_contract.md) §4).
-* Base public-surface stability follows [clacoto.md](clacoto.md): extend with defaulted
+* Base public-surface stability follows [clacoto.md](../guide/clacoto.md): extend with defaulted
   parameters, never rename/reorder/delete a public function an extension may call.
 
 ## 2. The machine-piece refresh
 
 `clacoto_machine_stamp` and `clacoto_machine_refresh`, the pinned export and the installers
 that read it are described once, in
-[deploy_ship.md](deploy_ship.md) § 4 and § 10.
+[deploy_ship.md](../guide/deploy_ship.md) § 4 and § 10.
 
 ## 3. The report seam
 
@@ -97,6 +97,15 @@ The dashboard page and the base meet at exactly two public places, both frozen a
   `CLACOTO_DASHBOARD_MIN_API_LEVEL = 3`; on an older base every page and action degrades to
   the one `clacoto_api_check` line instead of importing internals.
 
-<!-- docs_lint:synced — written by docs_lint, do not edit
-page          2baa1329
--->
+## 4. Why
+
+Each repository releases on its own clock, so one shared version would force every extension
+to ship when the base does. The API level is the one compatibility number that crosses the
+boundary: a frozen name can only change when that level moves, and a plugin checks it at
+session start instead of guessing from a package version.
+
+## 5. Example
+
+❌ The base renames a frozen public function and bumps only its patch version.
+✅ The base keeps the old name, adds the new one, and raises `CLACOTO_API_LEVEL` in the same
+change; `clacoto_api_check` names the required level.

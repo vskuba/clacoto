@@ -25,7 +25,7 @@ An extension declares its own variables through the `clacoto_env` entry-point gr
 or, when it plugs in by path and has no package metadata, through a committed
 `.clacoto/env.json` at its repo root; the lint knows them at run time, but they are
 not listed here — this page is the base registry alone, identical with or without an
-extension installed (`docs/guide/ecosystem.md`).
+extension installed (`docs/rule/ecosystem.md`).
 
 ## 3. The registry
 

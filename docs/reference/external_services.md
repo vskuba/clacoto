@@ -7,7 +7,6 @@
 
 Search: external services universal tools, adb phone automation, browser service boundary, pdf apk web tools, http heartbeat and translate
 
-<!-- pattern_lint: allow required — a catalogue of services, not a step-by-step job: each linked page carries its own commands and failure steps. -->
 
 ## 1. Cronicle and HTTP
 
@@ -104,5 +103,5 @@ keeping an already obtained session without a browser — `http_`.
 | Question | File |
 |---|---|
 | The universal tools topic map | [universal_tools.md](universal_tools.md) |
-| One-off code in a project | [project_runtime.md](project_runtime.md) |
-| Containers and services | [project_containers.md](project_containers.md) |
+| One-off code in a project | [project_runtime.md](../guide/project_runtime.md) |
+| Containers and services | [project_containers.md](../guide/project_containers.md) |

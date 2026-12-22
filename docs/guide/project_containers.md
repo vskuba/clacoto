@@ -24,14 +24,16 @@ cycle that calls the container round and round.
 
 ## 2. Run a command or code inside the service
 
-| Task | Command |
-|---|---|
-| a command in a service | `python -m clacoto_tools.docker_.compose_x <svc> <cmd> [args…]` |
-| a command with a flag from the env | `compose_x <svc> <cmd> -a flag=$NAME` |
-| a command with a longer ceiling | `compose_x <svc> <cmd> --timeout 900` |
-| keep the client's noise | `compose_x <svc> <cmd> --no-quiet` |
-| Python code inside the service | `python -m clacoto_tools.docker_.docker_compose <svc> -` |
-| Python code with a ceiling | `python -m clacoto_tools.docker_.docker_compose <svc> - --timeout 120` |
+1. Run a command in a service: `python -m clacoto_tools.docker_.compose_x <svc> <cmd> [args…]`.
+2. Pass a flag from the env: `compose_x <svc> <cmd> -a flag=$NAME`.
+3. Give the command a longer ceiling: `compose_x <svc> <cmd> --timeout 900`.
+4. Keep the client's noise: `compose_x <svc> <cmd> --no-quiet`.
+5. Run Python code inside the service: `python -m clacoto_tools.docker_.docker_compose <svc> -`.
+6. Run Python code with a ceiling: `python -m clacoto_tools.docker_.docker_compose <svc> - --timeout 120`.
+
+```bash
+python -m clacoto_tools.docker_.compose_x <svc> <cmd> [args…]
+```
 
 `compose_x(service, cmd, *, args=None, quiet=('[Warning]',), timeout=600)` runs the command
 in the stack's service from the **main deployment**; a `'$NAME'` value in `args` is
@@ -83,9 +85,9 @@ assembled from the same arguments as the query.
 1. **The time ceiling is mandatory, and an exhausted ceiling is an answer too** — `{'code':
    -1}` with words in `error`, not an exception. The same with `ssh_x`: a farm that fell
    asleep would otherwise hold the caller until the kernel's TCP timeout.
-2. **The line numbering in a `docker_compose_python` traceback shifts by 5** — the size of the
-   wrapper's header. The shift is constant: the piece's line + 5, not floating from version
-   to version.
+2. **`docker_compose_python` reports traceback lines five higher than the piece** — the
+   wrapper header has that length. The offset is fixed, so subtract five rather than
+   guessing from the release.
 3. **`return` prints, without it — only the side output** — the value goes through
    `json.dumps(ensure_ascii=False, default=str)`, so datetime and Decimal arrive as strings;
    the piece's local names from `return` are visible only if they are returned as a
@@ -95,6 +97,6 @@ assembled from the same arguments as the query.
    `state=running`, and this means only "the process lives", not "the worker works": a
    container that fell at the start after a second of life will stay running on eyes. For
    services without readiness — grep the log after the restart with the same `logs_grep`.
-5. **From a deployment the orchestrator answers "service not started", although the container
-   works** — it remembers the project by the directory where it was raised. Ask
-   `config_root_main_root()`; the container search by the directory label is made exactly so.
+5. **A deployment reports "service not started" while the container runs** — the orchestrator
+   keys the project by the main deployment; ask `config_root_main_root()` before searching by
+   directory label. The root rules are in [project_runtime.md](project_runtime.md) §4.

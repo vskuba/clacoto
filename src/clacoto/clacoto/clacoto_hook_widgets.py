@@ -24,6 +24,7 @@ The module top is stdlib-only: the dispatcher imports it on every hook event, so
 input is a few dict operations and recording is lazy.
 
 Search: hook widgets tab, approved hook sample, terminal output golden, last real hook output
+Documentation: clacoto_hook
 """
 import ast
 import contextlib
@@ -35,7 +36,6 @@ import re
 import sys
 import time
 from pathlib import Path
-Documentation: clacoto_hook
 
 CLACOTO_HOOK_WIDGETS_CONTRACT = 2
 CLACOTO_HOOK_WIDGETS_DIR_ENV = 'CLACOTO_HOOK_WIDGETS_DIR'

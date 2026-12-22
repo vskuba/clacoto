@@ -91,7 +91,7 @@ from clacoto.tool_.tool_usage_journal import tool_usage_journal_short_map as too
 # The report halves (`tool_usage_weak`, `tool_usage_decisions`, `tool_usage_memory`) sit ABOVE the
 # search floor, and the search floor reads this hub — so the hub importing them closed a circle over
 # the whole usage family. They contribute into a table instead (`tool_usage_sections`, the core twin
-# of the `usage_signals` contract in docs/guide/ecosystem.md §1) and this module reads the table: the
+# of the `usage_signals` contract in docs/rule/ecosystem.md §1) and this module reads the table: the
 # writer, the stats and the CLI stay here, the report sections arrive from the tiles that own them.
 from clacoto.tool_.tool_usage_sections import tool_usage_sections_get
 
@@ -737,7 +737,7 @@ def _main(argv=None) -> int:
     if a.decisions:
         report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
         print(tool_usage_decisions_format(report))
-        # A ready domain is a graduation candidate (docs/guide/ecosystem.md). The note is shown
+        # A ready domain is a graduation candidate (docs/rule/ecosystem.md). The note is shown
         # only from the layer checkout, where graduation is actionable — the graph walk it
         # needs stays out of the consumer-project report. Failure-soft, names no extension.
         if (Path.cwd() / 'src' / 'clacoto').is_dir():

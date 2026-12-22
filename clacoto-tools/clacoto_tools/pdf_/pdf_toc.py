@@ -12,7 +12,7 @@ heading changed. Here the input is only HTML: the search text comes from the
 neighboring `<span class="t">` of the same TOC line, no dictionary at all.
 
 The markup contract (the form a QA document's HTML carries; the report builder that
-used to draw it graduated into an extension plugin, `docs/guide/ecosystem.md`):
+used to draw it graduated into an extension plugin, `docs/rule/ecosystem.md`):
 
     <li class="lvl2"><a href="#s-num"><span class="t">1. Coverage in numbers</span></a>
         <span class="dots"></span><span class="pg" data-for="s-num"></span></li>

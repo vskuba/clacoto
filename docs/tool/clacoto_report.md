@@ -12,8 +12,8 @@ Take this page when you **render the report** (read the model through `clacoto_r
 call actions through `clacoto_report_action`), or when **a section or the page is missing**
 (check discovery with the two modules below). A page user wants
 [tool_report.md](tool_report.md); a section author wants
-[../guide/extension_sections.md](../guide/extension_sections.md); the compatibility rule is
-[../guide/ecosystem_versioning.md](../guide/ecosystem_versioning.md) §3.
+[../rule/extension_sections.md](../rule/extension_sections.md); the compatibility rule is
+[../rule/ecosystem_versioning.md](../rule/ecosystem_versioning.md) §3.
 
 ## 2. Commands
 
@@ -37,6 +37,10 @@ are the names in `CLACOTO_REPORT_ACTIONS` (`recipe.save`, `recipe.dismiss`, `usa
 `memory.forget`, `memory.edit`, `slots.set`, `decision.decide`); each has a named function and
 `clacoto_report_action(name, cid, text)` dispatches through an explicit table, never a composed
 lookup. Every action answers `{ok, message, path}` and is failure-soft.
+
+```bash
+cct stats --json
+```
 
 ## 3. How it works
 
@@ -72,3 +76,12 @@ over. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spaw
    actions.
 6. **A new section does not reach the Overview** — the Overview folds the first KPI widget of
    each section; declare a `kpi` widget in the registration (see extension_sections).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7d38d045
+clacoto_background fe06dc8a  unverified
+clacoto_report a3f22450  unverified
+clacoto_stats_cache 218698f3  unverified
+clacoto_stats_renderer 0355a0ca  unverified
+clacoto_stats_sections 80ec8767  unverified
+-->

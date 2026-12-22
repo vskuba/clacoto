@@ -116,3 +116,16 @@ runtimes (the install bridge of [extension_contract.md](extension_contract.md) �
 event), so a hook would read an empty list while adding a schema to hold. The row *shape* is
 the stable seam: when a real reader arrives, the group and the fold land then, and no plugin
 rewrite follows.
+
+## 4. Why
+
+A name is declared where its owner can change it: env keys, paths and ports belong to the
+extension that reads them, so the base must not hard-code them. Keeping the declaration in
+the extension's repo lets the extension rename or remove a channel without editing the base,
+and lets the guard point at the one owner when a literal appears elsewhere.
+
+## 5. Example
+
+❌ The base hard-codes `~/.cache/my-agent` in a module.
+✅ The extension declares the path in `.clacoto/env.json`; the base reads it through
+`config_channel` and the guard accepts the declared literal.

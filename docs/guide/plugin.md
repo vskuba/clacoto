@@ -17,16 +17,21 @@ Search: install clacoto claude code plugin, plugin marketplace clacoto, plugin a
 
 ## 2. Install the plugin
 
-In a Claude Code session:
+1. In a Claude Code session, add the marketplace:
 
-```
-/plugin marketplace add vskuba/clacoto
-/plugin install clacoto@clacoto
-```
+   ```
+   /plugin marketplace add vskuba/clacoto
+   ```
 
-For a local checkout: `/plugin marketplace add /path/to/clacoto`. Restart the session. By
-time: the installation — 10 s, once per machine; connecting a project via `/clacoto:setup`
-— 90 s.
+2. Install the plugin:
+
+   ```
+   /plugin install clacoto@clacoto
+   ```
+
+3. Restart the session. For a local checkout, replace the repository with its path:
+   `/plugin marketplace add /path/to/clacoto`. By time: the installation — 10 s, once per
+   machine; connecting a project via `/clacoto:setup` — 90 s.
 
 ## 3. Check the installation
 
@@ -149,7 +154,7 @@ board of prompts). It lives in its own repository and its own marketplace
 
 ## 10. License
 
-MIT — the [`LICENSE`](../LICENSE) file at the repository root; it is also declared in the
+MIT — the [`LICENSE`](../../LICENSE) file at the repository root; it is also declared in the
 manifests (`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketplace entry),
 so that the Claude Code showcase shows the license without reading the repository.
 

@@ -4,7 +4,7 @@ Search: cross layer literal guard, hard-coded port of another layer, hardcoded s
 another owner, rule 9 channel check, foreign declared port in code, undeclared env in shell.
 Documentation: code_eco
 
-Rule 9 (`docs/guide/ecosystem.md` §1.1): files on disk, env variables, HTTP
+Rule 9 (`docs/rule/ecosystem.md` §1.1): files on disk, env variables, HTTP
 ports and command calls are dependencies too, each with ONE owner that declares its name — a
 consumer asks, never hard-codes. The import side of the boundary is `code_deps` (`--layers`);
 the extension-NAME side is `code_eco`; this guards the **literal** side, generically: no

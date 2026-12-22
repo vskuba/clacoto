@@ -31,6 +31,10 @@ etag='', env=None)` stores a batch and journals each real change;
 `clacoto_settings_reset(key, who='', etag='', env=None)` resets one. A `None` value in the batch
 is a reset. A stale `etag` refuses the batch as a conflict.
 
+```bash
+cct settings get memory.similarity
+```
+
 ## 3. How it works
 
 The universal store owns the registry, precedence, sparse file and locks; this facade adds the
@@ -60,3 +64,9 @@ and `clacoto_settings_real_file` tell those two apart.
    journaling never cancels a change.
 6. **`--tab` filters nothing** — the tab name must match the registry's tab; an unknown tab
    yields an empty `rows` map, not an error. Use `list` without `--tab` to see the tabs.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          219dd8f9
+clacoto_settings 504d5d73  unverified
+clacoto_settings_guard deebef82  unverified
+-->

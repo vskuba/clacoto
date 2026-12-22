@@ -6,7 +6,7 @@ Documentation: code_eco
 
 `code_deps` guards the import boundary (a tool reaching into the core, `--layers`) and the
 domain boundary (`--domains`); this guards the NAME side of the reverse rule
-(`docs/guide/ecosystem.md` §1.1, rule 6): the base's code floors (`src/`, `hooks/`, `scripts/`)
+(`docs/rule/ecosystem.md` §1.1, rule 6): the base's code floors (`src/`, `hooks/`, `scripts/`)
 and its ecosystem artifacts must not name a graduated extension — neither the distribution
 `clacoto-<domain>` nor its package form `clacoto_<domain>`.
 

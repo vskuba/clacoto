@@ -4,7 +4,7 @@ Extension discovery: the base finds installed extensions and adds their tool roo
 Search: discover installed extensions, entry point tool roots, extension registration.
 Documentation: clacoto_extensions
 
-The dependency rule is base ← extensions (`docs/guide/ecosystem.md`): an extension may read the
+The dependency rule is base ← extensions (`docs/rule/ecosystem.md`): an extension may read the
 base, the base never reads an extension. So the base does not name, import or depend on any
 extension — it **discovers** whatever is installed through the standard Python entry-point
 group `clacoto.extensions` and adds the tool roots each registration declares. No registry
@@ -21,7 +21,7 @@ resolving to a registration dict (contract 1):
         "contract": 1,
         "name": "my-extension",
         "min_base_version": "0.1",
-        "min_api_level": 1,                   # the canonical compatibility declaration (`docs/guide/ecosystem_versioning.md` §1)
+        "min_api_level": 1,                   # the canonical compatibility declaration (`docs/rule/ecosystem_versioning.md` §1)
         "tool_roots": ["/abs/path/to/src"],   # directories whose subdirs are namespaces
         "hooks_floor": "/abs/path/hooks",     # optional, for the name-based extension points
         "scripts_floor": "/abs/path/scripts",
@@ -30,7 +30,7 @@ resolving to a registration dict (contract 1):
         "retro_channels": [                # optional retro OUT/IN channel rows
             {"name": "my-agent", "tool": "Bash", "out": "^my-agent ask", "in": "^my-agent wait"},
         ],
-        "console_scripts": ["my-agent"],   # optional CLI names the extension owns (`docs/guide/extension_contract.md` §2)
+        "console_scripts": ["my-agent"],   # optional CLI names the extension owns (`docs/rule/extension_contract.md` §2)
     }
 
 Discovery is failure-soft (the `claude_plugin_ext` rule): a missing, broken or throwing
@@ -135,7 +135,7 @@ def clacoto_extensions_tool_roots() -> list:
 
     The search and the stats walk the ONE resolver `tool_.tool_find_roots
     .tool_find_roots_extension_rows`, which pairs these roots with the installed plugins'
-    sidecar roots (the plugin mode, `docs/guide/ecosystem.md`); this function serves the entry-point
+    sidecar roots (the plugin mode, `docs/rule/ecosystem.md`); this function serves the entry-point
     registrations only — the shape frozen for extensions (`docs/reference/api_names.md`).
 
     Returns:
@@ -156,7 +156,7 @@ def clacoto_extensions_usage_signal_providers() -> list:
 
     Search: discover usage signal providers, extension signals entry points, signals plugin sidecar.
 
-    The contributed-signal seam of `docs/guide/extension_contract.md` §4, discovered the way the search
+    The contributed-signal seam of `docs/rule/extension_contract.md` §4, discovered the way the search
     discovers roots: the `usage_signals = "module:func"` field of the `clacoto.extensions`
     registrations (the pip mode, this module) ∪ the `usage_signals` rows of the installed
     plugins' sidecar (the plugin mode, served by `clacoto_stats_plugin_usage_signals`). Every
@@ -200,7 +200,7 @@ def clacoto_extensions_cli_names() -> list:
 
     Search: plugin declared console names, extension CLI name ownership, plugin console scripts discovery.
 
-    The CLI-ownership seam of `docs/guide/extension_contract.md` §2: the `console_scripts` field of the
+    The CLI-ownership seam of `docs/rule/extension_contract.md` §2: the `console_scripts` field of the
     `clacoto.extensions` registrations (the pip mode, this module) ∪ the `console_scripts` rows
     of the installed plugins' sidecar (the plugin mode, served by
     `clacoto_stats_plugin_console_scripts`). A name discovered on both routes yields one row,

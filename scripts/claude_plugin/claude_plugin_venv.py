@@ -54,7 +54,7 @@ from pathlib import Path
 CLAUDE_PLUGIN_VENV_ROOT = Path(__file__).resolve().parents[2]
 
 # The pinned requirements the plugin venv is built from: the committed `uv export` of the lock
-# (docs/guide/ecosystem.md, pinned dependencies).
+# (docs/rule/ecosystem.md, pinned dependencies).
 CLAUDE_PLUGIN_VENV_PINNED = 'requirements-pinned.txt'
 
 # The unpinned floors remain only as a fallback for an older plugin cache without the export.

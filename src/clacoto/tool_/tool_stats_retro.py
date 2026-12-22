@@ -33,7 +33,7 @@ full namespaced identity of an existing tool and its `cct` call, or — for a ne
 source card's proposal that passed the naming rules, else a deterministic derivation from the
 same evidence; the row says who chose it. Gate friction (the `gate.decision` denies plus the
 extensions' gate blocks), time sinks and suggestions ride as secondary blocks. Data + widget
-specs only; the page is the renderer's (`docs/guide/ecosystem.md`).
+specs only; the page is the renderer's (`docs/rule/ecosystem.md`).
 
     PYTHONPATH=src:. python -m clacoto.tool_.tool_stats_retro [days] [project]
 """
@@ -549,7 +549,7 @@ def _retro_record_signals(records: list) -> list:
 
     Search: retro records to usage signals mapping, stats retro join seams signal schema
 
-    The generic mapping of the shape `docs/guide/extension_sections.md` §3 documents — gap entries may carry
+    The generic mapping of the shape `docs/rule/extension_sections.md` §3 documents — gap entries may carry
     the card's `proposed` name, which rides through to the report. Records from a store the
     `usage_signals` providers also read arrive twice by nature; `_join_signals` folds them.
     """

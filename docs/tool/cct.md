@@ -69,3 +69,8 @@ name is folded to its canonical name and warned once per process.
    module name, not the file path.
 5. **`cct find` has no query and prints usage** — `find` needs one short question; the search
    is lexical and a sentence of noise ranks worse than two words from the descriptions.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f72523b4
+cct           7ee083f1  unverified
+-->

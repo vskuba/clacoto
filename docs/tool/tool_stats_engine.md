@@ -97,7 +97,7 @@ once. The child recollects, rewrites the stable outputs atomically (tmp + rename
 lock. The child runs under the hook interpreter (`/usr/bin/python3` with the plugin floors on
 `PYTHONPATH`), where extensions are Claude Code plugins, not pip dists; extension sections are
 discovered through the committed `.clacoto/stats_sections.json` sidecar
-([extension_sections.md](../guide/extension_sections.md) §3), not entry points.
+([extension_sections.md](../rule/extension_sections.md) §3), not entry points.
 
 The lock `~/.cache/clacoto/report/stats.lock` is taken atomically (`O_CREAT|O_EXCL`) and carries the refresher's pid; a
 second tick sees a fresh lock and does not spawn again. A lock older than
@@ -118,6 +118,6 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5a521085
+page          35b706ed
 tool_stats_base 129762be  unverified
 -->

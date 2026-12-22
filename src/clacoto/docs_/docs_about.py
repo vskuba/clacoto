@@ -2,6 +2,7 @@
 The generated fact blocks of `docs/reference/clacoto_about.html` — the About page's numbers come from code.
 
 Search: about page facts, namespace catalog, hook checks table renderer, entry points roster
+Documentation: docs_blocks
 
 The About page itself is hand-written (layout, prose, SVG diagrams); every fact list on it is a
 docs_blocks block, so a changed module updates the page on the next `--docs` run instead of
@@ -14,7 +15,7 @@ leaving the page lying. Five blocks live in `docs/reference/clacoto_about.html`:
     about-extensions    the extension seams from the discovery modules' constants, plus the
                         installed extension list rendered from discovery (never a hardcoded name)
 
-`docs_` is core-in-place (`docs/guide/ecosystem.md` §1): the About page renders the layer's own
+`docs_` is core-in-place (`docs/rule/ecosystem.md` §1): the About page renders the layer's own
 facts, so reading the core's registration tables and constants is core reading core. The
 seam tables and constants are still parsed from the tree with `ast` (a docs run describes the
 tree it is pointed at, and is never broken by importing the code it reads); the installed
@@ -726,7 +727,7 @@ def _about_installed_extensions() -> list:
     Search: installed extensions for the about page, discover extension names, entry point
     and enabled plugin extension list.
 
-    Two sources mirror the two installation modes (`docs/guide/extension_sections.md` §3): the
+    Two sources mirror the two installation modes (`docs/rule/extension_sections.md` §3): the
     `clacoto.extensions` entry-point group (`clacoto_extensions`) and the enabled Claude Code
     plugins that depend on clacoto (the core plugin-registry helpers — the same ones the
     stats-renderer discovery uses). Failure-soft: a missing registry, a broken entry point or

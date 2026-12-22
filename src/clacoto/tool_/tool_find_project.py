@@ -103,7 +103,7 @@ from clacoto.tool_.tool_find_verdict import (tool_find_verdict_choices, tool_fin
 TOOL_FIND_PROJECT_WRAP_PROBE = 15
 
 # The local scorer's knobs (`tool_find_project_local_find`). They lived in `project.project_tools`
-# until the core floors were cut (`project` < `tool_`, docs/guide/ecosystem.md §1.1): the scorer ranks
+# until the core floors were cut (`project` < `tool_`, docs/rule/ecosystem.md §1.1): the scorer ranks
 # the project inventory with the shared layer's query groups, so it stands on this floor, and the
 # project package keeps the old names answering through a lazy door.
 # A word in a module name weighs more than a word in the summary; shorter than three
@@ -841,7 +841,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
     Search: search project tools, local index find, module docstring search, find a project tool by intent
 
     ⚠ The scorer used to stand in `project.project_tools` as `project_tools_local_find`; it moved
-    to this floor when the core edges were cut (`project` < `tool_`, docs/guide/ecosystem.md §1.1) —
+    to this floor when the core edges were cut (`project` < `tool_`, docs/rule/ecosystem.md §1.1) —
     it ranks with the shared layer's query groups, so it belongs beside them. The old names keep
     answering from the project package through a lazy door (the alias registry).
 
@@ -884,7 +884,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
     if records is None:
         # The project inventory, at call time: the file leaf keeps its top free of the search
         # floor and this floor reads the inventory only when asked to build it (the hub of the
-        # dispatcher is never touched — `project` < `tool_`, docs/guide/ecosystem.md §1.1).
+        # dispatcher is never touched — `project` < `tool_`, docs/rule/ecosystem.md §1.1).
         records = project_files_index(root)
     # The generic concepts of this query: a hit resting on these alone carries no signal and
     # does not surface (the content gate below). Judged once per query, not per record.

@@ -60,7 +60,7 @@ find.show trail must outlive it, recon 19.12 fix 7) and drops segments older tha
 `CLACOTO_JOURNAL_DAYS` (default 90). Append itself needs no lock — a single bounded O_APPEND
 write. Readers glob the segments oldest→newest and tolerate a segment disappearing mid-read.
 
-The dependency direction (`code_deps`, `docs/guide/ecosystem.md`): this is core — it builds on the
+The dependency direction (`code_deps`, `docs/rule/ecosystem.md`): this is core — it builds on the
 universal libraries (`logging_`, `config_`) only; it owns the session/synthetic envelope rules
 (`tool_` re-exports them and reads down into the journal, never the reverse); a
 universal package never imports it. Extensions own their kind namespaces and register them

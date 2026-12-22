@@ -1,6 +1,7 @@
 """Extension points: foreign modules are found by name on `sys.path`, without a registry or variables.
 
 Search: plugin extension points by module name prefix, discover session hook extension modules on sys.path, extension points without a registry
+Documentation: claude_plugin_ext
 
 Clacoto knows nothing about any specific harness: instead of importing a specific package
 it walks `sys.path` and looks for importable modules with a name by prefix —

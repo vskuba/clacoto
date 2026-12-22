@@ -5,7 +5,7 @@ Search: installed versions status, base and extension api levels, version mismat
 cct status, ecosystem compatibility overview.
 Documentation: clacoto_extensions
 
-The owner's decision (`docs/guide/ecosystem_versioning.md` §1): each repository carries its own semver, and
+The owner's decision (`docs/rule/ecosystem_versioning.md` §1): each repository carries its own semver, and
 compatibility is checked by the base's API level. This module answers "what is installed on
 this machine, and does it fit together" — the base's version and API level, then every
 extension's version, declared `min_api_level` and verdict. It reads only: the pip metadata,
@@ -26,7 +26,7 @@ canonical, the same rule as the report sections):
   (`clacoto_extensions_report`, which keeps the skipped ones with their reason);
 * **plugin mode** — the installed enabled clacoto-dependent plugins of the Claude Code
   registry (`clacoto_path` helpers); their version comes from `.claude-plugin/plugin.json`,
-  their `min_api_level` from the manifest's `clacoto` registration block (the `docs/guide/ecosystem_versioning.md` §1 fallback
+  their `min_api_level` from the manifest's `clacoto` registration block (the `docs/rule/ecosystem_versioning.md` §1 fallback
   for a plugin that is not pip-installed).
 
 A mismatch is flagged, never hidden and never fatal: the report prints one line per problem
@@ -47,7 +47,7 @@ from clacoto.clacoto.clacoto_api import CLACOTO_API_LEVEL, clacoto_api_check
 from clacoto.clacoto.clacoto_extensions import (_base_version, _version_tuple,
                                                 clacoto_extensions_report)
 
-# The manifest block a plugin-mode extension carries its registration in (`docs/guide/ecosystem_versioning.md` §1 fallback).
+# The manifest block a plugin-mode extension carries its registration in (`docs/rule/ecosystem_versioning.md` §1 fallback).
 CLACOTO_VERSIONS_MANIFEST_BLOCK = 'clacoto'
 # The plugin manifest path inside an install directory.
 CLACOTO_VERSIONS_MANIFEST = '.claude-plugin/plugin.json'

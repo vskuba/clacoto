@@ -31,6 +31,10 @@ session='', project='', prefix='')` returns envelopes oldest first; `clacoto_jou
 the cap and retention; `clacoto_journal_legacy` and `clacoto_journal_merge` bridge the old
 files. The file is `events.jsonl`; rotated segments are `events-<stamp>.jsonl`.
 
+```bash
+python -m clacoto.clacoto.clacoto_journal --kinds
+```
+
 ## 3. How it works
 
 The envelope is the only validated part: `v`, float `t`, `kind`, `session`, `project`, `cwd`,
@@ -60,3 +64,8 @@ alone. Unknown kinds are appendable; registration is policy, not permission.
    `--rotate` are the only actions, and no arguments prints help.
 6. **A rotation timestamp collides** — two rotations in one second get a `-2` suffix, so the
    newest segment is still ordered by name. Do not rename segments by hand.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          230c3247
+clacoto_journal 0704069a  unverified
+-->

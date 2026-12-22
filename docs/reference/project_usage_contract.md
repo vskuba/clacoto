@@ -84,7 +84,7 @@ except `time_sink`, is dropped.
 ## 4. Discovery
 
 A plugin declares a provider through the one extension resolver
-(`docs/guide/ecosystem.md` §2): the `usage_signals = "module:func"` field of a
+([extension_contract.md](../rule/extension_contract.md) §4): the `usage_signals = "module:func"` field of a
 `clacoto.extensions` registration (pip mode), or a `usage_signals` row in an installed plugin's
 `.clacoto/stats_sections.json` sidecar (plugin mode). The checkout fallback (`claude_hook_ext_*`
 on `sys.path`, walked by `claude_plugin_ext`) runs only when the resolver names no provider.

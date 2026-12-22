@@ -73,7 +73,7 @@ page (`docs/reference/clacoto_about.html`, slide "Layers") draws them.
    own ledger — `clacoto_tools.config_.config_channel`.
 
 `code_deps` (`--layers`) enforces rules 1–4/6 on imports: a universal tool reaching the core
-is a finding (`stop` on a new/changed line, `look` on existing debt); the precheck `layers`
+is a finding — `stop` for a new or changed line, `look` for debt already present; the precheck `layers`
 promotes a production reach to `stop` and keeps a test reach `look`. `code_deps_graph` keeps
 `code_domain_keep()` subpackages unfolded, so an edge into one is seen; `code_deps_layers` turns the graph
 into the layer verdict. Rules 3 and 4: a plugin
@@ -196,4 +196,18 @@ in: the base never depends on, imports or names the graduated extension.
 | Env variables, channels and deprecated names | [extension_declarations.md](extension_declarations.md) |
 | Per-repo semver and the API level | [ecosystem_versioning.md](ecosystem_versioning.md) |
 | The frozen plugin-facing names | [../reference/api_names.md](../reference/api_names.md) |
-| The layer's own rules / public-surface caution | [clacoto.md](clacoto.md) |
+| The layer's own rules / public-surface caution | [clacoto.md](../guide/clacoto.md) |
+
+## 7. Why
+
+The arrow points one way because an extension may be absent: the base must work with no
+plugin installed, so it cannot import a name it does not own. The same reason makes every
+channel a declaration: a hard-coded path or env name in the base would silently bind it to
+one plugin's folder. Incubation keeps a domain in the base while its boundary is still
+moving; graduation moves it out before it becomes a second owner of the same rule.
+
+## 8. Example
+
+❌ The base imports `clacoto_patterns` to render the report card.
+✅ The base discovers a `clacoto.stats_sections` entry point and folds the returned section; no
+extension installed means the report still renders without that section.

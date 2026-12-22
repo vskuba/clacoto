@@ -5,7 +5,18 @@
 > the table cannot fall out of sync; everything outside the markers is prose and survives every
 > regeneration byte for byte. One engine serves the layer and every project on it.
 
-## 1. The markers
+Search: generated docs blocks, marker block regeneration, docs toc generator, docs block drift check, render table from code
+
+The About page's fact blocks are rendered by `src/clacoto/docs_/docs_about.py`; the engine
+here regenerates them like any other block.
+
+## 1. What it is for
+
+Take this page when a docs table must stay in step with the code it describes, or when a
+generated block drifted. The engine renders marker blocks, the CLI regenerates them, and the
+precheck holds the project to the registry.
+
+## 2. The markers
 
 A block is a pair of HTML comments around the generated content:
 
@@ -19,7 +30,7 @@ The closing marker carries a slash and repeats the name — the same shape the `
 of `project_tools.py` uses, generalized: **any name, in any file**. The engine never touches a line
 outside the pair, so a page keeps its headings, prose and hand-written sections around the block.
 
-## 2. The registry
+## 3. The registry
 
 `DOCS_BLOCKS` is a list of `(file, name, renderer)` triples — the blocks the layer ships:
 
@@ -33,7 +44,7 @@ or `docs_blocks_drift(root, registry)` — a triple of the same shape, the rende
 root and returning a markdown string. Nothing else is needed: `--docs` creates a missing file with its
 block, and the precheck `docs` line holds the project to whatever registry it declares.
 
-## 3. The renderers
+## 4. The renderers
 
 ⚠ A renderer **walks the tree with `os` and parses with `ast` — it never imports the code it
 describes**: a renderer that imports can die on a broken module and take the docs down with it.
@@ -51,7 +62,7 @@ Three are shipped, each usable on its own:
 A missing directory is a note row (`_(no tools found)_`), never a crash; a gate table without a
 parseable registry keeps its rows and puts a dash in the tools column.
 
-## 4. The CLI
+## 5. The CLI
 
 ```bash
 python -m clacoto.docs_.docs_blocks --docs    # regenerate every block in place
@@ -63,7 +74,7 @@ python -m clacoto.docs_.docs_blocks           # the registry itself
 `already current`); one pass converges — a missing file is created before the first render, so a
 table that lists the page it lives in does not miss itself.
 
-## 5. The drift check
+## 6. The drift check
 
 `docs_blocks_drift(root)` answers what a regeneration would change:
 
@@ -75,7 +86,7 @@ The `docs` line of `deploy_precheck` maps these findings straight through (level
 where the blocks live — the `.clacoto/core` submodule of a consumer project or the layer checkout —
 skipped with a note elsewhere. Like `env`, its applicability depends on the repository, not the change.
 
-## Rakes
+## 7. Known problems
 
 - ⚠⚠ **Hand edits inside the markers are overwritten** on the next `--docs` — put prose outside the
   block, or change the renderer and regenerate.
@@ -86,6 +97,7 @@ skipped with a note elsewhere. Like `env`, its applicability depends on the repo
   pass over a regenerated tree changes nothing.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          52d494be
+page          18fdbc93
+docs_about    a5262948  unverified
 docs_blocks   a1b5da6e  unverified
 -->

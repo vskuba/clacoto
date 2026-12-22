@@ -6,7 +6,6 @@
 
 Search: universal tools topics, clacoto_tools package map, storage ai wiring utilities, universal layer overview
 
-<!-- pattern_lint: allow required — topic map, not a step-by-step job: its tool pages carry the commands and checks. -->
 
 ## 1. Storage and data
 
@@ -18,7 +17,7 @@ Search: universal tools topics, clacoto_tools package map, storage ai wiring uti
   data once. `mysql_seed_up` applies the last seed file; the project passes the table that
   proves emptiness (`probe_table`). `mysql_host_address` answers the working address — inside
   the container network and outside it differs; `mysql_remote` reads credentials on the target
-  machine. See [project_database.md](project_database.md) and the tool pages `mysql_sync`,
+  machine. See [project_database.md](../guide/project_database.md) and the tool pages `mysql_sync`,
   `mysql_remote`, `mysql_repository`.
 * `qdrant_` — vector storage (`qdrant_save`, `qdrant_search`, `qdrant_remove_by`); `redis_` —
   Redis connection and an RQ task queue (`redis_queue.py`); `queue_` — in-process memory queue;
@@ -107,7 +106,7 @@ Raise your own service with `llama-server -m qwen3-reranker-0.6b-q8_0.gguf --rer
 * `project_` — the project environment: `project_root` / `project_main_root` (the second for
   everything the project remembers by directory), `project_python`, `project_env`;
   `project_run_python` runs code once without a compound command (see
-  [project_runtime.md](project_runtime.md)); `project_probe_ssh` runs domain code inside the
+  [project_runtime.md](../guide/project_runtime.md)); `project_probe_ssh` runs domain code inside the
   container on that host.
 * `datetime_` — `datetime_now`, `datetime_utc_now`, and `datetime_offset_apply` into the
   configured timezone. `json_` — `json_from_string` tolerant parsing (an LLM answer with text
@@ -129,7 +128,7 @@ Raise your own service with `llama-server -m qwen3-reranker-0.6b-q8_0.gguf --rer
 
 | Question | File |
 |---|---|
-| One-off code and database queries | [project_runtime.md](project_runtime.md), [project_database.md](project_database.md) |
-| Containers, restart, logs, did-it-arrive | [project_containers.md](project_containers.md) |
+| One-off code and database queries | [project_runtime.md](../guide/project_runtime.md), [project_database.md](../guide/project_database.md) |
+| Containers, restart, logs, did-it-arrive | [project_containers.md](../guide/project_containers.md) |
 | External services and device automation | [external_services.md](external_services.md) |
-| The layer's base, packaging and pitfalls | [clacoto.md](clacoto.md) |
+| The layer's base, packaging and pitfalls | [clacoto.md](../guide/clacoto.md) |

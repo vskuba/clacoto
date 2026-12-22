@@ -1,8 +1,12 @@
-# Deprecated alias registry
+# Deprecated alias registry — old names the layer still answers to
 
 > Generated from `clacoto/clacoto/clacoto_alias.py` — do not edit by hand.
 > Regenerate with `python -m clacoto.clacoto.clacoto_alias --docs`; the precheck
 > `alias` drift check holds the page to the registry.
+
+Search: old names still answered, alias rows by kind, deprecated name removal dates, which aliases expire, base alias registry table
+
+## 1. How to read the table
 
 The layer answers to 96 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
@@ -11,16 +15,6 @@ date, and a past date is a wall: the precheck `alias` check and `code_lint` `ali
 stop, so the removal wave either cuts the row or pushes its date with a reason. The note
 names the event the date stands for — a consumer copy bumping its pinned core, a layout
 sweep, one quiet window of the usage journal — never a calendar alone.
-
-Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames
-derive from the installed `clacoto_tools.path` by reference (a wheel without it gives no
-path rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names
-in the plugin's repo through the same `DeprecatedAlias` shape (`docs/guide/extension_declarations.md`
-§3); they are not listed here — this page is the base registry alone, identical with
-or without an extension installed, as the env page is. The registry never migrates a
-caller nor removes an alias by itself — it records, warns at the reader seams, annotates
-the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,
-precheck `alias`).
 
 | Old | New | Kind | Where | Since | Remove after | Note |
 |-----|-----|------|-------|-------|--------------|------|
@@ -120,3 +114,15 @@ precheck `alias`).
 | `web_.web_rpc` | `media_.web_.web_rpc` | module | `clacoto_tools/path.py:43` | 2026-12-18 | 2027-06-15 | module move; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `whatsapp_` | `whatsapp` | module | `clacoto_tools/path.py:43` | 2026-12-14 | 2027-06-15 | package rename; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `x11_` | `x11` | module | `clacoto_tools/path.py:43` | 2026-12-14 | 2027-06-15 | package rename; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
+
+## 2. How rows are built
+
+Env rows derive from `config_.config_env` (`ConfigEnvVar.replaces`); the package renames
+derive from the installed `clacoto_tools.path` by reference (a wheel without it gives no
+path rows), and the former-address folds from the core alias registry. An extension registers its own deprecated names
+in the plugin's repo through the same `DeprecatedAlias` shape (`docs/rule/extension_declarations.md`
+§3); they are not listed here — this page is the base registry alone, identical with
+or without an extension installed, as the env page is. The registry never migrates a
+caller nor removes an alias by itself — it records, warns at the reader seams, annotates
+the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,
+precheck `alias`).

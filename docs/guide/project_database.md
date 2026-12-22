@@ -31,19 +31,17 @@ there are several databases on the machine: guessing by name sooner or later lea
 someone else's database, and this will be noticeable only after the write. The directory is
 taken from the main deployment, so from a deployment the search also finds the container.
 
-## 2. Query the database
+## 2. Run a query
 
-| Task | Command |
-|---|---|
-| where the connection goes | `mysql_query.py address` |
-| list tables | `mysql_query.py tables` |
-| columns of a table | `mysql_query.py columns <table>` |
-| run a query | `mysql_query.py sql 'select … limit 10' [--format json\|csv] [--limit N]` |
-| allow a changing query | `mysql_query.py sql '<query that changes data>' --write` |
-| neighboring checkout | `mysql_query.py tables --root ../<neighboring project>` |
-| wait for a value to change | `mysql_query.py await 'select max(id) from t' [--after 41] [--timeout 90]` |
-| a remote profile | `mysql_query.py sql 'show databases' --profile stage` |
-| another database name | `mysql_query.py tables --profile dev --database <database>` |
+1. Ask where the connection goes: `mysql_query.py address`.
+2. List tables: `mysql_query.py tables`.
+3. Show the columns of a table: `mysql_query.py columns <table>`.
+4. Run a reading query: `mysql_query.py sql 'select … limit 10' [--format json|csv] [--limit N]`.
+5. Allow a changing query: `mysql_query.py sql '<query that changes data>' --write`.
+6. Point at a neighboring checkout: `mysql_query.py tables --root ../<neighboring project>`.
+7. Wait for a value to change: `mysql_query.py await 'select max(id) from t' [--after 41] [--timeout 90]`.
+8. Use a remote profile: `mysql_query.py sql 'show databases' --profile stage`.
+9. Pick another database name: `mysql_query.py tables --profile dev --database <database>`.
 
 From Python: `mysql_query_run(sql, params=(), limit=0, root='', profile='', database='')`
 returns `{'columns': [...], 'rows': [{column: value}], 'affected': N}`;

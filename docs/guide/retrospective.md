@@ -26,7 +26,7 @@ The session number — the `CLAUDE_CODE_SESSION_ID` variable; the `Bash` hook wr
 | Question | Command | What it gives |
 |--------|---------|----------|
 | The whole picture for the week | `PYTHONPATH=. python3 -m clacoto.tool_.tool_stats --days 7` | one report over all three logs and the inventory: the summary, the tools, weak searches, recipes, misses, by days (`tool/tool_report.md`); the hook-command `/tool-stats` — the same in a session without tokens |
-| What the session launched | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session <sid>` | launches, searches, falls, a tally by tools and projects (the live sessions table graduated with the session machinery — `guide/ecosystem.md`) |
+| What the session launched | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session <sid>` | launches, searches, falls, a tally by tools and projects (the live sessions table graduated with the session machinery — `rule/ecosystem.md`) |
 | How the search worked | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage --days 1 [--project …]` | the funnel: total, empty, weak, brought to a launch; missing-tool candidates; tools that were shown but not launched |
 | What to build next | `cct usage --decisions` / `--json` (`--all-projects` for the whole machine) | the unified tool decisions: every signal weighed together — weak clusters, crashes, untouched tools, contributed `usage_signals` — ranked into create / improve description / fix / remove-merge, each with a stable id, a weight, evidence by source, nearest tools and a suggested name (`guide/project_usage.md`, §4); `--weak` — the candidate clusters alone |
 | Settling a decision | `cct usage --decide <id> accept\|reject\|later\|done [--note …]`; `cct usage --pending` | accept prints a ready subagent task text; reject never returns; later resurfaces after 7 days or a ≥50% weight growth; state outside any repo (`~/.cache/clacoto/usage/decisions.json`); `--pending` — one cheap line for a hook |
@@ -108,7 +108,7 @@ The summary is written to the human shortly, by sections:
 In a session with a Goal the same text goes into the plan and into the common lessons memory.
 The Goal/Loop machinery (the plan tree, the lessons memory, the `g …`/`l …` hooks) graduated
 with the session machinery: its CLI addresses ship with the session extension plugin
-(`docs/guide/ecosystem.md`); the retro step itself is unchanged — `retro <sid> "…"` archives the
+(`docs/rule/ecosystem.md`); the retro step itself is unchanged — `retro <sid> "…"` archives the
 plan, `add - lesson "…" --tags retro` records the lesson.
 
 ## 7. Example: an Academy of Sciences research paper formatting, 06.12.2026

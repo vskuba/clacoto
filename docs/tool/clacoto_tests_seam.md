@@ -10,7 +10,7 @@ Search: core test isolation subscription, tests seam entry point, suite event jo
 
 Take this when you **add a core cache** that must reset between tests, or when **suite events
 are missing from the journal**. The universal `tests_.tests_seam` owns the discovery and calls
-the subscriber's `configure`, `record`, `relay`, `select` and `caches`; the core declares its
+the subscriber's `configure`, `record`, `relay`, `select`, `caches` and `lints`; the core declares its
 own knowledge here and names no universal module at its top. The universal side is described
 in [../rule/testing.md](../rule/testing.md) §“The core subscriber”.
 
@@ -27,6 +27,10 @@ The Python API is `clacoto_tests_seam_subscription()`, `_configure(context)`, `_
 payload, context)`, `_relay(child_home, context)`, `_select(context)` and `_caches()`; the
 subscription dict is what the universal seam loads.
 
+```bash
+python -c "from importlib.metadata import entry_points; print([e.value for e in entry_points(group='clacoto.tests_seam')])"
+```
+
 ## 3. How it works
 
 **configure** runs at pytest configure, before the project-env drop and before fixtures swap
@@ -39,7 +43,8 @@ sandboxed session's temp home is removed: it reads that home's journal and appen
 events to the real target, preserving time, session, project, main-checkout cwd and the
 synthetic verdict; an explicit env override means there is nothing to relay. **select** asks
 `code_deps_tests` which tests a change touches; an error propagates to the seam, which treats
-it as no answer and the run stays the full suite. **caches** declares the core's dict, lru,
+it as no answer and the run stays the full suite. **lints** offers the repository lints a test run
+can carry (`docs`; see `clacoto-tools/docs/tool/tests_lint.md`). **caches** declares the core's dict, lru,
 singleton and ContextVar caches in the shapes the universal reset walks; only already-imported
 modules are touched.
 
@@ -62,3 +67,8 @@ modules are touched.
 6. **The entry point is not found in a pip install** — the subscription is declared under
    `[project.entry-points."clacoto.tests_seam"]`; a source checkout needs `pip install -e .`
    or the project's path bootstrap. Check the metadata above.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          54147849
+clacoto_tests_seam 1f2210d3  unverified
+-->

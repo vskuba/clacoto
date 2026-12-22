@@ -2578,7 +2578,7 @@ _project_files_class_default_register(lambda root: _project_tools_default_find_c
 
 # Deprecated doors of the local scorer: `project_tools_local_find` and its older twin
 # `project_tools_find_local` moved to the tool_ floor as `tool_find_project_local_find` when
-# the core edges were cut (`project` < `tool_`, docs/guide/ecosystem.md §1.1). The names keep answering
+# the core edges were cut (`project` < `tool_`, docs/rule/ecosystem.md §1.1). The names keep answering
 # here for callers outside the layer (a consumer project's clacoto_find imports them); the import
 # stays lazy so `cct list`/run does not pay for the search backend. Both names answer the same
 # object — the alias registry keeps the rows.

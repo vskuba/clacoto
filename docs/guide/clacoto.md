@@ -33,7 +33,7 @@ distribution it depends on, kept in this checkout as the workspace member `claco
 | **project tools** | a consumer app's `.clacoto/tools/` | universal tools; core only via its public API; never a plugin |
 
 The **nine rules** of the boundary are stated once in
-[ecosystem.md](ecosystem.md) §1.1. `code_deps.CODE_DEPS_CORE` is the mechanical mirror of
+[ecosystem.md](../rule/ecosystem.md) §1.1. `code_deps.CODE_DEPS_CORE` is the mechanical mirror of
 the core package list; the universal packages are the regular `clacoto_tools` import package
 and the path bootstrap is `clacoto_tools.path`.
 
@@ -58,7 +58,7 @@ canonical universal import is `clacoto_tools.<pkg>.<mod>`, core keeps `clacoto.<
 the short and former forms still resolve to the same object (below). Not-yet-migrated projects
 may keep the submodule at `clacoto/` or `py_modules/`; `cct migrate --apply` moves it.
 
-### ⚠️ Import in one way
+### 3.1 ⚠️ Import in one way
 
 The canonical address for a universal tool is `clacoto_tools.<pkg>.<mod>`; core modules
 stay under their own regular `clacoto` package (`clacoto.<core>.<mod>`, for example
@@ -90,7 +90,7 @@ minor release so the projects and plugins that have not migrated yet keep workin
 alias finder is removed in the next major. Importing the regular `clacoto` package installs
 the compatibility finder; the tools package itself is plain and knows nothing of core.
 
-### pip install — the layer as a package
+### 3.2 pip install — the layer as a package
 
 A venv can take the base as a pip package — the same runtime, no `PYTHONPATH` lines. The base
 declares `clacoto-tools>=1.0,<2`; both distributions come from this checkout:
@@ -116,7 +116,7 @@ The machine runtime, versions and releases: [../tool/deploy_integrate.md](../too
 
 The base owns the 8 core packages: the nested `clacoto/`, `claude_`, `code_`, `commit_`,
 `deploy_`, `docs_`, `project`, `tool_`, plus `cct.py`. The universal packages and their topics
-are in [universal_tools.md](universal_tools.md) and [external_services.md](external_services.md);
+are in [universal_tools.md](../reference/universal_tools.md) and [external_services.md](../reference/external_services.md);
 the [tools documentation index](../../clacoto-tools/docs/readme.md) is the package inventory.
 
 The layer ships four Claude Code skills: `clacoto-first` ("before writing your own, ask
@@ -133,7 +133,7 @@ Each project keeps machine-only values in one gitignored file at its root:
 setup writes every key with its default from one registry in `config_/config_local.py`, and the loader's fallbacks and the project doctor read the same registry.
 The loopback addresses in the file are the defaults the code falls back to; stating a default is not choosing it — a real edit wins.
 A re-run never edits a value — it appends missing keys and names them.
-A variable only an extension reads is declared by the extension ([extension_declarations.md](extension_declarations.md) §1); see [../rule/env_config.md](../rule/env_config.md).
+A variable only an extension reads is declared by the extension ([extension_declarations.md](../rule/extension_declarations.md) §1); see [../rule/env_config.md](../rule/env_config.md).
 
 Precedence is the same for every reader: the real environment > `.clacoto/.env` > the deprecated fallbacks (the project's `.env`/`.env.local` for `CLACOTO_NAME`, and the legacy machine env file).
 `cct setup` creates the file; the project doctor (`cct project.project_doctor`, check `project_doctor_local_env`) reports it missing, open to other readers or tracked by git — key names only, values never.
@@ -176,7 +176,16 @@ What requires caution:
   calculation may be copied rather than cross the border. Duplication is cheaper than
   coherence, **but count the copies: a third — a signal to move out** into a common module.
 
-## 8. Pitfalls
+## 8. How to check the result
+
+```bash
+cct status
+python -c 'import clacoto, clacoto_tools; print(clacoto.__file__, clacoto_tools.__file__)'
+```
+
+Both commands answer with the layer's paths and matching versions; a mismatch or a missing module means the connection is incomplete.
+
+## 9. If a step fails
 
 1. **Double import** (`mysql_.mysql_` and `clacoto_tools.mysql_.mysql_` in one process) —
    two module objects, two connection pools, singletons do not work.
@@ -188,11 +197,11 @@ What requires caution:
 5. **Expecting that a library function becomes an LLM tool** — auto-discovery does not look
    here, see [../rule/llm_tool.md](../rule/llm_tool.md) §1.
 
-## 9. What to read nearby
+## 10. What to read nearby
 
 | Question | File |
 |---|---|
-| The nine rules and extension points | [ecosystem.md](ecosystem.md) |
+| The nine rules and extension points | [ecosystem.md](../rule/ecosystem.md) |
 | A one-off run of code in the project environment | [project_runtime.md](project_runtime.md) |
 | A database query and containers in the project | [project_database.md](project_database.md), [project_containers.md](project_containers.md) |
 | Namespace, splitting, private at the bottom | [../rule/code.md](../rule/code.md), [../rule/code_structure.md](../rule/code_structure.md), [../rule/code_layout.md](../rule/code_layout.md) |

@@ -135,12 +135,12 @@ These files are also the journal of releases: failed and rolled-back ones stay i
 | MAJOR | something public is removed or changes its meaning | by hand, only with the owner's approval |
 
 The tag `vX.Y.Z` is made by the landing and pushed with the branch. The API level is a separate
-number with its own rule (`guide/ecosystem.md` § 4).
+number with its own rule (`rule/ecosystem.md` § 4).
 
 ### 4.3 What holds it
 
 Precheck holds the lock and the export together (`lock`, `reference/deploy_checks.md`), and the
-frozen public names with the API level (`api`; the contract is `guide/ecosystem.md` § 4).
+frozen public names with the API level (`api`; the contract is `rule/ecosystem.md` § 4).
 
 ## 5. Several repositories in one release
 
@@ -189,7 +189,7 @@ The release command does the same after a landing; there is one implementation.
 ## 9. Adding and removing a package
 
 * **Add:** the package declares its dependency on the core and its entry points
-  (`guide/ecosystem.md` § 3), then enters the release list like any new version. A package outside the
+  (`rule/ecosystem.md` § 3), then enters the release list like any new version. A package outside the
   list is not installed.
 * **Remove:** first the packages that need it, then the package. The next release is built
   without it, so nothing has to be uninstalled from a live environment. Its services, units and
@@ -297,7 +297,7 @@ systemctl --user cat <unit> | grep ExecStart                 # which environment
 
 * `rule/deploy.md` — the five rules and what is not built yet; `rule/deploy_env.md` — the environments
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` and `reference/deploy_checks.md` — the checks
-* `guide/ecosystem.md` — layers and the API level; `guide/plugin.md` — installing; `rule/testing.md` — tests; `tool/deploy_sha.md` — static pages
+* `rule/ecosystem.md` — layers and the API level; `guide/plugin.md` — installing; `rule/testing.md` — tests; `tool/deploy_sha.md` — static pages
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          552bbdb0

@@ -164,7 +164,7 @@ the suite; a FULL run — forced by the selector or chosen with `--full` /
 gets its `-n` from cores over active runs. Runs with explicit paths and filtered runs pass
 untouched.
 
-**The plugin is a universal tool ([ecosystem](../guide/ecosystem.md) §1.1, rule 8): it
+**The plugin is a universal tool ([ecosystem](../rule/ecosystem.md) §1.1, rule 8): it
 imports no core module.** Its core-side jobs — writing the suite's `tests.run` /
 `tests.memory` events into the unified journal, clearing the core's process-lifetime caches
 between tests, and answering the run planner with the test selection — reach the core

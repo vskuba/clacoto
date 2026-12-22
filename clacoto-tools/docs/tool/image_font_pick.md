@@ -25,7 +25,7 @@ a font: refusing to draw the frame is worse than a Latin caption.
 
 ⚠ The picker lived in `font_` as `font_pick` / `font_pick_covers`; it is universal
 image-rendering groundwork, so it moved to `image_` before the font tools graduated into
-an extension plugin (`docs/guide/ecosystem.md`). The base reads no font package from here; new code
+an extension plugin (`docs/rule/ecosystem.md`). The base reads no font package from here; new code
 imports `image_`.
 
 ## 1. Purpose
@@ -53,7 +53,7 @@ Two questions — two functions: `image_font_pick` answers "what to draw with", 
 a font: refusing to draw the frame is worse than a Latin caption.
 ⚠ The picker lived in `font_` as `font_pick` / `font_pick_covers`; it is universal
 image-rendering groundwork, so it moved to `image_` before the font tools graduated into
-an extension plugin (`docs/guide/ecosystem.md`). The base reads no font package from here; new code
+an extension plugin (`docs/rule/ecosystem.md`). The base reads no font package from here; new code
 imports `image_`.
 
 ### 3.1 ⚠⚠ Coverage is checked by raster, not by the cmap table
@@ -113,6 +113,6 @@ at all.
    are needed
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          420eec7e
-image_font_pick 4c445319  unverified
+page          f010783f
+image_font_pick 687cde95  unverified
 -->

@@ -47,14 +47,12 @@ orchestrator first of all) knows only the main one. The rule is simple: yours �
 
 ## 2. Run code — choose by the task
 
-| Task | With what | Why |
-|---|---|---|
-| an expression in one or two lines | `project_run.py -c '…'` | no file and no temporary paths |
-| the same, but with `await` | `project_run.py -a '…'` | the `asyncio.run` wrapper is appended itself |
-| a finished file | `project_run.py <file> [args]` | the same interpreter and path as the project's |
-| a module or tests | `project_run.py -m <module> [args]` | the module's entry point in the project's environment |
-| long code | `project_run.py -` | the text from the standard input: the shell's quotes do not participate |
-| a run from your own code | `project_run_python(...)` | returns the exit code, not the text |
+1. An expression in one or two lines: `project_run.py -c '…'` — no file and no temporary paths.
+2. The same, but with `await`: `project_run.py -a '…'` — the `asyncio.run` wrapper is appended itself.
+3. A finished file: `project_run.py <file> [args]` — the same interpreter and path as the project's.
+4. A module or tests: `project_run.py -m <module> [args]` — the module's entry point in the project's environment.
+5. Long code: `project_run.py -` — the text from the standard input, so the shell's quotes do not participate.
+6. A run from your own code: `project_run_python(...)` — returns the exit code, not the text.
 
 ```bash
 python <shared layer>/src/clacoto/project/project_run.py -c 'print(1)'

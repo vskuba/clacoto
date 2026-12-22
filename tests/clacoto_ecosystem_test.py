@@ -2,7 +2,7 @@
 
 Search: ecosystem guard tests, base manifest no dependencies, no extension names.
 
-Two guards make the base ← extensions rule enforceable (`docs/guide/ecosystem.md`): the base
+Two guards make the base ← extensions rule enforceable (`docs/rule/ecosystem.md`): the base
 plugin manifest carries no `dependencies` (every extension depends on the base, so a base
 dependency would be a cycle), and no packaging declaration or domain declaration names an
 extension distribution (`clacoto-<domain>`). The code-side guard is `code_deps_domains`

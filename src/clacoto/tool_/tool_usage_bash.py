@@ -18,7 +18,7 @@ in the command), — the standard
 library and third-party packages (`json`, `pytest`, `PIL`) filter themselves out, without lists.
 A second blind spot closed on 20.12: a plugin's own console command installed outside every venv
 (a resolver copy in `~/.local/bin`) is owned by no path rule — its name the plugin declares at the
-extension point (`console_scripts`, `docs/guide/extension_contract.md` §2), and a call of it is journaled as a
+extension point (`console_scripts`, `docs/rule/extension_contract.md` §2), and a call of it is journaled as a
 tool run of that plugin.
 
 ⚠ The hook does not see the return code (the bridge does not pass `PostToolUseFailure`), so such
@@ -373,7 +373,7 @@ def _tool_usage_bash_declared() -> dict:
     `~/.local/bin`), and the hook's PATH is not the human's — the venv path rule can name no
     owner there, and `which` alone lost a plugin CLI called from Bash entirely (the stats gap
     of 20.12: hundreds of board calls a day, zero journal records). What the plugin declares at
-    the extension point (`docs/guide/extension_contract.md` §2, the `console_scripts` of the registration or
+    the extension point (`docs/rule/extension_contract.md` §2, the `console_scripts` of the registration or
     sidecar) is the authority; the base itself names no CLI.
 
     Returns:

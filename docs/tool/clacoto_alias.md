@@ -12,7 +12,7 @@ Search: deprecated name lookup, alias removal date, old import path registry, ge
 Use the registry to answer three questions: **is this old name still supported?**, **what is
 the canonical replacement?**, and **when may this bridge be removed?** Do not add a plugin's
 own old name here: a plugin registers its rows in its own repository with the same
-`DeprecatedAlias` shape ([../guide/extension_declarations.md](../guide/extension_declarations.md)
+`DeprecatedAlias` shape ([../rule/extension_declarations.md](../rule/extension_declarations.md)
 §3). Env and path rows are derived from their owners (`config_env`, `clacoto_tools.path`),
 never copied into this module.
 
@@ -30,6 +30,10 @@ From Python the readers are `clacoto_alias_of(old, kind='')`, `clacoto_alias_row
 `clacoto_alias_sites(path, root)` and `clacoto_alias_expired(today='')`. The precheck `alias`
 check fails on a past `remove_after` and on a page drift; `code_lint` kind `alias_use` stops
 a new use of an old name.
+
+```bash
+python -m clacoto.clacoto.clacoto_alias --docs
+```
 
 ## 3. How it works
 
@@ -57,3 +61,9 @@ disagree.
 5. **The same old name appears twice** — the base row and a derived env/path row are one
    registry; `--of` resolves exact first, then env, then path. If two kinds genuinely collide,
    fix the registry, not the page.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          be6bcc3e
+clacoto_alias 70a540ea  unverified
+clacoto_alias_path 92d4ba22  unverified
+-->

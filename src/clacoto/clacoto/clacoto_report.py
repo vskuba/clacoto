@@ -9,7 +9,7 @@ Documentation: clacoto_report
 The base owns the data (`clacoto.tool_.tool_stats` collects the versioned model,
 `clacoto.tool_.tool_usage_memory` writes the memory records, `tool_recipe_save` saves a
 candidate); an extension that renders the report page or offers its buttons uses THIS module
-and nothing else from the base's internals. The rule is `docs/guide/ecosystem_versioning.md` §1: what an
+and nothing else from the base's internals. The rule is `docs/rule/ecosystem_versioning.md` §1: what an
 extension imports is frozen here (`CLACOTO_API_NAMES`), so the internals behind it stay free
 to move. The page itself is discovered through the `clacoto.stats_renderer` group
 (`clacoto_stats_renderer`) — the other half of the seam, in the base's direction.

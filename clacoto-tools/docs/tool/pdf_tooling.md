@@ -52,7 +52,7 @@ The origin is different, and this is a frequent mistake:
 `pdf_fonts_extract(pdf)` gives the embedded fonts as bytes
 (`{"basefont","format","subset","bytes","file"}`), with `--out-dir` it also writes them as files.
 The bytes are a direct entry into the font tools — they live in the extension plugin
-(`docs/guide/ecosystem.md`), accept a path, bytes, and a stream, and are found by name where the
+(`docs/rule/ecosystem.md`), accept a path, bytes, and a stream, and are found by name where the
 plugin is installed. CLI: `python3 -m clacoto_tools.pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 
 ### 3.3 Words with coordinates: `pdf_spans_get` — `clacoto_tools/pdf_/pdf_spans.py`
@@ -129,7 +129,7 @@ Three functions close the chain:
 * `html_report(spec)` — the skeleton of a printed document: cover, legend, table of contents,
   parts and sections; the `@page` CSS is tuned for Chrome printing. The numbers in
   `<span class="pg" data-for>` stay empty. The builder lives in the extension plugin
-  (`docs/guide/ecosystem.md`); the markup contract is what `pdf_build_toc` reads.
+  (`docs/rule/ecosystem.md`); the markup contract is what `pdf_build_toc` reads.
 * `pdf_build_toc(html, out_pdf)` — printing → finding the headings by the text layer → writing the
   numbers in → reprinting until the numbers stop changing (two passes). The search text is taken
   from `<span class="t">` of the table of contents' own lines; the page where more than half of the
@@ -183,10 +183,10 @@ numbers are recognized and do not move until the layout shifts.
     such itself, but a duplicated table of contents in an appendix has to be added to `--skip`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          96c50b36
+page          a441c214
 pdf           eeadbf17  unverified
 pdf_sheet     8e5f101b  unverified
 pdf_spans     baa740ce  unverified
-pdf_toc       d22765dc  unverified
+pdf_toc       6ae19b6a  unverified
 pdf_xobject   27e82b12  unverified
 -->

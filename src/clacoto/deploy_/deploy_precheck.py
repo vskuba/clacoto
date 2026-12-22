@@ -34,8 +34,8 @@ every deploy, and it is needed exactly every time.
 | `isolation`   | `tests_isolation_adopt` | the suite conftest dropped the base isolation or made it conditional — exactly where the base is missing, the suite silently runs on the real home |
 | `api`         | `clacoto_api` declarations | the frozen public names list changed without an API level bump — an extension's compatibility contract moved silently |
 | `layers`      | `code_deps`         | a tool reaching into the core — the core/tools boundary (`docs/guide/clacoto.md`); `look` is old debt, `stop` is the same line touched now |
-| `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/guide/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
-| `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/guide/ecosystem.md` §1.1 rule 9, `docs/guide/extension_declarations.md` §2); `look` is existing debt, `stop` is a new line |
+| `eco`         | `code_eco`          | the base naming a graduated extension — the reverse rule (`docs/rule/ecosystem.md` §1.1, rule 6); `look` is a known site, `stop` is a new name on a touched line |
+| `channels`    | `code_channel`      | a hard-coded literal of another owner's channel — a path or port another layer declared, or an env read no registry knows (`docs/rule/ecosystem.md` §1.1 rule 9, `docs/rule/extension_declarations.md` §2); `look` is existing debt, `stop` is a new line |
 | `surface`     | `code_surface`      | an import of the base off its public face — a private name, a phantom module, or a core name absent from `CLACOTO_API_NAMES` (`docs/reference/api_names.md`, guard iii); `look` is existing debt, `stop` is a new line |
 | `tools_face`  | installed `clacoto_tools.api` | a production core import of a universal name/module absent from the frozen tools face, or a face removal without a major bump |
 | `js`          | `js_check`          | a typo in a module = a dead page, and the suite stays silent |
@@ -1336,7 +1336,7 @@ def _check_tools_face(base: Path, going) -> list[dict]:
 
 
 def _check_api(base: Path, going) -> list[dict]:
-    """The frozen public names and the API level move together (`docs/guide/ecosystem_versioning.md` §1).
+    """The frozen public names and the API level move together (`docs/rule/ecosystem_versioning.md` §1).
 
     ⚠ Like `env`, applicability depends on the **repository**: the check runs where
     `src/clacoto/clacoto/clacoto_api.py` lives and is skipped with a note elsewhere. The
@@ -1434,7 +1434,7 @@ def _check_eco(base: Path, going) -> list[dict]:
     ⚠ As in `layers`, the rows are the departing files' — the deploy answers for what
     leaves. A known site (`code_eco_allow.txt`) is `look`; an extension name on a new or
     changed line that no entry covers is `stop`. The watched names come from the allow-list
-    manifest, never from this check (`docs/guide/ecosystem.md` §1.1).
+    manifest, never from this check (`docs/rule/ecosystem.md` §1.1).
     """
     if not ((base / PROJECT_LEGACY_TOOLS_DIR / 'clacoto').is_dir()
             or (base / CLACOTO_TOOLS_DIR).is_dir()
@@ -1453,7 +1453,7 @@ def _check_channels(base: Path, going) -> list[dict]:
 
     ⚠ As in `layers` and `eco`, the rows are the departing files' in a normal run; `--whole`
     is the debt survey. A hard-coded path/port of another layer, or an env read no registry
-    declares, is `stop` when its line is new or changed, `look` when existing (`docs/guide/ecosystem.md`
+    declares, is `stop` when its line is new or changed, `look` when existing (`docs/rule/ecosystem.md`
     §1.1 rule 9, §3.6). The declarations the guard judges come from `config_channel`: the base
     ledger, this repo's declaration file, installed distributions, and the machine's plugin
     registry — no extension name is known to the check itself.

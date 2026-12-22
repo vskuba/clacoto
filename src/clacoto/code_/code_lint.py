@@ -281,7 +281,7 @@ CODE_LINT_HOOK_IO_NAMES = ('print', 'exit', 'quit', 'sys.exit', 'sys.stdin', 'sy
 # The core dispatcher module: its tables are the registration of every event, read through
 # `ast` — a registry argument like `Stop` names the dispatcher. The wiring readers below live
 # here, on the `code_` floor: the hook profile judges by them, and the deploy checks import
-# them (`deploy_` stands above `code_`, the arrow points down — `docs/guide/ecosystem.md` §1.1).
+# them (`deploy_` stands above `code_`, the arrow points down — `docs/rule/ecosystem.md` §1.1).
 CODE_LINT_CORE_DISPATCH = ('src', 'clacoto', 'clacoto', 'clacoto_hook.py')
 # The variable a hooks.json command substitutes with the plugin's own install directory.
 CODE_LINT_PLUGIN_ROOT_VAR = '${CLAUDE_PLUGIN_ROOT}'
@@ -360,7 +360,7 @@ CODE_LINT_HINTS = {
                    'documented argv contract',
     CODE_LINT_ENV: 'the env variable is not declared in the registry — add it to '
                    'config_/config_env.py (name, purpose, default, secret, owner), or, for a '
-                   'path-plugged extension repo, to its .clacoto/env.json (docs/guide/extension_declarations.md` §1)',
+                   'path-plugged extension repo, to its .clacoto/env.json (docs/rule/extension_declarations.md` §1)',
     CODE_LINT_ALIAS_USE: 'this names a deprecated alias — use the live name the registry points '
                          'to (clacoto/clacoto_alias.py, `--of <old>`); a row past its '
                          'remove_after is a wall',
@@ -1428,7 +1428,7 @@ def _env_checks(tree, path: Path, change: dict, root: str = '') -> list:
     named here and is left to the registry's families; a resolved name carrying `*` is a
     family and is skipped. The registry is the single source — `config_env_known` answers,
     with the root being linted passed along: a path-plugged extension declares its own
-    variables in the repo file (`.clacoto/env.json`, docs/guide/extension_declarations.md` §1), and the lint
+    variables in the repo file (`.clacoto/env.json`, docs/rule/extension_declarations.md` §1), and the lint
     of that repo must know them.
 
     The level follows the other rules: `stop` when the definition holding the read was added

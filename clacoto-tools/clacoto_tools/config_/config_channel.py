@@ -1,14 +1,14 @@
 """The channel registry: which files on disk and ports each layer owns, declared once.
 
 Search: channel registry, who owns this port, who owns this state path, declared channels list,
-Documentation: config_setting
 rule 9 owners of files and ports, extension channel declaration, cross layer channel lookup.
+Documentation: config_channel
 
-Rule 9 (`docs/guide/ecosystem.md` §1.1): files on disk, env variables, HTTP
+Rule 9 (`docs/rule/ecosystem.md` §1.1): files on disk, env variables, HTTP
 ports and command calls are dependencies too; each channel has ONE owner that declares its name,
 and a consumer asks — never hard-codes. The env half of that registry is `config_env` (the base's
 own entries plus what an extension declares through the `clacoto_env` entry-point group or a
-committed `.clacoto/env.json`, docs/guide/extension_declarations.md` §1). This module is the same mechanism for the
+committed `.clacoto/env.json`, docs/rule/extension_declarations.md` §1). This module is the same mechanism for the
 two channels that had no declaration of their own: **paths** (a cache/state/config folder one
 layer writes and another reads) and **ports** (an HTTP server one layer runs and another calls).
 It stays a registry of declarations — the guard that reads them is

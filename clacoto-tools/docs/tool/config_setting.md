@@ -11,7 +11,7 @@ Search: one settings store for the machine, settings etag conflict, channel regi
 `config_setting_set`, and `config_setting_reset`. Precedence is env over setting over default.
 Writes are all-or-nothing, validated, locked, and checked against the caller's etag.
 
-`config_channel` is the registry of paths and ports owned by each layer. `config_retro` owns the
+`config_channel` is the registry of paths and ports owned by each layer ([config_channel.md](config_channel.md)). `config_retro` owns the
 settings shape for retro channels and quiet hours.
 
 ## 2. Commands
@@ -64,8 +64,7 @@ conflict. Read the state again instead of retrying blindly.
   registry itself does not enforce ownership.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cf19987d
-config_channel a95ded9e  unverified
+page          abae75b6
 config_retro  82f88c8e  unverified
 config_setting ca338c61  unverified
 -->

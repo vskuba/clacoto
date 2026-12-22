@@ -6,7 +6,7 @@ universal package dependency order, floors report, core import cycle floors,
 import cycle between universal packages check.
 Documentation: code_deps
 
-Owner rule 7 (`docs/guide/ecosystem.md`): the universal tools depend on each other only
+Owner rule 7 (`docs/rule/ecosystem.md`): the universal tools depend on each other only
 top-down, so no cycle of them can form. The order bottom → top is
 `CODE_DEPS_MEDIA_FLOORS`: http_ (transport) < data_ (mask) < web_ (capture) < image_ <
 pdf_ < browser < tiktok < media_ (composers). An edge from a floor into a floor above

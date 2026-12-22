@@ -30,6 +30,10 @@ public entry an extension calls with its own tables; `clacoto_hook_run(event, ma
 payload's `hook_event_name` and `tool_name` pick the row. `CLACOTO_HOOK_CHECKS` holds each
 check's file, module, entry, tools, kind and budget; `CLACOTO_HOOK_EVENTS` holds the wiring.
 
+```bash
+echo '{}' | PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_hook UserPromptSubmit
+```
+
 ## 3. How it works
 
 A check is a `gate` (may deny), a `record` (side effect only, never skipped) or a `show`
@@ -65,3 +69,9 @@ output record lives under `~/.cache/clacoto/hook_widgets/` and is skipped for pr
 6. **A widget shows "no approved sample"** — the plugin has no `hook_widgets.json`, or its
    hook tables could not be read without importing; add the declaration and a golden sample.
    A `differs` result names the differing lines; approve and bless, or fix the renderer.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          b896d9de
+clacoto_hook  af7a366d  unverified
+clacoto_hook_widgets e28baf72  unverified
+-->
