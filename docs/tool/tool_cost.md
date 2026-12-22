@@ -10,7 +10,7 @@
 
 Search: tool cost, how long without tools, agent time estimate, cost of building a tool from scratch
 
-## 1. How to call
+## 1. Purpose and commands
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_cost /path/to/transcripts --repo .          # a report over a folder of transcripts
@@ -30,6 +30,8 @@ without tools     = measurement − time_for_tool_steps + Σ creation_minutes
 ```
 
 The weights — the `TOOL_COST_W_*` constants in the module, changed only there:
+
+<!-- pattern_lint: allow cyrillic — Russian fix-words in commit messages are the data the check reads -->
 
 | Multiplier | What is counted | Why so |
 |---|---|---|
@@ -104,3 +106,8 @@ explodes, that is not "the tool is expensive", but the run went astray — look 
 PYTHONPATH=. python3 -m clacoto.tool_.tool_cost --help
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_cost_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          65aca847
+tool_cost     eae4bab0  unverified
+-->

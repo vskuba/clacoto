@@ -9,7 +9,9 @@
 
 Search: find typos, glued words, mixed alphabet letters, repeated word, mechanical text traces, typo check
 
-## 1. How to call it
+<!-- pattern_lint: allow cyrillic — Russian examples are data for the typo check -->
+
+## 1. Purpose and commands
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo             # before a commit; the output is obliged to be clean
@@ -98,13 +100,13 @@ A key counts as a key in four records: a dictionary literal (`{'ключ': 1}`),
 ⚠ A tree does not see SQL and markup — grep templates in `code_latin.md` §1 remain for them. The tool
 does not replace them, but closes the upper half of the same acceptance.
 
-### ⚠⚠ The deployment gate calls this check
+### 6.1 ⚠⚠ The deployment gate calls this check
 
 The `deploy_precheck`'s `cyrillic` check also covers dictionary keys. A key is a string literal,
 not a name, so a names-only check would miss it: `{'текст': '', 'ссылка': ''}` could stand with a
 green gate while the rule says no.
 
-### Someone else's key: a mark with a reason
+### 6.2 Someone else's key: a mark with a reason
 
 A field's name is sometimes set **not by us** — by an `extract` step in a scenario, by a schema or
 a protocol on the other side — and renaming it alone means drifting apart from
@@ -121,7 +123,7 @@ repeated thirty times it would have turned into noise.
 ⚠⚠ **A reason is mandatory.** A `# cyrillic-key:` without words stays a find: that is
 "be quiet", not "here is the name's owner", and after half a year you cannot tell it from a forgotten one.
 
-### ⚠ What the check does not catch: `in`
+### 6.3 ⚠ What the check does not catch: `in`
 
 `'ключ' in row` is also a key's read, but the same `in` checks a **substring**
 (`'отказ' in str(error)`). For a tree these are the same node, and there is nothing to tell them
@@ -154,3 +156,8 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_typo
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo --prose | head
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_typo_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f4c9b35e
+tool_typo     052a7c94  unverified
+-->

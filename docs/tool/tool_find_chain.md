@@ -101,6 +101,27 @@ through `tool_find_bench(flat=..., chains=..., find=FIND.search, find_steps=FIND
 semantic measurement runs the development rows lexical-only and with the top-up and reports step
 and row visibility; the order inside the top is not measured.
 
+The live bench rows in `tool_find_bench_test.py` are marked `clacoto_bench`; the default suite skips
+them. Run them with `-m clacoto_bench`, or set `CLACOTO_TESTS_BENCH=1` for a full run:
+
+```bash
+PYTHONPATH=. python3 -m pytest -m clacoto_bench src/clacoto/tool_/tool_find_bench_test.py -q
+```
+
+### 4.1 Current live result
+
+The live bench currently prints `TOTAL 48/50` and exits 1. The two failing rows are the Russian
+fallback rows; their English counterparts pass.
+
+| Query | Top findings (score) | Expected (score) |
+|-------|----------------------|------------------|
+| `хочу залогиниться` | `browser_api_page_cookie_list` 33.47, `uvicorn_panel_login` 33.47, `web_login_form` 33.47 | `browser_login_check` 23.01 (6th) |
+| `какой репозиторий` | `jira_api_branches_table` 23.49, `circleci_board_targets` 22.22, `deploy_smoke_applies` 22.22 | `circleci_api_slug` 17.99 (4th) |
+
+All expected tools still exist, so this is not a renamed tool or an outdated expectation. The
+higher-scoring tools gained `Search:` lines with login or repository words; this is a ranking
+change. Do not tune the ranking or the expected lines to hide it; the scores above are the record.
+
 ## 5. Known problems
 
 1. **Relatedness does not judge neighbours inside a region.** `ssh_put` versus `ssh_x` have the same
@@ -125,7 +146,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_semantic_test.py src/
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          dd24e041
+page          e0084f9f
 tool_find_affinity a6836a3a  unverified
 tool_find_bench f7e9a4f6  unverified
 tool_find_steps 112d7e78  unverified

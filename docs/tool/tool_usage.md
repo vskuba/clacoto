@@ -6,7 +6,7 @@
 > report. The report page is in [tool_report.md](tool_report.md); the search-memory proposals are
 > in [tool_outcome.md](tool_outcome.md).
 
-Search: tool usage statistics, usage journal, weak searches, missing tool candidates, tool decisions, apply a search line, session tool counts, retro signals
+Search: tool usage statistics, usage journal, weak searches, tool decisions, apply a search line, session tool counts, retro signals
 
 ## 1. Purpose — the journal
 
@@ -183,7 +183,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a203a0f1
+page          43e34b49
 tool_live_example d611bdb1  unverified
 tool_retro_signal f08d3092  unverified
 tool_run      28f624de  unverified
