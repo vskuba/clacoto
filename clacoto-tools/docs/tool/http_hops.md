@@ -19,7 +19,9 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.http_.http_hops https://example
 ```
 
 `--method` sets the request method. The default is GET. A response that does not redirect is a
-one-hop chain.
+one-hop chain. The CLI is the trace over each URL, printed as `url [code] -> …`, plus the
+`summary:` line; it exits 1 when no URL answered. The hop ceiling and the twelve seconds per hop
+are not exposed here — for those, call the functions.
 
 ## 3. One chain
 
@@ -27,12 +29,22 @@ one-hop chain.
 from clacoto_tools.http_.http_hops import http_hops_trace
 
 r = http_hops_trace('https://www.example.com/')
-r['hops']     # [{'url': 'https://www.example.com/', 'code': 301, 'location': 'https://example.com/'}]
-r['final']    # the last URL
+r['hops']     # [{'url': 'https://www.example.com/', 'code': 301, 'location': 'https://example.com/'},
+              #  {'url': 'https://example.com/', 'code': 200, 'location': ''}]
+r['final']    # the last URL — the last entry of `hops`
+r['code']     # its status
 r['cross']    # 'domain', 'scheme', or ''
 ```
 
-`http_hops_trace` returns the chain, the final URL, and whether the domain or scheme changed.
+Every address that was requested becomes its own hop entry, so the final URL is in `hops` too. A
+relative `location` is joined against the address it came from, so the chain stays absolute.
+`http_hops_trace` makes at most seven requests (six allowed transitions, `max_hops`); a chain that
+keeps redirecting past that stops with `error: 'more than 6 hops'`, and the last redirect's code
+stands in `code`. A failure to connect or an unsupported scheme comes back as an empty chain whose
+`error` is the exception's class name and nothing more — the reason has to be looked up
+separately, and `hops` is empty only when the very first request failed.
+`ok` is a bool: it is true when the walk finished without an `error`, false on a loop past the
+ceiling or a failed request.
 
 ## 4. As a matrix
 
@@ -43,8 +55,10 @@ r = http_hops_matrix(['https://a.example/', 'http://b.example/'])
 r['summary']  # {'to_apex': n, 'to_www': n, 'same_form': n, 'cross_domain': n, 'dead': n}
 ```
 
-The matrix runs the traces concurrently and counts each outcome. `dead` means the request failed
-or returned an error after the allowed hops.
+The matrix runs the traces concurrently (twelve workers) and counts each outcome. `dead` means the
+trace failed or the last answer was 400 or worse — a chain that ran into the hop ceiling lands here
+too, because its trace came back with an error. A row that crosses to another domain is counted
+both in `cross_domain` and in its form bucket, so the buckets are not a partition of the rows.
 
 ## 5. Worked example
 
@@ -63,12 +77,17 @@ from one form.
 
 ## 6. Pitfalls
 
-- Many servers give HEAD a 405 where GET is alive. With an empty chain, try `method='GET'`.
+- Many servers give HEAD a 405 where GET is alive. The chain is not empty then — it is one hop with
+  `code: 405`, which is the signal to rerun with `method='GET'`.
 - A 200 on http without a redirect is not "works as is"; it may mean HSTS is absent.
 - The summary counts outcomes; a single dead URL needs its own trace to see the failing hop.
-- The scheme is part of the input. A bare domain is not a URL.
+- The scheme is part of the input. A bare domain is not a URL: the answer is an empty chain with
+  `error: 'UnsupportedProtocol'`, not a guess at `https://`.
+- A redirect that carries no `Location` ends the walk where it stands: the chain is one hop, the
+  code is 3xx, `error` is empty — so the row is not `dead` in the summary although the final
+  address is a redirect, not a page. A chain that ran out of hops, by contrast, is `dead`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7171b195
-http_hops     d0f8b486  unverified
+page          3fc7f284
+http_hops     d0f8b486
 -->

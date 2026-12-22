@@ -17,13 +17,13 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser_flow 'https://
   -o /tmp/flow --click 'Cancel' --wait-url '/return' --wait-ms 3000
 ```
 
-`-o DIR` is the output directory; `--click REGEX` clicks the first visible element whose text matches (case-insensitive, repeatable); `--wait-url SUBSTRING` waits for the address to contain it; `--wait-ms N` pauses; `--headed` opens a window; `--timeout MS` and `--settle MS` bound navigation and the settle pause.
+`-o DIR` is the output directory; `--click REGEX` clicks the first visible element whose text matches (case-insensitive, repeatable); `--wait-url SUBSTRING` waits for the address to contain it, up to 30 s and with no flag of its own; `--wait-ms N` pauses; `--headed` opens a window; `--timeout MS` and `--settle MS` bound navigation and a click, and the settle pause after each step.
 
-The directory receives `network.jsonl` (method, URL, status, `Location`, referer, type, request body up to 4 KB, timestamps), `redirects.json` (main-frame visits) and `NN-step.png` after every step. The chain is printed as a table.
+The directory receives `network.jsonl` (method, URL, status, `Location`, referer, type, request body up to 4 KB, timestamps) and `redirects.json` (`start`, `final` and the chain of visits), plus a frame after every step named by its kind: `00-open.png`, `01-click.png`, `02-wait_url.png`. The command prints the chain as a table, then the final address and the files it wrote; the exit code is 1 when the navigation or a step failed.
 
 ## 3. How it works
 
-Steps follow the order of the command arguments, not groups by type. A click searches visible text across iframes, because a hosted page often puts its button in a nested frame that a selector over the main document does not see. The network listener records requests and responses; the redirect chain is built from main-frame navigation events. Every recorded line passes `logging_secret_clean`, and `Cookie`, `Authorization` and `Set-Cookie` headers are overwritten by `http_shot_mask`; an address with `user:pass@` stays readable up to the password, not beyond it.
+Steps follow the order of the command arguments, not groups by type. A click searches visible text across iframes, because a hosted page often puts its button in a nested frame that a selector over the main document does not see. A step that stalls is not a stop: the remaining steps run, and the error text goes into the report and to stderr. The network listener records requests and responses; a visit enters the chain from a main-frame navigational request (an iframe document load is not a visit), with status and method, and a main-frame navigation event fills only an address no request answered for. Every recorded line passes `logging_secret_clean`, and a secret-named key in what is recorded (`password`, `token`, `authorization`, `cookie`, `set-cookie`, `proxy-authorization`, `www-authenticate`) is replaced by `http_shot_mask`; of the request headers only the referer is stored, a response's `Set-Cookie` is written as a mark, never as a value, and in an address the password between `:` and `@` becomes a mark while the login and the host stay.
 
 ## 4. Known problems
 
@@ -34,6 +34,6 @@ Steps follow the order of the command arguments, not groups by type. A click sea
 - **The flow is not a scenario.** It does not save steps or retry; use `browser_scenario` when the run must be repeated or stored.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ae726b30
-browser_flow  fb2244fc  unverified
+page          7ff86347
+browser_flow  fb2244fc
 -->

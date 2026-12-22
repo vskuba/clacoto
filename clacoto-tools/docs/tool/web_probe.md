@@ -20,7 +20,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_probe ./index.html \
   --seed-js 'localStorage.setItem("theme", "dark")' --probe-js 'return localStorage.getItem("theme")'
 ```
 
-`--rect CSS` may repeat and is used instead of `--probe-js`; `--seed-js` runs right after `<head>`; `--size W,H` and `--budget MS` set the viewport and virtual time (default 2000 ms, longer than the shot's 1200 because fonts and line metrics must settle); `--chrome` chooses the binary.
+`--rect CSS` may repeat and is used instead of `--probe-js`; `--seed-js` runs right after `<head>`; `--size W,H` and `--budget MS` set the viewport and virtual time (default 2000 ms, longer than the shot's 1200 because fonts and line metrics must settle); `--chrome` chooses the binary. The default viewport is 1080×2400 (a phone) — pass `--size` for anything else. A probe takes a local HTML file only; an `http(s)` address is rejected with a hint to `web_drive`.
 
 ## 3. How it works
 
@@ -36,8 +36,9 @@ The probe splices a script into the page, runs it with `--dump-dom`, and lifts a
 - **A probe can await timers only within the virtual-time budget.** A real network callback may not land; raise `--budget` or use CDP.
 - **The probe is serialized through HTML.** The module unescapes, but a huge return value makes the DOM dump heavy; return only what is needed.
 - **A missing selector returns `null`.** Check for `null` before reading a rectangle; an element below the fold is still measured.
+- **A page without `<meta charset>` garbles Cyrillic.** Chrome itself decodes the page in the wrong encoding; the DOM breaks, not the Python side.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cac83495
-web_probe     af6a17c4  unverified
+page          99bbac58
+web_probe     af6a17c4
 -->

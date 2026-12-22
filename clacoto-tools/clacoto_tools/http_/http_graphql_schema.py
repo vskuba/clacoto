@@ -25,7 +25,7 @@ from pathlib import Path
 HTTP_GRAPHQL_SCHEMA_BLOCK_RE = re.compile(
     r'^\s*(extend\s+)?(type|input|interface|enum|union|scalar)\s+(\w+)([^{\n]*)(?:\{|$)', re.M)
 HTTP_GRAPHQL_SCHEMA_FIELD_RE = re.compile(
-    r'(\w+)\s*(?:\(([^)]*)\))?\s*:\s*([^\s@=][^\n@]*)')
+    r'(\w+)\s*(?:\(([^)]*)\))?\s*:\s*([^\s@=][^=\n@]*)')
 HTTP_GRAPHQL_SCHEMA_ROOTS = ('Query', 'Mutation', 'Subscription')
 HTTP_GRAPHQL_SCHEMA_INTROSPECTION_BUILTINS = {'Int', 'Float', 'String', 'Boolean', 'ID'}
 

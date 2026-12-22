@@ -4,6 +4,11 @@ The module's decision is checked, not httpx: taking off the `result` envelope, l
 with one client, cutting the field by path (a key, an index, '*') and in words about a miss.
 """
 import json
+import os
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -104,6 +109,35 @@ def test_json_body_and_params_reach_the_request(monkeypatch):
     assert headers == {'Content-Type': 'application/json'}
 
 
+def test_cli_logs_in_and_answers_a_field():
+    """The CLI process logs in from the environment and prints one JSON field."""
+    server, port, calls = _local_cli_server()
+    try:
+        done = _cli_run(port, '--field', 'name')
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == 'step one'
+    assert [c[0] for c in calls] == ['POST', 'GET']
+    assert calls[0][1] == '/auth/login'
+    assert calls[1][1] == '/api/state'
+
+
+def test_cli_body_is_json_exactly_once():
+    """`--body` text is decoded by the CLI and encoded once by web_state: the server sees an object."""
+    server, port, calls = _local_cli_server()
+    try:
+        done = _cli_run(port, '--method', 'POST', '--body', '{"draft": true}', '--field', 'echo')
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout) == {'draft': True}
+    posted = [c for c in calls if c[0] == 'POST' and c[1] != '/auth/login'][0]
+    assert json.loads(posted[2]) == {'draft': True}
+
+
 class _Resp:
     def __init__(self, status=200, payload=None, text=''):
         self.status_code, self._payload, self.text = status, payload, text
@@ -139,3 +173,57 @@ def _net(monkeypatch, *responses):
     client = _Client(list(responses))
     monkeypatch.setattr(state.httpx, 'Client', lambda **kw: client)
     return client
+
+
+# ————— the CLI (a real subprocess against a local server on an 18xxx port) —————
+
+def _local_cli_server():
+    """A local JSON panel on a free 18xxx port: login accepts, handles echo the body."""
+    calls = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def _send(self, payload):
+            raw = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_POST(self):
+            n = int(self.headers.get('Content-Length', 0))
+            raw = self.rfile.read(n).decode()
+            calls.append(('POST', self.path, raw))
+            if self.path == '/auth/login':
+                self._send({'ok': True})
+            else:
+                self._send({'result': {'ok': True, 'echo': json.loads(raw)}})
+
+        def do_GET(self):
+            calls.append(('GET', self.path, ''))
+            self._send({'result': {'ok': True, 'name': 'step one'}})
+
+        def log_message(self, *args):
+            pass
+
+    for port in range(18162, 18200):
+        try:
+            server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+            break
+        except OSError:
+            continue
+    else:
+        raise RuntimeError('no free port in 18162..18199')
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, port, calls
+
+
+def _cli_run(port, *args):
+    env = dict(os.environ)
+    env.pop('ADMIN_USERNAME', None)
+    env.pop('ADMIN_PASSWORD', None)
+    tools = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(state.__file__))))
+    env['PYTHONPATH'] = tools + os.pathsep + env.get('PYTHONPATH', '')
+    return subprocess.run([sys.executable, '-m', 'clacoto_tools.web_.web_state',
+                           f'http://127.0.0.1:{port}/api/state', *args],
+                          capture_output=True, text=True, env=env, timeout=30)

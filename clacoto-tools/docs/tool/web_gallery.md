@@ -21,13 +21,22 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_gallery https://examp
 
 ## 3. How it works
 
-The parser collects candidates from every lazy attribute (`src`, `data-src`, `srcset`) of every image, merges them by the base name and derives a guessed original by dropping the thumbnail suffix. Service graphics (`.svg`, `.ico`) and placeholders are cut off. Each item carries the guessed URL and the actual variant as a fallback.
+The parser collects candidates from every attribute of every image tag (`src`, `srcset`, any
+`data-*`, double-quoted only) and merges them by the base name, preferring a suffix-less link
+over a guessed one. Candidates without a dot (data-URI stubs) and service graphics (`.svg`,
+`.ico`) are cut off. Each item carries the derived original URL and, when it was guessed by
+squeezing a thumbnail suffix, the actual variant as `fallback` (empty when a suffix-less link
+was present).
 
-The downloader tries the guessed original, falls back to the actual variant on a 404 and writes the file with the name from the dump. A manifest row records the file and URL; the manifest is appended, and an already present file is skipped.
+The downloader tries the original first and the fallback on any non-200 or error, writing the
+file under the original URL's name (a name clash gets a `-N` suffix). Only successes go into
+the appended `gallery.json` manifest; errors come back in the returned rows and are skipped
+next run only if their file already exists.
 
 ## 4. Known problems
 
 - **`src` is almost always a thumbnail.** Look at all candidates of a tag, not the first; `srcset` is comma-separated and an address may have no descriptor.
+- **Attributes are double-quoted only.** A single-quoted `src` is invisible to the parser.
 - **Thumbnail suffixes differ by site.** `-s`, `-thumb`, `-200x…` are guesses; the download fallback is why a guessed original is not a silent 404.
 - **Service graphics are excluded.** A logo or a lazy placeholder is not a gallery photo; `.svg` and `.ico` are cut off.
 - **A gallery may paginate.** The module reads one page; a next-page link or an API is the caller's job.
@@ -35,6 +44,6 @@ The downloader tries the guessed original, falls back to the actual variant on a
 - **The manifest grows.** A repeated run skips already downloaded files; check the rows for errors before assuming a complete set.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e52f16f3
-web_gallery   25489fe0  unverified
+page          96e35da7
+web_gallery   25489fe0
 -->

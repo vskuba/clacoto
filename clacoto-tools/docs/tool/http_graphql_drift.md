@@ -19,9 +19,12 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.http_.http_graphql_drift test_d
 PYTHONPATH=clacoto-tools python -m clacoto_tools.http_.http_graphql_drift src --schema introspection.json --json --limit 50
 ```
 
-Sources are JS files, `.graphql` files, or directories. Directories are walked recursively;
+Sources are JS files (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.tsx`), `.graphql`/`.gql` files, or
+directories; `--schema` is required and names either an SDL file or an introspection dump (a JSON
+starting with `{` that mentions `__schema`, `__type` or `data`). Directories are walked recursively;
 `node_modules`, `.git`, `dist`, `build`, `vendor`, and `*.min.js` are skipped. Exit code 1 means
-there are problems. `--json` prints a list; `--limit` caps the human-readable lines.
+there are problems. `--json` prints a list; `--limit` (10 by default) caps the human-readable
+lines, which start with `operations checked: N, problems: M in K files`.
 
 ## 3. Calls
 
@@ -48,7 +51,7 @@ for problem in http_graphql_drift_check(operations, fragments, types, roots):
 
 | `kind` | About what |
 |--------|------------|
-| `field` | the field is not in the type, or a field is selected from a scalar or union |
+| `field` | the field is not in the type, or a field is selected from a scalar, enum or union |
 | `argument` | the field has no such argument |
 | `type` | a type of a variable, return, or inline condition is unknown to the schema |
 | `input field` | a field in an `input:` literal is not in the input type |
@@ -61,7 +64,10 @@ for problem in http_graphql_drift_check(operations, fragments, types, roots):
 `path` leads from the operation's name through fields to the place. `suggestion` is the nearest
 name from the schema (difflib, case-insensitive); a pure shortening of a name is trimmed, because
 on a rename that is usually another type. Fragments are checked by declaration once, and
-spreads only for presence, so fragment cycles do not make the report endless.
+spreads only for presence, so fragment cycles do not make the report endless. `__typename` is
+never scolded. A `parse` problem ends that operation there: nothing inside a query that did not
+parse is matched, which is why a `$variable` written outside an argument value arrives as
+`parse`, not as `variable`.
 
 ## 5. Interpolations
 
@@ -75,8 +81,10 @@ around it is checked.
   from the operation's own signature are matched.
 - Membership of enum values and mandatory-ness of input-literal fields are not checked, only
   field names and variable-type compatibility.
-- A multiline `${ ... }` inside a query can shift line numbering inside that query; the
-  operation count and file do not lie.
+- A multiline `${ ... }` keeps its line breaks when masked, so it does not move the numbering; a
+  backtick sitting inside a quoted string is what pairs wrong and shifts lines.
+- An unparseable `.graphql` file is dropped in silence: the scan names neither the file nor a
+  problem for it. A query in JS that does not parse does get a `parse` line.
 - A distant rename such as `apm` to `payment_providers` gives no hint; `suggestion` is empty
   rather than an invented hint.
 - Custom root names come from the SDL `schema {...}` block or introspection `queryType` /
@@ -94,6 +102,6 @@ PYTHONPATH=clacoto-tools python -m pytest clacoto-tools/clacoto_tools/http_/ -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          62796702
-http_graphql_drift 29d64eb7  unverified
+page          ad5b5268
+http_graphql_drift 29d64eb7
 -->

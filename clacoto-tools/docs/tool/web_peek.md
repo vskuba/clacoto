@@ -16,14 +16,14 @@ Use `web_probe` when the page's scripts and layout matter, and `browser_control`
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_peek https://example.com/page
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_peek https://example.com/api --markers 'ok,error' --show
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_peek https://example.com/api \
-  --method POST --body '{"a":1}' --header 'Content-Type: application/json'
+  --method POST --body '{"a":1}' --header 'Content-Type=application/json'
 ```
 
-`--markers a,b` searches for substrings and names their line; `--method` and `--body` set the request; `--show` prints the whole body; `--header NAME=value` repeats; `--timeout` bounds the request.
+`--markers a,b` searches for substrings and names their line; `--method` and `--body` set the request; `--show` prints the whole body (without it the body is truncated to 500 characters and the whole print to 8000); `--header NAME=value` repeats; `--timeout` bounds the request. There is no CLI flag for following redirects — that is `follow_redirects` in Python only.
 
 ## 3. How it works
 
-The module opens one HTTP client, sends the request and returns a dict with status, headers, text and `json` when the body parses as JSON. Markers are searched line by line and return the line number and the matched line. A non-JSON body gives `json=None`, not an error; the text is still available. The function does not follow a browser's JavaScript and does not hold a session.
+The module opens one HTTP client, sends the request and returns a dict with status, headers, text, length in bytes, the final `url` and `json` when the body parses as JSON. Markers are searched line by line and return only the first matching line number (or `None`), plus the `status`. A non-JSON body gives `json=None`, not an error; the text is still available. Redirects are **not** followed by default: a 301 answer shows its code and `Location`, which is usually what is being checked; pass `follow_redirects=True` for the final page. The function does not follow a browser's JavaScript and does not hold a session.
 
 ## 4. Known problems
 
@@ -35,6 +35,6 @@ The module opens one HTTP client, sends the request and returns a dict with stat
 - **The module does not retry a rate limit.** A 429 is returned as the answer; pace the caller.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          eb0a9578
-web_peek      a5046b47  unverified
+page          353984e9
+web_peek      a5046b47
 -->

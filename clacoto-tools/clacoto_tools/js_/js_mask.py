@@ -70,7 +70,10 @@ def js_mask_text(text: str) -> tuple:
             continue
         if ch in JS_MASK_QUOTES:
             stop = _literal_end(text, i)
-            _blank(out, i + 1, stop - 1)
+            # A closing quote stays: the blank is the content. An unterminated quote swallows
+            # everything to the end — including the last character, which is not a quote.
+            end = stop - 1 if stop > i + 1 and text[stop - 1] == ch else stop
+            _blank(out, i + 1, end)
             last = '"'
             i = stop
             continue

@@ -27,9 +27,11 @@ from compose and its `ADMIN_*` from its `.env`. `--body` is the JSON body.
 
 `uvicorn_panel_base()` first calls `BASE_URL`, because the project knows how its panel is seen
 from outside. Otherwise it looks at `docker compose ps` in the main deployment and takes the
-published port of the service with `uvicorn` in the name. Compose remembers the project from the
-directory it was raised from; in a worktree without the main deployment, "service is not
-running". The address is always `127.0.0.1:<port>`: a cookie is set on the same host the panel is
+first published port of a running service with `uvicorn` in the name (a `0` port is skipped;
+`--service`/`service` picks another substring). Compose remembers the project from the
+directory it was raised from; in a worktree without the main deployment the run stops with
+`the panel is not visible in compose ps … — is the container raised?`. The address is always
+`127.0.0.1:<port>`: a cookie is set on the same host the panel is
 asked on, otherwise the cookie's domain and the query's address drift and the query arrives
 without it, a silent 401.
 
@@ -40,11 +42,14 @@ because it holds the address of your own panel.
 ## 4. The client: logged in once, you do not remember about the cookie
 
 `await uvicorn_panel_client()` returns a query-ready `httpx.AsyncClient`: cookies correct, the
-account from `.env` (`ADMIN_USERNAME`/`ADMIN_PASSWORD`), and a 401 fixed by one re-login and a
-repeat inside `request()`. The code writing a check must not remember about logging in.
+account from `.env` (`ADMIN_USERNAME`/`ADMIN_PASSWORD` — without them the login quietly goes as
+`admin`/`change-me`, and the failure message names the account actually used), and a 401 fixed by
+one re-login and a repeat inside `request()` — exactly one repeat, then the answer as it is. The code writing a check must not remember about logging in.
 
 The client sits on a common transport (`http_pool`) and is not closed: an `async with` would close
-the transport and with it the foreign calls.
+the transport and with it the foreign calls. The CLI prints `status N bytes` and the first 4000
+characters of the answer; the exit code is 0 on any HTTP status — only a login failure or a
+missing panel stops it.
 
 ## 5. A state's point: web_state — a handler plus fields to a value
 
@@ -81,13 +86,16 @@ and repeats once. A 422 from a form body means the endpoint expects JSON.
   both; by hand they drift apart.
 - `BASE_PATH` is not visible to the application: the proxy cuts it off. Templates write paths
   with `{{ base }}`; code uses root paths. The trailing slash is removed, because `//static`
-  would be read as another host.
+  would be read as another host. The value is read once, at module import, from `BASE_PATH` in
+  the environment, so a `.env` edited after the import does not move the prefix.
 - A validation error is a list of objects. `uvicorn_validation` turns it into one phrase for the
-  form; the response shape is `{"detail": "..."}` like other refusals.
+  form; the response shape is `{"detail": "..."}` like other refusals. Only the first three
+  errors are phrased (duplicates collapse), and the phrase is built from the error's type and
+  field, not from pydantic's wording.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          52039847
-uvicorn_base  ff94eb13  unverified
-uvicorn_panel 7d677f7a  unverified
-uvicorn_validation b60b9be9  unverified
+page          c7fca0d9
+uvicorn_base  ff94eb13
+uvicorn_panel 7d677f7a
+uvicorn_validation b60b9be9
 -->

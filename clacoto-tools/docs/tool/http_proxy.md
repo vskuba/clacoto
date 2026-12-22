@@ -69,7 +69,9 @@ larger than for checking one's own IP, because a foreign site through a free exi
 fifteen seconds. Check a batch at once with `asyncio.gather`; a dead address holds the timeout
 whole. Choose the first fit in delivery order, not the fastest answer: the speed of a main page
 says nothing about whether the exit lives through the work. The scheme in `target` is
-mandatory: a bare domain raises `UnsupportedProtocol` and blames the proxy.
+mandatory: a bare domain is not repaired, the answer comes back `ok: False` with `status: 0` and
+the words `UnsupportedProtocol` in `error` — the same shape a dead proxy gives, so read the reason
+and not only the flag.
 
 ## 6. Where the address is from is a separate question
 
@@ -84,10 +86,12 @@ where = await http_proxy_country(['203.0.113.20', '203.0.113.21'])
 ```
 
 Ask about the **visible** address (`ip` from the check or anonymity result), not the connection
-string. The proxy can be in one country and exit through another. A batch of a hundred is one trip; one by
+string; a port glued to the address is cut off on the way in. The proxy can be in one country and
+exit through another. The lookup itself goes direct, over plain HTTP, not through the channel being
+examined — the proxy is never asked where it is. A batch of a hundred is one trip; one by
 one is a hundred trips, and the free service starts refusing. Between batches take a pause: the
 limit is 15 requests a minute. Unrecognized addresses are absent from the answer, not empty
-strings.
+strings, and a found line carries `country` and `isp`.
 
 ## 7. A refusal is a result, not an incident
 
@@ -97,21 +101,53 @@ shape as success, with `ok: False` and a textual `error`, so the caller stores t
 one code path. The address service is `HTTP_PROXY_CHECK_URL`; the header service is
 `HTTP_PROXY_HEADERS_URL` and is asked only for anonymity.
 
+The refusal words come from a table keyed by the exception's name — `ConnectTimeout` reads as "the
+proxy did not answer in time", `ProxyError` as "the proxy refused, check the login and password" —
+cut at 200 characters. A `socks5://` line on a machine without `socksio` is named apart as a missing
+dependency: it is fixed by installing a package, not by changing the address. Every check opens its
+own client with redirects turned off, because a reused connection answers "did it work back then".
+`http_proxy_direct_ip` asks the same question without a proxy and repeats its cached answer for half
+an hour; `force=True` asks again.
+
 ## 8. Parsing the provider's line
 
 Channels are bought in batches with formats such as `socks5://user:pass@host:1080`,
 `host:1080:user:pass`, and `host:1080`. `http_proxy_parse` understands these. A password with `:`
-and `@` is ambiguous in the short record; enter such a channel with a full scheme.
+and `@` is ambiguous in the short record; enter such a channel with a full scheme. Where the guess
+is safe, it is made: an `@` inside a short line's password stays there, because the last `@` counts
+as the separator only when what follows looks like `host:port`, and after the login everything left
+is the password, colons included. A line with three colon-separated parts, a port that is not
+digits, or a scheme outside `http, https, socks5, socks5h` fails with a `ValueError` in words; a
+line without a scheme counts as `http`, so SOCKS must be named.
 
 `http_proxy_url` escapes login and password for httpx and Playwright; `http_proxy_ws_url` decodes
-them for `websockets`. Confusing them gives 407 in a socket with working HTTP.
+them for `websockets`. Confusing them gives 407 in a socket with working HTTP. The parts come back
+from parsing exactly as the line held them: a line already carrying an escaped password parses to
+that escaped form, and `http_proxy_parse(http_proxy_url(…))` returns the escape, not the secret.
+For a log there is `http_proxy_hide`, which keeps the login and puts three dots in place of the
+password; an address with no credentials is returned unchanged.
 
 ## 9. Proxy pool
 
-`http_proxy_pool_fetch(sources, limit)` pulls an `ip:port` list. `http_proxy_pool_alive` warms
-candidates in parallel and keeps only those alive for the target site; a list degrades within
-minutes. `http_proxy_pool_rotate(proxies, per_ip)` is an attempt counter: its `next()` gives the next live
-proxy, and `burn()` skips a burnt one.
+`http_proxy_pool_fetch(sources, limit)` asks six public list-apis at once, twenty seconds apiece,
+reads `ip` and `port` out of the JSON shapes or scans plain text for `ip:port`, and cuts duplicates
+between the sources; every source that brought nothing is named in `errors`. `limit` cuts the list
+after the duplicates were removed. For exits of one country there is
+`http_proxy_pool_country_sources(code)`: the code goes into four addresses in the case each service
+wants, and the wrong case is an empty list without explanations. A declared country is a label, not
+a fact — confirm what arrived with `http_proxy_country`.
+
+`http_proxy_pool_alive(proxies, probe, workers, timeout)` warms candidates in parallel, forty at a
+time, six seconds each: a GET with a browser user agent, each probe through its own fresh client,
+the address always given the `http://` scheme. A candidate counts alive on a 200 whose body runs
+over a thousand characters, so a thin placeholder page is a refusal and a login wall is a
+success — the question is this target, not a proxy in general. A list degrades within minutes.
+
+`http_proxy_pool_rotate(proxies, per_ip)` is an attempt counter: its `next()` gives the next live
+proxy, `burn()` strikes one out, and `left()` counts the handouts still due rather than the proxies
+left. Addresses are stored with `http://` in front (an address that already has a scheme is kept as
+it stands), each is handed out `per_ip` times in a round walk, and once everything is burnt `next()`
+returns an empty string rather than raising.
 
 A live foreign proxy is a foreign transport. Pass the address to `http_pool_transport(proxy)`
 rather than mixing exits in one connection.
@@ -138,9 +174,13 @@ usable exit for this target; a 429 or a timeout is a refusal for this attempt.
 - The provider's line is text. Parse it before trusting a field.
 - A live foreign proxy is a foreign transport. Pass the address to `http_pool_transport` rather
   than mixing exits in one connection.
+- The country a free list declares is a label. Confirm it with `http_proxy_country`; that lookup
+  goes direct and not through the exit being examined.
+- Alive for the pool means a 200 whose body runs past a thousand characters. A thin page is a
+  refusal, a login wall is a success.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          33c8d3c7
-http_proxy    2c99ed91  unverified
-http_proxy_pool 11b9069c  unverified
+page          c565c9c0
+http_proxy    2c99ed91
+http_proxy_pool 11b9069c
 -->

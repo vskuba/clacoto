@@ -43,6 +43,10 @@ def http_rest_call(url: str, method: str = 'GET', body=None, auth=None,
     """
     h = {'content-type': 'application/json', 'accept': 'application/json'}
     h.update(headers or {})
+    if '://' not in url:
+        return {'ok': False, 'status': 0,
+                'message': f'no scheme in the address {url!r}: expected https://host/...',
+                'missing': {}}
     host = url.split('/')[2]
     order = [_http_rest_tried.get(host)] + [t for t in _HTTP_REST_AUTH_TRIES
                                            if t != _http_rest_tried.get(host)]

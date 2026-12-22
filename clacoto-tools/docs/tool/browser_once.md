@@ -21,13 +21,13 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser pdf https://ex
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser run scenario.json --var login=demo
 ```
 
-`read` takes `--selector` and `--links`; `snapshot` takes `--selector` and `--all`; `shot` takes `--selector` and `--full`; `run` takes repeatable `--var NAME=VALUE`.
+`read` takes `--selector` (`body` by default) and `--links`; `snapshot` takes `--selector` and `--all`, which lists selectors for every element rather than the clickable ones; `shot` takes `--selector` and `--full`; `run` takes repeatable `--var NAME=VALUE`. The page gets 60 s to open — twice the service's default, because the command is typed by hand against a slow network. The exit code is 0 on success, 1 when a read, a frame or a scenario step failed, 130 on Ctrl+C.
 
 ## 3. How it works
 
-The command parses a subcommand, opens the URL in a temporary Playwright Chromium, calls the matching module and closes the browser. `read` uses the visible-text walk; `snapshot` returns the accessibility tree with computed selectors; `shot` writes a frame (a selector crop or the whole page); `pdf` writes a PDF; `run` executes a JSON scenario with the same engine as `browser_scenario`.
+The command parses a subcommand, starts the browser pool in its own process, opens the URL in a session named `cli: <command>`, calls the matching module, and closes the session and the pool in `finally`. `read` uses the visible-text walk and prints the title and the address above the text; `snapshot` returns the accessibility tree with computed selectors and then the element list; `shot` writes a frame (a selector crop or the whole page) as JPEG; `pdf` writes a PDF; `run` executes a JSON scenario with the same engine as `browser_scenario`, printing each step and the collected values.
 
-Because the browser is temporary, no login survives and no session is visible to the container. The scenario file is the same JSON shape used by the store.
+Because the browser is temporary, no login survives and no session is visible to the container. The scenario file is the same JSON shape used by the store, and every `--var` arrives as a plain variable, not a secret: the values show in the printed trace, since a person typed them into the shell themselves.
 
 ## 4. Known problems
 
@@ -38,6 +38,6 @@ Because the browser is temporary, no login survives and no session is visible to
 - **A page that keeps drawing may delay `snapshot`.** The accessibility tree is taken after load; a later modal needs `browser_probe` with preparation steps.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2b33e6ea
-browser       5a280eab  unverified
+page          e0062247
+browser       5a280eab
 -->

@@ -23,7 +23,7 @@ done = js_static_run(
 assert done.returncode == 0, done.stderr
 ```
 
-`script` is the module body; `roots` are the static directories in search order (the project's own first, then the shared one); `prefix` is the served path prefix (default `/static/`); `timeout` bounds the node process (default 60 seconds). A missing `node` raises `FileNotFoundError`.
+`script` is the module body; `roots` are the static directories in search order (the project's own first, then the shared one) — an empty or `None` entry is dropped quietly, so a project without a shared submodule passes a placeholder; `prefix` is the served path prefix (default `/static/`); `timeout` bounds the node process (default 60 seconds). A missing `node` raises `FileNotFoundError`.
 
 ## 3. How it works
 
@@ -37,11 +37,12 @@ The environment carries the roots and prefix to the node process. The returned p
 - **The roots order is the serving's order.** The project's own directory first, then the shared submodule; a different order tests a file the server would not serve.
 - **The prefix must match the server.** The default `/static/` matches the panel's serving; a different deployment needs its own prefix.
 - **A failure is not raised.** `returncode` and `stderr` carry the reason; the caller must assert.
+- **A static path no root holds looks like a broken hook.** node answers the same `ERR_MODULE_NOT_FOUND` it gives without any resolver, so before suspecting the hook compare the roots with where the serving really finds the file.
 - **A timeout is an exception from the process runner.** Give a cold start enough margin; a long import chain can approach the limit.
 - **A computed import is not resolved.** Only a specifier starting with the prefix is mapped; a relative import behaves as normal node resolution.
 - **The helper does not install dependencies.** It runs an existing module; a missing package is a node error in `stderr`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7a1a1c1e
-js_static     5a74488f  unverified
+page          6406008e
+js_static     5a74488f
 -->

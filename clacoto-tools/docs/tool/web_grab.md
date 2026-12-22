@@ -22,7 +22,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_grab https://example.
 
 ## 3. How it works
 
-Each address is requested with a browser user agent. The response body is checked by its magic head; the file type is decided by the bytes, not the URL extension. A page instead of a file is refused with a reason in `why` and is not written under an image extension. For a JSON API, the dotted path selects the links; `*` expands lists and dictionary values, so a page map under `pages` yields all URLs (with MediaWiki the `pages` keys are page ids). A file without a recognized head is saved with a guessed extension, and the mismatch is visible in the row.
+Each address is requested with a browser user agent. The response body is checked by its magic head; the file type is decided by the bytes, not the URL extension. The HTTP status is not inspected at all — only the head: a 404 that serves a real file saves, a 200 that serves a page is refused. A page instead of a file is refused with a reason in `why` and is not written under an image extension. For a JSON API, the dotted path selects the links (only when `--path` is given and the answer starts with `{` or `[`; without a path a JSON answer downloads as a file); `*` expands lists and dictionary values, so a page map under `pages` yields all URLs (with MediaWiki the `pages` keys are page ids). A name without a suffix gets the sniffed extension appended; a file that fails the `file_check` against its extension is deleted and reported in `why`.
 
 ## 4. Known problems
 
@@ -32,8 +32,9 @@ Each address is requested with a browser user agent. The response body is checke
 - **A JSON API may paginate.** `--path` expands one answer; a next-page token is the caller's job.
 - **A login-only file will not download.** A cookie or a session belongs to another client; use the browser tools.
 - **A batch can be rate-limited.** The module reports each address; a 429 is a refusal, not a retry loop.
+- **The same name twice overwrites.** Files are written under the URL's basename, so two addresses with the same last segment share one file.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          667072ad
-web_grab      f246dc0b  unverified
+page          0bf567fb
+web_grab      f246dc0b
 -->

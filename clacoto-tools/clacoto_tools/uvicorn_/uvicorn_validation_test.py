@@ -110,9 +110,10 @@ def test_uvicorn_validation_stops_after_three():
 
 
 def test_uvicorn_validation_empty_says_something():
-    """There is no list at all — not an empty string into the form, but a general phrase."""
-    assert uvicorn_validation_message([]) == 'check that the fields are filled in'
-    assert uvicorn_validation_message(None) == 'check that the fields are filled in'
+    """There is no list at all — not an empty string into the form, but a general phrase,
+    capitalized like every other one."""
+    assert uvicorn_validation_message([]) == 'Check that the fields are filled in'
+    assert uvicorn_validation_message(None) == 'Check that the fields are filled in'
 
 
 # ————— the answer —————

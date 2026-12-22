@@ -493,6 +493,9 @@ def browser_scenario_variables_used(scenario: BrowserScenario) -> list[str]:
             for name in BROWSER_SCENARIO_VAR_RE.findall(text):
                 if name not in names:
                     names.append(name)
+        for name in _fields_variables(step.fields):
+            if name not in names:
+                names.append(name)
 
     return names
 
@@ -529,6 +532,19 @@ def browser_scenario_step_target(step: BrowserScenarioStep) -> str:
 
     """
     return step.url or step.selector or step.key or step.value
+
+
+def _fields_variables(fields) -> list[str]:
+    """The `{{variables}}` in the fields' tree selectors, nested lists included, without repeats."""
+    names: list[str] = []
+    for field in fields or ():
+        for name in BROWSER_SCENARIO_VAR_RE.findall(field.selector):
+            if name not in names:
+                names.append(name)
+        for name in _fields_variables(field.fields):
+            if name not in names:
+                names.append(name)
+    return names
 
 
 def _fields_depth_check(fields: list, left: int) -> None:

@@ -243,8 +243,9 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
         return '\n'.join(text for text in texts if text)
 
     if action == 'extract_rows':
-        return await browser_scenario_rows_collect(page.locator(selector), step.fields,
-                                                   timeout, BROWSER_SCENARIO_FIELDS_DEPTH)
+        return await browser_scenario_rows_collect(
+            page.locator(selector), _fields_rendered(step.fields, values),
+            timeout, BROWSER_SCENARIO_FIELDS_DEPTH)
 
     if action == 'net_watch':
         if state.get('net') is None:
@@ -275,6 +276,17 @@ async def browser_scenario_step_apply(page, step: BrowserScenarioStep, values: d
         return text
 
     raise ValueError(f'unknown action: {action}')
+
+
+def _fields_rendered(fields, values: dict) -> list:
+    """The fields' tree with selectors substituted: the run's values reach nested rows too.
+
+    The scenario itself stays before substitution — copies are made, the originals are not
+    rewritten, so the journal keeps `{{...}}` and a second run sees the same step.
+    """
+    return [field.model_copy(update={
+        'selector': browser_scenario_render(field.selector, values),
+        'fields': _fields_rendered(field.fields, values)}) for field in fields]
 
 
 def _step_point(value: str):

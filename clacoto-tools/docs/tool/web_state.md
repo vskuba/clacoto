@@ -15,16 +15,16 @@ Use it when the fact is already exposed by an API handle: a plan, a counter, a l
 ```bash
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_state https://panel.example/api/state --field plan.params.steps
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_state https://panel.example/api/orders \
-  --params page=2 --method GET --field result.items
+  --params page=2 --method GET --field items
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_state https://panel.example/api/save \
   --method POST --body '{"draft":true}' --field ok
 ```
 
-`--params NAME=value` repeats; `--method` sets the HTTP method; `--body` is a JSON body; `--field` is a dotted path inside the answer. Without `--field` the whole unwrapped answer is returned.
+`--params NAME=value` repeats; `--method` sets the HTTP method; `--body` is JSON text, parsed by the CLI and sent as one encoded object (invalid JSON is a usage error, exit 2); `--field` is a dotted path inside the answer. Without `--field` the whole unwrapped answer is returned.
 
 ## 3. How it works
 
-The module reads the project's panel account from `.env`, opens a client with the same login, sends the request and parses the JSON. The `result` envelope is removed silently; a field path walks dictionaries and lists (`plan.params.steps`). A non-JSON answer is an error, not an empty field. The account and token stay in the environment; they are not printed in the answer.
+The module reads the project's panel account from `.env`, opens a client with the same login, sends the request and parses the JSON. The `result` envelope is removed silently (when the answer is a dict with that key); a field path walks dictionaries and lists by key or numeric index, and `*` walks a whole list collecting the rest of the path. A non-2xx answer is a `RuntimeError` with the code and the first 300 characters; a missing segment is a `KeyError` naming it. From Python, `login=False` skips the login and `login={'username', 'password'}` overrides `.env`. The account and token stay in the environment; they are not printed in the answer.
 
 ## 4. Known problems
 
@@ -34,8 +34,9 @@ The module reads the project's panel account from `.env`, opens a client with th
 - **A write handle changes state.** `--method POST` and `--body` are real calls; do not use them for reconnaissance.
 - **A field path is not a query language.** It walks dictionaries and lists by key or index; a filter or a sum belongs in the caller.
 - **The request uses the panel's login.** A cookie or token from another environment will not work; use the project's account.
+- **The CLI has no `--login` flag.** It always logs in from `.env`; from Python use `login=False` to skip it.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fea723c6
-web_state     6ac834cc  unverified
+page          7703a448
+web_state     6ac834cc
 -->

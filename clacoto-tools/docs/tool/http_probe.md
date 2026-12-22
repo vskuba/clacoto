@@ -21,19 +21,28 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.http_.http_watch https://api.ex
 
 `http_rest call` accepts `--method`, `--body`, `--auth`, and repeated `--header KEY=value`. The
 auth value may be a single-quoted `'$NAME'`, taken from the environment so the key does not show in
-`ps`.
-`http_watch` accepts `--field`, `--expect`, `--timeout`, and `--format json|value`.
+`ps`; a `$NAME` that is not set reads as no key at all. `--body` is JSON or the run stops with a
+line about the body and exit 1. `http_watch` accepts `--field`, `--header KEY=value`, `--expect`,
+`--timeout` (15 seconds), and `--format json|value`; `json` prints the whole answer including
+`probe`, `value` prints the single value. Both exit 0 on a good outcome and 1 on a refusal; with
+`--expect` the comparison is textual, against `str(value_of)`, and the code says matched or not.
 
 ## 3. How it is arranged
 
-- `http_rest_call` makes one call. The key header is chosen from `x-api-key` or
-  `Authorization: Bearer` and remembered per host for the process. A 400 with zod `issues` turns
-  into `{'message', 'missing': {path: expectation}}`; the body skeleton for a repeat call is
-  assembled from `missing`.
-- `http_rest_schema` walks openapi candidates such as `/api/openapi.json`. A hit gives the
-  routes; a miss returns `found: None`.
-- `http_watch` is the API twin of `state_watch`: it returns `{value_of, probe}`, and the probe is
-  a ready watcher command.
+- `http_rest_call` makes one call, twenty seconds apiece. The key header is tried as `x-api-key`,
+  then `Authorization: Bearer`, and the one that worked is remembered per host — the host key
+  includes the port, and a later success without a key clears the guess. A 401 moves to the next
+  candidate; a 401 from every candidate returns the last answer with the header named in words. Any
+  other error status comes back at once with `message` and, on a 400 carrying zod `issues`,
+  `missing: {path: expectation}` plus the first 400 characters of the raw body; the body skeleton
+  for a repeat call is assembled from `missing`. A success body that is not JSON arrives as bytes.
+- `http_rest_schema` walks five openapi candidates — `/api/openapi.json`, `/openapi.json`,
+  `/api/docs-json`, `/swagger.json`, `/v1/openapi.json`. A hit gives `found` as that candidate's
+  full address and `routes` as `GET /path` lines taken from `paths`; a miss gives `found: None` and
+  an empty list.
+- `http_watch` is the API twin of `state_watch`: it returns `{value_of, probe}`, and the probe is a
+  ready watcher command ending in `--format value`. The path is dot-separated, and a numeric joint
+  indexes a list (`items.0.state`, negatives allowed).
 - `mcp_client_tools` and `mcp_client_call` use streamable HTTP: `initialize`, then
   `Mcp-Session-Id`, then `notifications/initialized`, then `tools/*`. SSE `data:` lines are
   parsed; a tool error is returned as `{'error': ...}` without an exception.
@@ -57,14 +66,19 @@ that skeleton instead of guessing field names.
   result is about the server; in that case call the same tool over honest REST.
 - `x-api-key` is not a dogma. Foreign APIs use a prefix, no prefix, or Bearer. The module guesses
   over candidates.
-- `http_rest` keeps the module singleton `_http_rest_tried` of tried headers; it lives until the
-  process ends. A long-lived import can retain a guess across unrelated hosts if the host key is
-  reused.
+- `http_rest` keeps the module singleton `_http_rest_tried` of headers by host; it lives until the
+  process ends. The guess belongs to one host and port, so another host never inherits it, but a
+  successful key-less call writes an empty guess and the next call with a key starts guessing again.
+- An address without a scheme is not repaired. It answers in words — `ok: False`, `status: 0`,
+  `no scheme in the address …: expected https://host/...` — instead of raising.
+- A `--header` written without `=` stops with a message about the body not parsing as JSON. The body
+  is fine; the header line is what has nothing to split on.
 - `http_watch --expect` returns 0 only when the value matches; a timeout is exit 1, not an
-  exception.
+  exception. Without `--expect` the code is 1 whenever the answer carries `error`. A field that
+  exists but holds JSON `null` is reported as `no field …`, the same words as a vanished one.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c74b2f41
-http_rest     3251178d  unverified
-http_watch    a1a20433  unverified
+page          089cb9d2
+http_rest     3251178d
+http_watch    a1a20433
 -->

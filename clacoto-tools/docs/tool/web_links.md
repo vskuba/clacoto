@@ -20,7 +20,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_links --workers 4 a.m
 `--workers N` bounds parallel checks. From Python:
 
 ```python
-from web_.web_links import web_links_check
+from clacoto_tools.web_.web_links import web_links_check
 
 r = web_links_check(['note.md', 'map.html'], workers=4)
 r['checked']   # unique links
@@ -30,7 +30,7 @@ r['ask']       # 401/403/405/429 and 5xx: decided by hand
 
 ## 3. How it works
 
-The extractor skips fragments and malformed prose, restores Wikipedia parentheses, and requires a host with a dot. One URL is checked once regardless of how many files mention it. A 2xx/3xx is `ok`; 404/410 is `dead`; a connect error or timeout after four tries with a growing pause is `dead`; 401/403/405/429 and 5xx are `ask` because the server exists but refuses a script. A 429 is a rate limit, not a dead page.
+The extractor trims trailing prose punctuation (`. , ; : ! ?`), restores Wikipedia parentheses, unescapes `&amp;`, keeps the `#fragment` as part of the address, and requires a host with a dot (so `https://www` in prose and `localhost:8080` are ignored). One URL is checked once regardless of how many files mention it; rows come back sorted by URL. A 2xx/3xx is `ok`; any other 4xx is `dead`; a connect error or timeout after four tries with a growing pause is `dead` (status 0); 401/403/405/429 and 5xx are `ask` because the server exists but refuses a script. A 429 is a rate limit, not a dead page.
 
 The user agent is `research-script/1.0 (contact: …)`, not a browser string: Wikipedia and a registry repel a browser agent with a 403, and the check would give live links out as dead. A connect error is repeated up to four times with a growing pause, because the archive answers both in two seconds and with refusals in a row — in a parallel run that is throttling, not a snapshot's death.
 
@@ -44,6 +44,6 @@ The user agent is `research-script/1.0 (contact: …)`, not a browser string: Wi
 - **A file can contain a dead link inside a code block.** The extractor reads text; review a `dead` row's `where` before editing.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ac79f9f9
-web_links     4eabad1e  unverified
+page          f0f14655
+web_links     4eabad1e
 -->

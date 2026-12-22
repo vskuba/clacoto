@@ -99,7 +99,7 @@ def _origin(url: str) -> str:
 
 if __name__ == '__main__':
     import argparse
-    import json as _json
+    import json as json_
     ap = argparse.ArgumentParser(
         description='Ask a live panel and return a field of the answer from under the '
                     'result envelope (the account — from the project .env).')
@@ -111,7 +111,14 @@ if __name__ == '__main__':
     ap.add_argument('--field', default='',
                     help='a dotted path inside the answer, e.g. plan.params.steps')
     ns = ap.parse_args()
-    print(_json.dumps(web_state(
+    if ns.body:
+        try:
+            body = json_.loads(ns.body)
+        except ValueError as err:
+            ap.error(f'--body is not valid JSON: {err}')
+    else:
+        body = None
+    print(json_.dumps(web_state(
         ns.url, params=dict(p.split('=', 1) for p in ns.params) or None,
-        method=ns.method, json_body=ns.body or None, field=ns.field),
+        method=ns.method, json_body=body, field=ns.field),
         ensure_ascii=False))

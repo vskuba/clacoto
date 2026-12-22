@@ -63,7 +63,7 @@ def http_hops_trace(url: str, *, method: str = 'GET', max_hops: int = 6,
         err = f'{type(e).__name__}'
     final = hops[-1]['url'] if hops else url
     cross = _hops_cross(url, final)
-    return {'ok': not err and hops, 'start': url, 'final': str(final),
+    return {'ok': not err and bool(hops), 'start': url, 'final': str(final),
             'code': code, 'hops': hops, 'cross': cross, 'error': err}
 
 

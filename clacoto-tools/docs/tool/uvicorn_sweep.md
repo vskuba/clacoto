@@ -8,8 +8,8 @@ Search: walk panel pages find dead, panel page module died, page stuck loading, 
 
 The suite checks the domain and the handlers, but does not answer whether a human sees the page.
 Between a green suite and a working page lies a layer where the most unpleasant defects live:
-markup drawn, buttons dead. `uvicorn_sweep` visits pages in a browser and reports findings. The
-return code equals the number of pages with findings, so the walk can gate a deployment.
+markup drawn, buttons dead. `uvicorn_sweep` visits pages in a browser and reports findings. The return code is 1 when at
+least one page has findings, 0 when all are intact, so the walk can gate a deployment.
 
 ## 2. Commands
 
@@ -40,8 +40,9 @@ looking for.
 | Find (code label) | Sign |
 |-------------------|------|
 | `MODULE DIED` | a `page-error` in the console |
+| `JS:` | an error caught after load — `window` error or an unhandled promise |
 | `STUCK on "Загрузка…"` (the panel's own caption, "Loading…") | the caption remained in the visible panel |
-| `EMPTY` | the panel has fewer than 20 characters |
+| `EMPTY` | the visible `.page-pane` (else the whole body) has fewer than 20 characters |
 | `did not load` | a resource answered 4xx or 5xx |
 | `did not open` | the browser did not reach the page |
 | `the sweep did not finish` | the script returned no value; the page died earlier |
@@ -75,8 +76,8 @@ Check a handful of pages and read the summary:
 PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_sweep / /admin/orders /admin/data --skip /node/list
 ```
 
-The output marks each page with a check or a cross and prints `pages with findings: 1 of 3`. A
-nonzero exit means at least one page has a finding; the exit value is the number of such pages.
+The output marks each page with a check or a cross and prints `pages with findings: 1 of 3`. The
+exit code is 1 whenever at least one page has a finding, 0 when all are intact.
 
 ## 9. Pitfalls
 
@@ -84,9 +85,12 @@ nonzero exit means at least one page has a finding; the exit value is the number
 - Filtering the console by the `error` level sees broken resources, not a code breakage.
 - A list of tabs as an argument drifts from the markup silently.
 - Counting a favicon's 404 as a find makes the walk noisy on every intact page.
+- `--skip` matches by substring: `/node/list` also swallows `/node/list-extra`.
 - A page behind login needs a mirror with the cookie, not the raw panel URL.
+- The whole sweep gets a fixed 20-second budget; a page with many tabs can run out of it and be
+  reported as `the sweep did not finish`, which is a finding, not an intact page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1025f2e8
-uvicorn_sweep 8485283c  unverified
+page          30885d15
+uvicorn_sweep 8485283c
 -->

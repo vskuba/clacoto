@@ -22,11 +22,11 @@ network = await browser_wait_network_idle(page, quiet_ms=500, timeout_ms=10000)
 seen = await browser_wait_text(page, 'Saved', selector='main', timeout_ms=8000)
 ```
 
-`browser_wait_dom_stable` and `browser_wait_network_idle` return a dict with `calm` and the waited time; `browser_wait_text` returns a bool.
+`browser_wait_dom_stable` returns `{waited_ms, mutations, calm}`, `browser_wait_network_idle` returns `{waited_ms, requests, idle}`, `browser_wait_text` returns `True` or raises. The quiet window is 500 ms and the cap 10 s by default; both are arguments.
 
 ## 3. How it works
 
-The DOM wait installs a `MutationObserver` in the page and resolves after `quiet_ms` without a mutation or after `timeout_ms`. The network wait listens to request activity and resolves after a quiet window. The text wait polls the visible text (inside `selector` when given) until the substring appears or the timeout expires. A timeout is a result, not an exception: the dict keeps `calm=False`, and the text wait returns `False`.
+The DOM wait installs a `MutationObserver` in the page — counting changes from Python would push every DOM change across the bridge — and resolves after `quiet_ms` without a mutation or after `timeout_ms`, checked every 50 ms. Python puts its own cap over the page's (`timeout_ms` plus one quiet window): a promise inside a page stuck on its own JavaScript never resolves, and such a wait answers `mutations: 0` with `calm: False`. The network wait counts requests in flight on `request`/`requestfinished`/`requestfailed` — not "zero requests for half a second", as `wait_for_load_state('networkidle')` does, which is tied to navigation and returns at once after a click that does not move the page. A site that polls the server once a second therefore does become idle between the polls. The listeners are removed in a `finally`: sessions are reused. The text wait compares the awaited string against `innerText`, the visible text, inside `selector` when one is given — and a selector that matches nothing never matches, whatever the page shows — so a hidden template in the markup is not a match; the text goes to the page as an argument, never substituted into code, and is not put through `:has-text()` for the same reason. A timeout is a result for the two dict waits — `calm` or `idle` comes back `False` — but the text wait raises `TimeoutError` naming the text and the milliseconds, and an empty text raises `ValueError` at once.
 
 The same pattern is used on the phone (`adb_state_settle`): wait for a window of silence, not for an event that may lie.
 
@@ -35,10 +35,11 @@ The same pattern is used on the phone (`adb_state_settle`): wait for a window of
 - **An animation never calms.** A page with a running animation or a timer can fail the DOM wait; use the network wait or a specific text.
 - **Long polling keeps the network busy.** A chat page may never be network-idle; wait for the specific message text instead.
 - **A text wait is a substring.** Waiting for `total` also matches `subtotal`; use a full phrase or a number that appears once.
-- **A timeout does not raise.** Check `calm` or the bool before assuming the page is ready.
+- **The two dict waits do not raise on a timeout, the text wait does.** Check `calm` or `idle` before assuming the page is ready; catch `TimeoutError` around `browser_wait_text`, and give it a non-empty text — an empty one is a `ValueError` on the spot.
+- **A page frozen on its own JavaScript reads as “never stable”.** `browser_wait_dom_stable` answers `mutations: 0` and `calm: False` after its own cap, which looks like a busy page rather than a dead one.
 - **The DOM wait counts every mutation.** A page with hover effects or a live clock may never be stable; narrow the scope in the caller.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b54514a7
-browser_wait  57a69cae  unverified
+page          f7cc473c
+browser_wait  57a69cae
 -->

@@ -85,7 +85,7 @@ def uvicorn_validation_message(errors: list) -> str:
             parts.append(text)
 
     if not parts:
-        return 'check that the fields are filled in'
+        parts = ['check that the fields are filled in']
 
     # The first letter capitalized — the phrase lands right in the form, not in the
     # middle of someone else's sentence.

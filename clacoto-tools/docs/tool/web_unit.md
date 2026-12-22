@@ -21,9 +21,9 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_unit ./index.html ./t
 
 ## 3. How it works
 
-The module extracts the page's last inline script, prepends the test file, and runs it under node with stubs that create nodes on demand. `FileReader` and `Image` callbacks fire asynchronously (`setTimeout`), so a test awaits `tick()` after an event. `form.elements` and `getElementById` share one registry so a test sees the same field through both entrances. The `Image` stub asks the page for `__image_size(url)`; a `[width, height]` answer sizes the image, and `null` makes it fire `onerror`. The CLI exits 1 when a test fails.
+The module extracts the page's last inline script, appends the test file after it, and runs the whole under node with stubs that create nodes on demand. `FileReader` and `Image` callbacks fire asynchronously (`setTimeout`), so a test awaits `tick()` after an event. `form.elements` and `getElementById` share one registry so a test sees the same field through both entrances. The `Image` stub asks the tests for `global.__image_size(url)`; a `[width, height]` answer sizes the image, and `null` makes it fire `onerror`; without it the stub reports 706×706. The CLI exits 1 when a test fails and 2 when the tests throw before the summary.
 
-The test file uses `t(name, fn)` for a test, `fire(node, event)` to dispatch, `tick()` to wait for an async callback and `storage` for a localStorage-like map. A missing node is created rather than raising, which mirrors a document that a script queries before the template exists.
+The test file uses `t(name, cond)` for a check (a boolean, not a function), `fire(id_or_node, type)` to dispatch, `await tick()` to wait for an async callback and `storage(key)` to read one `localStorage` entry. `web_unit_run` returns `{'passed', 'failed', 'results', 'log'}` where `log` is node's stderr. A missing node is created rather than raising, which mirrors a document that a script queries before the template exists.
 
 ## 4. Known problems
 
@@ -36,6 +36,6 @@ The test file uses `t(name, fn)` for a test, `fire(node, event)` to dispatch, `t
 - **A green unit run says nothing about rendering.** Check the frame or geometry separately with `web_shot` and `web_probe`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          84526ea1
-web_unit      e2fe5f52  unverified
+page          b711007b
+web_unit      e2fe5f52
 -->

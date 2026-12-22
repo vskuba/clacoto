@@ -42,6 +42,16 @@ def test_parse_collects_root_fields_with_args():
     assert mutation['setX']['args'] == {'list': '[String!]', 'mode': 'Mode'}
 
 
+def test_parse_input_field_default_stays_out_of_the_type():
+    """An input field's default is not part of its type: `limit: Int = 2` parses as `Int`."""
+    types = http_graphql_schema_parse(
+        'input Pager { limit: Int = 2\n  offset: Int = 0\n  query: String = "all" }')
+    fields = types['Pager']['fields']
+    assert fields['limit'] == {'args': {}, 'type': 'Int'}
+    assert fields['offset']['type'] == 'Int'
+    assert fields['query']['type'] == 'String'
+
+
 def test_parse_keeps_enum_values_and_drops_descriptions():
     types = http_graphql_schema_parse(SDL)
     assert types['Mode']['values'] == ['A', 'B']

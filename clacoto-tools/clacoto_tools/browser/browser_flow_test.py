@@ -152,6 +152,17 @@ def test_clean_keeps_plain_fields():
     assert browser_flow_clean(row) == row
 
 
+def test_attach_marks_only_the_main_frames_navigation_as_a_visit():
+    """An iframe document is a navigation request too; only a main-frame visit belongs to the chain."""
+    page = _AttachPage()
+    state = {'rows': [], 'by_req': {}}
+    flow._attach(page, state)
+    page.handlers['request'](_AttachRequest('https://p/start', page.main_frame))
+    page.handlers['request'](_AttachRequest('https://ads.example/frame', object()))
+    page.handlers['request'](_AttachRequest('https://p/app.js', page.main_frame, navigation=False))
+    assert [row['nav'] for row in state['rows']] == [True, False, False]
+
+
 class _Page:
     """A stand-in tab: the address changes with the pause counter, like a live redirect."""
 
@@ -212,3 +223,28 @@ def _req(url, status, location=None, nav=True, method='GET'):
 
 def _nav(url):
     return {'ev': 'nav', 'url': url}
+
+
+class _AttachPage:
+    """A stand-in tab for `_attach`: a handler registry and its main frame."""
+
+    def __init__(self):
+        self.main_frame = object()
+        self.handlers = {}
+
+    def on(self, name, fn):
+        self.handlers[name] = fn
+
+
+class _AttachRequest:
+    """A stand-in Playwright request: a navigation flag and the frame it belongs to."""
+
+    def __init__(self, url, frame, navigation=True, method='GET'):
+        self.url, self.frame, self.method = url, frame, method
+        self._navigation = navigation
+        self.resource_type = 'document'
+        self.post_data = ''
+        self.headers = {}
+
+    def is_navigation_request(self):
+        return self._navigation

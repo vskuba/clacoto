@@ -300,6 +300,17 @@ def test_variables_missing_names_what_blocks_the_run():
     assert browser_scenario_variables_missing(scenario, {'login': 'a', 'password': 'b'}) == []
 
 
+def test_variables_used_and_missing_read_nested_field_selectors():
+    """A `{{variable}}` in an extract_rows field selector is used and must be passed like the step's own."""
+    scenario = BrowserScenario(name='n', steps=[{
+        'action': 'extract_rows', 'selector': '.{{kind}}', 'name': 'rows',
+        'fields': [{'name': 'title', 'selector': '.{{field}}'},
+                   {'name': 'gallery', 'selector': '.gallery',
+                    'fields': [{'name': 'pic', 'selector': 'img[alt={{alt}}]'}]}]}])
+    assert browser_scenario_variables_used(scenario) == ['kind', 'field', 'alt']
+    assert browser_scenario_variables_missing(scenario, {'kind': 'card', 'field': 't'}) == ['alt']
+
+
 def test_render_substitutes_known_and_keeps_unknown():
     """An unknown name stays as is — about it `..._missing` already spoke."""
     assert browser_scenario_render('a{{ b }}c{{x}}', {'b': 1}) == 'a1c{{x}}'

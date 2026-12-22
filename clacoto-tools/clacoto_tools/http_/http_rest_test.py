@@ -129,6 +129,16 @@ def test_host_unreachable_is_status_zero(fake_net):
     assert not got['ok'] and got['status'] == 0 and 'no route' in got['message']
 
 
+def test_schemeless_address_is_a_refusal_in_words(fake_net):
+    """`example.com/v1` — the tool's own refusal in words, not an IndexError from the host cut."""
+    sent = fake_net(_Resp({'ok': 1}))
+    got = http_rest_call('example.com/v1')
+    assert got == {'ok': False, 'status': 0,
+                   'message': "no scheme in the address 'example.com/v1': expected https://host/...",
+                   'missing': {}}
+    assert sent == []
+
+
 # ————— schema: trying candidates through —————
 
 def test_schema_stops_at_first_candidate_with_paths(monkeypatch):

@@ -20,13 +20,13 @@ downloaded = await browser_file_download(page, '#export', timeout_ms=60000,
                                          directory='/tmp/browser_download')
 ```
 
-`paths` may be a comma-separated list; `timeout_ms` bounds the element and the download; `directory` is where the downloaded file lands.
+`paths` may be a comma-separated list, up to 10 files at a time; `timeout_ms` bounds the element and the download — 10 s for the upload and 60 s for the download by default; `directory` is where the downloaded file lands.
 
 ## 3. How it works
 
-Upload first tries to assign the file directly to a real `input[type=file]`. If the element is a button or a hidden input created on click, it clicks and catches the file chooser with Playwright's `expect_file_chooser`. It checks that the file exists on the container before touching the page. Download waits for the download event, takes the file and sanitizes the name the site supplied: directories are dropped and only letters, digits and a few signs remain.
+Upload first tries to assign the file directly to a real `input[type=file]`. If the element is a button or a hidden input created on click, it clicks and catches the file chooser with Playwright's `expect_file_chooser`. It checks that the file exists on the container before touching the page: a missing file raises `FileNotFoundError`, an empty path list raises `ValueError`, and a list of more than ten raises `ValueError` too. Download waits for the download event, takes the file and sanitizes the name the site supplied: directories are dropped, only letters, digits and `.-_` survive, and the result is capped at 100 characters; a download that never starts raises `TimeoutError`.
 
-The default download directory is `BROWSER_DOWNLOAD_DIR` (usually `/tmp/browser_download`). The module is called from a scenario or from a script with a live page.
+The default download directory is `BROWSER_DOWNLOAD_DIR` (usually `/tmp/browser_download`). The saved file is named with a unix-time prefix, `1730000000_report.csv`, and the answer's `suggested` carries the site's original name. The module is called from a scenario or from a script with a live page.
 
 ## 4. Known problems
 
@@ -38,6 +38,6 @@ The default download directory is `BROWSER_DOWNLOAD_DIR` (usually `/tmp/browser_
 - **The file chooser may be blocked by a dialog.** Close a cookie or consent dialog before uploading.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9d9b5c91
-browser_file  cb7e8409  unverified
+page          42186667
+browser_file  cb7e8409
 -->

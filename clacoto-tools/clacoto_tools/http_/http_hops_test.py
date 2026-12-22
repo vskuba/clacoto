@@ -21,7 +21,7 @@ def test_trace_walks_chain_and_stops_on_200(client_script):
     got = http_hops_trace('https://a.test')
     assert [h['code'] for h in got['hops']] == [301, 302, 200]
     assert got['final'] == 'https://b.test/y'      # the relative Location was played out to an address
-    assert got['ok'] and got['error'] == ''
+    assert got['ok'] is True and got['error'] == ''
 
 
 def test_trace_client_does_not_follow_redirects(client_script):

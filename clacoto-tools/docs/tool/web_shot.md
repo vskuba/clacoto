@@ -19,7 +19,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_shot ./index.html --o
 PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_shot ./index.html --out /tmp/popup.png --inject-js 'document.querySelector("#open").click()'
 ```
 
-`--size W,H` sets the viewport; `--budget MS` is the virtual-time budget (default 1200; 0 shoots at once); `--inject-js` runs before the closing body of a local page copy; `--crop x0,y0,x1,y1` trims after the render; `--chrome` chooses the browser binary.
+`--size W,H` sets the viewport (default 1080×2400, a phone); `--budget MS` is the virtual-time budget (default 1200; 0 shoots at once); `--inject-js` runs before the closing body of a local page copy; `--crop x0,y0,x1,y1` trims after the render; `--chrome` chooses the browser binary. `--out` defaults to `/tmp/web_shot.png`. `web_shot_capture` returns `{'file', 'url', 'width', 'height'}` with the PNG's actual dimensions (Chrome may write one pixel more than the window asked for).
 
 ## 3. How it works
 
@@ -39,10 +39,11 @@ A viewport height is not the phone frame height. A `1080×2265` viewport covers 
 - **`--crop` trims after rendering.** The pixels before the crop are untouched; the crop does not change layout.
 - **A long page needs `document.body.scrollHeight` first.** Measure it with `web_probe`, then choose the viewport height and crop; do not guess the bottom.
 - **Chrome under root refuses to start without `--no-sandbox`.** The helper detects the effective user; a manual Chrome command can exit 0 and write nothing.
+- **No browser in `PATH` is not the end.** The search falls into the Playwright cache (`~/.cache/ms-playwright`, highest version) before giving up; a render is capped at 90 seconds.
 - **The injected script runs on a copy of the page.** It opens a popup or sets state for the shot; it does not edit the original file.
 - **The tool answers “how it looks”, not “what the handler does”.** Use `web_drive` for state, `web_probe` for geometry.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d337c95d
-web_shot      fc97c977  unverified
+page          f6f35902
+web_shot      fc97c977
 -->

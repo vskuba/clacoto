@@ -65,6 +65,34 @@ def test_human_did_not_make_it(monkeypatch):
         asyncio.run(step._step_wait_turnstile(_Page(appears_at=10 ** 9), 'sel', '1,20'))
 
 
+def test_extract_rows_substitutes_field_selectors(monkeypatch):
+    """A variable reaches nested field selectors too, not only the step's own selector."""
+    seen = {}
+
+    async def fake_collect(rows, fields, timeout, depth):
+        seen['rows'], seen['fields'] = rows, fields
+        return []
+
+    class FakePage:
+        def locator(self, selector):
+            return 'rows-locator'
+
+    monkeypatch.setattr(step, 'browser_scenario_rows_collect', fake_collect)
+    scenario_step = BrowserScenarioStep(
+        action='extract_rows', selector='.{{kind}}', name='rows',
+        fields=[{'name': 'title', 'selector': '.{{kind}}-title'},
+                {'name': 'gallery', 'selector': '.gallery',
+                 'fields': [{'name': 'pic', 'selector': 'img[alt={{alt}}]'}]}])
+    asyncio.run(step.browser_scenario_step_apply(
+        FakePage(), scenario_step, {'kind': 'card', 'alt': 'cover'}))
+    assert seen['rows'] == 'rows-locator'
+    title, gallery = seen['fields']
+    assert title.selector == '.card-title'
+    assert gallery.selector == '.gallery'
+    assert gallery.fields[0].selector == 'img[alt=cover]'
+    assert scenario_step.fields[0].selector == '.{{kind}}-title', 'the scenario stays before substitution'
+
+
 class _Page:
     """A counting page: `input_value` by the selector answers with a token from the N-th read."""
 

@@ -324,10 +324,14 @@ def _attach(page, state: dict) -> None:
             headers = request.headers
         except Exception:
             headers = {}
+        try:
+            nav = bool(request.is_navigation_request() and request.frame == page.main_frame)
+        except Exception:
+            nav = False
         row = {'ev': 'request', 'ts': _now_ms(), 'method': request.method,
                'url': browser_flow_clean(request.url),
                'type': request.resource_type,
-               'nav': bool(request.is_navigation_request()),
+               'nav': nav,
                'referer': headers.get('referer', ''),
                'post': browser_flow_clean(post)[:BROWSER_FLOW_BODY_LIMIT],
                'status': None, 'location': None}

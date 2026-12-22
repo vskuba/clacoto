@@ -22,7 +22,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_watch https://panel.e
 
 ## 3. How it works
 
-The module loads the page (logging in from the project environment), initializes the page's embedded module, then hangs a `MutationObserver` on each watched node with attribute old values. Before and after each step it evaluates visibility from `getComputedStyle` over the ancestors; an attribute change alone is not the verdict. A step runs as the body of an async function and can use the shell's `wait(fn, ms, base)` to wait for a repaint.
+The module loads the page (logging in from the project environment), initializes the page's embedded module, then hangs a `MutationObserver` on each watched node with attribute old values. Before and after each step it evaluates visibility from `getComputedStyle` over the ancestors; an attribute change alone is not the verdict. The journal is `{'before': {selector: {'visible', 'why'}}, 'steps': [{'step', 'changes': [{'selector', 'attribute', 'was', 'now'}], 'visible': {...}}]}`. A hidden fact names the culprit in `why` (`#id: display` of the ancestor that hid it, or the `display` rule overriding the `hidden` attribute); a missing node is `{'visible': False, 'why': 'no node'}`. A step runs as the body of an async function and can use the shell's `wait(fn, ms, base)` to wait for a repaint.
 
 The observer is on the watched node itself and catches its attributes; hiding by an ancestor does not appear in the mutation record, which is why every journal entry also carries the visibility fact.
 
@@ -36,6 +36,6 @@ The observer is on the watched node itself and catches its attributes; hiding by
 - **The page's login comes from `.env`.** A stale credential yields the logged-out page; check the response before interpreting the journal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c6c351f8
-web_watch     c69b24ad  unverified
+page          96df96ef
+web_watch     c69b24ad
 -->

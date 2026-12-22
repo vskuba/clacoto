@@ -25,9 +25,11 @@ print(source[position:position + 5])
 
 ## 3. How it works
 
-The scanner walks the text once and blanks the interior of `'...'`, `"..."` and `` `...` `` (quotes stay in place, newlines in a template stay), comments `//` and `/* */`, and regex literals including a `[...]` class within the line. The comments are collected in order with their start position and content. Code, brackets and names are untouched, so a marker count over the masked text is a count of code.
+The scanner walks the text once and blanks the interior of `'...'`, `"..."` and `` `...` `` (quotes stay in place, newlines in a template stay), comments `//` and `/* */`, and regex literals including a `[...]` class within the line. The comments are collected in order with their start position and content: `at` is the offset of the
+opening slash, `text` is what follows with the delimiters and the edge whitespace cut away, so a
+block comment keeps the newlines it had. Code, brackets and names are untouched, so a marker count over the masked text is a count of code.
 
-A `/` is judged by the last significant character on the left: after a value it is a division, after an operator or at the start it begins a regex. A wrong guess is safe for the search: an extra “regex” is blanked, and a division has no marker to hide. The whole template literal is blanked; an expression inside `${...}` is not parsed and is not visible as code.
+A `/` is judged by the last significant character on the left: after a value it is a division, after an operator or at the start it begins a regex. The set `JS_MASK_BEFORE_REGEX` is what counts as an operator, so a slash right after a closing parenthesis is read as division — a regex written that way stays in the masked text. A wrong guess is safe for the search: an extra “regex” is blanked, and a division has no marker to hide. The whole template literal is blanked; an expression inside `${...}` is not parsed and is not visible as code.
 
 ## 4. Known problems
 
@@ -36,9 +38,11 @@ A `/` is judged by the last significant character on the left: after a value it 
 - **The comments list is content, not a parser.** A comment inside a string is not in the list; a comment with nested delimiters is returned as the scanner saw it.
 - **Length is preserved, not the text.** Do not use the masked copy as source; slice the original at the same position.
 - **A line comment ends at a newline.** A template literal with `//` inside is protected as a string, not a comment.
+- **A quote that never closes swallows the rest of the line.** A `'` or `"` literal with no closing
+  quote is dimmed up to the newline, and an unclosed backtick takes everything to the end of the file.
 - **The module is a lexer, not a syntax checker.** A broken file is still masked; use `js_check` for parse errors.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          55d24d52
-js_mask       f957f518  unverified
+page          89afa73f
+js_mask       f957f518
 -->
