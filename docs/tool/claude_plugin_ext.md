@@ -24,8 +24,8 @@ PYTHONPATH=src:scripts:. python3 -m claude_plugin.claude_plugin_ext
 PYTHONPATH=src:scripts:. python3 -m pytest scripts/claude_plugin/claude_plugin_ext_test.py
 ```
 
-The first command prints every visible extension module and its file; an empty list means
-the neutral default everywhere.
+The first command prints every visible extension module and its file; when none is visible it
+prints nothing, which means the neutral default everywhere.
 
 ## 3. How it works
 
@@ -58,9 +58,9 @@ plus the harness name:
 | `agent_badge(agent)` | colored work badge | a gray plate with the motor's number or first letter, plus an orange `?` for a question |
 | `agent_tip(agent)` | HTML hover tip | a neutral caption with the motor/name and optional question |
 
-The session panel calls these functions through the base walker or its own `agents`
-entry-point seam; the base walker remains the discovery plumbing
-([`ecosystem.md`](../rule/ecosystem.md)).
+The session plugin asks the `agents` entry point of its own group first. The base walker
+answers only when no entry point provides anything, so an extension visible both ways is
+not counted twice ([`ecosystem.md`](../rule/ecosystem.md)).
 
 The session plugin also exports the public helper `claude_session_switch_short(text, limit)`,
 which collapses whitespace, cuts at the limit and marks the tail with `…`. The old private
@@ -74,6 +74,10 @@ turn), `journal(session_id)` (the journal path when `transcript_path` is absent)
 `usage_signals()` (retro signals for the tool-decisions report). Without an extension,
 `pause` has nothing to detach, `awaiting` is false, `journal` is empty, `temp_scratch`
 returns no roots and `usage_signals` contributes nothing.
+
+The report asks the `usage_signals` providers named in extension registrations first
+([`extension_contract.md`](../rule/extension_contract.md) §4) and walks the
+`claude_hook_ext_*` modules only when no registration provides one.
 
 For several modules of one family, list results are concatenated,
 `claude_plugin_ext_first` takes the first non-empty value, `claude_plugin_ext_any` is true
@@ -107,6 +111,6 @@ over a duplicate from the walker. The base walker does not know the entry-point 
   hook is a short-lived process, so an extension must stay cheap.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d1eb3b36
-claude_plugin_ext 664e8636  unverified
+page          c25ff343
+claude_plugin_ext 664e8636
 -->

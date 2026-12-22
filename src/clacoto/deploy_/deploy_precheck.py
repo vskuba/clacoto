@@ -1578,7 +1578,7 @@ def _check_lock(base: Path, going) -> list[dict]:
     skipped with a note elsewhere. The drift gate (`deploy_.deploy_lock`) compares the dep-bearing
     content against the base ref itself, so the code-only `going` selection is not used.
     """
-    return deploy_lock_drift(base)
+    return deploy_lock_drift(base, base_ref=_base_ref(base))
 
 
 def _check_layers(base: Path, going) -> list[dict]:

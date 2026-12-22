@@ -26,6 +26,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from clacoto_tools.git_.git_ref import git_ref_default_branch
+
 # The committed lock and the exported pinned requirements the installers read.
 DEPLOY_LOCK_FILE = 'uv.lock'
 DEPLOY_LOCK_EXPORT = 'requirements-pinned.txt'
@@ -35,7 +37,7 @@ DEPLOY_LOCK_EXPORT = 'requirements-pinned.txt'
 # half. A change to any of them must carry a regenerated lock.
 DEPLOY_LOCK_MANIFESTS = ('pyproject.toml', 'setup.py', 'clacoto-tools/pyproject.toml')
 
-# The base ref the departing change is measured against (the precheck's own).
+# The fallback base ref when the repository has no local default branch to name.
 DEPLOY_LOCK_BASE = 'origin/master'
 
 
@@ -87,7 +89,7 @@ def deploy_lock_regenerate(root='.', extras=(), no_emit=(), export=DEPLOY_LOCK_E
     return report
 
 
-def deploy_lock_drift(base, changed=None) -> list:
+def deploy_lock_drift(base, changed=None, base_ref=None) -> list:
     """The precheck `lock` findings: deps moved without the lock, or the lock without the export.
 
     Search: lock drift gate, deps changed lock not regenerated, export stale finding.
@@ -101,21 +103,24 @@ def deploy_lock_drift(base, changed=None) -> list:
     Args:
         base: the repository root.
         changed: the departing file set (repo-relative); None — computed from git here.
+        base_ref: the ref whose copy is compared; None — the local default branch
+            (origin/HEAD's target, else master/main), falling back to `origin/master`.
 
     Returns:
         list[dict]: precheck entries `{check: 'lock', level, where, what}`; an empty `level` is a
         note about the check itself.
     """
     base = Path(base).resolve()
+    ref = base_ref or _lock_base_ref(base)
     sources = [one for one in DEPLOY_LOCK_MANIFESTS if (base / one).is_file()]
     sources += sorted(one.name for one in base.glob('requirements*.txt'))
     if not sources:
         return [_lock_note('no dependency declarations — skipped')]
     if changed is None:
-        changed = _lock_changed(base)
+        changed = _lock_changed(base, ref)
     lock = base / DEPLOY_LOCK_FILE
     export = base / DEPLOY_LOCK_EXPORT
-    moved = [one for one in sources if _lock_dep_moved(base, one, changed)]
+    moved = [one for one in sources if _lock_dep_moved(base, one, changed, ref)]
     out = []
     if not lock.is_file():
         if moved:
@@ -136,7 +141,7 @@ def deploy_lock_drift(base, changed=None) -> list:
     return out
 
 
-def _lock_dep_moved(base: Path, name: str, changed: set) -> bool:
+def _lock_dep_moved(base: Path, name: str, changed: set, ref: str) -> bool:
     """Whether a dependency declaration's dep-bearing content differs from the base ref.
 
     A file not in the departing change did not move. For any `pyproject.toml` — the root
@@ -147,7 +152,7 @@ def _lock_dep_moved(base: Path, name: str, changed: set) -> bool:
     if name not in changed:
         return False
     now = _lock_read(base / name)
-    before = _lock_show(base, name)
+    before = _lock_show(base, name, ref)
     if before is None:
         return True                                   # a new declaration is a change
     if name == 'pyproject.toml' or name.endswith('/pyproject.toml'):
@@ -174,10 +179,19 @@ def _lock_pyproject_deps(text: str):
             (data.get('tool') or {}).get('uv', {}).get('sources'))
 
 
-def _lock_changed(base: Path) -> set:
+def _lock_base_ref(base: Path) -> str:
+    """The ref the lock check compares against: local default branch, else `DEPLOY_LOCK_BASE`."""
+    try:
+        return git_ref_default_branch(base)
+    except Exception:                  # noqa: BLE001 — no git, no default branch: keep the fallback
+        return DEPLOY_LOCK_BASE
+
+
+def _lock_changed(base: Path, ref=None) -> set:
     """The departing file set (all kinds, not only code): base ref...HEAD, working tree, index."""
+    ref = ref or _lock_base_ref(base)
     out = set()
-    for args in (['diff', '--name-only', f'{DEPLOY_LOCK_BASE}...HEAD'],
+    for args in (['diff', '--name-only', f'{ref}...HEAD'],
                  ['diff', '--name-only', 'HEAD'],
                  ['diff', '--name-only', '--cached']):
         got = subprocess.run(['git', '-C', str(base), *args],
@@ -195,9 +209,10 @@ def _lock_read(path: Path) -> str:
         return ''
 
 
-def _lock_show(base: Path, name: str):
+def _lock_show(base: Path, name: str, ref=None):
     """The base-ref copy of a file; None when the ref or the file is absent."""
-    got = subprocess.run(['git', '-C', str(base), 'show', f'{DEPLOY_LOCK_BASE}:{name}'],
+    ref = ref or _lock_base_ref(base)
+    got = subprocess.run(['git', '-C', str(base), 'show', f'{ref}:{name}'],
                          capture_output=True, text=True, check=False)
     return got.stdout if got.returncode == 0 else None
 

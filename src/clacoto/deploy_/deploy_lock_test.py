@@ -2,6 +2,8 @@
 
 Search: deploy_lock tests, lock drift gate tests, pinned export regeneration tests.
 """
+import subprocess
+
 from clacoto.deploy_ import deploy_lock as dl
 
 
@@ -42,7 +44,7 @@ def test_drift_no_declarations_is_a_note(tmp_path):
 def test_drift_deps_changed_without_lock_is_stop(tmp_path, monkeypatch):
     """A dep declaration that moved while the lock did not is a stop."""
     base = _repo(tmp_path)
-    monkeypatch.setattr(dl, '_lock_show', lambda b, n: '[project]\ndependencies = ["old>=1"]\n')
+    monkeypatch.setattr(dl, '_lock_show', lambda b, n, ref=None: '[project]\ndependencies = ["old>=1"]\n')
     found = dl.deploy_lock_drift(base, changed={'pyproject.toml'})
     assert any(one['level'] == 'stop' and 'uv.lock was not regenerated' in one['what'] for one in found)
 
@@ -50,7 +52,7 @@ def test_drift_deps_changed_without_lock_is_stop(tmp_path, monkeypatch):
 def test_drift_deps_changed_with_lock_is_clean(tmp_path, monkeypatch):
     """A dep change carried by a regenerated lock and export raises no finding."""
     base = _repo(tmp_path)
-    monkeypatch.setattr(dl, '_lock_show', lambda b, n: '[project]\ndependencies = ["old>=1"]\n')
+    monkeypatch.setattr(dl, '_lock_show', lambda b, n, ref=None: '[project]\ndependencies = ["old>=1"]\n')
     found = dl.deploy_lock_drift(base, changed={'pyproject.toml', dl.DEPLOY_LOCK_FILE,
                                                 dl.DEPLOY_LOCK_EXPORT})
     assert not [one for one in found if one['level']]
@@ -59,7 +61,7 @@ def test_drift_deps_changed_with_lock_is_clean(tmp_path, monkeypatch):
 def test_drift_lock_changed_without_export_is_stop(tmp_path, monkeypatch):
     """A regenerated lock without a refreshed export is a stop — the installers read the export."""
     base = _repo(tmp_path)
-    monkeypatch.setattr(dl, '_lock_show', lambda b, n: (base / 'pyproject.toml').read_text())
+    monkeypatch.setattr(dl, '_lock_show', lambda b, n, ref=None: (base / 'pyproject.toml').read_text())
     found = dl.deploy_lock_drift(base, changed={dl.DEPLOY_LOCK_FILE})
     assert any(one['level'] == 'stop' and 'not re-exported' in one['what'] for one in found)
 
@@ -67,7 +69,7 @@ def test_drift_lock_changed_without_export_is_stop(tmp_path, monkeypatch):
 def test_drift_no_lock_with_changed_deps_is_look(tmp_path, monkeypatch):
     """No lock at all yet, deps changed — a look nudging adoption, not a stop."""
     base = _repo(tmp_path, lock=False, export=False)
-    monkeypatch.setattr(dl, '_lock_show', lambda b, n: '[project]\ndependencies = ["old>=1"]\n')
+    monkeypatch.setattr(dl, '_lock_show', lambda b, n, ref=None: '[project]\ndependencies = ["old>=1"]\n')
     found = dl.deploy_lock_drift(base, changed={'pyproject.toml'})
     assert any(one['level'] == 'look' for one in found)
     assert not any(one['level'] == 'stop' for one in found)
@@ -79,9 +81,25 @@ def test_drift_version_bump_alone_is_not_a_dep_change(tmp_path, monkeypatch):
     (base / 'pyproject.toml').write_text(
         '[project]\nname = "x"\nversion = "5.5.5"\ndependencies = ["x>=1"]\n', encoding='utf-8')
     now = (base / 'pyproject.toml').read_text()
-    monkeypatch.setattr(dl, '_lock_show', lambda b, n: now.replace('5.5.5', '5.5.4'))
+    monkeypatch.setattr(dl, '_lock_show', lambda b, n, ref=None: now.replace('5.5.5', '5.5.4'))
     found = dl.deploy_lock_drift(base, changed={'pyproject.toml'})
     assert not [one for one in found if one['level'] == 'stop']
+
+
+def test_drift_compares_against_the_local_default_branch(tmp_path):
+    """A committed dep change is caught against local main without an origin/master ref."""
+    base = _repo(tmp_path)
+    _git(base, 'init', '-q')
+    _git(base, 'add', '-A')
+    _git(base, 'commit', '-qm', 'base')
+    _git(base, 'checkout', '-q', '-b', 'feature')
+    (base / 'pyproject.toml').write_text(
+        '[project]\nname = "x"\nversion = "0.1.0"\ndependencies = ["x>=2"]\n', encoding='utf-8')
+    _git(base, 'add', '-A')
+    _git(base, 'commit', '-qm', 'bump dep')
+    found = dl.deploy_lock_drift(base)
+    assert any(one['level'] == 'stop' and 'uv.lock was not regenerated' in one['what']
+               for one in found)
 
 
 def test_pyproject_deps_slice_ignores_version():
@@ -91,6 +109,15 @@ def test_pyproject_deps_slice_ignores_version():
     assert dl._lock_pyproject_deps(a) == dl._lock_pyproject_deps(b)
     c = '[project]\nversion = "0.1.0"\ndependencies = ["x>=2"]\n'
     assert dl._lock_pyproject_deps(a) != dl._lock_pyproject_deps(c)
+
+
+def _git(cwd, *args):
+    """Local git in a test repository, without global hooks and signatures."""
+    proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
+                           '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
+                           '-c', 'init.defaultBranch=main', *args],
+                          cwd=cwd, capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
 
 
 class _Run:
