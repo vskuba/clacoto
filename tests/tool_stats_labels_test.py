@@ -12,6 +12,25 @@ import clacoto.tool_.tool_stats as stats
 NOW = tool_stable_test_clock_now()
 
 
+def test_flag_rules_name_their_target_page_and_moved_suite_time():
+    """X02/TS02: every flag rule carries the target page title, and a suite-time trend that moved
+    says so instead of calling the changed medians steady."""
+    sections = _tool_stats_sections()
+    titles = {s['id']: s['title'] for s in sections}
+    rules = []
+    for section in sections:
+        for widget in section.get('widgets') or []:
+            if widget.get('type') != 'flags':
+                continue
+            for rule in widget.get('rules') or []:
+                if rule.get('page'):
+                    rules.append(rule)
+                    assert rule.get('page_label') == titles[rule['page']], (section['id'], rule['id'])
+    assert rules
+    slowing = next(r for r in rules if r['id'] == 'slowing')
+    assert slowing['clear_moved'] == 'Suite time went from {t} s to {d} s'
+
+
 def test_tools_run_time_label_measured_and_crash_columns():
     """Item 8: the run-time tile says median/measured; failures are crashes, non-zero exits apart."""
     tools = next(s for s in _tool_stats_sections() if s['id'] == 'tools')

@@ -2298,7 +2298,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'place': {'h': 10, 'fit': True}, 'info': 'worst first · each line opens its page', 'clear': 'All clear',
              'rules': [
                 {'id': 'integrate', 'tile': 'integrate_ok', 'page': 'deploy',
-                 'page_label': 'Deploy', 'short': 'integrate',
+                 'page_label': 'Deploy / integrate', 'short': 'integrate',
                  'source': 'deploy', 'num': 'fail_runs', 'den': 'runs',
                  'text': '{t} of {d} integrate runs failed ({p} %)',
                  'clear': 'Integrate: {op} % of {d} runs landed',
@@ -3320,7 +3320,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                  'check': 'trend', 'stat': 'median', 'dur_key': 'full',
                  'red_mult': 2, 'amber_mult': 1.5,
                  'text': 'the median full run went from {t} s to {d} s in this window',
-                 'clear': 'Suite time is steady ({t} s to {d} s)'},
+                 'clear': 'Suite time is steady ({t} s to {d} s)',
+                 'clear_moved': 'Suite time went from {t} s to {d} s'},
                 {'id': 'wait', 'tile': 'slot_wait', 'page': 'clacoto',
                  'short': 'runs waiting for a slot', 'num': 'wait_runs', 'den': 'runs_full',
                  'sum': 'wait_sum', 'red_sum': 600,
@@ -3777,8 +3778,19 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         ]},
 
     ]
+    titles = {section.get('id'): section.get('title') or section.get('id')
+              for section in sections}
     for section in sections:
         section.setdefault('containers', _tool_stats_default_containers(section))
+        for widget in section.get('widgets') or []:
+            if widget.get('type') != 'flags':
+                continue
+            for rule in widget.get('rules') or []:
+                page = rule.get('page')
+                if page and not rule.get('page_label'):
+                    title = titles.get(page)
+                    if title:
+                        rule['page_label'] = title
     return sections
 
 
