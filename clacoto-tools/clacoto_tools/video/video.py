@@ -2,7 +2,7 @@
 Video as material: frames on a schedule and faces out of them.
 
 Search: video frames on a schedule, faces out of video, ffmpeg frame strip timecodes, who is on screen.
-Documentation: video
+Documentation: video_frames
 
 Video is not watched whole: what is needed is the minute where a person turned
 around, or the answer to "is there a face here at all". `video_frames` cuts a

@@ -2,7 +2,7 @@
 Table-of-contents lines in a .docx against truly printed pages: edit → PDF → numbers → edit.
 
 Search: table of contents real page numbers, docx TOC via PDF render, heading pages after LibreOffice print.
-Documentation: docx
+Documentation: docx_tooling
 
 A page number in a `.docx` is written nowhere: whoever prints computes it. Hence "put
 real pages into the table of contents" is a loop: print the document with LibreOffice,

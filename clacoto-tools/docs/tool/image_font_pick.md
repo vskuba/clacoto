@@ -7,6 +7,8 @@
 
 Search: pick a system font for a caption, font that covers this text, check font coverage, pillow caption font
 
+<!-- pattern_lint: allow cyrillic — glyph characters in the mask-size samples are font data -->
+
 ```python
 from image_.image_font_pick import image_font_pick, image_font_pick_covers
 
@@ -109,3 +111,8 @@ at all.
 3. **Hoping for `fc-list`** — the slim image has none
 4. **Walking every system font** — seconds per frame where milliseconds
    are needed
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          420eec7e
+image_font_pick 4c445319  unverified
+-->

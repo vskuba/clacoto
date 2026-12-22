@@ -43,3 +43,9 @@ the result is empty.
    of lines or trim only a block you can afford to lose.
 4. **A line cut mid-word is never produced** by `text_trim_lines`; that is the point, not a
    limitation to work around.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          edb3c414
+text_short    126da38e  unverified
+text_trim_lines 2b00b3c7  unverified
+-->

@@ -167,3 +167,8 @@ python3 -m clacoto_tools.image_.image_scan diff orig.png render.png --window tit
    small alpha are almost invisible, but they have already "reached" the tone, and the glyph's
    frame grows by a percent or two. On an icon with an alpha channel set
    `alpha_thresh=128`; on flat RGB the parameter is unneeded and changes nothing.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fdc82ff1
+image_scan    79d53477  unverified
+-->

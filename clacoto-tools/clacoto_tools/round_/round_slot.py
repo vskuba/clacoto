@@ -1,7 +1,7 @@
 """Pass mark in shared memory: whether it is time for this unit, and "already visited".
 
 Search: pass mark in shared memory, whether it is time for this unit, already visited flag in redis for a round
-Documentation: round
+Documentation: round_runner
 
 A round wakes up often, but the thing is done rarely: the tick is a minute, while
 a unit must be walked once every half hour. The gap between "how often we wake up"

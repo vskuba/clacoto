@@ -1,7 +1,7 @@
 """Reading Google Drive with a service account: token, request, file list.
 
 Search: google drive service account, drive api token, list drive files, read google drive, drive request.
-Documentation: google_drive
+Documentation: google_drive_files
 
 The outward door to Drive API v3 and to it only. Here nothing is known about
 which files are read and why — there is only "ask Drive and bring the answer".
@@ -36,7 +36,7 @@ Console.
 
 Page walking, recursive tree walking and bytes live in the sibling modules
 (`google_drive_walk.py`, `google_drive_bytes.py`). The whole topic —
-`clacoto-tools/docs/tool/google_drive.md`.
+`clacoto-tools/docs/tool/google_drive_files.md`.
 """
 
 import asyncio

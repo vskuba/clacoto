@@ -1,7 +1,7 @@
 """Bytes of a Google Drive file: a downscaled thumbnail or the original.
 
 Search: bytes of a google drive file, thumbnail or original of a drive file, downloading content from drive
-Documentation: google_drive
+Documentation: google_drive_files
 
 Separate from the door and the walk, because here is the only place where content,
 not metadata, leaves Drive — and the only one where the price matters.
@@ -23,7 +23,7 @@ thumbnails at once. This is neither an error nor a reason to hide the file: such
 tile is a "thumbnail not ready yet" placeholder, and the next walk brings it to
 life by itself.
 
-The whole topic — `clacoto-tools/docs/tool/google_drive.md`.
+The whole topic — `clacoto-tools/docs/tool/google_drive_files.md`.
 """
 
 import asyncio

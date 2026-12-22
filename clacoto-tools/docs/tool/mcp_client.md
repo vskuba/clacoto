@@ -41,3 +41,8 @@ call; SSE replies are reduced to their `data:` lines.
    value.
 3. **The session id is per call.** The client does not keep a connection or session between calls.
 4. **A non-JSON tool result** comes back under `'text'`, not as a structured object.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          9e6ac191
+mcp_client    b3e494dc  unverified
+-->

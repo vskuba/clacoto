@@ -1,3 +1,13 @@
+"""The project clock: the timezone from settings applied to UTC, naive values for DATETIME columns.
+
+Search: current time in the project timezone setting, naive utc now, minutes from the start of the local day
+Documentation: datetime_timezone
+
+`datetime_now` reads the `timezone` setting through `setting_get`; the rest of the
+module is the offset arithmetic behind it — parsing '+3' and 'UTC-2' into hours, the
+local-day clock position schedules compare against, and the shift that shows a stored
+UTC value in the zone a human expects.
+"""
 import re
 from datetime import datetime, timedelta, timezone as py_timezone
 from typing import Any

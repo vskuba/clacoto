@@ -1,3 +1,13 @@
+"""The process's event-loop registry: remember the loop, hold on a gate, cancel a task from a foreign thread.
+
+Search: remember the running event loop, hold the loop on an event gate, cancel an asyncio task from outside the loop
+Documentation: async_background
+
+One set of module variables per process: `async_loop_init` stores the loop at startup,
+`async_waiting_start` holds on the gate, `async_waiting_clear` releases it from any
+thread, `async_loop_task_cancel` cancels a registered task by name. Without the init
+call every other function here is a silent no-op.
+"""
 import asyncio
 from clacoto_tools.logging_.logging_ import logger_info
 

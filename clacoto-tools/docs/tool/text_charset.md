@@ -64,3 +64,8 @@ python3 -m clacoto_tools.text_.text_charset --json            # for parsing
 5. **Submodules and minified vendor are not judged**: branch names are taken from
    the root's `.gitmodules`, `.min.js`/`.min.css` are cut by name — someone else's code
    is fixed at its own place, and in a glued file you cannot sort it out by eye.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          6a0e1fd2
+text_charset  17c3a052  unverified
+-->

@@ -42,3 +42,8 @@ gets 402, a paid one gets the body.
   protocol.
 - **Without `register_exact_evm_server(server)`** the middleware rises but dies on the first
   protected query with "No scheme implementation registered".
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          55e90b37
+x402_serve    5bb830bb  unverified
+-->

@@ -7,6 +7,8 @@
 
 Search: addresses from an osm dump, geofabrik country dump to address list, parse osm dump streaming, all addresses of a country
 
+<!-- pattern_lint: allow cyrillic — Ukrainian address examples are the tool's data -->
+
 | Step | Price (Ukraine) |
 |-----|----------------|
 | download `europe/ukraine` | 880 MB, **2 minutes** |
@@ -98,3 +100,8 @@ in the middle of the country.
 2. **`building=yes` taken for housing** — schools and shops in order addresses
 3. **The first node instead of the center** — a house "slides" fifty meters
 4. **`list(geo_osm_dump_addresses(...))`** — a million dicts in memory
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fe5d1ed9
+geo_osm_dump  c84e2b67  unverified
+-->

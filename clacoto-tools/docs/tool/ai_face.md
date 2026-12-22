@@ -80,3 +80,11 @@ zones = ai_landmark_zones(lm['kps'])
 5. **A faceless frame scores 0.0** on purpose; scenes with `face_on=false` require exactly that.
 6. **`det_size` must match the crop call** for extreme pose or a small face, otherwise the same
    face is found differently.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d130f328
+ai_enhance    eb4e0082  unverified
+ai_face       7d812da7  unverified
+ai_landmark   c988e4c5  unverified
+ai_look       dda0df3e  unverified
+-->

@@ -90,3 +90,8 @@ was found, and the verdict tells about it.
    is erased by the resize — the same smoothness comes back.
 6. **Sharpness is brought only downward.** Unsharp upward draws halos along the contour,
    and they are as much a sign of a fake as smoothness.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0d719d55
+image_grain   56704569  unverified
+-->

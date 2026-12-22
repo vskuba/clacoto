@@ -103,3 +103,8 @@ selling false confidence.
   figure. Check the growth and the ratio, not the number.
 * **pHash over all DCT coefficients.** The first one holds the frame's overall brightness, and
   a median threshold with it shifts from any brightening. It is discarded.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          1e202d82
+image_unique  fb37f9a7  unverified
+-->

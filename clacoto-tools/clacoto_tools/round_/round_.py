@@ -1,7 +1,7 @@
 """Round: do the thing once every N seconds while the shift runs.
 
 Search: do the thing once every N seconds, round loop until the shift ends, sleep until the boundary and work
-Documentation: round
+Documentation: round_runner
 
 A round is "wake up every N seconds and do the work until the shift ends".
 Written by hand, it is always the same four lines: sleep measured down to the end
@@ -40,7 +40,7 @@ daily quota — `round_day.py`.
 is, a set of rounds of a concrete project plus its own household: one has three
 rounds and `asyncio.gather`, another twenty-one plus a socket holder and awaiting
 service tasks. They share exactly one call: `round_deadline`. Details —
-`clacoto-tools/docs/tool/round.md`.
+`clacoto-tools/docs/tool/round_runner.md`.
 """
 
 import asyncio

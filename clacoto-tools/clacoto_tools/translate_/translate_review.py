@@ -1,7 +1,7 @@
 """Semantic proofreading of a translation by a model: fix candidates {from, to, why}, not rewritten text.
 
 Search: semantic proofreading of a translation, fix candidates by meaning not by dictionary, the model reads the translation for sense errors
-Documentation: translate
+Documentation: translate_proofread
 
 The dictionary (`translate_falsefriend`) catches known errors, LanguageTool —
 spelling. What remains is visible only by meaning: «студія названа ім’ям

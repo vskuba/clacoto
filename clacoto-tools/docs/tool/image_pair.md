@@ -63,3 +63,8 @@ border: below the seam the differences are exactly the fixed ones, above — zer
 4. **A comparison window in a transparency zone** — with frames on a transparent
    underlay, differences below the baked area's border are silently counted black
    on black; the `--rect` window is taken by the content, not by the whole frame.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          10effb3c
+image_pair    49d0e95a  unverified
+-->

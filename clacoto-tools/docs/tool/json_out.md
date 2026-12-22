@@ -1,37 +1,54 @@
-# JSON out to a human — Cyrillic as letters, dates by path
+# JSON at the edges of a module — in from the model chatter, out to a human
 
-> `json_out` is `json.dumps` with `ensure_ascii=False`, `indent` and `default=str`: a CLI prints
-> readable JSON with Cyrillic intact instead of `\uXXXX` escapes.
+> `json_from_string` cuts a usable object out of a chatty model answer, `json_out` is
+> `json.dumps` with `ensure_ascii=False`, `indent` and `default=str`: the two halves of
+> JSON at the boundary of a CLI — one parses, the other prints.
 
-Search: json out to a human, cyrillic strings not escapes, print an object as readable json, CLI JSON output single document
+Search: json out to a human, cyrillic strings not escapes, print an object as readable json, extract json from an llm answer, parse a model response with chatter
 
 ## 1. Purpose
 
-Every module CLI ends the same way: dump an object to stdout. Repeating `json.dumps` with the same
-arguments drifted between files and sometimes forgot `ensure_ascii`. `json_out` is the one
-function for that output.
+Every module CLI talks JSON at both ends. On the way in, the model answers «Done,
+blah-blah. {…}» wrapped in ```json, and `json_.py` with its one function
+`json_from_string` still finds the object there. On the way out, repeating
+`json.dumps` with the same arguments drifted between files and sometimes forgot
+`ensure_ascii`; `json_out` is the one function for that output.
 
 ## 2. How to run
 
 ```python
+from clacoto_tools.json_.json_ import json_from_string
 from clacoto_tools.json_.json_out import json_out
 
+answer = json_from_string(model_text)          # {'plan': ...} or {} — see § 4
 print(json_out({'name': 'Привіт', 'path': Path('a.txt')}))
 print(json_out([1, 2], indent=0))      # one line
 ```
 
-There is no CLI; call it at the end of a module's `__main__`.
+There is no CLI; call them at the edges of a module's `__main__`.
 
 ## 3. How it works
 
-`json_out(obj, indent=1)` returns `json.dumps(obj, ensure_ascii=False, indent=indent or None,
+`json_from_string` cuts everything before the first `{` — the fence goes away with it —
+and parses; when a parse fails with «Extra data», the tail is trimmed at the matching
+closing `}` by a brace counter that skips strings and escapes. `json_out(obj,
+indent=1)` returns `json.dumps(obj, ensure_ascii=False, indent=indent or None,
 default=str)`. Cyrillic stays as letters, `Path`, `datetime` and other objects go through `str()`
 rather than raising, and `indent=0` produces a single line. The function returns the string; it
 does not print.
 
 ## 4. Known problems
 
-1. **`indent=0` means one line**, not zero-space indentation; the argument is mapped to `None`.
-2. **Objects are stringified, not serialized structurally**; a consumer expecting a nested dict
+1. **A failed parse is a silent `{}`** unless `raise_on_error` is set — a whole top-level
+   array or primitive parses to the same empty dict, so ask for the flag when an empty
+   answer would hide a bug.
+2. **`indent=0` means one line**, not zero-space indentation; the argument is mapped to `None`.
+3. **Objects are stringified, not serialized structurally**; a consumer expecting a nested dict
    gets a string for `Path` and `datetime`.
-3. **It does not add a trailing newline**; `print(json_out(...))` does.
+4. **It does not add a trailing newline**; `print(json_out(...))` does.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          204c2761
+json          213c5bc9  unverified
+json_out      fabc03ea  unverified
+-->

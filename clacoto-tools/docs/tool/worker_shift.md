@@ -6,6 +6,8 @@
 
 Search: one rq job per installation, recurring background job with a redis lock, keep a worker shift alive, revive a worker shift
 
+<!-- pattern_lint: allow cyrillic — the quoted Russian word is language data -->
+
 ## 1. Purpose
 
 Run one recurring job per installation without doubling it.
@@ -172,3 +174,8 @@ async def my_worker_keep_stop():       # on a server's stop
 - **⚠ A job's ceiling is bigger than a shift's** (`WORKER_SHIFT_JOB_EXTRA_SEC`): the work must be torn
   by its own term, not by an `rq` from outside. An `rq`'s default (180 s) here does not
   serve by two orders.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3089ff69
+worker_shift  73e2f718  unverified
+-->

@@ -2,7 +2,7 @@
 Transliteration and multilingual text values.
 
 Search: transliteration of cyrillic to latin, multilingual text value by language, kmu 55 translit table
-Documentation: i18n
+Documentation: i18n_text
 
 `i18n_translit` — the table of Cabinet of Ministers resolution No. 55 of
 27.01.2010 «Про впорядкування транслітерації українського алфавіту латиницею»

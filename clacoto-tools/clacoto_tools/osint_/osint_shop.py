@@ -1,7 +1,7 @@
 """A shop's assortment through the sitemap: what it sells when the shelf is closed.
 
 Search: what a shop sells when the shelf is closed, product list through a sitemap, assortment of a shopify store without access
-Documentation: osint
+Documentation: osint_traces
 
 Shopify's `/products.json` answers a script with 403, but
 `sitemap_products_1.xml` is open to all: inside are `<image:title>` entries with

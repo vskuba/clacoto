@@ -9,6 +9,8 @@
 
 Search: per row tint of a frame, tone band verdict, measure channel profile rows, glass translucency delta
 
+<!-- pattern_lint: allow cyrillic — the quoted app label is a literal product name -->
+
 ## 1. Purpose
 
 Measure a frame's per-row tint and decide whether it forms a band.
@@ -111,3 +113,8 @@ row into row.
    is lowered (on the glass of the same pack the working order is 90).
 4. **A single-row `band` does not fix what `rows` cures** — there is no step,
    there is drift; do not lower `min_jump` to noise, but compare the profiles of two frames.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          eb8b901a
+image_tone    4014c5bd  unverified
+-->

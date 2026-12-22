@@ -13,7 +13,11 @@ Answer whether a string contains at least one Cyrillic character.
 
 ## 2. Commands
 
-Call the functions from Python.
+```python
+from clacoto_tools.text_.text_cyrillic import text_cyrillic_has
+
+text_cyrillic_has('a\u0430')   # True — the string mixes Latin and Cyrillic 'a'
+```
 
 ## 3. How it works
 
@@ -60,3 +64,8 @@ code, where text is originally written in Russian, a check has nothing to do.
 2. **An alphabet mark is not a language.** A Cyrillic quote in English text is still Cyrillic;
    the caller decides what that means.
 3. **The supplement `U+0500`–`U+052F` is not checked**; it does not occur in ordinary output.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f529835e
+text_cyrillic 92c4e9b0  unverified
+-->

@@ -1,13 +1,19 @@
-# Environment variable registry
+# Environment variable registry — every name, its default and its owner
 
 > Generated from `clacoto/config_/config_env.py` — do not edit by hand.
 > Regenerate with `python -m clacoto_tools.config_.config_env --docs`; the precheck
 > `env` drift check holds the page to the registry.
 
+Search: environment variable registry, which env names the layer declares, env default value and owner, open family of env names
+
+## 1. What this page is
+
 The layer declares 184 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
+
+## 2. The columns
 
 A `Replaces` entry is a deprecated name kept as a fallback, or a family that answers for an
 old shape; its dates ride on the same entry (`renamed_on`, `remove_after`) and the dated
@@ -20,6 +26,8 @@ or, when it plugs in by path and has no package metadata, through a committed
 `.clacoto/env.json` at its repo root; the lint knows them at run time, but they are
 not listed here — this page is the base registry alone, identical with or without an
 extension installed (`docs/guide/ecosystem.md`).
+
+## 3. The registry
 
 | Name | Purpose | Default | Secret | Owner | In `.clacoto/.env` | Replaces |
 |------|---------|---------|--------|-------|--------------------|----------|

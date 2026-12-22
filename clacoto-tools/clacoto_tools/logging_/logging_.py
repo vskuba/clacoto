@@ -1,3 +1,13 @@
+"""Application logging: JSON lines to a rotating file plus a flat stdout copy, trace ids, quieter libraries.
+
+Search: turn on the application log, json log file with rotation and stdout copy, write a line to the log
+Documentation: logging_setup
+
+`logging_init` wires file and stdout handlers once at startup; `logger_info` and
+`logger_exception` are the two write points every module uses; `logger_reset_trace_id`
+marks a new unit of work; `log_request_body` and `log_response_body` are httpx event
+hooks that record a call whole and time it.
+"""
 import json
 import logging
 import sys

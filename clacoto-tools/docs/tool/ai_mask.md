@@ -78,3 +78,8 @@ telling the truth.
 4. **Check the mask by numbers.** `cover` is the frame share under the mask,
    `occluded` is how much the occlusions took. Zero occlusions on a frame with
    a fringe means the threshold did not fire, not that there are no strands.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          8f4e2406
+ai_mask       4c1234fe  unverified
+-->

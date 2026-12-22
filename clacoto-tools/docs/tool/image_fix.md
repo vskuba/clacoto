@@ -191,3 +191,8 @@ python3 -m clacoto_tools.image_.image_scan windows card_clean.webp \
    solid; therefore the window under the hood grows a belt of 3σ and is blurred with the
    background. A window "flush to letters" is now unreadable too; the control —
    `image_scan windows` declares the window "empty".
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a8668594
+image_fix     f14c98cf  unverified
+-->

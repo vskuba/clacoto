@@ -1,3 +1,12 @@
+"""One entry point to speech recognition: a tuned listener object for the microphone.
+
+Search: open the microphone for listening, microphone energy threshold tuning, start listening to sound
+Documentation: microphone_listen
+
+`microphone_create_microphone` returns a configured `Recognizer` — the name says
+microphone, the object is the recognizer: capture and recognition are done from there
+with the library's own objects.
+"""
 import speech_recognition as sr
 
 from speech_recognition import Recognizer

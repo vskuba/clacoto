@@ -1,7 +1,7 @@
 """The encyclopedia as a witness: Wikipedia where a plain request gets a 403.
 
 Search: wikipedia when a plain request gets a 403, encyclopedia as a witness for a brand, match a signboard with the real brand owner
-Documentation: osint
+Documentation: osint_traces
 
 Match a signboard with the real owner of a brand (whose "Ariete" makes
 kettles, whose makes glasses), find a merger deal's date, catch trademark

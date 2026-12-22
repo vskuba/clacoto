@@ -40,3 +40,8 @@ its first line's number. Without `root` the layer this file lives in is used.
    line.
 3. **HTML line numbers stay real** because cut scripts leave blank lines, not a collapsed block.
 4. **A URL is not prose** and is removed before checking, so a typo in an address is not reported.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0efb5387
+text_prose    e3b786c0  unverified
+-->

@@ -44,3 +44,8 @@ PYTHONPATH=. python3 -m clacoto_tools.image_.image_band frame.png f0ead8 --tol 8
 2. **A gradient patch is no peer of the scan** — at a `tol` below the gradient's
    span the band tears into two; raise `tol` or take the reference from the patch's
    middle.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ddcf1646
+image_band    f54c6769  unverified
+-->

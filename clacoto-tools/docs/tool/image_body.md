@@ -13,7 +13,11 @@ Match a figure by a categorical passport filled by a vision model, not by embedd
 
 ## 2. Commands
 
-Call the functions from Python.
+```bash
+PYTHONPATH=. python3 -m clacoto_tools.image_.body_.body_ photo.jpg            # the passport
+PYTHONPATH=. python3 -m clacoto_tools.image_.body_.body_compare p1.json p2.json   # match
+PYTHONPATH=. python3 -m clacoto_tools.image_.body_.body_find --from-url <source page> photo.jpg
+```
 
 ## 3. How it works
 
@@ -64,3 +68,10 @@ values pass through untouched.
 5. **Instagram links are short-lived and signed by IP/UA** — download and write to file
    at once, reusing the url later is impossible; sha256 dedup of content makes
    a repeated run cheap (what is already downloaded is not re-downloaded).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fe2f2c95
+body          ce347d55  unverified
+body_compare  e6b1184d  unverified
+body_find     73d1e56c  unverified
+-->

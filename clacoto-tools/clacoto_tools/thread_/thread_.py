@@ -1,3 +1,12 @@
+"""Run a coroutine in a background thread and call the caller's thread back with the result.
+
+Search: run a coroutine in another thread, deliver an async result to the ui thread, background task with callback
+Documentation: async_background
+
+`thread_with_callback` starts a daemon thread with its own event loop; the result — or
+the exception object, not a raised exception — reaches `callback_func` through the
+`after` method of the passed window object. Without that object the result is lost.
+"""
 import threading
 import asyncio
 

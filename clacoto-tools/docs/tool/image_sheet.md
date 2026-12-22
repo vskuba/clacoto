@@ -39,3 +39,8 @@ of failing.
 1. **The grid order is by mtime**, not by the argument order; a nightly run reads left to right.
 2. **The face modes load the landmark stack** and are slower than a plain box.
 3. **The CLI accepts globs** and expands them before calling the functions.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fe373155
+image_sheet   c845378e  unverified
+-->

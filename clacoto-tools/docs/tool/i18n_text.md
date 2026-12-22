@@ -55,3 +55,8 @@ i18n_languages_parse('ru, en')        # ['ru', 'en']
 4. **A JSON object that is not a translation map** (keys are not language codes) is returned
    unchanged, not resolved.
 5. **The CLI defaults to KMU**; pass `--cyr` for the identifier table.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          03d5d659
+i18n          05847fbb  unverified
+-->

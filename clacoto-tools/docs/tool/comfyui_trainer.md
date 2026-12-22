@@ -90,3 +90,10 @@ python3 -m clacoto_tools.comfyui_.comfyui_gen <workflow.json> …               
    `tr '\r' '\n'` first.
 6. **the e4m3 → bf16 cast is exact** — the converter does not spoil the weights; looking for
    "quality loss" in the conversion is pointless, the matter is the encoders (§3.2) or the dataset.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a470496c
+comfyui_trainer_base 946f3e47  unverified
+comfyui_trainer_lora 20875068  unverified
+comfyui_trainer_toolkit 5fd5c2f1  unverified
+-->

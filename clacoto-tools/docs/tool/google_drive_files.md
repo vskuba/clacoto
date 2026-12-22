@@ -197,3 +197,10 @@ key: checksum and size matched — the file is the same.
 2. **A folder is set three ways and a rename survives two.** Use the id when the name can change.
 3. **A preview and the original cost different traffic.** Check the preview before downloading.
 4. **The layout is invented by a person.** The code does not decide where a file belongs.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f3f15f70
+google_drive  09172fa7  unverified
+google_drive_bytes 842d7ef5  unverified
+google_drive_walk cac996e6  unverified
+-->

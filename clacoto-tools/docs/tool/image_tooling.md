@@ -180,3 +180,8 @@ collapse it at the next edit of that file.
 4. **JPEG defaults to quality 75**; `image_match` uses 95 to avoid moire.
 5. **Editing already fixed files without `backup`** adds the levels again and blows out the underlay.
 6. **A seam `at` on text inflates the step**; use `--best` or choose a letter-free band.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          37386c85
+image         75decc2c  unverified
+-->

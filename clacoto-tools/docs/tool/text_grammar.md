@@ -55,3 +55,8 @@ counts = text_grammar_apply('site/index.html', [{'from': 'вопрос', 'to': '
 3. **Zero hits exits nonzero** so a silent miss cannot slip through.
 4. **A phrase split by an inline tag** needs separate fixes; one replacement will not find it.
 5. **The public API sends the text off the machine** and rate-limits; use the local container.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4b5553da
+text_grammar  d89ddf4d  unverified
+-->

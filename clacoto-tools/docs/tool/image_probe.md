@@ -43,3 +43,8 @@ difference outside the box, `seam` the max difference in the first two rows insi
 2. **A large `seam`** means the mask cut through live content; the feather should smooth it.
 3. **Zone rectangles depend on the face pose.** Draw them with `image_hotspot_overlay` before
    trusting a comparison; a tilted head moves the cheek window onto the eye.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          211b5ffd
+image_probe   3ca6d068  unverified
+-->

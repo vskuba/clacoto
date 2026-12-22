@@ -79,3 +79,8 @@ If another is needed — that is the `head` parameter, not a parsing of contents
 2. **Expecting the header** — bare base64 from another container version silently
    parses into garbage
 3. **An exception on a broken string** — the run falls, not the frame
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2697b8cd
+image_uri     407297b4  unverified
+-->

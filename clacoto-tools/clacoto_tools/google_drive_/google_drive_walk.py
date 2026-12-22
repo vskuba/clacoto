@@ -1,7 +1,7 @@
 """Walking the Google Drive tree: the folder by name and everything under it.
 
 Search: walking the google drive tree, the folder by name and everything under it, list files of a shared drive folder
-Documentation: google_drive
+Documentation: google_drive_files
 
 Separate from the door (`google_drive_.py`) because it answers a different question.
 The door knows "ask Drive"; the walk — "go deep and collect leaves with paths".
@@ -19,7 +19,7 @@ them chose the names, and tomorrow they will add a third level.
 every leaf carries a `path` from the entry point — one groups by it without
 inventing categories.
 
-The whole topic — `clacoto-tools/docs/tool/google_drive.md`.
+The whole topic — `clacoto-tools/docs/tool/google_drive_files.md`.
 """
 
 import asyncio

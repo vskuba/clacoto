@@ -54,3 +54,9 @@ html = image_hotspot_markup([(66, 290, 949, 1542)], hrefs=['/pay'], crop=(0, 91,
    border rings only the caption.
 3. **The crop is a PIL-box**, not an indent from the sides; a wrong crop shifts every percentage.
 4. **Check a measurement window by drawing it** with `boxes` and `points` before trusting a number.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3328a386
+image_arrow   22ab9e98  unverified
+image_hotspot b4d7a570  unverified
+-->

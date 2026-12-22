@@ -9,7 +9,9 @@ Search: ask a vision model about an image, local multimodal model, image to text
 
 ## 1. Purpose
 
-Read images with local multimodal models over an OpenAI-compatible API.
+Read images with local multimodal models over an OpenAI-compatible API. `ai_vision` is the round
+trip itself — image in, text out, by raw HTTP bypassing pydantic-ai — and `ai_vision_json` is the
+same call asked for an answer into columns instead of a text for a human's eye.
 
 ## 2. Commands
 
@@ -70,7 +72,7 @@ body = {"messages": [{"role": "user", "content": [
 # POST body to $LLM_VISION_API_URL/chat/completions with Bearer $LLM_API_KEY
 ```
 
-### 3.3.1 Only a data-URI
+#### 3.3.1 Only a data-URI
 
 ❌ `{"url": "file:///tmp/shot.png"}` → `400`, `file:// URLs are not allowed`
 ❌ `{"url": "http://host/shot.png"}` → `500`, the server does not go after pictures itself
@@ -79,7 +81,7 @@ body = {"messages": [{"role": "user", "content": [
 The server has no access to your file system and does not act as an HTTP client. The file is always read and
 encoded by the calling side.
 
-### 3.3.2 Several images
+#### 3.3.2 Several images
 
 Into one message several `image_url` parts are put — the model sees them all and tells them
 apart by order ("on the first… on the second…"). The price adds up from the price of each.
@@ -135,7 +137,7 @@ It does not serve when the decision depends on an accuracy to a symbol (see §3.
 of a repository that the model does not see matters, and when a picture contains personal data or
 secrets — it leaves to a separate machine, and this is a deliberate transfer.
 
-### 3.6.1 An answer into columns, not to a human's eye
+#### 3.6.1 An answer into columns, not to a human's eye
 
 An `ai_vision_describe` gives out prose. When an answer is put into the database's fields — a description and
 a snapshot's tags, a list of what was found, measurements — an object is needed, and the turning is one and
@@ -197,3 +199,9 @@ A checklist before you believe an answer:
 6. **Belief in numbers from a picture** — a one against an `l`, a zero against an `O`. Reconcile.
 7. **One machine is counted "that very server"** — the builds on the machines differ, the speed
    differs by times. A client is obliged to be able to switch.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0210675f
+ai_vision     1cd17cbc  unverified
+ai_vision_json c96c7130  unverified
+-->

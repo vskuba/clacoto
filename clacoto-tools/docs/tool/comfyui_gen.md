@@ -7,7 +7,14 @@ Search: batch of frames through comfyui, generate pictures on the comfyui farm, 
 
 ## 1. Purpose
 
-Run a batch of a person's frames through the ComfyUI API, from workflow to finished file.
+Run a batch of a person's frames through the ComfyUI API, from workflow to finished file. Beside
+the driver stand the helpers: `comfyui_graph` answers before the queue whether the farm takes the
+workflow as is and whether the persona's copy is fresh against its template; `comfyui_node` keeps
+the node contracts — what a node requires, returns and which files it sees; `comfyui_mem` measures
+what a graph asks of memory by a short run with peak polling, so the `_mem` gate is set by
+measurement, not by eye; `comfyui_model` inventories the weights lying under the loader's name
+pattern, and `comfyui_model_hf` fetches a file's expected size and sha256 from the HF repo API
+before any download.
 
 ## 2. Commands
 
@@ -188,3 +195,14 @@ curl -s <farm>/system_stats | head -c 200                # the farm is alive and
 6. **Subpack/detector not installed** — in v8 FaceDetailer without ComfyUI-Impact-Subpack does not
    know `UltralyticsDetectorProvider`, and without `models/ultralytics/bbox/face_yolov8m.pt`
    the provider is silently empty — the swap graph does not start at all.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          519abc26
+comfyui_collection 8d145963  unverified
+comfyui_gen   58c968b1  unverified
+comfyui_graph f3bb006c  unverified
+comfyui_mem   351b2566  unverified
+comfyui_model c2b93248  unverified
+comfyui_model_hf eda3f8ab  unverified
+comfyui_node  ae4b7f44  unverified
+-->

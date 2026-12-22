@@ -7,6 +7,8 @@
 
 Search: edit docx without word, docx zip xml package, docx page size and margins, docx table of contents, fill docx toc from printed pages
 
+<!-- pattern_lint: allow cyrillic — the quoted TOC line is generated document text -->
+
 ## 1. Purpose
 
 Edit .docx files as zip and XML without python-docx or lxml, including printed pages.
@@ -149,3 +151,12 @@ the repository; the LibreOffice probe skips when `soffice` is not installed.
     the first run, clearing the rest; mid-phrase formatting is lost this way.
 12. **`caps` in the wrong place** — Word and LibreOffice draw `w:caps` differently, so
     `docx_paragraph_runs(caps=True)` uppercases the letters in the text instead of adding the attribute.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e63a29cd
+docx          84b35c35  unverified
+docx_page     2973e925  unverified
+docx_paragraph 9917870b  unverified
+docx_table    840cef3f  unverified
+docx_toc      58a29330  unverified
+-->

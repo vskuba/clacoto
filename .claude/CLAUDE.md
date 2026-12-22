@@ -23,18 +23,18 @@ bottom), `docs/rule/code_structure.md` (file splitting), `docs/guide/clacoto.md`
 | Editing | Read (`docs/` or `clacoto-tools/docs/`) |
 |---------|------|
 | `adb_` | `clacoto-tools/docs/tool/adb_hardware.md`, `clacoto-tools/docs/tool/adb_device.md`, `clacoto-tools/docs/tool/adb_rec.md`, `clacoto-tools/docs/tool/adb_control.md`, `clacoto-tools/docs/tool/adb_step.md`, `clacoto-tools/docs/tool/adb_emulator.md` |
-| `pdf_/`, `docx_/` | `clacoto-tools/docs/tool/pdf_tooling.md`, `clacoto-tools/docs/tool/pdf_report.md`, `clacoto-tools/docs/tool/docx.md` |
+| `pdf_/`, `docx_/` | `clacoto-tools/docs/tool/pdf_tooling.md`, `clacoto-tools/docs/tool/pdf_report.md`, `clacoto-tools/docs/tool/docx_tooling.md` |
 | `web_/`, `mail_wait` | `clacoto-tools/docs/tool/web_shot.md`, `clacoto-tools/docs/tool/web_peek.md`, `clacoto-tools/docs/tool/web_signup_flow.md`, `clacoto-tools/docs/tool/web_gallery.md`, `clacoto-tools/docs/tool/web_grab.md` |
-| `image_/`, `insta_`, `tiktok_`, `video` | one `image_*.md` page per module, plus `clacoto-tools/docs/tool/insta_profile.md`, `clacoto-tools/docs/tool/tiktok_profile.md`, `clacoto-tools/docs/tool/video.md` |
+| `image_/`, `insta_`, `tiktok_`, `video` | one `image_*.md` page per module, plus `clacoto-tools/docs/tool/insta_profile.md`, `clacoto-tools/docs/tool/tiktok_profile.md`, `clacoto-tools/docs/tool/video_frames.md` |
 | `js_/` | `clacoto-tools/docs/tool/js_check.md`, `clacoto-tools/docs/tool/js_test_skip.md`, `clacoto-tools/docs/tool/js_mask.md` |
 | `browser/` | `clacoto-tools/docs/tool/browser_control.md`, `clacoto-tools/docs/tool/browser_page.md`, `clacoto-tools/docs/tool/browser_scenario.md` |
 | `cloudflare_`, `font_/` | `clacoto-tools/docs/tool/cloudflare.md`, `clacoto-tools/docs/tool/image_font_pick.md` |
 | `ai_/`, `ai_thread` | `clacoto-tools/docs/tool/comfyui_gen.md` §3.3, `clacoto-tools/docs/tool/ai_mask.md`, `docs/rule/llm.md`, `clacoto-tools/docs/tool/ai_vision.md` |
-| `apk_`, `google_drive_/`, `comfyui_/` | `clacoto-tools/docs/tool/apk_inspect.md`, `clacoto-tools/docs/tool/google_drive.md`, `clacoto-tools/docs/tool/comfyui_gen.md`, `clacoto-tools/docs/tool/comfyui_trainer.md` |
-| `whatsapp/`, `text_*` | `clacoto-tools/docs/tool/whatsapp_send.md`, `clacoto-tools/docs/tool/text_humanize.md`, `clacoto-tools/docs/tool/translate.md`, `clacoto-tools/docs/tool/text_cyrillic.md`, `clacoto-tools/docs/tool/text_emoji.md` |
+| `apk_`, `google_drive_/`, `comfyui_/` | `clacoto-tools/docs/tool/apk_inspect.md`, `clacoto-tools/docs/tool/google_drive_files.md`, `clacoto-tools/docs/tool/comfyui_gen.md`, `clacoto-tools/docs/tool/comfyui_trainer.md` |
+| `whatsapp/`, `text_*` | `clacoto-tools/docs/tool/whatsapp_send.md`, `clacoto-tools/docs/tool/text_humanize.md`, `clacoto-tools/docs/tool/translate_proofread.md`, `clacoto-tools/docs/tool/text_cyrillic.md`, `clacoto-tools/docs/tool/text_emoji.md` |
 | `http_/`, `ssh_/`, `net_/` | `clacoto-tools/docs/tool/media_http_card.md`, `clacoto-tools/docs/tool/http_graphql_drift.md`, `clacoto-tools/docs/tool/ssh_fleet.md`, `clacoto-tools/docs/tool/net_serve.md`, `clacoto-tools/docs/tool/net_sockets.md`, `clacoto-tools/docs/tool/net_sub.md`, `clacoto-tools/docs/tool/net_who.md`, `clacoto-tools/docs/tool/net_wireguard.md` |
 | `page_/`, `panel`, `tests_panel` | `clacoto-tools/docs/tool/page_slice.md`, `dashboard/README.md`, `clacoto-tools/docs/tool/tests_panel.md` |
-| `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/tool/git_conflict.md`, `clacoto-tools/docs/tool/journal.md`, `clacoto-tools/docs/tool/round.md`, `clacoto-tools/docs/tool/cli_argparse.md`, `docker.md`, `docs/guide/plugin.md` |
+| `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/tool/git_conflict.md`, `clacoto-tools/docs/tool/journal.md`, `clacoto-tools/docs/tool/round_runner.md`, `clacoto-tools/docs/tool/cli_argparse.md`, `docker.md`, `docs/guide/plugin.md` |
 | `deploy_/` | `docs/guide/deploy_ship.md`, `docs/rule/deploy.md`, `docs/rule/deploy_env.md`, `docs/tool/deploy_integrate.md`, `docs/tool/deploy_precheck.md`, `docs/tool/deploy_sha.md`, `docs/rule/deploy_blue_green.md` |
 | `sql_/`, `mysql_`, `qdrant/` | `docs/rule/database.md`, `docs/rule/api.md`, `docs/rule/auth.md`, `docs/guide/new_project.md` |
 | `project_/` | `docs/guide/new_project.md`, `docs/rule/deploy_blue_green.md`, `docs/tool/project_probe_ssh.md`, `docs/guide/project_runtime.md`, `docs/tool/project_submodule.md`, `docs/tool/project_test.md` |

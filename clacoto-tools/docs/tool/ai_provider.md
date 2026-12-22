@@ -35,9 +35,17 @@ There is no CLI; the modules are library code.
   The registry is an explicit list, not a module walk. A machine-shaped prefix (letters then
   digits) whose variables exist in the machine config is treated as a local server of an older
   deployment.
-- **Strategy.** `AiProvider` declares `name`, `model_get`, `raw_endpoint`, `raw_model` and
+- **Strategy.** `ai_provider.py` holds the `AiProvider` base: it declares `name`,
+  `model_get`, `raw_endpoint`, `raw_model` and
   `raw_body_no_thinking`. `model_assemble` builds the model and rebuilds it with the thinking ban
   when the run asks for it; what silences thinking is read from the assembled model's profile.
+- **The services.** `ai_provider_openai.py` is the OpenAI-protocol family: OpenAI itself plus
+  subclasses for Claude, Ollama, Groq, Mistral, Hugging Face and Cerebras.
+  `ai_provider_gemini.py` is the one service that does not speak that protocol.
+  `ai_provider_openrouter.py` routes to foreign models over the same protocol,
+  `ai_provider_local.py` wraps the machine's own vLLM server (its thinking budget is a
+  constant there), and `ai_provider_fake.py` answers `fake/…` names through a small
+  HTTP server so route tests never take answers from the live node.
 - **Settings.** `ai_local_config` merges legacy `~/.claude/<machine>.env`, the machine
   `.clacoto/.env` and the real environment, with the real environment winning. `ai_local_env`
   takes the new `LLM_<SUFFIX>` name and falls back to a machine-shaped name with the same suffix
@@ -55,3 +63,15 @@ There is no CLI; the modules are library code.
 4. **`fake/echo` is a normal provider name** and is parsed by the same rule; no process mode is
    needed.
 5. **The real environment beats every file**, so a stale `.env` cannot override an exported value.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a2186231
+ai_local      ee90a74b  unverified
+ai_provider   da594343  unverified
+ai_provider_fake 023aef04  unverified
+ai_provider_gemini 623d70d9  unverified
+ai_provider_local dd3d7f1f  unverified
+ai_provider_openai 9084629f  unverified
+ai_provider_openrouter c0482fba  unverified
+ai_provider_registry 1c3e932f  unverified
+-->

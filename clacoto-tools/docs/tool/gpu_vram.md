@@ -69,3 +69,8 @@ PYTHONPATH=. python3 -m clacoto_tools.gpu.gpu_vram --procs --host node-2
    on a machine without a GPU the probe answers with the fact of absence, not a traceback.
 5. **`free` here is "free per the driver"**, not "allocatable":
    pool fragmentation and other contexts' reservations are not in this number.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e7f27c63
+gpu_vram      36b25972  unverified
+-->

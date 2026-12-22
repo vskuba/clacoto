@@ -2,7 +2,7 @@
 
 > A video is split into frames on a schedule, faces are found in them, and a sheet shows the result at a glance.
 
-Search: video frames on a schedule, faces out of a video, ffmpeg frame strip with timecodes, who is on screen
+Search: video frames on a schedule, faces out of a video, ffmpeg frame strip with timecodes, who appears in a video
 
 Watching a video whole is impossible, and the question "who is here and at which second" is
 usual. The module answers it without a model: ffmpeg slices, YuNet searches faces,
@@ -70,3 +70,8 @@ python3 -m clacoto_tools.video.video faces video.mp4 --top 12 --out faces/
 * ffmpeg is searched in the PATH; without it a `video_frames` returns an empty list,
   not an error — an empty answer of the sheet after a "successful" run usually
   means exactly this.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          c526e25a
+video         87b65759  unverified
+-->

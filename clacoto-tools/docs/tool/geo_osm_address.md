@@ -6,6 +6,8 @@
 
 Search: residential addresses near a point, openstreetmap address lookup, addresses within a radius, overpass address query
 
+<!-- pattern_lint: allow cyrillic — Ukrainian street-type words and address examples are the tool's data -->
+
 ```python
 from geo_.geo_osm_address import geo_osm_address_around
 
@@ -77,7 +79,7 @@ a line a person typed.
 | a heavy query | `timeout` inside Overpass itself |
 | a mirror without a database | **200 and an empty list** — looks like "no housing" |
 
-### 3.4.1 ⚠⚠ A mirror can be live and empty at once
+#### 3.4.1 ⚠⚠ A mirror can be live and empty at once
 
 Measurement over five mirrors with one query (center of Kyiv, where there are thousands of houses):
 
@@ -95,7 +97,7 @@ has a date there (`2026-10-15T22:09:50Z`), an empty one — a counter (`117758`)
 sits in `_osm_loaded`; without it a mirror silently replaced real addresses
 with emptiness.
 
-### 3.4.2 ⚠⚠ The answer is waited for long, the connection — briefly
+#### 3.4.2 ⚠⚠ The answer is waited for long, the connection — briefly
 
 The only mirror with a real database gave the answer in **33.7 seconds**: it
 computes in a shared queue. A 30 s timeout cut it exactly at the finish line, and
@@ -158,3 +160,8 @@ kilometers it is not.
    an empty list fastest of all (§"live and empty at once")
 6. **A short response timeout** — a live mirror computes longer than 30 s, and the cut
    arrives a second before the answer
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d2847c88
+geo_osm_address d5d907e9  unverified
+-->

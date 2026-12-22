@@ -13,7 +13,12 @@ Derive an EVM address, sign EIP-712 typed data and build EIP-3009 authorizations
 
 ## 2. Commands
 
-Call the functions from Python.
+```python
+from clacoto_tools.evm_.evm_keys import evm_keys_address, evm_keys_sign
+
+address = evm_keys_address(priv)         # EIP-55 address from the private key
+sig = evm_keys_sign(priv, digest)        # over a ready digest, the caller prepars it
+```
 
 ## 3. How it works
 
@@ -44,3 +49,10 @@ Call the functions from Python.
   nobody; it is exactly `evm_typed_type_hash` that checks the typeHash.
 - the function selector — keccak over the types **without parameter names**: with names you get
   a foreign selector (`transferWithAuthorization` 0xe3ee160e, not 0x8e502a32).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          395ddb95
+evm_eip3009   7282f539  unverified
+evm_keys      b50492b5  unverified
+evm_typed     91802811  unverified
+-->

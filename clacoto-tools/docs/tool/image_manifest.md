@@ -40,3 +40,8 @@ gives an empty list, not an error.
 2. **The manifest is edited in place.** Two writers at once lose one line; write from one batch at
    a time.
 3. **The file name is the key.** Renaming a frame breaks the link to its line.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0079e5ee
+image_manifest ff34a436  unverified
+-->

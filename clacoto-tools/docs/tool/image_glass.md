@@ -87,3 +87,8 @@ the fields' windows for measurements and the glyphs' median look into the same d
    glyphs by themselves carry the fill's alpha and show through gray; the `ink` layer
    lifts them to opacity. The plate's clean background (the median) must not
    lift — therefore the threshold is computed from the field's median, not from a constant.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          c65ce6f3
+image_glass   a23f42a8  unverified
+-->

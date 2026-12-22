@@ -78,3 +78,8 @@ python3 -m clacoto_tools.image_.image_svg glyph.svg --size 64 --supersample 6
    utility answers the same call; the module's check is done, but during manual
    command debugging in a shell this is the first candidate for "the command exists, but
    does nonsense".
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          feb818cc
+image_svg     23eb35b7  unverified
+-->

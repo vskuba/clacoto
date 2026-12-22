@@ -1,3 +1,12 @@
+"""Settings in the database: read, write and delete in general, user or node scope.
+
+Search: read a setting from the database, setting in user or node scope, write a setting to the database
+Documentation: setting_scopes
+
+`setting_get`, `setting_set` and `setting_delete` each take the pair `(user_id,
+node_id)`; empty means `IS NULL` — the general row, not "any row". Values are stored
+by `str(value)`, so a number or a boolean comes back as a string.
+"""
 from typing import Any
 
 from clacoto_tools.mysql_.mysql_ import mysql_get_db_async

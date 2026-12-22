@@ -91,3 +91,8 @@ Verified on the boundaries: `U+1F00`+`0` → `U+1F000`, `U+1FAF`+`F` → `U+1FAF
    a typo in the type will not surface here.
 4. **When there is nothing to fix, the very object is returned**, not a copy: calling it on every
    message is cheap, and you can rely on this (`fixed is text` is the sign of "untouched").
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          58181d55
+text_emoji    d03dd20f  unverified
+-->

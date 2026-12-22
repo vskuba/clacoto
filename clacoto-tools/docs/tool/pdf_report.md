@@ -63,3 +63,8 @@ report.pdf`.
   `-print.html` copy; the author's file stays as it was.
 - ⚠ `report.html` takes precedence over `report.md`, that one over `sections.json`; in
   a catalog with both the first in the list is taken, silently.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          081eb475
+pdf_report    01a1c7cf  unverified
+-->

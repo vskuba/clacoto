@@ -139,8 +139,7 @@ Three functions close the chain:
 * `pdf_contact_sheet(pdf, out_png)` — the pages as a grid into one PNG (`pdf_render` +
   `image_sheet`).
 
-CLI: `cct html_report spec.json -o doc.html` (the extension plugin's tool),
-`python3 -m clacoto_tools.pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
+CLI: `python3 -m clacoto_tools.pdf_.pdf_toc doc.html doc.pdf [--skip 1,9]`,
 `python3 -m clacoto_tools.pdf_.pdf_sheet doc.pdf sheet.png [--pages 2,5]`.
 
 ⚠ `pdf_build_toc` edits the HTML source in place: a repeated print is idempotent, the written-in
@@ -182,3 +181,12 @@ numbers are recognized and do not move until the layout shifts.
     wrong; `pdf_seed_page` writes `ensure_ascii=True` and escapes `<`/`>`.
 13. **The table-of-contents page passes itself off as every section** — `pdf_build_toc` excludes
     such itself, but a duplicated table of contents in an appendix has to be added to `--skip`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          96c50b36
+pdf           eeadbf17  unverified
+pdf_sheet     8e5f101b  unverified
+pdf_spans     baa740ce  unverified
+pdf_toc       d22765dc  unverified
+pdf_xobject   27e82b12  unverified
+-->

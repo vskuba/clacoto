@@ -48,3 +48,9 @@ the nonce and the number of zeros must match.
 - **PoW concat — as strings**: the seed as given + `str(i)`; hex-decoding the seed is another
   task. Expect ~2**bits attempts: bits=18 — fractions of a second, bits>24 — a timeout
   in the caller.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          bb9b0f8d
+crypto_ed25519 2530d375  unverified
+crypto_pow    8dbcb95d  unverified
+-->

@@ -2,7 +2,7 @@
 The paragraph and the runs of a finished .docx: properties in schema order, text across runs.
 
 Search: paragraph and runs of a finished docx, properties in schema order, text spread across runs
-Documentation: docx
+Documentation: docx_tooling
 
 Formatting in a Word paragraph lives in two places: `w:pPr` (the paragraph itself) and
 `w:rPr` (each run). The order of children in both is fixed by the schema, and an edit

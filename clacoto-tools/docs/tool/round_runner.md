@@ -196,3 +196,12 @@ argument was missing; add it into the layer, not a copy.
    goes on every tick. Raised to a second (`ROUND_SLOT_EVERY_MIN`).
 6. **One pace key for two occupations** — the fast one eats the slow one's term. The key is
    composite: `(unit, occupation)`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          cb4ca94c
+round         e82ab5b7  unverified
+round_day     ce3c27ac  unverified
+round_mem     44b480f7  unverified
+round_pass    b8fd9c25  unverified
+round_slot    f50dce0e  unverified
+-->

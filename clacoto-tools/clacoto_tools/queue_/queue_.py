@@ -1,3 +1,12 @@
+"""Named in-process queues: a registry of `queue.Queue` by name, made once or on demand.
+
+Search: create in-process queues by names, queue registry at application start, named queue created on demand
+Documentation: async_background
+
+`queue_init` creates a batch at startup, `queue_get` creates a queue on first ask,
+`queue_get_all` returns the live registry itself. These are threads-and-tasks queues of
+one process, not a broker: a neighbouring container sees none of it.
+"""
 import queue
 
 from typing import Dict

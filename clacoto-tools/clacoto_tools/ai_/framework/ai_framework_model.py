@@ -1,3 +1,12 @@
+"""The agent-run request: one object carrying a framework call from the queue to the result.
+
+Search: agent run request fields, what a dispatcher hands to a framework, per-request agent limits
+Documentation: ai_framework
+
+`AiFrameworkModel` is the dataclass a queued request turns into: prompts, tools and
+session fields, token counters, and the per-request knobs the dispatcher reads without
+a database trip (`llm_parallel_per_agent_max`, `llm_workflow_queue_ttl`).
+"""
 from dataclasses import dataclass, field
 from typing import Callable
 

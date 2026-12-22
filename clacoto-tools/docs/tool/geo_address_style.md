@@ -8,6 +8,8 @@
 
 Search: address line for an order form, glue street house flat, address style variants, one line address like a person writes
 
+<!-- pattern_lint: allow cyrillic — Ukrainian address strings are the tool's data -->
+
 ```python
 from geo_.geo_address_style import geo_address_style
 
@@ -102,3 +104,8 @@ afterward.
 1. **Equal weights of forms** — monotony of another kind, equally visible
 2. **The city in every line** — duplicates the form's separate field
 3. **A repeated call on the same house** — one thing in the report, another at the receiver
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          6b40e204
+geo_address_style 38c2fecf  unverified
+-->

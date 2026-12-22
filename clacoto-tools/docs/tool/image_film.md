@@ -75,7 +75,7 @@ Pillow suffices, which is in the layer anyway.
 | a frame holds | 900 ms | this is analysis, not cinema: each frame is read |
 | the last frame | 2500 ms | it holds the outcome, and the film must not run off to the start |
 
-### 3.3.1 ⚠⚠ The height is not cut — it is leveled
+#### 3.3.1 ⚠⚠ The height is not cut — it is leveled
 
 Cropping by height twice seemed reasonable ("a full page in three screens is unreadable")
 and twice turned out wrong: the film is watched **to figure the work
@@ -160,5 +160,10 @@ looks like a breakage, not a caption.
    it is not visible, the tile looks empty
 9. **A band added on top of the frame** — the height slides off, the splash diverges
    from the frames; it is overlaid
-10. **Text on a picture with Pillow's built-in font** — Cyrillic comes out as a row
-    of empty rectangles, and this is visible only on the finished frame
+10. **Text on a picture with Pillow's built-in font** — the Cyrillic line turns into
+    tofu boxes; the finished frame is the first place that shows it
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0adc7796
+image_film    0c563677  unverified
+-->

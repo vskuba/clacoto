@@ -118,3 +118,8 @@ python3 -m clacoto_tools.image_.image_layout cutout slide.png --rect 86,325,992,
 1. **The content border is a gradient maximum**, not a threshold; a flat frame has no border.
 2. **Indicator dots are deviation peaks**, not brightness maxima.
 3. **A rounded cutout is an alpha operation over a live background**, not a crop.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7b375f7b
+image_layout  cbed91f2  unverified
+-->

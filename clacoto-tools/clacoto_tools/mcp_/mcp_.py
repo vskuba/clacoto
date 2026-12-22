@@ -1,3 +1,15 @@
+"""Saved MCP server configurations: one JSON file per server under the data directory.
+
+Search: saved mcp server configuration files, list configured mcp servers, mcp server launch command and env
+Documentation: mcp_config
+
+`mcp_config_list_get`, `mcp_config_get`, `mcp_config_save` and `mcp_config_delete`
+manage the files; `mcp_config_tools_json_get` hands the recorded tool schemas out as
+raw JSON so nothing is lost on the way to the model.
+
+`McpConfig` describes a stdio server to launch (`cmd`, `args`, `env`); reaching a
+server over HTTP by URL is a different question — `mcp_client`.
+"""
 import json
 import os
 import traceback

@@ -144,3 +144,14 @@ not the one you asked for.
    engine cluster, and a CDN substitutes the IP and its own 404; look at the layer's
    occupancy in the cluster's `shares` and `via` — a silent layer is more honest than
    a lie.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          761010ae
+osint_arch    ea16ef88  unverified
+osint_ct      6bee130c  unverified
+osint_flavor  98d74742  unverified
+osint_keys    bf788efd  unverified
+osint_shop    cd7288ed  unverified
+osint_twin    20bfdcf3  unverified
+osint_wiki    20738b3f  unverified
+-->

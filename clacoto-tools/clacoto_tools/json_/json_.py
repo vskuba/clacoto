@@ -1,3 +1,12 @@
+"""Parse an LLM answer into JSON without trusting its cleanliness.
+
+Search: extract json from an llm answer, parse a model response with chatter, cut an object out of markdown fences
+Documentation: json_out
+
+`json_from_string` cuts everything before the first `{` and trims the tail by brace
+balance, so chatter around the object and ```json fences do not break the parse. The
+reverse half — printing an object for a human — is `json_out`.
+"""
 import json
 import traceback
 

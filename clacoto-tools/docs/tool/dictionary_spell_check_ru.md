@@ -7,6 +7,8 @@
 
 Search: russian spell check of repository prose, unknown words against the system dictionary, aspell suggestions for prose, spelling in docs
 
+<!-- pattern_lint: allow cyrillic — Russian dictionary words and probe pairs are the tool's data -->
+
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --distance 2
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --root clacoto
@@ -147,3 +149,8 @@ The common layer's prose is checked with `--root Clacoto`.
 ⚠ **The word's case is preserved when asking the dictionary.** Had we lowercased everything, proper
 names would have become finds; and the dictionary tolerates a capital at a sentence's start
 by itself.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e8e16d99
+dictionary_spell_check_ru 8ca74cd4  unverified
+-->

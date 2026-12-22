@@ -13,6 +13,8 @@
 
 Search: stitch scrolling screenshots, compare frames of a scroll, detect animation in frames, shift between frames, montage of crops
 
+<!-- pattern_lint: allow cyrillic — the quoted system toast label is a literal UI string -->
+
 ## 1. Purpose
 
 Measure frame delta, stitch a canvas, detect drift and shift, and build a montage.
@@ -163,3 +165,8 @@ python3 -m clacoto_tools.image_.image_frames cycle f0.png f1.png f2.png f3.png f
 2. **A pinned background hides scroll delta.** The high-pass is what separates the moving content.
 3. **A canvas appends the delta**, but disputed parts come from the later frame.
 4. **A cycle needs the first frame as the reference**; a later start gives another period.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          cd8f1e4d
+image_frames  170954a7  unverified
+-->

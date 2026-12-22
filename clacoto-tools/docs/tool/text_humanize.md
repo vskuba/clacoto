@@ -86,3 +86,9 @@ Before handing to people, the edit is looked over by eye.
 - ⚠ A URL at the end of a phrase: a period and a comma do not enter the link (otherwise "acme..").
 - ⚠ The check is only what a count can see; semantic drift and dropped parts of a phrase are caught by an eye (§3.6), not by code.
 - ⚠ Blocks shorter than 40 characters are not rewritten in html; text straight in an `<li>` next to a nested list — either.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          9e63528e
+text_humanize f2767da5  unverified
+text_humanize_diff accc6388  unverified
+-->

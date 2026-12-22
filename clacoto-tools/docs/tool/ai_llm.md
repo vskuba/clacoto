@@ -58,3 +58,10 @@ history = ai_memory_short_messages(user_id, agent, limit=50)
 4. **The reranker lives only in the LAN.** Its down marker skips calls for 300 s; an empty
    `LLM_RERANK_API_URL` disables it silently.
 5. **Short memory does not evict old rows.** The table grows; only the read applies `limit`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          010f303b
+ai_llm_fake   5be3cdaf  unverified
+ai_llm_rerank ce398bde  unverified
+ai_memory_short 778914cf  unverified
+-->

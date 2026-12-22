@@ -1,3 +1,13 @@
+"""In-process events: subscribe coroutine handlers by name, emit without waiting.
+
+Search: in-process pub sub by name, emit an event without waiting, subscribe a handler to an event type
+Documentation: async_background
+
+`event_subscribe` appends a handler to a module dict — there is no unsubscribe, and a
+repeated call delivers the same event twice. `event_emit` starts each handler as its
+own task, so a running event loop is required and a handler's exception reaches only
+the log.
+"""
 import asyncio
 import traceback
 from collections import defaultdict

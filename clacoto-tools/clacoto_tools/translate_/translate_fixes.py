@@ -1,7 +1,7 @@
 """Merge translation fix lists into one — without conflicts, misses, or damage to digits and latin.
 
 Search: merge translation fix lists, fix conflicts and order longest first, combine grammar dictionary model fixes.
-Documentation: translate
+Documentation: translate_proofread
 
 Fixes come from several hands: `text_grammar` (LanguageTool),
 `translate_falsefriend` (dictionary), `translate_review` (the model),

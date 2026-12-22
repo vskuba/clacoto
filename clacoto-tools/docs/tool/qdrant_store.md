@@ -46,3 +46,8 @@ There is no CLI; the functions are async. The client connects to `qdrant:6333`.
 3. **Only `_id`-like fields narrow results**; a filter on another field changes ordering only.
 4. **An empty delete filter is refused** on purpose; pass at least one declared field.
 5. **The client host and port are hard-coded** (`qdrant`, 6333); there is no setting here.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          170ab525
+qdrant        ed65319b  unverified
+-->

@@ -7,9 +7,14 @@
 
 Search: plausible ukrainian name, first and last name by gender, ukrainian city postcode, name for an order form
 
+<!-- pattern_lint: allow cyrillic — Ukrainian name and surname samples are the tool's data -->
+
 ## 1. Purpose
 
-Generate or normalize Ukrainian first names and surnames the way orders write them.
+Generate or normalize Ukrainian first names and surnames the way orders write them. When a shop
+form demands a postcode the address has none of, `person_ua_postcode` answers by city name from a
+reference table — it stays silent rather than invents, because a made-up postcode is worse than
+an empty field.
 
 ## 2. Commands
 
@@ -103,3 +108,9 @@ responsible for its own, and any of the three can be substituted separately.
 2. **Surnames on `-енко`, `-ук`, `-чук`, `-ко` do not change by gender.**
 3. **There is no patronymic** and no other language; the module is Ukrainian by name and by data.
 4. **Pass `rand` for a repeatable check**; a global random makes a test pass sometimes.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          1575fee9
+person_ua     479e0e10  unverified
+person_ua_postcode 15b0b148  unverified
+-->

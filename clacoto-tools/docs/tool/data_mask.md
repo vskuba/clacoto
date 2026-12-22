@@ -69,3 +69,8 @@ truncated to 10 characters — the report itself yields nothing.
    inspect the result by eye before publishing.
 
 Tests — `clacoto_tools/data_/data_mask_test.py`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          6e5150de
+data_mask     e89bd5aa  unverified
+-->

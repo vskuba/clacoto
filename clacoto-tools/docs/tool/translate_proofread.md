@@ -5,6 +5,8 @@
 
 Search: proofread a translation, fix rusisms in ukrainian, merge translation fix lists, semantic review of a translation, false friends dictionary scan
 
+<!-- pattern_lint: allow cyrillic — the cited Ukrainian letters are spelling data -->
+
 ## 1. Purpose
 
 A site's translation from Russian into Ukrainian goes through four modules: three find different
@@ -33,6 +35,10 @@ python3 -m clacoto_tools.text_.text_grammar apply site/index.html --fixes ok.jso
 | 4 | `clacoto_tools/translate_/translate_fixes.py merge` | merges the edits of all hands | — |
 | 5 | `clacoto_tools/text_/text_grammar.py apply` | applies only to visible text | — |
 
+The machine translation these passes then check comes from `translate_engine`: its
+`translate_text` sends chunks under 5000 characters to Google, and the library behind it is
+imported lazily, so a module that never translates does not pay for it.
+
 ## 4. Known problems
 
 - **A straight apostrophe in a JS literal** closes the string and drops the whole map script.
@@ -47,3 +53,11 @@ python3 -m clacoto_tools.text_.text_grammar apply site/index.html --fixes ok.jso
 - **A check after apply is mandatory:** compare the markup skeleton byte for byte with the
   original and parse JS with `node -e "new Function(…)"`.
 - **To a sub-agent send a piece of about 600 lines**, not 1500.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          931d939f
+translate_engine 70bb4547  unverified
+translate_falsefriend de1dbc5d  unverified
+translate_fixes 58aecf55  unverified
+translate_review 01161c90  unverified
+-->

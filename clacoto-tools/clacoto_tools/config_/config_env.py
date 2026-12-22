@@ -786,14 +786,18 @@ def config_env_page() -> str:
     exact = sum(1 for var in CONFIG_ENV_VARS if '*' not in var.name)
     families = len(CONFIG_ENV_FAMILIES)
     head = (
-        '# Environment variable registry\n\n'
+        '# Environment variable registry — every name, its default and its owner\n\n'
         '> Generated from `clacoto/config_/config_env.py` — do not edit by hand.\n'
         '> Regenerate with `python -m clacoto_tools.config_.config_env --docs`; the precheck\n'
         '> `env` drift check holds the page to the registry.\n\n'
+        'Search: environment variable registry, which env names the layer declares, '
+        'env default value and owner, open family of env names\n\n'
+        '## 1. What this page is\n\n'
         f'The layer declares {exact} exact variables and {families} open families.\n'
         'A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.\n'
         '`In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an\n'
         'empty default and are never printed. Defaults are the generic fallbacks, never a real value.\n\n'
+        '## 2. The columns\n\n'
         'A `Replaces` entry is a deprecated name kept as a fallback, or a family that answers for an\n'
         'old shape; its dates ride on the same entry (`renamed_on`, `remove_after`) and the dated\n'
         'view of them is `docs/reference/alias_registry.md`, the page of every deprecated name the layer\n'
@@ -804,6 +808,7 @@ def config_env_page() -> str:
         '`.clacoto/env.json` at its repo root; the lint knows them at run time, but they are\n'
         'not listed here — this page is the base registry alone, identical with or without an\n'
         'extension installed (`docs/guide/ecosystem.md`).\n\n'
+        '## 3. The registry\n\n'
     )
     return head + config_env_table() + '\n'
 

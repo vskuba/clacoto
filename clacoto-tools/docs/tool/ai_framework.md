@@ -8,10 +8,13 @@ Search: abstract ai framework contract, agent request dispatcher, queue agent ru
 ## 1. Purpose
 
 Concrete frameworks implement `engine_prepare`, `engine_run`, `engine_result_handle` and
-`framework_run`. `ai_framework_dispatch_run` is the eternal loop launched in the application
-lifespan: it reads `AiFrameworkModel` requests from the `ai_framework_model` queue, picks the
-engine by class name and starts it in a slot. It also saves the model message history through
-`message_history_save`.
+`framework_run`. `ai_framework_model.py` defines the request itself — the `AiFrameworkModel`
+dataclass a queued call turns into — and `ai_framework_manager.py` states the manager a project
+implements to build such requests from its own metadata: `framework_model_create` assembles the
+request, `prompt_system_create` the system prompt for it. `ai_framework_dispatch_run` is the
+eternal loop launched in the application lifespan: it reads `AiFrameworkModel` requests from the
+`ai_framework_model` queue, picks the engine by class name and starts it in a slot. It also saves
+the model message history through `message_history_save`.
 
 ## 2. How to run
 
@@ -51,3 +54,11 @@ There is no CLI. The dispatcher never returns; start it as a background task.
 4. **A deep copy is deliberate**: without it parallel slots would share `entity_llm_current`.
 5. **`companion_id` is not a run field.** Who talks to whom belongs to a conversations table;
    sending it to the session log once dropped every agent run after a successful answer.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d4b9512d
+ai_framework  400e8a51  unverified
+ai_framework_dispatch f1831300  unverified
+ai_framework_manager bb0980e1  unverified
+ai_framework_model 806f07a8  unverified
+-->
