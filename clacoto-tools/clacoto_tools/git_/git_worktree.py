@@ -1,6 +1,7 @@
 """The worktrees of a repository: create, find, reuse, remove — and the state of a checkout.
 
 Search: create a git worktree, find worktrees of a repo, reuse an integration worktree,
+Documentation: git_ref
 remove a git worktree, main checkout of a worktree, worktree dirty status, submodule paths.
 
 A worktree is a working directory of the same repository; these are the mechanical questions

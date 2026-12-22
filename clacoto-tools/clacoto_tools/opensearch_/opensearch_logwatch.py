@@ -2,6 +2,7 @@
 Log check over a window: only UNfamiliar error signatures.
 
 Search: only unfamiliar error signatures in a log window, log check after deploy without the noise, new errors since the last check
+Documentation: opensearch
 
 Watching logs with eyes after every deploy — the road to fatigue and to missing things:
 the noise (Jaeger without a key, legal RequestException) shields the new. Here — a check

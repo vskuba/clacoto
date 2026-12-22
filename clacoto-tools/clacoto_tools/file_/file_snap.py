@@ -1,6 +1,7 @@
 """A «key→value» table snapshot and the diff against the previous visit.
 
 Search: key value table snapshot with diff, compare against the previous visit, what changed since yesterday
+Documentation: file_snap
 
 Network watching lives on comparisons: the SOA serial yesterday and today, a set of PTR
 names at the front, page hashes. By hand it is the same every time: take a snapshot,

@@ -2,6 +2,7 @@
 argument name stops being a dead end.
 
 Search: did you mean hint for argparse, invalid choice closest subcommand, unrecognized arguments typo, underscore instead of dash in a command name, ToolArgumentParser.
+Documentation: cli_argparse
 
 Argparse answers a wrong name dryly: `invalid choice: 'issue_text' (choose from issue,
 issue-text, …)` or `unrecognized arguments: --slgu`. The `issue-text` hint does not follow from

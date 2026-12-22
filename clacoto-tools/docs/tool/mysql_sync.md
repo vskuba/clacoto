@@ -1,201 +1,186 @@
 # Db sync — database comparison, migration rehearsal, SQL building
 
-> An edit travels from the working database to prod through a migration, and on this path there are five places where
-> meaning is silently lost: each database has its own auto-numbers, collations differ, long text tears when
-> glued, "the deploy succeeded" does not mean "the code is on prod", and a breakage that arrived in both databases
-> at once is invisible to a comparison entirely. Four modules answer these questions by name; each
-> grew from a breakage, not from an idea.
+> An edit travels from the working database to prod through a migration, and five places silently lose meaning: auto-numbers, collations, long text, deploy timing, and a breakage present in both databases.
 
-## 1. The questions and who answers them
+Search: compare two mysql databases by meaning, migration rehearsal twice, doctrine rollback and reapply, collation mismatch in migration, carry rows and translate links, schema diff between databases
 
-| Question | By what |
-|--------|-----|
-| how the working database differs from prod's | `mysql_.mysql_snapshot` |
-| what in the database is shaped unlike the neighbors' | `mysql_.mysql_snapshot --shape` |
-| will the migration survive live data and a second run | `mysql_.mysql_rehearse` |
-| will a Doctrine migration survive a rollback and a re-apply | `mysql_.mysql_rehearse_doctrine` |
-| will a query fall on different collations | `mysql_.mysql_collate` |
-| how to put long text into SQL and not glue anything | `sql_.sql_build` |
-| did the commit reach prod | `deploy_.deploy_wait` |
-| how the databases' **structure** differs: columns, types, collations, indexes, links | `mysql_.mysql_schema_diff` |
-| where in **this** database a column lives or how a table is named (no guessing) | `mysql_.mysql_schema` |
-| carry rows into another database, translating links by key | `mysql_.mysql_carry` |
-| which migrations will really apply **on that** database and what they will do | `mysql_.migration.mysql_migration_pending` |
+## 1. What it is for
 
-### ⚠⚠ "Asking someone else's database" — one skill and one owner
+The modules answer separate questions, each grown from a breakage. A row comparison is not a
+schema comparison, a rehearsal is not acceptance of the SQL file, and matching databases are not
+proof that both are correct.
 
-Your own database is available via `.env` (`mysql_query`), someone else's — not: prod is behind ssh, a copy is in
-another container, a rehearsal database is raised temporarily. For these a
-convention formed: **a database is described by a command that takes SQL on input and prints the answer**.
+| Question | Module |
+|----------|--------|
+| how the working database differs from prod's rows | `mysql_snapshot` |
+| what in the database is shaped unlike its neighbours | `mysql_snapshot --shape` |
+| will a yoyo migration survive live data and a second run | `mysql_rehearse` |
+| will a Doctrine migration survive rollback and re-apply | `mysql_rehearse_doctrine` |
+| will a query fall on different collations | `mysql_collate` |
+| how to put long text into SQL without gluing | `sql_build` |
+| did the commit reach prod | `deploy_wait` |
+| how structures differ: columns, types, collations, indexes, links | `mysql_schema_diff` |
+| where in this database a column lives or a table is named | `mysql_schema` |
+| carry rows into another database, translating links by key | `mysql_carry` |
+| which migrations really apply on that database | `mysql_migration_pending` |
 
-The convention's owner is `mysql_.mysql_source`: `…_ask` (the answer as is),
-`…_rows` (rows as a table, refusal as an exception), `…_json` (the answer as JSON).
+## 2. Commands
 
-⚠⚠ The skill was spread over **six** files, and they drifted: some counted an empty
-answer as refusal, some as normal; the `mysql` password warning some discarded,
-others printed as a database error ("Written: mysql: [Warning] …"). A new question to
-someone else's database is asked **through it**, not with your own `subprocess`.
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_snapshot orders --key order_no --ref customer_id:customers
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_snapshot orders --key order_no --shape
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_schema_diff --left 'mysql --local' --right 'mysql --prod'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_schema columns orders
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_rehearse migration.sql --dump '...' --apply '...'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_collate orders --other '...'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.sql_.sql_build update orders --values '{"note": "long text"}'
+```
 
-⚠ Refusal deliberately does **not** become an exception in `…_ask`: the callers have different
-rules. `mysql_migration_pending` on a silent database honestly answers "no comparison was made", while
-`mysql_schema_diff` must fall — an empty snapshot would have compared with a full one and declared
-"prod has nothing".
+`mysql_snapshot` takes `--key`, `--where`, `--other`, `--ref`, `--shape`, `--depth`, `--sql`,
+`--full`, and `--json`. `mysql_schema_diff` takes `--left` and `--right` as database commands.
+`mysql_carry` takes `--source`, `--target`, `--key`, `--translate`, `--where`, and `--apply`.
 
-### ⚠ A snapshot and a schema diff — different questions
+## 3. The questions and who answers them
 
-`mysql_snapshot` compares **rows**, `mysql_schema_diff` — **structure**. The first
-says "prod's `site` has two records more", the second — "the `admin_mark` column is not there
-at all". Confusing them is expensive: a schema divergence a snapshot shows as a data divergence in
-all rows at once.
+### 3.1 Asking someone else's database — one skill and one owner
 
-### ⚠⚠ Carrying rows: numbers never travel
+Your own database is available through `.env` (`mysql_query`). Someone else's is not: prod is
+behind ssh, a copy is in another container, a rehearsal database is temporary. The convention is
+that a database is described by a command taking SQL on input and printing the answer.
 
-`id` is auto-increment, each database's own, so `mysql_carry` always excludes it, and what
-referenced it is translated via the natural key: number at the source → key → number
-at the receiver. Exactly this is how "one table dumped" transfers break: links
-are kept numerically and silently point **somewhere else**, and it surfaces the day someone
-opens a card and sees someone else's data.
+`mysql_source` owns that convention: `..._ask` returns the answer as is, `..._rows` returns rows
+as a table and raises on refusal, `..._json` returns JSON. A new question goes through it, not
+through a private `subprocess`. The convention was spread over six files and drifted: some
+counted an empty answer as refusal, some as normal; the `mysql` password warning was discarded
+by some and printed as a database error by others. Refusal does not become an exception in
+`..._ask`; callers have different rules. `mysql_migration_pending` on a silent database answers
+"no comparison was made", while `mysql_schema_diff` must fail, because an empty snapshot would
+declare prod empty.
 
-⚠ The carry key must identify the **row**, not the meaning: a non-unique one (`fact.document_id`
-— one for all a person's facts) will cut everything except the first, and do it quietly. The tool
-checks for a unique index and refuses before building.
+### 3.2 A snapshot and a schema diff are different questions
 
-⚠⚠ A row whose link did not translate is **not inserted** and lands in the report. Giving it
-`NULL` is forbidden: you get a record without an owner that nobody will identify later.
+`mysql_snapshot` compares rows; `mysql_schema_diff` compares structure. The first says prod's
+`site` has two more records; the second says the `admin_mark` column is absent. A schema
+divergence can look like a data divergence in every row at once.
 
-### ⚠⚠ What will travel: yoyo does not descend into subfolders
+### 3.3 Carrying rows: numbers never travel
 
-Proven by experience: files in `migrations/local/` are applied **never**. This is not
-a gap but a fuse — one-off data loads that have no business on prod
-physically cannot get there. `mysql_migration_pending` shows them on a separate
-line "will not travel": knowing they exist and will not travel matters more than not seeing them at all.
+`id` is auto-increment and belongs to each database. `mysql_carry` excludes it and translates
+what referenced it through a natural key: number at the source, key, number at the receiver. A
+table dump that keeps links by number silently points at other rows.
 
-⚠ `TO_BASE64` instead of direct JSON when reading rows. `mysql` in batch mode escapes
-tabs, newlines and backslashes inside values — and breaks the JSON itself with them on the
-first record with long text. The newlines `TO_BASE64` inserts every 76
-characters are removed **in SQL** (`REPLACE`): removing them afterwards is late, batch mode manages to
-turn each into a two-char `\n` already inside the base64.
+The carry key must identify a row, not a meaning. A non-unique key cuts everything except the
+first and does it quietly (for example `fact.document_id`, one for all a person's facts). The tool
+checks for a unique index and refuses before building. A row whose link did not translate is not
+inserted and lands in the report; giving it `NULL` is forbidden.
 
-## 2. ⚠⚠ Auto-numbers: the comparison's main trap
+### 3.4 What will travel: yoyo does not descend into subfolders
 
-The databases' `id`s are their own. Rows identical in meaning differ by every number — and a naive
-comparison shows "everything differs". Worse when the number lies **inside** a value:
+Files in `migrations/local/` are never applied. That is a fuse: one-off data loads cannot reach
+prod. `mysql_migration_pending` shows them on a separate "will not travel" line, so their
+existence is visible. Reading rows uses `TO_BASE64` instead of raw JSON: batch mode escapes tabs,
+newlines, and backslashes, which breaks JSON. The newlines `TO_BASE64` inserts are removed in
+SQL with `REPLACE`, not afterwards: removing them later is too late, because batch mode turns
+each into a two-character `\n` already inside the base64.
 
-    %qdrant_fact_search_676_result_str%     ← 676 is the PROD's step
-    "transitions_after": [{"step_id": "633"}]
+## 4. Auto-numbers: the comparison's main trap
 
-Such a link after a transfer leads into the void, and this is the quietest of breakages: no
-variable — the prompt's section simply disappears, the answer looks normal.
+The databases' `id`s are their own. Rows identical in meaning differ by every number, and a
+naive comparison shows everything differs. Worse, a number can live inside a value, such as a
+Qdrant key or a step id in JSON. After a transfer, that link points into the void; the prompt's
+section disappears and the answer still looks normal.
 
-`mysql_snapshot` compares **by key** (`name`, `workflow_id,position`) and normalizes links to the same
-key — they are described by `--ref`. Measurement on a live task: 23 "diffs"
-without it and 2 real ones with it.
+`mysql_snapshot` compares by key (`name`, `workflow_id,position`) and normalizes links to the same
+key through `--ref`. Run without `--ref`, inspect how rows differ, and add one expression per
+link kind. `--sql` prints the query for the second database; it builds the row with
+`JSON_OBJECT` and leaves `id` out of the body.
 
-⚠ Link kinds are usually several, and they are found only by residue: run without
-`--ref`, look at how the rows differ, add one expression per kind.
+## 5. A comparison does not catch a breakage identical in both databases
 
-⚠ The query for the second database is printed by `--sql`: writing it by hand is not needed, guessing
-— dangerous. It builds the row via `JSON_OBJECT` by column names (MySQL has no other
-way) and **does not put `id` in the body**: the databases' auto-numbers are their own, and should it
-get inside — every row would show a diff.
+If both databases received the same migration, a comparison is silent while both are corrupt.
+A live case had three of seven steps stored as a string instead of an array; the engine failed
+on every entry for twelve hours while the comparison reported no difference. The cause was
+shared: both received the same migration, and in it `SET @json = (SELECT JSON_EXTRACT(...))`
+folded the array into text.
 
-## 3. ⚠⚠ A comparison does not catch a breakage identical in both databases
+`--shape` inspects the shape inside one database. `conflict` reports one JSON path whose rows
+have different value kinds (for example 4 rows `ARRAY`, 3 rows `STRING`). `swallowed` reports a
+string that itself parses as an object or an array; it is needed when the field exists only in
+the broken rows. The kinds are named with `JSON_TYPE` words (`ARRAY`, `STRING`, `OBJECT`) so a
+finding can be checked by query. A missing path does not count as a type mix. The tool names the
+place; a person decides whether a mixed shape is normal.
 
-This is a separate question, and a comparison never answers it. Live case: of
-three steps out of seven the list inside the JSON lay as a string instead of an array, the engine fell
-on every entry for twelve hours straight — while the comparison was silent, because prod and
-working were corrupted identically. The reason is shared: both received the same
-migration, and in it `SET @json = (SELECT JSON_EXTRACT(…))` folded the array into text.
+## 6. Rehearsal: the second run is mandatory
 
-**The databases matching does not mean both are correct. It only means they are
-identical.**
+Migrations are applied repeatedly more often than it seems: recovery, a second contour, an
+accidental restart. A non-idempotent migration fails or doubles its work.
 
-`--shape` answers — an inspection of the shape inside one database, without a second one. Two signs:
+`mysql_rehearse` takes a slice of prod, raises a copy, applies the migration twice, and compares
+outputs. A match is a sign, not proof; a divergence always means trouble. For Doctrine
+(`--flavor doctrine`), the second run is a rollback and re-apply (`migrate prev`, `migrate`), and
+a crooked `down()` is visible only on rollback. `mysql_rehearse_doctrine` uses a disposable MySQL
+container in a private docker network, the repository's PHP image over a worktree through
+`php_worktree_run`, a rehearsal-only `DATABASE_URL`, per-table row counters, and `--sql-check`
+between phases. Tables are derived through foreign keys, including `*_type` dictionaries: without
+the parent tables the fill falls on `Cannot add or update a child row`, without the dictionaries
+on insert.
 
-    type-mix   one JSON path, but the rows' value kinds differ
-               (4 rows ARRAY, 3 rows STRING — those three are the broken ones)
-    swallowed  a string that itself parses as an object or an array
+The rehearsal does not check how the file is cut. It applies with the `mysql` client, while prod
+applies with yoyo, and yoyo calls `sqlparse.split()`, which loses a statement boundary on nested
+calls with backslashes. A file accepted twice by the client can be cut into two by yoyo and fail
+with `1064`. `merged-statements` in `mysql_migration_check` catches this. Run acceptance together
+with the rehearsal, not instead of it.
 
-⚠ The second sign is stronger and needed separately: if the field exists **only**
-in the broken rows, there is no majority and nothing to compare with, while "a string containing JSON"
-is visible by itself.
+## 7. Collations: the error waiting for a third database
 
-⚠ The kinds are named with `JSON_TYPE` words (`ARRAY`, `STRING`, `OBJECT`) deliberately:
-the find is checked with a query word for word, without translation.
+`utf8mb4_0900_ai_ci` on prod against `utf8mb4_general_ci` locally makes a good query fail with
+`ERROR 1267: Illegal mix of collations`. Three places break: comparing a column with
+`CONCAT(..., @variable)`, a temporary table (which takes the database collation), and a `UNION`
+of tables of different age.
 
-The noise is measured: over 471 steps of all workflows — **one** find, and a legitimate one
-(`workflow_id` is substituted with the `%test_workflow_id%` label in the test workflow).
-A missing path does not count as type-mix, otherwise the report would consist of it.
+Do not fix with `COLLATE` in a migration: the name suits one database, and the migration travels
+to all. Compare by number, or keep the variable for building a string only, not for comparing.
 
-⚠ The tool names the place, the person decides: "sometimes empty, sometimes filled" is
-sometimes normal.
+## 8. Long text in SQL
 
-## 4. ⚠ Rehearsal: the second run is mandatory
+A `%s` substitution does not work in a migration file executed later. The value is laid into the
+text, where quotes, slashes, newlines, `NULL`, and empty string await it. `sql_build` lays the
+value through `FROM_BASE64` per assignment per field, so it has no quotes or newlines. A
+home-grown `CONCAT_WS('\x1e', ...)` corrupted nine records because MySQL read `\x1e` as the
+text `x1e` and glued all fields into the first.
 
-Migrations get applied repeatedly more often than it seems — database recovery, a second contour,
-an accidental restart. A non-idempotent one either falls or silently doubles what it did.
+## 9. "Deploy succeeded" is not "code on prod"
 
-`mysql_rehearse` takes a slice of prod, raises a copy, applies **twice** and compares the
-outputs. A match is a sign, not a proof (a migration may print the same but do
-differently), but a divergence always means trouble.
+Between CI's green check and the restarted process, seconds or minutes pass. During those
+minutes a check answers about the old code, and "the edit does not work" is concluded about a
+fix that is already there. Time cannot tell: prod and local clocks differ. The commit can.
+`deploy_wait_landed` asks the server itself, not CI.
 
-For PHP services on Doctrine migrations the flavor differs: "the second run" there is not a repeated
-apply but **a rollback and a re-apply** (`migrate prev` → `migrate`), and a crooked `down()`
-is visible only on rollback. `mysql_rehearse_doctrine` holds this (`--flavor doctrine`):
-a disposable mysql container in a private docker network, the repository's PHP image over the worktree
-(`php_worktree_run`), `DATABASE_URL` — into the rehearsal database only (the live one is
-never queried), per-table row counters parsed out of the migration text, and a `--sql-check`
-comparison between the phases.
+For `deploy_wait_run`, `--workflow` is nearly mandatory: several processes answer a push, and the
+latest is usually a short notification that finishes first. A piece of the name must distinguish:
+`deploy` finds both "Deploy to Oracle Cloud" and "On Deploy Status".
 
-⚠ Tables are derived themselves via foreign keys: without the parents the fill falls on
-`Cannot add or update a child row`, without the `*_type` dictionaries — on insert.
+## 10. Known problems
 
-⚠⚠⚠ **What the rehearsal does not check: how the file is CUT.** It applies
-the migration with the `mysql` client, while prod applies it with yoyo, and they cut differently —
-yoyo calls `sqlparse.split()`, and it on nested calls with backslashes
-loses the statement boundary. Measured: a file of eight statements the client accepted silently and
-twice, while yoyo cut it into **two** and got `1064 … near 'UPDATE …'`; the prod start
-fell, the slot rolled back. That is, "the rehearsal passed" does **not** mean "the
-migration will apply".
+- Auto-number comparison reports a difference that is not a data change. Read the sequence before
+  concluding that rows differ.
+- A breakage identical in both databases is invisible to a comparison. Use an independent
+  expectation for that class of bug.
+- The first rehearsal is not enough. Run the same migration a second time after the fix; the
+  second run is the proof.
+- A collation change or long text in SQL fails at execution, not at comparison. Rehearse on the
+  target collation and use `sql_build` for values.
+- A green deploy is not code on prod. Ask the server which commit is running.
 
-`merged-statements` in `mysql_migration_check` catches this — call the directory's acceptance
-(or `deploy_precheck`) **together** with the rehearsal, not instead of it: the rehearsal
-answers for data and the second run, the acceptance — for whether the file will arrive.
-
-## 5. ⚠⚠ Collations: the error waiting for a third database
-
-`utf8mb4_0900_ai_ci` on prod against `utf8mb4_general_ci` in the working one — and a query that is good
-there falls here:
-
-    ERROR 1267: Illegal mix of collations
-
-Three places this breaks: comparing a column with `CONCAT(…, @variable)`, a temporary
-table (takes the **database's** collation, not the source's), a `UNION` of tables of different age.
-
-⚠ **Fixing with `COLLATE` in a migration is forbidden**: the name suits exactly one database, and the
-migration travels into all. Good ways — compare by number (numbers have no collation) or keep the
-variable for building the string only, not for comparing.
-
-## 6. ⚠ Long text in SQL
-
-A `%s` substitution does not work: a migration is a **file** that will be executed later. The value
-is laid into the text, and there quotes, slashes, newlines, `NULL` versus empty string await it.
-
-`sql_build` lays the long value via `FROM_BASE64` — it has neither quotes nor newlines — and does it
-**per assignment per field**. The price is measured: a home-grown glue via
-`CONCAT_WS('\x1e', …)` corrupted nine records at once, MySQL took `\x1e` for the text
-"x1e", and all fields glued into the first.
-
-## 7. ⚠ "Deploy succeeded" ≠ "code on prod"
-
-Between CI's green check and the restarted process seconds pass, sometimes minutes. In
-those minutes any check answers about the **old** code, and the conclusion "the edit does not
-work" is born — followed by fixing what is already fixed.
-
-You cannot tell by time: prod's timestamps are in its belt, your clock in yours. Only by the
-commit. `deploy_wait_landed` asks not CI but the server itself.
-
-⚠ For `deploy_wait_run` the `--workflow` argument is nearly mandatory: several
-processes answer a push, and the "latest" is usually a short notification that finishes first. A piece of
-the name must **distinguish**: `deploy` finds both "Deploy to Oracle Cloud" and "On Deploy
-Status".
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          105a371f
+mysql_carry   46e492ba  unverified
+mysql_collate 1a562c62  unverified
+mysql_rehearse c6abf32c  unverified
+mysql_rehearse_doctrine 936affbf  unverified
+mysql_schema  65a74797  unverified
+mysql_schema_diff 26182735  unverified
+mysql_snapshot b2c689fa  unverified
+mysql_source  ef1d02de  unverified
+sql_build     ef39adb8  unverified
+-->

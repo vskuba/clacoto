@@ -1,6 +1,7 @@
 """Network guard in a suite: do not go outside own installation.
 
 Search: network guard in a suite, forbid outgoing connections in tests, no test leaves the installation
+Documentation: tests_panel
 
 A test that needs a live neighbour checks not us: it goes red from someone else's
 restart, from a busy tab pool, from a renamed site — and stays silent about

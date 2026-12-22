@@ -128,7 +128,7 @@ Python), the selector is retried once on the interpreter running the integration
 
 Whatever the loop runs as the whole suite — a `--full` land, a FULL decision, a command that
 cannot take paths — carries `CLACOTO_TESTS_FULL=1` in the check environment, and the sandbox
-budget plan (`tests_budget`, `clacoto-tools/docs/tool/tests_sandbox.md` § 8) schedules it: a full-suite slot from
+budget plan (`tests_budget`, `clacoto-tools/docs/tool/tests_sandbox.md` § 10) schedules it: a full-suite slot from
 the machine's pool, a wait that names its holders, and `-n` bounded by cores over the active
 runs (the plan cuts the profile's number under contention, it never widens it). A selected run
 takes no slot.
@@ -251,10 +251,10 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0298a8d6
+page          cb8065a2
 deploy_baseland f24b3bc1  unverified
 deploy_dependent 58a07ebc  unverified
-deploy_integrate 7435df28  unverified
+deploy_integrate 19440f36  unverified
 deploy_plugin_cache 82edb14b  unverified
 deploy_profile 70aed0b6  unverified
 deploy_regen  d66ad1c7  unverified

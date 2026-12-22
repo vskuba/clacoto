@@ -2,6 +2,7 @@
 A SQL file into separate statements: on `;` outside strings, names and comments.
 
 Search: split a sql file into statements, semicolon outside strings and comments, dump file to separate queries
+Documentation: sql_split
 
 It seems like `sql.split(';')`. That is what people write, and it works exactly until
 the first hand-written file: the semicolon lives inside values (prompts have dozens),

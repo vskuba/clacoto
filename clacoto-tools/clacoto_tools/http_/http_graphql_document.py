@@ -2,6 +2,7 @@
 A GraphQL document: parse a query's text into a structure without graphql-core.
 
 Search: parse a graphql document without graphql core, graphql query text into a structure, operations and fragments from query text
+Documentation: http_graphql
 
 A query can be checked against a schema only once the tree is pulled out of the text:
 fields, aliases, arguments, fragments and variables — with positions, so the report can

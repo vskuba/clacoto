@@ -1,6 +1,7 @@
 """Cronicle REST API: schedule, event switch and run history.
 
 Search: cronicle scheduler api, see what is scheduled and switch an event off, cronicle run history
+Documentation: cronicle
 
 We already have a scheduler — it comes to us (`POST /cronjob`), but until now
 we did not go to it: viewing what is scheduled and switching an event off was

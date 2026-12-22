@@ -1,6 +1,7 @@
 """Subdomain probing: where the live host is, and where wildcard-DNS paints phantoms.
 
 Search: subdomain probing with wildcard detection, does the domain have dev or shop, live hosts behind wildcard dns
+Documentation: net_sub
 
 In network reconnaissance the question "does the domain have dev/test/stage/shop" comes
 up constantly, and the answer is almost always the same trick: a zone with a wildcard

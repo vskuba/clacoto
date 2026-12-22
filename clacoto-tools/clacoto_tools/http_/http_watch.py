@@ -1,6 +1,7 @@
 """A JSON endpoint's watchdog: the field's current value and a ready probe for the watch.
 
 Search: watch a field of a json endpoint, cron probe for an api value, how the json field changed over time
+Documentation: http_probe
 
 `state_watch` guards a database column, `web_watch` — a page; when the observed object
 is a foreign API instead (an intent's status, the number of incoming deals), the cycle

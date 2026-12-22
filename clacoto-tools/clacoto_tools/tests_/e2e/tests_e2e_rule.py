@@ -1,6 +1,7 @@
 """Area rules: measurement → verdict with a number.
 
 Search: area rules verdict with a number, visible inside whole filled checks, acceptance rules for a page area
+Documentation: tests_e2e
 
 A rule answers not "yes/no" but **with a number**: "right edge 1147 at viewport
 360". Without a number the verdict cannot be checked or compared in the next

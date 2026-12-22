@@ -1,6 +1,7 @@
 """Publish a local HTML page as a public GitHub Pages page.
 
 Search: publish HTML as GitHub Pages, public page link dry run, secret scan before publishing, publish html page publicly on github pages gitlab pages, publish html page publicly on github pages.
+Documentation: github_pages
 
 The page lives with the author (a folder with html and images), and a guest
 opens the link `https://OWNER.github.io/NAME/` — no account, no login, from a

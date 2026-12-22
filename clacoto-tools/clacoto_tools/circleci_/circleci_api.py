@@ -2,6 +2,7 @@
 CircleCI API v2: pipelines, workflows, jobs — no poking at endpoints by hand.
 
 Search: CircleCI API pipelines workflows jobs, job log output, why pipeline failed, CircleCI endpoint traps.
+Documentation: circleci_api
 
 The module was born in an outage where getting "why it failed" by hand cost hours
 of poking: the API traps are not written to be found right away, and they look

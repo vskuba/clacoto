@@ -2,6 +2,7 @@
 A one-off query to the project database — with a ready address, without a password in the command line.
 
 Search: one-off query to the project database, sql from the command line without a password, query with the address from registries
+Documentation: mysql_query
 
 The living habit looks like this: `docker exec <container> mysql -uroot -p<password> -e '…'`.
 Everything about it is bad at once — the container name is guessed, the password is visible in `ps` and stays

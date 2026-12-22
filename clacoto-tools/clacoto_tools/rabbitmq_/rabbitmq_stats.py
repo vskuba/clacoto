@@ -2,6 +2,7 @@
 Queue statistics of a cloud console vhost: delivery counters, DLX, "received but not acknowledged".
 
 Search: queue statistics of a vhost with dlx and not acked, how did the message get into the dl queue, delivery counters of rabbit queues
+Documentation: rabbitmq
 
 Born on a consumer DLQ analysis (2026-11). The question "how did the message get into
 `_dl`" was solved not by looking at the message (`/get_messages` of the console LB is cut, see

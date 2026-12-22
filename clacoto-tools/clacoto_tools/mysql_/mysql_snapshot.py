@@ -2,6 +2,7 @@
 The same data in two databases: what diverged, if you drop the auto-numbers.
 
 Search: same data in two databases compared, row diffs ignoring auto ids, what diverged between staging and prod
+Documentation: mysql_sync
 
 Comparing production with the working database is needed constantly — prompts, settings, and
 registries are edited both here and there. A naive comparison does not work: the bases have their

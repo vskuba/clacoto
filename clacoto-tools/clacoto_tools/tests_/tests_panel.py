@@ -1,6 +1,7 @@
 """Client to a running panel: login once per run, each test has its own client.
 
 Search: client to the running panel for tests, login once per run per role, session client for the acceptance
+Documentation: tests_panel
 
 The panel suite walks over HTTP into a **running** application, it does not raise it
 in memory: half of what is worth checking lives not in code — the session in a cookie, the

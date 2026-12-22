@@ -1,6 +1,7 @@
 """The machine's heavy processes: resident memory from `/proc`, without `ps`.
 
 Search: who ate the memory right now, heaviest processes by resident memory, top memory consumers without ps
+Documentation: proc_mem
 
 The question "who ate the memory" after `proc_mem_stat` is the second half of the
 same probe: the summary said there is little free, but not who is to blame.

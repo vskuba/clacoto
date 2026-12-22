@@ -1,6 +1,7 @@
 """HTTP heartbeat: keeping someone else's web session alive with a timed request, without a browser.
 
 Search: keep a web session alive with timed requests, stay online on someone else site without a browser, http heartbeat of a session
+Documentation: http_heartbeat
 
 Many sites count a person as "online" while their open page sends them a periodic
 request. The request goes — the person is in the online list; it stopped — in a minute

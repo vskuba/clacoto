@@ -65,6 +65,7 @@ shape is inherited by child processes, so a nested bwrap is not needed (and, on 
 AppArmor strips capabilities from bwrap children, is not even possible).
 
 Search: OS sandbox for test runs, bubblewrap read-only real home, pytest sandbox wrapper tool,
+Documentation: tests_sandbox
 test sandbox wrapper applies fast test selection, tests_sandbox --full force the whole suite,
 pass fail cleanup split remove whole tree keep tmp_path dirs, orphan run root sweep dead
 wrapper pid, pytest basetemp under the sandbox home one tree, sandbox retention cap keep N most
@@ -341,7 +342,7 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
         int: the command's exit code, or `TESTS_SANDBOX_CRASH` when the sandbox cannot start.
     """
     base = env if env is not None else os.environ
-    # The env opt-out weighs the same as the CLI flag (`clacoto-tools/docs/tool/tests_sandbox.md` § 6), and the
+    # The env opt-out weighs the same as the CLI flag (`clacoto-tools/docs/tool/tests_sandbox.md` § 7), and the
     # check lives here so every entrance — the wrapper CLI and the autorun hook — honours it.
     opt_out = opt_out or base.get(TESTS_SANDBOX_OFF_ENV) == TESTS_SANDBOX_OFF_VALUE
     # Before anything else: the family is swept down to the retention cap (tests_sandbox_sweep).

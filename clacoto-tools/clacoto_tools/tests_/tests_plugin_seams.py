@@ -2,6 +2,7 @@
 The public test seams a plugin suite copies: the fake systemctl, the card say, the acceptance lines.
 
 Search: shared plugin test helpers, fake systemctl runner, hook card shape assertion,
+Documentation: tests_isolation
 never raises without base acceptance, api mismatch speaks one line, hook additionalContext extract,
 cyrillic allowlist pattern loader, extension floors registration acceptance.
 

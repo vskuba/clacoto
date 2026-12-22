@@ -1,6 +1,7 @@
 """Network proxy: assemble an address, check it, learn the external IP.
 
 Search: proxy address assembly and check, what is my external ip through the proxy, is this proxy anonymous
+Documentation: http_proxy
 
 ⚠ **Why in the common layer, not in a project.** The proxy is needed by both ends of
 one job: OtherAi drives Chromium through it, ExampleAi knocks on the site's API

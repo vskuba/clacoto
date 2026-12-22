@@ -1,6 +1,7 @@
 """Python code with this interpreter, the same as the stack service: one line from outside.
 
 Search: run python code with the service interpreter, one-off call inside the compose stack, domain function from outside the container
+Documentation: docker_compose
 
 A one-off call of a domain function usually looks like this: `docker compose exec -T
 <service> python - <<'PY'`, then the imports header, `asyncio.run(...)` by hand,

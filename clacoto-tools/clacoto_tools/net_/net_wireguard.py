@@ -2,6 +2,7 @@
 WireGuard for one process: a TCP forward through the tunnel without root and without a VPN on the whole machine.
 
 Search: wireguard for one process without root, tcp forward through the vpn tunnel, reach a database behind a vpn
+Documentation: net_wireguard
 
 Born on the Acme dev/stage databases that only let you in from a VPN. The VPN
 config there is `AllowedIPs = 0.0.0.0/0`: `wg-quick up` diverts **all** of the

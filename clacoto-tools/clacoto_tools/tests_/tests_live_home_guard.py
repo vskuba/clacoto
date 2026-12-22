@@ -26,6 +26,7 @@ outside the sandbox home. ``CLACOTO_TESTS_ALLOW_REAL_HOME=1`` is the whole-run e
 a suite that must face the machine; the per-test allowance is the marker, not this variable.
 
 Search: guard tests against writing the real HOME, audit hook for test isolation, subprocess
+Documentation: tests_isolation
 env missing HOME, switch log polluted by tests, pytest __pycache__ bytecode cache flagged
 by the live HOME guard.
 """

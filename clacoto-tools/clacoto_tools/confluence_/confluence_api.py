@@ -2,6 +2,7 @@
 Confluence Cloud (REST v2): page as text, space tree, export, CQL search.
 
 Search: Confluence API page as text, space tree export, CQL search, read Confluence storage format.
+Documentation: jira_confluence_api
 
 It was born to traverse the whole ABC (Acme) space and reconcile local
 documentation against it: 200 pages cannot be read in a browser, and the API

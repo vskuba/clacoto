@@ -6,6 +6,8 @@
 > the test code does, and however pytest is launched**, a write into the real home fails with `EROFS`.
 > Protection does not depend on the test code, on conftest loading, or on the plugin being active.
 
+Search: os sandbox for pytest, real home read-only in tests, bubblewrap test run, test sandbox fail closed, full-suite slots and workers, test run selection
+
 ## 1. Why a second line
 
 The plugin alone was not enough: a suite run as plain `python -m pytest src/` took its `HOME` from
@@ -17,7 +19,20 @@ The automatic route (the re-exec below) needs the plugin loaded — which is why
 is enforced: the `isolation` line of `deploy_precheck` (`tests_isolation_adopt`) stops a repo whose
 conftest dropped the plugin or wrapped it into a `try:`/`if:` branch.
 
-## 2. The two ways in
+## 2. Commands
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_sandbox -- pytest src/
+PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_sandbox --full -- pytest src/
+PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_sandbox --no-sandbox -- pytest src/
+PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_budget status
+```
+
+The wrapper runs the command in the sandbox. `--full` forces a full-suite slot; `--no-sandbox`
+opts out for a run that truly cannot be sandboxed. `tests_budget` shows which full-suite slots
+are held and can set the machine-wide cap.
+
+## 3. The two ways in
 
 * **the wrapper CLI** — `python -m clacoto_tools.tests_.tests_sandbox [--no-sandbox] [--full] -- <command...>` —
   runs any test command in the sandbox. The profile test commands of the ecosystem repos use it; the
@@ -28,7 +43,7 @@ conftest dropped the plugin or wrapped it into a `try:`/`if:` branch.
   arguments through `tests_sandbox_run` before the session starts. An xdist worker inherits the
   marker, so it does not re-exec.
 
-## 3. The sandbox shape
+## 4. The sandbox shape
 
 Bubblewrap, unprivileged user namespaces. The whole root stays writable (`--bind / /` — the repo
 under test and `/tmp` are the host's, a child process inherits all of it), the real home is re-mounted
@@ -43,19 +58,19 @@ unshared — a test that needs it keeps it.
 The marker `CLACOTO_TESTS_SANDBOX=bwrap` is set in the sandboxed process; `CLACOTO_TESTS_SANDBOX_REAL_HOME`
 names the home the write must fail on, for a proof test or a curious child.
 
-## 4. Fail closed
+## 5. Fail closed
 
 When bubblewrap is not available the run **fails closed** (exit `70`, `EX_SOFTWARE`) with the reason
 named, unless it opts out. A test run that cannot be sandboxed should not silently run unsandboxed.
 
-## 5. Nesting
+## 6. Nesting
 
 A run that already carries the marker — a nested re-exec from inside a sandbox — does not wrap again:
 it runs directly in the sandbox it is already in, with a fresh home of its own. The sandbox shape is
 inherited by child processes, so a nested bwrap is not needed (and, on a machine whose AppArmor
 strips capabilities from bwrap children, is not even possible).
 
-## 6. Opting out
+## 7. Opting out
 
 A run that truly cannot be sandboxed opts out with `--no-sandbox` on the CLI or `CLACOTO_TESTS_SANDBOX_OFF=1`
 in the environment; the env weighs the same from any entrance — the wrapper CLI and a plain pytest
@@ -63,7 +78,7 @@ re-exec. The marker still says "the wrapper saw this run" so the plugin does not
 run keeps its environment, yet still owns a run root inside the family: pytest's temp root
 (`PYTEST_DEBUG_TEMPROOT`) points at its `basetemp`, so the cleanup and the sweep below cover it too.
 
-## 7. What the run leaves behind
+## 8. What the run leaves behind
 
 A run cleans up after itself. The isolation plugin points pytest's basetemp inside the run's fresh
 home (`<run home>/basetemp`, a per-process dir inside it), so everything a run makes — the
@@ -94,7 +109,7 @@ reuse while a pid is not — and nothing outside the family prefix is ever touch
 pytest's own `/tmp/pytest-of-<user>` is kept out of the picture by the `PYTEST_DEBUG_TEMPROOT`
 routing above, not by deleting it.
 
-## 8. How to check
+## 9. How to check
 
 ```bash
 # the wrapper runs a command in the sandbox
@@ -112,7 +127,7 @@ tiny pytest file through plain `python -m pytest` against a **fake** real-home d
 `$REAL_HOME/x` and asserts the write is refused, and a pre-seeded `~/.claude/settings.json` is left
 unchanged.
 
-## 8. The price of a run: selection, slots, workers
+## 10. The price of a run: selection, slots, workers
 
 Before the sandbox wraps a command, both entrances hand it to `tests_budget` — the plan is what
 makes a card's run cost what the change touches, not what the suite weighs (measured 19.12: four
@@ -144,7 +159,7 @@ cards ran the whole clacoto suite at once, 32 xdist workers on 32 cores, load 71
 
 Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_budget`.
 
-## See also
+## 11. See also
 
 * [`rule/testing_isolation.md`](../../../docs/rule/testing_isolation.md) §3 — the shared pytest isolation plugin (the second line).
 * `clacoto_tools/tests_/tests_sandbox.py` — the sandbox module.
@@ -156,6 +171,18 @@ Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_
 The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/deploy_integrate.md) § 3
 (the fast lane), § 1 (the `test` step).
 
+## 12. Known problems
+
+- `bwrap` missing fails closed. Install it or opt out with `--no-sandbox` deliberately.
+- A run already inside the sandbox does not wrap again. It runs in the sandbox it is already in,
+  with a fresh home.
+- A selected run takes no slot. A full run waits for a shared slot and prints whom it waits for.
+- A slot of a dead pid or older than four hours is taken over. A fresh live run keeps its slot.
+- Explicit paths, filtered runs, non-pytest commands, and trees without a seam subscriber pass
+  through unchanged.
+
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d0827c10
+page          12443c6c
+tests_budget  e9868c7e  unverified
+tests_sandbox 1be90ce1  unverified
 -->

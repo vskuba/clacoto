@@ -1,6 +1,7 @@
 """Day shifts ↔ Cronicle schedule: the same thing said in two languages.
 
 Search: day shifts to cronicle schedule, nine to six written as cron enumerations, shift ribbon and scheduler agreement
+Documentation: cronicle
 
 A person sets the schedule in **shifts** — "from nine to six", a ribbon on the
 day scale. Cronicle stores it as an **enumeration** —

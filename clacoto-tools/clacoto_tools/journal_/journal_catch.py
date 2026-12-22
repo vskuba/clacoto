@@ -1,6 +1,7 @@
 """A gate on the root logger: everything written as an error lands in the journal.
 
 Search: errors into the journal automatically, every logged exception reaches the database, catch unhandled asyncio errors into the journal, forget to write the error and lose it
+Documentation: journal
 
 The journal can be filled with ad-hoc calls — "caught an exception, wrote it down".
 That works only until the first forgotten branch: the writing code is busy with its

@@ -1,6 +1,7 @@
 """Cherry-pick a commit with its conflict handling: mechanical hunks resolved, the rest aborted.
 
 Search: cherry-pick with abort and continue, cherry-pick auto-resolve conflict,
+Documentation: git_conflict
 cherry-pick skip an empty pick, cherry-pick conflict files and hunks.
 
 A cherry-pick that conflicts is not always a human's job: both sides often appended at the same

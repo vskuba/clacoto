@@ -2,6 +2,7 @@
 Commit status checks: whether the CI run of this code is alive and where it is now.
 
 Search: what did the ci answer after the push, is the ci of this commit alive, status checks of a commit
+Documentation: git_commit
 
 A cheap oracle for the "pushed — what answered" moment. The expensive path is the CI API itself
 (`circleci_`, Jenkins logs, …): authorization, uuid, call chains. The cheap one —

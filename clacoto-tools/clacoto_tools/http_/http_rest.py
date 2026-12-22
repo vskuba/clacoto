@@ -1,6 +1,7 @@
 """A REST call, errors swallowed: the authorization is guessed, the schema read out of the validation.
 
 Search: foreign rest api call with guessed auth, api key header trial and validation errors, talk to an agent api without docs
+Documentation: http_probe
 
 Foreign agent-APIs meet you with a foreign key header (not everyone guesses `x-api-key`),
 with 400s carrying zod-like `path[]/expected/received` from which a body skeleton could be

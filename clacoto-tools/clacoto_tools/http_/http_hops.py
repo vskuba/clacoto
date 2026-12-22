@@ -1,6 +1,7 @@
 """Redirect chains in bulk: the build's canonical seam is visible as a matrix.
 
 Search: redirect chains of domains, where does this url really lead after redirects, canonical hops as a matrix
+Documentation: http_hops
 
 The question "where does the domain actually lead" is solved by hand with `curl -IL` per
 URL — and every batch of domains is assembled anew, with the output glued from http_code

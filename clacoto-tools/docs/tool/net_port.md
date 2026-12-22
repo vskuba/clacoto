@@ -1,52 +1,77 @@
-# The port as a subject: is it free, and wait until it is taken
+# The port as a subject: is it free, and wait until it is taken — test availability and readiness before starting or declaring a service up
 
-> "I started the service" and "the service is ready" are different claims, and
-> the second is always about the port. You cannot eyeball a port, and nobody
-> writes a `while ! nc -z` loop in every script purely out of laziness. A single
-> TCP-connect poke every half second answers the question more precisely than
-> `ss` without privileges.
+> "I started the service" and "the service is ready" are different claims, and the second is always about the port.
 
-## 1. Right now
+Search: is tcp port free, wait until port is taken, wait for service port to close, check port before start, port readiness probe
 
-```python
-from net_.net_port import net_port_free
+## 1. What it is for
 
-net_port_free(8790)            # False — someone is accepting
-net_port_free(54321)           # True  — nothing to connect to
-```
+You cannot eyeball a port, and a `while ! nc -z` loop in every script is noise. A single TCP
+connect poke every half second answers the question more precisely than `ss` without privileges.
+`net_port_free` asks whether someone accepts on a port; `net_port_wait` waits until the port is
+taken or released.
 
-## 2. When it happens
-
-```python
-from net_.net_port import net_port_wait
-
-net_port_wait(8080, timeout=30)          # wait until taken: True/False
-net_port_wait(8080, up=False)            # wait until freed (restart)
-```
-
-Returns a **flag**, not an exception: not waiting long enough is an ordinary
-answer from the watchman.
+## 2. Commands
 
 ```bash
-PYTHONPATH=. python3 -m clacoto_tools.net_.net_port free 8790          # rc 0 — free, 1 — taken
-PYTHONPATH=. python3 -m clacoto_tools.net_.net_port wait 8080 --timeout 60
-PYTHONPATH=. python3 -m clacoto_tools.net_.net_port wait 8080 --down   # wait until it goes dark
+PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_port free 8790
+PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_port wait 8080 --timeout 60
+PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_port wait 8080 --down
 ```
 
-## Pitfalls
+Exit code 0 means the answer is yes, 1 means no. `--host` chooses where to look from; the
+default is loopback. `--step` sets the pause between attempts. `--down` waits for release.
 
-1. **`up` means "someone accepts TCP", not "the service is healthy"**: a process
-   halfway to readiness (model warm-up, DB migration) already holds the port —
-   health is checked through your own explicit signal (`/health`).
-2. **Free ≠ unreachable for everyone**: `net_port_free` looks from the given
-   `host` (loopback by default). A port firewalled off from the outside looks
-   occupied from loopback only if something local holds it — look from the side
-   the traffic will come from.
-3. **A hanging listener** (accepts but never finishes the response) — the
-   connect poke hangs until the timeout and counts as... a connection: the port
-   is taken. That is correct, but it explains why `free` can take a whole
-   second where you expect an instant answer.
-4. **A port taken by a foreign process is also "cannot be free"**, but the
-   module deliberately does not name the owner: `ss -tlnp` requires privileges
-   and parsing, and the decision "port taken, by whom" is usually made by a
-   human.
+## 3. Right now
+
+```python
+from clacoto_tools.net_.net_port import net_port_free
+
+net_port_free(8790)     # False - someone is accepting
+net_port_free(54321)    # True - nothing to connect to
+```
+
+The check is one connect attempt. A hanging listener counts as taken, because the connection
+succeeds even if the response never finishes.
+
+## 4. When it happens
+
+```python
+from clacoto_tools.net_.net_port import net_port_wait
+
+net_port_wait(8080, timeout=30)          # wait until taken: True or False
+net_port_wait(8080, up=False)            # wait until released (restart)
+```
+
+The wait returns a flag, not an exception: not waiting long enough is an ordinary answer.
+
+## 5. Worked example
+
+Start a service, then wait for its port before calling it ready:
+
+```python
+from clacoto_tools.net_.net_port import net_port_free, net_port_wait
+
+assert net_port_free(8080)
+start_service()
+if not net_port_wait(8080, timeout=60):
+    raise SystemExit('service did not take its port')
+```
+
+The port being taken is a necessary condition, not proof of health. Check an explicit health
+endpoint when the service has one.
+
+## 6. Pitfalls
+
+- `up` means "someone accepts TCP", not "the service is healthy". A process halfway through a
+  migration already holds the port.
+- Free is not unreachable for everyone. `net_port_free` looks from the given host. A port
+  firewalled from outside looks free from outside and occupied on loopback.
+- A hanging listener makes `free` take a full second where an instant answer is expected.
+- The module deliberately does not name the owner. `ss -tlnp` needs privileges, and "port taken,
+  by whom" is usually a human decision.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          1e862aad
+net_port      ce1671cb  unverified
+-->

@@ -1,6 +1,7 @@
 """E2E case: reading YAML and parsing it into what the run understands.
 
 Search: e2e case yaml read and parsed, declarative browser case for acceptance, what a yaml acceptance case means
+Documentation: tests_e2e
 
 A case describes **one page**: what it is called for a human, what it guards, at
 which widths to look at it, which areas to measure and what to check in the content.

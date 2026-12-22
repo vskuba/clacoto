@@ -2,6 +2,7 @@
 Round-schedule state on top of `setting_`: JSON with defaults and `dynamic=1`.
 
 Search: json state on top of settings, round state between ticks, dynamic state not shown as a setting
+Documentation: setting_state
 
 Everything a round remembers between ticks (a search schedule: whether the thing
 is active, shifts, the last run and why it did not happen) lives in one `setting`

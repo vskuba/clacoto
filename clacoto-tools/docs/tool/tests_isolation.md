@@ -1,0 +1,72 @@
+# Tests isolation — temporary home, clean environment, model guard, live-home watch, and seams
+
+> The shared pytest isolation: a temp HOME per test, dropped caller project env, no real model, a real-home audit, and core seams.
+
+Search: pytest isolation plugin, temporary home for tests, drop session id in tests, no real model in tests, live home audit hook, tests isolation seam
+
+## 1. What it is for
+
+`tests_isolation` is the shared pytest plugin. It gives each test a temporary `HOME` with XDG
+dirs, drops the launching project's env, sets `CLACOTO_USAGE_PROBE=1`, watches the real home,
+and blocks real model loading. `tests_isolation_adopt` statically checks that a suite adopts
+the plugin. `tests_live_home_guard` is the audit hook for writes under the real home.
+`tests_model_guard` refuses real model construction. `tests_seam` discovers core subscribers
+for journal events, cache reset, and test selection. `tests_plugin_seams` provides reusable
+plugin-suite helpers.
+
+## 2. How to call
+
+A suite adopts the plugin at module level in its root `conftest.py`:
+
+```python
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
+```
+
+Check adoption:
+
+```python
+from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
+
+findings = tests_isolation_adopt_drift('/srv/repo')
+```
+
+The plugin is automatic when the package is installed and the `pytest11` entry point is
+registered. The conftest line must remain unconditional.
+
+## 3. Worked example
+
+A test that intentionally needs the machine marks itself and opts out of the temporary
+environment:
+
+```python
+import pytest
+
+@pytest.mark.clacoto_real_env
+def test_reads_real_settings():
+    ...
+```
+
+For a test that ranks by meaning, use the `fake_encoder` fixture. A real-model quality bench
+uses `@pytest.mark.clacoto_real_encoder`.
+
+## 4. Known problems
+
+- A conditional `pytest_plugins` line inside `try` or `if` is skipped exactly when the base is
+  missing. The adoption check reports a stop.
+- A suite without any adoption runs on the real home. The check fails it before deployment.
+- The live-home guard records writes under the real home and subprocesses that drop `HOME`.
+  `CLACOTO_TESTS_ALLOW_REAL_HOME=1` is a whole-run escape hatch; prefer the marker.
+- The model guard is loud, not a skip. A direct real model construction fails the test; the
+  semantic top-up may degrade to lexical search.
+- A missing core seam subscriber is soft: journal events and core cache reset are skipped, but
+  the isolation itself still works.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          6831af44
+tests_isolation 3a5f0e4a  unverified
+tests_isolation_adopt 4973b4aa  unverified
+tests_live_home_guard d60b95ad  unverified
+tests_model_guard ef87e0e1  unverified
+tests_plugin_seams 6ebe2c76  unverified
+tests_seam    f388447b  unverified
+-->

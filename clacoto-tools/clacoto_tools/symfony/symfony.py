@@ -2,6 +2,7 @@
 Symfony project console commands (php-fpm in docker-compose) from Python: run, one-off php84 run.
 
 Search: bin/console from python, symfony console in the php-fpm container, console command of a docker symfony project, check verify validate monolog handler levels in the built Symfony container, check monolog handler levels in the built Symfony container
+Documentation: symfony
 
 "bin/console from the host shell is unusable: the container's config cache is built
 at `compose up`, and a one-off `docker run` without memory_limit/xdebug gives

@@ -1,6 +1,7 @@
 """Cronicle log cleanup: keep only the last days, remove the rest.
 
 Search: cronicle log cleanup, delete old cronicle archives, trim cronicle logs, cronicle disk space, log archives retention.
+Documentation: cronicle
 
 Cronicle cleans up after itself halfway. It rotates its own daily log itself —
 filing it into `logs/archives/[yyyy]/[mm]/[dd]/[filename]-…log.gz` (the

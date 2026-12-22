@@ -1,6 +1,7 @@
 """The base path: under which URI the panel is visible from outside.
 
 Search: base path of the panel under a shared domain, app served under a uri prefix, the root path variable of a panel
+Documentation: uvicorn_panel
 
 Projects on a shared server regularly split one domain divided by path
 (`/app`, `/shop`), and later get their own name and move to the root. The variable

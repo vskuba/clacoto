@@ -2,6 +2,7 @@
 The tools face: the frozen public names of the universal side.
 
 Search: tools face, frozen tools API, clacoto_tools.path public names, universal side public names
+Documentation: api
 
 This module is the contract between the base core and the universal tools. The core reads
 tools only through the names and modules frozen here; a core precheck stops any other

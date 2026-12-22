@@ -1,6 +1,7 @@
 """Service restart with confirmation and a journal by pattern: without sleep and without grep by hand.
 
 Search: docker compose restart with wait, service journal by pattern, restart confirmation, logs since the edit.
+Documentation: docker_compose
 
 «After the code edit — restart the panel» — is a duty, and a blind restart — is half of a
 check. `docker compose restart` returns before the service comes up:

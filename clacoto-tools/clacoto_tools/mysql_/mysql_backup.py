@@ -1,6 +1,7 @@
 """Taking a dump and restoring the database by connection parameters.
 
 Search: mysqldump and restore by connection parameters, dump a database without a manager client, restore a sql dump to a host
+Documentation: mysql_data
 
 The connection arrives as arguments — host/port/user/password/db, without a tie to
 a particular deployment: the project pulls them from the config itself and passes them here.

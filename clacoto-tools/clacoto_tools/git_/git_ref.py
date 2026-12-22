@@ -1,6 +1,7 @@
 """The refs of a repository: the default branch, a snapshot to compare, commits ahead of a ref.
 
 Search: default branch of a repo, snapshot git refs, compare git refs before and after,
+Documentation: git_ref
 commits ahead of upstream, commits ahead of a ref, current branch of a checkout,
 fast-forward a branch, is a commit an ancestor.
 

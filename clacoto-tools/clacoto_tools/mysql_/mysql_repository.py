@@ -1,6 +1,7 @@
 """The base MySQL repository: find, add, update and delete rows of one table by criteria.
 
 Search: repository base find rows by criteria, mysql table repository find_one_by find_by, base class for a mysql table
+Documentation: mysql_repository
 
 A subclass names its table (`table_name_get`) and inherits the row operations: `find`,
 `find_one_by`, `find_by`, `count_by`, `add`, `add_many`, `update`, `delete`, `delete_by`,

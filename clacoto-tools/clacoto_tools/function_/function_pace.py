@@ -1,6 +1,7 @@
 """A batch that does not love the limit: run everything and not catch a ban midway.
 
 Search: run a batch without hitting rate limits, retry with checkpoint resume, throttle a loop over items, back off on 429
+Documentation: function_pace
 
 Hand a seemingly unlimited API a hundred items — every time the same story:
 on the thirtieth a 429, the process dies or silently passes half, the rest

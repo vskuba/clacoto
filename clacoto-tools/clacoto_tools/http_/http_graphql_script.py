@@ -2,6 +2,7 @@
 GraphQL operations from a JS file: gather queries from template strings, tags and literals.
 
 Search: graphql queries hidden in js files, pull queries from template strings and tags, operations inside a front end repository
+Documentation: http_graphql
 
 In e2e repositories queries live not in `.graphql` but in JS: `export const q =
 "query title in a template string"`, `gql` with a tag, sometimes a plain string

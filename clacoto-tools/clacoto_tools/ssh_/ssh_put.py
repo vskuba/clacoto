@@ -1,6 +1,7 @@
 """A file to another host: transferred whole, permissions in place, no secrets in `ps`.
 
 Search: a file to another host whole, scp the wrapper with permissions, no secrets visible in ps
+Documentation: ssh_fleet
 
 Hands kept reaching to copy something ready-made: a service wrapper, a config,
 a check script. `ssh_x` can carry a **script** but not a file: its stdin is busy

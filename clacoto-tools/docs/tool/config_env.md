@@ -1,0 +1,63 @@
+# Config environment — read the environment, the registry, the machine file, and the project root
+
+> One owner for environment variables, the layered `.env` files, the per-project `.clacoto/.env`, and the root resolver.
+
+Search: read environment variable from project, env registry and generated docs, machine settings file, where is the project root, env over setting over default
+
+## 1. What it is for
+
+`config_` reads the base `.env` layer and the machine overlay `.env.local`. `config_env` is the
+registry of every variable the layer reads: exact names and `*` families, purpose, default,
+secret flag, owner, and the generated docs page. `config_local` loads the gitignored
+`<project>/.clacoto/.env` and builds its template. `config_root` resolves the layer root, the
+project root, and the main checkout of a worktree.
+
+For `config_local_get`, precedence is the real environment, then the machine file
+`<project>/.clacoto/.env`, then the passed default, then the registry default. `config_get`
+reads the process environment, with `.env.local` overriding `.env` when the layer loads them.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --names
+PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --repo PATH
+PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --extensions
+PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --docs
+PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --check clacoto-tools/docs/reference/env_registry.md
+```
+
+`--docs` prints the generated registry page; `--check PATH` exits non-zero on drift. The
+registry is also checked by the precheck and read by `config_local` for its template.
+
+## 3. Worked example
+
+See which names a project declares and whether the committed registry page is current:
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --repo .
+PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --check clacoto-tools/docs/reference/env_registry.md
+```
+
+If the check fails, regenerate the page with `--docs` and commit the result. Do not hand-edit
+the generated table.
+
+## 4. Known problems
+
+- The generated `reference/env_registry.md` is not a source file. Change the registry and
+  regenerate; a manual edit is drift.
+- A value equal to the generic default in `.clacoto/.env` reads as unset. It states the default,
+  not a local choice.
+- `config_root` resolves a checkout by the module's own location. A pip install falls back to
+  walking up from the working directory, bounded by project markers.
+- `CLACOTO_PROJECT_ROOT` overrides every root resolution. A wrong value sends every project file
+  lookup elsewhere.
+- An extension can declare variables through the `clacoto_env` entry point or a committed
+  `.clacoto/env.json`. The base registry never names the extension.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3a4f4cea
+config        b8127450  unverified
+config_env    c7f2fce5  unverified
+config_local  179ea72f  unverified
+config_root   ad29b8d1  unverified
+-->

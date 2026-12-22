@@ -2,6 +2,7 @@
 Peek into a queue message without losing it.
 
 Search: peek into a queue message without losing it, queue head view that requeues, read a message off the broker safely
+Documentation: rabbitmq
 
 `POST /api/queues/{vhost}/{queue}/get` — a tricky endpoint: with
 `ackmode: ack_requeue_false` it **removes** the handed-out messages. On a live prod-DLQ this

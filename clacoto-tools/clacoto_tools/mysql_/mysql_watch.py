@@ -1,6 +1,7 @@
 """The database query counter: what was asked, what it cost, and what came back.
 
 Search: count database queries of a process, what queries did this run make and what did they cost, query counter of the session
+Documentation: mysql_data
 
 ## Why
 

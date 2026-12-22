@@ -2,6 +2,7 @@
 Project RabbitMQ infrastructure: management API :15672 without a manager client (stdlib).
 
 Search: rabbitmq management api without a client, publish declare and purge queues over http, rabbit diagnostics on port 15672
+Documentation: rabbitmq
 
 Two entrances into RabbitMQ, both without pip packages:
 - `rabbitmq_mgmt_get` / `rabbitmq_mgmt_request` — the HTTP management API :15672

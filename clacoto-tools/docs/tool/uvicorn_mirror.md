@@ -1,61 +1,90 @@
-# A copy of the panel's page as a full-fledged origin: the body is its own, everything else is a proxy
+# A copy of the panel's page as a full-fledged origin: the body is its own, everything else is a proxy — serve one page from an ephemeral port with a logged-in client
 
-> `uvicorn_mirror('/admin/photo/girls')` — a contextmanager: it takes the page fresh,
-> serves it by its own path from its own ephemeral port, and proxies `/static/` and `/api/`
-> to the panel with a logged-in client. The copy's URL is shoved into `web_probe`/`web_shot`/
-> `web_drive` like an ordinary page. The tool is `clacoto_tools/uvicorn_/uvicorn_mirror.py`,
-> the CLI: `python3 -m clacoto_tools.uvicorn_.uvicorn_mirror PAGE [--probe 'JS with a return']`.
+> Serve one panel page from its own path and ephemeral port, proxying `/static/` and `/api/` with a logged-in client, so a browser tool can inspect it.
 
-## 1. Why not a `capture` + hands
+Search: mirror a panel page, page behind login for web_shot, proxy api and static for a page, copy page with own origin, click a tab then take a frame
 
-`uvicorn_page_capture` rewrites root links to the panel's address and puts the HTML into a temp:
-it is fine for measuring one piece's geometry, but a page on such a copy
-lives incompletely — its own `fetch`es leave into a foreign origin and choke without a cookie.
-Here it is the reverse: the body is served by **its own** path, the copy is ruled by the proxy itself —
-`{{ base }}` and the relative links inside the copy keep pointing where
-they used to point, and neither `static` symlinks nor pathname seds are needed by hand.
+## 1. What it is for
 
-## ⚠⚠ A frame of a page behind a login — in one command
+`uvicorn_mirror('/admin/orders')` is a context manager. It takes the page fresh, serves it by its
+own path from its own ephemeral port, and proxies `/static/` and `/api/` to the panel with a
+logged-in client. The copy's URL is handed to `web_probe`, `web_shot`, or `web_drive` like an
+ordinary page. `uvicorn_page` captures the full HTML or checks whether a marker reached what is
+served.
+
+## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/frame.png \
-    --js 'document.querySelector("[data-tab=\"work\"]").click();'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_mirror /admin/orders --shot /tmp/frame.png --js 'document.querySelector("[data-tab=\"work\"]").click();'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_page capture /admin/orders --out /tmp/page.html
+PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_page serves marker --path /admin/orders
 ```
 
-Otherwise a frame cannot be taken: a `web_shot` by the panel's address will get a login wall, and
-a script in python hides the work itself — by its command you cannot see whether a frame was taken
-or not. This matters both to a human and to the layout gate
-(`claude_hook_gate_design_review_live`) which holds the course until it sees a frame.
+`--probe` takes an async probe body with a return; empty prints the copy URL and waits for Enter.
+`--js` runs before the frame. `--settle` is the milliseconds the page has to finish talking;
+`0` runs immediately. `--size` is the viewport, `WxH`. `--base` sets the panel address.
 
-⚠ `--js` is mandatory for pages with tabs: a tab is taken from
-`localStorage`, and a fresh Chrome's one is empty — the frame will come with the default tab, not
-with the one you edited. Caught live: edited "Orders", shot "Settings".
+## 3. Why not a capture plus hands
 
-⚠ The script starts on load, and the panel's JS draws content in afterward
-its own `fetch`es: without a retention `querySelectorAll` will return emptiness, and a click on `[2]`
-will throw a `TypeError` — and instead of an action you will get the `web_drive` wrapper's timeout.
-By default the page has a second to finish talking (`--settle MS`, `0` — right away);
-a body without a `return` and without a `done(...)` is completed with a `return 1` — otherwise the run silently
-waits out the wrapper's ceiling, even when everything is done.
+`uvicorn_page_capture` rewrites root links to the panel's address and puts the HTML into a temp
+file. It is fine for measuring one piece's geometry, but a page on such a copy lives incompletely:
+its own `fetch` calls leave for a foreign origin and fail without a cookie. Here the body is
+served by its own path, and the proxy rules the copy: `{{ base }}` and relative links keep
+pointing where they used to, with no `static` symlinks or pathname seds.
 
-⚠ The `--js` answer is printed next to the frame's path: its `return` is the numbers from the
-DOM, for which the probe was written in the first place. Without this, a frame has to be taken twice:
-once for the picture, the other for the numbers.
+## 4. A frame of a page behind a login — in one command
 
-⚠ Console errors are printed in the same place. A frame shows what a human
-saw; the console — what broke silently meanwhile. Half of a page's breakages give
-neither one nor the other separately.
+Otherwise a frame cannot be taken: `web_shot` by the panel's address gets a login wall, and a
+script in Python hides the work itself; its command does not show whether a frame was taken. The
+layout gate (`claude_hook_gate_design_review_live`) holds the course until it sees a frame. The
+`--shot` option takes the frame after `--js`.
 
-## 2. The order
+`--js` is mandatory for pages with tabs. A tab is taken from `localStorage`, and a fresh Chrome's
+storage is empty, so the frame shows the default tab. The script starts on load, and the panel's
+JS draws content in afterward through its own `fetch` calls; without a settle,
+`querySelectorAll` returns emptiness and a click on `[2]` throws `TypeError`; instead of an
+action you get the `web_drive` wrapper's timeout. By default the page has a second to finish
+talking.
 
-A snapshot of the body and the login cookie — in one visit (`uvicorn_panel_client`); the server is a
-`ThreadingTCPServer` on an ephemeral port in a daemon thread; leaving the context
-manager extinguishes it and closes the client. The body lives in memory and is taken
-fresh on each entry: a copy from a /tmp that outlived a template edit lies unnoticed.
+A body without a `return` and without a `done(...)` is completed with `return 1`; otherwise the
+run waits out the wrapper's ceiling even when everything is done. The `--js` answer prints next
+to the frame path, and console errors print in the same place. Without this, a frame has to be
+taken twice: once for the picture, the other for the numbers. A frame shows what a human saw;
+the console shows what broke silently; half of a page's breakages give neither one nor the other
+separately.
 
-## Pitfalls
+## 5. The order
 
-- **the panel answers with its own page only to a logged-in one**: a query without a cookie would see
-  a login wall — which is why the proxy carries the panel's cookie, and does not invent a login.
-- **it proxies all methods**: a page does not only read, uploading materials is by a POST;
-  a page without a POST lies about half of the buttons.
+A snapshot of the body and the login cookie happens in one visit (`uvicorn_panel_client`). The
+server is a `ThreadingTCPServer` on an ephemeral port in a daemon thread. Leaving the context
+manager stops it and closes the client. The body lives in memory and is taken fresh on each
+entry; a copy from a temp file that outlived a template edit lies unnoticed.
+
+## 6. Worked example
+
+Take a frame of an orders page with a tab selected and read the numbers from the same run:
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_mirror /admin/orders \
+  --shot /tmp/orders.png \
+  --js 'document.querySelector("[data-tab=\"work\"]").click(); return document.querySelectorAll(".row").length;'
+```
+
+The output names the frame and prints the returned count. If the count is zero, inspect the
+console errors printed next to it before changing the page.
+
+## 7. Pitfalls
+
+- The panel answers with its own page only to a logged-in client. A query without a cookie sees a
+  login wall; the proxy carries the panel's cookie and does not invent a login.
+- The proxy forwards all methods. A page does not only read: uploading is a POST, and a proxy
+  that drops it lies about half the buttons.
+- A fresh Chrome has empty `localStorage`, so a tab selection is not remembered. Pass `--js`.
+- `--js` that runs before the page's fetches finish returns empty content. Use `--settle` or a
+  wait in the script.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          bb03a0f2
+uvicorn_mirror c61ff780  unverified
+uvicorn_page  584736ba  unverified
+-->

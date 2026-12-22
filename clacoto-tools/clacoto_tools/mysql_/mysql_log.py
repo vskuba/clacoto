@@ -1,6 +1,7 @@
 """The query line for the journal: the same, but without secrets in the values.
 
 Search: sql query line for the journal without secrets, query and values with passwords masked, log a query safely
+Documentation: mysql_query
 
 ## Why
 

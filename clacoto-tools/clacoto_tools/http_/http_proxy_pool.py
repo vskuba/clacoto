@@ -1,6 +1,7 @@
 """A proxy pool: download a batch, check a batch, hand out a clean IP for every attempt.
 
 Search: proxy pool fetch check rotate, clean ip for every attempt, free public proxies from list apis
+Documentation: http_proxy
 
 `http_proxy.py` can parse a provider's line and check one address. Here — the next
 step: when proxies are taken from **free lists** (there are dozens of them, fewer than

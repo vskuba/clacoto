@@ -1,6 +1,7 @@
 """The domain dictionary → the seed rows of a migration: seeding without duplicates or slips.
 
 Search: dictionary rows into a seed migration, insert ignore from the domain dictionary, seeding without duplicates
+Documentation: mysql_migration
 
 A new table with a closed dictionary arrived in a migration with INSERTs that were
 laid out by hand: a row generator in a throwaway script, a duplicate word in the

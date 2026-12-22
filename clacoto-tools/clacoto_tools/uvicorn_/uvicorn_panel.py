@@ -2,6 +2,7 @@
 A client of the running panel for live checks: logged in and working, without heredocs.
 
 Search: panel http client, login to panel, panel base url, relogin on 401, check running panel.
+Documentation: uvicorn_panel
 
 An agent checks the panel with an HTTP request ten times a session, and each time writes
 the same thing by hand: log in (`/auth/login` with a **JSON** body — to a form-encode it

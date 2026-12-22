@@ -1,92 +1,92 @@
 # uvicorn_sweep — walk the panel's pages and find the dead ones
 
-The suite checks the domain and the handlers, but does not answer the question "will a human see
-this?". Between a green suite and a working page lies a layer where
-the most unpleasant defects live.
+> Visit each panel page in its own browser, catch a dead module through the console, and return the number of pages with findings.
+
+Search: walk panel pages find dead, panel page module died, page stuck loading, console page-error check, sweep pages before deploy
+
+## 1. What it is for
+
+The suite checks the domain and the handlers, but does not answer whether a human sees the page.
+Between a green suite and a working page lies a layer where the most unpleasant defects live:
+markup drawn, buttons dead. `uvicorn_sweep` visits pages in a browser and reports findings. The
+return code equals the number of pages with findings, so the walk can gate a deployment.
+
+## 2. Commands
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto_tools.uvicorn_.uvicorn_sweep \
-    / /admin/orders /admin/data /admin/scenario --skip /node/list
+PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_sweep / /admin/orders /admin/data --skip /node/list
+PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_sweep /admin/orders --base http://127.0.0.1:8000 --size 1440x900
 ```
 
-```
-✓ /
-✓ /admin/orders
-✗ /admin/data  MODULE DIED: ReferenceError: histBox is not defined
-✓ /admin/scenario
+`--base` sets the panel address. `--size` sets the viewport. `--skip` names a handler the
+installation deliberately lacks; it is repeatable.
 
-pages with findings: 1 of 4
-```
+## 3. The main find is a fell module, and it is caught only by the console
 
-The return code equals the number of pages with finds, so the walk serves as a gate
-before a deployment.
+An error while parsing a JS module tears it in the middle, but the markup is already drawn: tabs,
+panels, and text are in place. The page looks alive and does not answer to presses. Three live
+cases, each cost a day: a reference to a `const` before its declaration leaves the panel's
+`Загрузка…` ("Loading…") caption forever; a typo in a function name makes tabs not switch; an
+import of a nonexistent name draws the page with dead buttons.
 
-## ⚠⚠ The main find is a fell module, and it is caught only by the console
+This is caught only by the `page-error` level in the console. `window.onerror` is useless: the
+error happens before a listener is attached. A deliberately broken page looked intact while the
+parse went by `window.onerror` and the `error` level. The level is exactly `page-error`, not
+`error`: the second is broken resources ("Failed to load resource") and passes what the walk is
+looking for.
 
-An error while parsing a JS module tears it in the middle, **but the markup is
-already drawn by that moment**: the tabs are in place, the panels are in place, the text is there.
-The page looks alive and simply does not answer to presses.
+## 4. What else counts as a find
 
-Three live cases, each cost a day:
-
-| What happened | How it looked to a human |
-|---|---|
-| a reference to a `const` before its declaration | "Загрузка…" ("Loading…") forever |
-| a typo in a function's name | the tabs do not switch |
-| an import of something nonexistent | the page draws itself, the buttons are dead |
-
-⚠⚠ This is caught **only** by the `page-error` level in the console. A `window.onerror`
-is useless: the error happens before our script had time to hang
-a listener. Verified on ourselves — a deliberately broken page got "intact"
-while the parse went by `window.onerror` and the `error` level.
-
-⚠ The level is exactly `page-error`, not `error`: the second one is broken resources
-("Failed to load resource"), and filtering by it passes exactly what the
-walk was started for.
-
-## What else counts as a find
-
-| The find (the code's labels) | The sign |
-|---------|---------|
+| Find (code label) | Sign |
+|-------------------|------|
 | `MODULE DIED` | a `page-error` in the console |
-| `STUCK on "Загрузка…"` ("Loading…" — the panel's own caption) | the caption remained in the visible panel |
+| `STUCK on "Загрузка…"` (the panel's own caption, "Loading…") | the caption remained in the visible panel |
 | `EMPTY` | the panel has fewer than 20 characters |
-| `did not load` | a resource answered 4xx/5xx |
+| `did not load` | a resource answered 4xx or 5xx |
 | `did not open` | the browser did not reach the page |
-| `the sweep did not finish` | the script returned no value — the page died earlier |
+| `the sweep did not finish` | the script returned no value; the page died earlier |
 
-⚠ "Slow" is deliberately not counted as a find: a slow page is a separate
-question with separate thresholds, and in one ledger with the dead ones it gives noise
-in which a dead one cannot be made out.
+"Slow" is deliberately not a find: a slow page is a separate question with separate thresholds,
+and mixing it with dead pages gives noise.
 
-## ⚠⚠ The tabs are found by themselves
+## 5. The tabs are found by themselves
 
-A list of tabs is not passed as an argument: that is a second copy of the markup, and it
-drifts apart silently — a page got a tab added, the check does not know about it and says
-"intact". All nodes with a `data-tab` that exist on the page are walked.
+A list of tabs is not an argument: that would be a second copy of the markup, and it drifts
+silently. A page gets a tab added, the check does not know and says "intact". All nodes with a
+`data-tab` on the page are walked.
 
-## ⚠ The handlers that are absent deliberately are named by the project
+## 6. The handlers that are absent deliberately are named by the project
 
-A panel can have handlers whose absence is legal: an `optionalList` in the common
-layer swallows their refusal, and the page lives without them. Such addresses are passed
-to `skip` — knowing which exactly is a property of the installation, and a list in the common layer would be
-a project's knowledge out of place.
+A panel can have handlers whose absence is legal: an `optionalList` in the common layer swallows
+their refusal, and the page lives without them. Such addresses are passed to `--skip`; knowing
+which exactly is installation knowledge. A favicon is filtered out always: a mirror does not have
+it by construction, and a 404 for it arrives on every intact page.
 
-A favicon is filtered out always: a mirror does not have it by construction, and a 404 for it
-arrives on every intact page.
+## 7. Each page is its own browser visit
 
-## ⚠ Each page is its own browser visit
+Ten pages are ten visits, a minute and a half. One visit with navigations would be faster, but
+the first fallen page would carry off the rest: a module error tears the navigation too.
 
-Ten pages — ten visits, a minute and a half. One visit with navigations would
-be faster, but the very first fell page would carry off the rest: a module's error
-tears the navigation too.
+## 8. Worked example
 
-## Pitfalls
+Check a handful of pages and read the summary:
 
-1. **Catching errors through `window.onerror`** — a fell module will never be caught,
-   it falls earlier
-2. **Filtering the console by the `error` level** — that is broken resources, not
-   a code breakage
-3. **A list of tabs as an argument** — drifts apart from the markup silently
-4. **Counting a favicon's 404 as a find** — the walk snarls on every intact
-   page and stops meaning anything
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.uvicorn_.uvicorn_sweep / /admin/orders /admin/data --skip /node/list
+```
+
+The output marks each page with a check or a cross and prints `pages with findings: 1 of 3`. A
+nonzero exit means at least one page has a finding; the exit value is the number of such pages.
+
+## 9. Pitfalls
+
+- Catching errors through `window.onerror` misses a fallen module; it fails earlier.
+- Filtering the console by the `error` level sees broken resources, not a code breakage.
+- A list of tabs as an argument drifts from the markup silently.
+- Counting a favicon's 404 as a find makes the walk noisy on every intact page.
+- A page behind login needs a mirror with the cookie, not the raw panel URL.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          1025f2e8
+uvicorn_sweep 8485283c  unverified
+-->

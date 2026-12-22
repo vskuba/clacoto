@@ -1,6 +1,7 @@
 """One heartbeat config step: assemble the request, send it, read the answer.
 
 Search: one heartbeat config step, assemble send and read one beat, step executor of the heartbeat engine
+Documentation: http_heartbeat
 
 Separate from `http_heartbeat.py`, because the responsibility is different: there —
 what "the session is alive" means, here — how to talk per the config's description. A

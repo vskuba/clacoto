@@ -2,6 +2,7 @@
 Sentry HTTP API (v0): org region, issues, tags, events — no poking at endpoints by hand.
 
 Search: Sentry API issues events tags, organization region endpoint, watch the error stream of a project, Sentry API: issues, event count by release, resolve.
+Documentation: sentry_api
 
 The module was born where one must watch, from outside, the error stream of a
 foreign project: the API traps are written so you would not spot them right

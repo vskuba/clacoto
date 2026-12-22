@@ -2,6 +2,7 @@
 Branch check against master before shipping: what will go — commits, files, risks.
 
 Search: what will go to master when i push, branch against master before shipping, commits and files and risks of the branch, is this branch safe to merge
+Documentation: git_commit
 
 `git push` to master is not "sent the texts", it is **launching the ship**: CI on
 the trigger carries HEAD to the server, `bluegreen.sh` switches the slot. Looking at

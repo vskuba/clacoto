@@ -2,6 +2,7 @@
 Wait out the branch's CI outcome and see in one glance how it ended.
 
 Search: wait out CircleCI pipeline outcome, branch CI status snapshot, watch build tests deploy finish.
+Documentation: circleci_release
 
 `deploy_.deploy_wait` guards GitHub Actions and asks the server itself; here is the
 same task for CircleCI, where the server cannot always be asked (k8s, foreign

@@ -1,6 +1,7 @@
 """Banning live HTTP in tests: one guard for all projects.
 
 Search: ban live http in tests, one network mock guard for projects, tests must not call the outside
+Documentation: http_pool
 
 ## Why
 

@@ -1,6 +1,7 @@
 """Transport over the cluster search strategy: the access config, the query POST, the filter fragment.
 
 Search: opensearch access config env file, post query body opensearch, bool filter fragment lucene clause, cookie rotation persist env
+Documentation: opensearch
 
 A leaf of the opensearch_ package. `opensearch_` answers with hits and counters on top of these
 primitives, `opensearch_agg` builds breakdowns on top of them too, and the CLI of `opensearch_`

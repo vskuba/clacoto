@@ -1,6 +1,7 @@
 """Database row watcher: current column value plus a ready-made watch probe.
 
 Search: has the long job finished yet, watch a database column value, probe line for a sentinel watch, row status of a training job
+Documentation: state_watch
 
 While a worker trains a model for hours, the human (and the agent) lives on
 "has it arrived yet" questions. That question is one column of one row, yet

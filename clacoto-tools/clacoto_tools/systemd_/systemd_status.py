@@ -1,6 +1,7 @@
 """Systemd service state as numbers: alive or not, heavy or not, which process.
 
 Search: systemd service state as numbers, is the unit alive and how heavy, restart counter of a service, systemctl show for the farm
+Documentation: systemd_status
 
 Looking at a service by hand (`systemctl status`) is useless for the agent: the
 output has to be retold by eye, and "how much it weighs" there is a

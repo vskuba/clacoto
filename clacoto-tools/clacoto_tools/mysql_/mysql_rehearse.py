@@ -2,6 +2,7 @@
 A migration on a copy of the live database: run it twice and show what came out.
 
 Search: rehearse migration on live copy, test migration twice, idempotence check, migration rehearsal, dry run migration on dump.
+Documentation: mysql_sync
 
 A migration cannot be checked on one's own database: it differs from production in data, and
 a migration breaks exactly on that data. The manual round looks like this — `mysqldump` over

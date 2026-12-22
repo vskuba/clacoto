@@ -2,6 +2,7 @@
 The log feed of one entry per row: `time under level message` — incident analysis by the pod.
 
 Search: log feed of one entry per row, incident analysis by the pod, what happened a second before the failure
+Documentation: opensearch
 
 It was born during a DLQ consumer analysis (2026-11): to see what the consumer did a second
 before the fall, the NDJSON from `opensearch_ search` was run six times through a homegrown

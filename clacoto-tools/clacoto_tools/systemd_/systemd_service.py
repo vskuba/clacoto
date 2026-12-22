@@ -1,6 +1,7 @@
 """The public **unit-install seam**: an idempotent user-unit installer plugins call directly.
 
 Search: public unit install seam, idempotent systemd user unit install, install systemd service unit backup on change, install a service without rewriting it
+Documentation: systemd_status
 
 A plugin's installer used to keep these mechanics itself — read the unit, compare, back up a
 differing previous file with a timestamp, write, `daemon-reload`, `enable --now`, and the same

@@ -1,6 +1,7 @@
 """Cloudflare Turnstile: the widget on a live page — find, click, wait for the token.
 
 Search: cloudflare turnstile challenge, turnstile widget in iframe and shadow root, click turnstile checkbox get token, why turnstile token never arrived
+Documentation: cloudflare
 
 The challenge lives in a foreign iframe and often also in a shadow root: an
 ordinary selector does not see it, and `querySelectorAll('iframe')` over the

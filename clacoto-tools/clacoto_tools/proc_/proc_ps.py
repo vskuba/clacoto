@@ -2,6 +2,7 @@
 The machine's processes without `ps`: the list and the tree from `/proc/<pid>/`, CPU ticks from `/proc/<pid>/stat`.
 
 Search: process list from proc without ps, process tree for an agent, ps aux parsing replaced, who holds a tcp port
+Documentation: proc_mem
 
 `ps aux` is no good for an agent either, just like `free`: parsing columns for every
 procps version is a separate job, while the process list is read straight from

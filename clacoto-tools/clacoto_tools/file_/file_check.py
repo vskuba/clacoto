@@ -1,6 +1,7 @@
 """Is the file intact: not a placeholder, not a stump, the head matches the extension.
 
 Search: is the file intact not a placeholder, empty file passed the existence check, file head matches its extension
+Documentation: file_check
 
 Marina's fiasco began with a stump: the trainer left `marina_face.safetensors` at 0
 bytes, the worker checked `is_file()` — and an empty file showed up as a trained lora.

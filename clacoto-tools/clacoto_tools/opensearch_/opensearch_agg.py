@@ -2,6 +2,7 @@
 Aggregations over the opensearch_ session: terms breakdowns and date_histogram.
 
 Search: opensearch terms and date histogram aggregation, breakdown of logs by field, counts per value and per time bucket
+Documentation: opensearch
 
 The entry point is shared, `python -m opensearch_.opensearch_ agg …`; here only the query
 body builder and the bucket flattener. Transport, cookie rotation and session death —

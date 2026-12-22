@@ -1,78 +1,105 @@
 # Atlassian Cloud — Jira and Confluence from the terminal
 
-> A task, JQL search, a comment, task branches from the "Development" panel
-> (`clacoto_tools/jira_/jira_api.py`); a page, a tree, a space export, CQL
-> (`clacoto_tools/confluence_/confluence_api.py`). One site, one token, one requester —
-> `jira_api_request(..., product=…)`.
+> One site, one token, one requester for Jira issues, JQL search, comments, branches, and Confluence pages, trees, exports, and CQL.
 
-## Keys
+Search: jira issue from terminal, jql search and comment, jira branches development panel, confluence page tree export, confluence cql search, atlassian api token scope
 
-The project's `.env.local` (or the process environment):
+## 1. What it is for
+
+`jira_api` reads an issue, searches by JQL, comments, finds task branches in the Development panel,
+and moves an issue through transitions. `confluence_api` reads a page, a tree, exports a space,
+searches with CQL, and publishes a Markdown file. Both share one site, one token, and one
+requester: `jira_api_request(..., product=...)`.
+
+## 2. Keys
+
+The project's `.env.local` or the process environment:
 
 | Key | What |
-|---|---|
-| `JIRA_URL` | `https://<site>.atlassian.net` — shared by Jira and Confluence |
-| `JIRA_EMAIL`, `JIRA_API_TOKEN` | basic auth; the token — id.atlassian.com → Security → API tokens |
-| `JIRA_KEY_ALIASES` | `CORE:CORE2,…` — key prefix in branches → to Jira (project knowledge, absent from the layer) |
-| `JIRA_FORWARD_STATUSES` | `Code Review,Developer Verification,…` — the "forward" order for `move` when workflow edges cannot be read |
+|-----|------|
+| `JIRA_URL` | `https://<site>.atlassian.net`, shared by Jira and Confluence |
+| `JIRA_EMAIL`, `JIRA_API_TOKEN` | basic auth; the token is created at id.atlassian.com under Security, API tokens |
+| `JIRA_KEY_ALIASES` | `APP:APP2,...`: key prefix in branches to Jira; project knowledge, absent from the layer |
+| `JIRA_FORWARD_STATUSES` | `Code Review,Developer Verification,...`: the forward order for `move` when workflow edges cannot be read |
 
-## Commands
+## 3. Commands
 
 ```bash
-python3 -m clacoto_tools.jira_.jira_api issue CORE-1637
-python3 -m clacoto_tools.jira_.jira_api issue-text CORE-1637        # header, description, comments as readable text
-python3 -m clacoto_tools.jira_.jira_api branches CORE-1632 --owner AcmeCorp --prefix acme-
-python3 -m clacoto_tools.jira_.jira_api branches CORE-1632 --gaps  # reached dev/staging, but not master yet
-python3 -m clacoto_tools.jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
-python3 -m clacoto_tools.jira_.jira_api comment KEY-1 'text'            # publication — only on request
-python3 -m clacoto_tools.jira_.jira_api comment KEY-1 'Report: [^report.pdf]' --append 256359 --attach report.pdf
-#   append paragraphs to the end of comment 256359, without touching its body (images, lists);
-#   `[^file]` — a download link for an attached file, `--edit ID` — the other way round,
-#   replace the text entirely (the flags are mutually exclusive)
-python3 -m clacoto_tools.jira_.jira_api prod-pushed APP-1 APP-2         # "@QA I pushed to Prod" for the release tasks (publication!)
-python3 -m clacoto_tools.jira_.jira_api prod-pushed APP-1 --dry         # whom it would mention and what it would publish, without publishing
-python3 -m clacoto_tools.jira_.jira_api prod-pushed APP-1 --mention ID  # whom to mention if no QA was found
-python3 -m clacoto_tools.jira_.jira_api transitions APP-1761             # current status and available transitions (name → target)
-python3 -m clacoto_tools.jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
-#   move to a status — adjacent or via intermediate ones (publication!)
-python3 -m clacoto_tools.confluence_.confluence_api page <link or id>
-python3 -m clacoto_tools.confluence_.confluence_api tree ABC
-python3 -m clacoto_tools.confluence_.confluence_api export ABC /tmp/abc  # <id>.md + index.tsv
-python3 -m clacoto_tools.confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api issue APP-1637
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api issue-text APP-1637
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api search 'assignee = currentUser() AND statusCategory != Done'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api branches APP-1632 --owner ExampleOrg --prefix example-
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api transitions APP-1761
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api move APP-1761 "Ready for QA" --field "Deployment plan=No" --field Migrations=No --time-spent 4h
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api comment KEY-1 'Report: [^report.pdf]' --append 256359 --attach report.pdf
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api prod-pushed APP-1 APP-2
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api prod-pushed APP-1 --dry
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api prod-pushed APP-1 --mention ID
+PYTHONPATH=clacoto-tools python -m clacoto_tools.confluence_.confluence_api page <link or id>
+PYTHONPATH=clacoto-tools python -m clacoto_tools.confluence_.confluence_api tree ABC
+PYTHONPATH=clacoto-tools python -m clacoto_tools.confluence_.confluence_api export ABC /tmp/abc
+PYTHONPATH=clacoto-tools python -m clacoto_tools.confluence_.confluence_api search 'space = ABC AND text ~ "payout"'
 ```
 
-## Pitfalls
+`comment` publishes; `--append ID` adds paragraphs to the end of a comment without touching its
+body (GET the comment, append to its nodes, PUT it back), `[^file]` makes a download link for an
+attached file (the `content` of the attach answer), and `--edit ID` replaces the text entirely.
+The flags are mutually exclusive. `prod-pushed` publishes the "@QA I pushed to Prod" comment for
+release tasks; `--dry` shows whom it would mention without publishing, and `--mention ID`
+supplies a person if no QA is found. `move` changes status and may walk through intermediate
+statuses.
 
-- ⚠⚠ **A scoped token on the direct address gives `401 Client must be authenticated`**,
-  as if the password were wrong. Only the gateway `api.atlassian.com/ex/<product>/<cloudId>` works;
-  `jira_api_request` goes there on its own upon 401. `scope does not match` — the token
-  is valid, product scopes were not granted.
-- ⚠ No task and no permissions — **the same 404**. First the key (`JIRA_KEY_ALIASES`).
-- Jira search — `POST rest/api/3/search/jql` (the old `/search` — 410), cursor `nextPageToken`.
-- Jira texts — ADF (a JSON tree), Confluence — storage XHTML with `ac:` macros;
-  both modules convert to text themselves.
-- **`comment --edit` rewrites the comment entirely** — ADF is built from scratch, the former
-  body (images, lists) is lost. To append — `--append`: GET `…/comment/<id>`, paragraphs are
-  appended to the nodes, PUT back; with `--attach` the file is attached, and `[^file]` in the text —
-  a link to its download URL (`content` of the attach response), `!file!` — an image.
-- Confluence: a space in the API — a numeric id, not a key; CQL only in v1 `rest/api/search`.
-- **`prod-pushed` without a mention does not publish**: QA — the author of the last transition to
-  "QA Verified" from `…/changelog`, some status-change records have no `author` — skip them,
-  do not read directly (an ad-hoc script fell with KeyError); otherwise the reporter,
-  if they are not the token owner. For one release key no QA was found — nothing is published,
-  rerun with `--mention <accountId>`.
-- **Task branches (`branches`) — the dev-status API, not a task field**: id from
-  `rest/api/3/issue/<key>?fields=summary`, then `rest/dev-status/latest/issue/summary`
-  and `…/detail`. `applicationType` is **not** "GitHub" — it is taken from the summary
-  (`pullrequest.byInstanceType`), for Acme it is `oAuth-com.github.integration.production`,
-  and with plain "GitHub" the panel is empty. A branch may have reached dev/staging via a service PR
-  `<name>-dev`/`<name>-staging` — it counts as the same task branch (CORE2-1632);
-  `--gaps` looks for what was merged into dev/staging but not into master yet.
-- **The way to the needed status is not always adjacent** (APP-1761: Task from In Progress to Ready
-  for QA — only via Code Review → Developer Verification; Bug — directly). `move`
-  builds the path itself: edges from `workflow/search` (needs Read workflow, without it — a greedy
-  step forward by `JIRA_FORWARD_STATUSES`/status category), it does not cross rollback statuses (Backlog,
-  Ready for Dev, Dev Paused, Reopened). Before every POST the required transition
-  fields are checked against `transitions?expand=transitions.fields` — if missing,
-  you get a `RuntimeError` with a list of "Name" (customfield_…), not a `400 Field … is
-  required` from Jira; a plain string into an ADF text field is wrapped automatically.
+## 4. Worked example
+
+Read an issue as text, then see its branches and available transitions:
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api issue-text APP-1637
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api branches APP-1632 --gaps
+PYTHONPATH=clacoto-tools python -m clacoto_tools.jira_.jira_api transitions APP-1761
+```
+
+`issue-text` prints header, description, and comments as readable text. `branches --gaps` shows
+what reached dev or staging but not master. `transitions` lists the current status and where each
+transition leads before a `move`.
+
+## 5. Pitfalls
+
+- A scoped token on the direct address gives `401 Client must be authenticated`, as if the
+  password were wrong. Only the gateway `api.atlassian.com/ex/<product>/<cloudId>` works;
+  `jira_api_request` goes there on its own after a 401. `scope does not match` means the token is
+  valid but product scopes were not granted.
+- No task and no permission are the same 404. Check the key first, including `JIRA_KEY_ALIASES`.
+- Jira search uses `POST rest/api/3/search/jql` with a cursor `nextPageToken`; the old `/search`
+  path answers 410.
+- Jira texts are ADF, a JSON tree; Confluence is storage XHTML with `ac:` macros. Both modules
+  convert to text.
+- `comment --edit` rewrites the comment entirely. ADF is built from scratch, so images and lists
+  are lost. Use `--append` to add paragraphs; with `--attach`, `[^file]` is a download link and
+  `!file!` an image.
+- Confluence spaces are numeric ids in the API, not keys. CQL is available only in v1
+  `rest/api/search`.
+- `prod-pushed` without a mention does not publish: QA is the author of the last transition to
+  "QA Verified" from the changelog; some records have no author and must be skipped (an ad-hoc
+  script that read `author` directly fell with `KeyError`). Otherwise the reporter is used if
+  they are not the token owner. For a release with no QA, rerun with `--mention <accountId>`.
+- Task branches come from the dev-status API, not a task field: the issue id comes from
+  `rest/api/3/issue/<key>?fields=summary`, then `rest/dev-status/latest/issue/summary` and
+  `.../detail`. The `applicationType` is taken from the summary's `pullrequest.byInstanceType`,
+  not hardcoded as "GitHub"; one site used `oAuth-com.github.integration.production`, and plain
+  "GitHub" left the panel empty. A branch may have reached dev/staging via a service PR
+  `<name>-dev` or `<name>-staging`; it counts as the same task branch.
+- The path to a status is not always adjacent: a Task may need Code Review then Developer
+  Verification, while a Bug can go directly. `move` builds the path from `workflow/search` edges
+  (which needs Read workflow permission; without it, a greedy forward step by
+  `JIRA_FORWARD_STATUSES` and status category), and it does not cross rollback statuses such as
+  Backlog, Ready for Dev, Dev Paused, or Reopened. Before each POST, required transition fields
+  are checked against `transitions?expand=transitions.fields`; a missing field gives a
+  `RuntimeError` with a list of "Name" (`customfield_...`), not a raw 400. A plain string into an
+  ADF text field is wrapped automatically.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          10266f18
+confluence_api 1c01ee8f  unverified
+jira_api      7083f154  unverified
+-->

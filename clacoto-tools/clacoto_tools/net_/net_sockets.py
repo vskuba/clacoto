@@ -2,6 +2,7 @@
 Who holds the machine's sockets: live TCP connections — the host and every container, by name.
 
 Search: live tcp connections of the machine, what listens where including containers, socket map of the host
+Documentation: net_sockets
 
 Sorting out "something hangs on a connection / someone is pounding an address" by hand
 costs four steps: `ss -tn`, then guessing at pid's, then walking `/proc/*/fd` or docker,

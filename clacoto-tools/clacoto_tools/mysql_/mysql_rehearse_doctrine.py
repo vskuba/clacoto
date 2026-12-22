@@ -2,6 +2,7 @@
 Rehearsal of Doctrine migrations: a disposable MySQL, up -> prev -> up, row counters and an idempotency verdict.
 
 Search: doctrine migration rehearsal, migrate prev rollback, disposable mysql, idempotency verdict, php migration rehearsal.
+Documentation: mysql_sync
 
 The yoyo flavor of `mysql_rehearse` compares outputs of the second apply — for PHP services on Doctrine
 migrations there is no "second apply": there is a **rollback** (`migrate prev`), and a crooked `down()`

@@ -1,6 +1,7 @@
 """The one settings store of the machine: the registry of knobs and the sparse file behind them.
 
 Search: settings store, one settings file, setting value env precedence, where a setting is stored,
+Documentation: config_setting
 setting registry, cct settings, change a setting from the dashboard, setting.set journal,
 plugin registers a setting, settings extension point.
 

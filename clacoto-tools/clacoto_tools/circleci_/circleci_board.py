@@ -2,6 +2,7 @@
 A CircleCI status board: one table of the last pipelines over repo×branch targets.
 
 Search: CircleCI status board, watch several branches at once, pipeline table over repos and branches, wait until CI final.
+Documentation: circleci_release
 
 `circleci_watch` guards one branch at a time, while a deployment check needs to
 watch several branches of several services at once. Running `--probe` per branch

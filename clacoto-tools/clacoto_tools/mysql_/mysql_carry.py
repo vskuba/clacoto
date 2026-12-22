@@ -2,6 +2,7 @@
 Carry rows from one database to another, translating links by a natural key.
 
 Search: carry rows between databases by natural key, copy a table from prod to yours, links translated not ids
+Documentation: mysql_sync
 
 The task sounds simple — "copy `companion` from production to yours" — yet by hand it is a
 long and dangerous job: databases number rows their own way, so an `INSERT` with someone else's `id` either

@@ -2,6 +2,7 @@
 Drain N messages from a queue (DLQ) — a preview without values and a removal with a depth check.
 
 Search: remove messages from a dlq, clean a dead letter queue, purge queue
+Documentation: rabbitmq
 
 Usually DLQs are cleaned: in the main queue the consumers will return the messages
 with the same deaths, and the dead ones lie in `_dl` and wake up alerts. `rabbitmq_queue_purge`

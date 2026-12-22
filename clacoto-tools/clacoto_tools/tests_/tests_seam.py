@@ -1,6 +1,7 @@
 """The universal seam the core subscribes to: suite events, core caches, the test selection.
 
 Search: tests isolation universal seam, core subscription entry point, suite event recorder discovery,
+Documentation: tests_isolation
 checkout entry point fallback from pyproject, core cache declarations for the test reset.
 
 The shared test isolation (`tests_.tests_isolation`) is a **universal tool** (rule 8): it must not

@@ -1,6 +1,7 @@
 """The one registry of every environment variable the layer reads: name, purpose, default, secret, owner.
 
 Search: environment variable registry, declared env vars, which env vars the layer reads,
+Documentation: config_env
 env var purpose and default, is this env var a secret, the .clacoto/.env keys, env docs table,
 repo-local env declaration file, .clacoto/env.json.
 

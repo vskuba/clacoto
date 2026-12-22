@@ -1,6 +1,7 @@
 """SQL serialization: a value into a literal, and tables into a dump text.
 
 Search: python values into sql literals, tables into a dump text, sql serialization without a client
+Documentation: mysql_data
 
 `mysql_export_value` turns a Python value into a SQL literal, `mysql_export_tables`
 builds the dump text (DDL and rows, table after table). The driver escapes

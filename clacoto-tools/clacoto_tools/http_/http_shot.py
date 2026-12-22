@@ -2,6 +2,7 @@
 A "request → response" HTTP call card as a PNG image — for a ticket or a report.
 
 Search: api request and response as a png card, show the api call in a jira ticket, http exchange screenshot
+Documentation: http_shot
 
 Born on the task "show in Jira that the API works": not everyone has a Postman
 screenshot, and nobody reads raw JSON in a comment. The card is — method and

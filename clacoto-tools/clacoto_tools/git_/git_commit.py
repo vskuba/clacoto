@@ -1,6 +1,7 @@
 """The commits of a repository: their identity, their patch, their message shape, the touches.
 
 Search: identity of commits ahead of upstream, commit author and committer e-mail,
+Documentation: git_commit
 commit message shape, commits ahead with identity, commit identity environment variables,
 last commit that touched a file, staged file names, git patch-id of a commit, the same change
 under another sha.

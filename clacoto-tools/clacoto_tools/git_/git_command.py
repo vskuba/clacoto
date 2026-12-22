@@ -1,6 +1,7 @@
 """One git call that keeps the return code and the raw answer — the shared runner of git_.
 
 Search: run a git command, git subprocess runner, git return code stdout stderr, git call with timeout.
+Documentation: git_ref
 
 Every module of `git_` asks git through this one runner instead of carrying its own
 `subprocess.run(['git', …])`: the timeout, the environment override, an optional stdin and the

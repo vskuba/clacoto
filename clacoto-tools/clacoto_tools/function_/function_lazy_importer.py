@@ -1,6 +1,7 @@
 """Heavy libraries at call time, not at module import time: cached module attributes.
 
 Search: lazy import heavy library, cached module attribute, deferred optional stack import,
+Documentation: function_lazy_importer
 module getattr lazy names
 
 Every pytest worker collects every test file, so a heavy optional stack imported at module

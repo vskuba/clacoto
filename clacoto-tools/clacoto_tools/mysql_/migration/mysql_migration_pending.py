@@ -2,6 +2,7 @@
 What will actually go out to this database: the unapplied migrations and what they will do to it.
 
 Search: what will really apply to this database, unapplied migrations before deploy, dangerous spots in the going-out set
+Documentation: mysql_migration
 
 Before a deploy one needs the answer not "how many files are in the directory" but
 "which of them will apply **to that** database and what will they change there". That

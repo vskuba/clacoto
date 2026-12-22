@@ -2,6 +2,7 @@
 Serving a directory over HTTP with an exact stop: raising, raising again, putting out.
 
 Search: serve a directory over http on localhost, raise and stop a quick file server, http server for headless browser tests
+Documentation: net_serve
 
 A browser (headless acceptance, an MCP session) is often closed to `file://`, and
 relative links come alive only over HTTP. A manual `python -m http.server &` is a

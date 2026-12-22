@@ -2,6 +2,7 @@
 A GraphQL schema from an SDL file: what mutations and queries can do, without introspection.
 
 Search: graphql schema from an sdl file, what can this mutation do without introspection, find the mutation name in a schema
+Documentation: http_graphql
 
 Servers close introspection (`introspection disabled`), and guessing mutation names by
 trying them through is an evening. If a client or server source with `schema.graphql` lies

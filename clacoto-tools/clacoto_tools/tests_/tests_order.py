@@ -1,6 +1,7 @@
 """Failure from order, not from the change: each fallen test — separately.
 
 Search: failure from order not from the change, rerun each fallen test alone, change culprit or order victim
+Documentation: tests_panel
 
 Editing the common skeleton (rounds, delegates, hooks), it is easy to get a "red group"
 unrelated to the change: tests share module state —

@@ -1,6 +1,7 @@
 """Whether the request came from inside: the address is private, and the proxy chain has no public hop.
 
 Search: did the request come from inside, private address without a public hop, internal endpoint guard
+Documentation: net_private
 
 An internal endpoint (a login for the scheduler, a service webhook) is usually closed
 at the proxy: the public entrance answers 403, the internal port is not forwarded

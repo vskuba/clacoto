@@ -1,6 +1,7 @@
 """Reading the environment: the base `.env` layer and the machine overlay `.env.local` on top of it.
 
 Search: read the environment, load .env and .env.local, the machine overlay, where is the project root.
+Documentation: config_env
 """
 import os
 from pathlib import Path

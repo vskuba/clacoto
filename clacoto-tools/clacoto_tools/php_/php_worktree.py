@@ -2,6 +2,7 @@
 The PHP suite (phpunit / behat / phpcs / psalm) on worktree code: a php-fpm container with the copy instead of the main checkout.
 
 Search: php suite on a worktree, php-fpm container over a copy, phpunit behat phpcs psalm worktree run, php console command in a copy.
+Documentation: php_worktree
 
 The edit ticket lives in a `git worktree`, while PHP project tests are used to running
 `docker-compose exec php-fpm …` — which mounts the **main** checkout, so the copy's edits never

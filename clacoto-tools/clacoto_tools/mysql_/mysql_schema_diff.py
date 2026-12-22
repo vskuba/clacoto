@@ -2,6 +2,7 @@
 How the layout of one database differs from another: columns, types, collations, indexes, links.
 
 Search: schema diff of two databases, why a query works here and dies there, columns indexes and links compared
+Documentation: mysql_sync
 
 "Works locally, falls over in production" — this is almost always a schema divergence, and
 hunting it by eye is expensive: these databases hold close to a thousand columns. The tool asks

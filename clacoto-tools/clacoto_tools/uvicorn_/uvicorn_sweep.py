@@ -1,6 +1,7 @@
 """Walk the panel's pages and say which of them are dead.
 
 Search: walk the panel pages and say which are dead, will a human see this page, green suite yet broken pages
+Documentation: uvicorn_sweep
 
 The suite checks the domain and the handlers, but does not answer the question "will a
 human see this?". Between a green suite and a working page lies a layer where the most

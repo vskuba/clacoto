@@ -1,81 +1,81 @@
 # Mysql remote — a one-off query to the production database
 
-> `clacoto_tools/mysql_/mysql_remote.py`: the SQL travels to prod through stdin,
-> credentials are read on that machine from its `.env`, and the answer comes
-> back as a table without client noise. Schema reconnaissance (`tables`/
-> `columns`/`find`) — the same three questions as `mysql_schema`, only asked of
-> the live prod.
+> Send SQL through ssh stdin, read credentials on that machine from its `.env`, and return a table or bare rows without client noise.
 
-    PYTHONPATH=.clacoto/core python3 clacoto_tools/mysql_/mysql_remote.py 'SELECT NOW()' \
-        --target example-prod --container app_mysql --env .env.prod --dir appdir
-    PYTHONPATH=.clacoto/core python3 -c "from mysql_.mysql_remote import mysql_remote_find; \
-        print(mysql_remote_find('example-prod', 'first', container='app_mysql', \
-        env_file='.env.prod', app_dir='appdir'))"
+Search: one-off query to production database, sql over ssh stdin, remote mysql credentials from env, database reconnaissance on production, mysql remote find table by column
 
 ## 1. Why
 
-The habit of "taking a look at prod" was rewritten every time, and every time
-with a mistake:
+A one-off look at production used to be a long shell line with several fragile places: the
+container name, the password in `ps`, a missing character set, a missing `-t` (the answer
+arrives as unreadable tabs), an unexported `.env`, and stderr silenced so the real error
+disappeared. Once `created_at` was written instead of `first_at`, and the script went silent
+midway because mysql abandons the file at the first error while stderr was silenced.
+`mysql_remote` keeps the same road, ssh, but
+assembles it once. The SQL travels through stdin and the environment, not through a command
+line, so quotes survive and secrets do not appear in the process list.
+
+The local twins do not reach production. `mysql_query` uses the local `.env`, and `compose_x`
+uses the local compose stack. This module is the one road to a remote database.
+
+## 2. Commands
 
 ```bash
-cat probe.sql | ssh host 'cd ~/app && set -a && . ./.env.prod && set +a && \
-    docker exec -i -e MYSQL_PWD="$MYSQL_PASSWORD" container mysql -t \
-    --default-character-set=utf8mb4 -u"$MYSQL_USER" database' 2>/dev/null | grep -v 'bind \['
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_remote 'SELECT NOW()' \
+  --target example-prod --container app_mysql --env .env.prod --dir appdir
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_remote 'SELECT id FROM orders LIMIT 5' \
+  --target example-prod --rows
 ```
 
-That line has five places to miss, and all five already cost a round: without
-`--default-character-set` Cyrillic in a JSON column answers "Invalid JSON path
-expression"; without `-t` the answer arrives as unreadable tabs; `.env` without
-`set -a` does not export the variables; and `2>/dev/null` silences even the
-database's real error. Once `created_at` was written instead of `first_at` — and
-the script went silent midway, because mysql abandons the file at the first
-error and stderr was silenced.
+`--target` is the ssh alias. `--container`, `--env`, and `--dir` select the database container,
+the environment file, and the application directory on that host. `--rows` prints bare
+tab-separated rows; without it the answer is a table. `--write` allows a statement that changes
+data.
 
-Local twins do not reach the prod: `mysql_query` has `pymysql` knock on its own
-database at the address from the local `.env`, and `compose_x` visits its own
-machine's compose. There is exactly one road to the prod database — ssh, and it
-serves here for all queries and reconnaissance alike.
+## 3. Structure
 
-## 2. Structure
-
-Three layers, each with its own job:
+Three layers have separate jobs:
 
 | Layer | Who | What it does |
-|------|-----|-----------|
-| the road | `ssh_.ssh_x` | the script goes through stdin — quotes are not eaten, values do not appear in `ps` |
-| credentials | `set -a && . ./.env*` on the machine itself | the secret never leaves prod and is not substituted from the local side |
-| client | `docker exec -i … mysql` inside the script | encoding enabled, `-t`/`-N -B` on choice, noise damped by `quiet` |
+|-------|-----|--------------|
+| the road | `ssh_.ssh_x` | the script goes through stdin; quotes are not eaten and values stay out of `ps` |
+| credentials | `set -a && . ./.env*` on the machine | the secret never leaves the host and is not substituted locally |
+| client | `docker exec -i ... mysql` in the script | encoding is enabled, output is a table or `-N -B`, noise is filtered |
 
-The SQL travels as the `CLACOTO_SQL` variable and `printf` — it does not pass
-through command-line arguments at all, only through the environment.
+The SQL travels as `CLACOTO_SQL` through `printf`. Reconnaissance uses the same move with
+`-N -B` for parsing. `find` answers which table holds a column or word with one
+`information_schema` query instead of cycling through `DESCRIBE`.
 
-Reconnaissance is the same move, only with `-N -B` for parsing. `find` answers
-"which of the forty tables holds the timestamp" with one `information_schema`
-query instead of cycling through `DESCRIBE`; it is exactly the reconnaissance
-that saves you from `Unknown column` before editing the query, not after the
-second miss.
+## 4. Worked example
 
-## Pitfalls
+Check the server clock, then find which table contains a column name:
 
-⚠ **A bare file name for `.` under POSIX searches PATH, not the directory.**
-From `cd app_dir` to sourcing, the path arrives, and `. .env.prod` without `./`
-answers `not found` precisely on prod with dash. Relativity is judged by the
-absence of `/` in the name: the file `.env.prod` itself starts with a dot — by
-the first character, an early version took it for an already relative path.
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_remote 'SELECT NOW()' \
+  --target example-prod --container app_mysql --env .env.prod --dir appdir
+PYTHONPATH=clacoto-tools python -c "from clacoto_tools.mysql_.mysql_remote import mysql_remote_find; print(mysql_remote_find('example-prod', 'first', container='app_mysql', env_file='.env.prod', app_dir='appdir'))"
+```
 
-⚠ **Editing the prod database — only explicitly.** Without `write=True` only
-reading first words go through; the return code is `-2` with a word in `error`,
-not an exception: an inspection must not be able to accidentally tweak living
-people.
+The first call proves the connection and shows the server time. The second uses the same
+credentials and container to find a column without guessing table names.
 
-⚠ **`--dir` parses `~/` only at the beginning**, the rest is quoted as-is:
-`shlex.quote` does not expand the tilde.
+## 5. Pitfalls
 
-⚠ **Noise is damped by the `MYSQL_REMOTE_QUIET` list** (the ssh session, the
-client's `[Warning]`, `bind [` lines). `--no-quiet` does not apply to them; if
-the client starts printing something new — do not remove the old marker, append
-the new one.
+- A bare file name for `.` searches `PATH`, not the current directory. The module adds `./` when
+  the name has no slash, so `.env.prod` is sourced from the application directory.
+- Editing production requires `--write` (or `write=True` in the API). Without it only reading
+  statements pass; the answer carries code `-2` and an error word, not an exception.
+- `--dir` expands `~/` only at the start. The rest is quoted as written, because `shlex.quote`
+  does not expand the tilde.
+- Client noise is filtered by the `MYSQL_REMOTE_QUIET` list (the ssh warning, the client
+  `[Warning]`, and `bind [` lines). This module has no `--no-quiet` switch: it always passes
+  `MYSQL_REMOTE_QUIET` to `ssh_x`, and the road's `--no-quiet` does not reach these client lines.
+  If the client prints a new warning, append its marker; do not remove the old markers.
+- `find` lowercases both sides with `LOWER()`; `tables` uses `LIKE` with a quoted mask. `_ident`
+  and `_quote_word` keep Unicode letters and digits (`isalnum()`), so Cyrillic table names are
+  searchable; `_ident` drops `%`, while `_quote_word` keeps `_` and `%`.
 
-⚠ **The `LIKE` mask is filtered to `[_%a-z0-9]` characters** — in `find` and
-`tables`. Case-insensitive search goes `LOWER()` on both sides; Cyrillic in
-table-name reconnaissance deliberately does not work: schema labels are Latin.
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          49b18dce
+mysql_remote  989be7c9  unverified
+-->

@@ -1,201 +1,153 @@
-# HTTP heartbeat: someone else's session lives without a browser
+# HTTP heartbeat: someone else's session lives without a browser — keep a remote web session alive with periodic requests
 
-The module `clacoto_tools/http_/http_heartbeat.py`. Keeps a web session on a **foreign**
-site alive with a periodic HTTP request: the site sees activity and counts the user as
-online, while the browser stays closed.
+> Keep a foreign web session alive with a periodic HTTP request from one shared client, cookies passed per request.
 
-The task is narrow and repeats from project to project: logged in once with a browser, took
-the cookies, afterward we support the presence ourselves. The module is responsible for the second part.
+Search: keep web session alive without browser, periodic http heartbeat, shared client cookies per request, session presence request, heartbeat config and marks
 
 ## 1. Why not with a browser
 
-A site counts a person "online" while their open page sends a periodic
-request. Keeping a tab for that is the most expensive of the possible ways:
+A site counts a person online while an open page sends a periodic request. A Chromium tab costs
+about 143 MB per session; an HTTP client per session costs about 707 KB; a shared client with a
+cookie dictionary per session costs about 4.7 KB. The measurements are for a thousand sessions in
+one process.
 
-| What we keep | Per one session | A thousand sessions |
-|------------|----------------|---------------|
-| a Chromium tab | ~143 MB | 143 GB — impossible |
-| own HTTP client per session | ~707 KB | 690 MB — expensive and for no reason |
-| **a shared client, cookies per request** | **~4.7 KB** | **4.5 MB** |
+The main rule follows: one shared client per exit for all sessions, cookies passed with every
+request. A client per session carries its own connection pool and TLS handshakes; a thousand
+clients are a thousand pools and a thousand TLS handshakes per round, while a shared client
+reuses connections to the same host and only a cookie dictionary remains of each session. When
+calls are scattered and no
+owner exists, `http_pool_client` gives a one-off client someone else's transport; closing that
+client does not close the shared transport. A hand-built `httpx.AsyncClient` with
+`http_pool_transport()` measured 5 requests to one address as 5 new TCP handshakes instead of
+one. `http_heartbeat` assembles it that way on purpose. Where sessions leave through different
+proxies, group them by exit and keep one client per group; a single client would send them all
+through one address.
 
-⚠ **Hence the main rule: the client is one for all sessions, cookies are passed with every
-request.** A client per session seems natural — each has its own cookies — but each
-carries its own connection pool: a thousand clients are a thousand pools and a thousand
-TLS handshakes per round. A shared client reuses connections to the same host, and
-only a cookie dictionary remains of the session.
+Logging in without a browser is usually impossible: a form, a captcha, an email code. The login
+is done once in a browser, the storage state is saved, and the cookies come here; login and
+storage state live in `tool/browser_control.md` and `tool/browser_page.md`. The cookie
+selection here is softer than the browser's: second-level domain, no path or expiry.
+`browser_cookie_header` is the stricter counterpart (browser rules, a header string). A site puts
+cookies on `site.com` and `www.site.com`, so the softer dictionary is deliberate; merging the two
+needs a check on a live site.
 
-The numbers in the table are a measurement, not an estimate: a thousand clients against a thousand cookie dictionaries
-in one process.
+## 2. Commands
 
-⚠ **When a shared client cannot be created, `http_pool.py` lies nearby.** The rule
-above stands on there being someone to create and close the client: the beating round does both
-itself. Where calls are scattered through the code and there is no such owner, while the cookies
-are still each one's own, what remains is to give a one-off client **someone else's transport** —
-and assemble it with the same engine: `async with http_pool_client(timeout=…) as client:`.
-The connections are then shared, and the client is just a set of call settings. The module
-assembles it, not the caller, and deliberately: `httpx.AsyncClient(transport=http_pool_transport())`
-closed on leaving the block — that is the same `aclose()`, and every call ends up with
-its own pool; on a measurement of 5 requests to one address — 5 new TCP handshakes instead
-of one. Such a client is **not closed**: `aclose()` would close the transport, that is
-everyone else's pool — while exiting `async with http_pool_client(...)` closes
-nothing at all.
+There is no CLI. The module is a small API:
 
-**Where the session itself comes from.** Logging in without a browser is usually impossible: a form, a captcha,
-a code from an email. The login is done once in `browser_` (`tool/browser_control.md`), `storage_state`
-is taken and saved as a file (`tool/browser_page.md`, the section about login) — afterward
-it lives here. ⚠ The cookie selection for a request exists in both places, and it is **different**:
-`http_heartbeat_cookies` is softer (second-level domain, no path and no expiry, a dictionary for
-the client), `browser_cookie_header` is stricter (browser rules, a header string).
-A known duplicate: the softness here is no accident — a site puts cookies sometimes on `site.com`, sometimes
-on `www.site.com` — so merging them needs a check on a live site.
+```python
+from clacoto_tools.http_.http_heartbeat import (
+    http_heartbeat_check, http_heartbeat_client, http_heartbeat_cookies,
+    http_heartbeat_ready, http_heartbeat_send_many,
+)
 
-## 2. ⚠ The ceiling is set by the foreign site, not by our memory
+if http_heartbeat_ready(config):
+    client = http_heartbeat_client()
+    try:
+        sessions = {key: http_heartbeat_cookies(state, config['base']) for key, state in states.items()}
+        done = http_heartbeat_send_many(client, sessions, config)
+    finally:
+        await client.aclose()
+```
 
-A thousand sessions cost a trifle in memory, and it is easy to draw wrong conclusions
-from that. One must count something else:
+`http_heartbeat_ready` says whether the site is configured. The caller creates and closes the
+shared client. `http_heartbeat_send` sends one beat; `send_many` sends a beat over many;
+`check` sends a beat, checks the login, and reads the counter.
 
-| Beat period | A thousand sessions |
-|--------------|---------------|
-| 15 s | 67 requests/s |
-| 30 s | 33 requests/s |
-| 60 s | 17 requests/s |
+## 3. The ceiling is set by the foreign site, not by our memory
 
-All of this **from one address and under a thousand different accounts**. A site may rightly deem that
-an attack, and what can be lost is not a request but the accounts. Therefore:
+A thousand sessions cost little memory, so one must count the request rate. At a 15-second beat
+that is 67 requests per second, at 30 seconds 33, at 60 seconds 17, all from one address under a
+thousand accounts. A site may rightly treat that as an attack, and the accounts can be lost.
 
-- the period is fitted to the site — by how fast it dims the presence;
-- `HTTP_HEARTBEAT_PARALLEL` keeps the stream even: a thousand requests must not leave
-  in a salvo, even if the period allows it;
-- growth in the session count is a reason to revisit the period, not to leave it as is.
+The period is fitted to the site by how fast it dims presence. `HTTP_HEARTBEAT_PARALLEL` keeps
+the stream even so a thousand requests do not leave in a salvo. Growth in session count is a
+reason to revisit the period.
 
-## 3. Configuring the site
-
-The module knows not a single site. Where to go is said by the config — an ordinary dictionary
-that the project stores wherever is convenient for it:
+## 4. Configuring the site
 
 ```json
 {
   "base": "https://site.example",
   "headers": {"Referer": "https://site.example/lk"},
-  "beat":   {"path": "/services/beat", "body": "mode=online"},
-  "alive":  [{"path": "/services/state", "body": "mode=update", "auth_field": "auth"}],
+  "beat": {"path": "/services/beat", "body": "mode=online"},
+  "alive": [{"path": "/services/state", "body": "mode=update", "auth_field": "auth"}],
   "unread": {"path": "/api/stats", "method": "GET", "field": "unreadMail"}
 }
 ```
 
-| Key | Why |
-|------|-------|
-| `base` | the site's root; all paths are assembled from it |
-| `headers` | common headers: some sites check `Referer` |
-| `beat` | that very periodic request — "I am here" |
-| `alive` | by what it is visible the login is still alive |
-| `unread` | an optional counter, if the site serves it along the way |
+`base` is the site root; all paths are assembled from it. `headers` are common headers; some
+sites check `Referer`. `beat` is the periodic request. `alive` is what shows the login is still
+alive. `unread` is an optional counter. A step is `{path, method, body, headers}`; only `path` is
+mandatory, and the method is derived from the body.
 
-A step is described by a `{path, method, body, headers}` dictionary. Only `path` is mandatory;
-the method is derived from the body — there is something to send, therefore `POST`.
+### 4.1 The live-login sign is mandatory
 
-### ⚠ The live-login sign is mandatory
+A site answers 200 to a guest too: a thrown-out session gets a login page with the same code.
+Without a sign, the site looks alive forever. Three signs exist: `auth_field` for a JSON field
+about the user, `ok_mark` for a substring in a non-JSON answer, and no sign for a site that
+refuses a guest with a code. The last is the weakest.
 
-A site answers `200` to a guest too: a thrown-out session gets the login page with the same code
-a working one does. Without a sign such a site looks alive always, and this will be discovered
-on the day when all sessions have long stale and the panel shows them online.
+`alive` may be a list: different cabinets answer in different formats. If any check fits, the
+login is alive; the refusal of the rest means nothing.
 
-There are three signs, by answer kind:
+### 4.2 A step can be per session: `{marks}` in the address and body
 
-| Sign | When |
-|---------|-------|
-| `auth_field` | the answer is JSON and has a field about the user |
-| `ok_mark` | the answer is not JSON at all — we look for a substring |
-| nothing set | the site refuses a guest with a code — "it answered, therefore alive" |
+One site tells questionnaires apart by address, for example
+`/connection?userID={profile_id}&sessionID={cookie:clientSessionID}`. A step carries `{marks}`;
+the engine resolves `{cookie:NAME}` from the session and `{profile_id}`, `{login}`, and similar
+names from the caller's `values` dictionary. Marks live in `path` and `body`; `base` chooses the
+host but is not substituted. A step may set its own `base` for a subdomain where presence is
+counted.
 
-The last is the weakest, and worth choosing last.
+An unresolved mark is a refusal in words, not a request with `{profile_id}` in the address: the
+site would answer with its own answer and all questionnaires would beat into one. The caller must
+include the column that resolves a mark in the `SELECT` of the place that calls the beat or poll
+(for `{profile_id}` that is `profile.profile_id`).
 
-`alive` may be a list: one site's different cabinets answer with different
-modules and in different formats. If any check fit — the login is alive; the refusal of the
-rest means nothing.
+## 5. How to use it
 
-### ⚠ A step can be per session: `{marks}` in the address and body
+`send` makes one request and answers "got through or not". `check` makes up to three requests and
+answers with analysis. A thousand sessions every half minute is 33 requests per second against a
+hundred, so the regular round lives on `send`; `check` is called at login, by a button, or when
+investigating a complaint.
 
-One site tells questionnaires apart not by cookies but by address: a beat like
-`/connection?userID={profile_id}&sessionID={cookie:clientSessionID}` — one handle
-for a thousand accounts. The step carries `{marks}`, the engine resolves them on the fly:
+`offline` and `error` in `check` are different outcomes. `offline` means the site did not
+recognize the login and a re-login is needed; `error` means the site could not be reached.
+Merging them would start a browser login because of a network outage.
 
-| Mark | Resolved by |
-|-------|-------------|
-| `{cookie:NAME}` | the `NAME` cookie's value from the session |
-| `{profile_id}`, `{login}`, … | the caller's `values` dictionary — one questionnaire per call |
+`http_heartbeat_cookies` selects only the needed host's cookies from `storage_state`. Sending the
+whole state also sends analytics and CDN cookies, which a real page would not send.
 
-The marks live in the step's `base`, `path`, `body` and `headers`.
+The `http_heartbeat_step` module runs one step through `http_heartbeat_step_call`;
+`http_heartbeat_step_ok` and `http_heartbeat_step_json` read its answer.
 
-⚠ **An unresolved mark — a refusal in words**, not a request with `{profile_id}` inside
-the address: the site would answer such a request with "its own" answer, and all questionnaires
-would beat into one. Hence the requirement to the caller: the column that resolves a mark must
-be in the `SELECT` of the place the beat or the poll is called from (for `{profile_id}` that is
-`profile.profile_id`).
+## 6. The module's boundaries
 
-## 4. How to use it
+The module does not log in or log out. Login belongs to the browser and the scenarios; ready
+cookies come here. It knows no databases, schedules, or accounts: whom to keep online and when is
+the project's decision. It keeps no state between calls. The client is created and closed by the
+caller; module singletons are absent, so two rounds in one process do not share a pool unknown to
+each other.
 
-```python
-from http_.http_heartbeat import (http_heartbeat_client, http_heartbeat_cookies,
-                                  http_heartbeat_ready, http_heartbeat_send_many)
+## 7. Why the folder is named `http_`, not `http`
 
-if not http_heartbeat_ready(config):
-    return                                   # the site has not been told where to go yet
+`http` is a standard-library package. The `clacoto` root also lies on the project's `PYTHONPATH`,
+so an `http` folder would override the standard package in every project and break code that
+imports `http.client`. The trailing underscore does not enter function names:
+`clacoto_tools/http_/http_heartbeat.py` gives `http_heartbeat_send()`.
 
-client = http_heartbeat_client()             # one for all sessions
-try:
-    sessions = {key: http_heartbeat_cookies(state, config['base'])
-                for key, state in states.items()}
-    done = http_heartbeat_send_many(client, sessions, config)   # {key: got through}
-finally:
-    await client.aclose()
-```
+## 8. Pitfalls
 
-| Function | What it does |
-|---------|-----------|
-| `http_heartbeat_ready(config)` | whether it is configured — without this one does not start |
-| `http_heartbeat_client()` | the shared client; closing it is the caller's |
-| `http_heartbeat_send(client, cookies, config)` | one beat |
-| `http_heartbeat_send_many(client, sessions, config)` | a beat over many at once |
-| `http_heartbeat_check(client, cookies, config)` | a beat + a login check + the counter |
-| `http_heartbeat_cookies(storage_state, base)` | the needed host's cookies from the browser state |
+- A shared client must be closed by its owner. A client built with `http_pool_client` is not
+  closed, because `aclose()` would close everyone else's transport.
+- A site can answer 200 with a login page. Without an `alive` sign the session looks healthy.
+- A missing `--workflow` equivalent does not exist here; the caller decides which sessions to
+  beat. Keep the session list bounded by the site's tolerance.
+- An unresolved mark is refused before a request. Do not bypass that check.
 
-### A beat and a check are different things
-
-`send` sends one request and answers "got through / did not". `check` makes up to three and
-answers with analysis. The difference is in price: a thousand sessions every half minute — that is 33 requests per
-second against a hundred, therefore the round lives on `send`, and `check` is called on occasion: at
-login, by a button, when investigating a complaint.
-
-⚠ **`offline` and `error` in `check` are different outcomes.** The first means "the site did not recognize
-the login, a re-login is needed", the second — "we could not reach the site". Merging them into one,
-a project would run a browser login because of someone else's network outage.
-
-### ⚠ Cookies are selected by domain
-
-`http_heartbeat_cookies` takes from `storage_state` only the needed host's cookies.
-Sending them in a heap is impossible: the state also holds foreign ones (analytics, CDN), and together
-they give away a client that "knows too much" — a real page has none of these names in
-its request.
-
-## 5. The module's boundaries
-
-**Does not enter and does not exit.** Logging in is the browser's and scenarios' business, they are each project's
-own. Ready cookies come here, and where they came from is not its concern.
-
-**Knows neither databases, nor schedules, nor accounts.** It is about a request and an answer. Whom to keep
-online and when — the project decides: it has the tables, the shifts, and the journal.
-
-**Does not keep state between calls.** The client is created by the caller and the caller closes it;
-module singletons are deliberately absent here — otherwise two rounds in one process would share
-one pool without knowing about each other.
-
-## 6. ⚠ Why the folder is named `http_`, not `http`
-
-`http` is a standard-library package. The `clacoto` root also lies in the project's
-`PYTHONPATH`, therefore an `http` folder would override the standard package **in all
-projects at once**, and it would break not here but in someone else's code that imports
-`http.client`. That is exactly why the common layer already has `logging_`, `datetime_`, `json_`.
-
-The trailing underscore does not enter the functions' prefix: `clacoto_tools/http_/http_heartbeat.py` →
-`http_heartbeat_send()`.
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          5e296858
+http_heartbeat ed9883fb  unverified
+http_heartbeat_step f8c95e6a  unverified
+-->

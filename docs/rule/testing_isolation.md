@@ -157,7 +157,7 @@ workers and subprocesses. It is a wrapper command and a pytest hook, not a test-
 convention. See [`tool/tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
 The same entrances **plan the run's price** (`tests_budget`,
-[`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md) §8): a bare whole-suite
+[`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md) §10): a bare whole-suite
 `pytest -q -n 8` runs the `code_deps_tests` selection against the default branch instead of
 the suite; a FULL run — forced by the selector or chosen with `--full` /
 `CLACOTO_TESTS_FULL=1` — waits for one of the machine's full-suite slots (default 2) and

@@ -1,6 +1,7 @@
 """The ecosystem guard: a test never runs a real model.
 
 Search: real model guard for tests, fake encoder fixture, block onnxruntime in tests,
+Documentation: tests_isolation
 no real model in a test session, clacoto_real_encoder opt-in marker.
 
 ONE env switch — `CLACOTO_TESTS_NO_REAL_MODEL=1` — set by the shared isolation plugin

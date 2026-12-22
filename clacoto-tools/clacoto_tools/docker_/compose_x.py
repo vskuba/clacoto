@@ -1,6 +1,7 @@
 """A command in the stack container: the account from `.env` in the arguments, the output without noise.
 
 Search: run a command in the compose container, mysql password from env not in process list, docker compose exec without noise, utf8mb4 client in the stack
+Documentation: docker_compose
 
 When the panel's database lives in a container, the question «what is in the database line»
 turns into `docker compose exec -T <service> mysql -p"$(grep '^MYSQL_PASSWORD=' .env |

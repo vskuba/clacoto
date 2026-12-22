@@ -1,6 +1,7 @@
 """A command to a remote stack: the script arrives as is, quotes are not eaten.
 
 Search: a command to a remote stack, quotes survive the ssh hop, docker exec inside ssh without eating quotes, prod server state containers and files, prod server state: containers and files
+Documentation: ssh_fleet
 
 The farm is a second computer, and until now every trip to it rewrote the
 incantation from scratch: `ssh host "docker exec -i container sh -c '...'"`.

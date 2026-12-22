@@ -2,6 +2,7 @@
 OpenSearch via Google SSO: queries through Dashboards over the SAML session, no REST credentials.
 
 Search: OpenSearch through Google SSO SAML, Dashboards queries without REST credentials, OpenSearch search filters count.
+Documentation: opensearch
 
 The module was born on a deployment (2026-11) where the cluster REST turned out to be closed from
 outside, and the entrance — only SAML through Google. The map of pitfalls is in the docstring, it

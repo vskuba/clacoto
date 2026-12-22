@@ -1,6 +1,7 @@
 """Cross-check INSERT/SELECT columns scattered across code: lists in one voice.
 
 Search: column lists of inserts and selects in one voice, sql columns mismatch across code, added a column and missed a place
+Documentation: sql_align
 
 The living ritual "add a column to a snapshot" leaves three places where columns are
 listed by hand: the `INSERT INTO t (…)` list in the saver, the `SELECT …` list in the

@@ -1,6 +1,7 @@
 """Resolve the mechanical kinds of merge / cherry-pick conflicts; report the rest.
 
 Search: resolve a cherry-pick conflict keeping both sides, merge conflict union of both sides,
+Documentation: git_conflict
 git conflict base ours theirs stages, additive hunk union, registry tail union, conflict report,
 resolve git merge conflict markers take one side, take one side of a conflict hunk.
 

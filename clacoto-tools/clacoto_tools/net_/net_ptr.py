@@ -1,6 +1,7 @@
 """PTR sweep of address blocks: a hoster's reverse zone as a map of machines.
 
 Search: reverse dns of an address, names over a pool of addresses, ptr records as pools
+Documentation: net_ptr
 
 `net_who_dns` looks at a domain; here — the other way round, at an address: who is
 signed on it. A hoster's reverse zone (default-host.net, contaboserver.net, etc.)

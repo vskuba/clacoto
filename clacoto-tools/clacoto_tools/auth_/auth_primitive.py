@@ -1,6 +1,7 @@
 """Auth primitives shared across all projects.
 
 Search: auth primitives for projects, token from request headers, password hash for the database, api key bearer
+Documentation: auth_primitive
 
 Everything that is the same in any service with tokens and passwords: how to
 accept a token from headers, how to hash and compare a password, how to

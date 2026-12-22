@@ -1,6 +1,7 @@
 """The project's machine settings: one gitignored file `<project root>/.clacoto/.env`, the real environment on top.
 
 Search: machine settings file; read .clacoto/.env without python-dotenv; project env
+Documentation: config_env
 values; lay the machine file with defaults; local model address and key.
 
 `<project root>/.clacoto/.env` (KEY=VALUE, mode 0600) holds what is specific to this

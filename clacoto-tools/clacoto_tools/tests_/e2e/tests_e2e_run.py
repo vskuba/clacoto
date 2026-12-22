@@ -1,6 +1,7 @@
 """Case run: page → frame, measurements, verdicts. Result — as a dict.
 
 Search: e2e case run page to verdicts, run the acceptance case and get a dict, e2e driver for one width
+Documentation: tests_e2e
 
 Here the common ends and the project begins. The run **knows nothing** about
 the database or the results page: it gives a dict per case × width, and where

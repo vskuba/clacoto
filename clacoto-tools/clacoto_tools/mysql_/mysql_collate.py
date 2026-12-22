@@ -2,6 +2,7 @@
 Column collations: where the databases diverged and which query will fall over on it.
 
 Search: column collations that diverged between databases, which query falls over on collation, collation drift of columns
+Documentation: mysql_sync
 
 A collation is set when the database is created and outlives it by years. Production,
 born on MySQL 8, gets `utf8mb4_0900_ai_ci`; a database raised from an old

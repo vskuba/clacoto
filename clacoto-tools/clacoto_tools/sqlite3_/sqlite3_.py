@@ -2,6 +2,7 @@
 Working with sqlite files of foreign applications: read-only opens of locked DBs, raw BLOB scan.
 
 Search: read a sqlite file another app has open, sqlite locked database read only, scan a foreign app blob for a string, firefox profile localstorage
+Documentation: sqlite3
 
 SQLite does not let you read a DB file that an application keeps open for writing, and
 `file:...?mode=ro` on such a file gives "attempt to write a readonly database":

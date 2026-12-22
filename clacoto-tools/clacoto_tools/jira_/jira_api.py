@@ -2,6 +2,7 @@
 Jira Cloud REST v3: issue by key, JQL search, comment — from the terminal.
 
 Search: Jira API issue by key, JQL search from terminal, comment on an issue, Jira workflow transitions attachments.
+Documentation: jira_confluence_api
 
 Born so an agent could read issues whose numbers it is given in words, and answer
 in them with a comment without opening a browser.

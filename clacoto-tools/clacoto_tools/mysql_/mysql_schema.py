@@ -1,6 +1,7 @@
 """Database reconnaissance before the query: where the wanted column lies and which tables exist.
 
 Search: database schema reconnaissance, which table has a column, list tables and columns by mask, information_schema query.
+Documentation: mysql_sync
 
 `Unknown column 'film' in cyber_order` and "the table cyber_customer does not exist" —
 each such miss costs a query and a minute of guessing how the data is named here.

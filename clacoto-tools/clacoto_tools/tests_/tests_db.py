@@ -1,6 +1,7 @@
 """Database in a suite: where to call it from and how not to drag it into a closed event loop.
 
 Search: database in a test suite, address fix and clean pool shutdown, avoid closed loop traps in db tests
+Documentation: tests_panel
 
 Two things every suite walking into a real database needs, and everyone
 did them their own way: a database address valid from the host, and cleanup after the test.

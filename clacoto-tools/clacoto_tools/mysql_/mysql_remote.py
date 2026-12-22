@@ -2,6 +2,7 @@
 A one-off query to the **production** database — the credentials stay on that machine.
 
 Search: query the production database remotely, credentials stay on that machine, prod db without dumping secrets
+Documentation: mysql_remote
 
 The question "what is in table X on production" had to be rewritten from scratch every time:
 `cat probe.sql | ssh host 'cd ~/app && set -a && . ./.env.prod && set +a &&

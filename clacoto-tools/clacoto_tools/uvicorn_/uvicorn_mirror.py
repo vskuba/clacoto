@@ -2,6 +2,7 @@
 A copy of the panel's page as a full-fledged origin: the body — from the proxy, everything else — to the panel.
 
 Search: copy of the panel page as a full origin, body from the proxy everything else to the panel, browser page that behaves like the real one
+Documentation: uvicorn_mirror
 
 `uvicorn_page_capture` rewrites root links to the panel's address — fine for measuring the
 geometry of saved HTML, but the page on the copy lives incompletely: its own `fetch`

@@ -1,6 +1,7 @@
 """Exact literal text replacement in a file — safe for hand-edited configs and shell scripts.
 
 Search: exact literal text replacement in a file, swap substrings in a shell script safely, no regex surprises in hand edited configs
+Documentation: file_replace
 
 The case that motivated it: swapping three exact substrings inside one long sed
 line of ~/.claude/statusline.sh — an ANSI escape written as \\x1b[33m, a shell

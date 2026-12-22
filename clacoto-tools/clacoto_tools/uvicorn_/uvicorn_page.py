@@ -2,6 +2,7 @@
 The panel's live page — in full, for measurements and comparing what is served.
 
 Search: panel live page in full for measurements, complete html of a served page, page that the trimming log hides
+Documentation: uvicorn_mirror
 
 `uvicorn_panel` goes to the panel under credentials but prints the answer trimmed by the
 log: a 30+ KB page barely reaches part of the way out of the console, and a probe with an

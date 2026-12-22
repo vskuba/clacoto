@@ -2,6 +2,7 @@
 The panel's dev cycle: restart, wait for health, do not guess blind.
 
 Search: restart dev panel, wait for health, dev cycle up, compose restart service, panel health check.
+Documentation: uvicorn_dev
 
 An edit to a template or to Python lives in the container, not in the agent's head: the
 panel is restarted (`docker compose restart <service>` from the root of the **main

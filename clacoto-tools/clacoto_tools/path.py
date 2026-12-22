@@ -1,6 +1,7 @@
 """Root discovery and layout helpers for the `clacoto_tools` package.
 
 Search: layer layout, where the clacoto_tools package lives, root discovery, module address by path.
+Documentation: api
 
 The package is a regular Python package at the repository root: the checkout root holds
 `clacoto_tools/` beside `pyproject.toml`, and an installed wheel puts the same `clacoto_tools/`

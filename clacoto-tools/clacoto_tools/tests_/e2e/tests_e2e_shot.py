@@ -1,6 +1,7 @@
 """Frames of checked areas over the shot.
 
 Search: area frames drawn over the screenshot, marked frame of checked areas, e2e shot with boxes
+Documentation: tests_e2e
 
 There are two frames: plain and marked. The marked answers "what exactly
 was checked and where it is on the screen", the plain is needed exactly when the frame landed

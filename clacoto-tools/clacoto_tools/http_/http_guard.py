@@ -1,6 +1,7 @@
 """The gate of a loopback server: a per-machine token file plus an Origin allowlist.
 
 Search: loopback server token guard, per-machine action token file, origin allowlist gate,
+Documentation: http_pool
 refuse a foreign origin click, 0600 token fail closed.
 
 Any web page open in the browser can send a GET to loopback — CORS blocks reading the

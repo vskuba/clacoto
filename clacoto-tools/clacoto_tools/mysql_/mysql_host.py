@@ -2,6 +2,7 @@
 Where to connect to the database: inside the docker network and outside, the address differs.
 
 Search: database address from host, docker published port, mysql host reachable, connect to mysql from machine, db host and port.
+Documentation: mysql_query
 
 `.env` describes the database as the application sees it: `MYSQL_HOST` is the compose
 service name, `MYSQL_PORT` the port inside the network. From a developer machine that name

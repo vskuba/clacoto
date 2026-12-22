@@ -34,6 +34,7 @@ The entries are precheck-shaped (`check`/`level`/`where`/`what`); the line itsel
 `deploy_precheck`, so every repo of the ecosystem passes it before anything deploys.
 
 Search: conftest adopts the isolation plugin, conditional pytest_plugins finding, pytest11
+Documentation: tests_isolation
 entry point adoption, pytest addopts -p adoption, repo without isolation adoption, suite starts
 on the real home
 """

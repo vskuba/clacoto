@@ -1,6 +1,7 @@
 """Tree files without the service branches: a walk that does not enter `.venv`.
 
 Search: tree files without service branches, walk that does not enter venv git node modules, source files of the whole repository
+Documentation: file_walk
 
 Four tools at once need a walk over a repository for sources — the inventories
 (`tool_catalog`), the proofreading (`tool_typo`), the name search by layers (`code_impact`),

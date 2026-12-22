@@ -1,6 +1,7 @@
 """RQ task queues in Redis: create them by name at app start, get one on demand.
 
 Search: rq task queue init get, redis queue by name, python-rq queue cache
+Documentation: redis_queue
 
 The `rq` stack stays out of module import — Queue answers as an attribute and is ensured
 inside the functions that build a queue, so collecting this module's tests loads no heavy

@@ -28,6 +28,7 @@ defaults (`config_root_layout`). The constants below are the one place the whole
 reads them from.
 
 Search: where is the project root, layer root by place, main checkout of a worktree, the .clacoto layout names.
+Documentation: config_env
 """
 import json
 import os

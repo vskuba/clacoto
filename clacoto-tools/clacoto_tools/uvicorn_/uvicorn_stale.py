@@ -2,6 +2,7 @@
 Whether the panel runs the edit or still old code: the container's start against changed files.
 
 Search: does the panel run the edit or old code, container start against changed files, pyc newer than the module check
+Documentation: uvicorn_dev
 
 The panel's container has no `--reload`: a file on disk is changed, but the process inside
 the container loaded the module at its own start — tests and requests go to the old code,

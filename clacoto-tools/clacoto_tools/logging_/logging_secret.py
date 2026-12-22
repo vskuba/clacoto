@@ -1,6 +1,7 @@
 """Cutting secrets out of text that goes into the log.
 
 Search: cut secrets out of log text, password never into the log, scrub tokens from a logged query
+Documentation: logging_secret
 
 One set of rules for everyone who writes readable text outwards: a database query
 (`mysql_/mysql_log.py`), the body of another site's response, the content of settings. The rules

@@ -1,6 +1,7 @@
 """Filling an empty database: apply the latest seed file if there is no data yet.
 
 Search: seed empty database, initial data sql, fresh install seed, apply seed once, database starting data.
+Documentation: mysql_data
 
 The third and final way to deliver SQL to a database, and all three answer
 different questions. `mysql_migration_up` moves the **schema** and remembers what is already applied.

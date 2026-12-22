@@ -2,6 +2,7 @@
 GraphQL operation drift against the schema: match requests from JS with SDL/introspection offline.
 
 Search: graphql drift after a schema rename, check js queries against graphql schema offline, renamed fields caught in queries
+Documentation: http_graphql_drift
 
 A schema renames things (`apm` → `payment_providers`, `DepositAmountRuleInput` →
 `PaymentProviderAmountRuleInput`), and e2e quietly carries the old names until the first

@@ -1,0 +1,60 @@
+# MySQL migration — check, preview, seed, and apply yoyo files
+
+> Read a migrations directory the way yoyo reads it, preview what will reach a given database, generate seed rows, and apply the chain.
+
+Search: check yoyo migrations before deploy, unapplied migrations for this database, generate seed rows for a migration, apply migrations at application start
+
+## 1. What it is for
+
+`mysql_migration_check` validates rollout order, guards, mixed-alphabet mistakes, and rerun
+risks without executing SQL. `mysql_migration_pending` subtracts the applied ids of a chosen
+database and lists the dangerous statements that would run. `mysql_migration_seed` converts JSON
+rows from stdin into an `INSERT IGNORE` for a migration. `mysql_migration_up` applies the
+project's yoyo chain at start and creates the database when it is absent.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.migration.mysql_migration_check migrations --db
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.migration.mysql_migration_pending migrations --source "ssh prod 'docker exec -i db mysql -N app'"
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.migration.mysql_migration_pending migrations --source "ssh prod 'docker exec -i db mysql -N app'" --check
+printf '["studio", "stage"]\n' | PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.migration.mysql_migration_seed dictionary --column name
+```
+
+`mysql_migration_up` has no CLI; call `mysql_migration_up()` from application startup. It reads
+the database URL from the project configuration and runs the chain under a lock.
+
+## 3. Worked example
+
+Preview before a deploy. The `--source` command receives SQL on stdin and prints the answer; it
+is the operator's command, never built from user input:
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.migration.mysql_migration_pending \
+  migrations --source "ssh prod 'docker exec -i db mysql -N app'" --check
+```
+
+The report names files that will not run because they live in a subdirectory, the unapplied
+files at the root, and dangerous statements such as `DELETE` or `UPDATE` without `WHERE`.
+Without `--source` it can only say what lies in the directory root.
+
+## 4. Known problems
+
+- yoyo does not descend into subdirectories. Files under `migrations/local/` never apply; the
+  report lists them separately instead of counting them as pending.
+- `mysql_migration_check` is read-only. It does not prove that a guard passes on live data; the
+  rehearsal or the preview against the real database does.
+- `mysql_migration_pending` names dangerous statements but does not forbid them. Decide with a
+  backup in hand.
+- A renamed migration id is a new id for yoyo and applies again. The check reports a shared
+  label; do not rely on the filename alone.
+- `mysql_migration_up` needs the application's database URL and runs at startup. It is not a
+  substitute for the offline checks.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          78b55b6c
+mysql_migration_check 45e2a02c  unverified
+mysql_migration_pending 583bbd1b  unverified
+mysql_migration_seed 7a5be6ed  unverified
+mysql_migration_up f3c12d06  unverified
+-->

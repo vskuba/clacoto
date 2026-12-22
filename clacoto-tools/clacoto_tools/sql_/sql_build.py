@@ -2,6 +2,7 @@
 SQL text with long values: build it so nothing sticks together.
 
 Search: sql for rows with long text, move rows between databases as sql, insert with base64 for long values
+Documentation: mysql_sync
 
 Moving rows between databases with `%s` substitution is impossible: it is not a query
 to a live connection, but a **file** someone will run later — a migration, a one-off

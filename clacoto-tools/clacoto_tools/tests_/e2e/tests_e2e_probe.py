@@ -1,6 +1,7 @@
 """One probe per page: steps, area rects and content checks at once.
 
 Search: one probe per page collecting everything, steps rects and content checks together, e2e page measurement probe
+Documentation: tests_e2e
 
 The probe goes in **one** `web_drive_eval` call, not a call per area. The reason
 is not speed: each call raises its own Chrome and opens the page anew,

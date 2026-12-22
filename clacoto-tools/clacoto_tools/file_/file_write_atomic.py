@@ -1,6 +1,7 @@
 """Write a text file atomically: a temp sibling in the same dir, then `os.replace` over the target.
 
 Search: write a text file atomically, atomic file write keep mode, replace file without half writes,
+Documentation: file_replace
 atomic write tmp sibling os rename
 
 Every writer that may be read while it writes needs the same three moves: write a temporary

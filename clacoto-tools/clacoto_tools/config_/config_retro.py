@@ -1,6 +1,7 @@
 """Settings data of the subagent retro channels and the tool-loop creation hook.
 
 Search: retro channels setting, subagent channel patterns, quiet hours setting, loop thresholds,
+Documentation: config_setting
 configured retro channels, validate channel regex.
 
 The contract itself lives in the core (`clacoto/clacoto_retro.py`): this universal floor only

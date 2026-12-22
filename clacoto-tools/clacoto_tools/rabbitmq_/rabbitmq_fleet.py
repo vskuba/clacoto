@@ -2,6 +2,7 @@
 RabbitMQ clusters: an overview of queues across prod/stage/dev in one call.
 
 Search: rabbitmq overview across prod stage and dev, queues of all environments in one call, fleet of rabbit clusters
+Documentation: rabbitmq
 
 Cloud consoles are built differently from the docker-rabbitmq of `rabbitmq_`:
 each environment has **its own host and its own set of credentials** (production

@@ -2,6 +2,7 @@
 Re-send dead letter messages from a DLQ back into the work queue: dry-run first, a real move by permission.
 
 Search: re-send messages from a dead letter queue back to the work queue, move dead letter messages back to the queue, republish a message from a DLQ, return a dead message to the original queue, shovel from a dead letter queue, replay rejected messages
+Documentation: rabbitmq
 
 The loss-free mechanic is a temporary dynamic shovel created on the broker
 (`PUT /api/parameters/shovel/{vhost}/{name}`, `ack-mode` 'on-confirm'): the source drops

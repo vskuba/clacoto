@@ -1,6 +1,7 @@
 """What a test run costs: the selection instead of the suite, the slot cap, the worker count.
 
 Search: fast test selection in the sandbox wrapper, machine-wide cap on concurrent full suite
+Documentation: tests_sandbox
 runs, full-suite slot lock under the run dir, xdist workers from free cores per running slot,
 CLACOTO_TESTS_FULL force the whole suite, tests-budget decision line, set the number of
 full-suite slots, where the slots setting lives, slot wait seconds of a suite run.

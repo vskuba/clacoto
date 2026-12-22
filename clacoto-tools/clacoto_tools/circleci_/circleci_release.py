@@ -2,6 +2,7 @@
 A tag release up to hold: the next tag, an annotated tag on master, waiting for the pipeline.
 
 Search: tag release on CircleCI, next tag annotated on master, wait for the tag pipeline, hold-prod approval.
+Documentation: circleci_release
 
 Production is deployed by pushing a tag (`v3.1.72`): CircleCI brings up a tag
 pipeline, runs to `hold-prod` and **waits for manual approval**. The manual part

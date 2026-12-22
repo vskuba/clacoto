@@ -1,6 +1,7 @@
 """The channel registry: which files on disk and ports each layer owns, declared once.
 
 Search: channel registry, who owns this port, who owns this state path, declared channels list,
+Documentation: config_setting
 rule 9 owners of files and ports, extension channel declaration, cross layer channel lookup.
 
 Rule 9 (`docs/guide/ecosystem.md` §1.1): files on disk, env variables, HTTP

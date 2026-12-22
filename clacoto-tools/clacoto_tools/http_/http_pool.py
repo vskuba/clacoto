@@ -1,6 +1,7 @@
 """httpx connection reuse: the transport is shared, the client is per call.
 
 Search: httpx connection reuse with a fresh client, one transport shared per loop, one shot clients cheap connections
+Documentation: http_pool
 
 For those places where the client **must** be one-shot, and its connections — need not.
 A one-shot client is needed where each call has its own cookies: one shared client for

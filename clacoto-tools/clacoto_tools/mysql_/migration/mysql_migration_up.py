@@ -1,6 +1,7 @@
 """Apply the project's yoyo migrations at start, creating the database if it is absent.
 
 Search: apply migrations, yoyo migrations up, create database if missing, run migrations at start, migrate schema.
+Documentation: mysql_migration
 """
 import os
 

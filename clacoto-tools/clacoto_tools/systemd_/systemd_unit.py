@@ -1,6 +1,7 @@
 """Install a systemd **user** unit from a template: a stable ExecStart, a backup, reload, enable.
 
 Search: install systemd user unit, render unit template ExecStart, daemon-reload enable now,
+Documentation: systemd_status
 timestamped unit backup, console script beside the interpreter, user service installer.
 
 The mechanics every plugin's server installer needs, in one place: the unit's `ExecStart` is a

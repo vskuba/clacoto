@@ -2,6 +2,7 @@
 The database being asked is described by **the operator's command** — the skill of asking it lives here.
 
 Search: ask a database described by an operator command, the asking skill over any db command, run the db command the project gave
+Documentation: mysql_sync
 
 One's own database is reachable via `.env` (`mysql_query`), someone else's is not: production sits behind ssh, a copy
 lives in another container, a rehearsal database is spun up for a while. For them one

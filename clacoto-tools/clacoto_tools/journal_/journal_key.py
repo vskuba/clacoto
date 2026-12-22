@@ -1,6 +1,7 @@
 """Error fingerprint: a stable key from changing text.
 
 Search: error fingerprint, dedupe identical errors in the journal, stable key from changing error text, same error every second counted once
+Documentation: journal
 
 A broken loop produces the same error every second. A line per occurrence —
 tens of thousands of identical records per night and a table where nothing can be

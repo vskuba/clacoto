@@ -2,6 +2,7 @@
 Acceptance guard that does not catch its own explanations.
 
 Search: acceptance guard without its own explanations, assert on code ignoring comments and docstrings, guard that the code really calls
+Documentation: tests_panel
 
 An acceptance guard is a test that watches not behaviour but structure: "the rule
 lives in one place", "this regex did not come back", "the transition stands before the call".

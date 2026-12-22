@@ -2,6 +2,7 @@
 A GraphQL query without a pantomime with quotes: the body is assembled by json.dumps, not the shell.
 
 Search: post a graphql query without quote hell, graphql from python safely, no escaping lottery for graphql bodies
+Documentation: http_graphql
 
 Hand-written one-liner GraphQL is an endless escaping lottery: the query's double quotes
 break `curl -d "..."`, a heredoc `<<EOF` substitutes variables and eats `\\`, `<<'EOF'`

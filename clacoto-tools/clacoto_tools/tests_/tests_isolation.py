@@ -92,6 +92,7 @@ exposed to pytest under their fixed names as module aliases — the layer's nami
 function names, pytest owns the hook names.
 
 Search: pytest isolation plugin, temporary home for tests, drop session id in tests,
+Documentation: tests_isolation
 drop caller project env before collection, neutral cwd for the test session,
 plain pytest auto sandbox re-exec, per-worker memory watch peak rss,
 ecosystem cache reset between tests, tests memory journal record,

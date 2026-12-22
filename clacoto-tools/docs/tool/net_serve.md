@@ -1,48 +1,74 @@
-# Serve a directory in the background and clean up after yourself
+# Serve a directory in the background and clean up after yourself — raise a static server, find it by state, and remove it in one call
 
-> "Spin up a server for a quick check" ends the same way in every session: the
-> process lingers in the background, the port stays taken, the next attempt
-> fails with `EADDRINUSE`, and nobody remembers who took it. `net_serve` does
-> it in one call and removes it in one call too: state on disk, the process —
-> recognized as yours by the port.
+> Raise a static HTTP server for a directory in one call, find it by state and port, and remove it with one call.
 
-## 1. Right now
+Search: serve a directory in background, stop local http server, reuse running static server, local static file server, clean up background server
 
-```python
-from net_.net_serve import net_serve_up, net_serve_down, net_serve_status
+## 1. What it is for
 
-got = net_serve_up('data/uvicorn/public')      # {'url': 'http://127.0.0.1:41213/', …}
-…                                              # curl, a browser, web_shot — anything
-net_serve_down(port=got['port'])               # port free, state deleted
-```
+A quick server started for a check lingers in the background, holds the port, and the next
+attempt fails with `EADDRINUSE`. `net_serve` starts a server for a directory and records state
+on disk. `net_serve_up` raises it, `net_serve_status` reports it, and `net_serve_down` removes it.
+The process is recognized as yours by its marker and port.
 
-A port already taken by the same directory is not an error: a second
-`net_serve_up` returns the same `url` with `reused: True`. The directory is
-identified by its absolute path, the port is picked free automatically (or your
-own `--port`), and the binding is 127.0.0.1 only.
+## 2. Commands
 
 ```bash
-PYTHONPATH=. python3 -m clacoto_tools.net_.net_serve up .claude/docs --port 8080
-PYTHONPATH=. python3 -m clacoto_tools.net_.net_serve status
-PYTHONPATH=. python3 -m clacoto_tools.net_.net_serve down --port 8080
+PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_serve up .claude/docs --port 8080
+PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_serve status
+PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_serve down --port 8080
 ```
 
-## 2. How "your own" process is recognized
+`up` takes a directory and an optional port; port 0 picks a free one. `down` without a selector
+touches nothing and returns an error. `serve` is the foreground worker used internally.
 
-The state lands in `tmp/net_serve-<sha1 of the directory>.json`: pid, port,
-url. It may be missing (killed with -9, survived a reboot) — then `down` goes
-through `proc_ps_kill(port=…)`: the target is the process holding that port,
-minus your own ancestors; it only strikes processes whose command line carries
-the `net_.net_serve` marker. A foreign service on the same port is untouched —
-it lacks the marker.
+## 3. Right now
 
-## Pitfalls
+```python
+from clacoto_tools.net_.net_serve import net_serve_up, net_serve_down, net_serve_status
 
-1. **`down` without a selector touches nothing**: neither the directory nor the
-   port — it returns `error` instead of "kill everything in sight".
-2. **State is a hint, not the truth**: a process survives the json being
-   deleted, but the json does not survive `-9`; the source of truth is the port
-   (`net_port_wait(up=False)`).
-3. **`SimpleHTTPRequestHandler` is file serving, not an application**: no PHP,
-   no templates, no CORS; for SSR pages there is `uvicorn_dev`, here the job is
-   static files under `web_shot`/`curl`.
+got = net_serve_up('data/uvicorn/public')   # {'url': 'http://127.0.0.1:41213/', ...}
+# curl, a browser, web_shot
+net_serve_down(port=got['port'])            # port free, state deleted
+```
+
+A port already taken by the same directory is not an error: a second `net_serve_up` returns the
+same `url` with `reused: True`. The directory is identified by its absolute path, and the
+binding is `127.0.0.1` only.
+
+## 4. How "your own" process is recognized
+
+The state lands in `tmp/net_serve-<sha1 of the directory>.json`: pid, port, url. It can be
+missing after a `-9` or a reboot; then `down` uses `proc_ps_kill(port=...)` and only strikes a
+process whose command line carries the `net_.net_serve` marker, minus your own ancestors. A
+foreign service on the same port is untouched.
+
+## 5. Worked example
+
+Serve a static page, take a screenshot, and stop the server:
+
+```python
+from clacoto_tools.net_.net_serve import net_serve_up, net_serve_down
+
+got = net_serve_up('data/uvicorn/public')
+try:
+    print(got['url'])
+finally:
+    net_serve_down(port=got['port'])
+```
+
+The `finally` block is the point: the server does not outlive the check.
+
+## 6. Pitfalls
+
+- `down` without a selector touches nothing. It returns an error instead of killing everything
+  in sight.
+- State is a hint, not the truth. A process survives a deleted JSON; the JSON does not survive
+  `-9`. The port is the source of truth.
+- `SimpleHTTPRequestHandler` is file serving, not an application. It has no PHP, templates, or
+  CORS. For SSR pages use `uvicorn_dev`; here the job is static files for a browser or `curl`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fe889df0
+net_serve     57fc20e9  unverified
+-->

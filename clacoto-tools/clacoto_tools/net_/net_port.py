@@ -1,6 +1,7 @@
 """The port as a subject: whether it is free right now, and waiting until it gets taken or released.
 
 Search: is the port free right now, wait until the port opens or closes, readiness of a service by its port
+Documentation: net_port
 
 Bringing a service up and saying "ready" are different claims, and the second one is
 always about the port: the process is still alive yet already dead; the process is still

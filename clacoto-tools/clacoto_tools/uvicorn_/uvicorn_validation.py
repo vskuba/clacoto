@@ -1,6 +1,7 @@
 """Field-validation errors — in human language.
 
 Search: field validation errors in human language, pydantic error list to one phrase, readable message for bad input
+Documentation: uvicorn_panel
 
 FastAPI answers bad input with a list of objects: `[{"type": "string_too_short",
 "loc": ["body", "password"], "msg": "String should have at least 1 character", …}]`.

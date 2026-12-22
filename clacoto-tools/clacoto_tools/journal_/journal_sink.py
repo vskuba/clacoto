@@ -1,6 +1,7 @@
 """Journal write: synchronous, with its own connection, and never raises.
 
 Search: journal write that never raises, synchronous log row with its own connection, error record survives the closing event loop
+Documentation: journal
 
 ## ⚠⚠ Why synchronous while everything around is asynchronous
 

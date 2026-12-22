@@ -1,6 +1,7 @@
 """The real file format by the first bytes: the extension can lie, the signature cannot.
 
 Search: real file format by first bytes, the extension lies the signature does not, png named file holding a jpeg
+Documentation: file_check
 
 A run frame lies in `data/.../shot/…/1525.png`, and inside it a JPEG: `read_image`
 rejects such a thing, PIL demands a true name, and a checking eye sees «the file does not

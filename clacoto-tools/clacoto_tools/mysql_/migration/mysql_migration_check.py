@@ -2,6 +2,7 @@
 Migration acceptance in one command: order, guards, letter swaps.
 
 Search: migration acceptance in one command, migration order and guards check, what yoyo will do with this folder
+Documentation: mysql_migration
 
 yoyo reads migration files in name order, a human reads them by eye, and the eye
 cannot see that an ALTER ahead of its CREATE file climbs into a table a fresh

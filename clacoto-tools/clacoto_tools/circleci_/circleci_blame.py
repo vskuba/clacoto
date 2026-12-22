@@ -2,6 +2,7 @@
 How the branch's last pipeline ended: the failed job, the reason from the live log.
 
 Search: why CI pipeline failed, failed job reason from the log, behat phpunit failure diagnosis, CircleCI branch blame.
+Documentation: circleci_api
 
 Since 2026-11 the job log is available through the API (`circleci_api_job_log`),
 so the diagnosis is built from output markers, not from guesses:
