@@ -34,23 +34,23 @@ packages) do not belong here: this repository is public.
 What works today; the target is one command, `deploy_ship` (§ 9). `<repo>` is a path, `<plugin>` and
 `<marketplace>` are the names from `claude plugin list`.
 
-**An ordinary release**
+**An ordinary release** (the letters are this guide's own; the full numbered steps are in § 6)
 
 ```bash
-cct deploy_.deploy_integrate <repo> <branch>            # 1. checks and tests, changes nothing
-cct deploy_.deploy_integrate <repo> <branch> --land     # 2. land: merge, version, local tag
-git -C <repo> push origin <default branch> <tag>        # 3. push the branch and the tag of step 2
-claude plugin marketplace update <marketplace>          # 4. bring the new plugin copy
+cct deploy_.deploy_integrate <repo> <branch>            # a. checks and tests, changes nothing
+cct deploy_.deploy_integrate <repo> <branch> --land     # b. land: merge, version, local tag
+git -C <repo> push origin <default branch> <tag>        # c. push the branch and the tag of step b
+claude plugin marketplace update <marketplace>          # d. bring the new plugin copy
 claude plugin update <plugin>@<marketplace>
-<extension> update                                      # 5. when a package has its own update command
+<extension> update                                      # e. when a package has its own update command
 systemctl --user restart <unit>                         #    only units that run the released code
 ```
 
-6. `/reload-plugins` in an open session, then the checks of § 12 and a look at the live page.
-   Until step 6 is green the change is landed, not released.
+The last step, f: `/reload-plugins` in an open session, then the checks of § 12 and a look at the
+live page. Until it is green the change is landed, not released.
 
 Several repositories: from the dependency upwards, the pins move with the locks (§ 6.2).
-Only documentation: steps 1–3 with `--no-bump`, there is nothing to install.
+Only documentation: steps a–c with `--no-bump`, there is nothing to install.
 
 **An urgent fix** — the same path with one small branch, at once and with nothing else in it. No
 check is skipped: the fast test step (§ 13.3) already runs only what the change touches.
@@ -59,7 +59,7 @@ check is skipped: the fast test step (§ 13.3) already runs only what the change
 
 ```bash
 git -C <repo> revert <commit>                           # on a branch, never a rewritten tag
-cct deploy_.deploy_integrate <repo> <branch> --land     # then steps 3–6 as above
+cct deploy_.deploy_integrate <repo> <branch> --land     # then steps c–f as above
 ```
 
 Switching back to the previous environment in seconds comes with versioned environments (§ 7, § 9).
@@ -481,8 +481,8 @@ systemctl --user cat <unit> | grep ExecStart                 # which environment
 | Step | What happens | On failure |
 |------|--------------|------------|
 | `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch: commits ahead whose `git patch-id` matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note naming what was dropped (§ 13.4) | a dirty worktree or a foreign directory at the stable path stops the run |
-| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§ 13.4) is skipped with a note; a conflict is tried by `git_.git_conflict` first — a fully mechanical resolution is staged and continued, the row says `auto-resolved N hunk(s)`; when the mechanical resolver cannot finish, the SHARED-COUNTER rules (`deploy_.deploy_counters`, § 13.9) resolve `CLACOTO_API_LEVEL`/`CLACOTO_API_NAMES`/`TOOL_STATS_MODEL_VERSION` hunks from the three index stages, and `deploy_.deploy_regen` regenerates what lies wholly in generated docs; the row says `counters: …`/`regenerated: <files>` (§ 13.6) | anything unresolved (real code): the pick is aborted, the report names the files, the hunk counts and every unresolved hunk with its base/ours/theirs excerpts; in a batch (§ 13.8) only that branch is skipped |
-| `counters` | after the picks, the drift rules over the merged tree (§ 13.9): the level follows the names union, `TOOL_STATS_MODEL_VERSION` takes max when the tree sits below the default branch, the generated docs (alias page, About + packaged copy, the api-names/env/about blocks) regenerate, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
+| `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§ 13.4) is skipped with a note; a conflict goes through the automatic rules of § 13.6, and the row says `auto-resolved N hunk(s)`, `counters: …` or `regenerated: <files>` | anything unresolved (real code): the pick is aborted, the report shows every unresolved hunk (§ 13.6); in a batch (§ 13.8) only that branch is skipped |
+| `counters` | after the picks, the drift rules of § 13.9 run over the merged tree, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
 | `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`) | the tail is printed, the full output saved under `/tmp` |
 | `lint` | the profile's `lint` command, when set | the same |
 | `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§ 13.3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§ 13.2). With a `matrix` in the profile it runs once per dependency version (§ 13.10) | the same |
@@ -605,8 +605,7 @@ The step row always says what happened:
   selector; the docs that matter are held by the precheck's `docs`/`env`/`alias` gates and,
   where declared, by the `counters` step's golden diff (§ 13.9).
 
-A BATCH (§ 13.8) never takes the fast lane: the full suite over the combined tree is the batch's
-point, and it pays the full-suite slot for it.
+A batch always runs the full suite (§ 13.8).
 
 ### 13.4 ⚠⚠ The integration branch is scratch — and a rerun recognises itself
 
@@ -657,22 +656,18 @@ sides, one-sided changes, additive unions — registry tails, table rows, import
 resolved pick is staged and continued with the original author and the profile committer
 identity, and the checks after it are the safety net.
 
-When the mechanical resolver cannot finish, the shared-counter rules get the conflicted
-files first (`deploy_.deploy_counters`, § 13.9): the two sides of `CLACOTO_API_NAMES` union and
-the level takes max(both)+1, `TOOL_STATS_MODEL_VERSION` likewise — only whole declaration
-lines qualify, a clash that reached anything else in the file stays real code. What still
-has markers goes to `deploy_.deploy_regen`: it asks whether EVERY
-conflicted hunk lies in generated content the layer can render again: a docs block of the
-`docs_blocks.DOCS_BLOCKS` registry (the about page's fact blocks included), the whole
-generated pages `docs/env_registry.md` and `docs/alias_registry.md`, or the packaged About
-mirror `src/clacoto/docs_/about/clacoto.html`. If so, it takes either side of each hunk,
-reruns the generators in the integration worktree on its own code (`docs_blocks --docs
---only <files>`, the page modules' `--docs`, the packaged sync), and the pick is staged and
-continued the same way — the row says `regenerated: <files>`. A conflict outside generated
-content, a hunk outside a registered block, or a failed generator refuses the regeneration:
-the pick aborts as before. Anything unresolved names the files, their hunk counts and every
-unresolved hunk with its base/ours/theirs excerpts before the abort, so the report survives
-the cleanup.
+When the mechanical resolver cannot finish, the shared-counter rules get the conflicted files first
+(`deploy_.deploy_counters`, § 13.9). What still has markers goes to `deploy_.deploy_regen`: it asks
+whether EVERY conflicted hunk lies in generated content the layer can render again: a docs block of
+the `docs_blocks.DOCS_BLOCKS` registry (the about page's fact blocks included), the whole generated
+pages `docs/env_registry.md` and `docs/alias_registry.md`, or the packaged About mirror
+`src/clacoto/docs_/about/clacoto.html`. If so, it takes either side of each hunk, reruns the
+generators in the integration worktree on its own code (`docs_blocks --docs --only <files>`, the
+page modules' `--docs`, the packaged sync), and the pick is staged and continued the same way — the
+row says `regenerated: <files>`. A conflict outside generated content, a hunk outside a registered
+block, or a failed generator refuses the regeneration: the pick aborts as before. Anything
+unresolved names the files, their hunk counts and every unresolved hunk with its base/ours/theirs
+excerpts before the abort, so the report survives the cleanup.
 
 ### 13.7 `--gc` — the loop's own temp outputs
 
@@ -685,7 +680,7 @@ and of the land-owned base directories there (§ 13.2) the newest 2 stay.
 
 `cct deploy_.deploy_integrate <repo> --gc` does the same without integrating anything, and
 additionally runs `git worktree prune` when a registration of this repo's integration
-worktree went stale — its directory removed by hand under a human's fingers. A live worktree
+worktree went stale because its directory was removed by hand. A live worktree
 is never pruned, a live file is never dropped, no ref is ever touched. The report names what
 fell and which registrations were pruned.
 
@@ -865,21 +860,10 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 | `smoke` | `deploy_smoke` | stop | a live entry point broken — the suite imports modules one by one and never sees the call site |
 | `conflict` | `deploy_conflict` | stop | a file still carrying both sides of a conflict (`<<<<<<<` with `>>>>>>>`), or a path the index still holds unmerged: half a merge deploys as a broken artifact, and git lets you commit it |
 | `hooks` | `deploy_hooks` | stop (an unregistered file, a missing card — look) | the hook wiring run: a registered hook that is gone, a card naming another event than the wiring, a hook that dies or overruns on the event it is handed |
-| `private` | `code_private` | stop (internal addresses — look) | traces of the private machine in a public repo: denylist words, routable IPv4, an e-mail at a real domain |
+| `private` | `code_private` | stop (internal addresses — look) | traces of the private machine in a public repo (§ 14.6): denylist words, routable IPv4, an e-mail at a real domain |
 | `commits` | `git log` + `code_private` | stop (message shape — look) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `memory` | the `tests.memory` journal | look | the last full suite took more than 85 % of the memory limit of its check profile — the next run may be killed |
 | `plugin` | `deploy_plugin` | stop (wiring is a guess — look) | a hooks.json entry points at a file that does not exist, a skill without frontmatter — the plugin loads with a hole in it |
-
-⚠ `private` differs from the rest: the **denylist file is not in the repo** — it would
-defeat its own purpose. It lives in `~/.config/clacoto/private-words.txt`
-(`CLACOTO_PRIVATE_WORDS_FILE`): one entry per line, a bare line is a word, `/.../` is a
-regex, `#` is a comment. No file — the words part says "skipped", and the **shape**
-detectors run anyway: they need no config (a routable IPv4 outside the RFC 5737
-documentation ranges, an e-mail at a real domain; `example.com/.net/.org`, GitHub
-`noreply` and the usual public examples are quiet). The words are judged over every
-**tracked file** (`git ls-files`), not only the departing lines; a folder without git
-falls back to the selected files. For a full shape sweep of the repo rather than the
-departing files: `--whole --only private`.
 
 #### 14.2.1 ⚠⚠ Two scopes: what any repository owes, and what only a Clacoto one does
 
@@ -920,13 +904,8 @@ gets switched off, and the real finds go with it.
 `re-runs-on-start`, `merged-statements` — "stop" (the migration will not run or will run the wrong
 one); `unguarded`, `no-stage-markers`, `non-latin-in-query` — `look` (cosmetics).
 
-⚠⚠ **`merged-statements` — the file applies differently than it is written.** yoyo splits a
-migration with `sqlparse.split()`, which loses the boundary on nested calls with backslashes: two
-statements are glued into one and the database rejects it halfway. Reading does not show this, and
-neither does a rehearsal with the `mysql` client, which has its own parser. The check compares the
-statement count of `sqlparse` with the semicolon tally and complains **only when it is smaller**:
-"more" is legal (`sqlparse` splits finer), "less" is always a glue. The tool —
-`mysql_migration_split_merged`.
+`merged-statements` means that yoyo cuts the file differently than it is written; why a rehearsal does
+not show it — `db_sync.md` § 4.
 
 ### 14.4 ⚠⚠ What is checked is what leaves, not the whole project
 
@@ -1000,19 +979,20 @@ written for is `hook_pattern.md`.
 The repo is public; the machine that works on it is not. Two kinds of traces get
 here. **Words the owner knows** — brands, machines, handles — come from the
 denylist file that deliberately lives OUTSIDE the repo (`~/.config/clacoto/private-words.txt`,
-`CLACOTO_PRIVATE_WORDS_FILE`): a file naming the secrets cannot live where they
-hide from the world. **Shapes anyone can recognize** run always, with or without
+`CLACOTO_PRIVATE_WORDS_FILE`): in the repo it would publish the very words it guards. One entry
+per line: a bare line is a word, `/.../` is a regex, `#` is a comment. No file — the words part
+says "skipped". **Shapes anyone can recognize** run always, with or without
 that file: a routable IPv4 outside the RFC 5737 documentation ranges (documentation
 ranges and loopback are the clean style; LAN ranges get a `look`, not a stop), an
 e-mail at a real domain (`example.*`, reserved `.test`-class TLDs, GitHub `noreply`
 and the canonical public examples are quiet; `a@2x.jpg` is a file, `app@home.service`
 a unit, `git@github.com` ssh notation).
 
-⚠ The words are read from every **tracked file**, not only the departing lines: a
-name usually arrived earlier and sits in an untouched file. The shape detectors read
-the departing files (or the whole tree under `--whole --only private`); the layer's
-own fixture addresses answer for themselves in `code_private_allow.txt` next to the
-tool.
+⚠ The words are read from every **tracked file** (`git ls-files`; a folder without git falls back to
+the selected files), not only the departing lines: a name usually arrived earlier and sits in an
+untouched file. The shape detectors read the departing files (or the whole tree under `--whole
+--only private`); the layer's own fixture addresses answer for themselves in
+`code_private_allow.txt` next to the tool.
 
 ### 14.7 `commits` — the commits that leave for the upstream
 
