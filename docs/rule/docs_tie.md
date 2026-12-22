@@ -8,7 +8,8 @@ Search: documentation is out of date, page does not match the code, Documentatio
 ## 1. The line in the tool
 
 `Documentation: <page>` stands once, in the module docstring. The value is a page name without
-folder and extension; the page is `docs/tool/<page>.md` of the **same package**.
+folder and extension; the page is `docs/tool/<page>.md` of the **same package**
+— or of the same project, for a tool in `.clacoto/tools/`.
 
 | Case | What to write |
 |------|---------------|
@@ -80,8 +81,8 @@ in the results of `cct find`, in `--help`, and next to the error when a command 
 
 ## 7. Limits
 
-- Only Python has module docstrings. In JavaScript and CSS the same line stands in the first comment
-  of a file; it is not checked yet, and `docs_lint` says so for such a repository.
+- JavaScript and CSS have no module docstring: the same two lines, `Search:` and `Documentation:`,
+  stand in the first comment of the file, and the same checks read them there.
 - General pages (`guide/`, `rule/`, `reference/`) have no tie. Only their links, commands and
   search phrases are checked.
 

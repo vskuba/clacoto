@@ -23,7 +23,10 @@ then change in one commit; in different repositories they drift apart.
 | a rule every package follows | the core, `clacoto/docs/` |
 | a universal tool | `clacoto/clacoto-tools/docs/` |
 | a plugin or a library | the `docs/` of its own repository |
-| one project, one machine | that project; never a public repository |
+| a tool of one project, one machine | the `docs/` of that project; never a public repository |
+
+**One pattern, no exceptions.** A project's own tools and pages follow this page to the letter: the same
+folders, names, head, `Documentation:` line, lint and search. Nothing is configured per repository.
 
 Other repositories link to a page and never copy it. The build puts `docs/` into the pip package,
 so search finds the page where no checkout exists.
