@@ -22,11 +22,11 @@ Message shape (up to `RECIPE_SHOW_MAX_RECIPES` recipes; a chain — one block pe
 blank line between blocks; a block up to `MESSAGE_MAX_LINES` lines):
 
     TOOL SEARCH  step 1/3  [NOT SURE]  "check the rollout on prod"
-      █████▌░░░░  55%  logs_rollout       Find the rollout in the logs
-      ████░░░░░░  40%  logs_count         Count the errors in the logs
+      ◼◼◼◼◼◼◻◻◻◻  55%  logs_rollout       Find the rollout in the logs
+      ◼◼◼◼◻◻◻◻◻◻  40%  logs_count         Count the errors in the logs
 
     TOOL SEARCH  step 2/3  [FOUND]  "look at the errors in the logs"
-      █████████░  92%  logs_errors        Group the errors by level
+      ◼◼◼◼◼◼◼◼◼◻  92%  logs_errors        Group the errors by level
 
     TOOL SEARCH  step 3/3  [NOT FOUND]  "write a comment in Jira"
 
@@ -35,12 +35,12 @@ blank line between blocks; a block up to `MESSAGE_MAX_LINES` lines):
 Flat search — one query without steps, one block without the step marker:
 
     TOOL SEARCH  [FOUND]  "take a screenshot of a page"
-      █████████░  92%  web_shot  A web page screenshot with headless Chrome
+      ◼◼◼◼◼◼◼◼◼◻  92%  web_shot  A web page screenshot with headless Chrome
 
 The start — on a new line (after "PostToolUse:Bash says:"), without a badge: the terminal font
 does not draw emojis. `TOOL SEARCH` is dim; the label is a filled badge — `[FOUND]` green,
 `[NOT SURE]` yellow, `[NOT FOUND]` red/orange with no rows under it; the phrase is bold white
-in quotes. Every candidate row carries its own confidence percent and a ten-cell bar (green
+in quotes. Every candidate row carries its own confidence percent and a bar of ten bricks (green
 for FOUND, yellow for NOT SURE), the tool name in green and the description dim gray, aligned
 and shortened to the terminal width (`COLUMNS` or a tty size; otherwise about 100 columns) so
 the row never wraps. A row without a weight has no bar and no percent — the percent is never
@@ -88,7 +88,10 @@ SEARCH_HINT_BADGES = {
 }
 SEARCH_HINT_INDENT = '  '
 SEARCH_HINT_BAR_CELLS = 10
-SEARCH_HINT_BAR_FULL, SEARCH_HINT_BAR_HALF, SEARCH_HINT_BAR_EMPTY = '█', '▌', '░'
+# Bricks: the glyph is smaller than its cell, so a gap of about a pixel stays on every side.
+# With color an empty brick is the same glyph in gray; without color — an outline.
+SEARCH_HINT_BAR_FULL, SEARCH_HINT_BAR_EMPTY = '◼', '◻'
+SEARCH_HINT_BAR_EMPTY_COLOR = '\x1b[38;5;240m'
 SEARCH_HINT_DEFAULT_WIDTH = 100        # terminal width when the host does not tell one
 
 # Sign marks in the message text: `_paint` colors them, `_plain` — ordinary characters.
@@ -477,17 +480,18 @@ def _candidate_percent(row: dict):
         return None
 
 
-def _bar(confidence: float) -> str:
-    """Ten cells of the confidence bar: full blocks, one half block, then empty cells."""
-    shown = float(f'{confidence:.0f}')
-    units = max(0.0, min(100.0, shown)) / 10.0
-    full = int(units)
-    half = 1 if units - full >= 0.5 else 0
-    if full + half > SEARCH_HINT_BAR_CELLS:
-        full, half = SEARCH_HINT_BAR_CELLS, 0
-    empty = max(0, SEARCH_HINT_BAR_CELLS - full - half)
-    return (SEARCH_HINT_BAR_FULL * full + SEARCH_HINT_BAR_HALF * half
-            + SEARCH_HINT_BAR_EMPTY * empty)
+def _bar(confidence: float, bar_color: str, color_on: bool) -> str:
+    """Ten bricks of the confidence bar; only 100% fills all ten, anything above zero shows one."""
+    shown = int(float(f'{max(0.0, min(100.0, confidence)):.0f}'))
+    full = int(shown * SEARCH_HINT_BAR_CELLS / 100 + 0.5)
+    if 0 < shown < 100:
+        full = max(1, min(SEARCH_HINT_BAR_CELLS - 1, full))
+    empty = SEARCH_HINT_BAR_CELLS - full
+    bar = _seg(bar_color, SEARCH_HINT_BAR_FULL * full, color_on) if full else ''
+    if empty:
+        glyph = SEARCH_HINT_BAR_FULL if color_on else SEARCH_HINT_BAR_EMPTY
+        bar += _seg(SEARCH_HINT_BAR_EMPTY_COLOR, glyph * empty, color_on)
+    return bar
 
 
 def _header_line(phrase: str, verdict: str, number: int | None, total: int,
@@ -549,7 +553,7 @@ def _choice_lines(choices: list, verdict: str = 'confident', width: int | None =
         pieces = [SEARCH_HINT_INDENT]
         if has_any_percent:
             if percent is not None:
-                pieces.extend([_seg(bar_color, _bar(percent), color_on), '  ',
+                pieces.extend([_bar(percent, bar_color, color_on), '  ',
                                _seg(bar_color, pct_text.rjust(pct_width), color_on), '  '])
             else:
                 pieces.extend([' ' * SEARCH_HINT_BAR_CELLS, '  ',

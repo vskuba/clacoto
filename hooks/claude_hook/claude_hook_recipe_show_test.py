@@ -152,11 +152,11 @@ def test_hint_blocks_follow_the_approved_design(tmp_path):
 
     assert _text({'session_id': SESSION}).splitlines() == [
         'TOOL SEARCH  [NOT SURE]  "session retrospective collect failures and lessons"',
-        '  █████▌░░░░  55%  dsh_board_retro            One retrospective report over the cards',
-        '  ████░░░░░░  40%  tool_stats_tokens_collect  Count transcript tokens per session',
+        '  ◼◼◼◼◼◼◻◻◻◻  55%  dsh_board_retro            One retrospective report over the cards',
+        '  ◼◼◼◼◻◻◻◻◻◻  40%  tool_stats_tokens_collect  Count transcript tokens per session',
         '',
         'TOOL SEARCH  [FOUND]  "take a screenshot of a page"',
-        '  █████████░  92%  web_shot  A web page screenshot with headless Chrome',
+        '  ◼◼◼◼◼◼◼◼◼◻  92%  web_shot  A web page screenshot with headless Chrome',
         '',
         'TOOL SEARCH  [NOT FOUND]  "no such tool"',
     ]
@@ -216,7 +216,7 @@ def test_weak_step_gets_the_not_sure_label_and_its_percent(tmp_path, monkeypatch
 
     assert _text({'session_id': SESSION}).splitlines() == [
         'TOOL SEARCH  [NOT SURE]  "resolve git merge conflict markers"',
-        '  █░░░░░░░░░  10%  confluence_apm']
+        '  ◼◻◻◻◻◻◻◻◻◻  10%  confluence_apm']
 
 
 def test_weak_chain_step_asks_with_its_bar(tmp_path, monkeypatch):
@@ -228,7 +228,7 @@ def test_weak_chain_step_asks_with_its_bar(tmp_path, monkeypatch):
 
     assert _text({'session_id': SESSION}).splitlines() == [
         'TOOL SEARCH  step 1/1  [NOT SURE]  "parse the logs"',
-        '  █░░░░░░░░░  10%  logs_rollout']
+        '  ◼◻◻◻◻◻◻◻◻◻  10%  logs_rollout']
 
 
 def test_confident_step_shows_found_with_the_full_bar(tmp_path):
@@ -240,7 +240,7 @@ def test_confident_step_shows_found_with_the_full_bar(tmp_path):
 
     assert _text({'session_id': SESSION}).splitlines() == [
         'TOOL SEARCH  [FOUND]  "capture a page screenshot"',
-        '  ██████████  100%  browser_capture_shot']
+        '  ◼◼◼◼◼◼◼◼◼◼  100%  browser_capture_shot']
 
 
 def test_verdict_none_reads_not_found_without_rows(tmp_path):
@@ -261,7 +261,7 @@ def test_weak_verdict_asks_even_when_a_tool_was_chosen(tmp_path, monkeypatch):
 
     assert _text({'session_id': SESSION}).splitlines() == [
         'TOOL SEARCH  [NOT SURE]  "page screenshot"',
-        '  █░░░░░░░░░  10%  deposit_page']
+        '  ◼◻◻◻◻◻◻◻◻◻  10%  deposit_page']
 
 
 def test_confidence_below_the_floor_is_not_found_without_rows(tmp_path):
@@ -291,7 +291,7 @@ def test_confidence_floor_follows_the_setting(tmp_path, monkeypatch):
 
     monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_PERCENT', '80.0')
     assert 'TOOL SEARCH  [FOUND]  "capture a page screenshot"' in _text({'session_id': SESSION})
-    assert '  ████████░░  82%  browser_capture_shot' in _text({'session_id': SESSION})
+    assert '  ◼◼◼◼◼◼◼◼◻◻  82%  browser_capture_shot' in _text({'session_id': SESSION})
 
     monkeypatch.setenv('CLACOTO_SEARCH_FOUND_MIN_PERCENT', '90.0')
     assert 'TOOL SEARCH  [NOT SURE]  "capture a page screenshot"' in _text({'session_id': SESSION})
@@ -313,7 +313,7 @@ def test_weak_band_is_optional_and_comes_from_the_setting(tmp_path, monkeypatch)
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '5.0')
     assert _text({'session_id': SESSION}).splitlines() == [
         'TOOL SEARCH  [NOT SURE]  "page screenshot"',
-        '  █░░░░░░░░░  10%  deposit_page']
+        '  ◼◻◻◻◻◻◻◻◻◻  10%  deposit_page']
 
 
 def test_legacy_record_without_kind_renders_as_chain(tmp_path):
@@ -391,7 +391,7 @@ def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
     painted = _text({'session_id': SESSION})
 
     assert '\x1b' not in plain and '[FOUND]' in plain and '[NOT SURE]' in plain
-    assert '  logs_rollout' in plain and '  ███░░░░░░░  30%  logs_count' in plain
+    assert '  logs_rollout' in plain and '  ◼◼◼◻◻◻◻◻◻◻  30%  logs_count' in plain
     for mark in (*gate._MARKS, gate._TOOL_OPEN, gate._TOOL_CLOSE, gate._TOOL_FINAL):
         assert mark not in painted                       # all the sign marks are painted, none is left
     assert gate.RECIPE_SHOW_BLUE not in painted         # the host's default blue never wraps the hint
@@ -399,8 +399,8 @@ def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
                   gate.RECIPE_SHOW_BOLD_WHITE):
         assert color in painted
     assert gate.RECIPE_SHOW_GREEN + 'logs_rollout' in painted
-    assert gate.RECIPE_SHOW_YELLOW + '███░░░░░░░' in painted
-    assert gate.RECIPE_SHOW_GREEN + '█████████░' in painted
+    assert gate.RECIPE_SHOW_YELLOW + '◼◼◼' + gate.RECIPE_SHOW_RESET in painted
+    assert gate.RECIPE_SHOW_GREEN + '◼' * 9 + gate.RECIPE_SHOW_RESET in painted
     assert gate.RECIPE_SHOW_BOLD_WHITE + '"step confirmed"' in painted
     assert all(line.endswith(gate.RECIPE_SHOW_RESET) for line in painted.splitlines() if line)
 
@@ -420,7 +420,7 @@ def test_no_color_uses_bracketed_labels_and_plain_rows(tmp_path, monkeypatch):
     assert '\x1b' not in plain
     assert plain.splitlines() == [
         'TOOL SEARCH  [FOUND]  "take a screenshot of a page"',
-        '  █████████░  92%  web_shot  A web page screenshot with headless Chrome']
+        '  ◼◼◼◼◼◼◼◼◼◻  92%  web_shot  A web page screenshot with headless Chrome']
 
     monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '1')
     assert '\x1b' not in _text({'session_id': SESSION})
@@ -438,9 +438,9 @@ def test_missing_weight_row_has_no_bar_and_no_percent(tmp_path):
 
     weighed_line = next(line for line in lines if 'weighed_tool' in line)
     missing_line = next(line for line in lines if 'plain_tool' in line)
-    assert '60%' in weighed_line and '█' in weighed_line
+    assert '60%' in weighed_line and '◼' in weighed_line
     assert 'plain_tool' in missing_line and 'No evidence row.' in missing_line
-    assert '%' not in missing_line and '█' not in missing_line and '░' not in missing_line
+    assert '%' not in missing_line and '◼' not in missing_line and '◻' not in missing_line
 
 
 def test_each_row_uses_its_own_confidence_not_the_top_one(tmp_path):
@@ -454,9 +454,9 @@ def test_each_row_uses_its_own_confidence_not_the_top_one(tmp_path):
 
     lines = _text({'session_id': SESSION}).splitlines()
 
-    assert any('█' in line and '55%' in line and 'first_tool' in line for line in lines)
-    assert any('█' in line and '40%' in line and 'second_tool' in line for line in lines)
-    assert any('█' in line and '25%' in line and 'third_tool' in line for line in lines)
+    assert any('◼' in line and '55%' in line and 'first_tool' in line for line in lines)
+    assert any('◼' in line and '40%' in line and 'second_tool' in line for line in lines)
+    assert any('◼' in line and '25%' in line and 'third_tool' in line for line in lines)
 
 
 def test_narrow_width_shortens_descriptions_and_never_wraps(tmp_path, monkeypatch):
@@ -498,7 +498,7 @@ def test_ansi_colors_override_host_blue_and_reset_every_segment(tmp_path, monkey
         assert '\x1b' not in rest
     assert gate.RECIPE_SHOW_GREEN + 'web_shot' in painted
     assert gate.RECIPE_SHOW_DIM_GRAY + 'A web page screenshot with headless Chrome' in painted
-    assert gate.RECIPE_SHOW_GREEN + '█████████░' in painted
+    assert gate.RECIPE_SHOW_GREEN + '◼' * 9 + gate.RECIPE_SHOW_RESET in painted
 
 
 def test_unreadable_journal_says_nothing_without_crash(tmp_path, monkeypatch, capsys):
@@ -628,8 +628,8 @@ def test_human_hint_hides_paths_commands_and_instruction_while_agent_text_is_byt
     assert 'pick one of these' not in human
     assert 'first_tool' in human and 'First description.' in human
     assert 'second_tool' in human and 'Second description.' in human
-    assert '  ███████░░░  74%  first_tool' in human       # 74.5 rounds like the old percent format
-    assert '  ██████░░░░  62%  second_tool' in human
+    assert '  ◼◼◼◼◼◼◼◻◻◻  74%  first_tool' in human       # 74.5 rounds like the old percent format
+    assert '  ◼◼◼◼◼◼◻◻◻◻  62%  second_tool' in human
 
 
 def test_below_the_weak_floor_lists_no_choices_and_no_rows(tmp_path):
@@ -767,3 +767,15 @@ def _text(data: dict, width=None) -> str:
     shown, total = gate._new_records(data)
 
     return gate._paint(gate._message_text(shown, total, width=width)) if shown else ''
+
+
+def test_bar_is_bricks_and_only_a_full_hundred_fills_it():
+    bricks = {percent: gate._bar(percent, gate.RECIPE_SHOW_GREEN, False).count('◼')
+              for percent in (0, 1, 55, 92, 97, 99.4, 99.6, 100)}
+    assert bricks == {0: 0, 1: 1, 55: 6, 92: 9, 97: 9, 99.4: 9, 99.6: 10, 100: 10}
+
+
+def test_colored_empty_bricks_are_gray_not_the_bar_color():
+    painted = gate._bar(40, gate.RECIPE_SHOW_GREEN, True)
+    assert gate.RECIPE_SHOW_GREEN + '◼◼◼◼' + gate.RECIPE_SHOW_RESET in painted
+    assert gate.SEARCH_HINT_BAR_EMPTY_COLOR + '◼' * 6 + gate.RECIPE_SHOW_RESET in painted
