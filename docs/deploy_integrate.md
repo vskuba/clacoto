@@ -85,11 +85,11 @@ new, its dependencies are old, and the version number looks right.
 | `venvs/<stamp>/` | one complete environment per release; never changed after its check passed |
 | `venvs/current` | the link to the active one; replaced atomically |
 | `venv/bin/python` | the stable address for hooks, units and scripts; leads to `current` |
+| `releases/<stamp>.json` | the release list of that environment and its result (§ 5.1) |
 | `venv-install.log` | the output of the last build |
 
-* **Stamp** — the plugin version plus a digest of what is installed: `requirements-pinned.txt`
-  and the sources of the `clacoto-tools` member. A changed pin gives a new stamp even under the
-  same version.
+* **Stamp** — the core version plus a digest of the release list (§ 5.1), so a change in any
+  package gives a new stamp even when the core version stays the same.
 * **One build at a time**, under an operating-system file lock: it disappears together with the
   process that held it. A file with a process number inside does not, and one killed installer
   then blocks everybody.
@@ -99,13 +99,32 @@ new, its dependencies are old, and the version number looks right.
   except the log and one line with the command that repairs it.
 * **An older plugin copy never replaces a newer environment.** Sessions opened before an update
   keep the old copy in memory; they say once that plugins should be reloaded.
-* **Old environments stay** for a day and as long as a live process uses them.
+* **The active and the previous environment are never cleaned**, whatever their age: the previous
+  one is the way back (§ 7). Older ones stay for a day and as long as a live process uses them.
+
+### 3.1 The plugin copy is not the environment
+
+Claude Code keeps its own read-only copy of every plugin (`~/.claude/plugins/cache/…`) and
+changes it by `claude plugin update`. Switching `current` does not touch that copy, and the copy
+cannot be switched back by the release command. So the two have separate duties:
+
+| Part | Holds |
+|---|---|
+| the plugin copy | what Claude Code reads itself: the manifest, the hooks list, the launcher, skills and commands |
+| the runtime environment | all Python code the launcher starts, the core included |
+
+* The copy is updated in step 6 of the release, right after the switch (§ 6).
+* **A launcher works with the environment before it and after it.** For a moment at every
+  release, and for as long as a rollback lasts, a new copy runs on the previous environment. Step 5
+  checks the new launcher against both.
 
 ## 4. Which interpreter runs what
 
 Hooks, services, the board and the status line run on `venv/bin/python` of the runtime
 environment, also when the session is open inside a project with its own `.venv`. The user's
-own answer (`python` in the plugin settings, `CLAUDE_PLUGIN_OPTION_PYTHON`) outranks it; bare
+own answer (`python` in the plugin settings, `CLAUDE_PLUGIN_OPTION_PYTHON`) outranks it. That is
+the one deliberate exception to rule 4, for repairs: the release does not manage such an
+interpreter, so the check after the switch names it when it leads anywhere else. Bare
 `python3` is the last resort while there is no environment yet, and only for the launcher, which
 needs the standard library alone.
 
@@ -155,6 +174,7 @@ These files are also the journal of releases: failed and rolled-back ones stay i
 | Part | When | Who |
 |---|---|---|
 | PATCH | every landing that brought commits | the landing, by itself |
+| none | only documentation changed: landed with `--no-bump`, pushed, no release follows | whoever lands |
 | MINOR | a new feature an extension or a user can rely on | by hand, in the branch, landed with `--no-bump` |
 | MAJOR | something public is removed or changes its meaning | by hand, only with the owner's approval |
 
@@ -175,12 +195,16 @@ with the API level (`api`; the contract is `ecosystem.md` § 4).
 | 3 | **Update the release list**: the new version next to the ones it was checked with | a range that excludes a listed version |
 | 4 | **Build** a new environment from the list, beside the active one | a failed install |
 | 5 | **Check before the switch**, in the new environment: versions equal the list, `pip check`, every entry module imports, hooks answer, a service starts on a spare port | any mismatch |
-| 6 | **Switch** `current` and restart the services that run from it | a service that does not come up |
+| 6 | **Switch** `current`, update the plugin copies (§ 3.1), restart the services that run from it | a copy that does not update, a service that does not come up |
 | 7 | **Check after the switch**, on the live machine: services active, pages answer and show the released version, hooks answer | anything red — back to the previous environment (§ 7) |
 
 Before step 1 the change lives on its own branch in its own worktree: written, tested with the
-affected tests, reviewed by somebody other than its author. The author, a person or an agent
-card, never lands, bumps, pushes or installs.
+affected tests, reviewed by somebody other than its author. An agent card never lands, bumps,
+pushes or installs. The session in charge (§ 6.1) may land its own change without a second
+reader only when it touches nothing but documentation.
+
+The release command is `deploy_ship`; the update command (§ 6.5) is the same tool without steps
+1 and 2.
 
 The order carries the safety: until step 6 the machine has not changed, so a failure there costs
 nothing and needs no rollback.
@@ -189,9 +213,18 @@ nothing and needs no rollback.
   day with everything that is ready are cheaper and safer than one per change. A fix for
   something broken goes at once.
 * **Repositories land in parallel, releases do not.** There is one runtime environment, so there
-  is one release at a time.
+  is one release at a time, held by a file lock on the data directory, not on a repository.
+* **An interrupted release is run again.** Before step 6 the half-built environment is dropped
+  and built anew. After it the command sees `current` on a list that is not `live` yet and
+  continues with the restart and the check. What is done is read from git, the list and the
+  link, never from a remembered step number.
 * **"Landed" is not "released".** A landing changes a branch. Work is reported as visible only
   after step 7.
+
+**How the command knows the services.** The core names no extension. A package that has services
+declares for each one: the unit, the command that starts it on a spare port, the check that says
+it is healthy and how long to wait for it, and whether the command may restart it. The release
+reads these declarations; a service nobody declared is neither restarted nor checked.
 
 ### 6.1 Who may release
 
@@ -284,6 +317,22 @@ restart. It takes seconds because nothing is installed.
 * The repository does not go back with it. The fault is fixed by a new commit and a new release;
   a published version or tag is never rewritten.
 * The release list returns to the previous set, otherwise the next release brings the fault back.
+* **The plugin copy stays new** (§ 3.1): its launcher works with the previous environment.
+* **Data does not roll back.** Settings, statistics and search memory are shared by both versions.
+  A release may add fields, and the previous version must be able to ignore them. A change it
+  cannot read goes in two releases: first the version that reads both forms, then the one that
+  writes the new form. Caches carry a version and are simply rebuilt.
+* **By hand, when the command itself is broken:** see which environments exist, point the link at
+  the previous one, restart the services, then run the checks of § 14.
+
+```bash
+D=~/.claude/plugins/data/clacoto-clacoto
+ls -lt "$D/venvs"                                            # the previous <stamp>
+ln -s <stamp> "$D/venvs/next" && mv -T "$D/venvs/next" "$D/venvs/current"
+systemctl --user restart <unit>
+```
+
+This works only once versioned environments are landed (§ 9).
 
 ## 8. Development and tests
 
@@ -316,6 +365,9 @@ commit that closes the gap.
 | the update command (§ 6.4–6.5) | **missing**: today the first session after an update builds by itself |
 | an extension's refresh installs no packages (§ 6.7) | **not yet**: some extensions reinstall themselves into the environment at session start |
 | check before the restart (§ 6, step 5) | **partly**: only the dashboard's refresh verifies versions and imports |
+| all Python code comes from the environment (§ 3.1) | **not yet**: the launcher puts the plugin copy's `src/`, `hooks/` and `scripts/` first, so the core of the hooks changes with `claude plugin update`, not with the switch |
+| packages declare their services (§ 6) | **missing**: restarts are typed by hand |
+| the previous version can read the data (§ 7) | **not checked**: nothing tests an old version against new files |
 | rollback by switching back (§ 7) | **missing**: going back means installing the old version again |
 
 ## 10. Integrate — the landing loop in one command
@@ -365,7 +417,7 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
   "smoke":    "PYTHONPATH=src:. {python} -m clacoto.deploy_.deploy_smoke .",
   "identity_email": "owner@users.noreply.github.com",
   "identity_name": "owner",
-  "regen_goldens": "PYTHONPATH=src:. {python} -m tool_.tool_dashboard_golden --regen"
+  "regen_goldens": "PYTHONPATH=src:. {python} -m <module that rewrites the goldens>"
 }
 ```
 
@@ -531,7 +583,8 @@ The loop cleans after itself. A successful `--land` ends with a `gc` row: this r
 logs beyond the newest 5 (`DEPLOY_INTEGRATE_LOG_KEEP`) under `/tmp/<user>` are dropped —
 only files named `<repo>-integrate-*.log`, never the worktree, never another repo's logs.
 The same row sweeps old copies in the Claude Code plugin cache (`deploy_plugin_cache`) and
-reports them as `plugin cache: …`.
+reports them as `plugin cache: …`. The scratch that crashed runs left under `<repo>-land` goes too,
+and of the land-owned base directories there (§ 10.2) the newest 2 stay.
 
 `cct deploy_.deploy_integrate <repo> --gc` does the same without integrating anything, and
 additionally runs `git worktree prune` when a registration of this repo's integration
@@ -749,7 +802,7 @@ that gets bypassed. On a skipped run the report carries one line, `conventions: 
 project — conventions skipped`, so the absent sections read as a decision rather than as a
 broken set.
 
-The repository answers for itself through its machine-local profile, `.clacoto/dsh.json`:
+The repository answers for itself through its committed profile, `.clacoto/dsh.json` (§ 10.2):
 
 ```json
 {"clacoto_conventions": false}      // or true: the signs are overruled either way
@@ -928,8 +981,9 @@ What is judged, per commit:
 - [ ] pushed with the tag; for a public repository the private-words check ran
 - [ ] the release list names the new version, all ranges accept it
 - [ ] the new environment is built beside the active one and equals the list
+- [ ] the previous version can read what the new one writes, or the change is split in two releases
 - [ ] entry modules import, hooks answer, the service starts on a spare port
-- [ ] switched, services restarted
+- [ ] switched, plugin copies updated, services restarted
 - [ ] the live page shows the released version and the change itself was seen
 - [ ] the previous environment is still there
 - [ ] services left on the old version are named in the report
