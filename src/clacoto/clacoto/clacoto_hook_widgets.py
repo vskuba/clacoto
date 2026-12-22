@@ -350,7 +350,8 @@ def _clacoto_hook_widgets_layer_root() -> Path:
         from clacoto_tools.path import clacoto_path_layer_root
         return Path(clacoto_path_layer_root())
     except Exception:                                             # noqa: BLE001 — no tool root: package parent
-        return Path(__file__).resolve().parents[2]
+        from clacoto_tools.config_.config_root import config_root_layer_up
+        return Path(__file__).resolve().parents[config_root_layer_up(__file__)]
 
 
 def _clacoto_hook_widgets_plugins() -> list:

@@ -3520,8 +3520,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
          'description': 'Hook fires, gate denies, valves and event timings',
          'tabs': [
-             {'id': 'overview', 'label': {'en': 'Overview', 'ru': 'Обзор'}},
-             {'id': 'widgets', 'label': {'en': 'Widgets', 'ru': 'Виджеты'},
+             {'id': 'overview', 'label': 'Overview'},
+             {'id': 'widgets', 'label': 'Widgets',
               'kind': 'hook_widgets'},
          ],
          # The guard-rail redesign (owner 21.12, dashboard-ux/hooks): the page answers "does the
