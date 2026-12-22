@@ -40,7 +40,9 @@ python -m clacoto.project.project_layer_template --root DIR --name <dist> --pref
   path.
 
 Exit codes: `0` — clean or written; `1` — one or more files are missing or differ from the
-template; `2` — an argument error from argparse.
+template; `2` — an argument error from argparse. A bad name, prefix, floor, dispatcher, or
+page raises `ValueError` and exits `1` with a traceback; an absolute floor or dispatcher, or
+one that leaves the plugin root with `..`, is refused.
 
 ## 3. How it works
 
@@ -48,7 +50,8 @@ The renderer produces `src/<import>/<slug>_layer.py`, `hooks/hook.sh`,
 `scripts/clacoto_root.sh`, and `conftest.py` (or the module path selected by `--floor`). The
 resolver module is the single place that knows the layer root; the shell files call it, and the
 test bootstrap puts the floors in the right order. The check mode is a byte comparison: an edited
-or renamed file is a finding that names the file and the command to fix it.
+or renamed file is a finding that names the file; the `project_layer_template_drift` helper adds
+the regenerate command.
 
 The environment policy changes who reads the pointer: with `caller`, the caller passes
 `env_root`; with `env`, the module reads the pointer variable itself. The stamp cache is optional
@@ -73,13 +76,13 @@ Run the check once more after writing; it should print nothing and exit `0`.
 | Symptom | Cause and fix |
 |---------|---------------|
 | `a plugin name must be lowercase words joined by dashes` | `--name` is not in the accepted form; use `clacoto-my-plugin`. |
-| `the prefix must be uppercase` | `--prefix` must match `[A-Z][A-Z0-9_]*`. |
+| `the env prefix must be uppercase words` | `--prefix` must match `[A-Z][A-Z0-9_]*`. |
 | The check reports a missing file | The plugin root has no kit yet, or `--floor`/`--dispatcher` points elsewhere. Run with `--write`. |
 | The check reports a differing file | The file was edited by hand or the parameters changed. Regenerate with the same parameters. |
 | `--write` overwrote an edit | The tool writes the rendered files without a merge. Commit or back up local edits before writing. |
 | The resolver reads the wrong pointer | Use `--env-policy env` if the module should read the pointer itself; otherwise pass the root from the caller. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4fe3d46f
-project_layer_template 3f559013  unverified
+page          43a0e65e
+project_layer_template 3f559013
 -->

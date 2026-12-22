@@ -29,7 +29,8 @@ PYTHONPATH=src:. python3 -m pytest src/clacoto/docs_/docs_blocks_test.py
 ```
 
 `--docs` and `--check` are mutually exclusive; `--only` takes one or more repo-relative
-registered files and restricts either mode. No mode lists the registry.
+registered files and restricts either mode. `--check` exits `1` when it prints any finding and `0`
+otherwise; with neither mode the command lists the registry.
 
 ## 3. How it works
 
@@ -60,8 +61,8 @@ returns markdown.
 | `docs/reference/clacoto_about.html` | `about-extensions` | `docs_about_extensions` |
 
 `docs_blocks_tools_table(tools_dir)` is public but not in this registry: it renders a
-package/module/first-docstring-line table over any tools directory and skips test modules.
-`docs_blocks_gate_table(root)` reads `CLACOTO_HOOK_CHECKS` by parsing the dispatcher
+package/module/first-docstring-line table over any tools directory and skips test modules and an
+`__init__.py` without a docstring. `docs_blocks_gate_table(root)` reads `CLACOTO_HOOK_CHECKS` by parsing the dispatcher
 (`ast.literal_eval` over the assignment), uses the first docstring line as About, and
 links `docs/tool/<stem>.md` when the page exists.
 `docs_blocks_docs_toc` and `docs_blocks_tools_docs_toc` build the numbered folder tables
@@ -69,7 +70,8 @@ from page heads; `docs_blocks_pattern_entities` puts `pattern.md` first and list
 one-word `pattern_<entity>.md` kinds, naming the holding check (`pattern_lint` when the kind
 has its own `src/clacoto/pattern_/pattern_<entity>.py` module, otherwise the lint the page
 mentions most); `docs_blocks_api_names` reads the API declarations; the About renderers read
-the package tree. A missing directory or source renders a note row, not a crash.
+the package tree. A missing directory or source usually renders a note row, not a crash; a missing
+or malformed About tools manifest raises instead.
 
 ### 3.3 Drift and regeneration
 
@@ -83,7 +85,7 @@ mirrored into the package when the tree carries `src/clacoto`.
 `docs_blocks_layer_dir(base)` chooses `.clacoto/core` first, then the checkout, and only a
 tree carrying `src/clacoto/docs_/docs_blocks.py` and at least one registered file qualifies.
 `docs_blocks_prose_numbers` holds the "the N packages" statements in `README.md` and
-`docs/guide/clacoto.md` to the tree count; `docs_blocks_page_home_drift` reports a page
+`docs/guide/clacoto.md` to the core package count; `docs_blocks_page_home_drift` reports a page
 whose stem names a module of the other package. The `docs` line of `deploy_precheck` runs
 all three and maps their levels; elsewhere it is skipped with a note.
 
@@ -102,7 +104,7 @@ not loaded in a production process.
 
 - Hand edits inside the markers are lost on the next `--docs`; change the renderer instead.
 - A renderer that imports the code it describes can die with it; the shipped renderers parse
-  or read files only.
+  or read files only, except that the About tools manifest must exist and be valid.
 - `docs_blocks_drift` reports a missing file as `look`; the precheck still stops on other
   findings in that tree.
 - `docs_blocks_layer_dir` applies the layer's registry only to a tree that is the layer; an
@@ -110,9 +112,9 @@ not loaded in a production process.
 - A block name must be unique in its file; only the first pair of that name is replaced.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          96847d12
-clacoto_settings_source_plugin 06b248cd  unverified
-docs_about    a5262948  unverified
-docs_blocks   a81e9fa8  unverified
-docs_paths    dcd2a7b8  unverified
+page          b34e401a
+clacoto_settings_source_plugin 06b248cd
+docs_about    a5262948
+docs_blocks   a81e9fa8
+docs_paths    dcd2a7b8
 -->

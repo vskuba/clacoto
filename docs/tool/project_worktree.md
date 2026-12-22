@@ -1,8 +1,9 @@
 # Project worktree — raise a task server over a copy and run its suite
 
-> `project_worktree` raises a one-off server from the main checkout's compose description over a
-> task directory, waits for health, and runs tests against it. The copy gets its own container and
-> loopback port, so parallel copies do not disturb each other or the common task server.
+> `project_worktree` raises a task server over a task directory, waits for health, and its `test`
+> command raises a one-off server over the copy and runs tests against it. The one-off server gets
+> its own container and loopback port, so parallel copies do not disturb each other or the common
+> task server.
 
 Search: raise task worktree panel, task server over a worktree, php suites on a copy, worktree test run
 
@@ -34,19 +35,20 @@ python -m clacoto.project.project_worktree test <main checkout> --suite phpunit|
   the test outcome.
 - `--suite` switches to a PHP suite over the copy. The positional argument is the **main checkout**
   of the repository, not the test target. `--filter` maps to phpunit's `--filter` or behat's
-  `--name`; `--path` selects the feature or suite path.
+  `--name`; `--path` selects the feature or suite path for phpunit or behat.
 
 ## 3. How it works
 
-The tool finds the main checkout above the worktree, reads the service from the main checkout's
-`docker compose config`, and starts a container from the same image, network, variables, and
-command, but with the worktree mounted instead of `/app`. The container gets its own name and a
+The `test` path finds the main checkout above the worktree, reads the service from the main
+checkout's `docker compose config`, and starts a container from the same image, network, variables,
+and command, but with the worktree mounted instead of `/app`. The container gets its own name and a
 free loopback port. `test` points `BASE_URL` at that port and runs pytest from the host with the
-main checkout's `.venv`; the container is removed in a `finally` block.
+main checkout's `.venv`; the container is removed in a `finally` block. `up` instead raises or
+restarts the named compose service over the worktree and returns its published URL.
 
 The `.env`, `.env.local`, `.venv`, and legacy layer links are shared from the main checkout into the
-worktree. Secrets go into the container as a `0600` file, not as command-line arguments. The
-database is shared with the main stand, so tests must create and clean their own data.
+worktree. For the one-off `test` container, secrets go in as a `0600` file, not as command-line
+arguments. The database is shared with the main stand, so tests must create and clean their own data.
 
 ## 4. Worked example
 
@@ -78,6 +80,6 @@ python -m clacoto.project.project_worktree test ../main-checkout --suite phpunit
 | A service described only by `build:` has no image | Compose does not fill the default image name in `config`; build the image in the main checkout. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ae866bb8
-project_worktree 083998bb  unverified
+page          b36f4dc2
+project_worktree 083998bb
 -->

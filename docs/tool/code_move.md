@@ -12,8 +12,8 @@ Moving a definition by hand is a cut by line index with a seam of empty lines; t
 condition went out together with the docstring, the seams were fixed on the second pass.
 `code_move` takes the definition whole — decorators, body, and the header comment above it
 without a blank line — places it with exactly two blank lines between definitions, and
-reports `needs`: names the moved block reads in the source but the destination lacks, so
-they become parameters or travel along.
+reports `needs`: top-level names defined in the source that the block mentions and the
+destination lacks, so they become parameters or travel along.
 
 `code_order` is for places where line order is a subject truth, not taste: a queue the
 worker takes top to bottom, a panel that shows views in the worker's order. It checks
@@ -58,7 +58,7 @@ that the first occurrences go in the given order. `--then` is repeated for each 
   along.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2811569c
-code_move     970bee77  unverified
-code_order    0e19f61c  unverified
+page          2241c7dc
+code_move     970bee77
+code_order    0e19f61c
 -->

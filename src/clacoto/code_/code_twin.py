@@ -45,17 +45,20 @@ if __package__ in (None, ''):
 # Directories we never look at: someone else's code and build traces.
 CODE_TWIN_SKIP = ('__pycache__', '.venv', 'venv', 'node_modules', '.git',
                       'migrations')
+# Syntax-tree nodes in the body: 5 nodes was noise on this repository (590 groups);
+# 60 nodes gives the same signal as the old 5-statement threshold (43 groups vs 44).
+CODE_TWIN_MIN_NODES = 60
 
 
-def code_twin(root: str, min_nodes: int = 5) -> list:
+def code_twin(root: str, min_nodes: int = CODE_TWIN_MIN_NODES) -> list:
     """Matching bodies of definitions — groups of candidates for one pattern.
 
     Search: find twin definitions with equal bodies, duplicated functions of the same shape, groups of near identical code
 
     Args:
         root: a file or a `.py` tree.
-        min_nodes: nodes in the body without the docstring, fewer — noise, not a copy
-            (the threshold is inherited from the auto-check of code_structure.md §3).
+        min_nodes: syntax-tree nodes in the body without the docstring, fewer — noise,
+            not a copy (60 by default).
 
     Returns:
         A list of groups; a group — a list of `{'file', 'line', 'name'}`, definitions
@@ -86,7 +89,7 @@ def code_twin(root: str, min_nodes: int = 5) -> list:
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             body = node.body[1:] if ast.get_docstring(node) else list(node.body)
-            if len(body) < min_nodes:
+            if _body_nodes(body) < min_nodes:
                 continue
             seen[_fingerprint(body)].append(
                 {'file': str(one), 'line': node.lineno, 'name': node.name})
@@ -110,6 +113,11 @@ def code_twin_format(groups: list) -> str:
 
     lines.append(f'\ngroups: {len(groups)}')
     return '\n'.join(lines).lstrip('\n')
+
+
+def _body_nodes(body: list) -> int:
+    """Syntax-tree nodes in a body: every statement and all of its descendants."""
+    return sum(1 for stmt in body for _ in ast.walk(stmt))
 
 
 def _fingerprint(body: list) -> str:
@@ -170,7 +178,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         description='Bodies matched by tree: candidates to become one pattern (code_structure.md §3).')
     parser.add_argument('root', help='file or tree')
-    parser.add_argument('--min', type=int, default=5, help='nodes in the body, fewer — noise')
+    parser.add_argument('--min', type=int, default=CODE_TWIN_MIN_NODES,
+                        help='syntax-tree nodes in the body, fewer — noise')
     args = parser.parse_args()
 
     try:

@@ -39,7 +39,7 @@ when the change touches what the whole suite stands on:
 - any `conftest.py`, directly or through a chain of real imports — its fixtures load for
   every test; a soft string reference (a cache-reset name) is not an import;
 - pytest config or dependencies: `pyproject.toml`, `pytest.ini`, `setup.cfg`, `tox.ini`,
-  `requirements*`;
+  `requirements*`, `uv.lock`;
 - the test isolation plugin `tests_/tests_isolation.py`;
 - `sitecustomize.py`, `setup.py`;
 - a hub module whose transitive reverse-dependents exceed 40% of all modules. A purely
@@ -49,8 +49,9 @@ when the change touches what the whole suite stands on:
   change is not proven safe.
 
 Machine-local artifacts are dropped before any trigger sees them: untracked files under
-the agent and memory folders, cache directories and `.pickle` files. Git decides: the same
-path committed stays a real change and is judged as any other data file.
+the agent and memory folders, cache directories, `.pickle` files and the local profile
+files `.env`, `.clacoto/.env`, `.clacoto/dsh.json`. Git decides: the same path committed
+stays a real change and is judged as any other data file.
 
 ## 4. Known problems
 
@@ -67,6 +68,6 @@ path committed stays a real change and is judged as any other data file.
   `cct code_deps_tests` is not a module name.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          33f07578
-code_deps_tests a8412d55  unverified
+page          1996bce2
+code_deps_tests a8412d55
 -->

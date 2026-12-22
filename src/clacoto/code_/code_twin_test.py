@@ -24,7 +24,7 @@ def test_renamed_and_retexted_bodies_group(tmp_path):
             return post(agent, mark)
     ''')
 
-    groups = code_twin(tmp_path)
+    groups = code_twin(tmp_path, min_nodes=36)
 
     assert [[one['name'] for one in group] for group in groups] == [['send_one', 'send_two']]
 
@@ -47,7 +47,7 @@ def test_async_and_sync_same_body_group(tmp_path):
             return post(agent, mark)
     ''')
 
-    groups = code_twin(tmp_path)
+    groups = code_twin(tmp_path, min_nodes=36)
 
     # the fingerprint is only the body: the `async` wrapper does not change the deed.
     assert [[one['name'] for one in group] for group in groups] == [['pull_one', 'pull_two']]
@@ -71,7 +71,7 @@ def test_structural_difference_not_grouped(tmp_path):
             return post(client, flag)
     ''')
 
-    assert code_twin(tmp_path) == []
+    assert code_twin(tmp_path, min_nodes=36) == []
 
 
 def test_docstrings_do_not_split_twins(tmp_path):
@@ -94,7 +94,7 @@ def test_docstrings_do_not_split_twins(tmp_path):
             return draft
     ''')
 
-    groups = code_twin(tmp_path)
+    groups = code_twin(tmp_path, min_nodes=36)
 
     assert [[one['name'] for one in group] for group in groups] == [['doc_one', 'doc_two']]
 
@@ -115,6 +115,22 @@ def test_min_nodes_threshold_gates_size(tmp_path):
         [['tiny_one', 'tiny_two']]
 
 
+def test_min_nodes_counts_syntax_tree_nodes(tmp_path):
+    """`return a + 1` is one statement but six syntax-tree nodes (Return, BinOp, Name, Load, Constant, Add)."""
+    _file(tmp_path, 't.py', '''
+        def tiny_one(a):
+            return a + 1
+
+
+        def tiny_two(b):
+            return b + 2
+    ''')
+
+    assert [[one['name'] for one in group] for group in code_twin(tmp_path, min_nodes=6)] == \
+        [['tiny_one', 'tiny_two']]
+    assert code_twin(tmp_path, min_nodes=7) == []
+
+
 def test_group_lists_files_and_lines(tmp_path):
     _file(tmp_path, 'one.py', '''
         def same_here(client):
@@ -133,7 +149,7 @@ def test_group_lists_files_and_lines(tmp_path):
             return post(agent, mark)
     ''')
 
-    groups = code_twin(tmp_path)
+    groups = code_twin(tmp_path, min_nodes=36)
 
     assert groups == [[
         {'file': str(tmp_path / 'one.py'), 'line': 1, 'name': 'same_here'},
@@ -159,7 +175,7 @@ def test_broken_file_skipped_others_still_grouped(tmp_path):
             return post(agent, mark)
     ''')
 
-    groups = code_twin(tmp_path)
+    groups = code_twin(tmp_path, min_nodes=36)
 
     assert [[one['name'] for one in group] for group in groups] == [['twin_a', 'twin_b']]
 

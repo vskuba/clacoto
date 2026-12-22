@@ -396,6 +396,18 @@ def test_search_probe_finds_the_example(tmp_path):
     assert row['ok'] is True and 'Greet' in row['detail']
 
 
+def test_search_probe_without_roots_is_a_failed_check(tmp_path, monkeypatch):
+    """An empty roots list is the promised search failure, not a NameError."""
+    class _EmptyFinder:
+        def roots(self):
+            return []
+
+    monkeypatch.setattr(project_setup, 'project_files_class_find',
+                        lambda root: _EmptyFinder())
+    ok, detail = project_setup._project_setup_search(tmp_path)
+    assert ok is False and 'roots' in detail
+
+
 @pytest.mark.e2e
 def test_entry_from_bare_submodule_project(tmp_path, submodule_shop):
     """A bare checkout needs one command: superproject + git-submodule (file://) + bash."""

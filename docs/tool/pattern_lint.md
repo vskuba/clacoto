@@ -91,10 +91,10 @@ run does not include it. Run the command by hand or enable the lint when its deb
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          4ecc88d9
-pattern_lint  7055d441  unverified
-pattern_pattern 15ee2898  unverified
-pattern_plugin 1bc0b93d  unverified
-pattern_service ca3e032c  unverified
-pattern_setting e43653ee  unverified
-pattern_skill db48e8eb  unverified
+pattern_lint  7055d441
+pattern_pattern 15ee2898
+pattern_plugin 1bc0b93d
+pattern_service ca3e032c
+pattern_setting e43653ee
+pattern_skill db48e8eb
 -->

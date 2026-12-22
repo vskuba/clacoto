@@ -47,8 +47,9 @@ project_env_key(registry, 'stage', 'mysql_password')
 (default `prod`), `prod_read_only` (default `True`), and `env_prefix`. Host templates use `{env}`
 for the environment prefix (`stage-`, empty for production), `{name}` for the environment name, and
 `{prefix}` for the same prefix; a database template such as `orders_{name}` uses `{name}` too.
-`project_env_host`, `project_env_database`, and `project_env_key` validate the environment and the
-role or service; an unknown name raises `ValueError` listing the known ones. `project_env_check`
+`project_env_host`, `project_env_database`, and `project_env_key` validate the environment and,
+for host and database, the role or service; an unknown environment, role, or service raises
+`ValueError` listing the known ones, while a missing key names the key and the root. `project_env_check`
 reports the whole environment — hosts, databases, and the prod flag — and `project_env_is_prod` is
 the single test tools use instead of comparing strings.
 
@@ -95,8 +96,8 @@ and [`project_doctor.md`](project_doctor.md).
 | Production accepts an edit | The registry's `prod_read_only` was set to `False`; tools read that flag, not the environment name. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2025f3b9
-project_env   cccb91cd  unverified
-project_keys  3eafcf3b  unverified
-project_services fa56c151  unverified
+page          566959eb
+project_env   cccb91cd
+project_keys  3eafcf3b
+project_services fa56c151
 -->

@@ -2,8 +2,8 @@
 
 > `commit_pr` shows whether a branch's commits landed in the base or hang in no PR; `commit_pr_env`
 > sends a feature to dev/staging by PR and resolves a lock-file conflict by syncing the base;
-> `commit_pr_ship` walks feature → base → dev/staging in one command. All three use `gh` and retry
-> network misses.
+> `commit_pr_ship` walks feature → base → dev/staging in one command. All three use `gh`;
+> `commit_pr_env` and `commit_pr_ship` retry network misses.
 
 Search: did my branch commits land in the base, orphaned commits of a branch, ship a feature to dev and staging, feature into base and environment syncs
 
@@ -34,23 +34,25 @@ python -m clacoto.commit_.commit_pr_ship [--root DIR] [--title TEXT] [--body TEX
   `2` on a runtime error.
 - `commit_pr_ship` pushes the feature branch, opens and merges the PR into the base, then opens
   and merges a sync PR from the base into each environment. `--dry` prints the plan only.
-- `--root` selects the repository; `--title` and `--body` default to the last commit subject and an
-  empty body.
+- `--root` selects the repository. `commit_pr_env` and `commit_pr_ship` take `--title` (default:
+  the last commit subject) and `--body`; an empty body becomes `.` when the PR is created.
 - `--sync` with an empty value skips the environment syncs; `--envs` limits the environments.
 
 ## 3. How it works
 
-All three refuse to ship from a protected branch (`master`, `main`, `dev`, `staging`) and refuse a
-dirty tree. `commit_pr` uses `gh pr list` and `git log` to place each commit; an orphan is a commit
-that is not an ancestor of any PR head. `commit_pr_ship` merges with a merge commit, never squash,
-because a squash rewrites history and makes the next base-to-environment sync conflict. The
-environment PRs are created from a temporary `merge/<base>-into-<env>` branch; the environment
-branch itself changes only through the PR merge. `commit_pr_env` returns the repository to the
-original branch.
+`commit_pr_env` and `commit_pr_ship` refuse to start from a protected branch (`master`, `main`,
+`dev`, `staging`) and refuse a dirty tree; `commit_pr_env` checks tracked changes only, while
+`commit_pr_ship` also refuses untracked files. `commit_pr` uses `gh pr list` and `git log` to place
+each commit; an orphan is a commit that is not an ancestor of any PR head of the branch.
+`commit_pr_ship` merges with a merge commit, never squash, because a squash rewrites history and
+makes the next base-to-environment sync conflict. The base-sync PRs are created from a temporary
+`merge/<base>-into-<env>` branch; the environment branch itself changes only through the PR merge.
+`commit_pr_env` returns the repository to the original branch.
 
-`commit_pr_ship` and `commit_pr_env` retry `gh`/`git` commands up to three times on a network
-miss. `commit_pr_env` resolves a lock-file conflict only when the merged manifest equals the base
-manifest byte for byte; any other conflict is aborted with a file list and a refusal.
+`commit_pr_env` and `commit_pr_ship` retry their `gh` calls (and `commit_pr_ship` its `git` calls)
+up to three times on a network miss; `commit_pr` does not retry. `commit_pr_env` resolves a
+lock-file conflict only when the merged manifest equals the base manifest byte for byte; any other
+conflict is aborted with a file list and a refusal.
 
 ## 4. Worked example
 
@@ -77,13 +79,13 @@ python -m clacoto.commit_.commit_pr_ship --title "orders: accept payment"
 | `dirty tree — commit it or hand it over` | Commit or stash first; the chain refuses to ship a mixed tree. |
 | `do not ship from 'master'` | Check out the feature branch; protected branches are never shipped from. |
 | A conflict is refused | Only lock files whose manifest matches the base are resolved automatically. Resolve the code conflict by hand and rerun. |
-| `gh` fails with a network miss | The command retries three times; if it still fails, check `gh auth status` in the repository. |
+| `gh` fails with a network miss | `commit_pr_env` and `commit_pr_ship` retry three times; if it still fails, check `gh auth status` in the repository. `commit_pr` does not retry. |
 | `--dry` printed a plan but changed nothing | That is the contract. Run again without `--dry`. |
 | The environment still lacks the base | A sync PR is open or failed; inspect `git`/`gh` output. The feature PR alone does not update dev/staging. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          90bf8fe4
-commit_pr     4aef33fe  unverified
-commit_pr_env 829a1b09  unverified
-commit_pr_ship ef0794b1  unverified
+page          1ae8be7f
+commit_pr     4aef33fe
+commit_pr_env 829a1b09
+commit_pr_ship ef0794b1
 -->

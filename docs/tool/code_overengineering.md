@@ -24,9 +24,9 @@ PYTHONPATH=src:. python3 -m clacoto.code_.code_overengineering a.py b.py   # a b
 PYTHONPATH=src:. python3 -m clacoto.code_.code_overengineering . --root .  # where to look for heirs
 ```
 
-The exit code is the number of finds (0 — clean). PHP files in the tree are taken by
-themselves; the PHP pass is `code_overengineering_php` and the parser is the project's
-`nikic/php-parser` from its vendor directory.
+The exit code is the number of finds, capped at 100 (0 — clean). PHP files in the tree are
+taken by themselves; the PHP pass is `code_overengineering_php` and the parser is the
+project's `nikic/php-parser` from its vendor directory.
 `CODE_OVERENGINEERING_PHP_VENDOR` points at a vendor path when the autoloader cannot.
 
 ## 3. How it works
@@ -73,7 +73,7 @@ is an abstract class with children of its own is not a find.
   into the docstring, or the next revisor removes it.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          520679a2
-code_overengineering 59cb022a  unverified
-code_overengineering_php 6e7417eb  unverified
+page          7f6ef5e4
+code_overengineering 59cb022a
+code_overengineering_php 6e7417eb
 -->

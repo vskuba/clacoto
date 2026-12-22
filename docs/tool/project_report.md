@@ -28,22 +28,23 @@ python -m clacoto.project.project_report publish <spec.json> [--out DIR] [--form
   `shots` (paths relative to the spec or absolute), `arrows`, and `highlights`.
 - `--out` is the artifact directory; default is `<spec path>-out`.
 - `--formats` is a comma-separated list, default `md,pdf`.
-- `publish` requires `--yes`; `--folder` uses the portable folder publisher when the project has
-  not declared its own.
+- `publish` requires `--yes`; `--folder` selects the portable folder publisher, otherwise the
+  project's declared publisher is used.
 - `--root` is the project root for the rules and publisher; `check` takes no `--root`.
 
-Exit codes: `0` — clean or rendered; `1` — check problems or publication refused; `2` — the spec
-cannot be read or rendered.
+Exit codes: `0` — clean, rendered, or published; `1` — check problems or a failed PDF check; `2` —
+the spec cannot be read or rendered, `--yes` is missing, or there is no publisher.
 
 ## 3. How it works
 
-`project_report_load` reads the spec and resolves relative shots against the spec's directory.
-`project_report_check` runs the project's kind rules plus the shared checks: empty steps, missing
-frame files, a frame name used twice, arrows pointing at a foreign frame, and the steps mandatory
-for the report kind. `project_report_render` writes `report.md` and `shots/`; arrows are drawn on
-copies by `image_arrow`, and the PDF is printed by the shared `pdf_report`. `publish` runs the
+`project_report_load` reads the spec and records its directory; relative shots resolve against it.
+`project_report_check` runs the project's kind rules plus the shared checks: a title, task and
+author, non-empty steps and step headings, text or shots in each step, missing frame files, a frame
+name used twice, arrows pointing at a foreign frame and each arrow having a box, and the steps
+mandatory for the report kind. `project_report_render` writes `report.md` and `shots/`; arrows are drawn on
+copies by `image_arrows`, and the PDF is printed by the shared `pdf_report`. `publish` runs the
 check first and only then calls the project publisher; the folder publisher is the portable
-fallback. `project_report_save` writes a spec with `O_EXCL`, so it never overwrites an existing
+alternative. `project_report_save` writes a spec with `O_EXCL`, so it never overwrites an existing
 file.
 
 A project's `ReportPublisher` supplies the destination, its keys, and the comment format — the
@@ -85,6 +86,6 @@ python -m clacoto.project.project_report publish report/spec.json --out report/o
 | An arrow points at a foreign frame | The arrow's `shot` must be one of the step's own `shots`. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7c6826f3
-project_report 2bc85d72  unverified
+page          4c853a84
+project_report 2bc85d72
 -->

@@ -97,6 +97,22 @@ def test_real_repo_history(tmp_path):
         [('wip', 'no `<module>: <what and why>` format')]
 
 
+def test_failed_git_call_is_an_error(monkeypatch):
+    """A broken ref is not an empty history: the git text becomes a RuntimeError."""
+    def run(argv, capture_output=False, text=False):
+        return Done(128, '', "fatal: bad revision 'nope'")
+    monkeypatch.setattr(m, 'run', run)
+    with pytest.raises(RuntimeError, match='bad revision'):
+        m.commit_style_lint(1, 'nope', '.')
+
+
+def test_cli_failed_git_call_exits_nonzero(tmp_path, capsys):
+    """The CLI reports the git text and exits 1 instead of printing `findings: 0`."""
+    assert m.commit_style_main(['nope', '--root', str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith('error: ') and err.strip() != 'error:'
+
+
 def _git_out(monkeypatch, subjects, files):
     """run stub: log gives the first n subjects, ls-files — a path list."""
     def run(argv, capture_output=False, text=False):

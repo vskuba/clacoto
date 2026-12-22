@@ -22,9 +22,10 @@ The `code_private` tool has no CLI. It runs as part of `deploy_precheck`:
 PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .
 ```
 
-The `private` check scans every tracked file with the word list and the shapes; `commits`
-checks the commits ahead of the upstream for a non-noreply author, a denylisted address
-and the message shape. The denylist lives at `~/.config/clacoto/private-words.txt` and is
+The `private` check scans every tracked file with the word list and the departing selection
+with the shapes; `commits` checks the commits ahead of the upstream for a non-noreply
+author, a denylisted address, the message shape and a required trailer when
+`CLACOTO_COMMIT_TRAILER` is set. The denylist lives at `~/.config/clacoto/private-words.txt` and is
 overridden by `CLACOTO_PRIVATE_WORDS_FILE`; one entry per line, a bare word is a substring,
 `/wrappers/` is a regular expression, `#` starts a comment. No file — the words part is
 skipped with a note; the shape detectors do not wait for it.
@@ -49,8 +50,9 @@ WhatsApp JID notation. A filename (`a@2x.jpg`), a systemd unit (`app@home.servic
 The shape detectors avoid known false positives: an SVG path (`1.7.75.75`), a user-agent
 version (`Chrome/141.0.0.0`), octets over 255 (a date), package releases with four
 segments (`==`, `>=`, `<=`, `~=`, `!=`, npm `@`, a `-`/`_`-led number, a `version =` line).
-Lock files and `*requirements*.txt` are version registries: the IPv4 shape keeps off them
-by name; the e-mail and denylist shapes still run there.
+`uv.lock`, `poetry.lock`, `Cargo.lock`, `package-lock.json` and `*requirements*.txt` are
+version registries: the IPv4 shape keeps off them by name; the e-mail and denylist shapes
+still run there.
 
 ## 4. Known problems
 
@@ -64,6 +66,6 @@ by name; the e-mail and denylist shapes still run there.
   a glob.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          108ae293
-code_private  44eaef85  unverified
+page          f9f5cb3f
+code_private  44eaef85
 -->

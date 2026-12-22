@@ -30,8 +30,9 @@ python -m clacoto.docs_.docs_blocks --docs --root <repo>
 writes or updates the fingerprint block at the end of a tool page; with a folder or repository
 root it updates every tool page that names a tool, reports one line per page and totals,
 marks new pairs `unverified`, leaves unchanged existing pairs alone and skips a page whose
-tool has a syntax error with exit code 1. `--new <folder> <name>` creates a page from the
-folder template and creates `docs/readme.md` with the `docs-toc` marker when it is missing.
+tool has a syntax error with exit code 1. `--verified` clears the `unverified` mark from the
+rows. `--new <folder> <name>` creates a page from the folder template and creates
+`docs/readme.md` with the `docs-toc` marker when it is missing.
 `docs_blocks --docs --root` renders the contents block for any repository with the marker;
 `--check` reports drift.
 
@@ -42,26 +43,29 @@ once and calls `docs_tie` for the tool tie. Page rules cover the head, numbered 
 required parts, length, links, anchors, section references, English text, history traces,
 commands, duplicate or rare text, `contents` and `search_rank`; the search rank check uses
 only the checked repository's own docs roots. Exceptions are `pattern_lint: allow <rule> —
-<why>` markers in the page. The tool tie requires every tool that names a page to be named in
-the page body, scans `.js`, `.mjs` and `.css`, strips layout floors before the namespace, and
-uses a dotted module path in fingerprint rows when two tools share a stem. A runnable Python
-tool missing both `Search:` and `Documentation:` gets one finding naming both lines. Tracked
-Markdown outside `docs/` is a stop unless it is a listed exception or lives in a package's
-own `docs/` folder with a `pyproject.toml`.
+<why>` markers in the page; the older `docs_lint:` spelling is accepted too. The tool tie
+requires every tool that names a page to be named in the page body, scans `.js`, `.mjs` and
+`.css`, strips layout floors before the namespace, and uses a dotted module path in fingerprint
+rows when two tools share a stem. A Python tool module missing both `Search:` and
+`Documentation:` gets one finding naming both lines. Tracked Markdown outside `docs/` is a stop
+unless it is one of `CLAUDE.MD`, `README.MD`, `SKILL.MD`, `CHANGELOG.MD`, `VENDORED.MD` or a
+licence, copying, copyright or notice file, lives under `node_modules`, `vendor`, `vendors`,
+`third_party`, `third-party`, `bower_components` or `plans`, or lives in a package's own `docs/`
+folder with a `pyproject.toml`.
 
 ## 4. Known problems
 
 - The lint is checked by tests; a deploy precheck or hook does not run it.
-- A repository whose `docs/` tree does not have the switched layout gets existing findings
-  counted as debt; a new page is checked immediately.
+- `docs_lint_switch` only reports whether the `docs/` roots have the switched layout; the
+  test seam runs `docs_lint` regardless, so it does not count existing findings as debt.
 - A syntax error in a tool file is a stop and prevents `--sync` from writing that page's
   fingerprint; whole-tree sync skips that page and exits 1 while the other pages sync.
 - A page's own `Search:` phrases must keep it among the first three docs results; a page
   that loses its rank is a `search_rank` stop.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          85f909e6
-docs_lint     2c81ba07  unverified
-docs_page     6c716ea2  unverified
-docs_tie      ead38415  unverified
+page          d4e26294
+docs_lint     2c81ba07
+docs_page     6c716ea2
+docs_tie      ead38415
 -->

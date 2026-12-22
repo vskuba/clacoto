@@ -176,6 +176,7 @@ def code_cyrillic_taken(path, func: str, want: str) -> bool:
     exactly like a parameter — without this the name looked free.
     """
     tree = ast.parse(Path(path).read_text(encoding='utf-8'), filename=str(path))
+    parents = _parents(tree)
 
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -183,13 +184,20 @@ def code_cyrillic_taken(path, func: str, want: str) -> bool:
         if node.name != func:
             continue
 
-        for _kid, name, _kind in _named(node, decls=True, skip_self=node):
-            if name == want:
-                return True
+        if any(name == want for _kid, name, _kind in _scope_names(node, parents)):
+            return True
+
+        parent = parents.get(node)
+        while parent is not None:
+            if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if any(name == want
+                       for _kid, name, _kind in _scope_names(parent, parents)):
+                    return True
+            parent = parents.get(parent)
 
     # The module's top level: a name from there is visible inside any function.
     return any(name == want for _kid, name, _kind in _named(tree, top_only=True,
-                                                            decls=True))
+                                                            decls=True, parents=parents))
 
 
 def main() -> int:
@@ -228,7 +236,8 @@ def main() -> int:
 # ── Private ───────────────────────────────────────────────────────────────────
 
 
-def _named(tree, top_only: bool = False, decls: bool = False, skip_self=None):
+def _named(tree, top_only: bool = False, decls: bool = False, skip_self=None,
+           parents=None):
     """Nodes that carry a name: references, parameters, and with `decls` — declarations too.
 
     ⚠ Without `decls` this is `ast.Name` and `ast.arg`, not everything: function and
@@ -239,6 +248,8 @@ def _named(tree, top_only: bool = False, decls: bool = False, skip_self=None):
     `skip_self` is the node whose own name should not count: so `def` does not make the
     function's own name taken when asking about its scope.
     """
+    if parents is None:
+        parents = _parents(tree)
     nodes = (tree.body if top_only else ast.walk(tree))
     for node in nodes:
         if node is skip_self:
@@ -252,20 +263,44 @@ def _named(tree, top_only: bool = False, decls: bool = False, skip_self=None):
                 if isinstance(target, ast.Name):
                     yield target, target.id, 'name'
         elif decls:
-            yield from _decl(node)
+            yield from _decl(node, parents.get(node))
 
 
-def _decl(node):
+def _parents(tree):
+    """Each node's parent in the tree."""
+    return {child: parent for parent in ast.walk(tree)
+            for child in ast.iter_child_nodes(parent)}
+
+
+def _nearest_function(parents, node):
+    """The nearest enclosing function of `node`, or None at module level."""
+    parent = parents.get(node)
+    while parent is not None:
+        if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            return parent
+        parent = parents.get(parent)
+    return None
+
+
+def _scope_names(node, parents):
+    """Names in the local scope of the function `node`, not in nested function bodies."""
+    for kid, name, kind in _named(node, decls=True, skip_self=node, parents=parents):
+        if _nearest_function(parents, kid) is node:
+            yield kid, name, kind
+
+
+def _decl(node, parent=None):
     """Declarations binding a name in this file: the kind and the node's own name."""
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         yield node, node.name, 'def'
     elif isinstance(node, ast.ClassDef):
         yield node, node.name, 'class'
     elif isinstance(node, ast.alias):
-        # The alias binds the name here; a module path without `as` is another file's name.
-        yield node, (node.asname or node.name), 'import'
-    elif isinstance(node, ast.ImportFrom) and node.module:
-        yield node, node.module, 'import'
+        if node.asname:
+            yield node, node.asname, 'import'
+        elif isinstance(parent, ast.ImportFrom):
+            # `from pkg import name` binds `name` here; `import pkg.name` names another file.
+            yield node, node.name, 'import'
     elif isinstance(node, (ast.Global, ast.Nonlocal)):
         for name in node.names:
             yield node, name, 'global'

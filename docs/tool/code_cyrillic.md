@@ -42,9 +42,11 @@ By default the walk checks `ast.Name` and `ast.arg` — what can be fixed in pla
 `import`, `global`, `except` or `match`.
 
 `code_cyrillic_taken(file, function, name)` answers whether a replacement name is already
-taken in the same scope. Python does not complain about a collision: the variable silently
-gets someone else's value, and the error surfaces far from the rename. The same check was
-needed in JS, where `лица → faces` produced `const faces = faces`.
+taken in the same scope. The function's own scope and each enclosing function's scope are
+checked too; a nested function's own locals are not names of the outer function. Python does
+not complain about a collision: the variable silently gets someone else's value, and the
+error surfaces far from the rename. The same check was needed in JS, where `лица → faces`
+produced `const faces = faces`.
 
 ## 4. Known problems
 
@@ -65,6 +67,6 @@ needed in JS, where `лица → faces` produced `const faces = faces`.
   This module parses Python only.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d4466531
-code_cyrillic 8e793a16  unverified
+page          54de8940
+code_cyrillic 8e793a16
 -->

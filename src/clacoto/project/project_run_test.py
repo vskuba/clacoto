@@ -92,6 +92,36 @@ def test_strip_reaches_the_environment(tmp_path, monkeypatch):
     assert strips == [('AGENT_*',)]
 
 
+def test_cli_strip_reaches_the_run(tmp_path, monkeypatch):
+    """`--strip NAME,PREFIX*` is parsed at the CLI and passed as the tuple `project_env` expects."""
+    _, strips = _fake(monkeypatch, tmp_path)
+    assert mod.project_run_main(['-c', 'pass', '--strip', 'AGENT_*,FOO']) == 0
+    assert strips == [('AGENT_*', 'FOO')]
+
+
+@pytest.mark.parametrize('argv', [
+    ['-c', 'pass', '-a', 'pass'],
+    ['-c', 'pass', '-'],
+    ['-a', 'pass', '-'],
+    ['-m', 'pytest', '-c', 'pass'],
+    ['-m', 'pytest', '-a', 'pass'],
+    ['-m', 'pytest', '-'],
+])
+def test_cli_conflicting_sources_are_a_parser_error(argv, capsys):
+    """More than one source is argparse's refusal: exit 2 and the reason on stderr."""
+    with pytest.raises(SystemExit) as caught:
+        mod.project_run_main(argv)
+    assert caught.value.code == 2
+    assert 'exactly one source' in capsys.readouterr().err
+
+
+def test_cli_code_keeps_positional_words_as_program_arguments(tmp_path, monkeypatch):
+    """`-c code arg` stays one source: the positional word is argv, not a script file."""
+    calls, _ = _fake(monkeypatch, tmp_path)
+    assert mod.project_run_main(['-c', 'print(1)', 'x', 'y']) == 0
+    assert calls[0][0][-2:] == ['x', 'y']
+
+
 def _fake(monkeypatch, tmp_path, rc=0, raises=None):
     """`subprocess.run`, `config_root_project_root`, `project_python`, `project_env` are stand-ins; the return value is `calls`."""
     calls, strips = [], []

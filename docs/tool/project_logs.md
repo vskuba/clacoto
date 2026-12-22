@@ -26,12 +26,14 @@ python -m clacoto.project.project_logs [query] [--env ENV] [--service SERVICE]
 - `query` is a substring for a file source or a Lucene query for OpenSearch; the default is `all`.
 - `--env` names an environment from the log source.
 - `--service` names a service from the service registry (canonical name or alias).
-- `--since` accepts `1h`, `30m`, `2d`, or an ISO date; the default is `1h`.
+- `--since` accepts `1h`, `30m`, `2d`, `45s`, `now-<window>`, or an ISO date; the default is
+  `1h`. For a file source an unparsed value leaves the window open.
 - `--limit` caps the number of entries (default `100`).
 - `--json` prints one JSON object per hit instead of a time-and-line text row.
 - `--root` selects another project root.
 
-Exit codes: `0` — at least one hit; `1` — no hits; `2` — a declaration or argument error.
+Exit codes: `0` — at least one hit; `1` — no hits; `2` — a declaration, missing file, auth/url,
+or argument error.
 
 ## 3. How it works
 
@@ -47,7 +49,7 @@ A file source filters lines by the query and window; an OpenSearch source sends 
 declared backend. OpenSearch delegates wholly to
 `clacoto_tools.opensearch_.opensearch_.opensearch_hits`; the layer sets up no Dashboards client of
 its own. `auth_key` and `auth_saml_key` name fields of the `<PREFIX>_<ENV>_<field>` keys read
-from `.env.local`; the cookie is not printed. An environment with no matching source raises
+from the main checkout's `.env`/`.env.local`; the cookie is not printed. An environment with no matching source raises
 `ValueError` listing the declared sources. `kind='command'` is an extension point: the layer has
 no executor, and the project's declaration file itself declares one.
 
@@ -86,13 +88,13 @@ python -m clacoto.project.project_logs 'level:ERROR AND service:api' --env stage
 |---------|---------------|
 | `the log source is not declared` | Add a `LogSource` in `.clacoto/tools/clacoto_/clacoto_logs.py`; `cct init` lays a commented example. |
 | Exit `1` with a count on stderr | The search worked and found nothing; widen `--since` or check the environment/service. |
-| Exit `2` | A bad environment, service, or time window; the error names the accepted values. |
+| Exit `2` | A bad environment, missing source or file, auth/url failure, command source, or a bad service when a service registry exists; without a registry the raw service value stays. An unparsed `--since` for a file source is not rejected. |
 | A file search returns nothing but the line exists | The window is applied to the file's timestamps; widen `--since` or check the time zone. |
 | An OpenSearch query behaves differently | File sources match substrings; OpenSearch uses Lucene syntax. |
 | `--service` is rejected | Use a canonical service name or an alias from `clacoto_services.py`. |
 | `the layer does not execute kind 'command'` | `kind='command'` is only an extension point; the project's log declaration must supply the executor. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d8180b6a
-project_logs  f6137de2  unverified
+page          85a084bc
+project_logs  e0819d7a
 -->

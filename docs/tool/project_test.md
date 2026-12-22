@@ -36,7 +36,7 @@ python -m clacoto.project.project_test [target] [--k FILTER] [--m MARKER]
 come from `project_python()` and `project_env()`; the working directory is the project root.
 
 `--scope` walks the test directories whose names start with `test` and looks for the module's stem
-in their files. A changed test file is its own target. Markers are read from `pytest.mark.<name>`
+in their files. A changed file whose stem starts with `test_` is its own target. Markers are read from `pytest.mark.<name>`
 and `pytestmark`; `parametrize` is not reported as a run marker. The decision to run `llm` or
 `llm_live` groups stays with a person.
 
@@ -62,6 +62,6 @@ The last command only lists the suites and markers; it does not run them.
 | Tests need `.env` values | The suite reads the project's environment layers; start from the project root and do not override `PYTHONPATH` by hand. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5555d7a5
-project_test  439972dd  unverified
+page          acd092e7
+project_test  439972dd
 -->

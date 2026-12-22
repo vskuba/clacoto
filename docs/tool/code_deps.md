@@ -16,8 +16,8 @@ The boundary rules are three: **inward** — a tool must not reach into the core
 — the base must not reference a domain package; **floors** — universal packages depend on
 each other only top-down: `http_` < `data_` < `web_` < `image_` < `pdf_` < `browser` <
 `tiktok` < `media_`. Core is `clacoto.clacoto.*` plus the core-in-place packages (`tool_`,
-`project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`), the hooks/scripts floors and
-`clacoto_tools.path`. In a consumer project the project's adapter `clacoto_` is core-side.
+`project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `docs_`, `pattern_`) and the
+hooks/scripts floors. In a consumer project the project's adapter `clacoto_` is core-side.
 
 ## 2. Commands
 
@@ -33,7 +33,9 @@ PYTHONPATH=src:. python3 -m clacoto.clacoto.code_.code_deps . --json
 
 `--layers`, `--domains` and `--floors` exit with the number of `stop` findings. The plain
 graph run prints the namespace table, cycles and cut candidates; `--json` is for machines.
-`--no-hooks` skips the hooks/scripts floors, `--prod` drops test files as edge sources.
+`--domains` also prints the graduation report per domain. `--no-hooks` skips the
+hooks/scripts floors, `--prod` drops test files as edge sources in the graph, `--why`,
+`--users` and `--json` views.
 
 ## 3. How it works
 
@@ -62,15 +64,16 @@ boundary excludes test files as sources; domain → base is fine, domain → ano
 - **Tests carry no exemption on the inward boundary**: a test importing core is a finding.
   The domain boundary does exclude test sources.
 - **The allowlist is for seams, not debt**: accumulated debt belongs in the report.
-- **`--prod` changes the cycle verdict** for the core floors by dropping test edges;
-  the default keeps them.
+- **`--prod` changes the graph and cycle verdict** by dropping test edges; the boundary
+  checks do not take it — the domain and floors checks already exclude test sources, and
+  the inward boundary counts them.
 - **No `clacoto_` package in the layer**; the adapter is a project-side name only.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a6abf0e5
-code_deps     b5694aac  unverified
-code_deps_domains 362ad978  unverified
-code_deps_floors 35234978  unverified
-code_deps_graph b19b4004  unverified
-code_deps_layers 1e53d583  unverified
+page          3308c064
+code_deps     fb3f35ea
+code_deps_domains 362ad978
+code_deps_floors 35234978
+code_deps_graph b19b4004
+code_deps_layers 1e53d583
 -->

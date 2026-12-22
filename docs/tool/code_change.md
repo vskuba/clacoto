@@ -29,7 +29,9 @@ PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .
 
 From Python, `code_change_map(repo, base)` returns `{absolute file path: {'new',
 'ranges', 'code_ranges'}}`; `code_change_stops(change, line)` says whether a finding at
-that line owes the rule as `stop`; `code_dotted_name(node)` returns the dotted text.
+that line owes the rule as `stop` — an absent change or a new file answers `stop`, and
+`line` 0 asks whether the file has any changed range at all; `code_dotted_name(node)`
+returns the dotted text.
 
 ## 3. How it works
 
@@ -40,8 +42,9 @@ identical to a same-named definition of the base revision. A definition that was
 and moved fails both readings on its edited lines, and that edit is a change.
 
 `ranges` keeps every edited line (the docstring rules judge by it); `code_ranges` also
-drops docstring-only edits (the code rules judge by it). The map uses the same trio of
-`git diff` calls as the departing-file selection: `base...HEAD`, `HEAD`, and the index.
+drops docstring-only edits (the code rules judge by it). With `base` given, the map uses the same trio of
+`git diff` calls as the departing-file selection: `base...HEAD`, `HEAD`, and the index;
+without it, only `HEAD` and the index.
 Untracked files are new: everything in them is a change. Without a single commit the
 plans have nothing to compare, so every file in the index is new. Outside a repository the
 map is `None`, and everything is fresh code.
@@ -61,7 +64,7 @@ name; `f().x` and `a[0].b` end on a node that is not a name and answer empty.
   `code_ranges` deliberately, not interchangeably.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7023f86e
-code_change   8a888e1b  unverified
-code_dotted   a2ddd953  unverified
+page          bd03e3c6
+code_change   8a888e1b
+code_dotted   a2ddd953
 -->

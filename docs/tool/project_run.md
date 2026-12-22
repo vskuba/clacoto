@@ -44,16 +44,19 @@ python -m clacoto.project.project_run ... [--timeout SECONDS] [--strip NAME[,PRE
 
 ## 3. How it works
 
-`project_python()` chooses the active environment (`VIRTUAL_ENV`), then `.venv` or `venv` at the
-project root, then the main checkout's `.venv`, then the current interpreter. The last step is an
-honest fallback, not a working one: project dependencies usually are not there.
+`project_python()` returns the running interpreter first when the layer is installed in the
+project's own environment; otherwise it chooses the active environment (`VIRTUAL_ENV`), then
+`.venv` or `venv` at the project root, then the main checkout's `.venv`, then the current
+interpreter. The last step is an honest fallback, not a working one: project dependencies usually
+are not there.
 
-`project_env()` builds the child environment with the project root and the layer on `PYTHONPATH`;
-the inherited `PYTHONPATH` is appended at the tail, so the project's paths win. The child starts
+`project_env()` builds the child environment with the project root and, unless the layer is a
+pip-installed package, the layer on `PYTHONPATH`; the inherited `PYTHONPATH` is appended at the
+tail, so the project's paths win. The child starts
 at the project root. The output is not captured: a long script is visible while it runs.
 
 `project_run_artifact` is the single place that names run files: `project_run_dir()` is the default
-folder, `project_run_save` adds `saved_at` to a dict payload and serializes datetimes. The file name
+folder, `project_run_save` adds `saved_at` to a dict payload when it is absent and serializes datetimes. The file name
 carries a sanitized command signature and a timestamp.
 
 ## 4. Worked example
@@ -88,8 +91,8 @@ project_run_save({'rc': rc}, cmd='pytest-health')
 | A script works in the shell but not here | The shell had `PYTHONPATH` or an activated venv; `project_run` builds both from the project. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cf0679d4
-project       2bc4c65b  unverified
-project_run   6e0944ec  unverified
-project_run_artifact 558c4cf0  unverified
+page          e63cd916
+project       2bc4c65b
+project_run   86a4d26d
+project_run_artifact 558c4cf0
 -->

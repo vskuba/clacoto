@@ -16,6 +16,7 @@ The tool does not touch diffs — it is about text.
 """
 import argparse
 import re
+import sys
 from pathlib import Path
 from subprocess import run
 
@@ -36,10 +37,15 @@ def commit_style_lint(n=1, ref='HEAD', root='.') -> list[dict]:
 
     Returns:
         [{'ref', 'subject', 'why'}, ...]; empty — the style is intact.
+
+    Raises:
+        RuntimeError: a git call failed; the text of its stderr is carried.
     """
     def git(*args):
-        return run(('git', '-C', str(root), *args), capture_output=True,
-                   text=True).stdout.splitlines()
+        done = run(('git', '-C', str(root), *args), capture_output=True, text=True)
+        if done.returncode != 0:
+            raise RuntimeError(done.stderr.strip() or f'git {" ".join(args)} failed')
+        return done.stdout.splitlines()
 
     subjects = git('log', f'-{n}', '--format=%h %s', ref)
     stems = {Path(p).stem for p in git('ls-files')} | \
@@ -63,17 +69,27 @@ def commit_style_lint(n=1, ref='HEAD', root='.') -> list[dict]:
     return out
 
 
-if __name__ == '__main__':
+def commit_style_main(argv=None) -> int:
+    """CLI: print the findings and `findings: N`; a failed git call exits non-zero.
+
+    Search: commit style cli, check a commit message from the shell, findings count.
+    """
     ap = argparse.ArgumentParser(
         description='Commit messages against the repo style; does not touch diffs.')
     ap.add_argument('-n', type=int, default=1, help='how many messages to look at')
     ap.add_argument('ref', default='HEAD', help='what to look at (HEAD, A..B)')
     ap.add_argument('--root', default='.', help='repository root')
-    ns = ap.parse_args()
+    ns = ap.parse_args(argv)
     try:
         found = commit_style_lint(ns.n, ns.ref, ns.root)
-        for item in found:
-            print(f"{item['ref']}: {item['why']}: {item['subject']}")
-        print(f'findings: {len(found)}')
     except (RuntimeError, ValueError) as err:
-        raise SystemExit(f'error: {err}')
+        print(f'error: {err}', file=sys.stderr)
+        return 1
+    for item in found:
+        print(f"{item['ref']}: {item['why']}: {item['subject']}")
+    print(f'findings: {len(found)}')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(commit_style_main())

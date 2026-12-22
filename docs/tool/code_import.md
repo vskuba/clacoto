@@ -31,14 +31,15 @@ PYTHONPATH=src:. python3 -m clacoto.code_.code_import_prefix . --names mysql_,ji
 
 `code_import` exits with the number of candidates. `code_import_prefix` is a dry-run unless
 `--apply` is passed; `--modules` selects dotted module addresses for packages the project
-owns too (only those modules move); `--exclude` skips path globs; `--rename old=new,...`
-renames components inside `clacoto.*` names.
+owns too (only those modules move); `--exclude` skips path globs; `--no-strings` leaves
+dotted string literals alone; `--prefix` defaults to `clacoto`; `--rename old=new,...` renames
+components inside `clacoto.*` names.
 
 ## 3. How it works
 
 `code_import` parses one file, collects the read names and keeps the imports whose name is
-not among them. Read counts as: any `ast.Name` occurrence (`json.dumps` reads `json`), a
-name in `__all__` (a deliberate re-export), and both branches of
+not among them. Read counts as: any `ast.Name` in Load context (`json.dumps` reads `json`, while
+`json = None` does not), a name in `__all__` (a deliberate re-export), and both branches of
 `try: import x / except ImportError: x = None` (the name as a whole is judged, not the
 import line). It deliberately leaves out `__init__.py`, `from __future__`, `import *` and
 an import line marked `# noqa`.
@@ -67,7 +68,7 @@ their package.
   `from jira_ import jira_api, jira_branches`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          545daccc
-code_import   56b5a8f2  unverified
-code_import_prefix a7191f4c  unverified
+page          6071a62d
+code_import   56b5a8f2
+code_import_prefix a7191f4c
 -->

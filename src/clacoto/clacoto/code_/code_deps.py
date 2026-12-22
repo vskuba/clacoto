@@ -26,9 +26,10 @@ rules); no second parser of module references lives here.
 
 The second half is the boundary rule of the split: **a tool must not reach into the
 core**. Core is `clacoto.clacoto.*` plus the core-in-place packages that still stand
-outside it (`tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`), the
-hooks/scripts floors, and the root registry/bootstrap `clacoto_tools.path` — all core where
-they stand (the one list `CODE_DEPS_CORE` shares with `docs/guide/clacoto.md` /
+outside it (`tool_`, `project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`) and the
+hooks/scripts floors. The root registry/bootstrap `clacoto_tools.path` is the universal
+paths/roots bootstrap, not core: every universal tool may import it, and the core uses it
+too (the one list `CODE_DEPS_CORE` shares with `docs/guide/clacoto.md` /
 `docs/rule/ecosystem.md`). A reference from anywhere else into the core is a finding: `stop`
 when its line is new or changed in the diff, `look` on existing debt — the same
 split `code_lint` uses, and tests carry no exemption. The allowlist `code_deps_allow.txt`

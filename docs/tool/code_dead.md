@@ -68,8 +68,9 @@ Three verdicts:
   a template outside the tree. A human decides.
 - **Class methods are not judged** — only module-level names. A method implementing a
   protocol is called through the base, not by name.
-- **A name defined twice** (an override, a `try/except ImportError` branch) is left alone:
-  which of the two is dead is not a counter's question.
+- **A name defined twice** (an override, a `try/except ImportError` branch) is left alone
+  in definition mode: which of the two is dead is not a counter's question. In `--keys`
+  mode the placements are judged together.
 - **Module state** (`pool`, `logger`) is not judged; of assignments only `UPPER_CASE`
   constants are taken.
 - **A syntax error is skipped silently.** The tool is auxiliary and must not fall over
@@ -80,6 +81,6 @@ Three verdicts:
   run.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          dd257e51
-code_dead     9e9bf2b7  unverified
+page          7ccaa650
+code_dead     9e9bf2b7
 -->

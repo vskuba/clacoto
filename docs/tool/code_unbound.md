@@ -43,7 +43,7 @@ Exact binding by branches: after an `if` without `else`, a name from the body is
 considered bound; after `if/else`, only what is bound in both branches. A branch that
 always exits (`return`, `raise`, `continue`, `break`) requires nothing.
 
-Four devices keep the parse silent on working code: `while chunk := f.read(...)` (the
+Five devices keep the parse silent on working code: `while chunk := f.read(...)` (the
 condition runs at least once); the loop target lives in `st.target`; `try: x = ...
 except: use(x)` (the name is usually raised before it falls); `while True: ... break`
 (you can exit only through `break`, and before it they bind); and a name bound and read
@@ -64,9 +64,9 @@ under the same condition.
 - **A loop is not an exception; it is the most frequent case.** A read at the body's start
   and a binding at its end fails on the very first iteration. If the name is bound before
   the loop, there is no find.
-- **A syntax error is skipped silently.**
+- **A file that does not parse is reported as a `why` row on stderr and counts as a finding.**
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          76758c6a
-code_unbound  f838ea1d  unverified
+page          01c87363
+code_unbound  f838ea1d
 -->

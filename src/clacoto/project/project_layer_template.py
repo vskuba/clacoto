@@ -539,12 +539,14 @@ def project_layer_template_render(name, prefix, floor='', env_policy='caller', s
     """
     slug = _project_layer_slug(name)
     import_name = slug.replace('-', '_')
-    floor = floor.strip('/').replace('\\', '/') or f'src/{import_name}'
+    floor = _project_layer_in_root(floor, 'floor') if floor else ''
+    floor = floor.strip('/') or f'src/{import_name}'
     _project_layer_check(floor, env_policy, prefix, page)
     module_path = f'{floor}/{slug}_layer.py'
     floor_base = floor.split('/')[0]
     # The importable name: the floor base stands on PYTHONPATH, so it is not a package floor.
     module_dotted = module_path[len(floor_base) + 1:-3].replace('/', '.')
+    dispatcher = _project_layer_in_root(dispatcher, 'dispatcher') if dispatcher else ''
     target = dispatcher or f'hooks/{import_name}/hook.py'
     depth = len([part for part in floor.split('/') if part])
     read_env = env_policy == 'env'
@@ -675,6 +677,14 @@ def _project_layer_check(floor: str, env_policy: str, prefix: str, page: str = '
         raise ValueError(f'env_policy is one of {_ENV_POLICIES}, got {env_policy!r}')
     if page and not re.fullmatch(r'[a-z][a-z0-9_]*', page):
         raise ValueError(f'the page must be a snake_case page name, got {page!r}')
+
+
+def _project_layer_in_root(value: str, what: str) -> str:
+    """A kit path that must stay inside the plugin root: backslashes normalized, absolute and `..` refused."""
+    normalized = value.replace('\\', '/')
+    if normalized.startswith('/') or '..' in Path(normalized).parts:
+        raise ValueError(f'the {what} must stay inside the plugin root, got {value!r}')
+    return normalized
 
 
 def _project_layer_fill(text: str, tokens: dict) -> str:

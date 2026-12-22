@@ -57,6 +57,19 @@ def test_definition_names_show_up_only_with_decls(tmp_path):
         [('Перепиши', 'def'), ('Таблица', 'class'), ('ос', 'import')]
 
 
+def test_import_module_paths_are_not_reported(tmp_path):
+    """An import's module path names another file; an imported name binds here."""
+    _file(tmp_path, 'a.py', '''
+        import русский.модуль
+        import модуль
+        from русский.модуль import имя
+    ''')
+
+    found = code_cyrillic(tmp_path, decls=True)
+
+    assert [(one['name'], one['kind']) for one in found] == [('имя', 'import')]
+
+
 def test_clause_names_are_caught_as_declaration_kinds(tmp_path):
     _file(tmp_path, 'a.py', '''
         x = 0
@@ -123,6 +136,26 @@ def test_taken_reports_scope_occupancy(tmp_path):
     assert not code_cyrillic_taken(path, 'f', 'свободно')  # nowhere — free
     assert code_cyrillic_taken(path, 'задача', 'helper')   # declared above
     assert not code_cyrillic_taken(path, 'нет', 'свободно')
+
+
+def test_taken_checks_enclosing_function_scopes(tmp_path):
+    """A closure sees the outer function's names; a nested function's locals are not outer names."""
+    path = _file(tmp_path, 'a.py', '''
+        def outer(внешний):
+            only_inner = 1
+
+            def inner():
+                local_to_inner = 2
+                return local_to_inner
+
+            return inner
+    ''')
+
+    assert code_cyrillic_taken(path, 'inner', 'внешний')       # the outer parameter
+    assert code_cyrillic_taken(path, 'inner', 'only_inner')    # the outer local
+    assert code_cyrillic_taken(path, 'outer', 'only_inner')
+    assert not code_cyrillic_taken(path, 'outer', 'local_to_inner')
+    assert code_cyrillic_taken(path, 'inner', 'local_to_inner')
 
 
 # ── implementation details ──

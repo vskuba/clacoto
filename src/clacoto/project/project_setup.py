@@ -935,7 +935,8 @@ def _project_setup_search(root: Path):
     finder = project_files_class_find(root)
     roots = [str(r) for r in finder.roots()]
     if not roots:
-        X
+        return False, (f'no search roots: declare them in {PROJECT_TOOLS_FIND_FILE} '
+                       f'(the search class returns an empty roots list)')
     query = _project_setup_probe(root)
     try:
         hits = finder.search(query)

@@ -79,6 +79,40 @@ def test_file_search_service_filter(logfile):
     assert len(hits) == 1 and 'paid' in hits[0]['_source']['line']
 
 
+def test_service_alias_resolves_through_registry(logfile):
+    """A repository name reaches the log filter as the canonical service name."""
+    tmp, _ = logfile
+    pkg = tmp / 'src' / 'clacoto_'
+    pkg.mkdir(parents=True)
+    (pkg / 'clacoto_services.py').write_text(
+        'from clacoto.project.project_services import ServiceRegistry\n'
+        "SERVICES = ServiceRegistry(services={'orders': {'repo': 'shop-service-orders'}}, "
+        "repo_prefix='shop-service-')\n", encoding='utf-8')
+    src = LogSource(kind='file', env='stage', path=str(tmp / 'app-{env}.log'),
+                    service_filter='{name}')
+    hits = project_logs_search('ERROR', 'stage', service='shop-service-orders',
+                               since='', sources=[src], root=str(tmp))
+    assert [hit['_source']['line'] for hit in hits] == [
+        line for line in (tmp / 'app-stage.log').read_text(encoding='utf-8').splitlines()
+        if 'orders' in line and 'ERROR' in line]
+
+
+def test_unknown_service_lists_the_known_ones(tmp_path):
+    """A foreign name is refused with the canonical names, not sent to the backend raw."""
+    pkg = tmp_path / 'src' / 'clacoto_'
+    pkg.mkdir(parents=True)
+    (pkg / 'clacoto_services.py').write_text(
+        'from clacoto.project.project_services import ServiceRegistry\n'
+        "SERVICES = ServiceRegistry(services={'orders': {'repo': 'shop-service-orders'}})\n",
+        encoding='utf-8')
+    (tmp_path / 'app-stage.log').write_text('', encoding='utf-8')
+    src = LogSource(kind='file', env='stage', path=str(tmp_path / 'app-{env}.log'),
+                    service_filter='{name}')
+    with pytest.raises(ValueError, match=r"no service .ledger.*orders"):
+        project_logs_search('all', 'stage', service='ledger', since='',
+                            sources=[src], root=str(tmp_path))
+
+
 def test_file_search_missing_file(tmp_path):
     src = LogSource(env='dev', path=str(tmp_path / 'nope-{env}.log'))
     with pytest.raises(ValueError, match='there is no log file'):

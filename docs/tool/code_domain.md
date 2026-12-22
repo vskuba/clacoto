@@ -66,6 +66,6 @@ nested core (`src/clacoto/clacoto/...`) is never a domain.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          322f10e7
-code_domain   2b15da58  unverified
-code_graduation 2c4ff806  unverified
+code_domain   2b15da58
+code_graduation 2c4ff806
 -->

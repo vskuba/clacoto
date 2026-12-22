@@ -14,8 +14,9 @@ Three guards sit on the same ecosystem rules, each for one kind of boundary cros
 `look` on existing debt, the same split `code_deps` and `code_lint` use; each exits with the
 number of stops.
 
-`code_eco` watches the base's code floors (`src/`, `hooks/`, `scripts/`) and its ecosystem
-artifacts for a graduated extension's distribution name `clacoto-<domain>` or package name
+`code_eco` watches the base's code floors (`src/`, `hooks/`, `scripts/`), the package
+folders `pyproject.toml` declares and its ecosystem artifacts for a graduated extension's
+distribution name `clacoto-<domain>` or package name
 `clacoto_<domain>`. No extension name lives in the module: watched names and known sites
 are read from `code_eco_allow.txt` (`extension <name>` lines; `path:line: reason` lines).
 
@@ -43,8 +44,10 @@ PYTHONPATH=src:. python3 -m clacoto.clacoto.code_.code_channel . --base origin/m
 PYTHONPATH=src:. python3 -m clacoto.clacoto.code_.code_surface . --base origin/master
 ```
 
-Without `--base` the diff base is empty (everything is existing debt, `look`). The exit
-code is the number of `stop` findings.
+Without `--base` the diff base is empty: the comparison is the working tree and index
+against `HEAD`, so a new or changed line is `stop` and existing debt is `look` (a
+production file's off-surface import is always `stop`). The exit code is the number of
+`stop` findings.
 
 ## 3. How it works
 
@@ -53,9 +56,9 @@ extension is watched by adding one line. A documented site is existing debt (`lo
 name on a new or changed line that no entry covers is `stop`.
 
 `code_channel` reads declarations from the ledger; two honest exemptions keep it quiet: a
-**ledger file** (`config_env.py`, `config_channel.py`, a repo's `.clacoto/env.json`)
-declares channels by carrying them, and a deliberate foreign literal carries a
-`# channel-owner: why` mark on its line.
+**ledger file** (`config_env.py`, `config_channel.py`, `clacoto.env.json`, a repo's
+`.clacoto/env.json`) declares channels by carrying them, and a deliberate foreign literal
+carries a `# channel-owner: why` mark on its line.
 
 `code_surface` reads the frozen list live from its declaration and the package layout from
 the base tree it ships in. A module-level import of an existing public module passes in
@@ -78,8 +81,8 @@ sites.
   `code_channel`'s — do not expect a second report here.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fcd87cb3
-code_channel  7f4d3baf  unverified
-code_eco      e9672317  unverified
-code_surface  b1adc46f  unverified
+page          a1634357
+code_channel  7f4d3baf
+code_eco      e9672317
+code_surface  b1adc46f
 -->

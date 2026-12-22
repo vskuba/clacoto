@@ -34,6 +34,7 @@ from pathlib import Path
 from clacoto.project.project import project_entry_shown
 from clacoto.project.project_env import project_env_host, project_env_registry
 from clacoto.project.project_keys import project_key
+from clacoto.project.project_services import project_service, project_service_registry
 from clacoto.project.project_tools import (PROJECT_TOOLS_LOGS_FILE, PROJECT_TOOLS_NS,
                                     project_tools_declaration, project_tools_load)
 
@@ -77,7 +78,7 @@ class LogSource:
 
 def project_logs_search(query: str, env: str, service: str = '', since: str = '1h',
                         limit: int = 100, sources=None, env_reg=None,
-                        root: str = '.') -> list[dict]:
+                        services=None, root: str = '.') -> list[dict]:
     """
     Find entries in the logs of an environment: LogSource says where, a foreign backend gives the data.
 
@@ -92,6 +93,7 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
         limit: no more entries (for a file — the tail).
         sources: a list of `LogSource`; empty — load them from `.clacoto/clacoto_/clacoto_logs.py`.
         env_reg: the environment registry (urls/keys); empty — from `.clacoto/clacoto_/clacoto_env.py`.
+        services: the service registry; empty — from `.clacoto/clacoto_/clacoto_services.py`.
         root: the project root.
 
     Returns:
@@ -100,8 +102,13 @@ def project_logs_search(query: str, env: str, service: str = '', since: str = '1
 
     Raises:
         ValueError: the source of the environment was not found, the file is missing, the url/key
-            did not assemble, or `kind='command'` (the extension is on the project side).
+            did not assemble, `service` is not in the service registry (the known names are listed),
+            or `kind='command'` (the extension is on the project side).
     """
+    if service:
+        reg = services if services is not None else project_service_registry(root)
+        if reg is not None:
+            service = project_service(reg, service)['name']
     sources = sources if sources is not None else project_logs_sources(root)
     source = _project_logs_pick(sources, env)
     if source.kind == 'file':

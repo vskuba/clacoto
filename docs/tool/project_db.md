@@ -36,8 +36,9 @@ python -m clacoto.project.project_db '<sql>' --env <env> [--service <service>]
   `src/clacoto/project/project_run_artifact.py`) without query values.
 - `--root` selects another project root.
 
-Exit codes: `0` — the query ran; `1` — the registry refused an edit; `2` — wrong environment,
-service, key, or arguments; `70` — an unhandled failure from the dispatcher.
+Exit codes: `0` — the query ran; `1` — a refusal (an edit without `--allow-write`, prod
+read-only, or a database refusal); `2` — wrong environment, service, key, or arguments; `70` —
+an unhandled failure from the dispatcher.
 
 ## 3. How it works
 
@@ -51,11 +52,11 @@ driver, not printed. The production read-only flag is checked before an edit; `-
 cannot override a registry that forbids writes. Without registries `project_db_query` raises
 `ValueError` naming the missing declaration file; it guesses neither addresses nor accounts.
 
-`--save` stores the query, environment, service, row count, and timing, not parameter values or
-credentials. Traces go to `~/.cache/<project>/runs/` through `project_run_save`: one timestamped
-file per launch, mode `0600` in a `0700` directory, a collision gets a suffix and is never
-overwritten. Only the metadata dictionary is written — secret values must not enter it. The trace
-path is printed to stderr.
+`--save` stores the query, environment, service, columns, row count, affected count, and a save
+timestamp, not parameter values or credentials. Traces go to `~/.cache/<project>/runs/` through
+`project_run_save`: one timestamped file per launch, mode `0600` in a `0700` directory, a
+collision gets a suffix and is never overwritten. Only the metadata dictionary is written —
+secret values must not enter it. The trace path is printed to stderr.
 
 ## 4. Worked example
 
@@ -93,6 +94,6 @@ python -m clacoto.project.project_db \
 | `--save` contains no values | That is intentional: the trace records the call shape, not secrets or user data. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0c29ee91
-project_db    8b19d6c5  unverified
+page          727f89f9
+project_db    8b19d6c5
 -->

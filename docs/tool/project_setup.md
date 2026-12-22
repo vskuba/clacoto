@@ -13,7 +13,7 @@ Four modules work as one setup path:
 | Module | Job |
 |--------|-----|
 | `project_setup` | `setup`: init, environment, hooks, readiness checklist |
-| `project_venv` | create `.venv` and install `.clacoto/core/requirements-tools.txt` |
+| `project_venv` | create `.venv` and install the layer's `requirements-tools.txt` (normally `.clacoto/core/requirements-tools.txt`) |
 | `project_tools` | the `cct` dispatcher: `setup`, `init`, `migrate`, `list`, `find`, `usage`, `stats`, `status`, `settings`, or a module |
 | `project_files` | the leaf that knows the fixed file names, the scaffold, and the inventory; no CLI |
 
@@ -39,7 +39,7 @@ python -m clacoto.project.project_venv [root]
   `--claude-hooks=user` writes it into `~/.claude/settings.json`.
 - `--force-bin` recreates the `~/.local/bin/cct` link to the plugin entry point. A foreign file is
   not touched.
-- `--with-rerank` installs the optional reranker into the current `.venv` and makes it required.
+- `--with-rerank` installs the optional reranker into the current venv (normally the project `.venv`; a bare system python is refused) and makes it required.
 - `--no-venv` skips creation and installation; it is a diagnosis run, not a way to make a bare
   Python import the layer.
 - `--json` prints the answer as one JSON object. Exit code `0` means no `❌`; `1` means something
@@ -49,10 +49,11 @@ python -m clacoto.project.project_venv [root]
 
 ## 3. How it works
 
-`setup` runs `init`, then ensures `.venv` and the layer dependencies, optionally writes hooks, and
-ends with a checklist. The scaffold is written only where a file is missing; existing files are
-reported as `skipped`; the report marks created files `+`, appended or replaced files `~`, and
-untouched files `=`. The files are:
+`setup` ensures `.venv` and the layer dependencies first, then runs `init`, optionally writes
+hooks, and ends with a checklist. New scaffold files are written only where missing; an existing
+scaffold file is reported as `skipped`. Appendable files are edited: `.gitignore` gets the missing
+lines, the `CLAUDE.md` section is appended or replaced, and `.clacoto/.env` gets missing keys. The
+report marks created files `+`, appended, replaced or updated files `~`, and untouched files `=`. The files are:
 
 - `.clacoto/tools/clacoto_/`: `__init__.py`, `clacoto_find.py`, `clacoto_env.py`,
   `clacoto_services.py`, `clacoto_doctor.py`, `clacoto_logs.py`, `clacoto_report.py`,
@@ -69,19 +70,20 @@ section between the `clacoto:begin`/`clacoto:end` markers is replaced whole when
 the markers stays byte for byte.
 
 The checklist checks the `~/.local/bin/cct` link, the interpreter and its imports, the ignore lines, the machine
-file `.clacoto/.env`, `CLAUDE.md`, the declarations, the search class, the project keys, the hooks,
+file `.clacoto/.env`, `CLAUDE.md`, the declarations, the search class, the project keys, `CLACOTO_NAME`, the hooks,
 and the reranker. It marks `✅` done, `❌` needs fixing, and `➖` optional and not done; under a
 non-`✅` line it prints a `↳` pointer to the exact command or file. It checks the deed, not just
-the files: a probe query for search, key names against `.env`/`.env.local` (names only; a separate
+the files: a probe query for search, key names against `.env`/`.env.local` of the main checkout (names only; a separate
 note when `.env.local` is wider than `0600`), and the hooks actually present. The venv step creates
 `.venv` with `uv venv` when `uv` is in `PATH`, otherwise with `python3 -m venv`, and installs
-`.clacoto/core/requirements-tools.txt`. It does not touch a symlinked environment or an environment
+the layer's `requirements-tools.txt` (normally `.clacoto/core/requirements-tools.txt`). It does not touch a symlinked environment or an environment
 named by `CLACOTO_PYTHON`; a `.venv` symlink is reported, not replaced. A second run is idempotent:
 nothing changes and the picture is the same. `--json` returns `{ok, root, init, venv, hooks, checks}`.
 
-The dispatcher resolves a short name in `.clacoto/tools/*/`, then in the layer; a full address is
-the canonical module path, for example `cct clacoto.project.project_db`. A name found twice is
-refused and asks for the full one. `project_files` supplies the same inventory to setup, search,
+The dispatcher resolves a short name in `.clacoto/tools/*/`, then in the layer, then in the
+discovered tool collections; the first match wins, so a project's name wins over a layer
+namesake. A full address is the canonical module path, for example
+`cct clacoto.project.project_db`. `project_files` supplies the same inventory to setup, search,
 and the dispatcher.
 
 `cct migrate --apply` moves the old tool roots into `.clacoto/tools/` with `git mv`, fixes paths
@@ -106,8 +108,8 @@ git add -A && git commit -m "Clacoto: project tools"
 cct find "one-off database query"
 ```
 
-With the plugin installed the same command is `cct setup --claude-hooks`. The setup output ends
-with `summary: N ok, M fail`; commit the scaffold and the machine file is not committed because
+With the plugin installed the same command is `cct setup --claude-hooks`. The setup output normally ends
+with `summary: N ok, M fail` (a `.venv` failure adds its `❌` line after the summary); commit the scaffold and the machine file is not committed because
 `.clacoto/.env` is ignored. If `--json` was used, read `ok` and the `checks` list instead of the
 text.
 
@@ -122,12 +124,13 @@ text.
 | `migrate` reports findings | Read the dry-run plan, commit or stash your tree, then run `cct migrate --apply`. It does not commit for you. |
 | `.env.example` was skipped | The project already owns that name; the layer example goes to `.clacoto/.env.example`. |
 | A scaffold file is `skipped` | `init` never overwrites existing files. Edit the file by hand or diff the templates in `.clacoto/core/src/clacoto/project/template/`. |
-| `setup` exits `1` | Read the `❌` lines; each carries the fix command. `➖` lines are optional. |
+| `setup` exits `1` | Read the `❌` lines; each carries the fix command or file. `➖` lines are optional. |
+| The search probe fails with `no search roots` | The search class returns an empty roots list; declare roots in the search declaration. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          31c28877
-project_files 99b0f81d  unverified
-project_setup 64de4f78  unverified
-project_tools 025b54f2  unverified
-project_venv  9b98cacb  unverified
+page          6ee4918c
+project_files 99b0f81d
+project_setup 64de4f78
+project_tools 025b54f2
+project_venv  9b98cacb
 -->

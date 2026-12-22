@@ -37,10 +37,11 @@ The same command is `python -m clacoto.code_.code_lint <root> [options]`.
 | `--check` | report only, write nothing — the default behaviour |
 | `--fix` | move private definitions below publics and the `__main__` guard last; only the order rules are fixed |
 | `--dry` | with `--fix`: show a unified diff, write nothing (without `--fix` it exits 2) |
-| `--coverage` | list public functions that no test references by name (T9); a hint, exits 0 |
+| `--coverage` | list public functions that no test references by name (T9); a hint, exits 0 (a missing root still exits 2) |
 
 Exit codes: 0 when there is no `stop` finding; 1 when a `stop` remains or `--fix` refuses a manual
-rewrite; 2 for a bad invocation or an unreadable root. `--coverage` always exits 0.
+rewrite; 2 for a bad invocation or a missing root. `--coverage` exits 0 whatever it reports
+(a missing root still exits 2).
 
 ## 3. How it works: profiles and levels
 
@@ -92,13 +93,13 @@ previous interval.
 - Outside a git repository everything counts as new code, so every finding is `stop`. Inside a
   repository the CLI measures changedness against HEAD plus the working tree and index; the deploy
   passes its selected base (`origin/master` here) in addition.
-- A file with a syntax error is skipped by the AST rules rather than reported; an unreadable path is
+- A file with a syntax error is skipped by the AST rules rather than reported; a missing path is
   a `RuntimeError` and exits 2. `--coverage` searches by name and misses indirect coverage by design.
 - The generated documentation block and the generated `hooks/hooks.json` are not guessed from the
   source; regenerate them with their own commands (`docs/tool/docs_blocks.md`,
   `docs/guide/hook_dispatcher.md`).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          891a7c96
-code_lint     a22f53f7  unverified
+page          ad990d17
+code_lint     a22f53f7
 -->

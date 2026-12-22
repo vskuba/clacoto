@@ -66,6 +66,11 @@ def test_scripts_floor_names_the_module_without_the_floor_base():
     (dict(name='Bad_Name', prefix='CLACOTO_DEMO'), 'name'),
     (dict(name='clacoto-demo', prefix='demo'), 'prefix'),
     (dict(name='clacoto-demo', prefix='CLACOTO_DEMO', floor='../outside'), 'floor'),
+    (dict(name='clacoto-demo', prefix='CLACOTO_DEMO', floor='/absolute'), 'floor'),
+    (dict(name='clacoto-demo', prefix='CLACOTO_DEMO',
+          dispatcher='/outside/hook.py'), 'dispatcher'),
+    (dict(name='clacoto-demo', prefix='CLACOTO_DEMO',
+          dispatcher='../outside/hook.py'), 'dispatcher'),
     (dict(name='clacoto-demo', prefix='CLACOTO_DEMO', env_policy='both'), 'env_policy'),
 ])
 def test_parameters_a_kit_cannot_be_built_from_are_refused(kwargs, part):

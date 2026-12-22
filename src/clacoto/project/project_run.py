@@ -100,15 +100,11 @@ def project_run_python(source: str = '', path: str = '', module: str = '',
         return 124
 
 
-# ── the implementation details ──
+def project_run_main(argv=None) -> int:
+    """CLI: run one source with the project interpreter; conflicting sources exit 2.
 
-def _async_wrap(source: str) -> str:
-    """A coroutine body -> a standalone program: `async def _main()` and `asyncio.run`."""
-    body = '\n'.join('    ' + line for line in source.splitlines()) or '    pass'
-    return 'import asyncio\n\n\nasync def _main():\n' + body + '\n\n\nasyncio.run(_main())\n'
-
-
-if __name__ == '__main__':
+    Search: run project python from the command line, one-off script cli, async body cli.
+    """
     parser = argparse.ArgumentParser(
         description='A one-off Python in the project environment: its own directory, its own .venv, its own PYTHONPATH.',
         epilog="examples: -c 'import sys; print(sys.path)' | -a 'print(await f())' | "
@@ -125,12 +121,20 @@ if __name__ == '__main__':
                         help='do not pass these inherited environment variables '
                              '(or PREFIXES with *) to the child process, comma separated')
     parser.add_argument('args', nargs=argparse.REMAINDER, help='the arguments to the program')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+
+    stdin_source = args.target == '-'
+    file_source = args.target not in ('', '-') and not (
+        args.code or args.async_code or args.module)
+    sources = sum(bool(one) for one in (
+        args.code, args.async_code, args.module, stdin_source, file_source))
+    if sources > 1:
+        parser.error('exactly one source is needed: -c, -a, -m, a file or -')
 
     code, is_async = args.code, False
     if args.async_code:
         code, is_async = args.async_code, True
-    if args.target == '-':
+    if stdin_source:
         code = sys.stdin.read()
 
     file_path = '' if args.target in ('', '-') else args.target
@@ -141,9 +145,23 @@ if __name__ == '__main__':
     if file_path and (code or args.module):
         args.args = [file_path] + list(args.args)
         file_path = ''
+    strip = tuple(part.strip() for part in args.strip.split(',') if part.strip())
     try:
-        raise SystemExit(project_run_python(source=code, path=file_path, module=args.module,
-                                            argv=args.args, is_async=is_async,
-                                            timeout=args.timeout))
+        return project_run_python(source=code, path=file_path, module=args.module,
+                                  argv=args.args, is_async=is_async,
+                                  timeout=args.timeout, strip=strip)
     except ValueError as err:
-        raise SystemExit(f"error: {err}")
+        print(f"error: {err}", file=sys.stderr)
+        return 1
+
+
+# ── the implementation details ──
+
+def _async_wrap(source: str) -> str:
+    """A coroutine body -> a standalone program: `async def _main()` and `asyncio.run`."""
+    body = '\n'.join('    ' + line for line in source.splitlines()) or '    pass'
+    return 'import asyncio\n\n\nasync def _main():\n' + body + '\n\n\nasyncio.run(_main())\n'
+
+
+if __name__ == '__main__':
+    raise SystemExit(project_run_main())

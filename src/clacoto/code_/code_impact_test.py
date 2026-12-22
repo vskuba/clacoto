@@ -22,6 +22,21 @@ def test_layers_in_fixed_order_within_file_and_line(tmp_path):
     assert [one['text'] for one in hits if one['layer'] == 'code'] == ['photo_batch = 1']
 
 
+def test_markup_and_style_extensions_are_markup(tmp_path):
+    """JS-family, page-template and style files share the markup layer with `.js` and `.html`."""
+    web = tmp_path / 'web'
+    web.mkdir()
+    names = ('a.js', 'a.mjs', 'a.jsx', 'a.ts', 'a.tsx', 'a.vue',
+             'a.html', 'a.htm', 'a.css', 'a.scss')
+    for name in names:
+        _file(web, name, 'photo_batch\n')
+
+    hits = code_impact('photo_batch', tmp_path)
+
+    assert {one['file'] for one in hits} == {f'web/{name}' for name in names}
+    assert all(one['layer'] == 'markup' for one in hits)
+
+
 def test_paths_relative_comment_lines_counted_and_text_clean(tmp_path):
     _file(tmp_path, 'mod.py', "value = photo_batch\n\n# about photo_batch as a word\n")
     _file(tmp_path, 'long.py', 'x = photo_batch + ' + '1 + ' * 40 + '1\n')

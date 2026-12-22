@@ -46,9 +46,13 @@ CODE_IMPACT_ORDER = ('code', 'markup', 'tests', 'docs')
 # **python is embedded**, which imports names (`from src.worker… import
 # chat_worker_flight_busy`). Without this extension the walk saw the caller not at all, and
 # `code_dead` confidently called a working function dead.
-CODE_IMPACT_SUFFIXES = ('.py', '.js', '.mjs', '.ts', '.tsx', '.vue',
-                        '.html', '.css', '.md', '.sql', '.json', '.yml',
+CODE_IMPACT_SUFFIXES = ('.py', '.js', '.mjs', '.jsx', '.ts', '.tsx', '.vue',
+                        '.html', '.htm', '.css', '.scss', '.md', '.sql', '.json', '.yml',
                         '.yaml', '.toml', '.sh')
+# The frontend and style extensions are markup, not code: `.ts`/`.tsx`/`.jsx`/`.vue`
+# are JS-family and page templates, `.css`/`.scss` style sheets, `.htm` the HTML twin.
+CODE_IMPACT_MARKUP_SUFFIXES = ('.js', '.mjs', '.jsx', '.ts', '.tsx', '.vue',
+                               '.html', '.htm', '.css', '.scss')
 
 
 def code_impact(name: str, root='.') -> list[dict]:
@@ -150,7 +154,7 @@ def _short(base: Path, path) -> str:
 
 def _layer(where: str) -> str:
     """The layer by path: code → markup → tests → docs — by order, not alphabetically."""
-    if where.endswith(('.js', '.html')):
+    if where.endswith(CODE_IMPACT_MARKUP_SUFFIXES):
         return 'markup'
     top = Path(where).parts[0] if Path(where).parts else ''
     if top in ('tests', 'test'):

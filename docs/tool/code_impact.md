@@ -36,11 +36,12 @@ names from the leaving diff (`--base`, default `origin/master`) when none are pa
 
 ## 3. How it works
 
-`code_impact` searches a whole word across `.py`, `.js`, `.mjs`, `.ts`, `.tsx`, `.vue`,
-`.html`, `.css`, `.md`, `.sql`, `.json`, `.yml`, `.yaml`, `.toml` and `.sh`. The shell
-files are there because projects embed Python in `deploy.sh`; without them a working
-function looked dead to `code_dead`. Results are grouped by layer in editing order: code,
-markup, tests, docs.
+`code_impact` searches a whole word across `.py`, `.js`, `.mjs`, `.jsx`, `.ts`, `.tsx`,
+`.vue`, `.html`, `.htm`, `.css`, `.scss`, `.md`, `.sql`, `.json`, `.yml`, `.yaml`, `.toml`
+and `.sh`. The shell files are there because projects embed Python in `deploy.sh`; without
+them a working function looked dead to `code_dead`. Results are grouped by layer in editing
+order: code, markup, tests, docs; the JS-family, page-template and style files
+(`.js`, `.mjs`, `.jsx`, `.ts`, `.tsx`, `.vue`, `.html`, `.htm`, `.css`, `.scss`) are markup.
 
 `code_strip` sits above `code_impact`'s findings. A line where the name was a whole entry
 (a dict key, an argument, a constant) is removed together with the continuous comment
@@ -67,8 +68,8 @@ new line but also what lies nearby.
   a description.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8964ed65
-code_impact   3c794722  unverified
-code_strip    709c8eb0  unverified
-code_wording  7b3d3ae8  unverified
+page          510de493
+code_impact   3c794722
+code_strip    709c8eb0
+code_wording  7b3d3ae8
 -->

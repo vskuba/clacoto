@@ -51,9 +51,11 @@ lists uncommitted files in the checkout (including untracked files), and `behind
 the tip has fallen behind its origin branch. `files` is the diff stat between the lines: what a
 bump would bring. `ancestor` says whether the gitlink is already contained in the checkout.
 
-`bump` fetches the target from the second checkout. If the checkout's HEAD is not an ancestor of
-the target, it merges HEAD into the target through a temporary branch, so the second line is
-preserved instead of being overwritten. It returns `{project, layer, sha, merged, files}` and does
+With `--from`, `bump` fetches the target from that second checkout; without it, the target
+resolves in the submodule itself (local branches there are stale, so use `origin/<branch>` after a
+fetch or pass `--from`). If the checkout's HEAD is not an ancestor of the target, it merges HEAD
+into the target through a temporary branch, so the second line is preserved instead of being
+overwritten. It returns `{project, layer, sha, merged, files}` and does
 not commit. A content conflict is refused in words: the interrupted merge is aborted, the checkout
 returns to its former line, and the temporary branch is removed. A checkout standing on a branch is
 also refused before any movement, because bump detaches HEAD.
@@ -79,11 +81,11 @@ empty and `synced` is true, there is nothing to bump.
 | `synced` is true but the panel misses an edit | The edit is uncommitted (`dirty`), the checkout is behind its origin, or the pointer was not committed in the same change. Commit it and stage `.clacoto/core` with it. |
 | `bump` refuses with a content conflict | Two lines changed the same place. Resolve it by hand in the checkout; the tool returned the checkout to its former line and left no temporary branch. |
 | `bump` refuses because the checkout is on a branch | A branch would be lost by detaching HEAD. Merge the line by hand or move the checkout to a detached state first. |
-| A sha is passed to `--line` | `git fetch` takes a ref name, not a sha. Fetch the branch and pass the ref. |
+| A sha is passed to `--line` with `--from` | `git fetch` takes a ref name, not a sha. Fetch the branch and pass the ref; without `--from`, a sha already in the submodule resolves. |
 | `state` reports a different project than expected | Pass `--project DIR`; the output names both the project and the layer it used. |
 | The project push hook rejects the pointer | The new tip must be on the layer's origin, not only in a local object. Push the layer first. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          081cf8e7
-project_submodule 41b130b9  unverified
+page          9e3b5830
+project_submodule 41b130b9
 -->

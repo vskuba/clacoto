@@ -11,7 +11,7 @@ Search: project doctor before a release, are keys hosts and databases alive, one
 Use the doctor before a release or after changing a registry, a key, or a host. It answers whether
 the declared accesses are alive, not whether the application is correct. The checks come from
 `.clacoto/tools/clacoto_/clacoto_doctor.py` (`clacoto_doctor_checks(env=...)`) or, when that file
-has no checks, from the environment registry. The doctor also always adds the tool-shadowing check
+has no `clacoto_doctor_checks` function, from the environment registry. The doctor also always adds the tool-shadowing check
 and the `.clacoto/.env` machine-file check.
 
 The order is: declare the checks, run the doctor, then fix the `❌` lines before deploying.
@@ -26,8 +26,8 @@ python -m clacoto.project.project_doctor [--env ENV] [--only SUBSTRING] [--root 
 - `--only` runs only checks whose name or group contains the substring, case-insensitive.
 - `--root` selects another project root.
 
-Exit codes: `0` — no failed check (optional `➖` does not fail); `1` — at least one `❌`; `2` — no
-checks were found: neither a doctor declaration nor an environment registry.
+Exit codes: `0` — no failed check (optional `➖` does not fail); `1` — at least one `❌`; `2` —
+neither a doctor declaration nor an environment registry is present.
 
 ## 3. How it works
 
@@ -39,11 +39,12 @@ checks that a file exists. A check returns `(ok, detail)`; `ok` may be `None` fo
 that is not done. An exception inside a check becomes a `❌` with the exception class in the
 detail. A `hint` is printed only under a non-`✅` line; key values never appear in the report —
 only key names, hosts, and failure reasons. `project_doctor_text` groups the lines and ends with
-`summary: N ok, M fail`; `project_doctor_rc` only looks at `ok is False`.
+`summary: N ok, M fail` (plus `, K optional` when any are optional); `project_doctor_rc` only looks
+at `ok is False`.
 
 The shared checks resolve hosts from the environment registry and require the MySQL key names when
 the registry declares databases. The machine-file check looks at `.clacoto/.env`: it must exist, be
-closed (`0600`), and not be tracked by git. It reports which keys are set, never their values.
+closed to group and others (the template is `0600`), and not be tracked by git. It reports which keys are set, never their values.
 
 ## 4. Worked example
 
@@ -79,12 +80,12 @@ def clacoto_doctor_checks(env=''):
 |---------|---------------|
 | Exit `2`, `there are no checks` | Neither `clacoto_doctor_checks` nor an environment registry is declared. Add one; see [`project_env.md`](project_env.md). |
 | `clacoto_doctor_checks` is ignored | The function name is fixed. A differently named function is not loaded; the doctor falls back to the shared checks. |
-| `--only` prints no lines | No check name or group contains the substring; the exit code is `0` because no check failed. |
+| `--only` prints only the summary | No check name or group contains the substring; the exit code is `0` because no check failed. |
 | A key is `❌` but the value is in `.clacoto/.env` | The machine file is not a key file; project keys come from the main checkout's app files. See [`../guide/project_config.md`](../guide/project_config.md) §5. |
-| A host check fails only from a worktree | The registry or key files are read from the main checkout; verify the environment's DNS/network rather than the worktree path. |
+| A host check fails only from a worktree | The keys come from the main checkout; the registry is read from the project root you pass. Verify the environment's DNS/network rather than the worktree path. |
 | Optional line is `➖` | The check returned `None`; it is not a failure and does not change the exit code. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3f536c6e
-project_doctor befd652a  unverified
+page          c6746f23
+project_doctor befd652a
 -->
