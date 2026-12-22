@@ -762,7 +762,8 @@ The event shares the search's `search_id` with the `find.show` record, so one id
 whole decision. A new search closes an older pending choice as `none_fit`; the Stop hook (and
 UserPromptSubmit) closes any still-open pending choice as `none_fit` when no listed tool was used
 — that is the miss signal for the tool loop. The miss registry (`tool_missing`, §6.7) also gets
-the `none_fit` step.
+the searched steps of a chain that ended in `none_fit`, each with its chain id and index; a flat
+search keeps its one query step. The whole glued query is never a miss step.
 
 **Link window.** After `none_fit` the search stays open for linking in the same session, until
 the next find, `search.choice_link_minutes` minutes, or `search.choice_link_calls` observed tool
@@ -865,8 +866,16 @@ switch `TOOL_USAGE_OFF`; the path is changed by `TOOL_MISSING_FILE`:
 | `t`, `session`, `cwd` | the same as in the show-journal record |
 | `project` | the project basename: git toplevel from cwd; no git — the cwd basename |
 | `query`, `step` | the whole query and the text of the miss step |
+| `chain_id`, `step_index` | the chain identity and the 1-based searched step index; absent on a flat miss |
 | `lexical`, `lexical_score`, `confidence` | the lexical peak, its raw weight and normalized confidence percent — **if** there were (an empty output — null) |
 | `context` | the last human utterance before the search, ≤400 characters, in one line |
+
+A chain closed as `none_fit` records its weak (not confident) searched steps with the chain id and
+index; its `none` steps were already recorded by the show journal, and agent-work steps are never
+misses. The reader ignores old whole-query rows that glued a chain's steps into one string: the
+exact old shape is a row without chain identity whose step equals its query and matches the query
+or joined step texts of a multi-step chain record in the same session, when that phrase is not
+itself one of the chain's steps. The registry is not rewritten.
 
 Old registry rows with `reranker` / `reranker_score` still read; those fields are ignored and no
 new row writes them.

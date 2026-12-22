@@ -560,6 +560,12 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
         final_session = str(uuid.uuid4())
         results.append({'phase': 'final', 'session_id': final_session,
                         **_drill_call(runner, prompts['final'], ctx, final_session)})
+        if ask_verdict:
+            verdicts = _drill_rows_of_kind(ctx, ('loop.verdict',))
+            if verdicts and not _drill_verdict_fired(verdicts):
+                # The probe after the miss sessions ran before the final session's rows existed;
+                # ask again in the final session so the verdict counts the whole drill.
+                tool_loop_drill_verdict(ctx, session_id=final_session)
         rows = tool_loop_drill_steps(ctx, results, ask_verdict=ask_verdict)
         split_rows = tool_loop_drill_split_steps(ctx, steps) if steps else []
         rows += split_rows
@@ -823,25 +829,61 @@ def _drill_split_chain_detail(chain, expected) -> tuple:
 
 
 def _drill_split_miss_detail(chain, rows, expected) -> tuple:
+    """The split misses: each searched step that was not confident has a per-step row.
+
+    The row carries the chain id and the 1-based step index; the agent-work steps and the whole
+    glued query are never steps. A confident searched step is not a miss, so it is not required.
+    """
     want = _drill_split_expected(expected)
     searched = [one for one in want if not one['agent']]
     agent = [one for one in want if one['agent']]
     if not chain:
         return False, 'no pre-split chain to bind per-step misses'
-    cid = str(chain.get('chain_id') or '')
-    mine = [one for one in rows if cid and str(one.get('chain_id') or '') == cid]
-    if not mine:
-        mine = [one for one in rows
-                if str(one.get('step') or '') in {one['text'] for one in searched}]
-    got = {str(one.get('step') or '') for one in mine}
-    missing = [one['text'] for one in searched if one['text'] not in got]
-    bad = [one['text'] for one in agent if one['text'] in got or one['text'] in {
-        str(row.get('step') or '') for row in rows}]
-    if missing or bad:
-        return False, (f'per-step misses expected for {len(searched)} searched step(s); got '
-                       f'{len(mine)} row(s) ({", ".join(sorted(got)) or "none"}); missing: '
-                       f'{", ".join(missing) or "none"}; agent step leaked: {", ".join(bad) or "no"}')
-    return True, f'{len(mine)} miss row(s), every searched step covered; agent work absent'
+    chain_steps = [step for step in (chain.get('steps') or []) if isinstance(step, dict)]
+    verdicts = {str(step.get('text') or '').strip(): str(step.get('verdict') or '')
+                for step in chain_steps}
+    required = [one['text'] for one in searched
+                if verdicts.get(one['text'], '') != 'confident']
+    searched_texts = {one['text'] for one in searched}
+    agent_texts = {one['text'] for one in agent}
+    glued_texts = {str(chain.get('query') or '').strip(),
+                   ' '.join(one['text'] for one in want)}
+    glued_texts.discard('')
+    mine = [row for row in rows if str(row.get('step') or '').strip() in searched_texts]
+    missing, unidentified = [], []
+    for text in required:
+        matched = [row for row in mine if str(row.get('step') or '').strip() == text]
+        if not matched:
+            missing.append(text)
+            continue
+        if not any(str(row.get('chain_id') or '') and _drill_step_index(row) > 0
+                   for row in matched):
+            unidentified.append(text)
+    glued = [str(row.get('step') or '') for row in rows
+             if str(row.get('step') or '').strip() in glued_texts]
+    leaked = [str(row.get('step') or '') for row in rows
+              if str(row.get('step') or '').strip() in agent_texts]
+    if missing or unidentified or glued or leaked:
+        parts = [f'per-step misses expected for {len(required)} searched step(s)']
+        if missing:
+            parts.append(f'missing: {", ".join(missing)}')
+        if unidentified:
+            parts.append(f'without chain id and step index: {", ".join(unidentified)}')
+        if glued:
+            parts.append(f'glued phrase leaked: {", ".join(sorted(set(glued)))}')
+        if leaked:
+            parts.append(f'agent step leaked: {", ".join(sorted(set(leaked)))}')
+        return False, '; '.join(parts)
+    return True, (f'{len(mine)} miss row(s), every searched miss step carries chain id and '
+                  'step index; agent work and the glued phrase absent')
+
+
+def _drill_step_index(row: dict) -> int:
+    """A miss row's step index; a missing or broken value reads as zero (not identified)."""
+    try:
+        return int(row.get('step_index') or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _drill_split_candidate_detail(chain, decisions, expected, need: str = '') -> tuple:
@@ -1331,6 +1373,11 @@ def _drill_created_names(created: dict) -> set:
     return {str(created['module']), stem}
 
 
+def _drill_verdict_fired(rows) -> bool:
+    """Whether any journaled loop verdict fired; the one predicate the report and the run share."""
+    return any(one.get('fired') or str(one.get('reason')) == 'fired' for one in rows or [])
+
+
 def _drill_verdict_line(ctx: dict, ask_verdict: bool) -> tuple:
     """The verdict step: the `loop.verdict` event the hook journals, or an honest "not journaled".
 
@@ -1359,7 +1406,7 @@ def _drill_verdict_line(ctx: dict, ask_verdict: bool) -> tuple:
             asked += ' (the hook journaled that answer)'
     if not events:
         return False, 'verdict not journaled (no `loop.verdict` event in the drill store)' + asked, True
-    fired = [one for one in events if one.get('fired') or str(one.get('reason')) == 'fired']
+    fired = [one for one in events if _drill_verdict_fired([one])]
     last = events[-1]
     counts = (f"seen {last.get('seen', '?')}, matured {last.get('matured', '?')}, "
               f"mode {last.get('mode', '?')}, thresholds "

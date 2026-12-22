@@ -160,6 +160,75 @@ def test_pending_closes_as_none_fit_when_no_listed_tool_runs(env):
     assert Path(os.environ['TOOL_MISSING_FILE']).exists()
 
 
+def test_chain_none_fit_records_one_miss_per_searched_step(env, monkeypatch):
+    """A chain that ends none_fit records each searched step with its chain id and index.
+
+    The whole query is not a step: the two weak searched steps are the misses, and the agent-work
+    step is not searched at all, so it never gets a miss row.
+    """
+    import clacoto.tool_.tool_missing as missing_mod
+    from clacoto.tool_ import tool_find_journal as find_journal
+    from clacoto.tool_.tool_missing import tool_missing_load
+
+    monkeypatch.setattr(missing_mod, 'claude_session_transcript_path',
+                        lambda session, cwd='': '')
+    query = ('find the last error in a log file find the code line that raised an error '
+             'write a short markdown note')
+    steps = [
+        {'text': 'find the last error in a log file', 'lexical': 'systemd_journal_tail',
+         'lexical_score': 17.7, 'confidence': 82.42, 'verdict': 'weak',
+         'choices': [_choice('demo_do')], 'ambiguous': True,
+         'chain_id': 'cid-chain', 'step_index': 1, 'agent': False},
+        {'text': 'find the code line that raised an error', 'lexical': 'git_command_need',
+         'lexical_score': 9.89, 'confidence': 52.39, 'verdict': 'weak',
+         'choices': [_choice('demo_other')], 'ambiguous': True,
+         'chain_id': 'cid-chain', 'step_index': 2, 'agent': False},
+        {'text': 'write a short markdown note', 'verdict': 'agent',
+         'choices': [], 'ambiguous': False,
+         'chain_id': 'cid-chain', 'step_index': 3, 'agent': True},
+    ]
+    assert find_journal.tool_find_journal_add(query, find_journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
+                                              steps, search_id='sid-chain', chain_id='cid-chain',
+                                              split_by='agent')
+    record, = find_journal.tool_find_journal_load()
+    session = str(record['session'])
+    assert tool_find_choices_pending_save(session, record)
+    assert tool_find_choices_close(session) == 'none_fit'
+
+    rows = tool_missing_load()
+    assert [row['step'] for row in rows] == ['find the last error in a log file',
+                                             'find the code line that raised an error']
+    assert all(row.get('chain_id') == 'cid-chain' for row in rows)
+    assert [row.get('step_index') for row in rows] == [1, 2]
+    assert all(row['step'] not in (query, 'write a short markdown note') for row in rows)
+
+
+def test_chain_none_fit_skips_confident_and_agent_steps(env, monkeypatch):
+    """Only a searched step that ended unconfident is a miss; a confident step and agent work are not."""
+    import clacoto.tool_.tool_missing as missing_mod
+    from clacoto.tool_.tool_missing import tool_missing_load
+
+    monkeypatch.setattr(missing_mod, 'claude_session_transcript_path',
+                        lambda session, cwd='': '')
+    session = 's-chain-filter'
+    record = {'t': time.time(), 'session': session, 'cwd': str(env), 'kind': 'chain',
+              'search_id': 'sid-filter', 'chain_id': 'cid-filter',
+              'query': 'confident step weak step agent step',
+              'choices': [_choice('demo_weak')],
+              'steps': [
+                  {'text': 'confident step', 'verdict': 'confident', 'chain_id': 'cid-filter',
+                   'step_index': 1, 'choices': []},
+                  {'text': 'weak step', 'verdict': 'weak', 'chain_id': 'cid-filter',
+                   'step_index': 2, 'choices': [_choice('demo_weak')]},
+                  {'text': 'agent step', 'verdict': 'agent', 'agent': True,
+                   'chain_id': 'cid-filter', 'step_index': 3, 'choices': []}]}
+    assert tool_find_choices_pending_save(session, record)
+    assert tool_find_choices_close(session) == 'none_fit'
+    rows = tool_missing_load()
+    assert [row['step'] for row in rows] == ['weak step']
+    assert rows[0].get('chain_id') == 'cid-filter' and rows[0].get('step_index') == 2
+
+
 def test_a_later_run_inside_the_window_links_as_used_after_pick(env):
     """A none_fit keeps a bounded link window; a later offered run overrides it with its rank."""
     _pending(env, search_id='sid-late')

@@ -8,7 +8,10 @@ context a miss is useless: "send a callback again" says nothing about what the h
 Here each such step gets its own line in `~/.cache/tool_usage/missing.jsonl` with the project and
 the last human remark before the search; `tool_missing_report` collapses the lines into a
 repetition table — what is searched again and again is the candidate for a tool
-(`docs/retrospective.md`, §3.2–3.3).
+(`docs/retrospective.md`, §3.2–3.3). The reader also ignores old whole-query rows that glued a
+chain's steps into one string (no chain identity, step equal to query and to a multi-step chain's
+query or joined steps in the same session, when that phrase is not itself a step); the registry
+itself is never rewritten.
 
     python3 -m clacoto.tool_.tool_missing [--days N] [--project X] [--limit N] [--json] [--backfill]
 
@@ -177,12 +180,12 @@ def tool_missing_load(days=None, project=None, path=None) -> list:
     target = _target(path)
     out = _missing_legacy_load(target, days, project)
     if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
-        return out
+        return _missing_without_glued(out)
     from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
                                                  clacoto_journal_merge)
     envelopes = clacoto_journal_load(days=int(days or 0), kind='find.miss', project=project or '')
     rows = [row for row in (clacoto_journal_legacy(e) for e in envelopes) if row is not None]
-    return clacoto_journal_merge(rows, out, _missing_merge_key)
+    return _missing_without_glued(clacoto_journal_merge(rows, out, _missing_merge_key))
 
 
 def tool_missing_report(days=None, project=None) -> list:
@@ -283,6 +286,62 @@ def _missing_legacy_load(target, days, project) -> list:
         if project and row.get('project') != project:
             continue
         out.append(row)
+    return out
+
+
+def _missing_without_glued(rows: list) -> list:
+    """Drop legacy whole-query rows that glued a chain's steps into one string.
+
+    The old `none_fit` close wrote the whole query as a step even when the search was a chain.
+    The exact old shape is a row without chain id, index or agent mark whose step equals its
+    query, matching the query or space-joined steps of a multi-step chain in the same session
+    when that phrase is not itself one of the chain's steps. The real per-step rows (they carry
+    chain id and step index), one-step chain misses and flat misses are kept. The registry itself
+    is never rewritten; only the reader ignores the old rows.
+    """
+    if not rows:
+        return rows
+    if not any(_is_glued_candidate(row) for row in rows):
+        return rows
+    glued = _missing_chain_glued()
+    if not glued:
+        return rows
+    return [row for row in rows
+            if not (_is_glued_candidate(row)
+                    and (str(row.get('session') or ''), str(row.get('step') or '')) in glued)]
+
+
+def _is_glued_candidate(row: dict) -> bool:
+    """The legacy glued-row shape: no chain identity and the query repeated as the step."""
+    return (not row.get('chain_id') and not row.get('step_index') and not row.get('agent')
+            and str(row.get('step') or '') == str(row.get('query') or ''))
+
+
+def _missing_chain_glued() -> set:
+    """The `(session, text)` pairs a chain glued into one phrase: its query and joined steps."""
+    try:
+        records = tool_find_journal_load()
+    except Exception:                                  # noqa: BLE001 — a broken show journal hides no miss
+        return set()
+    out = set()
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        if not (record.get('chain_id') or record.get('split_by')
+                or str(record.get('kind') or '') == 'chain'):
+            continue
+        steps = [str(step.get('text') or '') for step in (record.get('steps') or [])
+                 if isinstance(step, dict)]
+        steps = [text for text in steps if text]
+        if len(steps) < 2:
+            continue
+        session = str(record.get('session') or '')
+        query = str(record.get('query') or '')
+        if query and query not in steps:
+            out.add((session, query))
+        joined = ' '.join(steps)
+        if joined and joined not in steps:
+            out.add((session, joined))
     return out
 
 

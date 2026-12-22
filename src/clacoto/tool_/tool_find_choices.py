@@ -10,7 +10,8 @@ numbered choices, each with a one-line description and its ready run line, and t
 pick one or reply that none fits. The choice is captured mechanically on the next tool call (a
 `cct <module>` or an import of the listed tool) into the journal as `find.choice` with
 `outcome: chosen:<tool>` and the search id; a turn that ends without a listed tool gives
-`outcome: none_fit` (a miss signal). The search also stays open for linking after that
+`outcome: none_fit` (a miss signal); for a chain that signal is recorded per searched step with
+its chain id and index, never as the glued query. The search also stays open for linking after that
 `none_fit` for a bounded window (the same session, until the next find, N minutes or M tool
 calls): a later run of an offered candidate (or of a tool whose module matches it) writes
 `outcome: used_after_pick` with the candidate rank, which overrides the earlier `none_fit` in
@@ -240,6 +241,10 @@ def tool_find_choices_pending_save(session: str, record: dict) -> bool:
              'choices': choices,
              't': record.get('t') if record.get('t') is not None else time.time(),
              'calls': 0}
+    chain_id = str(record.get('chain_id') or '')
+    if chain_id:
+        state['chain_id'] = chain_id
+        state['steps'] = _pending_chain_steps(record, chain_id)
     try:
         return _choice_state_write(_pending_path(session), state)
     except OSError:
@@ -346,12 +351,7 @@ def tool_find_choices_close(session: str, pending: dict | None = None,
         tool_find_choices_link_clear(session)
     try:
         from clacoto.tool_.tool_missing import tool_missing_add
-        query = str(pending.get('query') or '')
-        tool_missing_add({'t': time.time(), 'session': session,
-                          'cwd': str(pending.get('cwd') or ''),
-                          'query': query,
-                          'steps': [{'text': query, 'verdict': 'none',
-                                     'lexical': None}]})
+        _close_miss_add(tool_missing_add, session, pending)
     except Exception:                                      # noqa: BLE001 — miss is a hint, never a gate
         pass
     return 'none_fit'
@@ -792,3 +792,70 @@ def _learn_chosen(pending: dict, choice: dict, session: str) -> str:
                                session=session, source='chosen')
     except Exception:                                      # noqa: BLE001 — memory is an improvement, not a gate
         return ''
+
+
+def _pending_chain_steps(record: dict, chain_id: str) -> list:
+    """The compact steps of a chain record, kept for the per-step misses at `none_fit` close.
+
+    Search: pending chain steps, remember searched steps for none fit misses, chain step state
+    """
+    out = []
+    for position, step in enumerate(record.get('steps') or [], 1):
+        if not isinstance(step, dict):
+            continue
+        text = str(step.get('text') or '')
+        if not text:
+            continue
+        out.append({'text': text,
+                    'verdict': str(step.get('verdict') or ''),
+                    'lexical': step.get('lexical'),
+                    'lexical_score': step.get('lexical_score'),
+                    'confidence': step.get('confidence'),
+                    'chain_id': str(step.get('chain_id') or chain_id),
+                    'step_index': _step_index_of(step.get('step_index'), position),
+                    'agent': bool(step.get('agent'))})
+    return out
+
+
+def _step_index_of(value, default: int) -> int:
+    """A step index as an int; a missing or broken value keeps the caller's default."""
+    try:
+        return int(value or default)
+    except (TypeError, ValueError):
+        return default
+
+
+def _close_miss_add(tool_missing_add, session: str, pending: dict) -> None:
+    """Record the misses of a closed choice: the chain's searched steps, never the glued query.
+
+    A flat search keeps its one query miss. A chain's `none` steps were already written when the
+    show journal recorded them; the `weak` (or unclassified) searched steps are the misses this
+    close adds, each with the chain id and its own index. Agent-work steps are never searched.
+    """
+    now = time.time()
+    cwd = str(pending.get('cwd') or '')
+    query = str(pending.get('query') or '')
+    chain_id = str(pending.get('chain_id') or '')
+    if not chain_id:
+        tool_missing_add({'t': now, 'session': session, 'cwd': cwd, 'query': query,
+                          'steps': [{'text': query, 'verdict': 'none', 'lexical': None}]})
+        return
+    steps = []
+    for step in pending.get('steps') or []:
+        if not isinstance(step, dict) or step.get('agent'):
+            continue
+        verdict = str(step.get('verdict') or '')
+        if verdict in ('confident', 'none'):
+            continue
+        text = str(step.get('text') or '')
+        if not text:
+            continue
+        steps.append({'text': text, 'verdict': 'none',
+                      'lexical': step.get('lexical'),
+                      'lexical_score': step.get('lexical_score'),
+                      'confidence': step.get('confidence'),
+                      'chain_id': str(step.get('chain_id') or chain_id),
+                      'step_index': _step_index_of(step.get('step_index'), 0)})
+    if steps:
+        tool_missing_add({'t': now, 'session': session, 'cwd': cwd, 'query': query,
+                          'steps': steps})

@@ -318,6 +318,54 @@ def test_auto_mode_resumes_the_last_miss_session_with_the_create_reason(tmp_path
     assert candidate['status'] == 'pass' and 'count file heading level markdown per' in candidate['detail']
 
 
+def test_verdict_is_asked_again_after_the_final_search(tmp_path):
+    """A stale none-matured Stop line does not hide a candidate that matures in the final session.
+
+    The hook is asked after the miss sessions to offer the auto turn; the last session adds the
+    third occurrence, so the verdict must be evaluated again once its rows exist. The same
+    decisions engine counts the candidate on both sides.
+    """
+    state = {'n': 0}
+
+    def run(prompt, cwd, env, session_id):
+        state['n'] += 1
+        final = 'I need this again' in prompt
+        if final or state['n'] >= 2:
+            _log_find(env, cwd, session_id, NEED, hits=[], weak=True, verdict='weak')
+        return {'rc': 0, 'session_id': session_id,
+                'stdout': json.dumps({'session_id': session_id})}
+
+    report = D.tool_loop_drill_run(NEED, sessions=3, base=str(tmp_path), runner=run,
+                                   ask_verdict=True)
+    statuses = {one['id']: one['status'] for one in report['steps']}
+    verdict = next(one for one in report['steps'] if one['id'] == 'verdict')
+    candidate = next(one for one in report['steps'] if one['id'] == 'candidate')
+    assert statuses['verdict'] == 'pass', verdict['detail']
+    assert 'fired' in verdict['detail']
+    assert 'seen 1, matured 1' in verdict['detail']
+    assert 'occurrences 3, sessions 3' in candidate['detail']
+
+
+def test_split_miss_check_rejects_glued_and_accepts_confident_steps():
+    """The split check judges the chain's verdicts and the per-step identity, not the glued query."""
+    chain = {'chain_id': 'cid-1', 'query': 'find a then find b then write c',
+             'steps': [{'text': 'find a', 'verdict': 'confident', 'step_index': 1},
+                       {'text': 'find b', 'verdict': 'weak', 'step_index': 2},
+                       {'text': 'write c', 'verdict': 'agent', 'step_index': 3,
+                        'agent': True}]}
+    expected = ['find a', 'find b', 'agent: write c']
+    proper = {'query': chain['query'], 'chain_id': 'cid-1', 'step_index': 2,
+              'step': 'find b'}
+    glued = {'query': chain['query'], 'step': chain['query']}
+    ok, detail = D._drill_split_miss_detail(chain, [proper, glued], expected)
+    assert ok is False and 'glued phrase leaked' in detail
+    ok, detail = D._drill_split_miss_detail(chain, [proper], expected)
+    assert ok is True, detail
+    ok, detail = D._drill_split_miss_detail(
+        chain, [{'query': chain['query'], 'step': 'find b'}], expected)
+    assert ok is False and 'without chain id and step index' in detail
+
+
 def test_auto_continuation_is_skipped_when_the_loop_already_created_the_tool(tmp_path):
     """A session whose own Stop hook produced the tool is not asked or resumed again."""
     report = _run(tmp_path, _chain_sessions(create_tool=True, journal_verdict=True,

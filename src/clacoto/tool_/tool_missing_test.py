@@ -247,6 +247,62 @@ def test_load_merges_journal_with_legacy_fallback(tmp_path, monkeypatch):
     assert [r['step'] for r in missing.tool_missing_load()] == ['old step', 'fresh step']
 
 
+def test_load_ignores_glued_chain_phrase_rows(tmp_path, monkeypatch):
+    """Old registry rows that glued a chain's whole phrase are not miss steps.
+
+    The exact shape is a row with no chain id or index whose step equals its query, matching a
+    chain record's query or the space-joined step texts of that chain in the same session.
+    A flat miss with the same step-equals-query shape stays.
+    """
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    split_query = 'search the internet with a query and get result links'
+    connector_query = ('Find the last error in the app log, then find the code line that raised '
+                       'it, then write a short markdown note about it')
+    assert journal.tool_find_journal_add(
+        split_query, journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
+        [{'text': 'search the internet with a query', 'verdict': 'confident',
+          'lexical': 'logs_hits', 'lexical_score': 20.28, 'confidence': 100.0,
+          'chain_id': 'cid-split', 'step_index': 1, 'agent': False},
+         {'text': 'get result links', 'verdict': 'weak',
+          'lexical': 'git_command_need', 'lexical_score': 10.61, 'confidence': 63.5,
+          'chain_id': 'cid-split', 'step_index': 2, 'agent': False}],
+        search_id='sid-split', chain_id='cid-split', split_by='connector')
+    assert journal.tool_find_journal_add(
+        connector_query, journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
+        [{'text': 'Find the last error in the app log', 'verdict': 'confident',
+          'chain_id': 'cid-connector', 'step_index': 1, 'agent': False},
+         {'text': 'find the code line that raised it', 'verdict': 'weak',
+          'chain_id': 'cid-connector', 'step_index': 2, 'agent': False},
+         {'text': 'write a short markdown note about it', 'verdict': 'weak',
+          'chain_id': 'cid-connector', 'step_index': 3, 'agent': False}],
+        search_id='sid-connector', chain_id='cid-connector', split_by='connector')
+    now = time.time()
+    legacy = tmp_path / 'missing.jsonl'
+    legacy.write_text('\n'.join(json.dumps(row) for row in [
+        {'t': now - 30, 'session': 's-1', 'project': tmp_path.name, 'cwd': str(tmp_path),
+         'query': split_query, 'step': split_query, 'lexical': None, 'context': ''},
+        {'t': now - 20, 'session': 's-1', 'project': tmp_path.name, 'cwd': str(tmp_path),
+         'query': connector_query, 'step': connector_query, 'lexical': None, 'context': ''},
+        {'t': now - 10, 'session': 's-2', 'project': tmp_path.name, 'cwd': str(tmp_path),
+         'query': 'a flat miss', 'step': 'a flat miss', 'lexical': None, 'context': ''},
+    ]), encoding='utf-8')
+
+    rows = missing.tool_missing_load()
+    assert [row['step'] for row in rows] == ['a flat miss']
+    assert rows[0]['session'] == 's-2'
+
+
+def test_load_keeps_a_single_step_chain_miss(tmp_path, monkeypatch):
+    """A one-step chain's miss is a real step, not a glued phrase, even when step equals query."""
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'events.jsonl'))
+    step = {'text': 'send a fax', 'lexical': None, 'lexical_score': None, 'reranker': None,
+            'reranker_score': None, 'reranker_none': True, 'affinity_moved': False, 'weak': True}
+    assert journal.tool_find_journal_add('send a fax', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
+                                         [step], search_id='sid-fax')
+    rows = missing.tool_missing_load()
+    assert [row['step'] for row in rows] == ['send a fax']
+
+
 def _iso(stamp: float) -> str:
     """The ISO time of a transcript line from unix time — as Claude Code writes it."""
     return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
