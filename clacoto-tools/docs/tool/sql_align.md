@@ -61,5 +61,5 @@ list in the same file; a different-length `SELECT` is left alone.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          44472d60
-sql_align     5399235c  unverified
+sql_align     5399235c
 -->

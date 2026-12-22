@@ -19,8 +19,9 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.file_.file_walk docs --suffix .
 PYTHONPATH=clacoto-tools python -m clacoto_tools.file_.file_walk . --suffix .py --suffix .md
 ```
 
-`--suffix` is repeatable and needs the dot. `--count` prints only the number. The optional `root`
-is the directory to walk; the default is the current directory.
+`--suffix` is repeatable and needs the dot; with no suffix, every file is returned. `--count`
+prints only the number. The optional `root` is the directory to walk; the default is the current
+directory.
 
 ## 3. Why this is a separate function
 
@@ -43,7 +44,10 @@ file_walk('clacoto_tools/image_/image_.py', ('.py',))   # a file on input is ret
 ```
 
 The return is a sorted list of `Path`; the order is stable between runs, so two runs' outputs can
-be compared.
+be compared. `prune` is an optional `path -> bool` predicate called on every subdirectory before
+entry; `True` cuts the branch. The walk root is never passed to `prune`; the name and dot cuts run
+first. `file_walk_defaults()` returns the default skip and dot-keep tuples as a `FileWalkDefaults`
+record.
 
 ## 5. What is skipped
 
@@ -51,21 +55,23 @@ be compared.
 `.pytest_cache`, `.ruff_cache`, `dist`, `build`, and `.next`. Any other directory whose name
 starts with a dot is cut too, except `.clacoto` (`FILE_WALK_DOT_KEEP`); the list is the named
 part of the contract, not a "just in case" setting. A tool reading `node_modules` reports finds
-in someone else's code, and people stop reading it.
+in someone else's code, and people stop reading it. The walk root itself is always walked, even
+if its name is in the skip list or starts with a dot.
 
 ## 6. Pitfalls
 
 - A filter after the walk saves nothing; `.venv` is already enumerated. Only pruning inside
   `os.walk` avoids opening the branch.
-- A branch is cut by directory name at any level, not by path. `node_modules` is skipped at the
-  root and inside a package. Your own directory with such a name is also skipped; name it
-  differently instead of adding an exception.
-- Symlinks to directories are not expanded (`os.walk` without `followlinks`). Otherwise a shared
+- The `skip` and dot cuts are by directory name at any level, not by path. `node_modules` is
+  skipped at the root and inside a package. Your own directory with such a name is also skipped;
+  name it differently instead of adding an exception. `prune` is the path-based escape.
+- Symlinked subdirectories are not expanded (`os.walk` without `followlinks`). Otherwise a shared
   docs symlink would be walked twice and proofreading would find every typo twice.
 - The extension is matched with the dot. `('py',)` finds nothing; use `('.py',)`. A silent empty
-  list is more honest than guessing, otherwise `--suffix .tar.gz` would work only sometimes.
+  list is more honest than guessing, and only the last extension is compared, so
+  `--suffix .tar.gz` never matches.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0dfe4710
-file_walk     12656aec  unverified
+page          adb6d628
+file_walk     12656aec
 -->

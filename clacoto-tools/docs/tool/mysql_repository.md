@@ -9,7 +9,8 @@ Search: table repository base class, find rows by criteria, insert update delete
 `MysqlRepository` is the base class a table repository subclasses. A subclass implements
 `table_name_get()` and inherits `find`, `find_one_by`, `find_by`, `count_by`, `add`, `add_many`,
 `update`, `delete`, `delete_by`, and `empty`. Each operation reads through the layer's
-`mysql_get_db_async` or `mysql_get_db` connection.
+`mysql_get_db_async` or `mysql_get_db` connection; the read operations also have synchronous
+twins `find_one_by_non_async` and `find_by_non_async`.
 
 The base assembles SQL and handles empty and error branches. A subclass adds its own queries.
 Formerly `mysql_.repository.abstract_repository.AbstractRepository`; the old class and module
@@ -44,7 +45,8 @@ count = await repo.count_by({'active': 1})
 ```
 
 Use `add_many` for a batch, `update` for a changed row, and `delete_by` for a criterion. The
-caller owns the transaction and validation.
+caller owns validation and the transaction; the async pool is autocommit, so each query commits
+on its own.
 
 ## 4. Known problems
 
@@ -60,6 +62,6 @@ caller owns the transaction and validation.
   use `mysql_schema`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6f87d97e
-mysql_repository 27a673e7  unverified
+page          c0452d40
+mysql_repository 27a673e7
 -->

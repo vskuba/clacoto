@@ -66,8 +66,8 @@ mysql_seed_up(probe_table='dictionary', seeds_dir='migrations/seeds')
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          88b00a79
-mysql_backup  9ad8bd73  unverified
-mysql_export  099233e0  unverified
-mysql_seed    ec08625c  unverified
-mysql_watch   9d99b9db  unverified
+mysql_backup  9ad8bd73
+mysql_export  099233e0
+mysql_seed    ec08625c
+mysql_watch   9d99b9db
 -->

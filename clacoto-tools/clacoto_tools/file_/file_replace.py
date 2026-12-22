@@ -37,7 +37,8 @@ def file_replace(path: str, pairs: list, *, count: int = 1,
             text — a later pair may target what an earlier one produced.
         count: required occurrences of every old (default 1); 0 — all, at least one.
         backup: copy the original to '<path>.bak-<YYYYmmdd-HHMMSS>' before
-            writing (shutil.copy2: mode and mtime preserved).
+            writing (shutil.copy2: mode and mtime preserved); a second backup in
+            the same second gets a `-2`, `-3`, … suffix instead of overwriting.
         dry_run: compute the counts and the diff only, write nothing.
 
     Returns:
@@ -76,7 +77,12 @@ def file_replace(path: str, pairs: list, *, count: int = 1,
         return {'path': path, 'backup': '', 'replaced': replaced, 'diff': diff}
     bak = ''
     if backup:
-        bak = path + '.bak-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+        base = path + '.bak-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+        bak = base
+        n = 2
+        while os.path.exists(bak):
+            bak = f'{base}-{n}'
+            n += 1
         shutil.copy2(path, bak)
     _text_write_atomic(path, text)
     return {'path': path, 'backup': bak, 'replaced': replaced, 'diff': diff}

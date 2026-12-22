@@ -54,6 +54,14 @@ def test_file_snap_load_broken_json_reports_error(tmp_path):
     assert got['table'] is None and got['error'].startswith('JSONDecodeError')
 
 
+def test_file_snap_load_non_object_reports_error(tmp_path):
+    """A JSON list in place of the snapshot is a damaged snapshot, not a crash."""
+    path = tmp_path / 'snap.json'
+    path.write_text('[]', encoding='utf-8')
+    got = file_snap_load(str(path))
+    assert got['table'] is None and got['error'].startswith('ValueError')
+
+
 def test_file_snap_load_directory_reports_error(tmp_path):
     """A directory in place of the snapshot — IsADirectoryError in words, not an exception."""
     got = file_snap_load(str(tmp_path))
@@ -119,6 +127,32 @@ def test_file_snap_diff_dry_run_keeps_old_snapshot(tmp_path):
     assert res['changed'] == {'a': {'was': '1', 'now': '2'}} and res['saved_at'] == ''
     assert file_snap_load(str(path))['table'] == {'a': '1'}
     assert file_snap_load(str(path))['saved_at'] == first['saved_at']
+
+
+def test_file_snap_diff_damaged_previous_is_not_overwritten(tmp_path):
+    """A damaged previous snapshot — ok False with the error; the file stays as it was."""
+    path = tmp_path / 'snap.json'
+    path.write_text('{ not json', encoding='utf-8')
+    before = path.read_text(encoding='utf-8')
+
+    res = file_snap_diff(str(path), {'a': '1'})
+
+    assert res['ok'] is False and res['error'].startswith('JSONDecodeError')
+    assert path.read_text(encoding='utf-8') == before
+    assert not (tmp_path / 'snap.json.bak').exists()
+
+
+def test_file_snap_diff_failed_save_is_ok_false(tmp_path, monkeypatch):
+    """The comparison may be computed, but a failed save is an error, not a success."""
+    path = tmp_path / 'snap.json'
+    monkeypatch.setattr(mod, 'file_snap_save', lambda p, table: {
+        'ok': False, 'path': p, 'count': 0, 'saved_at': '',
+        'error': 'OSError: disk full'})
+
+    res = file_snap_diff(str(path), {'a': '1'})
+
+    assert res['ok'] is False and res['error'] == 'OSError: disk full'
+    assert res['saved_at'] == '' and not path.exists()
 
 
 def test_file_snap_diff_stringifies_numbers_without_false_change(tmp_path):

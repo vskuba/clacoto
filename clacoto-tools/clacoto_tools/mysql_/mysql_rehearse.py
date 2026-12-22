@@ -112,7 +112,8 @@ def mysql_rehearse_run(migration: str, dump_cmd: str, apply_cmd: str,
         reset_cmd: a command recreating an empty database from scratch.
 
     Returns:
-PLACEHOLDER_WILL_NOT_MATCH
+        {'clean': the output of the first migration run, 'again': the output of the
+         second, 'idempotent': bool — the "after" lines of both runs are equal}
 
     Raises:
         RuntimeError: the preparation or a run failed.

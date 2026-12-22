@@ -116,9 +116,9 @@ def proc_ps_ancestors(pid: int, depth: int = 16, root: str = '/proc') -> list:
 
 
 def proc_ps_tree(pid: int, root: str = '/proc') -> tuple:
-    """The tree of pid's descendants: who was born from it — by PPID from `/proc/<pid>/stat`.
+    """The direct children of pid: processes whose PPID is pid, from `/proc/<pid>/stat`.
 
-    Search: tree of child processes, who was born from this pid, descendants of a process
+    Search: direct children of a process, who was born from this pid, child processes of a pid
 
     Args:
         pid: the parent's identifier.
@@ -134,9 +134,9 @@ def proc_ps_tree(pid: int, root: str = '/proc') -> tuple:
 
 
 def proc_ps_port_owners(port: int, root: str = '/proc') -> tuple:
-    """Who holds a TCP port: the socket's inode from `/proc/net/tcp` → the owner from fd/.
+    """Who holds a TCP or UDP port: the socket's inode from `/proc/net/{tcp,tcp6,udp,udp6}` → the owner from fd/.
 
-    Search: who holds a tcp port, owner of a listening socket, port in use by which process
+    Search: who holds a tcp or udp port, owner of a bound socket, port in use by which process
 
     Args:
         port: the port number.
@@ -262,7 +262,7 @@ def _proc_ps_ppid(root: str, pid: int) -> int:
 
 
 def _proc_ps_port_inodes(root: str, port: int) -> tuple:
-    """The inodes of the sockets listening on port: parsing hex ports from /proc/net/tcp{,6}."""
+    """The inodes of the sockets bound on port: parsing hex ports from /proc/net/{tcp,tcp6,udp,udp6}."""
     inodes = set()
     hex_port = f'{port:04X}'
     found_any = False

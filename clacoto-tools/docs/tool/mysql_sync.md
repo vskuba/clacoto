@@ -27,17 +27,19 @@ proof that both are correct.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_snapshot orders --key order_no --ref customer_id:customers
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_snapshot orders --key order_no --ref 'metadata:_(\d+)_result' --other '...'
 PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_snapshot orders --key order_no --shape
 PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_schema_diff --left 'mysql --local' --right 'mysql --prod'
 PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_schema columns orders
-PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_rehearse migration.sql --dump '...' --apply '...'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_rehearse migration.sql --dump '...' --apply '...' --reset '...'
 PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_collate orders --other '...'
-PYTHONPATH=clacoto-tools python -m clacoto_tools.sql_.sql_build update orders --values '{"note": "long text"}'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.sql_.sql_build update orders --values '{"note": "long text"}' --where '{"id": 1}'
 ```
 
 `mysql_snapshot` takes `--key`, `--where`, `--other`, `--ref`, `--shape`, `--depth`, `--sql`,
-`--full`, and `--json`. `mysql_schema_diff` takes `--left` and `--right` as database commands.
+`--full`, and `--json`; `--ref` needs a field or `field:regex-with-a-number-group`.
+`mysql_schema_diff` takes `--left` and `--right` as database commands, plus `--full` to show
+every divergence (the report shows the first 40 otherwise) and exits 1 on a query-breaking one.
 `mysql_carry` takes `--source`, `--target`, `--key`, `--translate`, `--where`, and `--apply`.
 
 ## 3. The questions and who answers them
@@ -116,14 +118,16 @@ Migrations are applied repeatedly more often than it seems: recovery, a second c
 accidental restart. A non-idempotent migration fails or doubles its work.
 
 `mysql_rehearse` takes a slice of prod, raises a copy, applies the migration twice, and compares
-outputs. A match is a sign, not proof; a divergence always means trouble. For Doctrine
+outputs. A match is a sign, not proof; the tool compares the `AFTER` lines (and their Cyrillic
+counterpart; the whole output when there are none), so a divergence there means the second run
+did something else, while a file with only before lines can diverge honestly. For Doctrine
 (`--flavor doctrine`), the second run is a rollback and re-apply (`migrate prev`, `migrate`), and
 a crooked `down()` is visible only on rollback. `mysql_rehearse_doctrine` uses a disposable MySQL
 container in a private docker network, the repository's PHP image over a worktree through
 `php_worktree_run`, a rehearsal-only `DATABASE_URL`, per-table row counters, and `--sql-check`
-between phases. Tables are derived through foreign keys, including `*_type` dictionaries: without
-the parent tables the fill falls on `Cannot add or update a child row`, without the dictionaries
-on insert.
+between phases. In the yoyo flavor, tables are extended through foreign keys, including `*_type`
+dictionaries: without the parent tables the fill falls on `Cannot add or update a child row`,
+without the dictionaries on insert.
 
 The rehearsal does not check how the file is cut. It applies with the `mysql` client, while prod
 applies with yoyo, and yoyo calls `sqlparse.split()`, which loses a statement boundary on nested
@@ -144,8 +148,9 @@ to all. Compare by number, or keep the variable for building a string only, not 
 ## 8. Long text in SQL
 
 A `%s` substitution does not work in a migration file executed later. The value is laid into the
-text, where quotes, slashes, newlines, `NULL`, and empty string await it. `sql_build` lays the
-value through `FROM_BASE64` per assignment per field, so it has no quotes or newlines. A
+text, where quotes, slashes, newlines, `NULL`, and empty string await it. `sql_build` writes one
+assignment per field, using `FROM_BASE64` for long or tricky text and an escaped literal for
+short simple strings. A
 home-grown `CONCAT_WS('\x1e', ...)` corrupted nine records because MySQL read `\x1e` as the
 text `x1e` and glued all fields into the first.
 
@@ -173,14 +178,14 @@ latest is usually a short notification that finishes first. A piece of the name 
 - A green deploy is not code on prod. Ask the server which commit is running.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          105a371f
-mysql_carry   46e492ba  unverified
-mysql_collate 1a562c62  unverified
-mysql_rehearse c6abf32c  unverified
-mysql_rehearse_doctrine 936affbf  unverified
-mysql_schema  65a74797  unverified
-mysql_schema_diff 26182735  unverified
-mysql_snapshot b2c689fa  unverified
-mysql_source  ef1d02de  unverified
-sql_build     ef39adb8  unverified
+page          877e7f03
+mysql_carry   46e492ba
+mysql_collate 1a562c62
+mysql_rehearse 719da869
+mysql_rehearse_doctrine 936affbf
+mysql_schema  65a74797
+mysql_schema_diff 26182735
+mysql_snapshot b2c689fa
+mysql_source  ef1d02de
+sql_build     ef39adb8
 -->

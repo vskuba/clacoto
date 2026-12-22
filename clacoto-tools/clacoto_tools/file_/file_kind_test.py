@@ -17,6 +17,7 @@ ZIP = b'PK\x03\x04' + b'\x00' * 24
 WEBP = b'RIFF\x10\x00\x00\x00WEBPVP8 '
 WAVE = b'RIFF\x10\x00\x00\x00WAVEfmt '
 MP4 = b'\x00\x00\x00\x18ftypmvis' + b'\x00' * 16
+MOV = b'\x00\x00\x00\x14ftypqt  ' + b'\x00' * 16
 PDF = b'%PDF-1.7' + b'\x00' * 24
 
 
@@ -49,6 +50,16 @@ def test_file_kind_honest_jpeg_extension_is_not_flagged(tmp_path):
     """.jpeg — a lawful JPEG extension, one must check against both, not one."""
     got = file_kind(_put(tmp_path, 'photo.jpeg', JPG))
     assert got['ok'] is True and got['suggest'] == ''
+
+
+def test_file_kind_quicktime_brand_is_mov_not_mp4(tmp_path):
+    """A `.mov` with the QuickTime `ftypqt  ` brand is honest; a `.mp4` label would be corrected."""
+    got = file_kind(_put(tmp_path, 'clip.mov', MOV))
+    assert got['kind'] == 'mov' and got['mime'] == 'video/quicktime'
+    assert got['ok'] is True and got['suggest'] == ''
+    wrong = file_kind(_put(tmp_path, 'clip.mp4', MOV))
+    assert wrong['kind'] == 'mov' and wrong['ok'] is False
+    assert wrong['suggest'] == str(tmp_path / 'clip.mov')
 
 
 def test_file_kind_mp4_named_avi_suggests_mp4(tmp_path):

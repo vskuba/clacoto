@@ -46,15 +46,18 @@ Without `--source` it can only say what lies in the directory root.
   rehearsal or the preview against the real database does.
 - `mysql_migration_pending` names dangerous statements but does not forbid them. Decide with a
   backup in hand.
-- A renamed migration id is a new id for yoyo and applies again. The check reports a shared
-  label; do not rely on the filename alone.
+- A renamed migration id is a new id for yoyo and applies again. With `--db` the check reports
+  the new file as `re-runs-on-start` and the old id as `applied-not-on-disk`; two files sharing
+  a 14-digit label are reported as `shared-label`. Do not rely on the filename alone.
+- `mysql_migration_pending` exits 1 when the going-out set has dangerous spots and 0 when it is
+  clean; `--check` only adds the count of directory findings, not their text.
 - `mysql_migration_up` needs the application's database URL and runs at startup. It is not a
   substitute for the offline checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          78b55b6c
-mysql_migration_check 45e2a02c  unverified
-mysql_migration_pending 583bbd1b  unverified
-mysql_migration_seed de90c5de  unverified
-mysql_migration_up f3c12d06  unverified
+page          1d5a5a70
+mysql_migration_check 45e2a02c
+mysql_migration_pending 583bbd1b
+mysql_migration_seed de90c5de
+mysql_migration_up f3c12d06
 -->

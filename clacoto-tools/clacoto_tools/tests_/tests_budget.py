@@ -820,7 +820,7 @@ def _tests_budget_slots_mirror(env, value, who) -> None:
     raw = {'slots': value, 'set_ts': round(time.time(), 3), 'who': who}
     try:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        file_write_atomic(path, json.dumps(raw) + '\n')
+        file_write_atomic(path, json.dumps(raw) + '\n', mode=0o600)
         os.chmod(path, 0o600)
     except OSError:
         pass                            # history, not a gate — the store already holds the cap

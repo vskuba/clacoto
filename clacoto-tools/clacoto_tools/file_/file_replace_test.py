@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from clacoto_tools.file_ import file_replace as mod
 from clacoto_tools.file_.file_replace import file_replace
 
 REPO = Path(__file__).resolve().parents[2]
@@ -120,6 +121,24 @@ def test_file_replace_mode_preserved(tmp_path):
     os.chmod(p, 0o750)
     file_replace(str(p), [('hi', 'bye')])
     assert stat.S_IMODE(p.stat().st_mode) == 0o750
+
+
+def test_file_replace_two_backups_in_one_second_get_two_names(tmp_path, monkeypatch):
+    """The same timestamp does not overwrite the first backup: the second gets a suffix."""
+    from datetime import datetime
+    class Frozen:
+        @classmethod
+        def now(cls):
+            return datetime(2026, 1, 2, 3, 4, 5)
+    monkeypatch.setattr(mod, 'datetime', Frozen)
+    p = _put(tmp_path, 'cfg.sh', 'a\n')
+
+    first = file_replace(str(p), [('a', 'b')])
+    second = file_replace(str(p), [('b', 'c')])
+
+    assert first['backup'] != second['backup']
+    assert Path(first['backup']).read_text(encoding='utf-8') == 'a\n'
+    assert Path(second['backup']).read_text(encoding='utf-8') == 'b\n'
 
 
 def test_file_replace_backup_keeps_content_mode_mtime(tmp_path):

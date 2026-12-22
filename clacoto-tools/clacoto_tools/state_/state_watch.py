@@ -15,6 +15,7 @@ The value and the probe always come from the same query: the watch must not be
 fed a stale question, and the probe is assembled from the same arguments.
 """
 import re
+import shlex
 
 from clacoto_tools.mysql_.mysql_query import mysql_query_run
 
@@ -36,6 +37,8 @@ def state_watch(table, where: dict, column) -> dict:
          'probe': a `python -m mysql_.mysql_query sql …` line, executable by a
          sentinel watch from the project root as is}.
     """
+    if not where:
+        raise ValueError('where must contain at least one condition')
     for name in [table, column, *where]:
         if not _IDENT.match(str(name)):
             raise ValueError(f'name is not latin letters/digits/underscore: {name!r}')
@@ -45,9 +48,9 @@ def state_watch(table, where: dict, column) -> dict:
     shown = sql
     for v in where.values():
         shown = shown.replace('%s', "'" + str(v).replace("'", "''") + "'", 1)
-    return {'value_of': rows[0][column] if rows else None,
-            'probe': f"python -m mysql_.mysql_query sql \"{shown}\" "
-                     f"--format json"}
+    probe = shlex.join(['python', '-m', 'mysql_.mysql_query', 'sql', shown,
+                        '--format', 'json'])
+    return {'value_of': rows[0][column] if rows else None, 'probe': probe}
 
 
 if __name__ == '__main__':

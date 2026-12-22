@@ -11,8 +11,8 @@ dirs, drops the launching project's env, sets `CLACOTO_USAGE_PROBE=1`, watches t
 and blocks real model loading. `tests_isolation_adopt` statically checks that a suite adopts
 the plugin. `tests_live_home_guard` is the audit hook for writes under the real home.
 `tests_model_guard` refuses real model construction. `tests_seam` discovers core subscribers
-for journal events, cache reset, and test selection. `tests_plugin_seams` provides reusable
-plugin-suite helpers.
+for journal events, cache reset, test selection, and repository lints. `tests_plugin_seams`
+provides reusable plugin-suite helpers.
 
 ## 2. How to call
 
@@ -31,7 +31,8 @@ findings = tests_isolation_adopt_drift('/srv/repo')
 ```
 
 The plugin is automatic when the package is installed and the `pytest11` entry point is
-registered. The conftest line must remain unconditional.
+registered. The conftest line must remain unconditional. A plain `pytest` run is also re-exec'd
+into the OS sandbox by the plugin's cmdline hook; the in-process isolation is the second line.
 
 ## 3. Worked example
 
@@ -47,14 +48,18 @@ def test_reads_real_settings():
 ```
 
 For a test that ranks by meaning, use the `fake_encoder` fixture. A real-model quality bench
-uses `@pytest.mark.clacoto_real_encoder`.
+uses `@pytest.mark.clacoto_real_encoder`. The plugin also registers `clacoto_bench` (skipped by
+default; call it back with `-m clacoto_bench` or `CLACOTO_TESTS_BENCH=1`) and sets `tmp_path`
+retention to one session, failed tests only. Each worker reports peak RSS and top retained-growth
+tests as a `tests.memory` event.
 
 ## 4. Known problems
 
 - A conditional `pytest_plugins` line inside `try` or `if` is skipped exactly when the base is
   missing. The adoption check reports a stop.
 - A suite without any adoption runs on the real home. The check fails it before deployment.
-- The live-home guard records writes under the real home and subprocesses that drop `HOME`.
+- The live-home guard records writes under the watched real-home subtrees (`.cache`, `.local`,
+  `.claude`, `.claude.json`, `.claude-plugin`, `.config`) and subprocesses that drop `HOME`.
   `CLACOTO_TESTS_ALLOW_REAL_HOME=1` is a whole-run escape hatch; prefer the marker.
 - The model guard is loud, not a skip. A direct real model construction fails the test; the
   semantic top-up may degrade to lexical search.
@@ -62,11 +67,11 @@ uses `@pytest.mark.clacoto_real_encoder`.
   the isolation itself still works.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6831af44
-tests_isolation 3a5f0e4a  unverified
-tests_isolation_adopt 4973b4aa  unverified
-tests_live_home_guard d60b95ad  unverified
-tests_model_guard ef87e0e1  unverified
-tests_plugin_seams 6ebe2c76  unverified
-tests_seam    81e768d8  unverified
+page          a562a007
+tests_isolation 3a5f0e4a
+tests_isolation_adopt 4973b4aa
+tests_live_home_guard d60b95ad
+tests_model_guard ef87e0e1
+tests_plugin_seams 6ebe2c76
+tests_seam    81e768d8
 -->

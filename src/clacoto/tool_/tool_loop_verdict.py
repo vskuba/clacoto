@@ -315,7 +315,7 @@ def _tool_loop_verdict_write_json(path: Path, data: dict) -> bool:
         path.parent.mkdir(parents=True, exist_ok=True)
         os.chmod(path.parent, 0o700)
         text = json.dumps(data, ensure_ascii=False, sort_keys=True, default=_json_default)
-        file_write_atomic(str(path), text + '\n')
+        file_write_atomic(str(path), text + '\n', mode=0o600)
         os.chmod(path, 0o600)
         return True
     except (OSError, TypeError, ValueError):

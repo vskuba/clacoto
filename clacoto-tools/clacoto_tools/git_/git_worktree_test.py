@@ -38,6 +38,18 @@ def test_create_checks_out_an_existing_branch(repo, tmp_path):
     assert (wt / 'b.txt').read_text() == 'two\n'
 
 
+@pytest.mark.parametrize('exists', [False, True])
+def test_create_passes_several_tries_to_add(monkeypatch, tmp_path, exists):
+    """The create entry point asks `git_worktree_add` for several tries, not the default one."""
+    calls = []
+    monkeypatch.setattr(m, 'git_worktree_prune', lambda repo: None)
+    monkeypatch.setattr(m, 'git_ref_exists', lambda repo, ref: exists)
+    monkeypatch.setattr(m, 'git_worktree_add',
+                        lambda repo, path, **kw: calls.append(kw))
+    m.git_worktree_create(tmp_path, tmp_path / 'wt', 'scratch', 'master')
+    assert calls and calls[0]['tries'] > 1
+
+
 def test_reuse_accepts_a_clean_worktree_on_the_branch(repo, tmp_path):
     """A worktree of the repo, on the branch, clean — reused."""
     wt = tmp_path / 'wt'

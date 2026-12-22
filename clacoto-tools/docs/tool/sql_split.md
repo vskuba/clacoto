@@ -30,7 +30,7 @@ masked = sql_split_masked(text)
 ```
 
 `sql_split_statements` returns a list of statements with comments dropped. `sql_split_masked`
-returns text of the same length and line count with literals and comments replaced by `X`.
+returns text of the same length and line count with literal and comment contents replaced by `X`.
 
 ## 3. The main thing: comments must be parsed
 
@@ -104,6 +104,6 @@ so a finding points at the original line.
 - The mask replaces characters, not lines. A line number in a masked report matches the source.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1cb66a05
-sql_split     a1f90b5f  unverified
+page          7f593b15
+sql_split     a1f90b5f
 -->

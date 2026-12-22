@@ -80,12 +80,19 @@ def file_snap_diff(path: str, table: dict, *, save: bool = True) -> dict:
          'error': in words}
     """
     prev = file_snap_load(path)
+    if prev['error']:
+        return {'ok': False, 'first': False, 'changed': {},
+                'added': {}, 'removed': {}, 'same': 0,
+                'prev_saved_at': prev['saved_at'], 'saved_at': '',
+                'error': prev['error']}
     if prev['table'] is None:
-        saved = file_snap_save(path, table) if save else {'saved_at': ''}
-        return {'ok': True, 'first': True, 'changed': {},
+        saved = file_snap_save(path, table) if save else \
+            {'ok': True, 'saved_at': '', 'error': ''}
+        return {'ok': saved['ok'], 'first': True, 'changed': {},
                 'added': {}, 'removed': {}, 'same': 0,
                 'prev_saved_at': '',
-                'saved_at': saved['saved_at'], 'error': prev['error']}
+                'saved_at': saved['saved_at'] if saved['ok'] else '',
+                'error': saved['error']}
     old = prev['table']
     new = {k: str(v) for k, v in table.items()}
     changed = {k: {'was': old[k], 'now': new[k]}
@@ -93,11 +100,13 @@ def file_snap_diff(path: str, table: dict, *, save: bool = True) -> dict:
     added = {k: v for k, v in new.items() if k not in old}
     removed = {k: v for k, v in old.items() if k not in new}
     same = sum(1 for k in old.keys() & new.keys() if old[k] == new[k])
-    saved_at = file_snap_save(path, table)['saved_at'] if save else ''
-    return {'ok': True, 'first': False, 'changed': changed, 'added': added,
+    saved = file_snap_save(path, table) if save else \
+        {'ok': True, 'saved_at': '', 'error': ''}
+    return {'ok': saved['ok'], 'first': False, 'changed': changed, 'added': added,
             'removed': removed, 'same': same,
-            'prev_saved_at': prev['saved_at'], 'saved_at': saved_at,
-            'error': ''}
+            'prev_saved_at': prev['saved_at'],
+            'saved_at': saved['saved_at'] if saved['ok'] else '',
+            'error': saved['error']}
 
 
 def file_snap_load(path: str) -> dict:
@@ -110,8 +119,14 @@ def file_snap_load(path: str) -> dict:
     try:
         with open(path, encoding='utf-8') as f:
             js = json.load(f)
-        return {'table': js.get('table'), 'saved_at': js.get('saved_at', ''),
-                'error': ''}
+        if not isinstance(js, dict):
+            return {'table': None, 'saved_at': '',
+                    'error': 'ValueError: snapshot is not an object'}
+        table = js.get('table')
+        if not isinstance(table, dict):
+            return {'table': None, 'saved_at': js.get('saved_at', ''),
+                    'error': 'ValueError: snapshot table is not an object'}
+        return {'table': table, 'saved_at': js.get('saved_at', ''), 'error': ''}
     except FileNotFoundError:
         return {'table': None, 'saved_at': '', 'error': ''}
     except (OSError, ValueError) as e:

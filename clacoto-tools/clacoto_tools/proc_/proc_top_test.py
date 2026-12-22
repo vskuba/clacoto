@@ -48,10 +48,10 @@ def test_top_limit_cuts_after_sorting_not_before(monkeypatch, tmp_path):
     assert [row['name'] for row in proc_top_mem(limit=2)] == ['second', 'third']
 
 
-def test_top_zero_limit_yields_single_row(monkeypatch, tmp_path):
-    """`limit=0` — not an empty list: `max(1, limit)` keeps one row (the code's contract)."""
+def test_top_zero_limit_yields_no_rows(monkeypatch, tmp_path):
+    """`limit=0` — an empty list, not one row kept by a floor of one."""
     _stub_proc(monkeypatch, tmp_path, {4: ('solo', '1 5 0 0 0 0 0')})
-    assert len(proc_top_mem(limit=0)) == 1
+    assert proc_top_mem(limit=0) == []
 
 
 def test_top_skips_processes_without_statm_or_comm(monkeypatch, tmp_path):

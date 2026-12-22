@@ -20,8 +20,13 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.github_.github_pages status --r
 ```
 
 `publish` takes a directory or one `.html` file. `--repo` is the repository name without owner.
-`--title` sets the page title, `--lang` the `<html>` language, `--index-ok` allows indexing,
-`--forbid` adds a forbidden-word regex, and `--yes` publishes for real. `status` is read-only.
+`--title` is used for the wrapped page's `<title>` when the input has none (default: the repository
+name) and for the commit message; `--lang` sets `<html lang>` only when wrapping without a doctype
+(default `ru`); `--index-ok`
+allows indexing; `--forbid` adds a case-insensitive forbidden-word regex (repeatable); `--yes`
+publishes for real. `status` is read-only. A dry run still reads the gh account to print the
+target URL, so gh must be authenticated. The CLI exits 0 on success, 1 on publication error, 2 on
+a wrong subcommand.
 
 ## 3. How
 
@@ -37,25 +42,27 @@ r['files']     # index.html, .pages-publish, .nojekyll, and the referenced files
 
 What happens during publishing:
 
-- A staging copy holds the entry `index.html`, what the page references through `src`/`href`
-  and `url()` inside CSS, `.nojekyll`, and the `.pages-publish` marker. Unreferenced files are
-  not copied. A link leaving the directory, a symlink, and a file name looking like a key or
-  secret are refused.
+- A staging copy holds the entry `index.html`, what the page references through `src`, `href`,
+  `poster`, `srcset`, and `url()` in CSS or inline `style`, `.nojekyll`, and the `.pages-publish`
+  marker. Unreferenced files are not copied. A link leaving the directory, a symlink, and a file
+  name looking like a key or secret are refused — including a symlinked entry file itself.
 - HTML without a doctype is wrapped with doctype, `lang`, charset, viewport, `body{margin:0}`, and
-  title. `robots noindex,nofollow` is added unless `--index-ok` is given. `.nojekyll` is always
-  written.
+  a title when the input has none. `robots noindex,nofollow` is added unless `--index-ok` is
+  given. `.nojekyll` is always written.
 - Every text file is scanned line by line: `logging_secret_clean`, token shapes (`ghp_`, `AKIA`,
-  JWT, `PRIVATE KEY`), and every `--forbid` rule, case-insensitively. A hit stops publishing and
-  names the file and line without printing the value. Image files are skipped; a file that does
-  not read as UTF-8 stops publication instead of being scanned.
+  JWT, `PRIVATE KEY`), and every `--forbid` rule (case-insensitive). A hit stops publishing and
+  names the file and line without printing the value. Images and the listed binary extensions
+  (fonts, audio, video) are skipped; a file that does not read as UTF-8 stops publication instead
+  of being scanned.
 - The commit goes under a GitHub noreply address (`{id}+{login}@users.noreply.github.com`), not a
   real email. Push is over HTTPS with `gh auth git-credential`; SSH is closed on this machine.
 - A new repository is created with `gh repo create ... --public`. An existing one must be public
   and carry the `.pages-publish` marker, otherwise publication is refused. An update is a commit
   on top of `origin/main`, never a force push.
 - Pages is enabled through the API (`409` means already enabled). The tool waits until every file
-  is served in the new version: a 200 alone is little, because an old page answers with it at
-  once.
+  whose relative path does not start with a dot is served in the new version: a 200 alone is
+  little, because an old page answers with it at once. The wait allows 180 seconds, polling every
+  5 seconds.
 
 ## 4. Worked example
 
@@ -73,13 +80,17 @@ second creates the repository, pushes, and enables Pages.
 
 - Publishing is irreversible: the page becomes public at once and the link spreads. Without
   `--yes` nothing is created.
-- A link leaving the source directory, a symlink, or `.env*` stops the publication. Fix the source
-  rather than relaxing the rule.
-- Image files are skipped by the scan. Do not put a secret in an image.
+- A link leaving the source directory, a symlink, or `.env*` stops the publication — including
+  a symlinked entry `index.html`. Fix the source rather than relaxing the rule.
+- Images and the listed binary extensions are skipped by the scan. Do not put a secret in an
+  image.
 - An existing repository without `.pages-publish` is refused, not adopted.
-- A status 200 for the page is not proof of the new version. The tool waits for every file.
+- A status 200 for the page is not proof of the new version. The tool waits for every file whose
+  relative path does not start with a dot.
+- A real publish whose staged page is unchanged stops with `the page did not change — nothing to
+  publish`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4b04d49c
-github_pages  4abf57a5  unverified
+page          18db4699
+github_pages  4abf57a5
 -->

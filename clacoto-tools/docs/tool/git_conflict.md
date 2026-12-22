@@ -34,7 +34,7 @@ Each hunk is classified:
 | `identical` | ours equals theirs | one copy |
 | `ours-only` / `theirs-only` | one side equals base | the other side |
 | `additive` | both sides are base plus their own inserted lines | insertions woven in base order, ours then theirs |
-| `collection-tail` | base ends a Python collection; each side appended entries before the closing token | token-level union, comma-joined, ast-validated |
+| `collection-tail` | base ends a Python collection; each side appended entries before the closing token | entries joined with a comma, ast-validated |
 | `imports` | every line is a Python import | union of the sides, deduped |
 | `table-rows` | every line is a markdown table row | union of the sides, deduped |
 | anything else | both sides changed the same lines | UNRESOLVED; markers stay and the hunk is reported |
@@ -58,11 +58,14 @@ lines, and line-wise dedupe would eat a body.
 
 ## 5. What it never does
 
-Nothing is staged, committed, or continued: the caller decides. `deploy_integrate` stages and
-continues a fully resolved pick (`git add -u`, `cherry-pick --continue` with the original author
-and the profile committer identity) and marks the pick row `auto-resolved N hunk(s)`. The precheck
-and the suite after it are the safety net. Anything unresolved aborts the pick with the
-unresolved hunks in the report. `--dry` classifies and reports without writing a file.
+Nothing is staged, committed, or continued: the caller decides. `git_pick_apply` (used by
+`deploy_integrate`) stages and continues a fully resolved pick (`git add -u`, `cherry-pick
+--continue` with the original author and the profile committer identity), and `deploy_integrate`
+marks the pick row `auto-resolved N hunk(s)`. The precheck and the suite after it are the safety
+net. Without a regeneration callback, anything unresolved aborts the pick with the unresolved
+hunks in the report; `git_pick_apply` skips an empty pick (`empty`) or one the resolution emptied
+(`emptied`), and accepts a `regen` callback that can rewrite generated files and let the pick
+continue. `--dry` classifies and reports without writing a file.
 
 ## 6. The answer
 
@@ -71,7 +74,8 @@ A dict with `ok`, `files` (one entry per unmerged file: `file`, `resolved`, `hun
 (the files written clean), `resolved_hunks`, `unresolved_hunks`, and `note`.
 
 The CLI prints a table: file, hunks, auto-resolved, status, with unresolved hunks and excerpts
-under it. Exit code 0 means everything resolved, 1 means not, 2 means outside a repository.
+under it. Exit code 0 means everything resolved, 1 means not, 2 means git could not read the
+repository or the conflict (including outside a repository).
 
 ## 7. Worked example
 
@@ -97,7 +101,7 @@ resolved files. If a hunk is `UNRESOLVED`, edit it by hand; the file still has i
 - `git_pick` stages and continues only when every hunk resolved; an unresolved pick is aborted.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1c146cc5
-git_conflict  72498d95  unverified
-git_pick      8f1280ee  unverified
+page          fc69bd6f
+git_conflict  72498d95
+git_pick      8f1280ee
 -->

@@ -120,6 +120,19 @@ def test_escaping_and_dangerous_refs_rejected(tmp_path):
         gp.github_pages_publish(root3, 'demo')
 
 
+def test_symlinked_entry_is_rejected(tmp_path):
+    """The entry file gets the same target check: a symlinked index.html is refused."""
+    root = tmp_path / 'site'
+    root.mkdir()
+    real = root / 'real.html'
+    real.write_text('<h1>Hello</h1>', encoding='utf-8')
+    import os
+    os.symlink(real, root / 'index.html')
+
+    with pytest.raises(gp.GithubPagesError, match='symbolic link'):
+        gp._pages_stage(root, 'Demo', False, 'en')
+
+
 def test_push_failure_stops_before_pages(tmp_path, monkeypatch):
     """A failed push stops publication before the Pages-enable call."""
     calls = _fake(monkeypatch, push_fails=True)

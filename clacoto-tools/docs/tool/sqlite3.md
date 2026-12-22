@@ -7,8 +7,8 @@ Search: read a locked sqlite database, sqlite file of a foreign application, sca
 ## 1. What it is for
 
 `sqlite3_` is for databases that belong to another application and may be open, locked, or
-written by that application. It makes a read-only copy before reading, lists tables and BLOB
-columns, extracts key-value JSON from a localStorage BLOB, and scans a BLOB for a raw substring.
+written by that application. It makes a read-only copy before reading, extracts key-value data
+from a localStorage BLOB, and scans BLOB columns across tables for a raw substring.
 
 The CLI is the main entry point. The module also exposes `sqlite3_connect_readonly`,
 `sqlite3_readonly_copy`, `sqlite3_kv_extract`, `sqlite3_localstorage_read`, and `sqlite3_blob_scan`.
@@ -16,15 +16,15 @@ The CLI is the main entry point. The module also exposes `sqlite3_connect_readon
 ## 2. Commands
 
 ```bash
-PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db app.db
-PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db app.db --table sessions
-PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db app.db --grep 'b"token-"' --table sessions --column data
 PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db app.db --kv
+PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db app.db --grep 'token-' --table sessions --column data
 ```
 
-`--grep` takes a Python byte literal. `--table` and `--column` narrow the scan; without them the
-tool looks for BLOB columns across tables. `--kv` prints the decoded key-value pairs from a
-localStorage BLOB.
+The CLI needs `--kv` or `--grep`; `--db` alone is an error. `--grep` takes plain text, encoded
+as UTF-8 bytes. `--table` narrows the scan to one table; without it the tool looks for tables
+whose schema mentions BLOB. `--column` defaults to `value`, and `--column ''` scans every BLOB
+column. `--kv` prints the decoded key-value pairs from a localStorage BLOB. The CLI exits 1 on
+an error or no match, 0 otherwise.
 
 ## 3. Worked example
 
@@ -32,28 +32,30 @@ A running application keeps its SQLite file locked. Copy and inspect it without 
 file for writing:
 
 ```bash
-PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local/share/app/state.db
+PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local/share/app/state.db --kv
 ```
 
-The output lists tables and columns, including BLOB columns. To find which record contains a
-marker, pass the byte pattern:
+The output prints localStorage keys and value prefixes. To find which record contains a marker,
+pass the byte pattern:
 
 ```bash
-PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local/share/app/state.db --grep 'b"session-"'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local/share/app/state.db --grep 'session-'
 ```
 
 ## 4. Known problems
 
-- The tool never writes to the source database. A scan over a huge BLOB table copies the file
-  first and may take time.
-- `--grep` is a raw byte substring, not SQL and not a regular expression. Prefix a literal with
-  `b` as in the examples.
-- `--table` without `--column` still scans BLOB columns; a table with no BLOB column produces
-  no rows.
+- The tool never writes to the source database. The read-only copy lives under
+  `/tmp/.clacoto-sqlite` named by the source path hash and is reused while it exists; delete it
+  to re-read a changed database. A scan over a huge BLOB table may take time.
+- `--grep` is a raw byte substring, not SQL and not a regular expression. The CLI searches the
+  argument as plain UTF-8 text, and its help shows the plain form `xoxc-`; pass it without a `b`
+  prefix or quotes.
+- `--table` without `--column` scans the `value` column only, not every BLOB column; pass
+  `--column ''` to search all of them. A table with no matching column produces no rows.
 - A BLOB may be compressed or encrypted by the application. `--kv` only decodes the
   localStorage shape it knows.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          25c6336e
-sqlite3       2f873bca  unverified
+page          d095b5df
+sqlite3       2f873bca
 -->

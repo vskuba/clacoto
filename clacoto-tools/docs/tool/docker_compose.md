@@ -9,8 +9,8 @@ Search: run command inside compose service, python code with service interpreter
 Four modules cover the edit-and-check loop. `compose_x` runs a command in a service container, substitutes `$NAME` values in flags passed
 through `args` or `--arg` from the project environment, and returns the exit code. `docker_compose` sends Python code to the service interpreter, adds `asyncio.run` and prints
 the return value as JSON. `docker_compose_ops` restarts a service and waits for readiness, or
-reads journal lines by pattern. `docker_echo` counts how many times an edit mark is visible in a
-file inside the container.
+reads journal lines by pattern. `docker_echo` counts matching lines for each edit mark in a file
+inside the container.
 
 ## 2. Commands
 
@@ -18,15 +18,19 @@ file inside the container.
 PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.compose_x app_mysql -- mysql --default-character-set=utf8mb4 -e "SELECT 1"
 PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.docker_compose app "from app.db import ping; return await ping()"
 PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.docker_compose_ops restart app --ready "listening on"
-PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.docker_compose_ops logs app --grep "ERROR" --since "5 min ago"
+PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.docker_compose_ops logs app --grep "ERROR" --since 5m
 PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.docker_echo src/app.py --service app --must "new_marker"
 ```
 
 `compose_x` returns the command's exit code in its JSON answer. Flags passed with `--arg` are
 inserted before the command; a `$NAME` value is taken from the environment. Flags in the command
-part are passed as written. `docker_compose` accepts `-` as the code and reads stdin.
+part are passed as written. `compose_x` drops `[Warning]` lines unless `--no-quiet`; its timeout
+defaults to 600 seconds. `docker_compose` accepts `-` or an empty code as stdin. `docker_echo`
+maps the project path under `/app`, counts matching lines for each `--must` mark, and exits with
+the number of marks not seen (capped 125); a mark in a missing file gets `null`.
 `docker_compose_ops restart` waits by a ready line or the container status, never by a fixed
-sleep.
+sleep; its timeout defaults to 90 seconds. `logs --since` uses docker's relative or timestamp
+format (`5m`, `1h`, ISO), and `--tail` defaults to 80.
 
 ## 3. Worked example
 
@@ -38,8 +42,8 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.docker_echo src/app.py 
 PYTHONPATH=clacoto-tools python -m clacoto_tools.docker_.docker_compose_ops restart app --ready "listening on"
 ```
 
-A count of zero means the file is not mounted into the container or the edit was not saved.
-The restart is only useful after the count is non-zero.
+A count of zero means the container has the file but not the mark (not mounted or the edit was
+not saved); a missing file gives `null`. The restart is only useful after the count is non-zero.
 
 ## 4. Known problems
 
@@ -47,15 +51,16 @@ The restart is only useful after the count is non-zero.
 - `compose_x` substitutes only values written as `$NAME` in flags passed through `args`/`--arg`;
   it does not read arbitrary shell expressions. A `$NAME` left in the command part stays literal.
 - `docker_compose` runs inside the container with its paths and libraries. It is not a host
-  probe with the container's addresses.
-- A restart without a readiness condition proves nothing. `docker_compose_ops` refuses to guess.
-- `docker_echo` counts marks in a file. A zero count can also mean the path is wrong inside the
-  container.
+  probe with the container's addresses. Its traceback line numbers are offset by 5, and a timeout
+  is `code: -1`.
+- Without a ready line, `docker_compose_ops` waits only for container status (`running`/`healthy`);
+  that proves the container is up, not that the application is serving.
+- `docker_echo` counts matching lines, not occurrences. A missing file gives `null`, not zero.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b89280e5
-compose_x     faf7db9a  unverified
-docker_compose 69c8adee  unverified
-docker_compose_ops 12762db9  unverified
-docker_echo   870aaa1e  unverified
+page          b6055705
+compose_x     faf7db9a
+docker_compose 69c8adee
+docker_compose_ops 12762db9
+docker_echo   e6d5173e
 -->

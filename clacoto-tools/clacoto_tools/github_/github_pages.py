@@ -266,6 +266,7 @@ def _pages_stage(source: Path, title: str, index_ok: bool, lang: str) -> tuple:
     """
     root = source if source.is_dir() else source.parent
     entry = _pages_entry(source)
+    _pages_check_target(entry)
     entry_text = entry.read_text(encoding='utf-8', errors='replace')
 
     planned = {}   # relative path -> absolute source

@@ -595,7 +595,7 @@ def _clacoto_hook_widgets_write(path: str, data: dict) -> None:
     from clacoto_tools.file_.file_write_atomic import file_write_atomic
     folder = os.path.dirname(path)
     os.makedirs(folder, mode=0o700, exist_ok=True)
-    file_write_atomic(path, json.dumps(data, ensure_ascii=False))
+    file_write_atomic(path, json.dumps(data, ensure_ascii=False), mode=0o600)
     with contextlib.suppress(OSError):
         os.chmod(path, 0o600)
 

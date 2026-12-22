@@ -1771,7 +1771,7 @@ def _tool_stats_atomic_write(path: str, text: str) -> None:
     The mechanics live in the public `file_.file_write_atomic`; this name stays
     for the module's own call sites.
     """
-    file_write_atomic(path, text)
+    file_write_atomic(path, text, mode=0o600)
 
 
 def _tool_stats_is_name(value) -> bool:

@@ -55,6 +55,6 @@ The worker only needs the same Redis connection and the queue name. It can call
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          124e60e8
-redis         6f002587  unverified
-redis_queue   6d90e9d6  unverified
+redis         6f002587
+redis_queue   6d90e9d6
 -->

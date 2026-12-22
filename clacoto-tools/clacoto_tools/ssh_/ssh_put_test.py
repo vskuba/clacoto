@@ -1,5 +1,6 @@
-"""`ssh_put` tests: rsync/scp transfer argv, permissions, timeouts — offline, `subprocess.run` and `ssh_x` replaced."""
+"""`ssh_put` tests: rsync/scp transfer argv, permissions, timeouts — offline, transport and `ssh_x` replaced."""
 import shlex
+import stat
 import subprocess
 
 import pytest
@@ -20,7 +21,7 @@ def test_rsync_argv_and_stripped_answer(monkeypatch):
     assert got == {'code': 0, 'output': 'ok', 'error': ''}
     [(argv, kw)] = seen
     assert argv == ['rsync', '-a', '--', '/tmp/a', 'user@example.net:/srv/a.sh']
-    assert kw['timeout'] == mod.SSH_PUT_TIMEOUT
+    assert 0 < kw['timeout'] <= mod.SSH_PUT_TIMEOUT
 
 
 def test_rsync_failure_returned_as_is_without_chmod(monkeypatch):
@@ -32,6 +33,7 @@ def test_rsync_failure_returned_as_is_without_chmod(monkeypatch):
     got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode='0755')
 
     assert got == {'code': 23, 'output': '', 'error': 'rsync: denied'}
+    assert len(seen) == 1
 
 
 # ————— fallback and transport refusal —————
@@ -106,7 +108,7 @@ def test_mode_sets_permissions_in_separate_pass_and_move_answer_wins(monkeypatch
     [(target, script, kw)] = calls
     assert target == 'user@example.net'
     assert script == f'chmod 0755 {shlex.quote(dest)}'   # the path with a space is quoted
-    assert kw['timeout'] == 42
+    assert 0 < kw['timeout'] <= 42
 
 
 def test_chmod_failure_overshadows_move(monkeypatch):
@@ -165,6 +167,116 @@ def test_target_with_key_flag_is_not_rejected(monkeypatch):
     got = mod.ssh_put('/tmp/a', '-i ~/.ssh/id user@example.net', '/srv/a.sh')
 
     assert got['code'] == 0 and seen[0][0][0] == 'rsync'
+
+
+# ————— transport flags and the remote fallback —————
+
+def test_rsync_gets_ssh_flags_as_quoted_transport(monkeypatch):
+    """The ssh flags are rsync's transport (`-e 'ssh …'`), never rsync flags of their own."""
+    seen = []
+    monkeypatch.setattr(mod.subprocess, 'run', _recorder(seen))
+
+    mod.ssh_put('/tmp/a', '-i ~/.ssh/id -p 2222 user@example.net', '/srv/a.sh')
+
+    argv = seen[0][0]
+    assert argv[:4] == ['rsync', '-a', '-e',
+                        shlex.join(['ssh', '-i', '~/.ssh/id', '-p', '2222'])]
+    assert argv[4:] == ['--', '/tmp/a', 'user@example.net:/srv/a.sh']
+    assert '-i' not in argv and '-p' not in argv
+
+
+def test_scp_fallback_translates_port_flag(monkeypatch):
+    """scp receives ssh flags as its options, with `-p` spelled `-P`."""
+    seen = []
+    monkeypatch.setattr(mod.subprocess, 'run', _fallback_scp(seen))
+
+    mod.ssh_put('/tmp/a', '-i ~/.ssh/id -p 2222 user@example.net', '/srv/a.sh')
+
+    assert seen[1][0] == ['scp', '-i', '~/.ssh/id', '-P', '2222', '--',
+                          '/tmp/a', 'user@example.net:/srv/a.sh']
+
+
+@pytest.mark.parametrize('rc', [12, 127])
+def test_remote_rsync_missing_falls_back_to_scp(monkeypatch, rc):
+    """rsync absent on the remote side — exit 127/12 plus those words — falls back to scp."""
+    seen = []
+    def run(argv, **kw):
+        seen.append(argv)
+        if argv[0] == 'rsync':
+            return subprocess.CompletedProcess(argv, rc, '', 'bash: rsync: command not found')
+        return subprocess.CompletedProcess(argv, 0, '', '')
+    monkeypatch.setattr(mod.subprocess, 'run', run)
+
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh')
+
+    assert got['code'] == 0
+    assert [argv[0] for argv in seen] == ['rsync', 'scp']
+
+
+def test_remote_rsync_other_exit_does_not_fall_back(monkeypatch):
+    """Exit 127/12 without those words, or any other exit, is an rsync failure only."""
+    for rc, text in [(12, 'protocol error'), (127, 'permission denied'), (23, 'command not found')]:
+        seen = []
+        def run(argv, **kw):
+            seen.append(argv)
+            return subprocess.CompletedProcess(argv, rc, '', text)
+        monkeypatch.setattr(mod.subprocess, 'run', run)
+        got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh')
+        assert got['code'] == rc
+        assert [argv[0] for argv in seen] == ['rsync']
+
+
+def test_one_deadline_covers_transfer_and_permissions(monkeypatch):
+    """The permissions trip gets what is left of the transfer's deadline, not a fresh timeout."""
+    now = [100.0]
+    seen = []
+    monkeypatch.setattr(mod.time, 'monotonic', lambda: now[0])
+    def run(argv, **kw):
+        seen.append(kw['timeout'])
+        now[0] += 3
+        return subprocess.CompletedProcess(argv, 0, '', '')
+    monkeypatch.setattr(mod.subprocess, 'run', run)
+    monkeypatch.setattr(clacoto_tools.ssh_.ssh_x, 'ssh_x', lambda *a, **kw:
+                        (seen.append(kw['timeout']) or {'code': 0, 'output': '', 'error': ''}))
+
+    got = mod.ssh_put('/tmp/a', 'example.net', '/srv/a.sh', mode='0755', timeout=10)
+
+    assert got['code'] == 0
+    assert seen == [10, 7]
+
+
+def test_path_scripts_see_transport_and_scp_port(tmp_path, monkeypatch):
+    """The real subprocess path: small rsync/scp/ssh scripts on PATH log the argv they get."""
+    bindir = tmp_path / 'bin'
+    bindir.mkdir()
+    log = tmp_path / 'argv.jsonl'
+    for name in ('rsync', 'scp', 'ssh'):
+        script = bindir / name
+        script.write_text(
+            '#!/bin/sh\n'
+            'printf \'%s\\n\' "$0" >> "$FAKE_LOG"\n'
+            'for a in "$@"; do printf \'%s\\n\' "$a" >> "$FAKE_LOG"; done\n'
+            'printf \'--\\n\' >> "$FAKE_LOG"\n'
+            + ('/bin/cat >> "$FAKE_LOG"\n' if name == 'ssh' else '')
+            + 'exit 0\n', encoding='utf-8')
+        script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    monkeypatch.setenv('PATH', str(bindir))
+    monkeypatch.setenv('FAKE_LOG', str(log))
+    monkeypatch.delenv('HOME', raising=False)
+
+    mod.ssh_put('/tmp/a', '-i key -p 2222 user@example.net', '/srv/a.sh', mode='0755')
+    lines = log.read_text(encoding='utf-8').splitlines()
+    assert lines[0] == str(bindir / 'rsync')
+    assert lines[1] == '-a' and lines[2] == '-e'
+    assert lines[3] == 'ssh -i key -p 2222'
+    assert 'chmod 0755 /srv/a.sh' in log.read_text(encoding='utf-8')
+    log.write_text('', encoding='utf-8')
+    (bindir / 'rsync').unlink()
+
+    mod.ssh_put('/tmp/a', '-i key -p 2222 user@example.net', '/srv/a.sh')
+    lines = log.read_text(encoding='utf-8').splitlines()
+    assert lines[0] == str(bindir / 'scp')
+    assert '-P' in lines and '-p' not in lines
 
 
 # ————— stand-ins —————

@@ -33,8 +33,9 @@ d['first']     # True: no previous snapshot, first visit, not a breakage
 d['prev_saved_at']
 ```
 
-The table is flat, `str` to `str`. For nested state use `setting_state`, not this module. The
-write is atomic; the previous copy stays next door as `.bak`.
+The table is flat, `str` to `str`. For nested state use `setting_state`, not this module. The new
+snapshot is written via a temp file and `os.replace`; an existing previous file is moved to `.bak`
+first, so the move and replace are not one atomic step.
 
 ## 4. Worked example
 
@@ -48,18 +49,21 @@ diff = file_snap_diff('intel/soa.json', {'example': '2026102202'})
 print(diff['changed']['example']['was'], diff['changed']['example']['now'])
 ```
 
-The second call writes the new snapshot after computing the diff. `first` is true when no file
-existed before.
+The second call writes the new snapshot after computing the diff. `first` is true only for a
+missing snapshot — the ordinary first visit. An existing file that cannot be read or parsed
+returns `ok: False` with `error` and is left untouched; a failed save also returns `ok: False`
+with `error`.
 
 ## 5. Pitfalls
 
 - A vanished key is `removed`, not "changed to empty". Tell them apart: with hosters that sweep
   their traces, a serial does not vanish, it stops answering.
 - The table is flat. A nested dictionary needs `setting_state`.
-- `first` is not a breakage; it means there was no previous visit to compare.
+- `first` means a missing snapshot only. A damaged previous snapshot is `ok: False` with `error`
+  and is not overwritten; a failed save is also `ok: False` with `error`.
 - The `.bak` file is the previous snapshot, not a second source of truth. The current file wins.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          460bf1a7
-file_snap     0614c08e  unverified
+page          ab87832c
+file_snap     0614c08e
 -->

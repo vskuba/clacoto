@@ -7,9 +7,10 @@ Search: rabbitmq management api without client, queue overview across environmen
 ## 1. What it is for
 
 The fleet, peek, purge, resend, and stats modules share one access config at
-`~/.config/rabbitmq_mgmt.json`. `rabbitmq_` speaks the management API on port 15672 to the host
-given on the command line (queues, vhosts, publish, declare, purge). `rabbitmq_fleet` scans
-queues across prod, stage, and dev. `rabbitmq_peek` reads the head of a queue with requeue.
+`~/.config/rabbitmq_mgmt.json` and speak HTTPS to port 443 by default. `rabbitmq_` speaks the
+management API on port 15672 to the host given on the command line (queues, vhosts, publish,
+declare, purge). `rabbitmq_fleet` scans queues across prod, stage, and dev. `rabbitmq_peek`
+reads the head of a queue with requeue (payloads are truncated at 8192 bytes).
 `rabbitmq_purge` drains a known count after a preview. `rabbitmq_resend` moves dead letters back
 through a temporary shovel. `rabbitmq_stats` prints delivery counters and estimates dead-letter
 volume.
@@ -28,9 +29,10 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.rabbitmq_.rabbitmq_resend stage
 PYTHONPATH=clacoto-tools python -m clacoto_tools.rabbitmq_.rabbitmq_stats --env prod --vhost app --queue orders_dl
 ```
 
-`rabbitmq_fleet` exits 10 when its pattern or `--zombies` mode finds queues. `rabbitmq_purge`
-and `rabbitmq_resend` preview unless `--yes` is passed. Production is opened only with the
-module's explicit production flag, and a non-DLQ queue needs `--any-queue`.
+`rabbitmq_fleet` exits 10 when the scan returns any queue (pattern, `--zombies`, or a plain
+listing), 0 when none. `rabbitmq_purge` and `rabbitmq_resend` preview unless `--yes` is passed.
+For those two, production is opened only with `--allow-prod`, and a non-DLQ queue needs
+`--any-queue`.
 
 ## 3. Worked example
 
@@ -49,7 +51,8 @@ different destinations.
 ## 4. Known problems
 
 - `rabbitmq_peek` and `rabbitmq_purge` use opposite ack modes. Peek requeues and increases the
-  delivery counter; purge removes exactly the previewed count. Do not swap them.
+  delivery counter; purge removes up to the previewed count and reports how many actually went
+  (the queue may shrink between the depth check and the removal). Do not swap them.
 - The fleet config is per environment. Production credentials often return 401 on dev or stage;
   that is a missing access, not an empty environment.
 - A resend uses a broker-side shovel with on-confirm semantics. If the shovel plugin is absent
@@ -60,11 +63,11 @@ different destinations.
   separate and may need `--cacertfile`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d5e94160
-rabbitmq      08835c24  unverified
-rabbitmq_fleet 5b016ccc  unverified
-rabbitmq_peek 2f3c859c  unverified
-rabbitmq_purge e1e5c6b1  unverified
-rabbitmq_resend bf66dd1c  unverified
-rabbitmq_stats 5cfefb79  unverified
+page          eab919eb
+rabbitmq      08835c24
+rabbitmq_fleet 5b016ccc
+rabbitmq_peek 2f3c859c
+rabbitmq_purge e1e5c6b1
+rabbitmq_resend bf66dd1c
+rabbitmq_stats 5cfefb79
 -->

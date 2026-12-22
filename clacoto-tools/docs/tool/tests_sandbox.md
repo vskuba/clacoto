@@ -23,14 +23,15 @@ conftest dropped the plugin or wrapped it into a `try:`/`if:` branch.
 
 ```bash
 PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_sandbox -- pytest src/
-PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_sandbox --full -- pytest src/
+PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_sandbox --full -- pytest -q
 PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_sandbox --no-sandbox -- pytest src/
 PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_budget status
 ```
 
-The wrapper runs the command in the sandbox. `--full` forces a full-suite slot; `--no-sandbox`
-opts out for a run that truly cannot be sandboxed. `tests_budget` shows which full-suite slots
-are held and can set the machine-wide cap.
+The wrapper runs the command in the sandbox. `--full` forces a full-suite slot for a bare
+whole-suite command; explicit paths and filters are left alone. `--no-sandbox` opts out for a run
+that truly cannot be sandboxed. `tests_budget status` shows which full-suite slots are held;
+`tests_budget slots N` sets the machine-wide cap.
 
 ## 3. The two ways in
 
@@ -81,13 +82,16 @@ run keeps its environment, yet still owns a run root inside the family: pytest's
 ## 8. What the run leaves behind
 
 A run cleans up after itself. The isolation plugin points pytest's basetemp inside the run's fresh
-home (`<run home>/basetemp`, a per-process dir inside it), so everything a run makes — the
-per-test homes, the xdist worker dirs, the neutral cwd stand — lives in one tree. The wrapper then:
+home (`<run home>/basetemp/<pid>`, inside the kept `<run home>/basetemp`), so everything a run
+makes — the per-test homes, the xdist worker dirs, the neutral cwd stand — lives in one tree.
+Before cleanup the wrapper relays the child's suite events from the fresh home into the real
+journal through the seam. The wrapper then:
 
 * **a passed run** (exit 0) removes the whole fresh home;
 * **a failed run** keeps only `basetemp` — with the strict retention defaults the plugin sets
   for every suite (`tmp_path_retention_count = 1`, `tmp_path_retention_policy = "failed"`) only the
-  failed tests' dirs are inside — and prints on stderr where they are;
+  failed tests' dirs are inside — and prints on stderr where they are; a failed run that never
+  reached pytest leaves an empty basetemp and removes the whole tree;
 * **a crashed run** (fail-closed exit 70) removes the whole fresh home like a pass.
 
 Retained trees are bounded, and the bound is an AND — a tmpfs `/tmp` dies of inodes long before
@@ -141,12 +145,13 @@ cards ran the whole clacoto suite at once, 32 xdist workers on 32 cores, load 71
 * **the FULL case** — the selector forces a full run (a conftest, pytest config, dependencies,
   the isolation plugin, a hub module, an unmappable change) or the caller chooses it with `--full`
   / `CLACOTO_TESTS_FULL=1` — the run takes one of the machine's **full-suite slots**:
-  `CLACOTO_TESTS_SLOTS` (default 2) lock files under the base run dir
-  (`~/.cache/clacoto/runs/full-suite`, override `CLACOTO_TESTS_SLOT_DIR`). One pool for the whole
-  machine: clacoto, plugins and every repo running through the base sandbox contend for the same
-  slots. A waiting run prints that it waits and for whom (`waiting for a full-suite slot — 2 of 2
-  held: clacoto (pid 4242, 41 min), shop-api (pid 871, 12 min)`); a slot of a dead pid is taken
-  over, as is one older than four hours. A selected run takes no slot.
+  `CLACOTO_TESTS_SLOTS` (default 2), or the stored `tests.slots` setting (the env outranks it),
+  lock files under the base run dir (`~/.cache/clacoto/runs/full-suite`, override
+  `CLACOTO_TESTS_SLOT_DIR`). One pool for the whole machine: clacoto, plugins and every repo
+  running through the base sandbox contend for the same slots. A waiting run prints that it waits
+  and for whom (`waiting for a full-suite slot — 2 of 2 held: clacoto (pid 4242, 41 min),
+  shop-api (pid 871, 12 min)`); a slot of a dead pid is taken over, as is one older than four
+  hours. A selected run takes no slot.
 * **the workers** — a full run's `-n`/`--numprocesses` is bounded by cores over active full runs,
   so two concurrent suites never ask for 64 workers on 32 cores. The plan cuts, it never widens:
   a profile number already smaller (the suite's own memory-tuned `-n 8` — 2.5 GiB inside the
@@ -182,7 +187,7 @@ The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/d
   through unchanged.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          12443c6c
-tests_budget  e9868c7e  unverified
-tests_sandbox 1be90ce1  unverified
+page          d15ad41d
+tests_budget  e9868c7e
+tests_sandbox 1be90ce1
 -->

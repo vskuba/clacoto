@@ -6,17 +6,17 @@ Documentation: docker_compose
 After a python edit the panel is restarted — but which code did it bring up? Is the directory
 mounted or is the image built with a copy of the edits — a question that each time was caught
 by hand: `docker compose exec -T <service> grep -c 'edit mark' /app/...`. This
-function states it as a number of matches: 0 — the container does not see the edit, the import and
-the restart will not help, the edit was not live.
+function states it as a number of matching lines: 0 — the container does not see the edit, the
+import and the restart will not help, the edit was not live.
 
-The matches — are not strings but counters: the answer must be a number that is visible
-by eye in the list, not yet another trace.
+The counts are lines, not occurrences: the answer must be a number that is visible by eye
+in the list, not yet another trace.
 """
 from clacoto_tools.docker_.compose_x import compose_x
 
 
 def docker_echo(path, must, *, service, app_dir='/app') -> dict:
-    """How many times each edit mark is visible in the file inside the service.
+    """How many lines of the file inside the service contain each edit mark.
 
     Search: count the edit marks inside the container file, check the live code of the container, is my edit visible to the service
 
@@ -30,7 +30,7 @@ def docker_echo(path, must, *, service, app_dir='/app') -> dict:
 
     Returns:
         {'file': path, 'service': service, 'matches': {mark: number}};
-        a file the container does not have gets number null.
+        the number is matching lines, and a file the container does not have gets null.
     """
     inside = f"{app_dir.rstrip('/')}/{path.lstrip('/')}"
     counts = {}
@@ -45,8 +45,8 @@ if __name__ == '__main__':
     import argparse
     import json
     ap = argparse.ArgumentParser(
-        description='How many times each edit mark is visible in the file inside '
-                    'the service: 0 — the container does not see the edit.')
+        description='How many lines contain each edit mark in the file inside the '
+                    'service: 0 — the container does not see the edit.')
     ap.add_argument('path', help='the file path in the project (the one that was edited)')
     ap.add_argument('--must', action='append', default=[], required=True,
                     metavar='mark', help='an edit string, repeatable')

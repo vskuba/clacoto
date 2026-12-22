@@ -14,7 +14,7 @@ aliases on every import is a trap for the next project; `tests_` removes the que
 
 A session in a cookie, the trimming of a proxy prefix, page rights, and route order do not live
 in the code. A test against `app` checks functions, and deployment is what breaks. The harness
-raises the panel, logs in, and hands out clients.
+walks into a running panel, logs in, and hands out clients.
 
 | File | What |
 |------|------|
@@ -33,8 +33,9 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_guard code src/app
 PYTHONPATH=clacoto-tools python -m clacoto_tools.tests_.tests_order report.txt
 ```
 
-`tests_guard` prints code without explanations. `tests_order` reads a failed-run report and
-shows what fails alone and what came from order. The `-m` option repeats markers.
+`tests_guard` prints code without explanations (comments and docstrings removed, string literals
+kept); its other commands are `calls`, `kwargs`, and `text`. `tests_order` reads a failed-run
+report and shows what fails alone and what came from order. The `-m` option repeats markers.
 
 ## 4. Clients and login
 
@@ -51,8 +52,8 @@ async def auth_client():
 ```
 
 Each test has its own client with its own connection pool; one for all tests would keep it open
-between them. The login session is shared for the
-run, because a bcrypt hash per test adds up. A cookie lives an hour or two, and a long run can
+between them. The login session is shared per run and role, because a deliberately slow password
+hash per test adds up. A cookie lives an hour or two, and a long run can
 outlive it. Its liveliness is checked through `/auth/me`, not assumed; a project whose probe is
 called otherwise passes its own. `follow_redirects=False` is deliberate: a refusal is a
 redirect to login, and following it turns 401 into 200 with a login page. A failed login falls
@@ -76,9 +77,9 @@ def no_outside_calls(monkeypatch, request):
 
 Background tasks started by a test outlive the per-test watcher. The HTTP guard at session scope
 covers them. One run was caught by four real logins to a live site. `ports` and `pairs` are
-different permissions: a port on any host, and a loopback pair. The database's address is from
-the compose network, so loopback-only would not work at all. Merging them lets a foreign host on
-the panel's port through.
+different permissions: a port on any host, and a loopback pair. Ports 3306 and 6379 are allowed
+on any host by default; `ports` adds more. The database's address is from the compose network, so
+loopback-only would not work at all. Merging them lets a foreign host on the panel's port through.
 
 ## 6. The database: the address is edited by the first line of `conftest.py`
 
@@ -88,8 +89,9 @@ tests_db_reachable('3313')
 ```
 
 A container name does not resolve from the host, and the layer reads the address at module level.
-Fix it before importing anything from the project. The `.env` is read over the environment: a
-stray `MYSQL_DATABASE` in the environment would silently lead the suite into the wrong database.
+Fix it before importing anything from the project. `.env`, then `.env.local`, are read over the
+environment in the same order as `config.config`: a stray `MYSQL_DATABASE` in the environment
+would silently lead the suite into the wrong database.
 
 ## 7. Cleanup after a test: first the tasks, then the pool
 
@@ -124,10 +126,10 @@ remains after `Ctrl-C` or a failed fixture, exactly when "clean up at the end" d
 - A module named `pytest_*` collides with pytest plugins. The namespace is `tests_*`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8c07562a
-tests_db      b4f29609  unverified
-tests_guard   c7d6e48b  unverified
-tests_net     d7139bf9  unverified
-tests_order   5717da88  unverified
-tests_panel   c8986eea  unverified
+page          d890c345
+tests_db      b4f29609
+tests_guard   c7d6e48b
+tests_net     d7139bf9
+tests_order   5717da88
+tests_panel   c8986eea
 -->

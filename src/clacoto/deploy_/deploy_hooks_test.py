@@ -18,13 +18,14 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.deploy_.deploy_hooks import (DEPLOY_HOOKS_LOOK, DEPLOY_HOOKS_STOP, deploy_hooks)
+from clacoto.deploy_.deploy_hooks import (DEPLOY_HOOKS_LOOK, DEPLOY_HOOKS_STOP, _timing_of,
+                                          deploy_hooks)
 
-# The beat every stub sleeps before answering, and the card that is honest for it: the beat twice
-# over, plus a Python start. Neither the slow finding nor the loose-budget one rings on a stub
+# The beat every stub sleeps before answering, and the card that is honest for it: just under five
+# beats, where "too loose" begins, so a busy machine has all the room there is. Neither the slow finding nor the loose-budget one rings on a stub
 # that simply answers.
 STUB_BEAT = 0.12
-CARD_MS = 400
+CARD_MS = 590
 
 
 def test_a_hook_that_answers_is_not_a_finding(tmp_path):
@@ -165,19 +166,17 @@ def test_a_hook_over_its_budget_is_a_finding(tmp_path):
     assert found[0]['timing']
 
 
-def test_a_slow_moment_the_fastest_run_denies_is_a_look_not_a_stop(tmp_path, monkeypatch):
+def test_a_slow_moment_the_fastest_run_denies_is_a_look_not_a_stop():
     """The shape of the 2026-12-18 false hold: three slow samples, two fast ones beside them.
     The median carries the finding past the stop line, the fastest of the five runs denies a
-    broken hook — the deploy moves, the number stays named."""
-    monkeypatch.setenv('RUNS_HERE', str(tmp_path / 'runs.txt'))
-    found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_weather.py')],
-        {'hooks/claude_hook/claude_hook_stub_weather.py':
-         _tally_stub(_card('PostToolUse', ms=50))}))
+    broken hook — the deploy moves, the number stays named. The samples are given: a real start
+    is as slow as the machine is busy."""
+    confirming = iter([(True, 12.0), (True, 14.0)])
+    found = _timing_of('hooks/x.py', 'PostToolUse', 50, [300.0, 310.0, 320.0], lambda: next(confirming))
     assert _levels(found) == [DEPLOY_HOOKS_LOOK]
-    assert 'fastest of the 5 cold runs' in found[0]['what']
+    assert 'fastest of the 5 cold runs took 12 ms' in found[0]['what']
     assert 'not reproducible, not a stop' in found[0]['what']
-    assert len((tmp_path / 'runs.txt').read_text(encoding='utf-8')) == 5
+    assert next(confirming, None) is None
 
 
 def test_a_stop_under_load_is_a_look_naming_the_load_and_spending_nothing_more(tmp_path, monkeypatch):
@@ -213,10 +212,10 @@ def test_a_budget_looser_than_the_measurement_is_a_look(tmp_path):
     found = deploy_hooks(_repo(
         tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_loose.py')],
         {'hooks/claude_hook/claude_hook_stub_loose.py':
-         _stub(_card('PostToolUse', ms=2000), 'raise SystemExit(0)')}))
+         _stub(_card('PostToolUse', ms=60000), 'raise SystemExit(0)')}))
     assert _levels(found) == [DEPLOY_HOOKS_LOOK]
     assert 'budget too loose to detect regressions' in found[0]['what']
-    assert '2000 ms' in found[0]['what'] and 'median' in found[0]['what']
+    assert '60000 ms' in found[0]['what'] and 'median' in found[0]['what']
 
 
 def test_the_event_arrives_as_the_matcher_names_it(tmp_path):

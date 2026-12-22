@@ -12,8 +12,8 @@ branch on request. `git_command` is the shared runner for all git calls, keeping
 raw output. `git_worktree` creates, finds, reuses, and removes worktrees, reports dirty state,
 and serializes worktree creation.
 
-Nothing here fetches or pushes unless the caller explicitly asks for the one fast-forward or
-worktree operation.
+Nothing here fetches or pushes. Only the explicit fast-forward, reset, and worktree calls write
+refs or worktrees.
 
 ## 2. How to call
 
@@ -27,9 +27,11 @@ before = git_ref_snapshot('/srv/repo')
 commits = git_ref_ahead('/srv/repo', base, 'HEAD')
 ```
 
-`git_command_run` returns `(returncode, stdout, stderr)`; `git_command_need` raises with git's
-message on a non-zero code; `git_command_ask` returns an empty string. The default timeout is
-120 seconds.
+`git_command_run` returns `(returncode, stdout, stderr)`; only a git that cannot run at all
+(missing, timeout, OS refusal) raises there. `git_command_need` raises with git's message on a
+non-zero code; `git_command_ask` returns an empty string. The default timeout is 120 seconds.
+`git_worktree_list` reads `worktree list --porcelain`; `git_worktree_status` returns
+`{'file', 'status'}` rows; `git_worktree_dirty` counts untracked files as dirty.
 
 ## 3. Worked example
 
@@ -52,18 +54,21 @@ stands on the expected branch, and is clean.
 ## 4. Known problems
 
 - `git_ref_fast_forward` and `git_ref_reset_hard` move a ref. They are explicit calls; nothing
-  else in the module moves refs.
+  else in `git_ref` moves refs.
 - A worktree add can fail on a config lock when two creators run at once. Use the module's lock
-  and retry path instead of calling git directly.
+  and retry path instead of calling git directly; `git_worktree_create` passes several tries to
+  `git_worktree_add`, while a direct `git_worktree_add` call retries only when `tries` is above
+  its default of one.
 - A worktree may contain root-owned run artifacts. Remove them before removing the worktree.
 - The default branch is the local branch named by `origin/HEAD`. A remote-tracking ref can be
-  stale and is not used as the answer.
+  stale and is not used as the answer. When `origin/HEAD` is missing or names no local branch,
+  `git_ref_default_branch` falls back to local `master`, then `main`, and raises if neither exists.
 - The runner has a 120-second ceiling. A network share or broken index should not hold a caller
-  forever; pass a shorter timeout where needed.
+  forever; pass a shorter timeout where needed. The main-root lookup has its own 10-second ceiling.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c3b1d508
-git_command   8156ecda  unverified
-git_ref       87d9856c  unverified
-git_worktree  dcad6170  unverified
+page          1fca47e3
+git_command   8156ecda
+git_ref       87d9856c
+git_worktree  3f19f97b
 -->

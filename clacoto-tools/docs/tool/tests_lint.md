@@ -34,7 +34,7 @@ python -m pytest pyproject.toml::docs
 ## 3. How it works
 
 1. The shared isolation plugin adds `pyproject.toml` to the arguments of the run. A run that names
-   a single test with `::` stays as it is.
+   any test with `::` stays as it is.
 2. The file is collected as one test per declared name.
 3. The function behind a name comes through the `lints` key of the `clacoto.tests_seam` subscribers.
    It takes the repository root and returns the findings; an empty list passes.
@@ -45,12 +45,12 @@ The landing uses the same path. A change of documentation alone skips the suite 
 ## 4. Limits
 
 - **A lint that cannot run fails.** No installed package provides the name, or the table cannot be
-  read: the test is red, never green.
+  read: the run fails, never turns green.
 - **`-k` and `-m` filter the lints too**, as any other test.
 - **Switch a lint on at zero findings.** It covers the whole repository, not the changed files.
 - **Python 3.10 has no `tomllib`**, so a repository with the table fails there with that reason.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6e5bd6d8
-tests_lint    fd496699  unverified
+page          f267a764
+tests_lint    fd496699
 -->

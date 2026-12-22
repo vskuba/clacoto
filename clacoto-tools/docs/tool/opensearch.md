@@ -50,7 +50,8 @@ With `--envs` more than one, the count line carries the environment: `560  [stag
 With one environment, the compact `[svc]` form remains. `opensearch_logwatch` returns `new`
 (merged), `new_by_env` (the same signatures kept separately per environment), `known`, and
 `samples`. One signature found in two environments produces two rows with separate counters, so
-"where it happened" is read from the output.
+"where it happened" is read from the output. The CLI exits 3 when `new` is non-empty, 0 when
+clean.
 
 ## 5. Worked example
 
@@ -73,13 +74,16 @@ is substituted automatically.
   across environments before the environment was named.
 - `opensearch_logwatch` needs `OPENSEARCH_INDEX_FMT` or `--index-fmt`; without a template it
   refuses.
+- `opensearch_logwatch` takes at most `--size` hits per index (1500 by default); with more
+  events in the window the unseen part is silently left out, so narrow the window or raise
+  `--size`.
 - `--sql` keeps DEBUG SQL lines in the timeline; without it they are hidden.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6d5d4bb8
-opensearch    c080d401  unverified
-opensearch_agg 28cc3b1e  unverified
-opensearch_logwatch 6cd77bfd  unverified
-opensearch_timeline 7401f80e  unverified
-opensearch_transport 72aff0b8  unverified
+page          6e2dd385
+opensearch    c080d401
+opensearch_agg 28cc3b1e
+opensearch_logwatch 6cd77bfd
+opensearch_timeline 7401f80e
+opensearch_transport 72aff0b8
 -->

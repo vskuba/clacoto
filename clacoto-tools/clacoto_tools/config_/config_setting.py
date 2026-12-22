@@ -686,7 +686,8 @@ def _config_setting_write(doc: dict) -> dict:
                 target['migrated'] = doc['migrated']
             if path.is_file() and live['schema'] < CLACOTO_SETTINGS_SCHEMA:
                 path.with_name(path.name + '.bak').write_bytes(path.read_bytes())
-            file_write_atomic(str(path), json.dumps(target, ensure_ascii=False, indent=1) + '\n')
+            file_write_atomic(str(path), json.dumps(target, ensure_ascii=False, indent=1) + '\n',
+                              mode=0o600)
             os.chmod(path, 0o600)
         finally:
             fcntl.flock(fh, fcntl.LOCK_UN)

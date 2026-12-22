@@ -31,6 +31,10 @@ GIT_WORKTREE_LOCK = 'git-worktree.lock'
 # The base pause of `worktree add` on a foreign config-lock tear (doubles per attempt).
 GIT_WORKTREE_ADD_BACKOFF = 0.2
 
+# `git_worktree_create` asks `worktree add` for this many attempts: two creators in the
+# same second used to break each other on a foreign config-lock tear.
+GIT_WORKTREE_ADD_TRIES = 5
+
 
 def git_worktree_main_root(root) -> Path:
     """The main checkout root for this checkout — the parent of the shared `.git`.
@@ -119,13 +123,16 @@ def git_worktree_create(repo, path, branch, base='HEAD') -> None:
     Search: create a git worktree on a branch, worktree from the default branch, integration worktree.
 
     Prunes stale registrations first; an existing branch is checked out as it stands, a new one
-    is created from `base`. The caller aligns the branch afterwards (fast-forward or reset).
+    is created from `base`. Both add paths ask `git_worktree_add` for several tries, because a
+    parallel creator can tear the shared config lock. The caller aligns the branch afterwards
+    (fast-forward or reset).
     """
     git_worktree_prune(repo)
     if git_ref_exists(repo, f'refs/heads/{branch}'):
-        git_worktree_add(repo, path, branch=branch)
+        git_worktree_add(repo, path, branch=branch, tries=GIT_WORKTREE_ADD_TRIES)
     else:
-        git_worktree_add(repo, path, branch=branch, base=base, new_branch=True)
+        git_worktree_add(repo, path, branch=branch, base=base, new_branch=True,
+                         tries=GIT_WORKTREE_ADD_TRIES)
 
 
 def git_worktree_reuse(repo, path, branch) -> str:

@@ -25,8 +25,10 @@ journal_catch_install('uvicorn', journal_write, skip=('src.error.', 'journal'))
 ```
 
 Call this once per entry point, next to `logging_init()`. `logging_init()` does not know the
-project's tables, so the installation is separate. It is idempotent. The project supplies
-the writing function; the layer supplies the catch, the key, and the sink.
+project's tables, so the installation is separate. It is idempotent: the first call returns the
+installed handler, later calls return `None` and ignore their arguments. The project supplies
+the writing function; the layer supplies the catch, the key, and the sink. `journal_catch_remove()`
+detaches the handler for tests and one-off scripts.
 
 ## 3. What is here, and what is in the project
 
@@ -48,12 +50,13 @@ itself, and a forgotten entry point is silent in the journal without breaking th
 
 The installation is idempotent, because a reload restarts the lifespan and a second handler
 would count every error twice. Uvicorn's own logger (`uvicorn.error`) sets `propagate = False`, so the
-installation walks the detached loggers listed in `JOURNAL_CATCH_LOGGERS` and attaches only
-when propagation is actually off. A per-thread flag (`threading.local`) prevents the journal
+installation walks the detached loggers listed in `JOURNAL_CATCH_LOGGERS` (`uvicorn.error` and
+`rq.worker`) and attaches only when propagation is actually off; `loggers` and `level` can
+override the list and the `ERROR` threshold. A per-thread flag (`threading.local`) prevents the journal
 writer's own complaints from recursing into the same logger; writes come from different
 threads. The project's journal module belongs in
 `skip`: a record about an unavailable database must not try to write into that database.
-Below `ERROR` nothing is written.
+With the default level, below `ERROR` nothing is written.
 
 Do not install the outpost in a process without a database. It would silently accumulate
 writing failures.
@@ -79,10 +82,11 @@ counter, keeps the table searchable.
 key = journal_key(process, logger_name, message=text)   # 32 characters of md5
 ```
 
-Changing pieces are removed: uuids, memory addresses such as `0x7f…`, and numbers of three
-digits or more. Two-digit numbers are kept because "code 42" and "code 43" are usually different errors. Only
-the first line of the message is used, so an attached traceback's addresses do not split the
-same error. md5 is chosen for length, not for security: the key signs nothing.
+Changing pieces are removed from `message`: uuids, memory addresses such as `0x7f…`, and numbers
+of three digits or more. Two-digit numbers are kept because "code 42" and "code 43" are usually
+different errors. Only the first line of the message is used, so an attached traceback's addresses
+do not split the same error; only its first 2000 characters enter the hash. `parts` are hashed as
+given, without normalization. md5 is chosen for length, not for security: the key signs nothing.
 
 ### 5.1 The fingerprint must get into the table's unique key
 
@@ -94,21 +98,22 @@ not contain the fingerprint, failures merge into one row. In one project the uni
 ## 6. Writing — journal_sink
 
 ```python
-journal_sink_write(sql, row, what='app')   # True or False; does not throw
+journal_sink_write(sql, row, what='journal')   # True or False; does not throw
 ```
 
 The write is synchronous even when the surrounding application is asynchronous. A logger can
 be called from a request, an RQ thread, or a cronjob whose loop is about to close; a background
 write in the last two cases is silently lost. A few milliseconds on a rare event are cheaper
-than a lost record.
+than a lost record. `journal_sink_close()` closes the connection for tests and one-off scripts.
 
 The sink owns one `pymysql` connection per process under a lock, not the application pool. A
 pool belongs to the application loop and is not reachable from a worker thread. A ping before
 each write avoids a closed idle socket: the database severs idle connections by `wait_timeout`,
 and the journal can be silent for days, so without the ping the first night error would go into
 a closed socket. After a failure the connection is forgotten so the
-next write starts a new one. The sink throws nothing and complains only at INFO, because a
-complaint at ERROR would be caught by the same outpost and recurse.
+next write starts a new one. The sink catches ordinary exceptions and returns `False`; it
+complains only at INFO, because a complaint at ERROR would be caught by the same outpost and
+recurse.
 
 ## 7. Cleanup: failures age out, domain rejections do not
 
@@ -141,8 +146,8 @@ column may be `datetime(3)`; use `NOW(3)`.
   one.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8d0e67ac
-journal_catch c1c62991  unverified
-journal_key   4a9bb12b  unverified
-journal_sink  3586e97b  unverified
+page          522defd0
+journal_catch c1c62991
+journal_key   4a9bb12b
+journal_sink  3586e97b
 -->

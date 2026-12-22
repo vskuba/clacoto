@@ -20,6 +20,37 @@ def test_file_write_atomic_creates_a_new_file(tmp_path):
     assert not list(tmp_path.glob('.file_write-*'))
 
 
+def test_file_write_atomic_new_file_uses_the_umask(tmp_path):
+    """A new file gets the ordinary `0o666 & ~umask`, not mkstemp's private 0600."""
+    old = os.umask(0o027)
+    try:
+        target = tmp_path / 'ordinary.json'
+        file_write_atomic(str(target), '{}')
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(os.stat(target).st_mode) == 0o640
+
+
+def test_file_write_atomic_explicit_mode_is_used_for_a_secret(tmp_path):
+    """An explicit 0600 creates the secret with that mode, even under a loose umask."""
+    old = os.umask(0)
+    try:
+        target = tmp_path / 'secret.json'
+        file_write_atomic(str(target), '{"token": "x"}', mode=0o600)
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(os.stat(target).st_mode) == 0o600
+
+
+def test_file_write_atomic_explicit_mode_overrides_an_existing_mode(tmp_path):
+    """An existing wider file becomes private when the caller asks for 0600."""
+    target = tmp_path / 'secret.json'
+    target.write_text('old', encoding='utf-8')
+    os.chmod(target, 0o644)
+    file_write_atomic(str(target), 'new', mode=0o600)
+    assert stat.S_IMODE(os.stat(target).st_mode) == 0o600
+
+
 def test_file_write_atomic_keeps_the_mode_of_an_existing_file(tmp_path):
     """An executable script stays executable through the replace."""
     target = tmp_path / 'run.sh'

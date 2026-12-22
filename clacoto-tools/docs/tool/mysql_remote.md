@@ -77,5 +77,5 @@ credentials and container to find a column without guessing table names.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          49b18dce
-mysql_remote  989be7c9  unverified
+mysql_remote  989be7c9
 -->

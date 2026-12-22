@@ -190,7 +190,8 @@ class Sandbox:
             'LANG': os.environ.get('LANG') or 'C.UTF-8',
             'LC_ALL': os.environ.get('LC_ALL') or 'C.UTF-8',
             'PYTHONPATH': os.pathsep.join(
-                [str(self.clock_dir), str(WORKTREE / 'src'), str(WORKTREE)]),
+                [str(self.clock_dir), str(WORKTREE / 'src'), str(WORKTREE),
+                 str(WORKTREE / 'clacoto-tools')]),   # the tools of this tree, not the installed copy
             'CLACOTO_SETTINGS_FILE': str(self.settings_file),
             'TOOL_USAGE_FILE': str(self.usage_file),
             'CLACOTO_JOURNAL_FILE': str(self.journal_file),

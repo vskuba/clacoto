@@ -52,7 +52,7 @@ def proc_top_mem(limit: int = 10) -> list:
             continue
         rows.append({'pid': int(pid), 'name': name, 'rss': rss})
     rows.sort(key=lambda row: -row['rss'])
-    return rows[:max(1, limit)]
+    return rows[:max(0, limit)]
 
 
 # ── implementation details ──

@@ -36,8 +36,10 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.state_.state_watch jobs status 
 ```
 
 The command prints the probe line. Call `state_watch` from Python when you need both the
-`value_of` and the `probe`. A sentinel can run that probe on an interval and wake you when the
-value moves. The probe uses the same query as the value.
+`value_of` and the `probe`; `value_of` is `None` when the row is missing. A sentinel can run that
+probe on an interval and wake you when the value moves. The probe uses the same query as the
+value. Table, column, and `where` keys are validated against `[A-Za-z0-9_]+`; other names raise
+`ValueError`.
 
 ## 4. Known problems
 
@@ -48,9 +50,14 @@ value moves. The probe uses the same query as the value.
   integer column may return no row.
 - The probe line contains the table and column names from the command line. Do not pass user
   input as an identifier.
+- The probe line is shell text, but the SQL argument is passed through `shlex.quote`: values
+  with spaces, quotes, `$`, backticks, or backslashes stay one shell argument. Table and column
+  identifiers are still validated; do not pass user input as identifiers.
+- The Python API refuses an empty `where` with `ValueError`; the CLI requires at least one
+  `--where`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ad42be9c
-state         9d9e86ac  unverified
-state_watch   3ac652dd  unverified
+page          62550c29
+state         9d9e86ac
+state_watch   3ac652dd
 -->

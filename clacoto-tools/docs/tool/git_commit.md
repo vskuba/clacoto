@@ -7,7 +7,8 @@ Search: commits ahead identity and message, git patch id same change, commit sta
 ## 1. What it is for
 
 `git_commit` reads commits and staged changes: ahead commits with author and committer identity,
-patch ids, message shape, last touch of a file, and staged file names. `git_commit_status` reads
+patch ids, message shape, last touch of a file, staged file names and diff, and the repository's
+author identity as `GIT_*` variables. `git_commit_status` reads
 GitHub commit statuses and check runs for a sha and checks whether it is the branch head.
 `git_commit_diff_master` summarizes commits, diffstat, and risks such as migrations, submodule
 pointers, and build files before a branch is merged.
@@ -23,7 +24,10 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.git_.git_commit_diff_master fea
 ```
 
 `git_commit_diff_master` takes `--base`, `--root`, and `--diff`. `git_commit_status` takes
-`--repo` and `--branch`; without a sha it checks the current commit.
+`--repo` and `--branch`; without a sha it checks the current commit. `--repo` is the GitHub
+`owner/name` slug; empty reads the remote of cwd. `git_commit_diff_master` exits 1 when it finds
+a risk flag or the base moved ahead (or on a git error), 0 otherwise. `git_commit_status` exits 0
+on success, 3 while pending, and 4 on failure or error.
 
 ## 3. Worked example
 
@@ -49,8 +53,8 @@ The second shows whether the sha is the head and which checks passed, failed, or
 - A status can be stale if the sha is not the branch head; the branch check is there to catch it.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e470bc9e
-git_commit    78e16084  unverified
-git_commit_diff_master af15d1da  unverified
-git_commit_status 9300311e  unverified
+page          6a9a71ea
+git_commit    78e16084
+git_commit_diff_master af15d1da
+git_commit_status 9300311e
 -->

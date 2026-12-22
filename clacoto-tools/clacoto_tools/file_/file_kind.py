@@ -42,7 +42,8 @@ _KINDS = tuple((magic, ext, ext) for magic, ext in _EXT_BY_MAGIC.items()) + (
 _MIME = {'jpg': 'image/jpeg', 'png': 'image/png', 'gif': 'image/gif',
          'webp': 'image/webp', 'pdf': 'application/pdf', 'gz': 'application/gzip',
          'zip': 'application/zip', 'bmp': 'image/bmp', 'tif': 'image/tiff',
-         'mp4': 'video/mp4', 'txt': 'text/plain', 'html': 'text/html',
+         'mp4': 'video/mp4', 'mov': 'video/quicktime', 'txt': 'text/plain',
+         'html': 'text/html',
          'json': 'application/json'}
 
 
@@ -82,7 +83,7 @@ def _sniff(head: bytes) -> str:
     if head.startswith(b'RIFF') and head[8:12] == b'WEBP':
         return 'webp'
     if head[4:8] == b'ftyp':
-        return 'mp4'
+        return 'mov' if head[8:12] in (b'qt  ', b'mqt ') else 'mp4'
     for magic, kind, _ in _KINDS:
         if head.startswith(magic):
             return kind

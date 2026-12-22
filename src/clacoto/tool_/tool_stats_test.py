@@ -2000,9 +2000,9 @@ def test_tool_stats_writer_is_the_public_one(tmp_path, monkeypatch):
     target = tmp_path / 'stats.json'
     calls = []
     monkeypatch.setattr(tool_stats, 'file_write_atomic',
-                        lambda path, text: calls.append((path, text)))
+                        lambda path, text, **kw: calls.append((path, text, kw)))
     tool_stats._tool_stats_atomic_write(str(target), '{"version": 39}')
-    assert calls == [(str(target), '{"version": 39}')]
+    assert calls == [(str(target), '{"version": 39}', {'mode': 0o600})]     # it holds queries
     assert not target.exists()          # the fake wrote nothing; the real mechanics are file_'s
 
 

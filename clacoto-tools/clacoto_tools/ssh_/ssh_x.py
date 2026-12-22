@@ -50,13 +50,16 @@ def ssh_x(target: str, script, *, container: str = '', args: dict = None,
             of `'$NAME'` is taken from the local environment (`.env`).
         quiet: noise substrings; such output lines are dropped.
         timeout: ceiling in seconds; exhausted — `code` = -1 and a word in `error`.
+            A nonzero ssh exit keeps ssh's own code (usually 255).
 
     Returns:
         {'code': rc, 'output': stdout without noise, 'error': stderr without noise};
-        the exit code is part of the answer, not an exception.
+        the exit code is part of the answer, not an exception. A timeout or a missing
+        `ssh` binary is `-1`; ssh's own connection failure keeps its exit code (often 255).
 
-    ⚠ A timeout answers the same way: `{'code': -1}` and a line in `error`. A farm
-    that went to sleep would otherwise hang the caller until the kernel TCP timeout.
+    ⚠ A timeout (or a missing `ssh` binary) answers the same way: `{'code': -1}` and
+    a line in `error`. A farm that went to sleep would otherwise hang the caller until
+    the kernel TCP timeout.
     """
     head = []
     for name, value in (args or {}).items():
