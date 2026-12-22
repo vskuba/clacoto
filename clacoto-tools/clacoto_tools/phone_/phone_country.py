@@ -2,6 +2,7 @@
 with a generator of plausible Ukrainian numbers alongside.
 
 Search: phone number canonical form, operator code from a number, plausible ukrainian mobile generation
+Documentation: phone_country
 
 Numbers are read everywhere — a Telegram subscriber, an order card, a table
 export — and each place needs the same canon and the same operator code. Keeping

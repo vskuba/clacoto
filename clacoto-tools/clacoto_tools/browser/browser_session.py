@@ -1,6 +1,7 @@
 """A live browser session from the client side: grab a frame, close it.
 
 Search: live browser session from the client side, grab a frame and close it, client handle to a session
+Documentation: browser_control
 
 A scenario can walk a page but cannot show what came out on it.
 Between "the run ended" and "a person saw it" lies a frame, and the container grabs it

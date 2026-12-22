@@ -1,6 +1,7 @@
 """Files: slip your own into a form field and take the downloaded one back.
 
 Search: upload into a form field and take the download back, browser file transfer, files in and out of the page
+Documentation: browser_file
 
 Without it a scenario hits a wall at the most ordinary place: upload a photo to
 a profile, attach a document, download an export. You can't click `<input type="file">` —

@@ -2,6 +2,7 @@
 A minimal WebSocket client on sockets: the handshake, the frames, the messages.
 
 Search: minimal websocket client on sockets, handshake frames and messages, talk websocket without a library
+Documentation: adb_cdp
 
 The transport layer that knows nothing about the protocol above it (`adb_cdp`
 calls it and talks with JSON calls). Written on the stdlib deliberately: the core

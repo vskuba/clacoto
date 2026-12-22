@@ -2,6 +2,7 @@
 The «Зберегти» button in the system save dialog — documentsui.
 
 Search: press save in the system save dialog, handle the documentsui save button, confirm a file save on android
+Documentation: adb_doc
 
 PDF printing from a WebView (`createPrintDocumentAdapter`) finishes not in our
 window but in the system «Save as PDF» choice: CDP does not reach there (it is

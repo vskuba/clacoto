@@ -1,34 +1,39 @@
-# Public telegram previews: a channel's feed without a token
+# telegram_public — public Telegram previews without a token
 
-> A public channel opens with plain HTTP: `t.me/s/<channel>` — the same
-> text a logged-in one sees, without an account, a bot, or traces among the subscribers.
-> We read the posts' dates, links, mentions, and the channel's creation date.
+> A public channel serves its feed over plain HTTP at `t.me/s/<channel>`. `telegram_public` reads the header and the posts without a bot token, an account or a trace among the subscribers.
 
-## How
+Search: public telegram channel without token, read t.me channel feed, telegram channel creation date, telegram posts and mentions via http
 
-```python
-from telegram_.telegram_public import telegram_public_info, telegram_public_posts
+## 1. Purpose
 
-info = telegram_public_info('durov')        # {'title','subscribers','created',…}
-feed = telegram_public_posts('durov', pages=3)
-for p in feed['posts']:
-    p['ts'], p['text'], p['links'], p['mentions']
-# feed['next'] — the id to keep paging from on the next visit
-```
+`telegram_public_info(channel, timeout)` returns the channel header: title, description, subscriber count and creation date when the page shows it. `telegram_public_posts(channel, pages, before, timeout)` returns posts with date, text, links and mentions, paging into the past with `before`. The CLI takes a channel and `--pages`.
 
-`pages` — ~20 posts per page; page with `before=feed['next']` until
-`posts` empties. Dates are UTC, `text` — with `<br>` and links parsed.
+Use it for reconnaissance of a competitor's or contractor's channel without an account. Private channels give no preview.
+
+## 2. Commands
 
 ```bash
-PYTHONPATH=. python3 -m clacoto_tools.telegram_.telegram_public durov --pages 2
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.telegram_.telegram_public durov
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.telegram_.telegram_public durov --pages 3
 ```
 
-## Pitfalls
+`channel` is a name or a `t.me` link; `--pages` walks that many pages of about twenty posts. From Python, `telegram_public_info` and `telegram_public_posts` take the same channel; the posts result carries `next`, the id to pass as `before` for the next page.
 
-1. **A private channel is indistinguishable from a typo by eye** — both give a stub without
-   `tgme_widget_message`; the module returns `ok=False` with this parsing.
-2. **The "Channel created" plate may be absent on the page** — `created=''` does
-   not mean the channel has no date; an indirect ceiling is given by the `ts` of the oldest
-   post that arrived.
-3. **~20 posts per page and no hints about a limit** — `pages>10`
-   turn into a polite timeout; for old stuff page with `before` and pauses.
+## 3. How it works
+
+The module fetches `https://t.me/s/<name>` with a browser user agent and parses the HTML. The header comes from the `og:title`, `og:description` and the counter markup; the creation date comes from the “Channel created” plaque when present. Each post is matched by `data-post`, its `datetime` and the message text div; links are taken from `href` attributes and mentions from `@name` tokens. Dates are UTC, `text` has `<br>` and links parsed. Paging uses `?before=<id>`; pass `feed['next']` as `before` until `posts` empties.
+
+A private channel and a typo look the same by eye: both give a stub without `tgme_widget_message`, and the module returns `ok=False` with that parsing. About twenty posts come per page, and `pages` above 10 turns into a polite timeout; for older material page with `before` and pauses.
+
+No token or login is used; the page is a public preview. The account is not exposed, so reading does not appear among the subscribers.
+
+## 4. Known problems
+
+- **A private channel gives a stub.** No preview, no posts; a private channel and a typo look the same by eye, and both return `ok=False` with a parsing failure.
+- **`pages` above 10 becomes a polite timeout.** The preview has no hints about a limit; for older material page with `before` and pauses.
+- **The creation plaque is not on every channel.** An empty `created` means the page does not show it, not that the channel is undated; the `ts` of the oldest post that arrived gives an indirect ceiling.
+- **About twenty posts per page.** Walk `pages` or use `next` with `before`; a large channel needs several calls.
+- **The preview HTML can change.** The parser relies on the page's markup; a redesign breaks it.
+- **The preview may lag the live channel.** The public page can be a few posts behind.
+- **Be careful with pagination.** Each page is a request to Telegram's server; do not pull a whole channel in a tight loop.
+- **The date is UTC.** Compare with other timestamps in the same zone.

@@ -1,80 +1,42 @@
-# Mobile emulator — a device without a phone
+# adb_emulator — bring up an AVD and keep it awake
 
-> The emulator is raised by `adb_emu_up()` and woken up right away by
-> `adb_emu_ready()`: between checks the emulator falls asleep, and a broken
-> screenshot looks plausible. Pixel baselines of different devices and Android
-> versions are not comparable with each other — because of the system panels'
-> height.
+> The emulator boots long before it is usable, and falls asleep between checks. `adb_emu` waits for a real boot, wakes the screen and lifts the keyguard, and shuts the AVD down.
 
-## 1. The lifecycle — `clacoto_tools/adb_/adb_emu.py`
+Search: start android emulator headless, wait for emulator boot completed, wake android emulator screen, stop android emulator avd
 
-| Function | Purpose |
-|---------|------------|
-| `adb_emu_up('name')` | start the AVD and wait for a real boot; returns `{'serial', 'started', 'log'}`; already running — the same serial, not a second instance |
-| `adb_emu_ready()` | wake the screen, disable sleep, dismiss the keyguard |
-| `adb_emu_sleep()` | give power management back to the system (undo `stayon`) |
-| `adb_emu_kill(name='name')` | shut down and wait until it disappears from `adb devices` |
+## 1. Purpose
 
-CLI: `python3 -m clacoto_tools.adb_.adb_emu up name | ready | sleep | kill name`.
+`adb_emu` manages an Android Virtual Device when there is no physical phone. `up` launches the AVD headless and waits for `sys.boot_completed`; `ready` wakes the screen, disables sleep and lifts the keyguard; `sleep` returns power management to the system; `kill` switches the emulator off.
 
-`up` waits for `sys.boot_completed == 1`, not for `adb wait-for-device`: the
-transport comes up noticeably earlier than the system, and commands before the
-end of boot return empty answers or fail. The headless launch runs with
-`swiftshader` — a software GPU: the frame does not depend on the host's video
-driver, and a check that passed on one machine is the same on any.
+The wait matters: `adb wait-for-device` returns while the boot animation is still running, and a screenshot taken then is not the application.
 
-## 2. Screen sleep — the main spoiler of checks
+## 2. Commands
 
-The emulator dims the brightness and falls asleep at any inopportune moment —
-between two screenshots, between a tap and a capture. The consequence is more
-subtle than the fact itself: the frames come out dimmed or black, and a check
-comparing them with the reference takes a broken screenshot for an ordinary one
-or plays tricks with the diff. The symptom — the same md5 of two knowingly
-different screenshots.
+```bash
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_emu up shop_avd
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_emu up shop_avd --window
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_emu ready --serial emulator-5554
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_emu sleep --serial emulator-5554
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_emu kill shop_avd
+```
 
-The rule: before a run — `adb_emu_ready()` (wake up, `svc power stayon true`,
-`wm dismiss-keyguard`), after — `adb_emu_sleep()`. On a live phone `stayon` is
-not left on: it drains the screen on every run; power management goes back right
-as soon as you are done.
+The AVD name is positional. `--window` opens the emulator window; the default is headless with software rendering.
 
-## 3. Panels and pixel baselines
+## 3. How it works
 
-The height of the status bar and the navigation panel is a property of the
-device **and** the Android version, a measured value, not a constant:
+`adb_emu_up` starts the emulator in its own session and polls until `sys.boot_completed == 1` and the device answers. Headless mode uses `-gpu swiftshader_indirect`. It looks for the emulator binary in `PATH` and in the standard SDK locations (`ANDROID_HOME`, `ANDROID_SDK_ROOT`). An already running AVD with the same name is reused and its serial returned. The result is `{'serial', 'started', 'log'}`; `started` says whether this call launched the process, and `log` is the path to the emulator log. Before boot, `getprop` returns empty and `uiautomator` fails — that is the boot, not a broken device.
 
-| Device | Screen | Status bar | Navigation panel |
-|------------|-------|-----------|------------------|
-| phone, Android 11 | 1080×2400 | 91 px | 123 px |
-| emulator, Android 16 | 1080×2400 | 66 px | 66 px |
+The status bar and navigation panel heights belong to the device and the Android version, not to the screen size: a phone on Android 11 measures 91 px and 123 px, an emulator on Android 16 measures 66 px and 66 px. Pixel comparison is meaningful only within one device and one Android version; a baseline taken on one frame shifts by itself on another.
 
-Hence the rule: **pixel comparison of screenshots makes sense only within one
-device and one Android version.** The page baseline (the frame the margins and
-coordinates are counted from) is taken on the device where the page is checked.
-"A hole at the bottom on the emulator but not on the phone" is not a layout
-defect but a panels' difference; and conversely, a page fitted to one frame will
-shift by itself on another device.
+`adb_emu_ready` runs the wake sequence, sets `svc power stayon true` and lifts the keyguard with `wm dismiss-keyguard`. `adb_emu_sleep` restores the system default with `svc power stayon false`. `adb_emu_kill` sends `adb emu kill` and waits for the serial to disappear.
 
-## 4. Checklist "raise the emulator and check"
+## 4. Known problems
 
-1. `adb_emu_up('name')` — wait for the return (no sooner): boot is not complete.
-2. `adb_emu_ready()` — before the first frame is taken.
-3. Then work like with an ordinary device: `adb_app_start`, `adb_ui`,
-   `adb_step_*`; WebView content — `tool/adb_control.md`, § 8.
-4. On completion: `adb_emu_sleep()` if the device is not destroyed, and
-   `adb_emu_kill(name='name')`.
-
-## Pitfalls
-
-1. **A sleeping emulator passes broken screenshots for real ones** — a dimmed or
-   black frame is indistinguishable from a dark theme; the same md5 of different
-   screenshots is the sure sign. Healed by `adb_emu_ready()` before the run.
-2. **`adb wait-for-device` returns before the end of boot** — the transport is
-   earlier than the system; empty `getprop` and failing `uiautomator` in the
-   first half minute — that is it. One waits for `sys.boot_completed == 1` (in
-   `adb_emu_up` it is already done).
-3. **The keyguard eats the first touches** — the tap goes to the unlock screen,
-   the scenario presses "into nowhere", but looks quiet from the outside.
-   `adb_emu_ready()` dismisses it.
-4. **Different devices/versions — different panels** — the page "shifts" by tens
-   of pixels when moved between them; compare pixels only within one baseline
-   (§ 3).
+- **A cold boot takes minutes.** The wait ceiling is several minutes; a timeout means the emulator is stuck, not merely slow.
+- **The emulator sleeps while idle.** Call `ready` before a screenshot series; a black frame is often a sleeping screen, not a rendering bug.
+- **`stayon` keeps the display draining.** It is for the duration of the checks; call `sleep` afterwards to return power management to the system.
+- **A booting emulator gives empty `getprop` and failing `uiautomator`.** Do not treat that as a broken shell; wait for `sys.boot_completed == 1`.
+- **The AVD must exist.** The module launches a named AVD; it does not create one or install a system image.
+- **Headless has no window.** Use `--window` when a human needs to see the emulator; the headless mode is for checks.
+- **Kill is forceful.** `adb_emu_kill` ends the emulator and every application in it; unsaved state in the AVD is lost.
+- **Different AVDs have different system panel heights.** Pixel baselines are not comparable across images and Android versions.

@@ -1,6 +1,7 @@
 """A live session window: page frames outward, input back in.
 
 Search: live session window frames out input back in, stream the page and take input, live view websocket
+Documentation: browser_view
 
 The picture is given by a CDP screencast (`Page.startScreencast`): Chromium itself sends JPEG
 when something on the page changed, and keeps silent while it is still. A loop with

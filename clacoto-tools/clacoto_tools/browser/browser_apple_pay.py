@@ -20,6 +20,7 @@ certificate, nor the token decryption: a sandbox that accepted an invented token
 here walks nested frames too.
 
 Search: Apple Pay emulation; test Apple Pay without Safari; press the Apple Pay button;
+Documentation: browser_apple_pay
 substitute ApplePaySession; test wallet payment.
 """
 import json

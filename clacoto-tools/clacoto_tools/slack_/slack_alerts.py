@@ -2,6 +2,7 @@
 Summary of a Slack alert channel: which alert, over what, when it first fired and how often it repeated.
 
 Search: summary of a slack alert channel, which alert fired when and how often, firings and resolutions of alerts from chat
+Documentation: slack_alerts
 
 Born during a DLQ investigation (2026-11): the time a message landed in the DLQ was found
 only from the first `FIRING` in the channel history, and everything after it — daily

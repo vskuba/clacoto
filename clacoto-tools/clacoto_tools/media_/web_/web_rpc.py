@@ -2,6 +2,7 @@
 Sites' private APIs under a managed browser's session: extracting secrets from stores, replaying RPC.
 
 Search: site private api replay from a browser session, tokens out of browser stores, call the rpc bypassing the browser
+Documentation: media_web_rpc
 
 "Logged in in the browser, but the agent cannot: a fetch from the browser's console is
 useless — CSP, and from Python — 403 (cf-mit, Cloudflare)" — the entry: a raw scan of

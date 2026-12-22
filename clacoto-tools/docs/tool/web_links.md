@@ -1,55 +1,44 @@
-# web_links — a census of external links: a live fact is obliged to have a live link
+# web_links — a live check of every external link
 
-> An intel note lives by links; links die silently — an article is taken down, a registry
-> moves, an archive loses a snapshot. "All facts with links" without a fresh check
-> is a memory, not a check. Here — an honest walk of all `http(s)` in `.md`/`.html`
-> in a batch, with a repeat where a host throttles, and a separate stack of what
-> cannot be called dead.
+> A fact with a link is only as good as the link. `web_links` extracts every `http(s)` address from the given files, checks each unique URL and separates dead links from those that refuse a script.
 
-## 1. How
+Search: check external links in markdown and html, find dead links in documents, verify all urls in a batch, live link census
+
+## 1. Purpose
+
+`web_links_check(paths, workers, timeout)` walks all `http(s)` links in the given `.md` and `.html` files, checks each unique address once and returns `checked`, `dead` and `ask`. A `dead` link has a `where` with up to three `file:line` places. The CLI prints non-ok lines and a count; exit 0 means no dead links, exit 1 means at least one.
+
+Use it as a docs gate or before publishing a note. It does not crawl a site; it checks the links already in the files.
+
+## 2. Commands
+
+```bash
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_links docs/*.md
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_links --workers 4 a.md b.html
+```
+
+`--workers N` bounds parallel checks. From Python:
 
 ```python
 from web_.web_links import web_links_check
 
-r = web_links_check(['shop_fingerprint.md', 'shop_network_map.html'])
-r['checked']                 # unique links
-r['dead']                    # [{url, status, note, where}] — a sentence
-r['ask']                     # 401/403/405/429 and 5xx — to be decided by hand
+r = web_links_check(['note.md', 'map.html'], workers=4)
+r['checked']   # unique links
+r['dead']      # [{url, status, note, where}]
+r['ask']       # 401/403/405/429 and 5xx: decided by hand
 ```
 
-One address — one check, wherever it occurs; a `where` — up to three places
-`file:line`.
+## 3. How it works
 
-## 2. The verdict
+The extractor skips fragments and malformed prose, restores Wikipedia parentheses, and requires a host with a dot. One URL is checked once regardless of how many files mention it. A 2xx/3xx is `ok`; 404/410 is `dead`; a connect error or timeout after four tries with a growing pause is `dead`; 401/403/405/429 and 5xx are `ask` because the server exists but refuses a script. A 429 is a rate limit, not a dead page.
 
-| answer | verdict | why |
-|-------|---------|--------|
-| 2xx/3xx | `ok` | alive |
-| 404/410 | `dead` | there is exactly no page |
-| a connect/timeout after 4 tries | `dead` | a host does not answer |
-| 401/403/405/429 | `ask` | it closes itself to a script, not "went dead"; wikis, VK — like this |
-| 5xx | `ask` | there is a server, but it glitches (a crt.sh under load) |
+The user agent is `research-script/1.0 (contact: …)`, not a browser string: Wikipedia and a registry repel a browser agent with a 403, and the check would give live links out as dead. A connect error is repeated up to four times with a growing pause, because the archive answers both in two seconds and with refusals in a row — in a parallel run that is throttling, not a snapshot's death.
 
-A connect error we repeat up to 4 times with a growing pause: web.archive.org
-answers both in 2 seconds and with refusals in a row — in a parallel run that is
-throttling, not a snapshot's death.
+## 4. Known problems
 
-## 3. In a batch from under the CLI
-
-```bash
-PYTHONPATH=. python3 -m clacoto_tools.web_.web_links docs/*.md        # non-ok lines + a count
-PYTHONPATH=. python3 -m clacoto_tools.web_.web_links --workers 4 a.md b.html   # gently to the archive
-```
-
-exit 0 — there are no dead ones; exit 1 — there are `dead` ones (put as a docs gate).
-
-## Pitfalls
-
-⚠⚠ **A UA with a contact, not a browser one**: a `research-script/1.0 (contact: …)` —
-Wikipedia and a registry repel a browser UA with a 403, and the check would give out live
-links as dead.
-⚠ A "https://www" and fragments with a `…` from prose are not addresses: a host without a dot
-is cut off, Wikipedia's parentheses (`Ariete_(azienda)`) are built back.
-⚠ A link behind a login will not open by anything — that is an `ask` stack, not a bug.
-⚠ An `--workers` above 4 is bad for the web of the archive: the archive cuts simultaneous connections,
-part of the snapshots will stand falsely dead.
+- **A login-only link is `ask`, not dead.** A script cannot open it; a person can.
+- **A browser user agent can cause a false 403.** The contact user agent avoids that; do not replace it with a browser string.
+- **More than four workers can be throttled.** The archive and some hosts cut simultaneous connections; part of the batch may look dead.
+- **A host without a dot is not a URL.** Prose examples and relative paths are ignored.
+- **A redirect chain is not shown.** The final status is the verdict; a redirect to a login page may still be `ok`.
+- **A file can contain a dead link inside a code block.** The extractor reads text; review a `dead` row's `where` before editing.

@@ -2,6 +2,7 @@
 A new page — three places; whether they are whole, in one command.
 
 Search: a new page wired in three places, router template navigation consistency, forgotten page template or menu entry
+Documentation: page_wire
 
 The route in the router, the template, the highlight in navigation: a forgotten
 place stays silent — the page runs with no highlighted section, or the router

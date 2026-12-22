@@ -2,6 +2,7 @@
 Forensics of the on-disk Playwright/Firefox browser persistent profile: sessions, cookies, localStorage.
 
 Search: forensics of an on disk browser profile, sessions cookies localstorage from disk, read a persistent browser profile
+Documentation: browser_login
 
 "A human logged in in the managed browser → the agent pulls the session out of
 the profile and keeps visiting the site as an API client" — this entry is not covered by

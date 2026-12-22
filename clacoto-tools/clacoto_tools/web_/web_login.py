@@ -1,6 +1,7 @@
 """Logging in with a form on someone else's site: find the fields, try a pair, classify the answer.
 
 Search: log in to someone else site by form, find login fields and classify the answer, login pair sweep from own exits
+Documentation: web_signup_flow
 
 Unlike `tests_panel_login` (our panel, a cookie from `.env`), this is about **someone
 else's** site: the form is not ours, the fields are unknown, and the answer must be parsed —

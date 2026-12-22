@@ -2,6 +2,7 @@
 A web page into PNG: a headless Chrome render with directory serving and state shooting.
 
 Search: web page to png with headless chrome, screenshot a page or a served directory, render the page for the frame check
+Documentation: web_shot
 
 Why a wrapper when `google-chrome --screenshot` exists: three rakes eat the manual launch
 whole. The first — the page's relative and root (`/public/...`) links: they do not live on

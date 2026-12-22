@@ -1,6 +1,7 @@
 """HTTP-API of the browser container: open a session, point it at a URL, kill it.
 
 Search: http api of the browser container, open a session point it at a url kill it, browser container rest api
+Documentation: browser_control
 
 Commands come over HTTP, not through a queue: they have an answer the caller waits
 for ("session open, here is its id"). Events the other way — DOM changes

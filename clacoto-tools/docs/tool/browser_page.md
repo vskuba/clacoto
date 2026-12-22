@@ -1,174 +1,57 @@
-# Browser Page — what you can ask an open page
+# browser_page — ask a live page for text, a frame, changes and errors
 
-> Five different questions to a live page, and one answer each: what is written here (for
-> the model), how it looks (an image), what changed here (an observer), why it does not
-> work (the console), how to log in without a browser (the login state). None of them is
-> replaced by the others.
->
-> ⚠️ **The key word is "live".** A question to a page that does not exist yet (take a frame by
-> URL, ask a fresh page for its `getBoundingClientRect`) is solved cheaper and without
-> sessions: `tool/web_shot.md`. Come here for a page you have already logged into and keep
-> open.
+> A live session answers five different questions: what is written here, how it looks, what changed, why a step failed, and what login the page holds. None of them replaces the others.
 
-The service's layout — `tool/browser_control.md`, scenario steps — `tool/browser_scenario.md`.
-The modules here **get by without FastAPI**: they are called from a scenario, from a script, and from a
-foreign process. The HTTP handles over them are assembled separately, in one file.
+Search: read visible text from a live page, capture a page element as image, watch dom changes on a page, collect page console errors
 
-## 1. Text for the model: `browser_read`
+## 1. Purpose
 
-Three ways to hand a page to an LLM, and two of them are bad.
+`browser_page` covers the handles over an already living session: `browser_read` (visible text with structure), `browser_snapshot` (accessibility tree with selectors), `browser_capture` (frame or PDF as a data string), `browser_watch` (DOM observer) and `browser_console` (page journal).
 
-| Way | Why it does not do |
-|--------|-------------------|
-| HTML | hundreds of kilobytes of markup, of which a dozen and a half lines are meaningful |
-| accessibility tree | answers "what to click here", not "what is written here" |
-| **visible text with structure** | what a human sees: headings, items, field values |
+Use it after a session exists and is logged in. A one-off page by URL belongs to `web_shot` or `web_probe`; a page in a person's Chrome belongs to `browser_tab`.
 
-Headings stay headings (`##`), list items stay items (`- `), form fields
-show their value. The walk is manual, not via `innerText`: the latter gives a flat
-sheet where a heading is indistinguishable from a paragraph.
+## 2. Commands
 
-⚠ **Hidden content is dropped on purpose.** A page keeps templates of future messages in its markup,
-preparations of modal windows and menus that are not on screen. If they got into the text, the model
-would answer to what a human did not see. Visibility is known only to the browser
-(`getComputedStyle`) — in the markup it is not there in any form, so the parsing goes **inside the
-page**.
+The modules are plain Python and are called from a scenario, a script or an HTTP handle:
 
-**The password field's value is not shown even here**: the text leaves into a request to the model and into
-the journal, and what was typed into such a field has no place there.
+```python
+from browser_.browser_read import browser_read_page
+from browser_.browser_capture import browser_capture_shot, browser_capture_pdf
+from browser_.browser_watch import browser_watch_start, browser_watch_take, browser_watch_stop
+from browser_.browser_console import browser_console_session_start, browser_console_rows, browser_console_session_stop
 
-Narrowing the reading root (`main`, `.chat`) is cheaper than cutting by character count: the site's footer
-is not needed to the models in any volume.
+text = await browser_read_page(page, selector='main', links=True, limit=8000)
+frame = await browser_capture_shot(page, selector='.card', full_page=False)
+pdf = await browser_capture_pdf(page, landscape=True)
+watch = await browser_watch_start(entry, selector='.chat-list', attributes=False)
+new_rows = browser_watch_take(entry, clear=True)
+watch_stop = await browser_watch_stop(entry)
+journal = browser_console_session_start(entry, text_filter='', limit=500)
+errors = browser_console_rows(journal, text_filter='', kinds='error,pageerror')
+browser_console_session_stop(journal)
+```
 
-## 2. Image: `browser_capture`
+The HTTP handles live in `browser_api_page`; their request codes are about the request, while a page failure returns 200 with an `error` field.
 
-| Question | Answer |
-|--------|-------|
-| "what tab is this" | pool thumbnail: the whole window, small, from the cache, downscaled (not cropped) |
-| "how does this card look" | a cutout by selector, at natural size |
-| "what is below the screen" | the whole page, with scrolling |
-| "save as a document" | PDF: the text stays text, the page split is left to the browser |
+## 3. How it works
 
-Everything is returned as a `data:` string, not a file: a snapshot usually travels on further in the same response (in
-particular through a proxy that carries JSON as-is), and often straight into a
-vision model, which accepts only `data:` URIs.
+`browser_read` walks the page inside the browser and keeps headings as `##`, list items as `- ` and field values; hidden templates, menus and password values are dropped. The walk is manual, not `innerText`, because the latter gives a flat sheet where a heading is indistinguishable from a paragraph. Narrow the root (`main`, `.chat`) instead of trimming by character count. `browser_snapshot` is the accessibility tree, which answers “what to click here”, not “what is written here”; the HTML route is hundreds of kilobytes of markup and is not the text for a model.
 
-⚠ **A snapshot costs a full render of the page.** The thumbnail is therefore cached and never
-shot on its own: the session list refresh cycle does not touch it, only the button shoots anew.
-Per-task snapshots are not cached — they are looked at one at a time.
+`browser_snapshot` returns the accessibility tree with `ref` links and computed selectors. `browser_capture` returns a `data:` string: a pool thumbnail of the whole window (cached, downscaled), a selector crop at natural size, a full-page shot with scrolling, or a PDF whose text stays text. Every snapshot costs a full render; the thumbnail is cached and never shot on its own, while per-task snapshots are not cached. PDF works only in headless mode; a regular window returns a refusal in the error field.
 
-PDF works **only in headless mode** — so the call itself is built; in a regular window
-the browser answers with a refusal, and it arrives in the error field.
+`browser_watch` installs a `MutationObserver` in the page and flushes changes in batches — one click can birth dozens of mutations and a live chat hundreds per minute. A batch is sent every `BROWSER_WATCH_FLUSH_MS` (300 ms by default), not one message per mutation. Records accumulate on the Python side so they survive a navigation, and taken records are erased by default: a poll asks “what is new”, not “what was there in total”. Attributes are not counted by default (mouse movement changes `class`), empty insertions are not recorded, and a record carries a place mark (a tag with a pair of classes) rather than a unique selector. The observation root must exist before the observer starts, and a narrow root (`.chat-list`, not `body`) keeps animation and tooltips out. `browser_console` records `console` (what the page printed), `pageerror` (an uncaught exception — the most valuable row) and `requestfailed` (the request did not happen, unlike a 500); the run journal and the session journal are separate, and a session journal covers all pages and windows opened later. Text and kind filters run over what was collected.
 
-## 3. DOM observer: `browser_watch`
+## 4. Known problems
 
-⚠ **This is what the browser was moved into a separate process for, and lives for weeks.** Everything
-else works on request: we asked — the page answered. The observer, on the contrary,
-is silent for hours, and then reports that a message arrived in the chat, a row appeared in the list,
-the button's text changed. Polling the same thing with a scenario once a minute would mean
-paying a full run for the answer "nothing changed".
-
-It counts changes with `MutationObserver` inside the page — from Python only the result is visible,
-not the fact of the change: to notice a new row by polling, it would have to be compared with
-the previous snapshot, running the whole markup over the bridge on every check. Records accumulate on
-the Python side: the page lives until the first navigation, and the observation must outlive it.
-
-⚠ **Changes arrive in batches.** One click on a foreign site births dozens of mutations, and a
-live chat — hundreds per minute. A batch every third of a second instead of a message per mutation —
-the difference between a working observer and a bridge stuffed with service traffic.
-
-Records are taken by polling, and **what is taken is erased by default**: they ask "what is
-new", not "what was there in total" — otherwise the same message would arrive at every
-poll, and the caller would have no way to tell it from a real repeat.
-
-What helps against noise:
-
-- **narrow the root** (`.chat-list` instead of `body`): watching behind the message list
-   is meaningful, watching the whole page together with its animation — almost not;
-- **do not count attributes** (this is the default): they change on every mouse move
-   (`class="hover"`), and the useful part is lost in this stream;
-- **empty insertions are not recorded**: a service wrapper, a spacer, a comment —
-   the observation is of the content, not of the tree as such.
-
-An arrived message **usually has no stable selector**, and this is normal: there are a dozen rows with the same
-class on the page. The observer does not need uniqueness — the question is "where
-changed", not "what to click" — therefore the record carries a mark of the place (a tag with a pair of
-classes), not an empty string.
-
-## 4. Page journal: `browser_console`
-
-Three different streams, and they must not be confused:
-
-| Stream | What it speaks about |
-|-------|---------------|
-| `console` | what the page printed itself |
-| `pageerror` | an exception nobody caught — **the most valuable**: after it the page is usually not fully drawn, and any step over it will fall |
-| `requestfailed` | the request did not happen at all (unlike a 500, which the page got and somehow digested) |
-
-The journal is started either **for a scenario run** (goes out with the run) or **for a session**
-(lives while the window is watched) — the state is therefore returned to the caller, not kept in a
-module dict: a shared registry would force these two to share one set of records, and the run
-would carry away the window's journal.
-
-For a session the journal is set **on all its pages and on those that pop up later**: the error
-happens exactly in the window that opened itself — a login form, payment, chat.
-
-Selection by text and by kinds (`error,pageerror`) goes **over what was collected**: writing can be
-wide, parsing narrow.
-
-## 5. Login without a browser: `browser_cookie`
-
-The login state (`storage_state` — cookies and `localStorage`) the pool can return and accept
-back; the next session opens already authorized. Here — three things that were missing in
-this circle.
-
-**Survive a restart.** The session registry lives in memory, the login dies with the process.
-Passing a login form costs tens of seconds and sometimes a code from an email. The state is
-saved as a file, and the session is created by the **name** of that file — so the caller does not
-have to carry foreign cookies through itself: it knows the name, and the login itself does not leave
-the browser process.
-
-**Leave the browser.** Network interception says which request the page uses to do its job;
-the answer is useless until there is a way to repeat the request on behalf of the same session. The `Cookie`
-header for a regular HTTP client is assembled by the browser's own rules: domain (otherwise a foreign
-cookie would leave, and with it a foreign session), path, the `secure` flag, expiry. There is also an export to
-the `cookies.txt` format — for those requests that our code does not make.
-
-**Know when the login will die.** "The scenario suddenly stopped working" almost always means
-"the login expired yesterday". The expiry is counted by the **earliest** cookie: the session is usually held by one,
-and its death means logout, no matter how long the rest have to live. Session cookies are counted
-separately — those that die with the context closing, and the file will not save them.
-
-⚠ **A file with the login equals a password.** It logs in without a password and without a second factor:
-file rights — owner only, the directory — next to the secrets, such a file is never
-given outward — neither by an API response nor into a journal. The handle returning the `Cookie` header lives
-behind a token and is meant for its own code.
-
-**After that the login lives without a browser already** — this is `tool/http_heartbeat.md`'s job: a shared
-client, cookie per request, a hit on a timer. The cookie selection there is its own and deliberately softer (by
-second-level domain, without path and expiry): a site sets cookies sometimes on `site.com`, sometimes on
-`www.site.com`, and the browser's strict rules would leave the heartbeat without the needed one. Two
-implementations of the selection — a known duplicate; they should be merged with a check on a live site, not
-alongside something else.
-
-**The state name comes with the request**, therefore directories from it are discarded entirely:
-`../` in the name would mean writing anywhere. Letters of any alphabet remain —
-a human names states in their own language, and reducing such a name to an empty string would mean
-refusing the record.
-
-## Pitfalls
-
-1. **HTML in the request to the model** — half the attention goes to classes and `<div>`, and it still does not fit
-   the limit
-2. **Hidden markup in the page text** — the model answers to what a human did not see
-3. **Polling the page with a scenario once a minute instead of an observer** — a full run for the answer
-   "nothing changed"
-4. **Watching the whole `body`** — animation and tooltips drown the useful part
-5. **An observer enabled before parsing the markup** — the observation root does not exist yet, and
-   `MutationObserver` has nowhere to hang: the observation silently does not survive a reload
-6. **A repeated poll without erasing** — the same message arrives every time
-7. **A console journal shared by the run and the window** — the run carries away the records the
-   human was watching
-8. **A file with the login in a shared volume** — this is a handed-out password, only without a second factor
-9. **An expired cookie in the header** — the server will answer "you are not logged in", and you will have to deal with
-   the symptom
+- **A live page is not the same as a fresh URL.** These calls need a session; they do not navigate and do not create one.
+- **PDF works only in headless mode.** A regular window returns a refusal in the error field.
+- **A hidden element is not in the text.** That is intentional; if the model must know about a template, the page is the wrong source.
+- **A password is never shown.** `browser_read` drops the value of a password field before it reaches a model or a journal.
+- **The watcher root must be narrow.** Watching `body` catches every animation and mouse-over class; leave attributes off unless they carry meaning.
+- **Taken records are erased by default.** `browser_watch_take(clear=True)` returns what is new; ask with `clear=False` when the same batch will be read twice.
+- **A page error is the most valuable console row.** A scenario that clicks through a broken page usually fails at the next step; collect `pageerror` before blaming the selector.
+- **A message usually has no stable selector.** Dozens of rows share a class; the observer marks the place with a tag and classes instead of a unique selector.
+- **An observer started before the markup is parsed has nowhere to hang.** Wait for the root, or the observation silently does not survive a reload.
+- **A run journal and a session journal must not share records.** A shared registry would let the run carry away the records the person was watching.
+- **An expired cookie gives “you are not logged in”.** Check `browser_cookie_expiry` and the earliest cookie before blaming the page.
+- **A still page does not stream frames.** The live window (`browser_view`) sends one frame and waits for a change; do not wait for a fixed frame count.

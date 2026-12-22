@@ -1,6 +1,7 @@
 """Memory measurement of the browser container.
 
 Search: memory measurement of the browser container, container memory by chromium process, how much ram the browser uses
+Documentation: browser_control
 
 It is needed not for monitoring but to answer the single question the whole
 endeavor depends on: what one live page actually costs. Design estimates

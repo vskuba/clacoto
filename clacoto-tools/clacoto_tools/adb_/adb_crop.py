@@ -2,6 +2,7 @@
 A full-size crop from the screen — read the small stuff and do not recount the coordinates.
 
 Search: full size crop of the phone screen, read small text without recounting coordinates, zoom into a screen region
+Documentation: adb_hardware
 
 The whole shot is downscaled by the reader under its limit: a 1080×2400 screen arrives as
 922×2048. Two troubles follow at once — the small text stops being readable, and everything

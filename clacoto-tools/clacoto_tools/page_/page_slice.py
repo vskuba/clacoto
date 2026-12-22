@@ -1,6 +1,7 @@
 """List page: offset, limit and page count — in one answer.
 
 Search: pagination of a list page, offset limit and page count in one answer, page arithmetic for a panel
+Documentation: page_slice
 
 Page arithmetic looks like three lines and gets rewritten in every list:
 `offset = (page - 1) * per_page`, `pages = max(1, -(-total // per_page))`. By

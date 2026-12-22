@@ -1,41 +1,34 @@
-# A deck whole: every slide in a frame, nothing cut off in a frame
+# web_deck — check every slide of a deck
 
-> Seven slides by eye is "the first looks fine". A table on the second is
-> longer than the viewport by eighty pixels without a single error in the console, and
-> a "further" button after an edit keeps silent seven times in a row. A `web_deck_check` walks
-> the whole deck itself: navigation, geometry, a frame — per slide, and says where exactly
-> to blow. The tool is `clacoto_tools/web_/web_deck.py`, the CLI:
-> `python3 -m clacoto_tools.web_.web_deck file.html`.
+> A deck that looks fine on the first slide can spill a table on the second without a console error. `web_deck` walks the whole deck: navigation, geometry, a frame per slide and a verdict per slide.
 
-## 1. Now
+Search: check every slide of an html deck, deck slide overflow check, screenshot each slide of a deck, slide deck acceptance
+
+## 1. Purpose
+
+`web_deck_check` opens a deck HTML file, walks every slide, measures whether the content fits the viewport and takes a frame. It reports `visible=N`, spills in pixels and a phantom-box note, with one line per slide. The exit code is the number of problem slides; zero means accepted.
+
+Use it after editing a deck or before presenting it. It checks geometry and frames, not console or network; those belong to `web_drive`.
+
+## 2. Commands
 
 ```bash
-PYTHONPATH=. python3 -m clacoto_tools.web_.web_deck .claude/docs/shop_network_map.html
-#   slide 1: ok visible=1
-#   slide 2: 🔴 visible=2 spills by 180px down, 0px sideways
-#   …
-#   7 slide(s), frames: /tmp/deck_…
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_deck ./deck.html
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_deck ./deck.html --size 1280,720 --out /tmp/deck
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_deck ./deck.html --no-shots
 ```
 
-the rc — the number of problem slides (0 — the deck is accepted), PNG frames — one per slide,
-in a directory, the path in the output. The viewport by default is 1280×720 (`--size`), without frames
-— `--no-shots` (then faster).
+`--size W,H` sets the viewport (default 1280×720); `--out DIR` is the frame directory; `--no-shots` skips the PNGs. From Python, `web_deck_check(deck, size, shots, out_dir, chrome)` returns the per-slide verdict.
 
-## 2. What a slide's line is about
+## 3. How it works
 
-* `visible=N` — which slide really opened after the navigation; a different number —
-  the navigation is broken (a click branch), or the deck walks by a hash (the branch is not it).
-* `spills by Npx down` — the bottom drawn edge of the leaves against the viewport.
-* `the deck box is inflated by Npx, there is no drawing there` — a `scrollHeight` bigger than a frame, and there is
-  nothing to draw there: a phantom box (a leftover of an `svg height:auto`), not a layout defect.
+The checker opens the deck, finds navigation through a global `show(k)` or, if absent, clicks on the body to advance. It measures the drawn bottom edge of the leaves against the viewport and distinguishes a real spill from a phantom box: a `scrollHeight` larger than the frame with nothing drawn there (a leftover of `svg height:auto`). A frame per slide goes to the output directory; the printed line names the slide and the problem.
 
-## Pitfalls
+## 4. Known problems
 
-1. **the navigation is searched by two conventions**: a global `show(k)`, otherwise clicks on
-   a `<body>`. A deck with a hash-navigation will get into the click branch and show the wrong slide —
-   an edit on its own side: give the deck a `show(k)` or edit the call.
-2. **a verdict by the bottom edge of the leaves, not by the document**: empty boxes swell a
-   `scrollHeight` by hundreds of px without adding a single pixel into a frame; by a document
-   such slides forever "climb". A `phantom` tells them apart honestly.
-3. **the console and the networks — are not here**: they go to a `web_drive`; here are the geometry and a frame,
-   "visually clean" is still decided by a human (or an `image_*` comparison).
+- **A hash-navigated deck takes the click branch.** Without `show(k)`, the checker clicks the body and may show the wrong slide; add `show(k)` or adapt the call.
+- **A phantom box is not a layout defect.** Read the `phantom` note; do not cut content that is not drawn.
+- **Console and network errors are not checked.** Use `web_drive` for those; a clean geometry run is not a clean page.
+- **A visual verdict is still human.** The frame is evidence; a color, seam or contrast judgment is not made by this tool.
+- **A deck that blocks body clicks cannot be walked.** The checker relies on the deck's navigation contract.
+- **The default viewport may not be the presentation viewport.** Pass `--size` to match the screen.

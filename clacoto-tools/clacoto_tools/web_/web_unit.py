@@ -3,6 +3,7 @@ The page as a unit: the HTML page's inline script runs on node with stubs for
 DOM/FileReader/Image, and the tests check the handlers without a browser.
 
 Search: inline page script as a node unit test, test page handlers without a browser, dom stubs for page js
+Documentation: web_unit
 
 It happens that the handler's logic (defaults, normalization, percentages, the
 `window.X_SET` bridges) needs checking, not the rendering: `web_drive` is too heavy and slow

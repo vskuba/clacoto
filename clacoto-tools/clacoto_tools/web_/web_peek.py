@@ -2,6 +2,7 @@
 The raw answer of a live page without a browser: status, headers, body, markers.
 
 Search: raw answer of a live page without a browser, status headers body as served, what the server really sends
+Documentation: web_peek
 
 When the fact "what the server really serves" is needed, and not what Chrome drew:
 whether the template arrived, in what shape the JSON goes out, under which header the

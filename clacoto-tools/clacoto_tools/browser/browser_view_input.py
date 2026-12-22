@@ -1,6 +1,7 @@
 """Live window input: a client message to a real event in the page.
 
 Search: live window input client message to real event, turn client messages into page actions, live view input handling
+Documentation: browser_view
 
 Input goes through `page.mouse` / `page.keyboard`, not through `element.click()`:
 the page must not tell the observer apart from a person. That is how hover, focus,

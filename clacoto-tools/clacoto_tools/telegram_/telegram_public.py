@@ -1,6 +1,7 @@
 """Public Telegram previews: channels and their feed without a token or account.
 
 Search: public telegram channel without a token, telegram feed over plain http, t.me slash channel previews without an account
+Documentation: telegram_public
 
 A public channel serves its feed over plain HTTP — the `t.me/s/<channel>` page:
 posts with exact dates, links, mentions, a subscriber counter and the service

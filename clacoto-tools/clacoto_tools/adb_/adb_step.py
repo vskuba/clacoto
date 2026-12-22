@@ -3,6 +3,7 @@ The step as a whole: the action, the waiting for rest, and the report about what
 changed because of it.
 
 Search: a step as action wait and report, do something and report what changed, phone step with a report
+Documentation: adb_step
 
 One check «what is on the screen now» consists of four calls in a row — tap,
 wait, take the dump, read the map. Apart they add up into long one-liners, and a

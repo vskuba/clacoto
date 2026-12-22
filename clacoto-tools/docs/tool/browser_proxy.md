@@ -1,129 +1,52 @@
-# Exit for the browser: check and not let go
+# browser_proxy — check an exit and keep the session that proved it
 
-Module: `clacoto_tools/browser/browser_proxy.py`. Answers one question — **will the
-browser open this page through this exit**, and, if needed, keeps the open
-session for work.
+> A free proxy dies faster than a run lasts. `browser_proxy` checks whether the browser really opens the target through an exit and, with `keep=True`, returns the live session that did it.
 
-Neighbors on the topic: `tool/http_proxy.md` (cheap HTTP check and anonymity),
-`tool/browser_control.md` (container sessions).
+Search: check a proxy with the real browser, pick a working exit for a browser session, keep a proxy session alive, browser proxy fingerprint
 
-## 1. ⚠⚠ A free exit dies faster than a run lasts
+## 1. Purpose
 
-Measured on a live registry of two thousand addresses:
+`browser_proxy` answers “will this browser open this page through this exit”. `browser_proxy_reach` checks one exit; `browser_proxy_pick` walks a list and returns the first one that worked, with the session id when `keep=True`.
 
-| What was measured | Result |
-|------------|------|
-| addresses with the verdict `elite`/`anonymous` | 209 |
-| of twenty freshly checked, opened a product page | **1** |
-| time between picking the exit and the first scenario step | ~40 s |
-| what the browser said on the picked exit | `ERR_TIMED_OUT` |
+Use it before a scenario that must run through a proxy. An HTTP-only check is cheaper, but it does not prove that the browser can render the page through that exit.
 
-A check done in advance has time to go stale by the moment of work. This is not a code
-bug — it is a property of free proxies, and it must be fought not with persistence but with
-design.
-
-## 2. How it is built: the check does not let the session go
+## 2. Commands
 
 ```python
-from browser_.browser_proxy import browser_proxy_pick
+from browser_.browser_proxy import browser_proxy_reach, browser_proxy_pick
 from browser_.browser_session import browser_session_close
 
-got = await browser_proxy_pick(candidates, product_url, keep=True)
-if not got['proxy']:
-    raise ValueError('no proxy opened the page')
-
-try:
-    ...  # the scenario goes in THE SAME session: got['session_id']
-finally:
-    await browser_session_close(got['session_id'])
-```
-
-⚠⚠ `keep=True` is the main thing here. A session opened by the check **is**
-the proof that the exit is alive: between "the address works" and "we work through the address" there
-is no gap in which it could have died. Closing it, we know nothing again after
-half a minute.
-
-⚠⚠ Took the number — must close. A thrown-away session is a Chromium tab until
-the container restarts; after a hundred checks the browser becomes slow, and
-the cause will be looked for anywhere but here.
-
-## 3. ⚠⚠ The fingerprint is set HERE — there is no other place
-
-Whoever opened the session also named whom it presents itself as. Later — impossible:
-`user_agent`, language, locale and viewport are properties of the **context**, and an open
-Playwright session cannot change them.
-
-```python
-got = await browser_proxy_pick(candidates, product_url, keep=True, agent={
-    'user_agent': row['user_agent'],
-    'extra_headers': row['headers'],      # Sec-CH-UA consistent with it
+got = await browser_proxy_pick(candidates, 'https://shop.example/product/', keep=True, agent={
+    'user_agent': profile['user_agent'],
+    'extra_headers': profile['headers'],
     'viewport': {'width': 430, 'height': 932},
-    'locale': 'uk-UA',
+    'locale': 'en-US',
     'timezone_id': 'Europe/Kyiv',
 })
+try:
+    session_id = got['session_id']
+    # run the scenario in this session
+finally:
+    await browser_session_close(session_id)
 ```
 
-⚠⚠ Omitting `agent` here is neither a refusal nor a warning — the session simply goes into work as a bare
-`HeadlessChrome`. The price is measured: thirty-two orders went out with
-assembled fingerprints in the cards and **the word `Headless` in the User-Agent on
-the wire**, after which the platform turned on the captcha. Passing the fingerprint on the next
-trip (scenario steps, into an already open session) looks like it works and does
-nothing.
+`keep=True` leaves the proven session open; `limit` bounds how many candidates are tried; `agent` is the fingerprint installed on the new context.
 
-⚠ The string and the headers are taken **together**. A single `User-Agent` without consistent
-`Sec-CH-UA` and `Accept-Language` is worse than an honest default: the site looks at the
-set, and "Safari on iPhone" with Chrome-ish client hints is a contradiction
-a real browser never has.
+## 3. How it works
 
-## 4. ⚠ Two stages: first cheap, then for real
+`browser_proxy_reach` opens a session with the proxy, navigates to the target and reports whether the page loaded. `browser_proxy_pick` runs that check over the candidate list and stops at the first success. With `keep=True` the session that loaded the page is the one returned; there is no gap between “the exit works” and “the work uses it”. The module lives in `clacoto_tools/browser/browser_proxy.py` and talks to the browser container over `browser_upstream_request`; without a live container every check honestly says it could not reach.
 
-A browser check costs many times more than HTTP — the container starts a context,
-Chromium pulls the whole page. Therefore it is not run over the whole registry:
+The fingerprint must be passed when the session is created: `user_agent`, `extra_headers`, `viewport`, `locale` and `timezone_id` are context properties and cannot be changed on an open session. The string and the client hints are taken together — `Sec-CH-UA` and `Accept-Language` must be consistent with the user agent; a Safari user agent with Chrome hints is a contradiction. Omitting `agent` is neither a refusal nor a warning: the session goes to work as a bare `HeadlessChrome`, and the page sees `Headless` on the wire.
 
-1. `http_proxy_reach` in a batch — cuts off the certainly dead (they are the majority:
-   the measurement gave one live out of twenty);
-2. `browser_proxy_pick` over the survivors — answers the real question and leaves
-   the winner's session.
+A cheap `http_proxy_reach` check runs first in a batch and cuts off the certainly dead addresses; `browser_proxy_pick` checks the survivors for real. Second-stage checks run in batches of `BROWSER_PROXY_PARALLEL` (4), because each is a live tab and the container may be shared. An HTTP check is not enough: the browser keeps a CONNECT tunnel and pulls the page with dozens of parallel resources through the same exit; an exit that answers one request can die on twenty. Still, the HTTP check does not lie about what it measures, it only answers a lighter question and goes stale.
 
-⚠ Second-stage checks run in batches by `BROWSER_PROXY_PARALLEL` (four):
-each is a live tab in the container, and the container may be shared with neighbors.
+The target must be the exact URL of the first scenario step, not the site's main page, and it must include the scheme. A bare domain makes httpx fail with `UnsupportedProtocol`, and a loop then rejects live addresses while blaming the proxies. Neither `browser_proxy_reach` nor `browser_proxy_pick` throws: a dead row returns the same keys as success with `ok: False` and an `error` string, so one row does not drop the rest. The error text is cut to the first line, because `Page.goto` brings a long call log.
 
-## 5. ⚠⚠ Check with THE SAME link you will go by
+## 4. Known problems
 
-The site's main page is lighter than an inner page. An address that coped with the main page
-fell on the product card by timeout — caught live. `target` gets exactly
-the URL the first scenario step will open.
-
-⚠ The scheme is mandatory. The platform address is usually stored as a human typed
-it — a bare domain; on such a string httpx falls with `UnsupportedProtocol`, and
-the loop honestly rejects two dozen live addresses in a row, blaming the proxies.
-
-## 6. Why an HTTP check is not enough
-
-The browser does not do what an HTTP client does: it keeps a CONNECT tunnel, pulls the page and
-follows with dozens of its resources over parallel connections through the same proxy.
-An exit that copes with one request dies on twenty.
-
-⚠ Meanwhile the measurement also showed the opposite: when the address is **really** alive, both
-pass (HTTP 200 in 6 s, browser in 4.4 s). That is, the HTTP check does not lie — it
-just answers a lighter question and goes stale.
-
-## 7. The refusals contract
-
-Neither `browser_proxy_reach` nor `browser_proxy_pick` throws: they are called
-by a list, and one dead row must not drop the rest. The refusal comes
-with the same keys as success (`ok: False`, `error` in words) — the same contract
-as `http_proxy_check`.
-
-⚠ The error text is cut to the first line: `Page.goto` brings a call log of
-twenty lines, while the journal and the answer to a human need the gist.
-
-## 8. What to check after an edit
-
-```bash
-PYTHONPATH=. python3 -m clacoto.tool_.tool_find "check proxy with browser"
-```
-
-Live — only with a browser container up: the module goes to it over HTTP
-(`browser_upstream_request`), and without it every check will honestly say "could not
-reach".
+- **A pre-checked proxy can be dead by the time of the run.** On a live registry of two thousand addresses, 209 were elite or anonymous and only one of twenty freshly checked opened a product page; about 40 seconds after picking, the browser said `ERR_TIMED_OUT`. Always pass `keep=True` and use the returned session immediately.
+- **An open session is a Chromium tab.** Close it in `finally`; a hundred checks leave a hundred tabs and the browser slows down.
+- **Omitting `agent` presents a bare HeadlessChrome.** The page sees `Headless` in the user agent and may turn on a captcha; the fingerprint cannot be added later. On one measured run, 32 orders went out with assembled card fingerprints and a `Headless` user agent, and the platform then turned on the captcha.
+- **A mismatched user agent and headers is worse than an honest default.** Take the whole profile from `useragent_headers`.
+- **The proxy URL must include the scheme.** Use `http://host:port` or `socks5://host:port`; a bare host is not parsed.
+- **The target may be blocked by the site, not the proxy.** A 403 from the target does not mean the exit is dead; compare with a direct request.

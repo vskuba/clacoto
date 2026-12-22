@@ -1,6 +1,7 @@
 """Bot payments with Telegram Stars (currency `XTR`): invoice, confirmation, crediting, refund.
 
 Search: Telegram Stars payments XTR, invoice refund for a bot, digital goods payment without a provider.
+Documentation: telegram_stars
 
 Stars are a digital currency inside Telegram: the user buys them in the app,
 the bot receives them for digital goods and services without a payment

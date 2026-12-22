@@ -1,6 +1,7 @@
 """Registration on someone else's site: take the form apart, fill it with a person, deliver a verdict.
 
 Search: registration on someone else site, dissect the signup form and try it, does the platform stop automated signups
+Documentation: web_signup_flow
 
 The question the module answers: "does the platform let automated account creation through,
 and what exactly did it answer". The form is someone else's, the fields are unknown, and the

@@ -1,6 +1,7 @@
 """Skipped tests in JS suites: who is hidden, switched off by which condition, and with what justification.
 
     Search: skipped tests in js suites, who switched tests off and with what justification, it dot skip without a reason
+    Documentation: js_test_skip
 
     PYTHONPATH=clacoto python -m js_.js_test_skip specs/                # report in words
     PYTHONPATH=clacoto python -m js_.js_test_skip . --json              # machine-readable

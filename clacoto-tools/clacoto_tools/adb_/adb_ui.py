@@ -2,6 +2,7 @@
 Screen map: the element tree from uiautomator and the search for a target in it.
 
 Search: screen element map from uiautomator, find a target in the ui tree, read the android ui hierarchy
+Documentation: adb_control
 
 Vision (`adb_screen_describe`) answers «what is drawn» but gives no coordinates —
 the model does not know them, and guessing from the picture means hitting the neighbouring button.

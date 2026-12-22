@@ -2,6 +2,7 @@
 The device log: logcat in pieces, not a stream.
 
 Search: device logcat in pieces, read the android log and crashes, logcat tail and crash buffer
+Documentation: adb_log
 
 The screen says the application «does not work», the log says why. Here it is
 taken by the tail and with filters, not a river into the terminal: `-d` is in

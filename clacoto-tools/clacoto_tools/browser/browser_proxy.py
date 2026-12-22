@@ -1,6 +1,7 @@
 """Is an exit **fit for a browser**: open a page with it and answer honestly.
 
 Search: is an exit fit for a browser, open a page through a proxy honestly, test a proxy in a real browser
+Documentation: browser_proxy
 
 ## ⚠⚠ A free exit dies FASTER than a run lasts
 

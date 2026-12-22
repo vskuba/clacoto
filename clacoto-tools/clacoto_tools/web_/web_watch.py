@@ -1,6 +1,7 @@
 """A journal of the page's changes: what the scripts changed and what of it is visible on screen.
 
 Search: journal of page changes by scripts, what changed after each step and is it visible, layout facts over time
+Documentation: web_watch
 
 `web_probe`/`web_drive_page` give the node's attribute, and a person reads the `hidden`
 attribute as "hidden"… yet the attribute hides the node only when its `display` is not

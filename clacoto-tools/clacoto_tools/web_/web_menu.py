@@ -2,6 +2,7 @@
 The site's sections from its navigation: a caption and an address, without a browser.
 
 Search: sections of a site from its navigation, menu captions and links without a browser, which sections does this site have
+Documentation: web_menu
 
 The question "which sections does this site have" is asked constantly — a catalog walk,
 building a map, a check after publishing, — and each time it is answered afresh: they download

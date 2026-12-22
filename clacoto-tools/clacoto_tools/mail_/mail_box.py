@@ -1,6 +1,7 @@
 """Disposable mailbox: create it, read the letter, pull out the link/token.
 
 Search: disposable mailbox for a signup, temporary email without a key, receive a letter and pull the confirmation link, mail tm api
+Documentation: mail_box
 
 Signing into a foreign site without your own key (registration, password reset)
 calls for a mailbox that lives for minutes: create, receive the letter, take the

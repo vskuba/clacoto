@@ -2,6 +2,7 @@
 An Android device over adb: screen shots and their reading.
 
 Search: android device over adb, screenshot the phone and read it, control a phone from python
+Documentation: adb_device
 
 The module is deliberately separate from `ai/vision/ai_vision`: adb is about the device, not
 about models. The connection is one and it is also the reason the shot cannot be handed over «as

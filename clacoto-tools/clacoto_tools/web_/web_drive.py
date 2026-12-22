@@ -3,6 +3,7 @@ Running a web page with its head on: execute JS on a loaded page and read what c
 state, storage, console; with a picture, not only a snapshot.
 
 Search: execute js on a loaded page and read the result, state storage console of a live page, drive chrome headless with a script
+Documentation: web_drive
 
 `web_shot` draws a page but answers only "how does it look". It is fundamentally unfit for
 the question "what does the handler do": you cannot feed a file input with a snapshot, a

@@ -1,6 +1,7 @@
 """Channel and chat subscribers with a visible phone number: rows for a phone database.
 
 Search: channel subscribers with visible phone numbers, phone rows from a telegram channel, who subscribes to the channel and shows a number
+Documentation: telegram_members
 
 Only collection here: signing in is in `telegram_session`, where to save is up
 to the caller, and what a number looks like canonically is in

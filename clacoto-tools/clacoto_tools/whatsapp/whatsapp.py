@@ -2,6 +2,7 @@
 Write to a client on WhatsApp as the number owner: text, reports, files — via a draft.
 
 Search: WhatsApp message as the number owner, draft approve send, Baileys QR pairing, send a report or file to a client.
+Documentation: whatsapp_send
 
 Pairing with the personal number by QR (like WhatsApp Web); the Node bridge on
 Baileys lives in `whatsapp_/bridge/`. There is deliberately **no direct** "text

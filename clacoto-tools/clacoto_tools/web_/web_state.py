@@ -1,6 +1,7 @@
 """The panel's state at a point: an API handle → a field of the answer, without curl and json-parsing.
 
 Search: ask the running panel one api field, panel answer field without curl, state of the app at a point
+Documentation: web_state
 
 Between "what is in the DOM" (`web_drive_page`) and "what is in the database" (`state_watch`)
 — the middle: "what the handle answers". Earlier this was each time a one-liner

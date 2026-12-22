@@ -2,6 +2,7 @@
 Human-readable rendering of a Slack dump (channel/thread history in JSON) into compact report text.
 
 Search: render a slack dump to compact text, channel history json too big for the tool output, readable report from a slack export
+Documentation: slack_alerts
 
 "list=2000+ messages do not fit into one tool_execute" and "tickets carry raw log dumps" — before
 handing the conversation to a human or an LLM provider, the `conversations.history`/

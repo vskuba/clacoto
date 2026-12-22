@@ -1,6 +1,7 @@
 """One way into the browser container for everyone calling it from the project side.
 
 Search: one way into the browser container from the project, relay requests to the container, upstream client to the browser
+Documentation: browser_control
 
 The address, the token, and the response-code relay are needed by both sessions and
 scenarios. Keeping it in one module place, not a copy in every project: drifted copies

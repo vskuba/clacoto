@@ -2,6 +2,7 @@
 Turn the WhatsApp listener on and off: without it inbound messages go unread.
 
 Search: whatsapp listener on and off, inbound messages unread without the listener, background listener of the bridge
+Documentation: whatsapp_send
 
 WhatsApp does not hand out correspondence on request — messages arrive as events
 while the number is connected. The listener (`bridge/listen.mjs`) hangs in the

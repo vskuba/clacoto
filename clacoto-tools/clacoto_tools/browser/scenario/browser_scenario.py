@@ -1,6 +1,7 @@
 """A scenario is a sequence of actions on a page and their verification.
 
 Search: scenario is a sequence of actions and verification, define a page scenario, steps and their checks
+Documentation: browser_scenario
 
 Only the scenario's schema and variable substitution live here. No Playwright, no MySQL:
 both sides read the file — the one that executes the scenario (`browser_scenario_run` in

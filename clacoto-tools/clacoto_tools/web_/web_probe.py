@@ -2,6 +2,7 @@
 A JSON probe into a page: geometry and state — in numbers, without a shot and without CDP.
 
 Search: json probe into a page for geometry and state, numbers from the dom without a shot, click effect measured in the browser
+Documentation: web_probe
 
 `web_shot` answers "how does it look", `web_unit` — "how does an inline script live in DOM
 stubs", and between them sits a hole: to check where the page actually placed its elements

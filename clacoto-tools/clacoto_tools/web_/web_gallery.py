@@ -1,6 +1,7 @@
 """Full-size photos of a gallery page: a list and a download — without a browser.
 
 Search: full size photos from a gallery page, list and download originals without a browser, lazy thumbnails to real files
+Documentation: web_gallery
 
 Profiles and catalogs (Acme and surroundings) hand out in HTML thumbnails with lazy
 markup: `data-src`/`data-full`/`data-original`/`srcset` lie next to `src`, and the original

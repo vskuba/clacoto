@@ -1,6 +1,7 @@
 """Running a page's module on node the way the browser sees it.
 
 Search: run a page module on node the browser way, js imports absolute static paths, call a frontend js function from python
+Documentation: js_static
 
 Pages include shared modules by an absolute path — `/static/js/notification.js`.
 That is enough for the browser: the panel's serving finds the file in two

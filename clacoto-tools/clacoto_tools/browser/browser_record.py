@@ -1,6 +1,7 @@
 """Recording a scenario behind a human: they work in a live window, we collect the steps.
 
 Search: record a scenario behind a human, they work we collect steps, record browser actions into a scenario
+Documentation: browser_view
 
 The author-agent writes a scenario from a goal, and here is the reverse path: a person shows
 with their hands what to do and gets a ready draft. This is the cheapest way

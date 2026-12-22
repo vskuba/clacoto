@@ -1,6 +1,7 @@
 """Running a scenario: the steps execute here, in the container, where the pages live.
 
 Search: run a scenario steps execute in the container, execute scenario steps where pages live, scenario execution
+Documentation: browser_scenario
 
 The container does not store scenarios and does not write the journal — it answers with the run's trace
 to whoever asked. Storing and the journal are the caller's work, who already

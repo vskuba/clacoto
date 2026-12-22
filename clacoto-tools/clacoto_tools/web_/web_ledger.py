@@ -1,6 +1,7 @@
 """A registry of what was done, by key: a jsonl journal, the last row is the key's face.
 
 Search: journal of what was published by key, jsonl ledger of account actions, last row is the face of the key
+Documentation: web_signup_flow
 
 Publications on other people's platforms and accounts set up require memory: after any
 breakage the state "published / under moderation / rebuffed" is restored from logs at

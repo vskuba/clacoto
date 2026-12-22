@@ -1,22 +1,38 @@
-# Apple Pay emulation — `clacoto_tools/browser/browser_apple_pay.py`
+# browser_apple_pay — press a test Apple Pay button in Chromium
 
-Running a test Apple Pay payment in Chromium, without Safari and a phone: before the page scripts
-a stand-in `window.ApplePaySession` with a made-up token is substituted.
+> Real Apple Pay lives only in Safari with a card in Wallet. `browser_apple_pay` substitutes a stand-in `ApplePaySession` before the page scripts, so the button appears and the whole test payment path runs in Chromium.
+
+Search: test apple pay without safari, emulate apple pay session in chromium, press an apple pay button, fake apple pay token for a test page
+
+## 1. Purpose
+
+`browser_apple_pay` runs a test Apple Pay payment on a page that checks `window.ApplePaySession`. `browser_apple_pay_token` invents a token with the right shape, `browser_apple_pay_script` returns the init script, `browser_apple_pay_host_check` restricts the run to named hosts, `browser_apple_pay_button` finds a visible button and `browser_apple_pay_run` walks the payment and collects frames.
+
+Use it on a sandbox payment page, not on production. The token carries no Apple signature.
+
+## 2. Commands
 
 ```bash
-PYTHONPATH=. python3 -m clacoto_tools.browser.browser_apple_pay URL --host sandbox.example.com --no-pay        # whether the button exists
-PYTHONPATH=. python3 -m clacoto_tools.browser.browser_apple_pay URL --host sandbox.example.com --out /tmp/ap   # pay and close the page
-PYTHONPATH=. python3 -m clacoto_tools.browser.browser_apple_pay URL --host sandbox.example.com --finish Finish # …and return to the store
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser_apple_pay https://sandbox.example/pay \
+  --host sandbox.example --no-pay
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser_apple_pay https://sandbox.example/pay \
+  --host sandbox.example --out /tmp/ap
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser_apple_pay https://sandbox.example/pay \
+  --host sandbox.example --finish 'Finish'
 ```
 
-The answer is JSON: `button` (the button exists), `paid`, `finished`, `events` (session steps), frames. Exit
-code 1 — no button or the payment did not go through, 2 — no host named.
+`--host` is repeatable and mandatory; `--no-pay` only checks that the button exists; `--out` is the frame directory; `--finish` is the text of the back-to-store button; `--success` is a regex for “paid”. The exit code is 1 when no button is found or the payment did not go through, and 2 when no host is named.
 
-## Pitfalls
+## 3. How it works
 
-1. **Sandbox only.** The host is named explicitly (`--host`), otherwise the run does not start.
-2. **This is not an Apple check.** The merchant domain, the certificate and the token decryption are not checked:
-   before release you still need a live phone.
-3. **No button in a nested frame.** Some pages hide Apple Pay in an iframe — compare with
-   the same page opened in the top window.
-4. **Without `--finish` the client "closed the page".** This is how one checks whether the status arrives without returning.
+The run checks the page host against the allowed list, installs the init script with the stand-in `ApplePaySession`, opens the page and looks for a visible Apple Pay button in any frame. With `--no-pay` it stops there. Otherwise it clicks the button and walks the session steps: merchant validation, “finger presented”, token delivery and `completePayment`. Frames go to the output directory, and the JSON answer contains `button`, `paid`, `finished`, `events` and the frame paths.
+
+`browser_apple_pay_token` builds an invented token; `browser_apple_pay_script` is the script injected before page scripts; `browser_apple_pay_host_check` refuses a foreign host.
+
+## 4. Known problems
+
+- **Sandbox only.** A production provider rejects an invented token but logs the attempt; the host list is a guard, not a permission.
+- **This is not an Apple check.** The merchant domain, certificate and token decryption are not verified; a sandbox accepting the token says nothing about a live phone.
+- **The button can hide in an iframe.** The search walks nested frames; if a site still shows nothing, open the frame as the top window and compare.
+- **Without `--finish` the client “closed the page”.** That is the default path; `--finish` tests whether the store receives the status after returning.
+- **The token is invented.** Do not use it as evidence that a real wallet payment works.

@@ -1,56 +1,38 @@
-# A map of test-case ids in JS specs: duplicates, Cyrillic, levels
+# js_spec_ids — a map of test-case ids in JavaScript specs
 
-> `js_spec_ids_map(directory)` parses mocha/wdio/playwright specs statically and
-> gives who carries the case id: file, line, level (`describe`/`it`), nesting,
-> how the id is written. The tool is `clacoto_tools/js_/js_spec_ids.py`, CLI:
-> `python3 -m clacoto_tools.js_.js_spec_ids <directory> [--json]`; return code 1 — there are anomalies.
-> There is no domain knowledge here: the id template (`pattern`), the call registry (`calls`) and
-> the level obliged to carry an id (`expected_level`) are parameters; a project wrapper
-> (a TestRail layer and the like) passes its own values and adds its own output.
+> A suite writes a case id into a `describe` or `it` title. `js_spec_ids` parses the specs statically and finds duplicate ids, a Cyrillic lookalike letter, an id on the wrong level and a spec with no id at all.
 
-## 1. Which anomalies are visible
+Search: find duplicate test case ids in js specs, missing case ids in describe titles, case id at wrong level, compare spec ids with a list
 
-* **duplicates** — one id in several titles (`duplicates`: id → all places);
-* **Cyrillic in an id** — `С` (U+0421) instead of `C` before digits: identical to the eye,
-  the matcher does not find the id. The id is normalized by the `JS_SPEC_IDS_LOOKALIKES` table,
-  and the `cyrillic` field and `raw_id` say where what is written is not what is seen;
-* **the wrong level** — the id sits on a `describe` although the policy expects an `it`
-  (and vice versa): `level_mismatches` + `levels_by_id` — which level carries what;
-* **specs without ids** — a file with titles but without a single id (`files_no_id`);
-* **the difference from an external list** — `js_spec_ids_compare` against an id file
-  (`js_spec_ids_expected_read` understands a JSON array, `[{"case_id": …}]` and text
-  line by line): what is not in the specs and what is not in the list.
+## 1. Purpose
 
-## 2. How the parsing works
+`js_spec_ids_map(directory, pattern, globs, expected_level)` parses mocha, wdio or Playwright specs and returns who carries an id: file, line, level, nesting and how the id is written. The map reports `duplicates`, `cyrillic` with `raw_id`, `level_mismatches`, `levels_by_id` and `files_no_id`. `js_spec_ids_compare(report.ids(), expected)` compares against an external list. The CLI prints the summary and exits 1 when there are anomalies.
 
-The "code / not code" mask (comments, strings, templates `${…}`, regexes) is built
-by the scanner `_code_mask`; the calls `describe|context|it|test|specify|fit|xit` (plus
-the suffixes `.only/.skip/.describe`) match only in code — an `it('x')` from
-a comment or from a body string does not get into the map. The title — the first string
-literal of the arguments; the call's range — paired brackets, nesting — by the overlap
-of ranges (the chain is in `chain`).
+Use it to audit a suite or reconcile it with a TestRail-like list. The id template (`pattern`), the call registry (`calls`) and the expected level are parameters; no project wrapper is assumed.
 
-## 3. Example
+## 2. Commands
 
 ```bash
-PYTHONPATH=.clacoto/core python3 -m clacoto_tools.js_.js_spec_ids specs --expected-level it
-# files: 82, titles with an id: 57, unique ids: 56
-# duplicates: C1411 (2 places)
-# Cyrillic in ids: 4 (substitutions: С)
-# ids outside the 'it' level: 50 (C1411, C1880 …)
-# specs without ids: 25
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.js_.js_spec_ids specs --expected-level it
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.js_.js_spec_ids specs --against ids.json --json
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.js_.js_spec_ids specs --pattern 'C\d+' --globs '**/*.spec.js'
 ```
 
-`--json` gives the whole map (entries with `file:line`, chains and `raw_id`),
-`--against ids.json` adds a comparison with an external list.
+`target` is a directory or a single `.spec.js`; `--pattern` is the id template; `--globs` filters files; `--expected-level` is `it`, `describe` or `any`; `--against` is an id list file; `--json` prints the map.
 
-## 4. Rakes
+## 3. How it works
 
-* ⚠ a title from a variable (`describe(NAME, …)`) does not resolve statically —
-  only literals and templates; an id from `${…}` in a template is cut out;
-* ⚠ a call with a call at the module level (`foo.it(`) does not count — the name must
-  stand in the call's place, not after a foreign object's dot (except `test.describe`
-  and modifiers);
-* ⚠ `code_cyrillic` nearby does NOT help: it judges python names via `ast`, while here
-  the subject is string literals of a foreign language;
-* ⚠ a `*.test.js` file without a single `describe/it` is not a spec, it does not fall into "no ids".
+The parser builds a “code / not code” mask with `_code_mask` for comments, strings, template `${…}` and regexes before matching calls, so an `it('...')` in a comment or a string does not enter the map. It matches `describe|context|it|test|specify|fit|xit` and their `.only/.skip/.describe` suffixes; the title is the first string literal of the arguments. Nesting and the call chain come from bracket ranges, not an AST. A title from a variable is not resolved; a template id with `${...}` is cut out.
+
+A Cyrillic lookalike in an id (for example a Cyrillic letter before digits) is normalized by `JS_SPEC_IDS_LOOKALIKES`; the `cyrillic` field and `raw_id` show what was written versus what was seen. `js_spec_ids_expected_read` reads the external list as a JSON array, as `[{"case_id": ...}]` or line by line; `js_spec_ids_compare` reports what is missing on either side. `--json` gives entries with `file:line`, chains and `raw_id`.
+
+## 4. Known problems
+
+- **A variable title is invisible.** `describe(NAME, ...)` does not resolve statically; only literals and templates are read.
+- **An id from `${...}` is cut out.** A dynamic id is not compared.
+- **A call through a foreign object does not count.** `foo.it(...)` is not a spec call (except `test.describe` and the modifiers).
+- **A `.test.js` without a `describe`/`it` is not a spec.** It does not appear in `files_no_id`.
+- **A Cyrillic letter is normalized for matching, not corrected in the file.** The report names the place; the edit is manual.
+- **`code_cyrillic` nearby does not help.** That checker judges Python names through `ast`, while here the subject is string literals in a foreign language.
+- **The exit code is 1 when there are anomalies.** Use it as a gate, but read the categories to see which anomaly it is.
+- **The parse is static.** A spec generated by a loop or a helper is not in the map.

@@ -1,6 +1,7 @@
 """The page's own journal: its console, its exceptions, its failed requests.
 
 Search: page console exceptions and failed requests, journal the page console, capture console and errors
+Documentation: browser_page
 
 It answers the question a step trace cannot. A step failed on
 "element not found" — that's true, but not the reason: the element is missing because the

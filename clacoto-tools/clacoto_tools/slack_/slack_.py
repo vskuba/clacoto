@@ -2,6 +2,7 @@
 Slack web client (api.slack.com/api/*) for a managed browser's session: token extraction, RPC replay.
 
 Search: slack web api without the browser, replay slack rpc with the session token, slack cookies from a managed profile
+Documentation: slack_session
 
 "The login happened in the managed Firefox, but the agent visits the site with its own HTTP
 client: a fetch from the browser console is useless (CSP makes `fetch` in console-eval never

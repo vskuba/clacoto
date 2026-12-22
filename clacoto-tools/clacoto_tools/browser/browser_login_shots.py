@@ -2,6 +2,7 @@
 Log in through a form and shoot PNGs of several pages — with one command.
 
 Search: shoot several pages after logging in through a form, screenshot pages behind a login in one command, capture the pages after the form
+Documentation: browser_login
 
 Born on the task "attach dashboard screenshots to the ticket": login, a context
 switcher (brand, project, tenant), and three or four pages. By hand this is a

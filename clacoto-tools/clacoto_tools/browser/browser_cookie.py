@@ -1,6 +1,7 @@
 """The session login: save it, give it back, retell it to an ordinary HTTP client.
 
 Search: session login save give back retell to http client, cookies for an ordinary client, manage browser login state
+Documentation: browser_login
 
 `storage_state` is the context's cookies and `localStorage`, that is **the very fact
 that we are logged in**. The pool can hand it out and take it back (`browser_pool_storage_state`,

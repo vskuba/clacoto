@@ -1,70 +1,39 @@
-# JS is alive the way the browser reads it: parsing ESM and classic scripts, the address of the breakage, the import graph
+# js_check — parse JavaScript the way the browser parses it
 
-> The page is dead, `node --check` is silent, the stack is empty — because the
-> CommonJS parser of node does not see the breakage that is visible to the browser (ESM), and an
-> unparsable module has no stack at all. `js_check(file)` parses the code exactly the way the browser
-> parses it, and gives an address with a piece of source plus the import graph. Every inline block
-> of a page — also code: both a module and a classic script. The tool is
-> `clacoto_tools/js_/js_check.py`, CLI: `python3 -m clacoto_tools.js_.js_check file.js page.html`.
+> A page can be dead while `node --check` is silent: node guesses the module type, while the browser uses the strict ESM or classic parser. `js_check` parses each script as its browser breed and names the break with a source line and the import graph.
 
-## 1. Why not `file_check` and not `node --check` by hand
+Search: check javascript parses like a browser, esm syntax check of page scripts, find a broken js module, import graph of page scripts
 
-`file_check` answers the question about bytes (a stub, a stub fragment, a header), here
-the question is about code: will it parse. Exactly that case: a line-continuation backslash got
-into a multiline single-quoted template string — node reads `.js` as `.js` with the CJS parser and
-is silent, while the browser on the ESM parser dies with "Invalid or unexpected token" even before
-execution — the stack is empty, nowhere to look. The block's body is written into a temporary `.mjs` with
-a line-offset up to the place in the template — the line number from node comes out native.
+## 1. Purpose
 
-## 2. A graph instead of guessing
+`js_check` parses JavaScript files and inline `<script>` blocks as the browser does. It returns parse errors with file, line and a source chunk, the block breed counts, and `imported_by`: who imports whom. A module is parsed as ESM; a classic script is compiled as a script. Inline blocks are lifted from HTML with their own line numbers.
 
-`imported_by` — where the file's imports look; for a page — out of its own inline module.
-The quotes and wrappers in templates can be any: `{{ static_url('js/…') }}` is also an import.
+Use it before opening a broken page or after editing a template. `file_check` answers whether bytes look intact; this tool answers whether the code parses.
 
-## 3. A script and a module — two parsers
+## 2. Commands
 
-The browser distinguishes the breeds strictly: `type=module` — the ESM parser, everything else —
-the script one, and `import` in a script is for it a syntax error. `node --check`
-on `.js` is not this strict: in node 24 it guesses the module's purpose itself and lets
-an import inside a "script" through — a browser would have fallen. Therefore classic blocks are checked
-by compiling `vm.Script`: it repeats the browser down to "Cannot use import
-statement outside a module". Blocks with `src=` and non-JS types (`application/json`,
-importmap) are not code, they are skipped; the breed counter is in `blocks`.
-
-## Rakes
-
-1. **node is a system dependency**: no binary — `FileNotFoundError`, not a
-   silent skip (like ffmpeg in `adb_rec`).
-2. **`.js` ≠ a module for node**: the check always goes through a `.mjs` copy; checking
-   "as is" means checking not what the browser reads.
-3. **a classic block does not enter the graph**: statically it imports nothing,
-   its absence in `imported_by` is not a breakage but a property of the marked breed.
-
-
-## ⚠⚠ A page module with shared statics: `js_static_run`
-
-Pages connect common modules by an absolute path — `/static/js/notification.js`.
-For the browser that is enough: the panel's serving looks for the file in two directories (its own and the common
-submodule `dashboard`), and the path resolves into a URL.
-
-But node walks the **file system** and knows nothing of `/static/`: it takes it for
-an absolute path from the disk root and answers `ERR_MODULE_NOT_FOUND`. The test falls,
-though in the browser the module works — verified both ways.
-
-```python
-from js_.js_static import js_static_run
-
-done = js_static_run(script, roots=[own_public, 'dashboard'])
-assert done.returncode == 0, done.stderr
+```bash
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.js_.js_check static/app.js
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.js_.js_check static/app.js templates/page.html
 ```
 
-⚠ Directories **in search order**: the project's own, then the common one — the same order as
-the serving's. If they diverge, the test would check not the file the server serves.
+Each argument is a `.js`, `.mjs` or `.html` file. From Python, `js_check(path)` returns the parse result with errors, blocks and the import graph. A `<script src=...>` and a non-JS type (`application/json`, importmap) are not code and are skipped; the breed counter is in `blocks`.
 
-⚠⚠ The hook is set via `node:module`.`register`, not `--import`: the latter executes
-the file in the same thread, and the resolve interception from it **does not work** — the refusal
-looks exactly like with no hook at all.
+## 3. How it works
 
-⚠ There were three ways, two are bad: symlinks of shared files — an extra entity in git and
-they do not exist on Windows; node understands relative paths, but then the file must lie
-on the project's disk, i.e. there would be no common submodule.
+A `.js` file is copied to a temporary `.mjs` and parsed as a module; node's own `.js` guess is not trusted because it can accept an import in a script that a browser rejects. A classic `<script>` block is compiled with `vm.Script`, which repeats the browser's “Cannot use import statement outside a module”. For an inline block, the body is written to a temporary file with a line offset to the block's position in the HTML, so the reported line is the page line.
+
+`imported_by` collects the files that import a module, including a template wrapper such as `{{ static_url('js/...') }}`. A classic block has no imports and therefore no graph edge; that is a property of the breed, not a missing edge.
+
+A page module that imports a shared static path such as `/static/js/notification.js` is a separate case: node walks the file system, treats `/static/` as a path from the disk root and fails with `ERR_MODULE_NOT_FOUND`, while the browser serves it from the project or the common `dashboard` submodule. `js_static_run(script, roots=[own_public, 'dashboard'])` hooks node's resolver; roots are in search order (the project's own, then the common one), matching the serving order. The hook is installed through `node:module` `register`, not `--import`, because the latter runs in the same thread and its resolve interception does not work. Symlinks of shared files and relative paths are the two rejected alternatives: one adds entities to git and breaks on Windows, the other requires the file on the project disk and loses the common submodule.
+
+## 4. Known problems
+
+- **Node is required.** A machine without `node` raises `FileNotFoundError`; the check is not silently skipped.
+- **A `.js` file is checked as a module.** That matches the browser's ESM path; a file meant as a classic script must be checked as an HTML block.
+- **A classic block does not appear in the import graph.** Its absence is not a break.
+- **An absolute static path is not a disk path.** `ERR_MODULE_NOT_FOUND` from node for `/static/js/...` is a resolver mismatch; use `js_static_run` and the serving roots rather than changing the import to a disk path.
+- **A template-generated script may not be parsed.** A block built by a server template is checked only if it is in the HTML at rest.
+- **A dynamic import string is not resolved.** Only a literal import is a graph edge; a computed URL is not.
+- **Node's parser version can differ from the browser.** A new syntax may pass on node and fail in an older browser, or the reverse.
+- **The tool parses, it does not run.** A runtime error or a missing export needs a test or `js_static_run`.

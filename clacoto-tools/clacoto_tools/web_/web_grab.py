@@ -1,6 +1,7 @@
 """A bundle of links → files on disk: the type by the head, not by the extension, UA like a browser's.
 
 Search: download a bundle of links as honest files, real type by head bytes not extension, browser like fetch of pictures
+Documentation: web_grab
 
 The face was downloaded from a stock gallery — half of the ".jpg" turned out to be a
 Cloudflare page: `is_file()` is true for such scraps, and a trainer later silently learned on

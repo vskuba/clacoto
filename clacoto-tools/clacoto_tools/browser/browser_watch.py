@@ -1,6 +1,7 @@
 """A DOM watcher: the page itself says what appeared on it.
 
 Search: dom watcher the page says what appeared, watch page mutations, observe dom changes
+Documentation: browser_page
 
 ⚠ **This is what the browser is spun out into a separate process for and lives weeks on.**
 Everything else — snapshot, scenario, live window — works on request: we asked,

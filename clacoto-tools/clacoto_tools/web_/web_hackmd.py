@@ -1,6 +1,7 @@
 """A whole HackMD book in markdown: the table of contents → notes → index.md and all.md.
 
 Search: save a whole hackmd book as markdown, hackmd notes to index and all file, export a hackmd book
+Documentation: web_hackmd
 
 A book's page (`https://hackmd.io/@user/bookname`) hands over only the table of contents,
 and by hand it is walked like this: you saved the contents, for each link you appended

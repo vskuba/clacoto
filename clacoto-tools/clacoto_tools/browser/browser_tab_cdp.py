@@ -1,6 +1,7 @@
 """CDP plumbing of a live Chrome tab: the endpoint, the tab list, locating, one CDP call.
 
 Search: chrome devtools endpoint tab list, cdp websocket call plumbing, locate an open chrome tab
+Documentation: browser_tab
 
 A leaf of the browser package. `browser_tab` reads and opens tabs, `browser_tab_form` reads and
 fills forms — both stand on these primitives and import this module; the CLI of `browser_tab`

@@ -1,6 +1,7 @@
 """A wall or an answer: captcha, JS challenge, phone, verification, limit, block.
 
 Search: detect a wall in an answer, captcha js challenge or block, when automation must stop
+Documentation: web_signup_flow
 
 A wall is not a network error and not a password miss: past this point automation must not
 go. The module answers the question "what did the answer run into" and prescribes an action:

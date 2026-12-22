@@ -2,6 +2,7 @@
 The emulator: bring up an AVD, keep it from sleeping, switch it off.
 
 Search: android emulator lifecycle, bring up an avd and keep it awake, start and stop the emulator
+Documentation: adb_emulator
 
 When there is no physical phone, the device is brought up here: `adb_emu_up()`
 launches the AVD headless and waits for a real boot (`sys.boot_completed`), not

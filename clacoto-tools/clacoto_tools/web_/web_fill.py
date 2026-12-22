@@ -1,6 +1,7 @@
 """A fingerprint of the site's fill: is the shop live or frozen — by the goods, not by the HTML.
 
 Search: site fill fingerprint, is the shop live or frozen, marketplace content in motion, items and prices changes.
+Documentation: web_fill
 
 The question the module answers: "is the marketplace breathing?" — not once, but in
 motion. A shop lives when its content moves: items appear, sold-out ones leave, prices

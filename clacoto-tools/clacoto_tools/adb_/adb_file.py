@@ -2,6 +2,7 @@
 Files on the device: put, take, look at the directory.
 
 Search: files on the android device, push pull and list device files, transfer files to and from the phone
+Documentation: adb_file
 
 Manual session work — `adb push`, `adb pull`, `adb shell ls -t` with the
 output parsed on the knee. Here the same is shorter: `latest` answers the

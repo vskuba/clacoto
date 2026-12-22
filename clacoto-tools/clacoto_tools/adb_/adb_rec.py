@@ -3,6 +3,7 @@ The phone screen as a video recording: `screenrecord` with an action in the
 middle of the recording and the finished mp4 broken into frames.
 
 Search: record the phone screen as video, screenrecord with an action in the middle, mp4 broken into frames
+Documentation: adb_rec
 
 A screenshot catches a single moment, while the transitions between pages (a
 tap on a tab, the keyboard rising, a popup appearing) live in the movement: to

@@ -1,6 +1,7 @@
 """An already open tab of live Chrome: find by address, read the text, take a frame — without touching it.
 
 Search: already open tab of live chrome, find by address read text take a frame, work with an existing chrome tab
+Documentation: browser_tab
 
 The case the module exists for: a person **logged in themselves** to a site (bank, Payoneer, mail —
 where login with a password, SMS and secret questions is not trusted to an agent) in Chrome

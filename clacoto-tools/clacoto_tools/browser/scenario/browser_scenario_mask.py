@@ -1,6 +1,7 @@
 """Masking secrets in everything that leaves a run outward.
 
 Search: mask secrets in everything leaving a run, scrub secrets from output, hide secret values in traces
+Documentation: browser_scenario
 
 **Every** line a run hands the caller passes through this: the step's trace,
 the error text, the collected data. The reason is one and it is not about neatness:

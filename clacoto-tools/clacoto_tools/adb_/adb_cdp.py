@@ -2,6 +2,7 @@
 DevTools inside WebView: read and move the content of the application page.
 
 Search: devtools inside an android webview, drive the app page over cdp, inspect webview content on the phone
+Documentation: adb_cdp
 
 The third channel to the device when the other two are not enough. `uiautomator` sees
 WebView as one node — the page text and buttons are not in it; vision

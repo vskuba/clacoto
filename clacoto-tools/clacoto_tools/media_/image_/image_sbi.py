@@ -2,6 +2,7 @@
 Reverse image search: "where else is this picture online" without accounts.
 
 Search: reverse image search without accounts, where else is this picture online, search a photo by image
+Documentation: media_image_sbi
 
 Reverse-search engines have no API for anonymous users but have mousetraps for
 everyone: every search link accepts **an image by URL**, not only a form

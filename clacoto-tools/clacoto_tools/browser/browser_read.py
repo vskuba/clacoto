@@ -1,6 +1,7 @@
 """Readable page text: what a person sees — in the form an LLM will understand.
 
 Search: readable page text for an llm, what a person sees in clean form, page text an llm understands
+Documentation: browser_page
 
 Three ways to hand a page to the model, and two of them are bad. **HTML** is hundreds
 of kilobytes of markup of which a dozen and a half lines matter; it does not fit into a request,

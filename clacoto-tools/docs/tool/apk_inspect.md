@@ -1,84 +1,37 @@
-# APK on the machine: what is inside, without touching the phone
+# apk_inspect — read an APK's resources, binary XML and vector paths
 
-> An installed APK is a zip, but its contents do not read by eye: the layout is
-> compiled into binary AXML, the resource table into `resources.arsc`.
-> `grep` over an APK goes silent not because "there is nothing to search for". `apk_` answers
-> the questions "which resource sets what" and "what does this vector draw" with `aapt2`
-> calls from the machine: `apk_entries`, `apk_dump`, `apk_xml`, `apk_pathdata`, `apk_extract`.
-> The tool is `clacoto_tools/apk_` (module `apk_`), CLI: `python3 -m clacoto_tools.apk_.apk_`.
-> Pulling an APK off a device is `adb_app_pull_apk` (`tool/adb_control.md`, § 4).
+> An APK is a zip whose layouts are compiled binary XML and whose resources live in `resources.arsc`. `apk_` reads them with `aapt2` without a phone and answers which resource sets a screen, what a vector draws and which file is inside.
 
-## 1. Archive entries and the resource table
+Search: inspect apk resources without a phone, read binary xml from an apk, extract vector pathdata from apk, list and extract apk entries
 
-`apk_entries(apk, pattern='', base_only=False)` — a list of zip entries (by
-glob pattern; `base_only` — only without configuration suffixes). Answers
-"is this file in the package at all".
+## 1. Purpose
 
-`apk_dump(apk, grep='', config='default')` — the resource table (`dump
-resources`): returns the lines where the substring was found together with the nearest
-`resource`/`type`/`package` header — a single resource line is unclear, what
-it belongs to, while the header carries the name and configuration. This is how one finds what
-sets a screen: `apk_dump(apk, 'AppTheme.Launcher')` returns the whole launch theme
-block, including `windowSplashScreenAnimatedIcon=@drawable/…` and
-`windowSplashScreenBackground=@color/…` — things that may not even exist in the layout
-(a theme from a library).
+`apk_` opens an APK on the machine. `apk_entries` lists zip entries, `apk_dump` searches the resource table, `apk_xml` renders a compiled XML entry, `apk_pathdata` extracts vector geometry and `apk_extract` pulls a file out (converting webp to png on request).
 
-`config` filters variants by the `config=` segment: by default `default` —
-base values without suffixes; `''` — all variants (dpi, locale, dark
-theme). When comparing a Play Market package with a local build — look at both
-`xxhdpi` and `ua`: the device will take the variant, not the base string.
+Use it for “what sets the launch screen”, “what does this icon look like as numbers” and “is this asset in the package”. A plain `grep` over an APK finds nothing because the XML is binary, not because the file is absent.
 
-## 2. Binary XML: `apk_xml`
-
-`apk_xml(apk, entry)` turns a compiled layout/drawable into a readable
-tree (`dump xmltree`). The entry name is a path in the archive (`res/layout/activity.xml`);
-a bare file name (`activity.xml`) is resolved on its own if there is exactly one: among
-`res/*/<name>` there are several variants — `ValueError` with a list of candidates (from a single
-layout name and a drawable name one cannot choose, and there is no point in guessing).
-
-## 3. Vectors: `apk_pathdata`
-
-`apk_pathdata(apk, entry)` — from an xml icon only the geometry: a list of
-`{'tag', 'attrs'}` for elements with `pathData` (attribute names without the `android:` prefix).
-This is how one compares a cloned icon's shape with the original — numbers
-against numbers, without rasters and eyes: `fillColor` and the contours are visible directly, and
-`image_svg_render` (`tool/image_svg.md`) makes a raster for measurement from the same numbers.
-
-## 4. Extracting files: `apk_extract`
-
-`apk_extract(apk, entry, out_dir='/tmp/apk_extract', png=False)` — puts a
-file from the archive on disk; `png=True` runs webp through Pillow into RGBA png
-(the standard Android icon format is webp, viewable by not everyone). This is how
-splash pictures and raster mipmap layers without an xml representation are pulled out.
-
-## CLI
+## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.apk_.apk_ entries /tmp/app/base.apk 'res/drawable*'
-python3 -m clacoto_tools.apk_.apk_ dump /tmp/app/base.apk windowSplashScreen
-python3 -m clacoto_tools.apk_.apk_ dump /tmp/app/base.apk AppTheme --config ''
-python3 -m clacoto_tools.apk_.apk_ xml /tmp/app/base.apk res/layout/activity.xml
-python3 -m clacoto_tools.apk_.apk_ pathdata /tmp/app/base.apk ic_logo.xml
-python3 -m clacoto_tools.apk_.apk_ extract /tmp/app/base.apk res/mipmap-mdpi/ic_launcher.webp --png
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ entries /tmp/app/base.apk 'res/drawable*'
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ dump /tmp/app/base.apk windowSplashScreen
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ dump /tmp/app/base.apk AppTheme --config ''
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ xml /tmp/app/base.apk res/layout/activity.xml
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ pathdata /tmp/app/base.apk ic_logo.xml
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.apk_.apk_ extract /tmp/app/base.apk res/mipmap-mdpi/ic_launcher.webp --png --out-dir /tmp/icon
 ```
 
-## Pitfalls
+`--config` filters resource variants; `default` keeps the base values and an empty value returns every configuration. `--png` converts webp to RGBA png; `--out-dir` chooses the extraction directory.
 
-1. **`grep` over an APK goes silent** — layouts are stored as binary AXML, a text
-   search will find nothing and will not tell you that you looked in the wrong place. The contents are read by
-   `xml`/`dump`, while text files (for example `.json` in assets) are visible via `entries`
-   and extracted by `extract`.
-2. **`aapt2` is not in PATH** — it lives in the SDK, `build-tools/*/aapt2`; the module searches
-   on its own (PATH → `ANDROID_HOME` → `~/Android/Sdk`) and takes the highest version,
-   comparing number parts as numbers: string sorting puts `9` above `10`.
-   SDK not installed — `FileNotFoundError` with a clear message.
-3. **aapt2 prints a string attribute twice on one line**:
-   `A: android:src="@x" (Raw: "x")`. The ` (Raw: ` tail is cut off; cutting with the check "the line starts with `(Raw:`" is useless — the continuation stands on
-   the same line, and the value would go out with junk at the end.
-4. **Long values (pathData) spill over to the next line** — the key
-   remains with an unclosed quote, the value continues from the second line.
-   Line-by-line "key=value" parsing tears such values apart; a state-machine parser like the one inside the module is needed.
-5. **Resource variants are not duplicates** — one name has a line for every
-   configuration (`xxhdpi`, `night`, `ua`, …). `config='default'` keeps
-   the base; "but on the device it is different" usually means "the device took its own
-   variant", see `--config ''`.
+## 3. How it works
+
+`apk_entries(apk, pattern='', base_only=False)` returns zip paths, optionally filtered by a glob; `base_only=True` keeps only entries without configuration suffixes. `apk_dump` runs `aapt2 dump resources` and keeps the matching lines together with the nearest `resource`/`type`/`package` header, so a value is readable with its name and configuration. `apk_dump(apk, 'AppTheme.Launcher')` shows the whole launch theme, including `windowSplashScreenAnimatedIcon=@drawable/…` and `windowSplashScreenBackground=@color/…`, which may come from a library rather than the layout. `apk_xml` runs `dump xmltree`; a bare file name is resolved only when it is unique among `res/*/<name>`, otherwise the candidates are listed and `ValueError` is raised. `apk_pathdata` returns a list of `{'tag', 'attrs'}` for elements with `pathData`, with attribute names without the `android:` prefix; `fillColor` and the contours are visible directly for comparison with another icon, and `image_svg_render` can rasterize the same numbers. `apk_extract(apk, entry, out_dir='/tmp/apk_extract', png=False)` writes the entry to disk and optionally converts webp to RGBA png. Text assets such as `.json` are visible through `entries` and `extract`; only compiled XML needs `xml`/`dump`.
+
+## 4. Known problems
+
+- **`aapt2` must be available.** The module searches `PATH`, `ANDROID_HOME`, then `~/Android/Sdk`, and takes the highest `build-tools` version with numeric comparison (`9` is below `10`). A machine without the SDK fails with `FileNotFoundError`.
+- **A bare XML name can be ambiguous.** The same layout exists in several `res/*/` folders; pass the archive path when the name resolves to more than one candidate.
+- **`aapt2` prints raw values after the attribute.** A line may read `A: android:src="@x" (Raw: "x")`; the parser cuts the ` (Raw: ` tail, and a check “the line starts with `(Raw:`” is useless because the continuation is on the same line.
+- **Long `pathData` values wrap across lines.** The module uses a state machine; a line-by-line `key=value` parser tears the path.
+- **Resource variants are not duplicates.** The device picks `xxhdpi`, `night` or `ua`, not the base value; use `--config ''` when comparing a store build with a local one. `config='default'` keeps the base.
+- **Webp icons are not readable everywhere.** Pass `--png` when the extracted icon has to be viewed or measured.

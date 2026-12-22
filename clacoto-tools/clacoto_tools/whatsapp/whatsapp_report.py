@@ -2,6 +2,7 @@
 A report to the client in one command: HTML → plain-language text → PDF → WhatsApp draft.
 
 Search: client report in one command, html to plain text to pdf to whatsapp draft, report ready for the client without sending
+Documentation: whatsapp_send
 
 Gluing three ready parts: `text_humanize` (bureaucratese and filler removed, numbers and
 markup verified), `pdf_print_html` (the HTML report into a PDF — a phone opens PDF more

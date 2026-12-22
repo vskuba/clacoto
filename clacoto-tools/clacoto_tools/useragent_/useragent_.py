@@ -1,6 +1,7 @@
 """Browser profiles: `User-Agent` and the headers consistent with it.
 
 Search: browser profiles with consistent headers, user agent plus its header set, random user agent alone is little
+Documentation: useragent_profiles
 
 Substituting a random `User-Agent` string is little — and that is the main thing
 to know about it. A site looks not at the string but at the **set**: Chrome 131

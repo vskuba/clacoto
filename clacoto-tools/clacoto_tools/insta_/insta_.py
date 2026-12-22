@@ -1,6 +1,7 @@
 """An Instagram profile as a travel subject: study first, download only what hooked you.
 
 Search: instagram profile without login, study an instagram profile first download later, who is this account on instagram
+Documentation: insta_profile
 
 Travel without a browser and without login: since 2024 Instagram gives an anonymous
 crawler only the polaris dump of the **profile page** under a search-engine UA — the

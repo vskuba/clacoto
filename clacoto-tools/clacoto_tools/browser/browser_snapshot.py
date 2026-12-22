@@ -1,6 +1,7 @@
 """Page snapshot for an LLM: the accessibility tree plus stable selectors.
 
 Search: page snapshot for an llm, accessibility tree plus stable selectors, snapshot the page for automation
+Documentation: browser_page
 
 A screenshot is no good for a model — by a picture one cannot write a scenario step, it has
 neither roles, nor names, nor selectors. HTML is even less good: an admin page is

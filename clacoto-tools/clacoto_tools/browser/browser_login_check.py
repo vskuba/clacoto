@@ -1,6 +1,7 @@
 """Login check on third-party sites in a live Chrome: login cookie expiry and "does the page let you in".
 
 Search: log in to a site and check the login holds, login check on third party sites in live chrome, cookie expiry and does the page let you in, verify a saved login on a site
+Documentation: browser_login
 
 A person logged in by hand in an ordinary Chrome with a separate profile and a debug port
 (`google-chrome --user-data-dir=… --remote-debugging-port=9223`). Two things need to be known,

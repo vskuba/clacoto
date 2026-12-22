@@ -1,43 +1,39 @@
-# JS mask — suite text without strings, comments and regexes, positions intact
+# js_mask — JavaScript text without strings, comments and regexes
 
-> Searching anything in JS text with a naive `grep` is not allowed: the same `.skip` occurs in
-> a test title, in a comment after a call turned off a year ago, and in a regex literal.
-> This module gives a copy of the text where all the noise is turned into spaces — and the same
-> copy with the length preserved, so the position of a find in it is the position in the source.
+> Searching `.skip` in JavaScript with a plain grep matches a test title, a comment from last year and a regex literal. `js_mask` blanks all noise, keeps the text length and positions, and returns the comments separately.
 
-## 1. Why a separate module
+Search: mask js strings and comments, search javascript code without text noise, keep source positions when masking js, extract comments from js
 
-`js_test_skip` (`tool/js_test_skip.md`) knows what `it.skip` is but does not know JS lexics;
- lexics is this file's responsibility. GRASP: the one whose rules are text knows how to parse text,
- not the one whose thing is a list of markers.
+## 1. Purpose
 
-Why one cannot take a ready one: `tests_guard_text` strikes comments out blindly — for
-it a `//` inside `'https://…'` is the start of a comment, and together with the "comment" the rest
-of the line disappears. `sql_split_masked` covers quotes, but it is SQL: neither template strings, nor
-`/* */`, nor regex literals.
+`js_mask_text(text)` returns a copy of JavaScript with string literals, comments and regex literals replaced by spaces, preserving length and newlines, plus a list of comments (`{'at', 'text'}`) in order. The masked copy is for searches and bracket counts: a position in it is the same position in the source.
 
-## 2. API
+Use it before a regex over JavaScript for markers such as `.skip` or `it.only`. It knows the JS lexics; a generic comment stripper does not.
 
-| Function | Returns |
-|---------|-----------|
-| `js_mask_text(text)` | `(text of the same length, [{'at': position, 'text': content}] — comments in order)` |
+## 2. Commands
 
-Constants: `JS_MASK_QUOTES` (literal quotes), `JS_MASK_BEFORE_REGEX` (after which
-characters a `/` is the start of a regex, not a division).
+```python
+from js_.js_mask import js_mask_text
 
-## 3. What is extinguished and what stays
+source = open('spec.js', encoding='utf-8').read()
+masked, comments = js_mask_text(source)
+position = masked.find('.skip')      # a real code marker, not a title or a comment
+print(source[position:position + 5])
+```
 
-| Noise | What is done with it |
-|-----|-----------|
-| `'…'`, `"…"`, `` `…` `` | content into spaces, quotes in place; newlines inside a template preserved |
-| `// …`, `/* … */` | extinguished, the content goes into the comments list |
-| `/re/`, class `[...]` | extinguished within the line's bounds |
-| code, brackets, names | untouched — it is by them that one counts |
+`JS_MASK_QUOTES` lists the quote characters; `JS_MASK_BEFORE_REGEX` lists the characters after which a `/` starts a regex rather than a division. The function takes only text and reads no file.
 
-⚠ A slash is recognized by the last significant character on the left: after a value it is a division,
-after an operator or at the start — a literal. A mistake here is safe: an extra "regex" is simply
-extinguished, and in a division `total / 2` there are no markers.
+## 3. How it works
 
-⚠ `…${expression}…` inside a template string is not parsed: the whole literal is extinguished, and the code
-inside `${}` is not visible. For searching by code this is right (there is no code in a template), for searching by
-an expression — not.
+The scanner walks the text once and blanks the interior of `'...'`, `"..."` and `` `...` `` (quotes stay in place, newlines in a template stay), comments `//` and `/* */`, and regex literals including a `[...]` class within the line. The comments are collected in order with their start position and content. Code, brackets and names are untouched, so a marker count over the masked text is a count of code.
+
+A `/` is judged by the last significant character on the left: after a value it is a division, after an operator or at the start it begins a regex. A wrong guess is safe for the search: an extra “regex” is blanked, and a division has no marker to hide. The whole template literal is blanked; an expression inside `${...}` is not parsed and is not visible as code.
+
+## 4. Known problems
+
+- **An expression inside `${...}` is hidden.** The whole template literal is blanked; if you search for an expression inside a template, this tool is not enough.
+- **A regex/division guess can be wrong.** The result is safe for marker search, but a slash-dependent construct may be misread.
+- **The comments list is content, not a parser.** A comment inside a string is not in the list; a comment with nested delimiters is returned as the scanner saw it.
+- **Length is preserved, not the text.** Do not use the masked copy as source; slice the original at the same position.
+- **A line comment ends at a newline.** A template literal with `//` inside is protected as a string, not a comment.
+- **The module is a lexer, not a syntax checker.** A broken file is still masked; use `js_check` for parse errors.

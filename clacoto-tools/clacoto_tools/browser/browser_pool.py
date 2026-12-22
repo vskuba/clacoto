@@ -1,6 +1,7 @@
 """Browser pool: one Chromium per process, a session is a separate BrowserContext.
 
 Search: browser pool one chromium per process, session is a separate context, manage pooled browser sessions
+Documentation: browser_control
 
 Why a context and not a separate browser per session: a context isolates cookies,
 localStorage and cache completely — sessions don't see each other, — yet costs

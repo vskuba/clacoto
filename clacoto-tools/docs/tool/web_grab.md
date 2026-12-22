@@ -1,32 +1,34 @@
-# A batch of links into honest files: the type by a head, a browser's UA, a refusal in words
+# web_grab — download a batch of links as honest files
 
-> A downloaded batch of ".jpg" turns out, by half its size, to be a Cloudflare page, and
-> an `is_file()` of such a stump is true. A `web_grab(urls, into_dir)` downloads as
-> it is given out: the type by a magic head (`file_check`), a browser UA, a page
-> instead of a file — an honest refusal, not a silent `.jpg` with an `<html>` inside.
-> The tool is `clacoto_tools/web_/web_grab.py`, the CLI:
-> `python3 -m clacoto_tools.web_.web_grab URL… --to DIR [--path dot.path.json]`.
+> A file with a `.jpg` extension can be a Cloudflare page. `web_grab` checks the magic head of every download, uses a browser user agent and refuses a page instead of saving it as an image.
 
-## 1. The boundary with the neighbors
+Search: download a batch of image links, check downloaded file type, download links from a json api, refuse an html page saved as image
 
-A `web_peek` answers the question "what did the server send" (one answer, by eye),
-a `web_gallery` takes originals out of a gallery page. Here — a batch of links
-(or a JSON-API, where the links lie under a dotted path with a `*`) and not a question more:
-download, check the head, honestly report each address.
+## 1. Purpose
 
-## 2. A JSON-API unfolds into links
+`web_grab` downloads a list of addresses into a directory and checks each answer by its bytes, not by its extension. `web_grab(urls, to, ua, path)` returns rows with the file, type and a `why` for a refusal. A JSON API can be unfolded by a dotted `path` (`*` walks lists and dictionary values).
 
-Under a `path` the answer is first parsed by the same dotted path as in a `web_state`
-(a `'*'` goes both through lists and through a dictionary's values — with MediaWiki the `pages` keys
-are page ids), and the links already obtained are downloaded by the same order.
+Use it for a batch of originals, a JSON API with links, or any download where an HTML error page must not masquerade as a file.
 
-## Pitfalls
+## 2. Commands
 
-1. **"intact" of an HTML stump with a picture's extension is a lie without this module**:
-   an `is_file()` is true, a trainer then silently learns on an `<html>`; here a decoy
-   does not live to the disk — a `why` is named.
-2. **a UA is not an ornament**: CDNs give out a placeholder to curl-like agents; the default is
-   a browser one, call with your own `ua=` only deliberately.
-3. **the type is defined by a head of bytes, not by an extension in a URL**: for a file without
-   an extension the tail is substituted as guessed, and the reverse — a head that did not match
-   is seen at once.
+```bash
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_grab https://example.com/a.jpg https://example.com/b.png --to /tmp/grab
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_grab https://api.example/items --path 'data.items.*.image' --to /tmp/grab
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_grab https://example.com/a.jpg --to /tmp/grab --ua 'Mozilla/5.0'
+```
+
+`--to DIR` is the destination; `--ua` overrides the browser user agent; `--path` is the dotted path to the links in a JSON answer.
+
+## 3. How it works
+
+Each address is requested with a browser user agent. The response body is checked by its magic head; the file type is decided by the bytes, not the URL extension. A page instead of a file is refused with a reason in `why` and is not written under an image extension. For a JSON API, the dotted path selects the links; `*` expands lists and dictionary values, so a page map under `pages` yields all URLs (with MediaWiki the `pages` keys are page ids). A file without a recognized head is saved with a guessed extension, and the mismatch is visible in the row.
+
+## 4. Known problems
+
+- **An `is_file()` check is not enough.** A saved HTML stump has the extension and a true existence; this module checks the bytes.
+- **A CDN may serve a placeholder to a curl-like agent.** The default is a browser user agent; change `--ua` only deliberately.
+- **A URL extension can lie.** The head decides the type; do not trust `.jpg` in a report.
+- **A JSON API may paginate.** `--path` expands one answer; a next-page token is the caller's job.
+- **A login-only file will not download.** A cookie or a session belongs to another client; use the browser tools.
+- **A batch can be rate-limited.** The module reports each address; a 429 is a refusal, not a retry loop.

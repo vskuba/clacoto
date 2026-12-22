@@ -1,6 +1,7 @@
 """A JetBrains IDE terminal tab by title — bring it to the screen from any process.
 
 Search: select a jetbrains terminal tab by title, bring an ide terminal to the screen, open a terminal tab in the project's ide
+Documentation: jetbrains_tab
 
 Works through the Claude Tab Switch plugin (ships with the shell wrapper, `jetbrains/claude-tab`): it hangs
 `GET /api/claude-tab?title=…` on the IDE's built-in server. Every running IDE has its own

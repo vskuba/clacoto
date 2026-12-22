@@ -2,6 +2,7 @@
 Applications on the device: what is open, what is installed, start and stop.
 
 Search: apps on the android device, start stop and install applications, what is open on the phone
+Documentation: adb_control
 
 The question «did the needed screen open at all?» is solved here with one command and without
 a shot: `adb_app_current()` names the package and the activity. Vision and the screen map

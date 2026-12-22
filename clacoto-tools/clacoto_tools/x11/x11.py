@@ -2,6 +2,7 @@
 The machine's X11 session: find DISPLAY/XAUTHORITY and equip a headed browser's environment.
 
 Search: find the x11 display of the machine, headed browser from a systemd service, chromium refuses captcha in headless, xauthority for the daemon
+Documentation: x11_display
 
 Headless "as-managed" Chromium gets a captcha refusal (navigator.webdriver=true —
 a blunt refusal without an error), and so does headless Firefox from a Playwright

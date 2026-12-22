@@ -2,6 +2,7 @@
 Hands: taps, gestures, text input and hardware keys.
 
 Search: hands on the phone, taps gestures text and keys, input events on the android device
+Documentation: adb_control
 
 The coordinates come here from `adb_ui` — guessing them from the screen shot is not allowed,
 a miss into the neighbouring button is outwardly indistinguishable from a hit. Hence the main entrance

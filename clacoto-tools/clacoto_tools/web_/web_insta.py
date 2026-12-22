@@ -1,6 +1,7 @@
 """An Instagram profile as a photo source: a list of posts and a download — without a browser.
 
 Search: instagram profile without a browser wall, list and download instagram media, anon instagram post urls
+Documentation: web_insta
 
 Since 2024 Instagram gives an anonymous user neither the API nor HTML without a login wall,
 but it does give a fully rendered polaris-JSON to a crawler (Googlebot): in the page dump

@@ -1,6 +1,7 @@
 """The page as a human sees it: login from `.env`, the embedded module, waiting with a baseline.
 
 Search: run a script on a live page without login boilerplate, login from env then your script, page module for browser scripts
+Documentation: web_drive
 
 `web_drive_eval` executes JS, but every script anew carried the same four lines: the
 login, pulling the embedded module out of the page's HTML, calling its initialization, and

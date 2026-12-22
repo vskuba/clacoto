@@ -2,6 +2,7 @@
 A "request → response" HTTP call card from a spec file: with marks by JSON path.
 
 Search: request and response http call card, api call screenshot with json path marks, render an api exchange to png
+Documentation: media_http_card
 
 Differs from `http_shot` by its input and its marks: instead of a scatter of flags —
 one JSON file (`--spec`), and every important field is circled with a red frame and

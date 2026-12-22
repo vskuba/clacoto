@@ -1,6 +1,7 @@
 """A mail address from a person's name — the way people actually create them.
 
 Search: email address from a person's name, mail addresses that do not look generated, name shapes for mailbox local part
+Documentation: email_address
 
 The task looks like "glue a name to a domain", and in that form it is one line.
 The trouble is that one line gives **sameness**, and sameness shows at once: five

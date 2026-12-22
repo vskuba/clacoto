@@ -1,57 +1,36 @@
-# Page slice — a list page in one answer
+# page_slice — one answer for a list page's bounds
 
-> The page arithmetic looks like three lines and is written anew in every list. By
-> the time this module appeared it lay **in six places of three projects** — buyers,
-> fingerprints, sessions, blocks, intentions, the log, — and everywhere slightly
-> different.
+> Every list rewrites offset, limit and page count and gets one edge wrong. `page_slice` centralizes the arithmetic and `page_answer` builds the envelope the shared pager expects.
 
-## 1. How to call it
+Search: pagination bounds for a list page, offset limit and page count, clamp a page number, list pager envelope
+
+## 1. Purpose
+
+`page_slice` computes `page`, `per_page`, `offset`, `limit` and `pages` from a page request. `page_count` returns the page count for a total. `page_answer` wraps rows into the shared envelope the panel's pager (`dashboard/js/pager.js`) expects: `rows`, `total`, `page`, `pages`, `per_page`, `shown`. Use it for every list page instead of a local arithmetic copy.
+
+## 2. Commands
 
 ```python
 from page_.page_slice import page_answer, page_slice
 
-bounds = page_slice(page, per_page)          # offset, limit, the trimmed page
+bounds = page_slice(page, per_page, total)
 rows = await db.fetch(..., bounds['limit'], bounds['offset'])
-return page_answer(rows, total, bounds['page'], bounds['per_page'], live=9)
+return page_answer(rows, total, bounds['page'], bounds['per_page'], whole=all_rows)
 ```
 
-| Function | Contract |
-|---------|----------|
-| `page_slice(page, per_page, total=None)` | `{page, per_page, offset, limit, pages}` |
-| `page_count(total, per_page)` | how many pages; an empty list — one |
-| `page_answer(rows, total, page, per_page, **extra)` | the envelope for the shared pager |
+`page_slice(page=1, per_page=50, total=None)` returns the bounds; `page_count(total, per_page)` returns the count; `page_answer(rows, total, page=1, per_page=50, **extra)` returns the envelope. `PAGE_SLICE_PER_PAGE` is 50 and `PAGE_SLICE_PER_PAGE_MAX` is 500.
 
-## 2. ⚠⚠ The trouble is not in the amount but in the edges
+## 3. How it works
 
-A page less than one, a zero `per_page`, an empty list, a number bigger than the
-pages, `?page=abc` from the address bar. Every copy errs in its own edge, and the
-error is not visible right away — the list just shows the wrong thing.
+A page below one or a non-number becomes the first page; a zero or garbage `per_page` becomes the default; a value above 500 is capped. When `total` is known, a page past the end is clamped to the last existing page and `pages` is computed; when `total` is `None`, the page is not clamped and `pages` is zero, meaning unknown. The page count is computed with integer ceiling division, not `math.ceil`, so a large total is not rounded away.
 
-| Edge | Answer |
-|------|-------|
-| an empty list | **one** page, not zero: it exists, it is just empty |
-| `page` bigger than there is | trimmed to the last, not a refusal |
-| `page=abc`, `per_page=''` | the first page, the default |
-| `per_page=100000` | the `PAGE_SLICE_PER_PAGE_MAX` ceiling |
+An empty list is one page, not zero. `shown` is the length of the returned rows, not `per_page`: the last page may have fewer. `total` in the envelope is the count the pages are computed from; for a filtered list it is the found count, while the database size goes in an extra field such as `whole`.
 
-⚠ The number is trimmed, not rejected: the human pressed "forward", and during that
-time the list shrank — a refusal would show an empty screen instead of a list that
-did not go anywhere.
+## 4. Known problems
 
-⚠ Ceiling division by integers (`-(-a // b)`), not `math.ceil`: that one converts to
-float, and at millions of rows the last page would be lost on rounding error.
-
-## 3. An envelope of one shape
-
-`page_answer` assembles what the panel's shared pager expects
-(`dashboard/js/pager.js`): `rows`, `total`, `page`, `pages`, `per_page`, `shown`. A
-list's own shape would mean a pager of its own at every page — exactly what we are
-moving away from.
-
-⚠⚠ `total` in the envelope is **what the pages are counted by**. For a list with a
-filter it is the found, not the whole database; the database size goes in its own
-field (`whole` for buyers). Put the database there — and "forward" would take to
-pages the selection does not have.
-
-⚠ `shown` is the length of `rows`, not `per_page`: on the last page there are fewer,
-and the caption "showing 50 of 137" over seven rows would be a lie.
+- **Pass `total` when it is known.** Without it the page is not clamped and a `?page=9999` request fetches rows far beyond the data.
+- **Compute `total` before fetching rows.** A count after the fetch can disagree with the page that was read.
+- **`pages=0` means unknown, not empty.** An empty list with a known total has `pages=1`.
+- **Do not count a filtered list with the whole database size.** The pager would show pages the selection does not have.
+- **`shown` is the real row count.** Do not render it as `per_page`; the last page has fewer rows.
+- **A per-list envelope would need a per-list pager.** Use `page_answer`; extra fields are merged in.

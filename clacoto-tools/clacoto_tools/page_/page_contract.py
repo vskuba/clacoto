@@ -2,6 +2,7 @@
 Handler response keys against the keys the JS reads: dead fields and unfetched ones.
 
 Search: response keys the page reads, dead fields and unfetched keys, router answer versus js expectations
+Documentation: page_contract
 
 Between the router and the page lives a contract of string keys: the server puts
 something into `result`, the page reads something from `result`. Divergence rots

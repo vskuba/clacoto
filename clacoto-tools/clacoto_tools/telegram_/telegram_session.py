@@ -1,6 +1,7 @@
 """Sign in to Telegram via MTProto: an authorized account session — without it subscribers are invisible.
 
 Search: sign in to telegram via mtproto, authorized telethon session, telegram login for subscribers
+Documentation: telegram_members
 
 The Bot API does not give a channel's subscriber list at all: "who is
 subscribed and what their number is" is visible only from MTProto (Telethon),

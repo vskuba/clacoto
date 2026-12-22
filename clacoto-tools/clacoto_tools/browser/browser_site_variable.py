@@ -1,6 +1,7 @@
 """Site variables for runs: `{{login}}`, `{{password}}`, the cabinet address.
 
 Search: site variables for runs login password cabinet, variables a scenario substitutes, manage site run variables
+Documentation: browser_login
 
 Scenarios refer to variables by name, and the value is needed once per site, not
 in every scenario. Hence two words on the storage form: secret values are encrypted

@@ -1,6 +1,7 @@
 """HTTP-API over the open page: text, snapshot, watcher, console, login.
 
 Search: http api over the open page, text snapshot watcher console login, page operations over rest
+Documentation: browser_control
 
 Everything you can ask an **already living** session without touching its address or its
 state. Separate from `browser_api` because the question there is different: that file is about

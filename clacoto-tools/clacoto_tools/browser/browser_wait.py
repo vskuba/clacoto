@@ -1,6 +1,7 @@
 """Waits by a sign, not by the clock.
 
 Search: waits by a sign not by the clock, wait for dom network or text, condition based browser waits
+Documentation: browser_wait
 
 A pause in milliseconds is the dearest kind of wait in a scenario, because it
 is always wrong: on a fast page it wastes time, on a slow one it

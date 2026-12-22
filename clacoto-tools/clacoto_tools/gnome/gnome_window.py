@@ -1,6 +1,7 @@
 """Bring a window forward by title in GNOME on Wayland — via the ClaudeWindow GNOME extension.
 
 Search: raise a window by title on wayland, bring a gnome window to front, focus stealing protection workaround
+Documentation: gnome_window
 
 On Wayland a program can raise neither its own window nor someone else's (focus-stealing protection),
 `xdotool` sees only X11 windows. The shell has the right: the extension

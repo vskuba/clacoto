@@ -2,6 +2,7 @@
 A series of screen frames at equal intervals — raw material for speed measurements.
 
 Search: burst of screen frames for speed measurement, measure app launch speed by frames, timed screenshot series
+Documentation: adb_burst
 
 A single `adb_capture` answers «what is on the screen now», but on questions like
 «at what speed does the ticker run» it stumbles: at least two frames with a

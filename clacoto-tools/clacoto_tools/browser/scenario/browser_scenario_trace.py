@@ -1,6 +1,7 @@
 """A run whole in one glance: the steps' trace and what really left to the site.
 
 Search: a run whole in one glance, steps trace and what left to the site, inspect a scenario run
+Documentation: browser_scenario
 
 The question "what happened on the run" was assembled by hand until now: a SELECT of the trace,
 a JSON parse, then another one — over the `extract` column, because the POST payloads

@@ -1,30 +1,35 @@
-# Photos from a gallery page: full-size links and a download without a browser
+# web_gallery — full-size photos from an ordinary gallery page
 
-> Questionnaires and catalogs (Acme and surroundings) give out in HTML thumbnails with a lazy
-> markup, and the original — is the same file without a suffix. A `web_gallery(url)` squeezes
-> full-size links out of a dump and knows which of them is guessed; a `web_gallery_download`
-> downloads with a rollback to the actual variant on a 404. The tool is
-> `clacoto_tools/web_/web_gallery.py`, the CLI: `python3 -m clacoto_tools.web_.web_gallery URL [--out DIR]`.
+> A gallery page gives thumbnails in lazy attributes; the original is often the same name without a suffix. `web_gallery` collects the candidates, downloads them with a fallback to the real variant and keeps a manifest.
 
-## 1. The boundary with the `web_` family
+Search: download gallery photos from html, unwrap lazy thumbnails to originals, scrape full-size image links, gallery download manifest
 
-A `web_insta` is a polaris-dump of Instagram, it has its own candidates and its own UA; here —
-an ordinary HTML with a `data-src`/`srcset` of an arbitrary site. Neither a browser nor walls:
-there are plenty of links in the dump, a Chrome is not raised at all.
+## 1. Purpose
 
-## 2. The order
+`web_gallery` works on ordinary HTML galleries (not Instagram): `web_gallery(url)` returns full-size link candidates with a `fallback` when the original was guessed, and `web_gallery_download(items, out, concurrency)` downloads them, falling back to the actual variant on a 404. A `gallery.json` manifest is appended; already downloaded files are not fetched again.
 
-First a list (`web_gallery`), then a download (`web_gallery_download`): tag by tag the candidates
-of all lazy attributes are collected, merged by the base of a name,
-a variant without a suffix hits the guessed one. The names are kept as in the dump — on such
-sites that is already a hash of the content; a `gallery.json` is appended to, what is already downloaded is not
-re-downloaded.
+Use it for catalogs and questionnaires with lazy thumbnails. The page's HTML is enough; no browser is raised.
 
-## Pitfalls
+## 2. Commands
 
-- **a `src` almost everywhere is a thumbnail**: one must look at all the candidates of a tag, not the
-  first; a `srcset` — comma-separated with descriptors, an address without a descriptor.
-- **the thumbnail suffixes differ between sites** (`-s`, `-thumb`, `-200x…`): an original is
-  derived by squeezing and may be GUESSED — one must download with a rollback, not silently 404.
-- **service graphics** (a logo, a lazy-load placeholder) does not go into the selection:
-  `.svg`/`.ico` are cut off at the entrance.
+```bash
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_gallery https://example.com/gallery
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.web_.web_gallery https://example.com/gallery --out /tmp/gallery --limit 40
+```
+
+`--out DIR` downloads; without it the command prints the list. `--limit N` caps the number of photos. From Python, `web_gallery(url)` returns the items and `web_gallery_download(items, out, concurrency)` returns the rows.
+
+## 3. How it works
+
+The parser collects candidates from every lazy attribute (`src`, `data-src`, `srcset`) of every image, merges them by the base name and derives a guessed original by dropping the thumbnail suffix. Service graphics (`.svg`, `.ico`) and placeholders are cut off. Each item carries the guessed URL and the actual variant as a fallback.
+
+The downloader tries the guessed original, falls back to the actual variant on a 404 and writes the file with the name from the dump. A manifest row records the file and URL; the manifest is appended, and an already present file is skipped.
+
+## 4. Known problems
+
+- **`src` is almost always a thumbnail.** Look at all candidates of a tag, not the first; `srcset` is comma-separated and an address may have no descriptor.
+- **Thumbnail suffixes differ by site.** `-s`, `-thumb`, `-200x…` are guesses; the download fallback is why a guessed original is not a silent 404.
+- **Service graphics are excluded.** A logo or a lazy placeholder is not a gallery photo; `.svg` and `.ico` are cut off.
+- **A gallery may paginate.** The module reads one page; a next-page link or an API is the caller's job.
+- **A protected image may need a referer or cookie.** The module's plain request is not a browser session; use `browser_file` for a login-only gallery.
+- **The manifest grows.** A repeated run skips already downloaded files; check the rows for errors before assuming a complete set.

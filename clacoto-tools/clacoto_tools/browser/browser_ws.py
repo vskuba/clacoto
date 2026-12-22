@@ -1,6 +1,7 @@
 """Websocket address capture: open a page, catch the connection, close.
 
 Search: websocket address capture open page catch connection close, find websockets a page opens, capture ws urls
+Documentation: browser_ws
 
 A site's live chat travels by websocket, and its address is assembled by the page's JS — it is not
 in the markup, and cannot be reached over HTTP (checked: the chat page serves 8 KB without a single

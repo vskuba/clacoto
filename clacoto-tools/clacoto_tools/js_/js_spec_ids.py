@@ -1,6 +1,7 @@
 """A map of test-case ids in JS specs (mocha/wdio/playwright): titles, levels, anomalies.
 
 Search: map of test case ids in js specs, duplicate or missing case ids in describe titles, spec ids found against the expected list
+Documentation: js_spec_ids
 
 A suite writes the case id into the `describe`/`it` title (`describe('C1411 Check ...')`),
 and live repositories share one set of ailments: an id at the wrong nesting level, one id

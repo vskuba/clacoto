@@ -1,43 +1,34 @@
-# Browser flow — a one-off run with redirect and network recording
+# browser_flow — a one-off run with redirect and network recording
 
-> Reconnaissance of "where the provider redirects to": open a hosted page, click buttons
-> by text, leave a network log in the directory, the chain of main-frame visits
-> and a frame after every step. There are no secrets in the records.
+> Open a page, click buttons by visible text, and leave a network log, the chain of main-frame visits and a frame after every step in one directory.
 
-## 1. Why
+Search: record browser redirect chain, click a button by text and capture network, one-off page flow reconnaissance, see where a payment provider returns
 
-The question lives for minutes: a payment provider pressed "Cancel" — and along what chain
-did it return us to itself? Repeat it by hand — DevTools across two screens. Here
-it is one run:
+## 1. Purpose
+
+`browser_flow` answers “where does this provider redirect and back, and what goes out meanwhile” in one run. It is a one-off reconnaissance from the shell, not a stored scenario: no database, no session pool, no state kept after the process.
+
+Use it for a short-lived hosted page where a scenario would be too much machinery and DevTools across two screens too slow.
+
+## 2. Commands
 
 ```bash
-PYTHONPATH=. python3 -m clacoto_tools.browser.browser_flow 'https://provider.hosted/pay/123' \
-    -o /tmp/flow --click 'Cancel|Отмена' --wait-url '/return' --wait-ms 3000
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser_flow 'https://provider.example/pay/123' \
+  -o /tmp/flow --click 'Cancel' --wait-url '/return' --wait-ms 3000
 ```
 
-Steps follow the order of the command's arguments, not groups by type. In `-o`:
-`network.jsonl` (method, URL, status, `Location`, referer, type, request body
-up to 4 KB, timestamps), `redirects.json` (the chain of main-frame visits) and
-`NN-step.png` after every step; the chain is printed as a table. By default
-headless, `--headed` — a window on the screen.
+`-o DIR` is the output directory; `--click REGEX` clicks the first visible element whose text matches (case-insensitive, repeatable); `--wait-url SUBSTRING` waits for the address to contain it; `--wait-ms N` pauses; `--headed` opens a window; `--timeout MS` and `--settle MS` bound navigation and the settle pause.
 
-## 2. How it differs from the neighbors
+The directory receives `network.jsonl` (method, URL, status, `Location`, referer, type, request body up to 4 KB, timestamps), `redirects.json` (main-frame visits) and `NN-step.png` after every step. The chain is printed as a table.
 
-`browser_scenario` — a long-lived scenario in the project's database; here — a one-off
-recon from the shell, it remembers no state. The click takes the **first visible** element
-with text matching the regex (case-insensitive), looking through iframes too: on hosted
-pages the "Cancel" button lives in a nested frame, a selector over the main
-document does not see it.
+## 3. How it works
 
-## Pitfalls
+Steps follow the order of the command arguments, not groups by type. A click searches visible text across iframes, because a hosted page often puts its button in a nested frame that a selector over the main document does not see. The network listener records requests and responses; the redirect chain is built from main-frame navigation events. Every recorded line passes `logging_secret_clean`, and `Cookie`, `Authorization` and `Set-Cookie` headers are overwritten by `http_shot_mask`; an address with `user:pass@` stays readable up to the password, not beyond it.
 
-1. **Secrets in the recording** — every recorded text passes
-   `logging_secret_clean`, `Cookie`/`Authorization`/`Set-Cookie`
-   headers are overwritten by `http_shot_mask`; an address with `user:pass@` stays readable up to
-   the password. A recording from a live login would otherwise leave into a ticket by the session key.
-2. **Collapsed steps** — the browser sometimes does not give a separate navigation
-   request for the middle of a 302 chain; such a line remains with status `?` —
-   this is an honest hole, not an invented visit.
-3. **Button text is not "More information"** — pages get redesigned, and in
-   2026 example.com says "Learn more"; before blaming the tool it is worth
-   taking `00-open.png` and reading the frame's text.
+## 4. Known problems
+
+- **A middle 302 can have no navigation request.** The chain then keeps a row with status `?`; it is an honest hole, not an invented visit.
+- **Button text changes with redesign.** Take `00-open.png` and read the page before blaming the tool.
+- **A live login would leave a session key in the recording.** The cleaner masks known headers and passwords, but the safest run is a test account; review the output before sharing.
+- **A wait by text matches the first visible element.** If two buttons share the word, narrow the regex or use a different word.
+- **The flow is not a scenario.** It does not save steps or retry; use `browser_scenario` when the run must be repeated or stored.

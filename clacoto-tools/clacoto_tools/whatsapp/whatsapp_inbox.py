@@ -2,6 +2,7 @@
 Read inbound and outbound WhatsApp from the listener journal: who wrote what to the client and what the client wrote us.
 
 Search: read whatsapp correspondence from the journal, who wrote what to the client, inbound and outbound messages of the number
+Documentation: whatsapp_send
 
 The listener (`whatsapp_listen_start`) fills the journal (`whatsapp_inbox.jsonl`); this is read-only.
 

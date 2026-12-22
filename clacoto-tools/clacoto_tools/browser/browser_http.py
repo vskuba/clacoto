@@ -2,6 +2,7 @@
 Container browser from the shell: the same HTTP-API, but without asyncio and without fastapi.
 
 Search: container browser from the shell without asyncio, http api from synchronous code, drive the browser over http
+Documentation: browser_control
 
 Adjacent to `browser_upstream`: the addresses, the token, and the answer-code pass-through are shared
 constants of that module, the difference is only in transport. `browser_upstream` is

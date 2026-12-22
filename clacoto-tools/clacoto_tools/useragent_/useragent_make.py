@@ -1,6 +1,7 @@
 """Browser fingerprint generator: a full header set that never repeats twice.
 
 Search: browser fingerprint generator, header set that never repeats twice, fifty distinct guests from one generator
+Documentation: useragent_profiles
 
 Seven profiles for a whole installation means seven identical guests. A store
 getting fifty orders a day from one of seven strings sees them as seven people
@@ -167,7 +168,7 @@ def useragent_make_headers(shape: dict) -> dict:
 
     ⚠ Client hints go only to the Chromium family: Safari and Firefox have none
     at all, and attaching them gives you away with the very thing you covered
-    with (`clacoto-tools/docs/tool/useragent.md`, §2).
+    with (`clacoto-tools/docs/tool/useragent_profiles.md`).
     """
     headers = dict(USERAGENT_COMMON_HEADERS)
     headers['User-Agent'] = shape['user_agent']

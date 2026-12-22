@@ -1,6 +1,7 @@
 """JS of a page as code: does it parse the way the browser parses it (ESM), and where does it break.
 
 Search: does the javascript parse like the browser parses it, esm syntax check of page scripts, broken js in a page before opening it
+Documentation: js_check
 
 The closest neighbor is `file_check`, but that one is about bytes (empty stub, stub
 tail, header), while this module is about the browser runtime. The point of a separate

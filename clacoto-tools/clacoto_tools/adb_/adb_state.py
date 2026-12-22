@@ -3,6 +3,7 @@ The screen measurement: what is visible now, is this a measurement of rest, and 
 changed since the last time.
 
 Search: screen measurement and rest detection, what is visible and what changed, measure the phone screen state
+Documentation: adb_step
 
 An action on the phone returns instantly, while the screen is drawn for seconds — hence
 the rule «first measure, then the next step». Three things were missing for it.

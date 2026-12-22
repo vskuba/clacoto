@@ -1,6 +1,7 @@
 """Network capture on a run: what the page talks to the server with.
 
 Search: network capture on a run, what the page talks to the server with, record scenario network requests
+Documentation: browser_scenario_net
 
 ⚠ **It exists so that a scenario can be replaced with an HTTP request.** A scenario can
 click a button, but cannot answer "and where does it post" — and this is exactly what is needed

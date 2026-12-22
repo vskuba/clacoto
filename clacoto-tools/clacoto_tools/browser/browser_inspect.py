@@ -1,6 +1,7 @@
 """Inspector of live-window elements: highlighting under the cursor and picking by click.
 
 Search: inspector of live window elements, highlight under cursor and pick by click, element inspector overlay
+Documentation: browser_view
 
 The window shows a picture, not the DOM, so "hover and see what it is" is
 impossible on the admin side — there are only pixels there. Only the page

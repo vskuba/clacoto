@@ -1,6 +1,7 @@
 """Google Meet from your own Chrome: join silently, turn captions on, read them into a file, write into the chat.
 
 Search: google meet from your own chrome, join silently read captions write chat, drive a meet tab
+Documentation: browser_meet
 
 Ladder rung "step 1": microphone and camera off, no sound. We listen to Meet's captions —
 they arrive in the page as growing "speaker + text" blocks, and the same block

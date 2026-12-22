@@ -1,6 +1,7 @@
 """One step's action upon the page.
 
 Search: one step action upon the page, perform a single scenario step, apply a step action
+Documentation: browser_scenario
 
 The branch on `action` is spun out of the run separately, because it grows separately:
 a new scenario skill is a new branch here and a line in `BROWSER_SCENARIO_ACTIONS`,

@@ -1,14 +1,16 @@
-# Browser probe — page reconnaissance for a scenario
+# browser_probe — reconnaissance for a scenario
 
-> A scenario is written from the live page, not from a guess from its HTML. The quick
-> order form lies in a modal that is not in the source code at all: it arrives
-> with a separate request after a click.
+> A scenario is written from the live page, not from a guess at its HTML. `browser_probe` opens the page, runs the preparation steps, returns roles, labels and selectors, and closes the temporary session.
 
-## 1. Why
+Search: recon page fields and buttons for a scenario, find selectors on a live page, probe a modal before writing a scenario, element selector algorithm
 
-It answers the question "**what to call this by in the scenario**": the element's role, its label and a
-ready selector. The page text (`read`) answers a different question — "what
-a human sees" — and is useless for a scenario.
+## 1. Purpose
+
+`browser_probe` answers “what to call this by in the scenario”: the element role, its accessible name and a ready selector. `browser_selector` is the shared selector algorithm used by the probe, the snapshot and the recorder, so one element has one address everywhere.
+
+Use it before writing steps. The page text (`browser_read`) answers a different question and is useless for choosing a selector.
+
+## 2. Commands
 
 ```python
 from browser_.browser_probe import browser_probe_page
@@ -19,43 +21,22 @@ got = await browser_probe_page(
            {'action': 'wait_ms', 'value': '3000'}],
     selector='#modal-quickorder')
 
-# [{'role': 'textbox', 'name': 'Your name', 'selector': '#contact-name'}, …]
+# [{'role': 'textbox', 'name': 'Your name', 'selector': '#contact-name'}, ...]
 ```
 
-## 2. ⚠⚠ `selector` is not a convenience, but a necessity
+`selector` narrows the snapshot root; `steps` are executed before the snapshot in the same session; `roles` filters by accessible role; `proxy` and `selector` are optional. The function closes its temporary session itself.
 
-A snapshot of a shop page **gets cut** by the container at around the sixtieth
-element. Without a root, menus and the footer land in the answer, and the form in the modal — does not:
-the steps worked, the modal opened, but the reconnaissance showed the navigation. It looks
-like "the tool does not see the form", although it sees it exactly the same as everything
-else — just not this far.
+## 3. How it works
 
-The root is taken from the modal's markup (`#modal-quickorder`, `.popup`, `form`).
+The function opens a session, navigates to the URL, runs the preparation steps, takes an accessibility snapshot of the root and returns elements with role, name and selector. Navigation is added by the function, not by the caller. The selector algorithm prefers, in order: `id`, `data-testid`, `name`, `aria-label`, `placeholder`, other `data-*`, a class without digits or state names, and only at the end the tag. An index selector such as `div:nth-child(3)` is never issued.
 
-## 3. ⚠ Steps are part of the question
+The accessibility tree sees `<div contenteditable>` as a textbox and an `<a>` with a handler as a button; tag parsing gets those wrong. The result reports a failure in an `error` field rather than raising, because a foreign site is not obliged to answer.
 
-Half of the forms do not exist before a click. Therefore `steps` are executed **before**
-the snapshot and in the same session: a modal opened by a step must still be
-on screen by the time of the snapshot.
+## 4. Known problems
 
-⚠ Navigation to the page is added on its own — the function received an address, so it also
-opens it. The first version waited for `goto` from the caller and fell with "Locator.click:
-Timeout" on an empty tab; it looked like a wrong selector.
-
-## 4. ⚠ Roles, not tags
-
-`<div contenteditable>` is also an input field, an `<a>` with a handler is also a button.
-The accessibility snapshot sees them as a human and a screen reader see them;
-parsing by tag names gets this wrong regularly.
-
-## 5. The refusal comes as a field
-
-`error` in the response, not an exception: the reconnaissance is called from the panel's page, and a foreign
-site is not obliged to answer. Dropping on this the handle means showing a human
-a five-hundred instead of "the site did not answer".
-
-## 6. It closes the session itself
-
-Via `browser_session_close`. A thrown-away session is a Chromium tab until
-the container restarts; two dozen of them eat its memory, and it looks
-like "the browser suddenly became slow".
+- **A snapshot is cut at about sixty elements.** Without a root, menus and the footer fill the answer and a modal form is missing. Pass the modal selector (`#modal-quickorder`, `.popup`, `form`).
+- **Half the forms exist only after a click.** Put the click and the wait in `steps`; the modal must still be open at snapshot time.
+- **The selector may stop matching after a redesign.** It is computed from the live page, not cached; re-probe after a layout change.
+- **An error is a field, not an exception.** Check `error` before iterating the result; a missing page otherwise looks like an empty list.
+- **A failed probe still opened a session.** The function closes it in a `finally`; do not call the lower-level session helpers and forget the close.
+- **A role name is not a tag.** A link that acts as a button is a button; use the role from the answer, not the HTML name.

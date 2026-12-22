@@ -1,6 +1,7 @@
 """Exchange messages with a bot from a live account: ask, then wait for the reply.
 
 Search: talk to a bot from a live account, send a message to a bot and wait for the reply, telegram bot api cannot answer so ask as a user
+Documentation: telegram_ask
 
 You cannot register a Bot API client for someone else's bot, and many bots
 (registries, search, service support) live only in a regular chat and answer

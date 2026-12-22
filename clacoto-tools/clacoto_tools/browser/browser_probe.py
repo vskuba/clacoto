@@ -1,6 +1,7 @@
 """Recon of a page for a scenario: what fields and buttons it has and what to call them by.
 
 Search: recon of a page for a scenario, what fields and buttons it has, discover page controls for a scenario
+Documentation: browser_probe
 
 Scenarios are written against a live page, not a guess from its HTML. The markup
 of online shops is half assembled by script: the quick-order form lies

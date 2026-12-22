@@ -1,11 +1,12 @@
 """Second-generation socket.io client (Engine.IO 3) over `websockets`, no browser.
 
 Search: socket.io 2 client without a browser, engine.io 3 websocket handshake, chat of a site over websockets
+Documentation: socketio_chat
 
 The chat of many sites runs on socket.io, and the page keeps it for a few events:
 the dialog list, messages, read receipts. A Chromium tab costs hundreds of
 megabytes and tens of seconds for that, while the protocol itself is text frames
-over a websocket. Mechanics and pitfalls — `clacoto-tools/docs/tool/socketio.md`. The dependency is
+over a websocket. Mechanics and pitfalls — `clacoto-tools/docs/tool/socketio_chat.md`. The dependency is
 `websockets` (≥ 13: the `additional_headers` argument), imported lazily.
 
     async with socketio_v2_open(url) as sock:

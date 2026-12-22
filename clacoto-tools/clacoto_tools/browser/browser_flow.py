@@ -20,6 +20,7 @@ someone else's scripts, classes promise nothing there; a text regex
 selector-based prototype never saw.
 
 Search: click a button in the browser; redirect chain; page network
+Documentation: browser_flow
 log; where a provider redirects; hosted page; record browser redirects and
 requests; a browser scenario with a network log; playwright scenario click a button;
 record navigation network log; playwright scenario click redirect network log.

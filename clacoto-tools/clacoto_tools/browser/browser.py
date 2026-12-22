@@ -2,6 +2,7 @@
 """Drive the browser by hand: open a page and pull whatever you need from it with one command.
 
 Search: drive browser by hand, open page one command, read page text and selectors, browser screenshot scenario debug.
+Documentation: browser_once
 
 The container (`browser_router`) exists for **long-lived** work: sessions live
 for weeks, pages are watched by observers, and logins are reused. But almost any

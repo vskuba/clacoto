@@ -1,6 +1,7 @@
 """Live links: not a single fact without an open link — and a check that it is open.
 
 Search: check every external link is alive, dead links in the recon docs, batch link health
+Documentation: web_links
 
 Every fact in the recon docs carries a link, but links die silently: an article is taken
 down, a registry changes its address, an archive loses a snapshot. After the tenth pass

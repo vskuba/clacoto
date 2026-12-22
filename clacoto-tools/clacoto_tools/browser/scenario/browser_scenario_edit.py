@@ -1,6 +1,7 @@
 """Editing a scenario from the shell: a pinpoint operation instead of rewriting the whole list.
 
 Search: edit a scenario from the shell pinpoint, edit steps without rewriting the list, scenario editing operations
+Documentation: browser_scenario
 
 Every edit of steps by hand is a `docker compose exec … python - <<'PY'` in
 which a list of dict's is read, an item is sewn in by a positional insert and written

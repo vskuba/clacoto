@@ -1,6 +1,7 @@
 """Page snapshot: an element, the whole page, PDF.
 
 Search: page snapshot element whole page pdf, capture the page in different forms, screenshot and pdf of a page
+Documentation: browser_page
 
 The pool's thumbnail (`browser_thumb`) answers "which tab is this" — the whole
 window, small, from cache. The questions here are different and all three need their own frame:

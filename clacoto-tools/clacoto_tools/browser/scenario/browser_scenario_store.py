@@ -1,6 +1,7 @@
 """The scenarios' storage and their run from the project's side: find, save, execute.
 
 Search: store browser scenario, save scenario, find scenario, run scenario, scenario journal, scenario film path.
+Documentation: browser_scenario
 
 The container (`browser_scenario_run`) does not store scenarios and does not write the journal — it
 answers with a trace to whoever asked. Storing, the journal, and the status

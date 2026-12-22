@@ -1,6 +1,7 @@
 """Account dialogs: where the account belongs and what that makes visible.
 
 Search: where a telegram account belongs, dialogs of the account, what chats and channels is my session in
+Documentation: telegram_members
 
 Someone else's channel does not give up subscribers until the account is an
 admin there, while your own chat does; collecting numbers from platforms starts

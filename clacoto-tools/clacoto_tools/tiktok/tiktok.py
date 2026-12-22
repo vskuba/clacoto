@@ -2,6 +2,7 @@
 TikTok without login: whether a handle exists, the profile card, people search.
 
 Search: TikTok without login, does a handle exist oembed, profile card followers, people search on TikTok.
+Documentation: tiktok_profile
 
 TikTok gives an anonymous exactly three things, and this module does all three:
 

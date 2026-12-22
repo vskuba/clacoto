@@ -1,6 +1,7 @@
 """Encrypting values that are dangerous to keep in the database in plain text.
 
 Search: encrypt values dangerous to keep in plain text, protect secrets in the database, encrypt and decrypt stored values
+Documentation: browser_login
 
 **Why encryption, not a hash.** A hash is a one-way function, the original value
 cannot be extracted from it at all; it answers "is this the same value?"

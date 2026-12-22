@@ -2,6 +2,7 @@
 An APK on the machine: what is inside, how a foreign interface is built, how to pull a resource out.
 
 Search: what is inside an apk, read binary manifest and themes, pull resource out of apk, someone else's apk without a phone
+Documentation: apk_inspect
 
 `unzip -l` on an APK makes a list, and on that its useful work ends:
 the manifest, themes, and drawables live in binary AXML — a textual `grep` over them finds

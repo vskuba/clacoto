@@ -1,6 +1,7 @@
 """A session page's thumbnail: one frame to recognize a tab by face.
 
 Search: session page thumbnail to recognize a tab by face, one frame preview of a session, tab thumbnail
+Documentation: browser_view
 
 The session list answers "how many are there and where do they look", but not
 "what are they". The address `chrome-error://chromewebdata/` does not say what the

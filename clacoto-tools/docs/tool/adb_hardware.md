@@ -1,127 +1,40 @@
-# Mobile hardware — the iron is read from the device, not memorized
+# adb_hardware — read the device facts, cut at native pixels
 
-> Resolution, density, the Android version, and "where the edge of the screen
-> is here" are facts of a specific device and machine, while the agent's memory
-> and the notes of the previous session grow stale silently. Before computing
-> coordinates, the passport is taken with commands from section 1; this file is
-> about **how to get the facts and how not to misuse them**. What to look with
-> (`adb_`, `ai_vision`) — `tool/adb_device.md`; how to press (`adb_ui`,
-> `adb_input`) — `tool/adb_control.md`.
+> Resolution, density and Android version belong to the device, not to memory. Read them first, then use `adb_crop` when a reader needs a full-size piece of the screen instead of a downscaled shot.
 
-## 1. The passport: take it once per session
+Search: android device resolution and density, crop a phone screen at full size, convert crop coordinates back to screen, hardware facts of the device
 
-```bash
-python3 -m clacoto_tools.adb_.adb_ info       # model, Android, resolution, density — at once, from the live device
-```
+## 1. Purpose
 
-Or `adb_device_info()` from code (`tool/adb_device.md`). Without clacoto — bare
-adb, with the link check there too (`adb devices -l`): `getprop ro.product.model`,
-`getprop ro.build.version.release`, `wm size`, `wm density`.
+This page covers the two hardware questions: what the device reports about itself, and how to cut a native-resolution crop of an element that a vision reader cannot resolve in a full screenshot. The passport comes from `adb_` (`adb_device_info`, `adb_screen_size`); the crop comes from `adb_crop`.
 
-| Fact | Command | Why |
-|------|---------|-------|
-| Resolution | `wm size` | screen fractions in gestures are counted from it |
-| Density | `wm density` | dp ↔ px conversion, size estimates of targets (section 3) |
-| Android version | `getprop ro.build.version.release` | the behavior of system dialogs and permissions differs |
+Do not take coordinates from a viewed screenshot: the viewer shrinks a tall frame, and a tap from the shrunken copy lands between rows. Coordinates come from `adb_ui` bounds, or from `adb_crop` plus `adb_crop_point`.
 
-The conversion of magnitudes: `px = dp × density / 160`. On `density 480` a
-finger-sized target of 48 dp is 144 px; on another phone the same 48 dp are
-other pixels, and a number baked in from the previous session means a foreign
-screen.
-
-`wm size` with scaling enabled returns two lines — the **last one named**
-(`Override`) is in effect; the physical one only describes it.
-
-## 2. The screen: do not take coordinates with your eyes
-
-A device screenshot is viewed through a tool that **shrinks the frame** (seeing
-1080×2400 whole means seeing it at reduced scale). A coordinate taken by eye
-from the viewed picture is from another system:
-
-```text
-❌  "the button is roughly at (540, 1900)" — from the viewed image
-✅  coordinates from `bounds` of the dump (`adb_ui`) or an honest recomputation by scale
-```
-
-Recomputing is acceptable only for a scale known exactly (the sizes of the
-original frame and the resulting one), not "looks similar by eye". More reliable
-— not to compute at all: `adb_ui_find` gives the tap point by label, and for
-what is not in the tree (an image without a caption) there is a cutout at the
-original pixels — `adb_crop` with the back conversion through `adb_crop_point`
-(`tool/adb_step.md`). Pixel measurements (bounds of pills and bars) are made on
-the **file at native resolution** with a library, not on the viewed picture.
-
-## 3. Input: target, edge, gesture
-
-- **Target.** Estimate the size of the target before the tap: 48 dp in the
-  pixels of this phone (section 1). A point 10 px from the edge of an element —
-  a miss, outwardly indistinguishable from a hit; the check is a comparison of
-  the screens before and after (`adb_state_diff`).
-- **Edge.** A gesture started right against the top or bottom boundary of the
-  screen is claimed by the system: instead of what you expected — the
-  notification shade or the navigation panel. A margin is mandatory.
-- **Swipe ≠ tap.** A long swipe over a carousel flips the card, over the edge —
-  switches the tab. A "scroll the list" gesture in the area where the carousel
-  lives takes you to a foreign screen; scrolling is set inside the list and kept
-  short.
-
-## 4. System interceptors: they silently break the scenario
-
-| Interceptor | Symptom | What to do |
-|-------------|---------|------------|
-| Notification shade | a tap on the top strip opened the shade, not the element | close it (`KEYCODE_BACK`), tap lower; a margin — section 3 |
-| Lock / dark screen | `mCurrentFocus` is empty | wake it up (`adb_input_wake`), unlock |
-| Sleep during a long job | dumps and taps "are not heard", the screen went dark | `adb shell svc power stayon true` for the session, `false` when done |
-| "Open with" dialog | an external link led out of the app into a system choice | it is not an app error; close it («Скасувати», "Cancel"), treat the link as a dead end of the scenario |
-| Keyboard | the field is visible, a tap on it does not fire — the keyboard is under the finger | collapse it (a single `KEYCODE_BACK` closes the keyboard, not the screen) |
-| Biometrics / a system dialog on top | the focus is foreign, taps go into the dialog | `adb_app_current` names the owner of the focus — believe it, not the screenshot |
-
-## 5. The UI tree: not every app gives it up
-
-`uiautomator`/`adb_ui` sees the tree of WebView apps and native ones — on Flutter
-in a release build the tree is empty, and that is not an adb failure. An empty
-dump with a live screen — a sign to switch to vision (`adb_screen_describe`,
-`tool/ai_vision.md`), not to dig deeper into the dump. The Dart VM Service is not
-available in release — "enable semantics" from the app's code is not possible.
-
-## 6. The build toolchain: facts from the machine, habits — into the project
-
-SDK paths, JDK and node versions — the property of the machine; they are shared
-between projects but are still read, not remembered:
+## 2. Commands
 
 ```bash
-java -version && node -v && cordova -v 2>/dev/null
-echo "${ANDROID_HOME:-not set}"      # SDK path: read from the environment, do not remember
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_ info
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_crop on 'Code' --out /tmp/code.jpg --pad 24
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_crop part bottom --out /tmp/bottom.jpg
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_crop box 100 200 500 700 --out /tmp/box.jpg
+PYTHONPATH=clacoto-tools python3 -m clacoto_tools.adb_.adb_crop point 60 40 --box 100,200,500,700 --seen 200x250
 ```
 
-Project-specifics (which JDK a particular wrapper requires, where the artifact
-goes) live in the project documentation; here — only the way to get the facts.
+`--source` cuts an already saved shot instead of taking a new one. `on` searches the label in the UI dump; `part` takes a named area (`top`, `bottom`, `left`, `right` or `center`); `box` takes `x0 y0 x1 y1`; `point` maps a point on the crop back to screen coordinates; `describe` sends the crop to a vision model.
 
-## Checklist "new phone or new session"
+## 3. How it works
 
-1. `adb devices -l` — the link and the serial.
-2. `wm size` + `wm density` — the resolution and density of this session.
-3. `svc power stayon true` — for the duration of a long job.
-4. Coordinates — only from the dump (`adb_ui`), not from the viewed picture.
-5. After every action — a state comparison (`adb_state_diff`,
-   `tool/adb_control.md`).
+`adb_device_info` reads model, Android version, resolution and density. `adb_screen_size` returns `(width, height)`. On a scaled display `wm size` prints an `Override size` line above a `Physical` line; the last named line is the one in effect, so taking the first line computes from a resolution that is not in force. `px = dp × density / 160`, so a 48 dp target is 144 px at density 480 and a different number on another phone. Without the module the same facts come from `getprop ro.product.model`, `getprop ro.build.version.release`, `wm size` and `wm density`.
 
-## Pitfalls
+`mCurrentFocus` names the window that receives touches; an empty value means a locked or dark screen, not a broken dump. A notification shade closes with `KEYCODE_BACK`; a system “Open with” dialog is not an application error, close it and treat the link as a dead end. The keyboard can cover the field that is visible; one `KEYCODE_BACK` closes the keyboard, not the screen. Biometrics or another system dialog own the focus even when the application is still visible underneath.
 
-1. **"Coordinates with your eyes" miss by 100–200 px** — the viewed screenshot
-   is shrunk, the eye measures the reduced copy; taps fall into the gaps between
-   rows, while the dump looks like "the same screen". Coordinates come from
-   `bounds`, measurements are on the file at native resolution.
-2. **Baked-in numbers of a foreign screen** — "crop 110 px from the top" from one
-   phone loses its worth on another; before cutting, read `wm size`, and the
-   numbers go into the project, not into the shared one.
-3. **`Override size` above `Physical`** — whoever took the first line of
-   `wm size` computes from the resolution that is not in effect; the last one
-   named is the one that counts.
-4. **The shade instead of the button** — the top strip of the screen belongs to
-   the system; a tap into it never reaches the app, and the miss looks like "the
-   button does not press".
-5. **Swipe carousel** — a long swipe over the card area flips it or goes into a
-   tab; the "scroll" is lost, the state changes to something other than expected.
-6. **An empty dump with a live screen** — Flutter release without semantics;
-   digging into the dump is pointless, vision is needed.
+`adb_crop_on` takes the element bounds from the UI dump, adds the pad and cuts the region from a fresh screenshot. `adb_crop_box(box, ...)` cuts a rectangle and trims whatever sticks past the screen edge. `adb_crop_part` uses screen fractions. `adb_crop_point` takes the crop box and the size the reader saw (`--seen`) and returns the point in original screen pixels. `adb_crop_describe` reads the crop with the same vision model as `adb_screen_describe`, but the model sees only the crop.
+
+## 4. Known problems
+
+- **A baked-in pixel number is from another phone.** Read `wm size` and `wm density` each session; a margin of “110 px” is not portable.
+- **The top strip belongs to the system.** A tap near the top edge opens the notification shade instead of the application; keep a margin and close the shade with `BACK`.
+- **Swipe is not scroll.** A long swipe over a carousel flips a card or switches a tab; keep a list scroll short and inside the list.
+- **The UI tree can be empty on Flutter release.** That is not an adb failure; use vision on the screen or a crop instead of digging into the dump.
+- **The system dialog steals focus.** `adb_app_current` names the owner; believe it, not the screenshot.
+- **A reader still sees a crop at reduced size.** A 1080×2400 screen can arrive as 922×2048, about a 1.17 multiplier; pass the size the reader actually saw to `adb_crop_point`, because without it the back-conversion is wrong.

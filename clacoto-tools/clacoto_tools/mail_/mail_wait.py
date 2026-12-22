@@ -1,6 +1,7 @@
 """Confirmation letter: wait for it on the box, pull the link, follow it through the same exit.
 
 Search: wait for a confirmation letter, activation link by email, follow the email link through the same exit
+Documentation: mail_box
 
 Registration on a platform often ends not with `done` but "check your email":
 the activation link lives in the letter, and it must be caught (letters take

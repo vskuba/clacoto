@@ -1,6 +1,7 @@
 """Row-by-row collecting: a list of records from the page, not parallel lists.
 
 Search: row by row collecting records from the page, collect a list of rows not parallel lists, scrape page rows
+Documentation: browser_scenario
 
 As separate `extract` steps the fields come as two lists — names and numbers — and
 the client has to stitch them by position. A skipped value shifts everything

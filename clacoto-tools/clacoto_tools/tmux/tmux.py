@@ -1,6 +1,7 @@
 """tmux from the outside: which panes exist, which one holds a process, bring a pane on screen.
 
 Search: tmux from the outside, which panes exist and which holds a process, bring a pane on screen
+Documentation: tmux_panes
 
 ```bash
 PYTHONPATH=. python -m tmux_.tmux_ panes            # all panes of all sessions

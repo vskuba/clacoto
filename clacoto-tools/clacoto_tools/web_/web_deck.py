@@ -1,6 +1,7 @@
 """Slide deck — acceptance in full: do the slides fit the viewport, does the navigation walk, a frame of each.
 
 Search: slide deck acceptance in a browser, slides fit the viewport and navigation works, every slide measured and shot
+Documentation: web_deck
 
 The neighbor — `web_shot`: it takes one frame of one page. Decks, though, break
 silently: a slide with a table grows taller than the viewport and the bottom row is cut
