@@ -165,6 +165,18 @@ def test_generated_resolver_names_the_core_root_not_the_tools_package(tmp_path):
     assert found != tools_dir
 
 
+def test_the_page_becomes_the_documentation_line_of_the_module_only():
+    """`page` adds one line right after `Search:`; without it the kit is unchanged, a bad name is refused."""
+    plain = template.project_layer_template_render(**_PARAMS)
+    paged = template.project_layer_template_render(**_PARAMS, page='demo_layer')
+    module = 'src/clacoto_demo/demo_layer.py'
+    assert 'demo layer resolver.\nDocumentation: demo_layer\n' in paged[module]
+    assert paged[module].replace('Documentation: demo_layer\n', '') == plain[module]
+    assert {path for path in plain if plain[path] != paged[path]} == {module}
+    with pytest.raises(ValueError, match='page'):
+        template.project_layer_template_render(**_PARAMS, page='Demo page.md')
+
+
 def _make_plugin(root: Path, name: str) -> Path:
     """A directory carrying this plugin's own signs — the manifest and the hooks list."""
     (root / '.claude-plugin').mkdir(parents=True, exist_ok=True)

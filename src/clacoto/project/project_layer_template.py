@@ -51,7 +51,7 @@ _ENV_POLICIES = ('caller', 'env')
 # the main checkout answers.
 _MODULE_TEXT = '''"""Where the clacoto base layer lives: one search for every entry point of the @@NAME@@ plugin.
 
-Search: find the clacoto base root, base layer search, @@SLUG@@ layer resolver.
+Search: find the clacoto base root, base layer search, @@SLUG@@ layer resolver.@@PAGE@@
 
 The conftest, the hook launcher (`hooks/hook.sh` through `scripts/clacoto_root.sh`) and any
 future entry ask this module instead of guessing separately — a copy under `.claude/worktrees/`
@@ -517,11 +517,13 @@ _SETUP_ENV = '_base = @@P@@_layer_setup(start=_REPO)'
 
 
 def project_layer_template_render(name, prefix, floor='', env_policy='caller', stamp_cache=False,
-                                 dispatcher=''):
-    """The four files of a plugin's layer-bootstrap kit, rendered from its five parameters.
+                                 dispatcher='', page=''):
+    """The four files of a plugin's layer-bootstrap kit, rendered from its parameters.
 
     Search: render the layer bootstrap kit, generate layer resolver hook.sh, bootstrap files
     from parameters, canonical conftest floors first.
+
+    `page` names the plugin's page for the resolver module: its `Documentation:` line.
 
     Returns:
         {relative path: text} for the resolver module, `hooks/hook.sh`,
@@ -529,12 +531,13 @@ def project_layer_template_render(name, prefix, floor='', env_policy='caller', s
 
     Raises:
         ValueError: a parameter no kit can be built from (a name outside `[a-z0-9-]`, a lower
-            case prefix, an absolute or escaping floor, an unknown env policy).
+            case prefix, an absolute or escaping floor, an unknown env policy, a page that is
+            not a snake_case name).
     """
     slug = _project_layer_slug(name)
     import_name = slug.replace('-', '_')
     floor = floor.strip('/').replace('\\', '/') or f'src/{import_name}'
-    _project_layer_check(floor, env_policy, prefix)
+    _project_layer_check(floor, env_policy, prefix, page)
     module_path = f'{floor}/{slug}_layer.py'
     floor_base = floor.split('/')[0]
     # The importable name: the floor base stands on PYTHONPATH, so it is not a package floor.
@@ -546,6 +549,7 @@ def project_layer_template_render(name, prefix, floor='', env_policy='caller', s
     tokens = {
         '@@NAME@@': name,
         '@@SLUG@@': slug,
+        '@@PAGE@@': f'\nDocumentation: {page}' if page else '',
         '@@P@@': import_name,
         '@@IMPORT@@': import_name,
         '@@PREFIX@@': prefix,
@@ -582,7 +586,7 @@ def project_layer_template_render(name, prefix, floor='', env_policy='caller', s
 
 
 def project_layer_template_drift(root, name, prefix, floor='', env_policy='caller', stamp_cache=False,
-                                dispatcher=''):
+                                dispatcher='', page=''):
     """Where a plugin's bootstrap kit left the template: one finding per file that differs.
 
     Search: bootstrap kit drift check, layer template byte compare, regenerate plugin kit.
@@ -593,7 +597,8 @@ def project_layer_template_drift(root, name, prefix, floor='', env_policy='calle
     """
     findings = []
     for path, text in project_layer_template_render(name, prefix, floor=floor, env_policy=env_policy,
-                                                    stamp_cache=stamp_cache, dispatcher=dispatcher).items():
+                                                    stamp_cache=stamp_cache, dispatcher=dispatcher,
+                                                    page=page).items():
         target = Path(root) / path
         if not target.is_file():
             findings.append(f'{path}: missing — regenerate the kit '
@@ -610,7 +615,7 @@ def project_layer_template_main(argv=None) -> int:
     Search: regenerate layer bootstrap kit cli, bootstrap kit check exit code.
 
     `--name`, `--prefix` are required; `--floor` (the directory of the resolver module),
-    `--env-policy` (`caller` or `env`), `--stamp-cache` and `--dispatcher` parameterize the
+    `--env-policy` (`caller` or `env`), `--stamp-cache`, `--dispatcher` and `--page` parameterize the
     kit the way the plugin's shape asks. Exit 0 when clean or written, 1 on any finding.
     """
     parser = argparse.ArgumentParser(prog='project_layer_template',
@@ -623,12 +628,13 @@ def project_layer_template_main(argv=None) -> int:
                         help='who reads CLACOTO_ROOT: the caller passes it, or the module reads it')
     parser.add_argument('--stamp-cache', action='store_true', help='cache the resolved root in ~/.cache')
     parser.add_argument('--dispatcher', default='', help='the dispatcher file, relative to the root')
+    parser.add_argument('--page', default='', help='the documentation page the resolver module names')
     parser.add_argument('--write', action='store_true', help='write the rendered files (default: check)')
     args = parser.parse_args(argv)
 
     files = project_layer_template_render(args.name, args.prefix, floor=args.floor,
                                           env_policy=args.env_policy, stamp_cache=args.stamp_cache,
-                                          dispatcher=args.dispatcher)
+                                          dispatcher=args.dispatcher, page=args.page)
     if args.write:
         for path, text in files.items():
             target = Path(args.root) / path
@@ -656,7 +662,7 @@ def _project_layer_slug(name: str) -> str:
     return text[len('clacoto-'):] if text.startswith('clacoto-') else text
 
 
-def _project_layer_check(floor: str, env_policy: str, prefix: str) -> None:
+def _project_layer_check(floor: str, env_policy: str, prefix: str, page: str = '') -> None:
     """The parameters a kit cannot be built wrong from: an in-root floor and a known policy."""
     if not re.fullmatch(r'[A-Z][A-Z0-9_]*', prefix):
         raise ValueError(f'the env prefix must be uppercase words, got {prefix!r}')
@@ -664,6 +670,8 @@ def _project_layer_check(floor: str, env_policy: str, prefix: str) -> None:
         raise ValueError(f'the floor must stay inside the plugin root, got {floor!r}')
     if env_policy not in _ENV_POLICIES:
         raise ValueError(f'env_policy is one of {_ENV_POLICIES}, got {env_policy!r}')
+    if page and not re.fullmatch(r'[a-z][a-z0-9_]*', page):
+        raise ValueError(f'the page must be a snake_case page name, got {page!r}')
 
 
 def _project_layer_fill(text: str, tokens: dict) -> str:
