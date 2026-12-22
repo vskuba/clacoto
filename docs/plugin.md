@@ -26,7 +26,7 @@ machine; connecting a project via `/clacoto:setup` — 90 s.
 | `cct find` from any directory | yes (`cct`) | yes (`cct` in the PATH, item 3 below)    |
 | gates ("search first", recipe, tool_usage) | in the project settings | across all projects at once |
 | the tools of **this project** (`.clacoto/tools/<ns>_/`, `.env`) | yes | no — only the submodule brings them |
-| edits of the universal tools | in the `clacoto-tools` repository | no: the plugin cache is read-only; universal tools install from `clacoto-tools` |
+| edits of the universal tools | in a checkout of this repository (`clacoto-tools/`) | no: the plugin cache is read-only |
 
 The entry point `bin/cct` in the plugin searches upward from the cwd: the nearest directory
 with `.clacoto/` is the project root — the walk stops there and does not climb to an outer
@@ -35,12 +35,7 @@ project; with `tools/` but no `core` (the pip layout) it execs the project's own
 `<root>/.venv/bin/cct`, same args and cwd; without any project — a search over the layer's
 universal tools from the plugin's directory. A pip project without that console script still
 runs the plugin's layer against the root, but only on an interpreter that imports
-`clacoto_tools` for that layer. The same probe applies to an interpreter named by the
-environment in every case: when the configured python cannot import the tools, the entry prints
-one note, skips it, and continues down the candidate list — the matching plugin data-directory
-venv, the layer checkout's own `.venv`, the project's `.venv`, then `python3`. Every candidate
-is probed once per run, and when none imports the tools the entry exits 2 with one install line
-on stderr instead of a traceback. When this entry runs from a plugin cache directory, it follows
+`clacoto_tools`; how it is chosen — [`deploy_integrate.md`](deploy_integrate.md) § 4. When this entry runs from a plugin cache directory, it follows
 the `installPath` of its plugin in `~/.claude/plugins/installed_plugins.json` — a stale cache
 directory left on a
 session's PATH does not answer with its old layer; a checkout always answers for itself.
@@ -68,8 +63,8 @@ compares the file with the table byte for byte).
 
 ## Environment
 
-The plugin installs nothing at install time: its environment is built in the data directory at the
-first session, in the background. What it is made of, who may change it, which interpreter runs a
+The plugin installs nothing at install time. Today its environment is built in the data directory
+at the first session, in the background; the rule it moves to is one explicit command (§ 6.4, § 9). What it is made of, who may change it, which interpreter runs a
 hook and how a release reaches it — [`deploy_integrate.md`](deploy_integrate.md) § 1–7.
 
 ## Update and removal
@@ -77,7 +72,8 @@ hook and how a release reaches it — [`deploy_integrate.md`](deploy_integrate.m
 The update — by the means of Claude Code (`/plugin` → marketplaces → auto-update
 or `claude plugin update clacoto@clacoto`): the repository is pulled, the cache is repacked,
 **the state from the data directory (venv, logs) is not touched**. For third-party marketplaces
-the auto-update is off by default — the update is on the human's request.
+the auto-update is off by default — the update is on the human's request. What happens to the environment after that —
+[`deploy_integrate.md`](deploy_integrate.md) § 6.5.
 
 Removal: `/plugin uninstall clacoto@clacoto`; the venv with the whole data directory stays on
 disk (a few dozen MB) — remove by hand: `rm -rf ~/.claude/plugins/data/clacoto*`.

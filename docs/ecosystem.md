@@ -244,9 +244,9 @@ path rule could name its owner — the declaration names it; the base itself nam
 
 **Bridge for the git-cache plugin mode.** A Claude Code plugin is a git repo cached under
 `~/.claude/plugins/cache/…`, *not* pip-installed, so its entry points are not registered
-automatically. The clean bridge: have the extension's SessionStart `pip install -e
-<installPath>` into the plugin venv the base already maintains, so its `clacoto.extensions`
-entry point registers and **one** discovery path (`importlib.metadata`) serves both the
+automatically. The clean bridge: the extension is installed as a normal package into the runtime
+environment by the release or update command (`deploy_integrate.md` § 6; never by a hook and never
+with `-e`), so its `clacoto.extensions` entry point registers and **one** discovery path (`importlib.metadata`) serves both the
 pip/submodule and the plugin mode. A manifest-declared `clacoto` block carrying the same
 fields is the fallback for a plugin that is never pip-installed; the schema is identical, so
 an extension author writes one registration and both installation modes consume it. For the
@@ -620,11 +620,8 @@ the repositories' versions.
   `clacoto_extensions`) equal. The base exposes its version once:
   `importlib.metadata.version("clacoto")` for a pip install, the constant for the
   submodule/checkout mode.
-* The bump cannot be forgotten: `deploy_integrate --land` bumps the PATCH in every declared
-  place after the fast-forward (`deploy_.deploy_version`), regenerates the layer's generated
-  docs (the About page renders the base version), commits the bump with the profile identity
-  (`release: vX.Y.Z`) and tags `vX.Y.Z` **locally**. `--no-bump` opts out; a landing that
-  brought no commits does not bump; a repo that declares no version skips; nothing is pushed.
+* The bump cannot be forgotten: the landing does it (`deploy_integrate.md` § 10.1, step `bump`);
+  which part of the number moves when — § 5.2 there.
 * `cct status` (`clacoto.clacoto.clacoto_versions`) prints the installed version and API
   level of the base and every extension on this machine — read-only — and flags mismatches.
   The second line names the universal tools half: it carries the installed `clacoto-tools`

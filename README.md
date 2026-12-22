@@ -134,6 +134,9 @@ Dependency halves are declared as `clacoto-tools` extras:
 in `[tool.uv.sources]`, so `uv sync --extra tools` builds the universal side from the checkout.
 The requirements files stay beside the base so a project's docker can still install them by path.
 
+**Environments, versions, landing and releases** are described in one place:
+[docs/deploy_integrate.md](docs/deploy_integrate.md).
+
 ## Layer extension plugins
 
 Any Claude Code plugin extends this layer: if its manifest `.claude-plugin/plugin.json`

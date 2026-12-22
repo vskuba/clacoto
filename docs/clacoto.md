@@ -126,6 +126,9 @@ the compatibility finder; the tools package itself is plain and knows nothing of
 
 ### pip install — the layer as a package
 
+This is about a **project's** environment. The machine's runtime environment, versions and
+releases — [`deploy_integrate.md`](deploy_integrate.md).
+
 The submodule mode above stays; a venv can also take the base as a pip package — the same
 runtime, no `PYTHONPATH` lines. The base declares `clacoto-tools>=1.0,<2`; the two
 distributions install as two regular packages with their own import names. The tools ship in
@@ -143,7 +146,7 @@ pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdire
 |-----|--------------|
 | `site-packages/clacoto/` | the regular core package: the base's 8 core packages (the nested `clacoto/`, `claude_`, `code_`, `commit_`, `deploy_`, `docs_`, `project`, `tool_`) plus `cct.py`, installed by `clacoto` as an ordinary src-layout package |
 | `site-packages/clacoto_tools/` | the regular tools package with its own import name: the 84 universal packages plus `path.py` (the path bootstrap) and `api.py` (the frozen tools face), installed by `clacoto-tools`; it registers itself through the `clacoto.collections` entry-point group |
-| `<venv>/bin/cct` | the console twin of `bin/cct` (`clacoto.cct:cct_main`): finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `clacoto.project.project_tools`; the plugin's `bin/cct` in a pip project — without `.clacoto/core` — execs this script; when it is missing, or outside a project, the fallback runs the layer only on an interpreter that imports `clacoto_tools` (environment answer probed in every case with one note when rejected, then the matching data-directory venv, the layer `.venv`, the project `.venv`), else exits 2 with one install hint |
+| `<venv>/bin/cct` | the console twin of `bin/cct` (`clacoto.cct:cct_main`): finds the project by cwd, puts the project root FIRST on `sys.path` (a console script has no cwd there — otherwise the layer's `config` would win), runs `clacoto.project.project_tools`; the plugin's `bin/cct` in a pip project — without `.clacoto/core` — execs this script; when it is missing, or outside a project, the fallback runs the layer only on an interpreter that imports `clacoto_tools` ([`deploy_integrate.md`](deploy_integrate.md) § 4), else exits 2 with one install hint |
 
 The extras map to the `clacoto-tools` extras: `[tools]`, `[doc]`, `[vision]`, `[rerank]`; the
 tools runtime floor (Pillow, numpy, cryptography, pycryptodome) installs with every
@@ -180,7 +183,7 @@ plus its extras.
 
 ## 3. What is inside
 
-The universal modules listed in this section now ship in the `clacoto-tools` repository and are
+The universal modules listed in this section now ship in the `clacoto-tools` package (a member of this repository) and are
 installed from its distribution; the base owns the core packages named in §1.1. The tables below
 describe the shared tools layer's public topics and remain the reference for their module names.
 

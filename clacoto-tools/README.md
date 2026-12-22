@@ -24,9 +24,11 @@ pip install "clacoto-tools[tools]"         # agent tool stack, databases, HTTP, 
 pip install "clacoto-tools[doc]"           # PDF and font documents
 pip install "clacoto-tools[vision]"        # heavy vision stack (insightface, onnxruntime)
 pip install "clacoto-tools[rerank]"        # optional search refiners
-pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto-tools.git"
+pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
 pip install -e ".[tools]"                  # editable development install
 ```
+
+Landing, versions and releases: [`docs/deploy_integrate.md`](../docs/deploy_integrate.md).
 
 All dependencies are declared inline in `pyproject.toml`; the extras are `tools`, `doc`, `vision`
 and `rerank`.

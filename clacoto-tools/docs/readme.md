@@ -142,9 +142,11 @@ pip install "clacoto-tools[tools]"         # agent tool stack, databases, HTTP, 
 pip install "clacoto-tools[doc]"           # PDF and font documents
 pip install "clacoto-tools[vision]"        # heavy vision stack
 pip install "clacoto-tools[rerank]"        # optional search refiners
-pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto-tools.git"
+pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
 pip install -e ".[tools]"                  # editable development checkout
 ```
+
+Landing, versions and releases: [`deploy_integrate.md`](../../docs/deploy_integrate.md) of the core.
 
 The runtime floor is `Pillow`, `numpy`, `cryptography` and `pycryptodome`; every extra's
 dependencies are listed inline in `pyproject.toml`. There is no `setup.py`, no

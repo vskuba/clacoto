@@ -489,3 +489,5 @@ tool_.tool_find "<what you need>"` (or `cct find`). Not found — write your own
   `search.ambiguous_margin` and `search.choices_k` on Settings → "Search & memory", and that the
   `PostToolUse` Bash hook is installed (`docs/tool_find.md`, §6.5). The link window knobs are
   `search.choice_link_minutes` and `search.choice_link_calls` in the same group.
+
+How the installed plugin itself is built, updated and released — [`deploy_integrate.md`](deploy_integrate.md).

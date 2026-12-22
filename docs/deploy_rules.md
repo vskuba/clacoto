@@ -80,3 +80,5 @@ a rename; a new field nullable or with a default). Otherwise rolling back the co
 5. **A breaking migration** — code rollback impossible, the database is already new
 6. **The previous slot deleted immediately** — rollback turns into a new deploy
 7. **A prod variable added by hand** — erased by this very deploy
+
+This page is about deploying an application. Releasing Clacoto itself — [`deploy_integrate.md`](deploy_integrate.md).

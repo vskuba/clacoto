@@ -484,5 +484,6 @@ network, and seizing its addresses will leave the host without internet.
 | The `.env` layers, secrets | `env_config_rules.md` |
 | SSR pages, dependencies locally | `frontend_rules.md` |
 | The deploy order, rollback | `deploy_rules.md` |
+| Clacoto itself: its environment, versions, releases | `deploy_integrate.md` |
 | The test suite and the account | `testing_rules.md` |
 | The format of the documentation itself | `docs_rules.md` |

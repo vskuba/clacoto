@@ -55,3 +55,6 @@ list the tool names in both cases.
 …and the project's suite checks the submodule's copy at the pinned commit. Editing a gate
 without moving the pointer means live sessions already work the new way while the tests check
 the old: move the pointer together with the edit.
+
+Which interpreter a hook runs on and how a new version reaches the machine —
+[`deploy_integrate.md`](../../deploy_integrate.md) § 4, § 6.
