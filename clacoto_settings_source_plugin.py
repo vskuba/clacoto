@@ -7,27 +7,21 @@ declarations from `pyproject.toml` and registers their rows for each test, match
 Search: source checkout settings entry point plugin, register core settings rows in tests.
 Documentation: docs_blocks
 """
-import importlib
-import tomllib
 from pathlib import Path
 
 import pytest
 
-from clacoto_tools.config_.config_setting import ConfigSetting, config_setting_register
+from clacoto_tools.config_.config_setting import (config_setting_register,
+                                                   config_setting_source_rows)
 
 
 def _settings_rows():
-    data = tomllib.loads((Path(__file__).resolve().parent / 'pyproject.toml').read_text(
-        encoding='utf-8'))
-    entries = data.get('project', {}).get('entry-points', {}).get('clacoto.settings', {})
-    rows = []
-    for value in entries.values():
-        module_name, _, function_name = str(value).partition(':')
-        function = getattr(importlib.import_module(module_name), function_name)
-        answer = function()
-        for row in answer.get('settings') or []:
-            rows.append(ConfigSetting.from_dict(row))
-    return rows
+    return config_setting_source_rows(Path(__file__).resolve().parent)
+
+
+# The test sandbox sweep runs in `pytest_cmdline_main`, before the per-test fixture, and asks the
+# store for its keep knobs; register the source rows at import so that early read sees them.
+config_setting_register(_settings_rows())
 
 
 @pytest.fixture(autouse=True)

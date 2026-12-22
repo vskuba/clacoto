@@ -100,41 +100,6 @@ def tool_collections_root(package: str) -> Path | None:
     return _tool_collections_module_root(module, package)
 
 
-def tool_collections_settings_register() -> int:
-    """Kept for callers that used the old manual seam; the row rides the core entry point.
-
-    Search: register the collections search-order setting, settings row for collection order
-    """
-    return 0
-
-
-def tool_collections_settings_registration() -> dict:
-    """The core's `clacoto.settings` registration for the collection search-order setting.
-
-    Search: settings extension registration, collection search order declaration, tools settings entry point
-
-    Returns:
-        dict: the contract payload with one settings row, read by the tools settings store
-        through the `clacoto.settings` entry point when the core distribution is installed.
-    """
-    return {
-        'contract': 1,
-        'settings': [{
-            'key': TOOL_COLLECTIONS_ORDER_SETTING,
-            'label': 'Tool collection search order',
-            'kind': 'text',
-            'default': '',
-            'help': 'Comma-separated collection names, highest priority first; empty searches '
-                    'other collections before clacoto-tools.',
-            'tab': 'search',
-            'group': 'collections',
-            'order': 60,
-            'owner': 'tool_/tool_collections.py',
-            'since': '0.1.101',
-        }],
-    }
-
-
 def tool_collections_cache_clear() -> None:
     """Forget the discovery cache — the test hook (entry points do not move in one process).
 
@@ -227,7 +192,7 @@ def _tool_collections_order_names() -> list[str]:
     raw = ''
     try:
         from clacoto_tools.config_.config_setting import config_setting_get
-        raw = str(config_setting_get(TOOL_COLLECTIONS_ORDER_SETTING, default='') or '')
+        raw = str(config_setting_get(TOOL_COLLECTIONS_ORDER_SETTING))
     except Exception:                        # noqa: BLE001 — no store: the default order stands
         raw = ''
     return [name.strip() for name in raw.replace(';', ',').split(',') if name.strip()]

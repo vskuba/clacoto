@@ -14,6 +14,10 @@ Writes are all-or-nothing, validated, locked, and checked against the caller's e
 `config_channel` is the registry of paths and ports owned by each layer ([config_channel.md](config_channel.md)). `config_retro` owns the
 settings shape for retro channels and quiet hours.
 
+The registry reads the universal tools' own `SETTINGS` directly from the same package through a
+lazy import, so those rows work without installed metadata or a checkout around them; the core
+and add-ons register through `clacoto.settings` or a plugin sidecar.
+
 ## 2. Commands
 
 ```bash
@@ -64,7 +68,8 @@ conflict. Read the state again instead of retrying blindly.
   registry itself does not enforce ownership.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          abae75b6
+page          ea4dd0b2
 config_retro  82f88c8e  unverified
-config_setting ca338c61  unverified
+config_setting 0959899e  unverified
+settings      ecbf8f00  unverified
 -->

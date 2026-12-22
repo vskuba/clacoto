@@ -99,8 +99,7 @@ def outcome_match_similarity() -> float:
     None without encoding anything.
     """
     from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
-    return float(config_setting_get('memory.similarity',
-                                    default=OUTCOME_MATCH_SIMILARITY_DEFAULT))
+    return float(config_setting_get('memory.similarity'))
 
 
 def outcome_match_texts(record) -> list[str]:

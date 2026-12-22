@@ -5,11 +5,11 @@ Documentation: config_setting
 setting registry, cct settings, change a setting from the dashboard, setting.set journal,
 plugin registers a setting, settings extension point.
 
-Every knob of the ecosystem (the base's own, a plugin's) is declared once as a `ConfigSetting` row
-and lives in one file — `~/.config/clacoto/settings.json` — the settings page, `cct settings` and
-the `setting.set` action all read and write it, and every reader asks the value through
-`config_setting_get`. Before this module each knob kept its own corner (slots.json, a page
-constant, a bare env read); the same number was owned in two places and drifted.
+Every knob of the ecosystem (the core's, the universal tools' and a plugin's) is declared once as
+a `ConfigSetting` row and lives in one file — `~/.config/clacoto/settings.json` — the settings
+page, `cct settings` and the `setting.set` action all read and write it, and every reader asks the
+value through `config_setting_get`. Before this module each knob kept its own corner (slots.json,
+a page constant, a bare env read); the same number was owned in two places and drifted.
 
 Precedence is one rule for every key: **env > setting > default**. The env name of a row shadows
 the file (a card, a CI job, an old habit); an env value that does not parse is ignored and shown
@@ -30,11 +30,14 @@ log's companion. The journal event `setting.set` is written by the setters that 
 journal (the core facade the core's `clacoto_settings`, and the seams that journal through
 their channel), so this universal module stays free of the core (rule 2).
 
-The registry is base rows plus the extensions' rows: a plugin registers through the
-`clacoto.settings` entry-point group (a callable returning `{'contract': 1, 'tabs': [...],
-'settings': [...]}`) or, when installed by path, through the sidecar `.clacoto/settings.json` of
-the plugin (the same discovery shape as `stats_sections`). A duplicate key is refused — the first
-owner wins — and the base never names a plugin: discovery is by the group alone.
+The registry is the universal tools' own rows plus the rows of the packages above it. The tools
+package reads `clacoto_tools.settings_.settings.SETTINGS` directly through a lazy import, so its
+own rows work alone, without installed metadata and without a checkout around them. The core and
+add-ons register through the `clacoto.settings` entry-point group (a callable returning
+`{'contract': 1, 'tabs': [...], 'settings': [...]}`), or, when installed by path, through the
+sidecar `.clacoto/settings.json` of the plugin (the same discovery shape as `stats_sections`).
+A duplicate key is refused — the first owner wins — and the store never names a plugin:
+discovery is by the group alone.
 
     PYTHONPATH=src:. python -m clacoto_tools.config_.config_setting [list | get KEY | set KEY VALUE | reset KEY]
 """
@@ -156,198 +159,6 @@ class ConfigSetting:
         return cls(**known)
 
 
-# The base rows this store ships with. A row is the ONE place a knob is declared (rule 9); readers
-# answer from the registry. These three carry the seams that already existed (proposal §5).
-CLACOTO_SETTINGS_BASE: tuple = (
-    ConfigSetting(key='memory.similarity', label='Memory match by meaning', kind='float',
-                  default=0.70,
-                  help='How close a new wording must be, by meaning, for the memory to answer '
-                       'it; lower answers more but admits noise.',
-                  bounds=(0.50, 0.95), step=0.01, tab='memory', order=10,
-                  env='CLACOTO_MEMORY_SIMILARITY', owner='tool_/outcome/outcome_match.py',
-                  since='0.1.67'),
-    ConfigSetting(key='search.found_min_percent', label='Found floor confidence %', kind='float',
-                  default=80.0,
-                  help='The top-hit confidence from which a search line reads as found (✓): '
-                       'the top weight as a percent of the weight a perfect hit would get for '
-                       'this query; from the weak floor up to it the agent reranks numbered '
-                       'choices, and the journal, statistics and outcome memory use the same '
-                       'floors.',
-                  bounds=(0.0, 100.0), step=1.0, tab='memory', group='verdict', order=20,
-                  env='CLACOTO_SEARCH_FOUND_MIN_PERCENT', owner='tool_/tool_find_score.py'),
-    ConfigSetting(key='search.weak_min_percent', label='Weak band floor confidence %', kind='float',
-                  default=50.0,
-                  help='The lower edge of the weak band (a yellow ?): from this percent up to the '
-                       'found floor the agent reranks the numbered choices; 0 — no weak band, so '
-                       'everything below the found floor is a miss.',
-                  bounds=(0.0, 100.0), step=1.0, tab='memory', group='verdict', order=30,
-                  env='CLACOTO_SEARCH_WEAK_MIN_PERCENT', owner='tool_/tool_find_score.py'),
-    ConfigSetting(key='search.ambiguous_margin', label='Ambiguous lead margin', kind='float',
-                  default=1.5,
-                  help='When the top hit is below this multiple of the runner-up weight, the '
-                       'search is ambiguous and the hook lists the top choices instead of one '
-                       'answer.',
-                  bounds=(0.0, 10.0), step=0.05, tab='memory', group='choices', order=40,
-                  env='CLACOTO_SEARCH_AMBIGUOUS_MARGIN', owner='tool_/tool_find_choices.py'),
-    ConfigSetting(key='search.choices_k', label='Choices shown', kind='int', default=3,
-                  help='How many top candidates the hook lists as numbered choices when the '
-                       'search is weak or ambiguous (1 to 10).',
-                  bounds=(1, 10), step=1, tab='memory', group='choices', order=50,
-                  env='CLACOTO_SEARCH_CHOICES_K', owner='tool_/tool_find_choices.py'),
-    ConfigSetting(key='search.choice_link_minutes', label='Choice link window, minutes',
-                  kind='int', default=15,
-                  help='After a search choice closes as none_fit, how many minutes the same '
-                       'session stays open for a later run of an offered candidate to link as '
-                       'used after pick; the next find closes it sooner.',
-                  bounds=(1, 1440), step=1, unit='min', tab='memory', group='choices',
-                  order=60, env='CLACOTO_SEARCH_CHOICE_LINK_MINUTES',
-                  owner='tool_/tool_find_choices.py'),
-    ConfigSetting(key='search.choice_link_calls', label='Choice link window, tool calls',
-                  kind='int', default=5,
-                  help='How many observed tool calls after a shown search stay inside its '
-                       'choice link window; a later run of an offered candidate inside the '
-                       'window links as used after pick.',
-                  bounds=(1, 100), step=1, tab='memory', group='choices', order=70,
-                  env='CLACOTO_SEARCH_CHOICE_LINK_CALLS', owner='tool_/tool_find_choices.py'),
-    ConfigSetting(key='tests.slots', label='Parallel full-suite runs', kind='int', default=2,
-                  help='How many FULL-suite runs one machine allows at once; further runs wait '
-                       'their turn, and the number never exceeds the core count.',
-                  bounds=(1, 64), step=1, tab='tests', order=10,
-                  env='CLACOTO_TESTS_SLOTS', owner='tests_/tests_budget.py'),
-    ConfigSetting(key='tests.sandbox_keep_failed', label='Kept failed test trees', kind='int',
-                  default=3,
-                  help='How many newest failed test-sandbox trees the retention sweep keeps on '
-                       'every sandboxed run; a tree stays only while the age bound allows it '
-                       'too, the rest is removed on the next run.',
-                  bounds=(0, 100), step=1, tab='tests', order=20,
-                  env='CLACOTO_TESTS_SANDBOX_KEEP', owner='tests_/tests_sandbox.py'),
-    ConfigSetting(key='tests.sandbox_keep_max_age_hours', label='Failed test trees live, hours',
-                  kind='float', default=24.0,
-                  help='Failed test-sandbox trees older than these hours are removed by the '
-                       'retention sweep even when the keep cap has room — a cap without an age '
-                       'bound keeps failures of the whole past forever.',
-                  bounds=(0.0, 720.0), step=1.0, tab='tests', order=30,
-                  env='CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS', owner='tests_/tests_sandbox.py'),
-    ConfigSetting(key='report.refresh_s', label='Recount and refresh every', kind='int',
-                  default=900,
-                  help='How often the stats page re-reads itself and the background recount may '
-                       'run, in seconds; the env CLACOTO_STATS_REFRESH=0 still only switches '
-                       'the background spawn off.',
-                  bounds=(300, 7200), step=60, unit='s', tab='report', order=10,
-                  env='CLACOTO_STATS_REFRESH', owner='clacoto/clacoto_stats_cache.py'),
-    # The dashboard page constructor's server store. The two keys are one family by scope:
-    # `dashboard.layout.project` holds the layouts per project and `dashboard.layout.global`
-    # the layouts shared by all projects; each value is JSON keyed by page id. The browser
-    # keeps only an offline cache; the server rows are the truth, so a layout survives a
-    # browser or machine change.
-    ConfigSetting(key='dashboard.layout.project', label='Dashboard layout — this project',
-                  kind='json', default={},
-                  help='Saved page-constructor layouts per project: JSON '
-                       '{projects: {<project id>: {pages: {<page id>: layout state}}}}; the '
-                       'dashboard reads and writes it through the settings action, '
-                       'localStorage is only the offline cache.',
-                  tab='report', group='layout', order=20),
-    ConfigSetting(key='dashboard.layout.global', label='Dashboard layout — all projects',
-                  kind='json', default={},
-                  help='Saved page-constructor layouts shared by all projects: JSON '
-                       '{pages: {<page id>: layout state}}; the dashboard reads and writes it '
-                       'through the settings action, localStorage is only the offline cache.',
-                  tab='report', group='layout', order=30),
-    # The tool loop: subagent retro channels and the project-tool creation hook. A channel is
-    # data, never a name in the base: the default is the native Agent tool, the owner adds
-    # other tools and the command/path patterns that recognize their calls.
-    ConfigSetting(key='retro.channels', label='Subagent retro channels', kind='json',
-                  default=[{'name': 'native', 'tool': 'Agent', 'out': '', 'in': '',
-                            'out_field': 'prompt'}],
-                  help='Channels the retro contract rides: {tool, out, in} with a regular '
-                       'expression for the OUT command and the IN command or answer path; the '
-                       'default is the native Agent tool.',
-                  tab='retro', group='subagents', order=10,
-                  check='config_.config_retro:config_retro_channels_error',
-                  owner='clacoto/clacoto_retro.py'),
-    ConfigSetting(key='loop.enabled', label='Offer project tools at turn end', kind='bool',
-                  default=True,
-                  help='The creation hook asks about matured project-scope candidates at the '
-                       'end of a turn, at most every loop.ask_every minutes.',
-                  tab='retro', group='creation', order=20,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.ask_every', label='Ask at most every', kind='int', default=60,
-                  help='Minutes between two creation-hook questions in one project session.',
-                  bounds=(1, 1440), step=5, unit='min', tab='retro', group='creation', order=30,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.daily_max', label='Questions per day', kind='int', default=3,
-                  help='How many times one project session may be asked in a local day.',
-                  bounds=(1, 100), step=1, tab='retro', group='creation', order=40,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.min_weight', label='Minimum candidate weight', kind='float',
-                  default=1.0,
-                  help='A CREATE candidate must reach this weight before the hook offers it.',
-                  bounds=(0.0, 1000.0), step=0.1, tab='retro', group='creation', order=50,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.quiet_hours', label='Quiet hours', kind='text', default='',
-                  help='Local hours when the hook stays silent, e.g. 22:00-07:00; empty — no '
-                       'quiet window.',
-                  tab='retro', group='creation', order=60,
-                  check='config_.config_retro:config_retro_quiet_error',
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.create_min_occurrences', label='Create maturity: occurrences',
-                  kind='int', default=3,
-                  help='CREATE candidates need at least this many occurrences.',
-                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=70,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.create_min_sessions', label='Create maturity: sessions',
-                  kind='int', default=2,
-                  help='CREATE candidates need this many sessions, or loop.create_min_days '
-                       'distinct days, across the occurrences.',
-                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=80,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.create_min_days', label='Create maturity: days', kind='int',
-                  default=2,
-                  help='CREATE candidates need this many distinct days, or '
-                       'loop.create_min_sessions sessions.',
-                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=90,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.improve_min_occurrences', label='Improve maturity: occurrences',
-                  kind='int', default=3,
-                  help='IMPROVE candidates need at least this many occurrences.',
-                  bounds=(1, 1000), step=1, tab='retro', group='creation', order=100,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.archive_days', label='Archive silent decisions after', kind='int',
-                  default=30,
-                  help='Days without a new signal before a decision is archived.',
-                  bounds=(1, 3650), step=1, unit='d', tab='retro', group='creation', order=110,
-                  owner='tool_/tool_loop_creation.py'),
-    ConfigSetting(key='loop.universal_checkout', label='Universal-tools checkout', kind='text',
-                  default='',
-                  help='Path to a writable checkout of the universal-tools repo; a git checkout '
-                       'that declares universal_tools.json. Empty — no universal candidates, '
-                       'every need is offered as a project tool.',
-                  tab='retro', group='creation', order=120,
-                  owner='tool_/tool_loop_universal.py'),
-    ConfigSetting(key='loop.universal_min_occurrences', label='Universal maturity: occurrences',
-                  kind='int', default=0,
-                  help='UNIVERSAL candidates need at least this many occurrences; 0 — follow '
-                       'loop.create_min_occurrences.',
-                  bounds=(0, 1000), step=1, tab='retro', group='creation', order=130,
-                  owner='tool_/tool_loop_universal.py'),
-    ConfigSetting(key='loop.universal_min_sessions', label='Universal maturity: sessions',
-                  kind='int', default=0,
-                  help='UNIVERSAL candidates need this many sessions, or loop.universal_min_days '
-                       'distinct days; 0 — follow loop.create_min_sessions.',
-                  bounds=(0, 1000), step=1, tab='retro', group='creation', order=140,
-                  owner='tool_/tool_loop_universal.py'),
-    ConfigSetting(key='loop.universal_min_days', label='Universal maturity: days', kind='int',
-                  default=0,
-                  help='UNIVERSAL candidates need this many distinct days, or '
-                       'loop.universal_min_sessions sessions; 0 — follow loop.create_min_days.',
-                  bounds=(0, 1000), step=1, tab='retro', group='creation', order=150,
-                  owner='tool_/tool_loop_universal.py'),
-)
-
-
-# ---------------------------------------------------------------- registry (base + extensions)
-
-
 # ---------------------------------------------------------------- registry (base + extensions)
 
 def config_setting_registry(refresh: bool = False) -> dict:
@@ -355,12 +166,19 @@ def config_setting_registry(refresh: bool = False) -> dict:
 
     Search: settings registry rows, where plugin settings are discovered, duplicate setting owner
 
-    Extension discovery is failure-soft (a broken plugin row passes by, the base rows stand) and
-    cheap (the metadata scan is memoized by time; `refresh` forces a re-scan). A duplicate key is
+    Extension discovery is failure-soft (a broken plugin row passes by, the registered rows
+    stand) and cheap (the metadata scan is memoized by time; `refresh` forces a re-scan). A
+    duplicate key is
     refused — the first owner wins — and surfaces under `refused`, never silently dropped.
     """
-    rows = {row.key: row for row in CLACOTO_SETTINGS_BASE}
+    rows: dict = {}
     refused: list = []
+    for row in _config_setting_tools_rows():
+        if row.key in rows:
+            refused.append({'key': row.key, 'owner': row.owner or 'extension',
+                            'first': rows[row.key].owner})
+            continue
+        rows[row.key] = row
     global _DISCOVERED_AT
     now = time.monotonic()
     if refresh or now - _DISCOVERED_AT > _DISCOVERED_TTL:
@@ -375,6 +193,15 @@ def config_setting_registry(refresh: bool = False) -> dict:
             continue
         rows[row.key] = row
     return {'rows': rows, 'refused': refused}
+
+
+def _config_setting_tools_rows() -> list:
+    """The universal tools' own rows, imported lazily from the same package.
+
+    Search: universal tools settings rows, direct settings import, tools settings alone.
+    """
+    from clacoto_tools.settings_.settings import SETTINGS  # noqa: PLC0415 — avoids the import cycle
+    return list(SETTINGS)
 
 
 def config_setting_declaration(key: str):
@@ -394,7 +221,8 @@ def config_setting_register(rows) -> int:
     explicit seam exists because a path-installed plugin without wheel metadata still needs its
     sidecar rows in — discovery reads them; this is where they land.
     """
-    have = set(_MANUAL) | {r.key for r in CLACOTO_SETTINGS_BASE}
+    have = set(_MANUAL)
+    have.update(row.key for row in _config_setting_tools_rows())
     added = 0
     for row in rows:
         if row.key in have:
@@ -705,7 +533,59 @@ def _config_setting_extension_rows() -> list:
             out.extend(_config_setting_registration(json.loads(path.read_text(encoding='utf-8'))))
         except (OSError, ValueError, TypeError):
             continue
+    if not _MANUAL:
+        try:
+            out.extend(config_setting_source_rows())
+        except Exception:                                 # noqa: BLE001 — a checkout is optional
+            pass
     return out
+
+
+def config_setting_source_rows(root=None) -> list:
+    """Rows from the checkout's own `clacoto.settings` entry points, without installed metadata.
+
+    Search: source checkout settings rows, read pyproject entry points settings, test settings discovery
+
+    A source checkout has no wheel metadata, so the entry-point group is empty there. This
+    reads the core's `pyproject.toml` and calls its `clacoto.settings` registrations; a missing
+    or broken declaration passes by. The tools package's own rows never come through here: the
+    registry reads `SETTINGS` directly from the same package. The root is the checkout that
+    carries `pyproject.toml` and `clacoto-tools/pyproject.toml`, or the explicit `root`.
+    """
+    if root is None:
+        candidates = []
+        raw = str(os.environ.get('CLACOTO_PATH_ROOT', '') or '').strip()
+        if raw:
+            candidates.append(Path(raw))
+        candidates.extend(Path(__file__).resolve().parents)
+        root = next((one for one in candidates
+                     if (one / 'pyproject.toml').is_file()
+                     and (one / 'clacoto-tools' / 'pyproject.toml').is_file()), None)
+        if root is None:
+            return []
+    root = Path(root)
+    try:
+        import tomllib  # noqa: PLC0415 — only a source checkout pays for the parser
+    except ImportError:
+        return []
+    rows = []
+    pyproject = root / 'pyproject.toml'
+    if not pyproject.is_file():
+        return rows
+    try:
+        data = tomllib.loads(pyproject.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return rows
+    entries = data.get('project', {}).get('entry-points', {}).get(
+        CLACOTO_SETTINGS_EXTENSION_GROUP, {})
+    for value in entries.values():
+        module_name, _, function_name = str(value).partition(':')
+        try:
+            function = getattr(importlib.import_module(module_name), function_name)
+            rows.extend(_config_setting_registration(function()))
+        except Exception:                                 # noqa: BLE001 — one broken package passes by
+            continue
+    return rows
 
 
 def _config_setting_registration(raw) -> list:

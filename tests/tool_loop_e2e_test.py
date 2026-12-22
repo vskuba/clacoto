@@ -70,9 +70,9 @@ class Sandbox:
             '    time.time_ns = lambda: int(_now * 1_000_000_000)\n'
             'try:\n'
             '    from clacoto_tools.config_.config_setting import ConfigSetting, config_setting_register\n'
-            '    from clacoto.tool_.tool_loop_creation import tool_loop_creation_settings_registration\n'
+            '    from clacoto.settings_.settings import settings_registration\n'
             '    rows = [ConfigSetting.from_dict(row) for row in\n'
-            '            tool_loop_creation_settings_registration()["settings"]]\n'
+            '            settings_registration()["settings"]]\n'
             '    config_setting_register(rows)\n'
             'except Exception:\n'
             '    pass\n',
@@ -251,9 +251,9 @@ class Sandbox:
     def settings(self, values):
         from clacoto_tools.config_.config_setting import (ConfigSetting, config_setting_register,
                                                            config_setting_set)
-        from clacoto.tool_.tool_loop_creation import tool_loop_creation_settings_registration
+        from clacoto.settings_.settings import settings_registration
         rows = [ConfigSetting.from_dict(row) for row in
-                tool_loop_creation_settings_registration()['settings']]
+                settings_registration()['settings']]
         config_setting_register(rows)
         answer = config_setting_set(values)
         assert answer['ok'], answer

@@ -61,13 +61,11 @@ def tool_find_choices_limits():
     from clacoto_tools.config_.config_setting import config_setting_get
 
     try:
-        margin = float(config_setting_get(TOOL_FIND_AMBIGUOUS_SETTING,
-                                          default=TOOL_FIND_AMBIGUOUS_MARGIN_DEFAULT))
+        margin = float(config_setting_get(TOOL_FIND_AMBIGUOUS_SETTING))
     except (TypeError, ValueError):
         margin = TOOL_FIND_AMBIGUOUS_MARGIN_DEFAULT
     try:
-        count = int(config_setting_get(TOOL_FIND_CHOICES_SETTING,
-                                       default=TOOL_FIND_CHOICES_K_DEFAULT))
+        count = int(config_setting_get(TOOL_FIND_CHOICES_SETTING))
     except (TypeError, ValueError):
         count = TOOL_FIND_CHOICES_K_DEFAULT
     return max(0.0, margin), max(1, count)
@@ -84,13 +82,11 @@ def tool_find_choices_link_limits():
     from clacoto_tools.config_.config_setting import config_setting_get
 
     try:
-        minutes = float(config_setting_get(TOOL_FIND_CHOICES_LINK_MINUTES_SETTING,
-                                           default=TOOL_FIND_CHOICES_LINK_MINUTES_DEFAULT))
+        minutes = float(config_setting_get(TOOL_FIND_CHOICES_LINK_MINUTES_SETTING))
     except (TypeError, ValueError):
         minutes = TOOL_FIND_CHOICES_LINK_MINUTES_DEFAULT
     try:
-        calls = int(config_setting_get(TOOL_FIND_CHOICES_LINK_CALLS_SETTING,
-                                       default=TOOL_FIND_CHOICES_LINK_CALLS_DEFAULT))
+        calls = int(config_setting_get(TOOL_FIND_CHOICES_LINK_CALLS_SETTING))
     except (TypeError, ValueError):
         calls = TOOL_FIND_CHOICES_LINK_CALLS_DEFAULT
     return max(0.0, minutes), max(0, calls)

@@ -166,6 +166,8 @@ CONFIG_ENV_VARS = (
                  'app layers resolve against', owner='config_/config_root.py'),
     ConfigEnvVar('CLACOTO_PATH_ROOT', 'explicit base checkout root the tools path layout and '
                  'installed tools use to find the base layer', owner='config_/config_root.py'),
+    ConfigEnvVar('CLACOTO_ROOT', 'the base checkout an extension plugin checks its settings '
+                 'against in the setting pattern', owner='pattern_/pattern_setting.py'),
     ConfigEnvVar('CLACOTO_LOCAL_ENV', 'explicit path override of the machine file itself',
                  owner='config_/config_local.py'),
     ConfigEnvVar('CLACOTO_PYTHON', 'the interpreter the project tools run on', owner='project/project_venv.py'),

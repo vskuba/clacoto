@@ -203,7 +203,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          b6cd71e4
 tool_catalog  41a641cc  unverified
-tool_collections 3d3f48c6  unverified
+tool_collections 178485f6  unverified
 tool_find     ae2f95a6  unverified
 tool_find_docs 5a75f4a7  unverified
 tool_find_project e33949dc  unverified

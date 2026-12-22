@@ -60,6 +60,7 @@ pattern itself comes first: it is checked by the same command as the others.
 | `outcome` | [pattern_outcome.md](pattern_outcome.md) | One outcome is one learned answer to a search intent: `Outcome / Kind / Do / Look / Avoid / Guard`. The record is English, values are `<snake_case>`… | `code_lint` |
 | `plugin` | [pattern_plugin.md](pattern_plugin.md) | A plugin is a repository with a `.claude-plugin/plugin.json` manifest, a Python package folder named after the plugin, and matching names and versions in the… | `pattern_lint` |
 | `service` | [pattern_service.md](pattern_service.md) | A service is one frozen `ServiceRecord` in the package's `service_/service.py`: its name, description, console script, port, health path, restart policy… | `pattern_lint` |
+| `setting` | [pattern_setting.md](pattern_setting.md) | A package declares every knob once in its package-root `settings_/settings.py`; the record names its owner, its default fits its kind, and no reader writes… | `pattern_lint` |
 | `skill` | [pattern_skill.md](pattern_skill.md) | A skill is one folder under `skills/` with a `SKILL.md` file. Its front matter names it after the folder, describes it, and keeps the combined description… | `pattern_lint` |
 | `test` | [pattern_test.md](pattern_test.md) | A test is not a tool: the catalog does not index it, so the tool naming, Search and CLI rules stand down. The test rules keep a test next to its module, named… | `code_lint` |
 | `tool` | [pattern_tool.md](pattern_tool.md) | Every module tool in the layer and in a project has the same name grammar, order, docstrings and command-line contract. One shape lets a reader find the tool… | `code_lint` |
@@ -69,7 +70,6 @@ Planned, in this order. The row leaves this table when the page appears:
 
 | Entity | What it will describe |
 |--------|-----------------------|
-| `setting` | one setting: its key, type, default and who reads it |
 | `event` | one kind of journal record: its name, its required fields, who writes it and who reads it |
 | `widget` | a block of the terminal: what it shows and how wide it is |
 

@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 186 exact variables and 14 open families.
+The layer declares 187 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -42,6 +42,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `LLM_API_KEY` | the one key of the local server, shared by all roles | `(empty)` | yes | ai_/ai_local.py | yes | — |
 | `CLACOTO_PROJECT_ROOT` | explicit claim of the project root the machine file and app layers resolve against | `(empty)` | no | config_/config_root.py | no | — |
 | `CLACOTO_PATH_ROOT` | explicit base checkout root the tools path layout and installed tools use to find the base layer | `(empty)` | no | config_/config_root.py | no | — |
+| `CLACOTO_ROOT` | the base checkout an extension plugin checks its settings against in the setting pattern | `(empty)` | no | pattern_/pattern_setting.py | no | — |
 | `CLACOTO_LOCAL_ENV` | explicit path override of the machine file itself | `(empty)` | no | config_/config_local.py | no | — |
 | `CLACOTO_PYTHON` | the interpreter the project tools run on | `(empty)` | no | project/project_venv.py | no | — |
 | `CLACOTO_PLUGIN_BIN` | the plugin bin directory placed on PATH | `(empty)` | no | project/project_setup.py | no | — |

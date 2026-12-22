@@ -44,8 +44,7 @@ def tool_loop_answer_later_days() -> int:
     """
     from clacoto_tools.config_.config_setting import config_setting_get
     try:
-        number = int(config_setting_get(TOOL_LOOP_ANSWER_LATER_DAYS_SETTING,
-                                        default=TOOL_LOOP_ANSWER_LATER_DAYS_DEFAULT))
+        number = int(config_setting_get(TOOL_LOOP_ANSWER_LATER_DAYS_SETTING))
     except (TypeError, ValueError):
         number = TOOL_LOOP_ANSWER_LATER_DAYS_DEFAULT
     return max(TOOL_LOOP_ANSWER_LATER_DAYS_FLOOR,
@@ -143,27 +142,6 @@ def tool_loop_answer(decision_id: str, answer: str, report: dict | None = None,
     task = tool_usage_decisions_task(decision) if answer == 'yes' and decision else ''
     return {'ok': bool(saved), 'id': decision_id, 'answer': answer, 'action': action,
             'task': task, 'days': days, 'saved': saved, 'journaled': journaled}
-
-
-def tool_loop_answer_settings_registration() -> dict:
-    """The settings row for the `later` snooze length.
-
-    Search: answer later days settings row, loop answer setting registration.
-    """
-    return {'contract': 1, 'settings': [{
-        'key': TOOL_LOOP_ANSWER_LATER_DAYS_SETTING,
-        'label': 'Snooze a tool answer for days',
-        'kind': 'int',
-        'default': TOOL_LOOP_ANSWER_LATER_DAYS_DEFAULT,
-        'bounds': [TOOL_LOOP_ANSWER_LATER_DAYS_FLOOR, TOOL_LOOP_ANSWER_LATER_DAYS_CEILING],
-        'unit': 'days',
-        'help': 'How many days a human `later` answer hides the decision before the nudge may '
-                'offer it again. `never` stays suppressed for good; `yes` proceeds at once.',
-        'tab': 'retro',
-        'group': 'creation',
-        'order': 126,
-        'owner': 'tool_/tool_loop_answer.py',
-    }]}
 
 
 def tool_loop_answer_main(argv=None) -> int:

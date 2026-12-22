@@ -231,7 +231,7 @@ def tool_loop_verdict_build(root, project: str = '', now: float | None = None) -
     decisions_state = L.tool_usage_decisions_state_load()
     report = L.tool_usage_decisions(events, inventory, signals, decisions_state, days=0,
                                     scope='project', light=False, projects=labels)
-    min_weight = float(config_setting_get('loop.min_weight', default=1.0))
+    min_weight = float(config_setting_get('loop.min_weight'))
     mode = tool_loop_universal_mode()
     threshold = tool_loop_creation_threshold()
     threshold_warning = str(threshold.get('warning') or '')

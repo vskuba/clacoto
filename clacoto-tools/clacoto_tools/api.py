@@ -126,6 +126,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto_tools.config_.config_root:config_root_main_root',
     'clacoto_tools.config_.config_root:config_root_project_root',
     'clacoto_tools.config_.config_setting:CLACOTO_SETTINGS_FILE_ENV',
+    'clacoto_tools.config_.config_setting:ConfigSetting',
     'clacoto_tools.config_.config_setting:SETTING_SET_KIND',
     'clacoto_tools.config_.config_setting:config_setting_cli',
     'clacoto_tools.config_.config_setting:config_setting_get',

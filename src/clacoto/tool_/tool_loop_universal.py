@@ -73,7 +73,8 @@ def tool_loop_universal_mode() -> dict:
     missing universal checkout treated off.
     """
     try:
-        checkout = str(config_setting_get(UNIVERSAL_CHECKOUT_SETTING, default='') or '').strip()
+        value = config_setting_get(UNIVERSAL_CHECKOUT_SETTING)
+        checkout = str(value).strip() if value is not None else ''
     except Exception:  # noqa: BLE001 — a broken settings store reads as no maintainer mode
         return {'enabled': False, 'checkout': '', 'valid': False, 'warning': ''}
     if not checkout:

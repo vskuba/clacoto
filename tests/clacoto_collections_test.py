@@ -134,9 +134,10 @@ def test_broken_collection_is_skipped_with_one_warning(tmp_path, monkeypatch, ca
 
 
 def test_collection_setting_registration_declares_the_order_key():
-    """The core entry point declares the key the ordering reads."""
-    registration = tc.tool_collections_settings_registration()
+    """The core settings file declares the key the ordering reads."""
+    from clacoto.settings_.settings import settings_registration
+    registration = settings_registration()
     assert registration['contract'] == 1
-    row = registration['settings'][0]
-    assert row['key'] == tc.TOOL_COLLECTIONS_ORDER_SETTING
+    row = next(one for one in registration['settings']
+               if one['key'] == tc.TOOL_COLLECTIONS_ORDER_SETTING)
     assert row['default'] == ''

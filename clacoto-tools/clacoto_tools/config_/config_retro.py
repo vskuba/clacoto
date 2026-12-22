@@ -101,7 +101,7 @@ def config_retro_channels_get() -> list:
 
     Search: read retro channels setting, normalized channel list, configured subagent channels.
     """
-    raw = config_setting_get(CONFIG_RETRO_CHANNEL_KEY, default=list(CONFIG_RETRO_CHANNEL_DEFAULT))
+    raw = config_setting_get(CONFIG_RETRO_CHANNEL_KEY)
     rows = raw if isinstance(raw, list) else list(CONFIG_RETRO_CHANNEL_DEFAULT)
     out = []
     for index, channel in enumerate(rows):
@@ -167,8 +167,8 @@ def config_retro_quiet_now(now: float = None) -> bool:
 
     Search: quiet hours now, is the hook silent now, local quiet window check.
     """
-    value = config_setting_get('loop.quiet_hours', default='')
-    start, end = config_retro_quiet_bounds(str(value or ''))
+    value = config_setting_get('loop.quiet_hours')
+    start, end = config_retro_quiet_bounds(str(value) if value is not None else '')
     if start == end:
         return False
     stamp = time.localtime(time.time() if now is None else now)
@@ -186,9 +186,9 @@ def config_retro_matured_create(decision: dict) -> bool:
     occurrences = int(decision.get('occurrences') or 0)
     sessions = int(decision.get('sessions') or 0)
     days = int(decision.get('days') or 0)
-    min_occurrences = int(config_setting_get('loop.create_min_occurrences', default=3))
-    min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
-    min_days = int(config_setting_get('loop.create_min_days', default=2))
+    min_occurrences = int(config_setting_get('loop.create_min_occurrences'))
+    min_sessions = int(config_setting_get('loop.create_min_sessions'))
+    min_days = int(config_setting_get('loop.create_min_days'))
     return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
 
 
@@ -197,15 +197,15 @@ def config_retro_universal_thresholds() -> tuple:
 
     Search: universal maturity thresholds resolve, universal thresholds follow create.
     """
-    min_occurrences = int(config_setting_get('loop.universal_min_occurrences', default=0))
+    min_occurrences = int(config_setting_get('loop.universal_min_occurrences'))
     if min_occurrences <= 0:
-        min_occurrences = int(config_setting_get('loop.create_min_occurrences', default=3))
-    min_sessions = int(config_setting_get('loop.universal_min_sessions', default=0))
+        min_occurrences = int(config_setting_get('loop.create_min_occurrences'))
+    min_sessions = int(config_setting_get('loop.universal_min_sessions'))
     if min_sessions <= 0:
-        min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
-    min_days = int(config_setting_get('loop.universal_min_days', default=0))
+        min_sessions = int(config_setting_get('loop.create_min_sessions'))
+    min_days = int(config_setting_get('loop.universal_min_days'))
     if min_days <= 0:
-        min_days = int(config_setting_get('loop.create_min_days', default=2))
+        min_days = int(config_setting_get('loop.create_min_days'))
     return min_occurrences, min_sessions, min_days
 
 
@@ -227,7 +227,7 @@ def config_retro_matured_improve(decision: dict) -> bool:
     Search: improve decision maturity, shown not run threshold, improve candidate occurrences.
     """
     occurrences = int(decision.get('occurrences') or 0)
-    min_occurrences = int(config_setting_get('loop.improve_min_occurrences', default=3))
+    min_occurrences = int(config_setting_get('loop.improve_min_occurrences'))
     return occurrences >= min_occurrences
 
 
@@ -237,7 +237,7 @@ def config_retro_archive_days() -> int:
     Search: archive silent decisions, decision archive window, archive days setting.
     """
     try:
-        days = int(config_setting_get('loop.archive_days', default=30))
+        days = int(config_setting_get('loop.archive_days'))
     except (TypeError, ValueError):
         days = 30
     return max(days, 1)

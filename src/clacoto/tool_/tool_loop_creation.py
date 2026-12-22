@@ -123,57 +123,13 @@ def __getattr__(name: str):
     return value
 
 
-def tool_loop_creation_settings_registration() -> dict:
-    """The core entry point's creation hook settings rows for the settings registry.
-
-    Search: creation hook settings registration, loop create_mode row, automatic project tools
-    setting, universal automatic tools setting, settings extension contract.
-    """
-    from clacoto.tool_.tool_loop_answer import (  # noqa: PLC0415 — lazy, avoids import cycles
-        tool_loop_answer_settings_registration)
-    return {
-        'contract': 1,
-        'settings': [{
-            'key': TOOL_LOOP_CREATE_MODE_SETTING,
-            'label': 'Create tools automatically, without asking',
-            'kind': 'enum',
-            'default': TOOL_LOOP_CREATE_MODE_DEFAULT,
-            'choices': list(TOOL_LOOP_CREATE_MODE_CHOICES),
-            'help': 'In auto (the default), the creation hook tells the agent to create matured '
-                    'project tools directly (tool + test + lint + probe, commit in the project '
-                    'checkout) and report after. Universal (layer) tools have their own switch '
-                    'in maintainer mode.',
-            'tab': 'retro',
-            'group': 'creation',
-            'order': 21,
-            'owner': 'tool_/tool_loop_creation.py',
-        }, {
-            'key': TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING,
-            'label': 'Create universal tools automatically, without asking',
-            'kind': 'enum',
-            'default': TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT,
-            'choices': list(TOOL_LOOP_UNIVERSAL_CREATE_MODE_CHOICES),
-            'help': 'Maintainer mode only (shown when loop.universal_checkout is set). Defaults '
-                    'to ask. In auto, the creation hook tells the agent to create matured '
-                    'universal (layer) tools directly in the universal-tools checkout (tool + '
-                    'test + lint + probe, commit in that checkout) and report after. It never '
-                    'pushes or publishes — publishing the public repository stays a manual step.',
-            'tab': 'retro',
-            'group': 'creation',
-            'order': 125,
-            'owner': 'tool_/tool_loop_creation.py',
-        }] + tool_loop_answer_settings_registration()['settings'],
-    }
-
-
 def tool_loop_creation_threshold(value=None) -> dict:
     """Normalize the creation threshold to a whole number of at least 3, with a warning.
 
     Search: creation threshold minimum, read loop create_min_occurrences, clamp threshold.
     """
     if value is None:
-        value = config_setting_get(TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING,
-                                   default=TOOL_LOOP_CREATE_MIN_OCCURRENCES_DEFAULT)
+        value = config_setting_get(TOOL_LOOP_CREATE_MIN_OCCURRENCES_SETTING)
     try:
         number = int(value)
     except (TypeError, ValueError):
@@ -222,7 +178,7 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
     try:
         if event.get('stop_hook_active'):
             return silent('stop-hook-active')
-        if not bool(config_setting_get('loop.enabled', default=True)):
+        if not bool(config_setting_get('loop.enabled')):
             return silent('disabled')
         if not cwd:
             return silent('no-cwd')
@@ -231,8 +187,8 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
         if config_retro_quiet_now():
             return silent('quiet-hours')
         now = time.time()
-        ask_every = int(config_setting_get('loop.ask_every', default=60))
-        daily_max = int(config_setting_get('loop.daily_max', default=3))
+        ask_every = int(config_setting_get('loop.ask_every'))
+        daily_max = int(config_setting_get('loop.daily_max'))
         state = _tool_loop_ask_state_load()
         row = state.get(session) if isinstance(state.get(session), dict) else {}
         last_t = float(row.get('last_t') or 0)
@@ -267,7 +223,7 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
         facts['threshold'] = record.get('threshold') if isinstance(record.get('threshold'), dict) else {}
         threshold_warning = str(record.get('threshold_warning') or '')
         facts['mode'] = create_mode
-        min_weight = float(config_setting_get('loop.min_weight', default=1.0))
+        min_weight = float(config_setting_get('loop.min_weight'))
         decisions_state = tool_loop_verdict_decisions_state()
         universal_active = bool(mode.get('enabled') and mode.get('valid'))
         checkout = str(mode.get('checkout') or '')
@@ -788,8 +744,8 @@ def _tool_loop_thresholds(min_occurrences: int) -> dict:
     Search: creation thresholds snapshot, loop verdict thresholds, effective maturity numbers.
     """
     return {'occurrences': int(min_occurrences),
-            'sessions': int(config_setting_get('loop.create_min_sessions', default=2)),
-            'days': int(config_setting_get('loop.create_min_days', default=2))}
+            'sessions': int(config_setting_get('loop.create_min_sessions')),
+            'days': int(config_setting_get('loop.create_min_days'))}
 
 
 def _tool_loop_verdict_journal(reason: str, session: str, cwd: str, project: str, *,
@@ -828,9 +784,10 @@ def _tool_loop_creation_mode() -> str:
 
     Search: read creation mode setting, auto create project tools, loop create_mode.
     """
-    mode = str(config_setting_get(TOOL_LOOP_CREATE_MODE_SETTING,
-                                  default=TOOL_LOOP_CREATE_MODE_DEFAULT)
-               or TOOL_LOOP_CREATE_MODE_DEFAULT).strip().lower()
+    value = config_setting_get(TOOL_LOOP_CREATE_MODE_SETTING)
+    if value is None:
+        value = TOOL_LOOP_CREATE_MODE_DEFAULT
+    mode = str(value).strip().lower()
     return 'auto' if mode == 'auto' else 'ask'
 
 
@@ -839,9 +796,10 @@ def _tool_loop_universal_create_mode() -> str:
 
     Search: read universal creation mode setting, auto create universal tools.
     """
-    mode = str(config_setting_get(TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING,
-                                  default=TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT)
-               or TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT).strip().lower()
+    value = config_setting_get(TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING)
+    if value is None:
+        value = TOOL_LOOP_UNIVERSAL_CREATE_MODE_DEFAULT
+    mode = str(value).strip().lower()
     return 'auto' if mode == 'auto' else 'ask'
 
 
@@ -850,8 +808,8 @@ def _tool_loop_creation_matured_project(decision: dict, min_occurrences: int) ->
     occurrences = int(decision.get('occurrences') or 0)
     sessions = int(decision.get('sessions') or 0)
     days = int(decision.get('days') or 0)
-    min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
-    min_days = int(config_setting_get('loop.create_min_days', default=2))
+    min_sessions = int(config_setting_get('loop.create_min_sessions'))
+    min_days = int(config_setting_get('loop.create_min_days'))
     return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
 
 
@@ -860,15 +818,15 @@ def _tool_loop_creation_matured_universal(decision: dict, min_occurrences: int) 
     occurrences = int(decision.get('occurrences') or 0)
     sessions = int(decision.get('sessions') or 0)
     days = int(decision.get('days') or 0)
-    universal_min = int(config_setting_get('loop.universal_min_occurrences', default=0))
+    universal_min = int(config_setting_get('loop.universal_min_occurrences'))
     if universal_min > 0:
         min_occurrences = universal_min
-    min_sessions = int(config_setting_get('loop.universal_min_sessions', default=0))
+    min_sessions = int(config_setting_get('loop.universal_min_sessions'))
     if min_sessions <= 0:
-        min_sessions = int(config_setting_get('loop.create_min_sessions', default=2))
-    min_days = int(config_setting_get('loop.universal_min_days', default=0))
+        min_sessions = int(config_setting_get('loop.create_min_sessions'))
+    min_days = int(config_setting_get('loop.universal_min_days'))
     if min_days <= 0:
-        min_days = int(config_setting_get('loop.create_min_days', default=2))
+        min_days = int(config_setting_get('loop.create_min_days'))
     return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
 
 

@@ -259,6 +259,9 @@ class _ClacotoCoreAliasFinder:
             return f'clacoto.{target_name}'
         head = fullname.split('.')[1]
         if head in self._moved:
+            core_root = Path(__file__).resolve().parent.parent
+            if (core_root / head).exists() or (core_root / f'{head}.py').exists():
+                return ''
             return f'clacoto_tools.{rest}'
         # A historical tools package name (for example `sqllite3` or `browser_`) folds to its
         # current `clacoto_tools` package; the rename table knows every such row.

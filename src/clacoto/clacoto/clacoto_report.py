@@ -161,10 +161,8 @@ def clacoto_report_page_refresh_s() -> int:
     as the default; the stored setting cannot be a half number — the store refused it at the
     write. The stats-cache constant stays the fallback for a store that is not there.
     """
-    from clacoto.clacoto.clacoto_stats_cache import CLACOTO_STATS_PAGE_REFRESH_S  # noqa: PLC0415
     from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
-    return int(config_setting_get('report.refresh_s',
-                                  default=CLACOTO_STATS_PAGE_REFRESH_S))
+    return int(config_setting_get('report.refresh_s'))
 
 
 def clacoto_report_sections_contract() -> int:

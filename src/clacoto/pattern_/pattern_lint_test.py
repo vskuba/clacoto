@@ -6,10 +6,11 @@ from clacoto.pattern_.pattern_lint import (_pattern_lint_main, pattern_lint_card
                                            pattern_lint_report)
 
 
-def test_pattern_lint_cards_lists_the_four_kinds():
-    """The package exposes the plugin, skill, pattern and service cards."""
+def test_pattern_lint_cards_lists_every_kind():
+    """The package exposes the plugin, skill, pattern, service and setting cards."""
     cards = pattern_lint_cards()
-    assert {card['entity'] for card in cards} == {'plugin', 'skill', 'pattern', 'service'}
+    assert {card['entity'] for card in cards} == {'plugin', 'skill', 'pattern', 'service',
+                                                    'setting'}
 
 
 def test_pattern_lint_report_finds_a_bad_skill(tmp_path):

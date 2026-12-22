@@ -69,12 +69,13 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
 
 
 def test_creation_mode_setting_registration_declares_two_independent_switches():
-    """The core entry point declares project auto by default and universal ask by default."""
-    registration = L.tool_loop_creation_settings_registration()
+    """The core settings file declares project auto by default and universal ask by default."""
+    from clacoto.settings_.settings import settings_registration
+    registration = settings_registration()
     assert registration['contract'] == 1
     rows = {row['key']: row for row in registration['settings']}
-    assert set(rows) == {'loop.create_mode', 'loop.universal_create_mode',
-                         'loop.answer_later_days'}
+    assert {'loop.create_mode', 'loop.universal_create_mode',
+            'loop.answer_later_days'} <= set(rows)
     project = rows['loop.create_mode']
     assert project['key'] == L.TOOL_LOOP_CREATE_MODE_SETTING == 'loop.create_mode'
     assert project['kind'] == 'enum' and project['default'] == 'auto'

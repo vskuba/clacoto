@@ -47,6 +47,12 @@ only the **real** file when the process is under pytest, in the test sandbox or 
 `CLACOTO_TEST` set; scratch files and temporary homes stay writable. `clacoto_settings_path`
 and `clacoto_settings_real_file` tell those two apart.
 
+The declarations themselves live once per package in `settings_/settings.py`:
+`src/clacoto/settings_/settings.py` for the core and
+`clacoto-tools/clacoto_tools/settings_/settings.py` for the universal tools. The store reads the
+universal tools' `SETTINGS` directly from its own package through a lazy import, so those rows
+work alone; the core and add-ons register through the `clacoto.settings` entry point.
+
 ## 4. Known problems
 
 1. **A test changes the owner's real settings** — the guard is supposed to refuse it; if a
@@ -66,7 +72,8 @@ and `clacoto_settings_real_file` tell those two apart.
    yields an empty `rows` map, not an error. Use `list` without `--tab` to see the tabs.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          219dd8f9
+page          ae971288
 clacoto_settings 504d5d73  unverified
 clacoto_settings_guard deebef82  unverified
+settings      cbdd4962  unverified
 -->

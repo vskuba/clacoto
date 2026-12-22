@@ -566,7 +566,7 @@ def _tests_sandbox_keep(env: Optional[dict] = None) -> int:
 
     Search: sandbox keep failed trees env override, CLACOTO_TESTS_SANDBOX_KEEP, tests.sandbox_keep_failed.
     """
-    raw = config_setting_get(TESTS_SANDBOX_KEEP_FAILED_SETTING, default=TESTS_SANDBOX_KEEP_FAILED,
+    raw = config_setting_get(TESTS_SANDBOX_KEEP_FAILED_SETTING,
                              env=os.environ if env is None else env)
     try:
         return max(0, int(raw))
@@ -580,7 +580,7 @@ def _tests_sandbox_max_age_hours(env: Optional[dict] = None) -> float:
     Search: sandbox max age of kept failed trees, CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS,
     tests.sandbox_keep_max_age_hours.
     """
-    raw = config_setting_get(TESTS_SANDBOX_MAX_AGE_SETTING, default=TESTS_SANDBOX_MAX_AGE_HOURS,
+    raw = config_setting_get(TESTS_SANDBOX_MAX_AGE_SETTING,
                              env=os.environ if env is None else env)
     try:
         return max(0.0, float(raw))
