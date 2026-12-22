@@ -5,11 +5,32 @@
 
 Search: documentation is out of date, page does not match the code, Documentation line, sync a page with its tool, unverified page, docs fingerprint
 
-## 1. The line in the tool
+The shape of a page is on [`pattern_docs.md`](pattern_docs.md); the body and its text rules are on
+[`pattern_docs_text.md`](pattern_docs_text.md). The tie checker is `src/clacoto/docs_/docs_tie.py`,
+on the branch that builds the documentation linter; it is not on master yet.
 
-`Documentation: <page>` stands once, in the module docstring. The value is a page name without
-folder and extension; the page is `docs/tool/<page>.md` of the **same package**
-— or of the same project, for a tool in `.clacoto/tools/`.
+## 1. What it is for
+
+Code changes and its page stays as it was. The tie makes that visible: the tool names its page, the
+page holds a fingerprint of both sides, and a change of either side stops the landing until a person
+compares them. A fingerprint says "nothing changed since the comparison", not "somebody read it";
+the `unverified` mark keeps the difference honest.
+
+## 2. What counts as one
+
+One tie is one tool and one page in the same package's `docs/tool/` folder.
+
+- `Documentation: <page>` stands once, in the module docstring, right after `Search:`. The value is
+  a page name without folder and extension; the page is `docs/tool/<page>.md` of the same package
+  — or of the same project for a tool in `.clacoto/tools/`. The line carries the tie, not the file
+  name: one page can serve a group, and renaming a module does not force renaming its page.
+- A test, `__init__.py`, `conftest.py` or a bootstrap file carries no line. Python tools are the
+  checked kind; JavaScript and CSS have no module docstring, so the same two lines stand in the
+  first comment of the file and their findings are best-effort `look`.
+- The page must name at least one of its tools in its text. More than 15 tools on one page is a
+  `look`: split the page or group the tools.
+
+What to write where:
 
 | Case | What to write |
 |------|---------------|
@@ -18,23 +39,10 @@ folder and extension; the page is `docs/tool/<page>.md` of the **same package**
 | a project tool that wraps a universal one | the project's page, which links to the universal page |
 | a test, `__init__.py`, `conftest.py` | nothing |
 
-The line carries the tie, not the file name: one page can serve a group, and renaming a module does
-not force renaming its page.
+## 3. Where it lives
 
-## 2. What breaks the tie
-
-| Break | Level |
-|-------|-------|
-| a tool without the line | stop |
-| the line names a page that does not exist, or a page outside `tool/` | stop |
-| a page in `tool/` that no tool names | stop |
-| a page that never mentions one of its tools | stop: the line was filled in only to pass |
-| a fingerprint that does not match (§ 3) | stop |
-| more than 15 tools on one page | warning: the page is about to outgrow its limit |
-
-## 3. The fingerprints
-
-`docs_lint` writes them at the end of the page:
+The line is in the tool's module docstring (or the first comment of JS/CSS). The footprint block is
+at the end of the page, written by `docs_lint --sync`:
 
 ```markdown
 <!-- docs_lint:synced — written by docs_lint, do not edit
@@ -44,46 +52,67 @@ pdf_merge     b21e077c  unverified
 -->
 ```
 
-- **They live in the page, not in the tool.** In the tool, one corrected typo in a group page would
-  edit forty source files, and two parallel branches would conflict in all of them.
+`docs_lint` writes the block; the checker reads the line and the block. The command is
+`cct docs_.docs_lint --sync <page>` on the branch that builds it. General pages (`guide/`, `rule/`,
+`reference/`) have no tie; only their links, commands and search phrases are checked. Showing the
+page link in `cct find` results, `--help` and command errors (the reader tie) belongs to the same
+branch and is not built on master yet.
+
+## 4. The shape
+
+```python
+"""Extract the text of a PDF page by page.
+
+Search: pdf text, read pdf, extract text from pdf
+Documentation: pdf_tooling
+"""
+```
+
+- **The block lives in the page, not in the tool.** In the tool, one corrected typo in a group page
+  would edit forty source files, and two parallel branches would conflict in all of them.
 - **The page side** is the text without this block.
-- **The tool side** is what a caller sees: the module docstring, public functions with their
-  arguments and docstrings, command line options. An internal edit does not ask for a comparison:
-  a check that fires on every commit gets confirmed without reading.
-- ⚠ The price: behaviour changed only inside, with the same options and docstrings, is not noticed.
+- **The tool side** is what a caller sees: the module docstring without the `Documentation:` line,
+  public functions with their arguments and docstrings, command-line options. Bodies, comments and
+  formatting do not count; an internal edit does not ask for a comparison.
+- **The price:** behaviour changed only inside, with the same options and docstrings, is not noticed.
+- An unverified pair is a record made without a comparison — by a mass move or a first run; the
+  `unverified` mark rides on its row. `--sync <page> --verified` removes it only when the reader is
+  not the author.
 
-## 4. When one side changed
+## 5. The rules
 
-1. `docs_lint` stops and says what changed: the option or function of the tool, or the tools to
-   compare with an edited page.
-2. Compare them, and fix the side that is wrong.
-3. Record the comparison: `cct docs_.docs_lint --sync <page>`.
-4. The tool changed and the page is right as it stands → a reason is required, and it goes to the
-   journal: `--sync <page> --unchanged "<why>"`.
+| Rule | Level | Checked | What is right | Why |
+|------|-------|---------|---------------|-----|
+| `documentation_line` | stop | lint | a Python tool has one non-empty `Documentation:` line right after `Search:`; JS/CSS is best-effort `look` | the line carries the tie, not the file name |
+| `documentation_page` | stop | lint | the line names a `tool/<page>.md` that exists; JS/CSS is best-effort `look` | a line to a missing page ties to nothing |
+| `tool_page` | stop | lint | a page in `tool/` is named by at least one tool | the tie is two-way: an orphan page has no code to stay true to |
+| `many_tools` | look | lint | more than 15 tools naming one page is flagged | the page is about to outgrow its limit |
+| `page_mentions` | stop | lint | the page mentions at least one of its tools; JS/CSS-only pages are `look` | the line was filled in only to pass |
+| `fingerprint` | stop | lint | the synced block matches both sides; JS/CSS is best-effort `look` | a change of either side stops the landing until somebody compared them |
 
-Two branches can each be in sync and still break the pair when they meet: one changed the tool, the
-other the page. That is why the check runs on the merged result, before it is pushed.
+## 6. Exceptions
 
-## 5. Unverified pairs
+- JavaScript and CSS are checked best effort from their first comment only: their tie findings are
+  `look`, never a `stop`, because the language has no stable signature to hash.
+- A page in `tool/` that no tool names is a `stop`; a page with more than 15 tools is a `look`.
+- A fingerprint may miss, be malformed, lack a page row, lack a tool row or name a tool that no
+  longer points at the page: every case is reported with the `--sync` remedy. A stale row for a
+  JS/CSS tool is `look`.
+- A tool changed and the page is right as it stands: `--sync <page> --unchanged "<why>"` records the
+  reason in the journal and keeps the comparison.
+- A fingerprint cannot see an internal behaviour change with the same signature and docstring; that
+  remains a reader's job. The checker reads the merged result before a push, because two branches
+  can each be in sync and still break the pair when they meet.
+- Not built on master: the tie checker, its sync command and the reader-visible page link.
 
-A fingerprint says "nothing has changed since the comparison". It does not say that a comparison
-took place. A pair recorded without one — by a mass move, by a first run — is marked `unverified`.
+## 7. Moving old ones
 
-- The mark is removed by a reader who compared the page with the code and is **not its author**:
-  `--sync <page> --verified`.
-- `docs_lint` prints the number of unverified pairs. Until it is zero, documentation is in debt.
-
-## 6. The page reaches the reader
-
-An existing page helps nobody who does not open it. The tie is therefore shown where the tool is met:
-in the results of `cct find`, in `--help`, and next to the error when a command fails —
-`📄 docs/tool/pdf_tooling.md`.
-
-## 7. Limits
-
-- JavaScript and CSS have no module docstring: the same two lines, `Search:` and `Documentation:`,
-  stand in the first comment of the file, and the same checks read them there.
-- General pages (`guide/`, `rule/`, `reference/`) have no tie. Only their links, commands and
-  search phrases are checked.
-
-⚠ **Not built yet:** everything `docs_lint` does here, and § 6.
+1. Add `Documentation: <page>` once, right after `Search:`, to the tool's module docstring; make the
+   page exist in the same package's `docs/tool/` and mention at least one of its tools.
+2. Run `cct docs_.docs_lint --sync <page>` on the branch that builds the linter; it writes the
+   fingerprint block from the current page and tools.
+3. If the tool changed and the page is right as it stands, run
+   `cct docs_.docs_lint --sync <page> --unchanged "<why>"` so the comparison is recorded.
+4. A pair recorded without a comparison stays marked `unverified`; a reader who is not the author
+   compares it and runs `--sync <page> --verified`.
+5. Run the tie check and the page's links before landing; the merged result is what is checked.

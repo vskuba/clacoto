@@ -2,6 +2,7 @@
 Typos in repository text that are visible without a dictionary: glued words, swapped letters, repeats.
 
 Search: find typos, glued words, mixed alphabet letters, repeated word, mechanical text traces, typo check.
+Documentation: tool_typo
 
 There is no Russian dictionary on the system, and **spelling cannot be checked without one** —
 a frequency-only attempt failed visibly: in a flexive language legal forms resemble each other

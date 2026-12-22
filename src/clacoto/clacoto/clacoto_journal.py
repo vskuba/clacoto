@@ -185,7 +185,7 @@ CLACOTO_JOURNAL_KINDS = {
     # have a co-located *_test.py, over all tool modules. Counts and the repo name only.
     'tests.coverage': {'text_fields': ('repo',), 'human_fields': ()},
     # One deploy precheck run's lint debt: per-rule `--full` counts of one repo (the ratchet's
-    # trail, `docs/rule/pattern_tool.md`). Machine facts only — rule ids and integer counts.
+    # trail, `docs/tool/code_lint.md`). Machine facts only — rule ids and integer counts.
     'lint.debt': {'text_fields': ('repo',), 'human_fields': ()},
     # One stored change of a settings knob (the settings store, `config_/config_setting.py`):
     # the key, the effective old/new values, who asked (cli/dashboard), the source the change

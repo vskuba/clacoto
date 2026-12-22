@@ -21,7 +21,7 @@ reads it, not the whole repository):
    (§0.1, §4.1), project knowledge has not leaked into the common layer (§5).
 3. Cyrillic in names and keys (§1.2): checked per the batch files — clean;
    in the rest of the repository and in non-`.py`: `python -m acme.tool_.tool_typo --cyrillic`.
-4. Order and tool pattern in the file (§3, docs/rule/pattern_tool.md):
+4. Order and tool pattern in the file (§5, docs/rule/pattern_tool.md):
    checked per the batch files — privates below publics, `__main__` last,
    names, docstrings and Search lines of the touched code in order.
 5. The layer boundary (docs/guide/clacoto.md): checked per the batch files —

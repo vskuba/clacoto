@@ -50,6 +50,7 @@ last lines of its stderr — the layer does not leave with a broken entry point.
 without time is a `look` note: the budget is a promise to the caller, not a layer failure.
 
 Search: smoke check entry points; live entry points before a layer push; smoke the cct and hook call sites.
+Documentation: deploy_integrate
 """
 import json
 import os

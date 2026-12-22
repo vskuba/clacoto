@@ -2,6 +2,7 @@
 What to check before a deploy: fast static checks in one command.
 
 Search: pre-deploy checks, static checks before deploy, deploy pre-flight, precheck stops before merge, precheck before merge, precheck gate before merge, precheck against a base branch.
+Documentation: deploy_integrate
 
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck          # whole project
     PYTHONPATH=.clacoto/core python -m deploy_.deploy_precheck --only js,migrations
@@ -587,7 +588,7 @@ def _check_debt(base: Path, going) -> list[dict]:
     an untracked new file is outside `_changed`, so `lint` hides it and the ratchet does
     not. The ratchet is the backstop for every such hole, and its side product — the
     per-rule counts of every run — is what makes the debt visible in the stats report
-    (`docs/rule/pattern_tool.md`).
+    (`docs/tool/code_lint.md`).
 
     ⚠ Shrinking counts never hold the deploy: paying debt down is optional, adding it
     is not. The comparison is against the **base tree** (the selected base ref), not

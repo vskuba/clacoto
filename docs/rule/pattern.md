@@ -180,7 +180,8 @@ included, apart from the two differences named in § 3.
 ## 9. Not built yet
 
 ⚠ The engine, the `PATTERN` card and `pattern_lint` do not exist. The rules for tools, tests and
-hooks are held by `code_lint` in one module, and their pages do not have the seven headings yet.
+hooks are held by `code_lint` in one module; their pages now have the seven headings. The
+documentation linter `docs_lint` is on the branch that builds it, not on master.
 
 ⚠ The lint does not run in the tests yet. Until it does, `code_lint` is called by the review gate
 (`claude_hook_gate_code_review`) and by a separate step of the landing. The change that adds the lint

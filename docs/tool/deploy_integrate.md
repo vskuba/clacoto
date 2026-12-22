@@ -877,7 +877,7 @@ breaks the page silently (the suite never loads it), and a migration in a subfol
 |----------|-----|-----------|----------------------------|
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop | names **and dictionary keys** in Latin letters — the rule in `rule/code.md` §1.2; a foreign key is marked `# cyrillic-key: reason` |
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`rule/pattern_tool.md`) |
-| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`rule/pattern_tool.md`) |
+| `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool/code_lint.md`) |
 | `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias` | `clacoto_alias` | stop (no registry page — a note) | an alias site without a registry row, a row whose place is gone, the alias page drifted, a row past its `remove_after` |
 | `docs` | `docs_blocks` | stop (no registered blocks — a note) | a generated docs block drifted from its renderer — the block lies about the code it describes |
@@ -976,7 +976,7 @@ latest count, change vs the previous interval).
 **The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is a
 separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop in
 **every** file, touched or not. It names `CODE_LINT_SEARCH`: every missing line stops the deploy, not just the ones in changed files
-(`rule/pattern_tool.md`).
+(`tool/code_lint.md`).
 
 ### 14.5 The two live checks: `smoke` and `hooks`
 

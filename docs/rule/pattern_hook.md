@@ -1,270 +1,176 @@
-# Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`)
+# Hook pattern — the one shape of a Claude Code hook (`code_lint`, profile `hook`)
 
-The canonical description of the shape every hook carries in **both** trees — the layer's
-`hooks/claude_hook/**` and a plugin's `hooks/claude_dsh/**` (the `clacoto-dsh` plugin is one of
-them). The protocol itself — stdin JSON, the exit codes, what `Stop` and `PostToolUse` mean —
-stays on its own page (`claude/hook/claude_hook.md`); this page describes the **module** a hook
-is written as, and it is what the validator encodes. The validator is
-`src/clacoto/code_/code_lint.py` with the `hook` profile.
+> A hook is one function of the event, named as its file, with a `HOOK` card saying where it hangs.
+> One dispatcher process per event imports every hook and calls that function; the card and the
+> dispatcher tables are read from the same registration.
 
-**What counts as a hook**: a module of a `hooks/` tree that the repo's `hooks/hooks.json`
-references — the `${CLAUDE_PLUGIN_ROOT}`/args resolution of the `plugin` and `hooks` prechecks,
-the dispatcher's targets expanded to their checks — or that carries a module-level `HOOK` card.
-Every other module under
-`hooks/` (the shared `__main__` shim, a helper, the plumbing) is an ordinary tool: the folder
-word, the function prefix, the Search lines, the test file (`docs/rule/pattern_tool.md`). The profile
-is picked up automatically for a hook file:
+Search: hook module shape, HOOK card keys, Claude Code hook rules, hook function name, hook registration check
 
-    cct code_.code_lint hooks [--json] [--full] [--profile layer|project|hook]
+The hook profile of `src/clacoto/code_/code_lint.py` judges this shape; the live `hooks` line of
+`deploy_precheck` checks the wiring. The protocol itself — stdin JSON, exit codes, the transcript
+tail — is `docs/tool/claude_hook.md`; the dispatcher and how to register a hook are on
+[`docs/guide/hook_dispatcher.md`](../guide/hook_dispatcher.md); choosing `budget_ms` is on
+[`docs/rule/pattern_hook_budget.md`](pattern_hook_budget.md).
 
-The registration is checked live, not statically — the `hooks` line of `deploy_precheck`
-(`deploy_hooks`): `hooks.json` against the files both ways, the `HOOK` event against the
-registered event, and every registered hook **run cold three times** on a sample event under a
-temporary `HOME` — the median of the three against the card's `budget_ms`, and a `stop` only
-for a reproducible overrun on a quiet machine (see "How to pick `budget_ms`").
+## 1. What it is for
 
-## Why one shape
+A hook is called dozens of times in one turn, so a fresh interpreter per hook is too expensive and
+a module that reads stdin itself cannot be imported twice into one dispatcher. One shape fixes both:
+the hook is an importable function and one process per event calls all of them. The `HOOK` card
+says where the hook hangs, how long it may take and whether it can be muted, without importing it.
 
-A turn of an agent with the hooks switched on costs about **30 interpreter starts** and ~2.4 s
-(measured, `docs/reference/claude_hooks.md`). Every registered command is a fresh `python` that
-imports the layer, parses its own copy of one JSON object, and dies. The answer is **one
-dispatcher process per event**: `src/clacoto/clacoto/clacoto_hook.py` imports every hook of
-its event and calls it. Since M3 that is the whole wiring — the three group arguments
-(`pre-write`, `pre-bash`, `post-bash`) gave their checks to the dispatcher's tables, and an
-event costs one process instead of two or three. A function is the only shape that survives
-this — a module that reads stdin cannot be imported twice into one process. So the shape is
-fixed, and the dispatcher is here.
+## 2. What counts as one
 
-## The module
+A hook is a module of a `hooks/` tree that the repo's `hooks/hooks.json` references, or that
+carries a module-level `HOOK` card. A helper module under `hooks/` — the shared shim, plumbing, a
+module the wiring does not reference and that has no card — is an ordinary tool and owes
+`pattern_tool.md`. A `*_test.py` under `hooks/` is a test and gets `pattern_test.md`.
+
+The card has four required keys — `event`, `matcher`, `kind`, `budget_ms` — plus `valve` for a gate
+and `budget_why` when the budget is over 1 s. `event` is one of `PreToolUse`, `PostToolUse`,
+`UserPromptSubmit`, `Notification`, `Stop`, `SubagentStop`, `SessionStart`, `SessionEnd`,
+`PreCompact`; `kind` is `gate` or `show`. The file name says the kind: a gate is
+`claude_hook_gate_*` or `claude_dsh_gate_*`; a show is `claude_hook_*` or `claude_dsh_*`. An
+extension uses its manifest's own subject `claude_<name>_` with the same grammar.
+
+## 3. Where it lives
+
+The layer's hooks are under `hooks/claude_hook/**` (gates in `gate/`), the plugin's under
+`hooks/claude_dsh/**`, and an extension keeps its own `hooks/` tree and dispatcher. The next-door
+test is `<stem>_test.py`. The dispatcher and registration tables are in
+`src/clacoto/clacoto/clacoto_hook.py`; `hooks/hooks.json` is generated from them and must not be
+edited by hand. The live check is `python -m clacoto.deploy_.deploy_hooks .`; the page of the
+`deploy_precheck` `hooks` line is `docs/tool/deploy_integrate.md` § 14.5; the live `hooks` rows are in § 5.
+
+## 4. The shape
+
+Complete sample — `hooks/claude_hook/claude_hook_tool_usage.py` and its next-door test:
 
 ```python
-"""Bash commands of the session — into the `tool_usage` journal.
+"""`PostToolUse` hook on Bash: tool launches from the command — into the statistics journal.
 
-Search: journal a bash command, tool_usage run line, statistics of tool launches
-
-A `PostToolUse` hook on `Bash`. Command parsing and recording — `tool_/tool_usage_bash.py`;
-the hook never holds the turn: a recording failure stays silent, statistics are a hint, not a gate.
-
-    echo '{"tool_name":"Bash","tool_input":{"command":"ls"}}' \
-        | PYTHONPATH=. python3 hooks/claude_hook/claude_hook_tool_usage.py
+Search: journal a bash tool run, record a tool from a command line, tool_usage hook event
 """
 HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 400}
 
 
 def claude_hook_tool_usage(event: dict) -> dict:
-    """Record the launches the command line holds; the answer is always silent.
+    """Record the launches the command text holds; the answer is always silent.
 
-    Search: journal a bash command, record a tool run, tool_usage from a shell command
+    Search: write tool runs to the stats journal, answer of a record check, tool_usage hook event
     """
-    from clacoto.tool_.tool_usage_bash import tool_usage_bash_log   # heavy: at call time, not at import
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_log
+
     tool_usage_bash_log(event)
     return {}
 
 
 if __name__ == '__main__':
-    import sys                                                      # noqa: E402 — stdlib, and only for the shim
-    from pathlib import Path                                        # noqa: E402
+    import sys
+    from pathlib import Path
 
     layer_root = str(Path(__file__).resolve().parents[2])
-    sys.path.insert(0, layer_root)                                  # the layer root, when no launcher laid it
-    sys.path.insert(0, layer_root + '/src')                         # the core package floor
-    sys.path.insert(0, layer_root + '/hooks')                       # the hook package floor
-    sys.path.insert(0, layer_root + '/scripts')                     # the plugin package floor
-    import os                                                       # noqa: E402 — stdlib, and only for the shim
-    os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)          # the base root around the installed tools
-    import clacoto_tools.path                                       # noqa: F401,E402 — lays src/, scripts/, hooks/ out
-    clacoto_tools.path.clacoto_path_demote(__file__)                # this directory below the floors: the plumbing is a package
-
-    from claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
+    sys.path.insert(0, layer_root)
+    sys.path.insert(0, layer_root + '/src')
+    sys.path.insert(0, layer_root + '/hooks')
+    sys.path.insert(0, layer_root + '/scripts')
+    import os
+    os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)
+    import clacoto_tools.path
+    clacoto_tools.path.clacoto_path_demote(__file__)
+    from claude_hook.claude_hook import claude_hook_cli
 
     raise SystemExit(claude_hook_cli(claude_hook_tool_usage, HOOK))
 ```
 
-* **The function is named as the file's stem** and takes the parsed event: `<stem>(event: dict) -> dict`.
-  The dispatcher calls it by name, so the name is derived, not invented — the same rule as a tool's
-  public function (`rule/code.md` §1.1), with the file's stem as the whole prefix.
-* **The answer is the hook output object**: `{}` — silent pass; `{'systemMessage': '…'}` — say it,
-  let it through; `{'permissionDecision': 'deny', 'permissionDecisionReason': '…'}` or
-  `{'decision': 'block', 'reason': '…'}` — stop it. Nothing is printed inside the function, and
-  no exit code is touched there: the `__main__` shim (and later the dispatcher) turns the object
-  into stdout + a code.
-* **`__main__` is the shim, and the shim is not a contract**: the floors (`clacoto_tools.path`, because
-  a hook file is still run by path), one call, the answer. `claude_hook_cli(run, HOOK)` reads the
-  pipe, hands over a dict (never a scalar), calls, prints the answer as JSON, chooses the code —
-  `0`, or `2` when the answer says stop — and turns the hook's own breakage into a pass with a
-  line in `stderr`. It is also the one place the card's `valve` is honored. A hook file repeats
-  none of that, and holds no `argparse`: a hook has no flags.
-* `HOOK` — the module's registration card; the validator and the live check read it without
-  importing the module.
-
-## The `HOOK` card
-
-| Key | Required | Value |
-|-----|----------|-------|
-| `event` | yes | `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `Stop`, `SessionStart`, `SessionEnd`, `SubagentStop`, `PreCompact`, `Notification` |
-| `matcher` | yes | a tool-name pattern as in `hooks.json` — `'Bash'`, `'Write\|Edit'`; `''` — an event with no tool |
-| `kind` | yes | `gate` — may stop the call; `show` — speaks, never stops |
-| `valve` | for a gate | the name of the env variable that mutes this one gate: `'CLAUDE_GATE_<WHAT>_PASS'` |
-| `budget_ms` | yes | what the hook may take, milliseconds — the ruler of the live check (`deploy_hooks`); measured cold, from a temp `HOME`, not from a warm shell (see "How to pick `budget_ms`") |
-| `budget_why` | for a budget over 1 s | one sentence justifying it: why this hook may take over a second on a call it shares with every other hook |
-
-The card must agree with `hooks.json`: the same event, the same matcher. Where the two disagree,
-the hook runs at an event its author did not write — the `hooks` line of `deploy_precheck` says
-so, and the `hook_registry` rule says so statically.
-
-## The dispatcher (`src/clacoto/clacoto/clacoto_hook.py`)
-
-One process per event, addressed by a target argument: `Event`, or `Event:matcher` for a tool
-event (`python -m clacoto.clacoto.clacoto_hook 'PostToolUse:Write|Edit|MultiEdit'`). Two tables
-decide everything, and they are the **one** registration of the migrated events — `hooks.json`,
-the setup's `PROJECT_SETUP_HOOKS` and the live check all derive from them:
-
-* `CLACOTO_HOOK_CHECKS` — the checks: file, module, function (the stem), the tools, a `kind`,
-  a `budget_ms`, a `valve`. The kind there adds one to the card's two: `record` — a journaling
-  show that is **never** skipped, so the journals stay complete even on a stopped or overspent
-  event.
-* `CLACOTO_HOOK_EVENTS` — the wiring: `(event, matcher)` → the checks, in order. A row here is
-  a migrated event; the matcher lives in this table only, the checks keep their own tool tuples.
-
-The loop: records and gates go first in the table's order, shows last. The **first deny wins** —
-the gates and shows after it are skipped, the records still run. A check whose `valve` is open
-is skipped **before its module is imported**; a check that falls over prints one line to
-`stderr` and the event goes on. The timings of the run land in the event journal as one
-`hook.timing` event **by default** (`CLACOTO_HOOK_TIMING=0` — off, except a dropped record
-answer still leaves its `hook.timing` record); `CLACOTO_HOOK_TIMING=1` also adds the
-dispatcher's own `stderr` line.
-Whatever the checks said, the process prints **one merged JSON** — contexts and messages
-joined, `PreToolUse` carrying its deny inside `hookSpecificOutput`, the rest top-level — and
-exits 0; the dispatcher's own breakage is silence and 0 too.
-
-## For extensions: own tables, the same engine
-
-The tables are parameters, not constants: `clacoto_hook_run(event, matcher, data, checks=…,
-events=…)` and the one public entry `clacoto_hook_main(argv, checks=…, events=…)` run **the
-caller's** tables through the very loop above — order, kinds, valves before import, crash
-isolation, one merged JSON, always exit 0. Called without tables, the base's globals stand;
-the base's own behaviour is byte-identical either way.
-
-An extension's dispatcher is a module of its own (~10 lines) with its own
-`CLACOTO_<NAME>_HOOK_CHECKS`/`CLACOTO_<NAME>_HOOK_EVENTS` tables — its HOOK cards
-transcribed, the naming rule per subject (`claude_foo_` for `clacoto-foo`) — and a
-`__main__` that hands the pair to the entry:
-
 ```python
-if __name__ == '__main__':
-    from clacoto.clacoto.clacoto_hook import clacoto_hook_main   # the base engine
-    raise SystemExit(clacoto_hook_main(sys.argv[1:],
-                                       checks=CLACOTO_FOO_HOOK_CHECKS,
-                                       events=CLACOTO_FOO_HOOK_EVENTS))
+"""Checks for claude_hook_tool_usage: a minimal event returns a silent answer."""
+
+from claude_hook_tool_usage import claude_hook_tool_usage
+
+
+def test_claude_hook_tool_usage_answers_silent(monkeypatch):
+    """A minimal event returns an empty answer and never raises."""
+    monkeypatch.setattr('clacoto.tool_.tool_usage_bash.tool_usage_bash_log', lambda event: True)
+    assert claude_hook_tool_usage({'tool_input': {'command': 'ls'}}) == {}
 ```
 
-One dispatcher process per event of the extension's own; the extension's `hooks.json` lists
-its own targets (`Event[:matcher]`) and the base never lists an extension hook
-(`docs/guide/ecosystem.md` §3.2). The generator is reusable the same way — the extension's own
-regenerate script calls
+- The entry function is the file stem, takes exactly one `event: dict` parameter and returns a
+  `dict`. A `gate` returns the block object or `{}`; a `show` returns `{'systemMessage': …}` or `{}`.
+- The `HOOK` card is written literally, not built by a call or comprehension — the validator and
+  the live check read it statically. `matcher` is the tool-name pattern `hooks.json` writes.
+- A gate carries `valve`: the `CLAUDE_GATE_<WHAT>_PASS` variable that removes it. A `show` has no
+  valve. Over 1 s a card carries `budget_why`, a non-empty sentence.
+- The module top imports only the standard library. Layer imports, project tools and heavy
+  libraries are imported inside the function, on the events that need them.
+- The launcher lays the floors; the module body never finds the layer root (`__file__` walking,
+  `sys.path`). The `__main__` shim is the one place that bootstrap stays, because a hook file is
+  still run by path.
+- The shim calls `claude_hook_cli(<stem function>, HOOK)`; the function holds no stdin, print or exit.
+- The next-door test calls the function with a minimal event and with `{}` or a broken one; both
+  answer without an exception. Patch the core's function, not a core name in the hook.
+- The function writes only under its own `~/.cache` directory and reads probe and session flags
+  through the core helpers. The live check runs it with a temporary `HOME`; own breakage is the
+  shim's and dispatcher's `try`, and a traceback fails the live check.
 
-```python
-from claude_plugin.claude_plugin_hooks import claude_plugin_hooks_write_from
-claude_plugin_hooks_write_from(CLCOTO_FOO_HOOK_EVENTS,
-                               '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', ROOT, timeouts)
-```
+## 5. The rules
 
-(one entry per `(event, matcher)` row, `timeouts` an optional `{(event, matcher): seconds}`)
-and keeps a regenerate-and-compare test next door, the way `claude_plugin_hooks_test` holds
-the base's file.
+| Rule | Level | Checked | What is right | Why |
+|------|-------|---------|---------------|-----|
+| `public_after_private` | stop | lint | the entry function stands above private helpers | the hook's one function is the first thing a reader looks for; helpers follow (`rule/code.md` §3) |
+| `main_not_last` | stop | lint | the `__main__` guard is the very last block | a guard above a helper raises `NameError` when the hook runs by path (`rule/code.md` §3) |
+| `module_docstring` | stop | lint | the module docstring opens with a one-line summary | the first line is the title a search displays (`guide/project_tools.md`) |
+| `search_line` | stop | lint | the module docstring and the entry function carry a `Search:` line | the catalog finds a hook by the same line as a tool |
+| `cyrillic` | stop | lint | hook names and keys use Latin letters and English words | Cyrillic hook names break search and need a layout change (`rule/code.md` §1.2) |
+| `folder_word` | stop | lint | the stem continues the hook subject folder above it | the hook folder is the subject prefix, so the stem must carry it (`rule/code.md` §1.1) |
+| `function_prefix` | stop | lint | the public function starts with the file's namespace | the dispatcher calls `<stem>`, so the prefix and the name are the registration |
+| `function_grammar` | stop | lint | objects come first and the action last | the object names the hook area and the verb names its action (`rule/code.md` §1) |
+| `file_action` | stop | lint | a hook file names its subject; the action is the function | a file names its subject and its functions add their actions (`rule/code.md` §1) |
+| `package_dir` | stop | lint | a hook folder is a subject (`claude_hook`, `claude_dsh`, or the manifest's own) or a role (`gate`, `hook`) | the underscore would break the path the launcher lays |
+| `env_registry` | stop | lint | a hook env read names a variable declared in `config_.config_env` or the extension registry | a file, the linter and its generated page all read the same registry (`rule/env_config.md` §6) |
+| `alias_use` | stop | lint | code names the live name, not a registered deprecated alias; a past `remove_after` is a wall | the registry records old names so removal is planned; a call keeps the alias alive (`reference/alias_registry.md`) |
+| `alias_registration` | stop | lint | an alias site in the layer has a registry row; a `constant_reuse` row is always `look` | ? |
+| `test_file` | stop | lint | a `<stem>_test.py` stands next to the hook, with a minimal and a broken event | the hook's test travels beside it, proving the event contract |
+| `hook_registry` | stop | lint | the module has a literal `HOOK` card with the required keys, known event and kind, valid matcher and positive `budget_ms` | the card is what the dispatcher and the live check read; a missing key makes registration lie |
+| `hook_budget` | stop | lint | a `budget_ms` over 1 s carries a non-empty `budget_why` string | a hook runs on every tool call; over a second needs a reason in the card |
+| `hook_valve` | stop | lint | a gate's card carries a `CLAUDE_GATE_<WHAT>_PASS` valve | a broken gate without one blocks all work |
+| `hook_name` | stop | lint | the name prefix says `gate` or `show` as the card's `kind` does | the prefix is the registration: `claude_hook_`, `claude_dsh_`, or the plugin's own subject |
+| `hook_func` | stop | lint | the file stem names a top-level `<stem>(event)` function of one parameter | the dispatcher imports `<stem>` and calls it; no such function means nothing to call |
+| `hook_io` | stop | lint | no `print`, `sys.stdout`, `sys.stdin` or `sys.exit` outside the `__main__` shim | the shim owns the pipe and the exit code; a hook that prints or exits steps on it |
+| `hook_import` | stop | lint | the module top imports only the standard library; layer and heavy imports sit inside the function | the dispatcher pays a module-top import on every event, even when the hook skips |
+| `hook_root` | stop | lint | no `__file__` walk or `sys.path` in the module body; the `__main__` shim may bootstrap | the launcher lays the floors; finding the root again breaks in a plugin |
+| `hooks` | stop | live | the registered path exists, the `HOOK` card's event matches the wiring, and every hook runs without a traceback, exit `1`, non-JSON answer, or a show exiting `2`; an overrun stops only when the fastest of five cold runs is past twice the budget on a quiet machine | the suite never asks whether the wiring still points at the hooks, and both breaks look like a working agent |
+| `hooks` | look | live | an unregistered hook, a registered file with no card, a median over budget, a budget over 5x the median, or a busy machine's load | a hook nobody calls does nothing, and a budget that is too loose waves a regression through |
 
-## How to pick `budget_ms`
+## 6. Exceptions
 
-A hook is paid on **every tool call**, so its budget is not a safety cushion — it is the ruler
-the live check measures against. The honest number is **about twice the measured median, minimum
-100 ms**:
+Every hook lint rule is `look` on a file the change did not touch and `stop` when the change touches
+the card, the function or the quiet body; the live `hooks` rows run on the whole registry and carry
+their own levels. A helper under `hooks/` that is not wired and has no card is
+a tool, not a hook; a hook's `*_test.py` is a test. `cli_help` stands down for a hook because a
+hook has no flags.
 
-* measure it the way the check measures: `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .`
-  starts the checked hook **three times cold** — a fresh process, a temp `HOME` — and names the
-  measured **median** next to the budget in every timing finding; run the hook a few times by
-  hand from a cold start if you want the spread;
-* twice, because the median of a process start wobbles with the weather of the machine; the floor
-  of 100 ms, because below it the budget would measure the interpreter, not the hook;
-* a budget past twice the measurement goes blind: a hook that slows down 2-3x — the classic
-  regression, an import of the layer at module top, a journal scan that grew with the journal —
-  stays under it and passes. The live check says so: **a budget over 5x the measured median is a
-  `look`** (`budget too loose to detect regressions`), the measured median named next to it;
-* the `stop` asks more than the number, since 2026-12-18 (two test suites beside a push, load
-  ~11, a healthy hook held the deploy at `2.0 of its budget`): past twice the median the check
-  asks the **machine** first — load average per CPU over `DEPLOY_HOOKS_LOAD_PER_CPU` (0.75: a
-  quiet desk sits at 0.1-0.3, test suites push past 0.5) and the finding becomes a `look` naming
-  the load; on a quiet machine it comes back for **two more cold runs**, and only the **fastest
-  of the five** past twice the budget makes a `stop` — a slow moment the fastest run denies stays
-  a `look` ("not reproducible"). A verdict containing such a timing stop is never cached, so the
-  next push measures again rather than re-reading the line that held it;
-* a budget over **1 s** needs a word of excuse in the card — a `budget_why` string saying why
-  this hook may take over a second (`hook_budget` rule). Without it the validator reports; with
-  it, the number stands on what the sentence argues, and the live check still measures it.
+The live check is failure-soft by design: a hook that raises prints one line to `stderr` and lets
+the call through. A gate's valve is the deliberate way to mute it, and `budget_why` is the way to
+claim a budget over 1 s. A budget at or below 1 s needs no excuse.
 
-## The rules
+## 7. Moving old ones
 
-| Rule | Shape |
-|------|-------|
-| never raises | own breakage — a line in `stderr` and a silent pass; it is the shim's and the dispatcher's `try`, so the function holds none |
-| no path finding of its own | no `Path(__file__).parents[...]`, no `sys.path` line in the module body; the layer root — `clacoto_tools.config_.config_root`; the floors — the launcher's `PYTHONPATH`. Inside the `__main__` shim the bootstrap stays: a hook file is still run by path |
-| no writes to the real `HOME` | only its own directory under `~/.cache`, and the check runs it under a temporary `HOME` to prove it |
-| probe and session flags | read through the core's helpers (`tool_usage_is_probe`, `tool_usage_session_id`), never re-derived from the event |
-| heavy imports inside the function | at module top — `json` and the standard library only; the layer's modules and anything slow — at call time |
-| a test next door | `<stem>_test.py`: a minimal event, and a broken/empty one — both answers with no exception |
-| the name says the kind | a gate is `claude_hook_gate_*` / `claude_dsh_gate_*`, a show is `claude_hook_*` / `claude_dsh_hook_*`; `kind` in the card must match the prefix. An extension names its hooks after itself: the plugin manifest's `name` (`clacoto-foo`) allows its own subject `claude_foo_` — the same gate/show grammar, and `claude_foo/` is a subject folder |
-| the budget says the measurement | `budget_ms` — about twice the measured median, minimum 100 ms; over 1 s — only with a `budget_why` in the card (see "How to pick `budget_ms`") |
+Old hooks outside this shape are debt at `look`, not a wall: every finding over an untouched file
+is advisory. A hook is moved when someone opens it:
 
-## The migration checklist
+1. Rename the entry function to the file's stem, make it take exactly `event: dict` and return a
+   `dict` (`''` becomes `{}`, a remark becomes `{'systemMessage': …}`, a refusal is the block object).
+2. Add the literal `HOOK` card; make `event`, `matcher` and `kind` say what `hooks.json` says.
+3. Move layer imports from the module top into the function; leave the standard library at the top.
+4. Move the `sys.path` / `clacoto_tools.path` bootstrap into the `__main__` shim and call
+   `claude_hook_cli(<stem>, HOOK)` there.
+5. A gate: add the `valve` name it reads. A budget over 1 s: add the `budget_why` sentence.
+6. Add the next-door test: a minimal event and `{}` or a broken one, both answers with no exception;
+   patch the core function, not a name in the hook module.
+7. Run `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .` and the hook's test.
 
-Old hooks are debt, not a wall — 22 files still stand outside the shape (11 in this tree, 11 in the clacoto-dsh plugin), and every finding over them is `look`. A hook is moved when someone opens it:
-
-1. Rename the entry function to the file's stem, make it take `event: dict` and answer a dict
-   (`''` becomes `{}`, a remark becomes `{'systemMessage': …}`, a refusal — the block object).
-2. Add the `HOOK` card; make `event`/`matcher` say what `hooks.json` says.
-3. Move the layer imports from the module top into the function.
-4. Move the `sys.path` / `clacoto_tools.path` bootstrap out of the module top into the `__main__` shim —
-   a hook file is still run by path, the floors must be laid before the plumbing is imported — and
-   replace the `claude_hook_run` wrapper with `claude_hook_cli(<stem>, HOOK)`.
-5. A gate: a `valve` in the card (the old `CLAUDE_GATE_…_PASS` name it already reads).
-6. The test: call the function with a minimal event and with `{}` / a broken one — no exception,
-   a silent answer; patch the core's function (`monkeypatch.setattr(tool_usage_bash, …)`), not a
-   name in the hook module — the hook holds no core name any more.
-7. `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .` — the live check is green.
-
-A migrated hook keeps its file untouched: the same function, the same answer object. What moves
-is the registration: the event's row lands in `CLACOTO_HOOK_EVENTS`, and `hooks.json` — a
-generated file — is regenerated to the dispatcher's target for that event, one command instead
-of several. The table has no unwired events left: an old group argument in a settings file runs
-nothing but a line in `stderr` saying so, and `cct setup --claude-hooks` rewrites the entry.
-
-## What the validator reports
-
-| kind | means |
-|------|-------|
-| `hook_registry` | no `HOOK` card, or a card with an unknown/missing key, a bad event, a bad `budget_ms` |
-| `hook_budget` | `budget_ms` over 1 s with no `budget_why` string to justify it |
-| `hook_valve` | a gate with no `valve` — nothing to mute it by |
-| `hook_name` | the name prefix does not match `kind` (the subject is `claude_hook_`, `claude_dsh_`, or the plugin manifest's own `claude_<name>_`) |
-| `hook_func` | no `<stem>(event)` function of one parameter — the dispatcher has nothing to call |
-| `hook_io` | `print`, `sys.stdout`, `sys.stdin` or `sys.exit` outside the `__main__` shim |
-| `hook_import` | a heavy import at module top — the dispatcher pays it in every process |
-| `hook_root` | the hook finds the layer or the project itself (`__file__` walking, `sys.path`) |
-
-The general tool rules keep their force over a hook file too — a docstring with `Search:`, the
-file stem as the function prefix, privates below publics. `cli_help` stands down: a hook has no
-flags, its contract is the card. A `*_test.py` under `hooks/` is judged by the test profile, as
-everywhere (`docs/rule/pattern_tool.md`, "The test file"), and a helper module under `hooks/` — one
-the wiring does not reference and that carries no card — is judged by the tool profile whole.
-
-**Stop and look** — the same as everywhere: a rule over a definition your change touched **stops**,
-the same rule over the 22 files you did not touch is **look** debt, listed with `--full`.
-
-## Where the pieces live
-
-| page | piece |
-|------|-------|
-| `claude/hook/claude_hook.md` | the protocol: stdin JSON, the exit codes, the transcript tail |
-| `claude/hook/claude_hook_gate.md` | the interruption policy a gate's `valve` belongs to |
-| `claude/hook/readme.md` | the gates: what stands in the agent's path |
-| `rule/pattern_tool.md` | the sibling page: the shape of a module **tool**, which a hook is not |
-| `tool/deploy_integrate.md` § 14.5 | the `hooks` line that runs the registration live |
+The registration moves with the hook: its event row lands in `CLACOTO_HOOK_EVENTS`, and the
+generated `hooks.json` names the dispatcher for that event. How to register a new one is on
+[`docs/guide/hook_dispatcher.md`](../guide/hook_dispatcher.md); how to choose its budget is on
+[`pattern_hook_budget.md`](pattern_hook_budget.md).

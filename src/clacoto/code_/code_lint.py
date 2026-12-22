@@ -30,7 +30,7 @@ recipes or prose only.
 
 A test file (`*_test.py`, `test_*.py`, `conftest.py`, or a file under a `tests/` suite dir)
 is not a tool: the naming/Search/CLI rules above stand down, and the test rules apply
-(`docs/rule/pattern_tool.md`, "The test file"):
+(`docs/rule/pattern_test.md`):
 
 * `test_shape` (T1) — `<module>_test.py` beside the module it tests, or in a `tests/` dir;
 * `test_name` (T2) — a public test is named `test_<what>`, in Latin letters; a
@@ -112,6 +112,7 @@ Search: lint the tool pattern, check function order automatically, check Search 
 and naming rules, validate a module against the tool pattern, move private definitions
 below public ones, reorder defs in a file, put the __main__ hook last, autofix the
 deploy order gate, lint test files, check the test pattern, coverage by name.
+Documentation: code_lint
 
 `--fix` (or `code_lint_fix(path)`) moves the offending top-level private definitions
 below the last public one and the `__main__` hook to the very end. Each block travels
@@ -207,7 +208,7 @@ CODE_LINT_STOP_ALWAYS: frozenset = frozenset({CODE_LINT_SEARCH})
 
 # The test profile: rules over `*_test.py` (and `conftest.py`, and a `tests/` suite dir).
 # A test file is not a tool — the naming/Search/CLI rules above do not apply to it; these
-# do (`docs/rule/pattern_tool.md`, "The test file"). The order rules apply to tests too, but
+# do (`docs/rule/pattern_test.md`). The order rules apply to tests too, but
 # their debt is advisory there (see `_lint_file`).
 CODE_LINT_TEST_SHAPE = 'test_shape'          # T1: <module>_test.py beside the module, or tests/
 CODE_LINT_TEST_NAME = 'test_name'            # T2: a public test is named test_<what>, in Latin
@@ -416,7 +417,7 @@ def code_lint(root: str, profile: str = None, cyrillic: bool = True,
             rule is the same in both trees. A test file (`*_test.py`, `test_*.py`,
             `conftest.py`, or under a `tests/` dir) is routed to the **test profile**
             regardless of this choice — the tool naming/Search/CLI rules do not apply
-            to it (`docs/rule/pattern_tool.md`, "The test file").
+            to it (`docs/rule/pattern_test.md`).
         cyrillic: run the `tool_typo_cyrillic` lane; wiring points that already run it
             as their own check pass False, so a finding is not reported twice.
         base: git ref the changedness is measured against, in addition to HEAD
@@ -1615,8 +1616,8 @@ def _hook_checks(tree, path: Path, change: dict) -> list:
     Nothing is imported here — the card is read off the `ast` (`_hook_card_of`): a check must not
     run the code it checks, and the hook of a project may need a venv this machine has not.
 
-    ⚠ Every rule is `look` on a file the change did not touch: 26 hooks are alive on the old
-    shape, and the new one becomes a wall only for a hook someone is moving now.
+    ⚠ Every rule is `look` on a file the change did not touch: hooks outside the shape are
+    debt, and the new shape becomes a wall only for a hook someone is moving now.
 
     Search: hook profile on one module, hook card entry function quiet rules
     """
@@ -2509,7 +2510,7 @@ def _main(argv: list) -> int:
     parser = argparse.ArgumentParser(
         description='Check a file or a tree against the tool pattern: order, names, '
                     'docstrings, Search lines, tests, CLI — and the test profile over '
-                    '*_test.py (docs/rule/pattern_tool.md).')
+                    '*_test.py (docs/rule/pattern_test.md).')
     parser.add_argument('root', help='file or tree')
     parser.add_argument('--full', action='store_true',
                         help='list the whole debt, not only what must be fixed now')

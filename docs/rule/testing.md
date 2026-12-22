@@ -37,12 +37,12 @@ Requirements:
 A name is **in Latin letters**, like any identifier (`rule/code.md`, section 1). Cyrillic
 breaks the `-k` selection: you have to type the name by hand, and mid-command you need another
 layout. The test's docstring, meanwhile, is in **English** and explains what exactly is caught
-(the old "in Russian" line was stale — the measured tree is 98.7% English; `rule/code.md` §1.2).
+(`rule/code.md` §1.2).
 
 A test lives **next to the module it tests** — `<module>_test.py` beside `<module>.py`, in both
 trees; a `tests/` suite dir is for cross-cutting tests only. The mechanical shape (names,
 docstrings, asserts, order, the no-live-network stub) is the **test profile** of `code_lint`,
-assembled in `docs/rule/pattern_tool.md` ("The test file") and checked by `cct code_.code_lint`.
+assembled in `docs/rule/pattern_test.md` and checked by `cct code_.code_lint`.
 
 A name is built from the checked module's prefix and an English phrase about the essence — in the same
 namespace as the function itself:

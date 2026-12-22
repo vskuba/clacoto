@@ -5,7 +5,7 @@
 > in full; the checks they call (`tool_instead`, `deploy_precheck`,
 > `frontend_check_rules`) are described at their own modules.
 
-Two contract pages stand above the gates themselves: [`../../pattern_hook.md`](../rule/pattern_hook.md) —
+Two contract pages stand above the gates themselves: [`rule/pattern_hook.md`](../rule/pattern_hook.md) —
 the shape of the hook **module**, one function `<stem>(event) -> dict` plus the `HOOK` card, checked
 by `code_lint` (profile `hook`) and run live by the `hooks` line of `deploy_precheck`; read it before
 moving a hook to that shape — and [`tool/claude_hook.md`](../tool/claude_hook.md) — the hook contract: stdin JSON,

@@ -5,18 +5,47 @@
 
 Search: write documentation, where to put a page, documentation template, page structure, split a long page
 
-## 1. Before writing
+The body, text style and length are on [`pattern_docs_text.md`](pattern_docs_text.md); the tie between a
+tool and its page is on [`pattern_docs_tie.md`](pattern_docs_tie.md). This page owns the shape of the
+page and the rule table.
 
-1. **Search first:** `cct find --docs "<the question the page answers>"`.
-2. A page on this question exists → extend it. A second page means two versions of one rule, and
-   the reader cannot tell which one is right.
-3. Nothing fits → choose the place (§ 2, § 3) and start from the template:
-   `cct docs_.docs_lint --new <folder> <name>`.
+## 1. What it is for
 
-## 2. Which repository
+A reader arrives from search with one question. A page that answers one question, in the folder
+named by that question, is found and believed; two pages on one question are two versions of one
+rule and the reader cannot tell which is right. Search first, extend the existing page, and write a
+new one only when no page answers the question.
 
-The page lives in the repository of the code it describes, in `docs/` at the root. Code and page
-then change in one commit; in different repositories they drift apart.
+## 2. What counts as one
+
+A page is a markdown file under `docs/` (or `clacoto-tools/docs/`) in one of four folders; `docs/`
+itself holds only `readme.md` and there is no nesting. The folder is the question the reader came
+with:
+
+| Folder | The question | One page is |
+|--------|--------------|-------------|
+| `guide/` | How do I do it? | one job, from the first command to the check |
+| `rule/` | What is right, and why? | one topic; a file-shape page (`pattern_<kind>.md`) belongs here |
+| `tool/` | How does this tool work? | one module, or one group of modules used together |
+| `reference/` | Where do I look up a value? | one table or list |
+
+The folder also decides the tie: a `tool/` page is tied to a tool through `Documentation:`
+(`pattern_docs_tie.md`); `guide/`, `rule/` and `reference/` are general pages and no tool may name
+them in `Documentation:`. A general page mentions tools in its text and links to a tool page; neither
+is the tie. Steps go to `guide/`, the reasons behind them to `rule/`, and each links to the other.
+
+File names are lowercase Latin `snake_case` with `.md`; the topic comes first, so pages of one topic
+stand together, and the folder is not repeated (`rule/testing.md`, not `rule/testing_rules.md`). A
+`tool/` page starts with the namespace of one of its tools. A page has a title, a main point, a
+`Search:` line, and numbered sections; the exact head is in § 4.
+
+Nothing else is documentation: `README.md`, `CLAUDE.md`, skill files, plans, drafts and reports do
+not live in `docs/`.
+
+## 3. Where it lives
+
+The page lives in the repository of the code it describes, in `docs/` at the root, so code and page
+change in one commit; in different repositories they drift apart.
 
 | The page is about | It lives in |
 |-------------------|-------------|
@@ -25,176 +54,120 @@ then change in one commit; in different repositories they drift apart.
 | a plugin or a library | the `docs/` of its own repository |
 | a tool of one project, one machine | the `docs/` of that project; never a public repository |
 
-**One pattern, no exceptions.** A project's own tools and pages follow this page to the letter: the same
-folders, names, head, `Documentation:` line, lint and search. Nothing is configured per repository.
+One pattern, no exceptions: a project's own tools and pages follow this page to the letter — the
+same folders, names, head, `Documentation:` line, lint and search. Other repositories link to a page
+and never copy it. The pip build does not put `docs/` into the package today, so search finds pages
+only where a checkout exists.
 
-Other repositories link to a page and never copy it. The build puts `docs/` into the pip package,
-so search finds the page where no checkout exists.
+The contents table in `docs/readme.md` is generated from the page heads by
+`python -m clacoto.docs_.docs_blocks --docs`; never edit the generated block by hand. The rule rows
+are split by topic: page shape here, body and text on `pattern_docs_text.md` § 5, tie on
+`pattern_docs_tie.md` § 5. The linter,
+the tie checker, `cct find --docs` and the page/template commands (`cct docs_.docs_lint`) are on the
+branch that builds them and are not on master yet; the contents table itself exists now.
 
-**Not documentation**, and not kept in `docs/`: `README.md`, `CLAUDE.md`, skill files, plans,
-drafts, reports.
+## 4. The shape
 
-## 3. Which folder
-
-The folder is the question the reader came with:
-
-| Folder | The question | One page is |
-|--------|--------------|-------------|
-| `guide/` | How do I do it? | one job, from the first command to the check |
-| `rule/` | What is right, and why? | one topic; the shape of a file (`pattern_<kind>.md`) belongs here too |
-| `tool/` | How does this tool work? | one module, or one group of modules used together |
-| `reference/` | Where do I look up a value? | one table or list |
-
-`docs/` itself holds only `readme.md`. There are no other folders and no nesting: a deeper path is
-one more place to guess.
-
-A page that answers two of these questions is two pages. Steps go to `guide/`, the reasons behind
-them to `rule/`, and each links to the other.
-
-The folder also decides whether a page is tied to code:
-
-| Type | Folders | Tie to a tool |
-|------|---------|---------------|
-| about a tool | `tool/` | required, through `Documentation:` (§ 4) |
-| general | `guide/`, `rule/`, `reference/` | none: no tool may name such a page in `Documentation:` |
-
-A general page mentions tools in its text, and a tool's page links to a rule. Neither is the tie.
-
-## 4. The tie between a tool and its page
-
-Every tool names its page in the module docstring, right after `Search:`:
-
-```python
-"""Extract the text of a PDF page by page.
-
-Search: pdf text, read pdf, extract text from pdf
-Documentation: pdf_tooling
-"""
-```
-
-A tool without the line, a line naming a missing page and a `tool/` page no tool names are errors.
-How the pair is kept true — fingerprints, syncing, the independent reader — is in
-[pattern_docs_tie.md](pattern_docs_tie.md).
-
-## 5. File name
-
-- Lowercase `snake_case`, Latin letters, `.md`.
-- The topic comes first, so pages of one topic stand together: `deploy_env.md`, `deploy_ship.md`.
-- The folder is not repeated in the name: `rule/testing.md`, not `rule/testing_rules.md`.
-- A `tool/` page starts with the namespace of one of its tools, so the pages of one namespace stand
-  together. The rest depends on what the page covers.
-
-| The page | Its name | Example |
-|----------|----------|---------|
-| one tool | the module name | `tool/deploy_integrate.md` |
-| a group of tools | the namespace and the topic | `tool/pdf_tooling.md` |
-| a job | what is done | `guide/plugin_release.md` |
-| a rule | what it is about | `rule/testing.md` |
-| the shape of a file | `pattern_` and the kind | `rule/pattern_tool.md` |
-| a table | what it lists | `reference/env_registry.md` |
-
-## 6. The head of a page
-
-Every page starts the same way, because search and the contents table read exactly these lines:
+A complete sample page:
 
 ```markdown
-# <Title> — <what it is about, in one line>
+# Sample pattern — one page that answers one question
 
-> <The main point in one or two sentences: enough for a reader with no time.>
+> A short answer a reader can act on without reading further.
 
-Search: <phrase>, <phrase>, <phrase>
+Search: sample page head, one question one page, seven section pattern
 
-## 1. <Section>
+## 1. What it is for
+
+The question this page answers.
+
+## 2. What counts as one
+
+The boundary of the thing.
+
+## 3. Where it lives
+
+The files and folders it belongs to.
+
+## 4. The shape
+
+The complete sample and the parts a reader copies.
+
+## 5. The rules
+
+The rule table.
+
+## 6. Exceptions
+
+What is allowed and what is not checked.
+
+## 7. Moving old ones
+
+The steps for an existing page.
 ```
 
 | Part | Requirement |
 |------|-------------|
-| Title | one H1, with the explanation after the dash |
-| Main point | the answer itself, not "this page describes…" |
-| `Search:` | 3–8 phrases in the words of someone who does **not** know the page: the task or the symptom, not the file name |
+| Title | one H1, with the explanation after the dash: `# <Title> — <what it is about>` |
+| Main point | a blockquote before the first section, the answer itself, not "this page describes…" |
+| `Search:` | 3–8 phrases in the words of someone who does not know the page: the task or symptom, not the file name |
 | Sections | numbered `## 1.`, `### 1.1`; the heading says what is inside, because search returns it as `file § number` |
 
-## 7. The body, by folder
+The body, the required parts for each folder, the text rules and the length table are on
+[`pattern_docs_text.md`](pattern_docs_text.md).
 
-| Folder | Required | Order |
-|--------|----------|-------|
-| `guide/` | numbered steps with commands; how to check the result; what to do when a step fails | before you start → steps → check → if it fails |
-| `rule/` | a reason for every rule; ❌ and ✅ side by side where a mistake is likely | the rule → the reason → an example |
-| `tool/` | purpose; how to run it; known problems | purpose → commands → how it works → known problems |
-| `reference/` | one line on how to read the table; for a generated page, the command that renders it | the note → the table |
+## 5. The rules
 
-A `tool/` page does not list functions: their contract is in the docstrings, next to the code. The
-page tells what a docstring cannot: the order of calls, why it is built this way, where it breaks.
+| Rule | Level | Checked | What is right | Why |
+|------|-------|---------|---------------|-----|
+| `folder` | stop | lint | a page lives only in `guide/`, `rule/`, `tool/` or `reference/` | the folder is the question the reader came with, so a wrong folder is a wrong question |
+| `name` | stop | lint | page names are lowercase Latin `snake_case` and do not repeat the folder word | the topic comes first so pages of one topic stand together; a repeated folder word is noise |
+| `nesting` | stop | lint | no subfolders below the four folders | a deeper path is one more place to guess |
+| `root_page` | stop | lint | the docs root holds only `readme.md` | the root is the index; pages live by question in the four folders |
+| `title` | stop | lint | title is `# Name — explanation` on one line | search and the contents table read exactly these lines |
+| `main_point` | stop | lint | a blockquote before the first section states the main point | enough for a reader with no time |
+| `search` | stop | lint | `Search:` lists 3 to 8 phrases | the reader who does not know the page asks with these words |
+| `search_duplicate` | stop | lint | one `Search:` phrase belongs to one page only | both pages claim to answer one question |
+| `sections` | stop | lint | sections are numbered 1, 2, 3 and subsections 1.1, 1.2 | search returns a heading as `file § number` and the reader must recognize it |
+| `link` | stop | lint | relative links point to existing files | ? |
+| `anchor` | stop | lint | an anchor names a heading that exists | ? |
+| `section_ref` | stop | lint | a `§` reference names a section that exists | ? |
+| `allow` | stop | lint | an exception names a rule and a non-empty reason, and silences a finding | a false alarm is silenced in the page with a reason; a marker that silences nothing is a hole |
+| `command` | stop | lint | a command names an existing module and a known long option | ? |
 
-## 8. Text
+## 6. Exceptions
 
-1. **A rule with its reason.** Without a reason it is broken at the first inconvenience.
-2. **Present tense, what is true today.** "The schema lives in one file", not "should live". History
-   is in git.
-3. **Short sentences, plain words.** "It is important to note" and the like are deleted.
-4. **A table for similar items**, a list for steps, a paragraph for a reason.
-5. **Gaps are named.** What is not built or not checked is said plainly, otherwise an incident
-   finds it.
-6. **The language of the repository.** Clacoto packages are written in English.
+A false alarm is silenced in the page itself with a reason:
 
-A page never contains secrets, not even expired or sample ones, nor personal data. A public
-repository also holds no private names, domains or addresses.
+```html
+<!-- pattern_lint: allow <rule> — <why> -->
+```
 
-## 9. Length
+The `docs_lint:` spelling is accepted too. A marker with no reason, or one that silences no finding
+on its page, is itself a stop. The rule may be a family alias: `search`, `duplicates`,
+`duplication`, `links`, `commands`, `sections` or `length`. Every run prints how many exceptions
+there are; an invented sample uses the same marker (`allow command`).
 
-| Lines | What it means |
-|-------|---------------|
-| up to 200 | normal |
-| 201–300 | a warning: look for a second topic |
-| over 300 | does not land: split it |
+The documentation linter is switched on per repository: `docs_lint_switch` is true only when every
+docs root holds nothing but `readme.md` and the four folders. While the switch is off the deploy
+precheck prints one line with the counts and never stops; when it is on it lints the merged whole
+tree and stops on a `stop` finding. The linter itself, the tie checker, `cct find --docs`, the
+template/sync commands and the pip `docs/` package are not built on master yet; the generated
+contents table is built.
 
-Split by question (§ 3), not by "part 1" and "part 2". Generated pages have no limit.
+The old page claimed a page about code of another repository warns and a page that is not among the
+first three search results stops. The linter has no such checks; search ranking is not a docs rule.
+A page must still be read by someone other than its author for clarity and truth.
 
-## 10. One fact, one place
+## 7. Moving old ones
 
-| What two pages share | Verdict |
-|----------------------|---------|
-| the same `Search:` phrase | stop: both claim to answer one question |
-| a copied run of text (12 words in a row) | stop: keep it in one page, link from the other |
-| many rare words | warning, with both pages named: a person decides |
-
-Common words weigh little: two pages about releases both say "version" and are not duplicates. Code
-blocks and generated pages are not compared.
-
-## 11. What is checked
-
-`cct docs_.docs_lint <file|folder>` runs after a page is written and again before a branch lands.
-
-| Stops | Warns |
-|-------|-------|
-| a wrong folder or file name | over 200 lines |
-| no title, main point, `Search:` or section numbers | many rare words shared with another page |
-| a missing required section (§ 7) | traces of history: "previously", "no longer" |
-| a broken link, or a `§` that does not exist | a page about code of another repository |
-| a broken tie between a tool and its page (§ 4) | |
-| a command in the text whose tool or option does not exist | |
-| the page is not among the first three results for its own `Search:` phrases | |
-| over 300 lines; a duplicate (§ 10) | |
-
-Old pages get no allowance: the check is switched on for a repository once every page there passes,
-and from then on any violation holds the landing. The contents table in `docs/readme.md` is rendered from the page heads and is not edited by hand.
-
-**Exceptions.** A false alarm is silenced in the page itself, with a reason:
-`<!-- pattern_lint: allow <rule> — <why> -->`. A sample with invented names is marked the same way,
-`allow command`. Every run prints how many exceptions there are.
-
-A machine cannot see whether a page is clear, true and about one thing. Someone other than the
-author reads every new page for that.
-
-⚠ **Not built yet:** `docs_lint`, `cct find --docs`, the contents table made from page heads, and
-`docs/` inside the pip package.
-
-## 12. Keeping it true
-
-- The code and its page change in one commit. "Later" does not come.
-- A page that no longer matches the code is fixed or deleted: a stale page is worse than none,
-  because it is believed.
-- A new tool ships with its `Documentation:` line, and with a page when no existing one covers it.
-- The last tool of a page is deleted together with the page.
-- `CLAUDE.md` keeps one line about `cct find --docs` and the rules needed in every session; it does
-  not list pages.
+1. Search the question first; extend the page that already answers it, or choose the folder and start
+   from the template (`cct docs_.docs_lint --new <folder> <name>`, on the branch that builds it).
+2. Move the page to the right folder and name, give it the head from § 4 and number its sections; replace
+   history with present tense.
+3. Fix broken links and `§` references; keep a copied rule in one page and link to it from the other.
+4. If the body carries a second topic, split it by question into a linked page; body, text and length
+   rules are on `pattern_docs_text.md`.
+5. Keep code and page in one commit; a page whose code is gone is fixed or deleted with its last tool.
+   `CLAUDE.md` names the rules, never the list of pages; the generated contents table is refreshed with
+   `python -m clacoto.docs_.docs_blocks --docs`.

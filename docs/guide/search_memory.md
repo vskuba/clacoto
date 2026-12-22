@@ -121,7 +121,7 @@ card; this is the function it will call.
 
 ## 6. Storage and safety
 
-Per project (`rule/pattern_outcome.md` §5): trusted records committed in `.clacoto/memory/`, machine-local
+Per project (`rule/pattern_outcome.md` §3): trusted records committed in `.clacoto/memory/`, machine-local
 drafts/counters gitignored in `.clacoto/memory/local/`. The root is the MAIN checkout — a worktree
 writes the main store. No `.clacoto/` — a no-op. Writes are atomic; the local counters ride under an
 exclusive file lock (parallel subagents share one store); every write is failure-soft.

@@ -92,7 +92,7 @@ both from the same recon: a **held** verdict lives only `CLAUDE_HOOK_GATE_DEPLOY
 (a momentary failure must not hold the tree for a day), and a verdict held by a **hook-timing**
 finding is never cached at all — timing is a fact of the machine of the moment, not of the
 tree, so the retry of a false hold re-measures instead of re-reading the line that held it
-(`docs/rule/pattern_hook.md`, "How to pick `budget_ms`"). Where git cannot name the tree, there is
+(`docs/rule/pattern_hook_budget.md`). Where git cannot name the tree, there is
 no cache and every push is checked.
 
 ### 4.1 ⚠ A repository that is not of the ecosystem is judged on its own merits

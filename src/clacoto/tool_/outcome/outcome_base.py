@@ -4,6 +4,7 @@ The outcome primitives: the record shape, its lint, the per-project store, the d
 Search: outcome record shape and lint, the outcome store access, atomic outcome write, the outcome
 file lock, the explicit (stated) draft builder, intent id from a normalized query, values to
 placeholders.
+Documentation: tool_find
 
 One learned answer to a search intent is one OUTCOME record (`docs/rule/pattern_outcome.md`): six pattern
 fields plus the query wordings that led to it. This leaf owns everything that defines and keeps such

@@ -1,29 +1,46 @@
-# Tool pattern: the one shape of a module tool (`code_lint`)
+# Tool pattern — the one shape of a module tool (`code_lint`)
 
-The canonical description of the shape every module tool carries in **both** trees — the layer's
-`src/clacoto/**` and a project's `.clacoto/tools/**`. The naming grammar, the underscore policy and
-the docstring style each keep their own page (`rule/code.md`, `rule/naming.md`,
-`rule/english_style.md`) — they describe a piece; this page assembles the whole and is what the
-validator encodes. The validator is `src/clacoto/code_/code_lint.py`:
+> Every module tool in the layer and in a project has the same name grammar, order, docstrings and
+> command-line contract. One shape lets a reader find the tool, lets the validator judge it, and keeps
+> one mistake from being copied into every new file.
 
-    cct code_.code_lint <file|dir> [--json] [--full] [--fix] [--profile layer|project]
-    cct code_.code_lint <dir> --coverage      # public functions no test names — a hint, never a gate
+Search: module tool shape, tool file name rules, public function prefix, runnable module cli, private function order
 
-It also runs by itself in two plug-in points: the edit checkpoint
-(`claude_hook_gate_code_review`) and the `lint` line of `deploy_precheck`. Both pick up the
-test profile automatically — a `*_test.py` in the batch is judged by the test rules below.
+The naming grammar, the underscore policy and the docstring style keep their own pages
+(`rule/code.md`, `rule/naming.md`, `rule/english_style.md`) — they describe a piece; this page
+assembles the whole and is what the validator encodes. The validator is
+`src/clacoto/code_/code_lint.py`; its command and options are on
+[`docs/tool/code_lint.md`](../tool/code_lint.md).
 
-> **Not this kind of tool.** `docs/rule/llm_tool.md` describes tools of a different kind — functions
-> a DB registry calls from the scenario engine (async, returning a `dict`, errors as values).
-> Their contract stays there, untouched; the module tools below are what `src/clacoto/**` and
-> `.clacoto/tools/**` are actually written by, run through `cct` / `python -m`.
->
-> **And not a hook.** Under `hooks/**` a module the wiring registers (or that carries a `HOOK`
-> card) answers an event, not a command line — its own shape and its own profile:
-> `docs/rule/pattern_hook.md`. Every other module under `hooks/**` — a shared shim, a helper, the
-> plumbing — is an ordinary tool and owes the shape below.
+## 1. What it is for
 
-## The file
+Without one shape every tool spells its name, argument parser, order and docstring differently.
+The reader cannot guess what a module does from its name, the search cannot find it, and the
+validator cannot judge it. The pattern gives every tool one name, one order and one contract for
+its command line.
+
+## 2. What counts as one
+
+A module tool is a public Python module in `src/clacoto/**` or in a project's
+`.clacoto/tools/**`, run through `cct` or `python -m`. The tool rules cover its file name, its
+public functions, its module and function docstrings, its argument parser and its next-door test.
+
+Three neighbours are not this kind:
+
+- **Not an LLM tool.** `docs/rule/llm_tool.md` describes functions a DB registry calls from the
+  scenario engine (async, returning a `dict`, errors as values). Their contract stays there.
+- **Not a hook.** A module under `hooks/**` that the wiring registers, or that carries a module-level
+  `HOOK` card, answers an event rather than a command line — `docs/rule/pattern_hook.md`. Every other
+  module under `hooks/**` (a shared shim, a helper) is an ordinary tool and owes this shape.
+- **Not a test.** A `*_test.py`, `test_*.py`, `conftest.py` or a file under a `tests/` suite dir is
+  judged by the test profile — `docs/rule/pattern_test.md`.
+
+## 3. Where it lives
+
+Both trees follow the same rules: the layer's `src/clacoto/**` and a project's `.clacoto/tools/**`.
+The layer's package folders may drop the trailing underscore when the bare name is free; a project's
+package folders always keep it (`rule/naming.md`). A runnable module keeps its test next door: a
+`note_take.py` goes with `note_take_test.py` in both trees.
 
 | Rule | Shape |
 |------|-------|
@@ -33,11 +50,28 @@ test profile automatically — a `*_test.py` in the batch is judged by the test 
 | package folders: a project's always `<name>_`; the layer's bare unless the bare name is a keyword or stdlib | `deploy_/`, `note_books_/`; `code_/`, `tests_/` (`rule/naming.md`) |
 | a runnable module keeps its test next door | `note_take.py` + `note_take_test.py` — in both trees |
 
-⚠ An old file whose name breaks the rule is **not** a wall: the validator advises about the debt
-(`--full`) and stops only on a file the change makes new. The wrong name is renamed when someone
-touches the name itself — which is what "rename it when you edit it" means for a name rule.
+Where the pieces live:
 
-## The module
+| page | piece |
+|------|-------|
+| `rule/code.md` | the grammar and the order, with their reasons (§1, §3, §7) |
+| `rule/naming.md` | the trailing underscore in package names, both directions |
+| `rule/english_style.md` | the `Search:` line form and its typo catching |
+| `guide/project_tools.md` | the same contract seen from the project side |
+| `rule/llm_tool.md` | the other tool kind: DB registry, scenario engine |
+| `rule/pattern_hook.md` | the other module kind: a Claude Code hook under `hooks/**` |
+| `rule/pattern_test.md` | the test profile automatically applied to test files |
+| `tool/code_lint.md` | the command, its profiles, levels and debt ratchet |
+
+⚠ An old file whose name breaks the rule is **not** a wall: the validator advises about the debt
+with `--full` and stops only on a file the change makes new. The wrong name is renamed when someone
+touches the name itself.
+
+## 4. The shape
+
+Complete sample — the module `note_take.py` and its next-door test `note_take_test.py`:
+
+<!-- pattern_lint: allow command — the sample module is invented and not in the catalog -->
 
 ```python
 """Take notes into the book — notes of a work session, one file per day.
@@ -51,18 +85,20 @@ CLI:
 """
 import argparse
 import sys
+from pathlib import Path
 
 
 def note_take_note(text: str) -> str:
     """Take one note into today's page: why to call it, in the task's words.
 
-    Search: take a note, add a note to the book
+    Search: take a note, add a note to the book, append a work log line
     """
-    ...
+    return text
 
 
 def _today_page() -> Path:
     """Privates are named by meaning, sit below all publics, need no Search line."""
+    return Path('today.md')
 
 
 def _main(argv: list) -> int:
@@ -76,120 +112,69 @@ if __name__ == '__main__':
     raise SystemExit(_main(sys.argv[1:]))
 ```
 
-* A public function's name starts with the file's namespace — the stem, its trailing `_` not
-  part of it (`rule/code.md` §1.1). A helper that does not deserve to be found by search
-  becomes **private** `_`; public means "someone will search for it".
-* Privates live **below all publics**, the `__main__` guard is the very last line; order that
-  drifted is repaired by `code_lint --fix`.
-* The `Search:` line is required **twice**: in the module docstring and in every public function
-  docstring, in both trees (the form — 3–8 English phrases, `rule/english_style.md` §3). A misspelled
-  marker (`Searh:`) is caught by `tool_catalog --typos`, not missed.
-* The `Documentation:` line is required **once**, in the module docstring, right after `Search:`:
-  the name of the page in `docs/tool/` that explains the tool, without folder and extension.
-  Several tools may name one page. A missing line, a page that does not exist and a page no tool
-  names are all errors — `rule/pattern_docs_tie.md`.
-* A runnable module parses its arguments with `argparse` (or the layer's `ToolArgumentParser`),
-  and `_main(argv) -> int` returns the exit code — `--help` says what the flags do.
-* Names, comments and docstrings are Latin letters and English words (`rule/code.md` §1.2);
-  `code_lint` reports Cyrillic the way the old `code_cyrillic` lane did.
-
-## The test file
-
-A test is not a tool: the catalog does not index it, so the naming/Search/CLI rules above stand
-down. A file is a test when it is `*_test.py` or `test_*.py`, when it is pytest's `conftest.py`,
-or when it lives under a `tests/` suite dir. (`clacoto_tools/tests_/e2e/` is harness code, not a
-suite dir — its part is `tests_`, and its files carry no `_test` suffix; the test rules skip it.)
-
-| Rule | Shape |
-|------|-------|
-| **T1** the file is `<module>_test.py` **beside the module it tests**, or in a `tests/` suite dir for cross-cutting tests | `note_take.py` + `note_take_test.py`; `tests/layer_root_test.py` |
-| **T2** a public test is named `test_<what>`, in Latin letters and English words; a `@pytest.fixture` is glue and keeps its public name | `test_note_take_returns_the_note`; a helper that is not a test becomes private `_` |
-| **T3** the module docstring says what is covered (no `Search:` line is asked of a test) | `"""Checks for note_take: the note comes back as written."""` |
-| **T4** every `test_` function has a one-line docstring saying what it catches | `"""The note text is returned unchanged."""` |
-| **T5** a network import pairs with a stub/guard in the file (advisory) | `import requests` + `monkeypatch`/`http_mock_guard` (`rule/testing.md` §5.1) |
-| **T7** one helper body copied across ≥3 test files → a shared fixture (advisory) | `_rows` in three files → the family `conftest.py` |
-| **T8** a test asserts, uses `pytest.raises`, delegates to a local asserting helper, or documents itself `no-assert` | `assert …`, `with pytest.raises(…):`, `_refused(…)`, or `"""A no-assert test: …"""` |
-| **order** public tests above, private helpers/fixtures below — the same rule as code | `--fix` moves a helper below the last test |
-
 ```python
 """Checks for note_take: the note comes back as written."""
+
+from note_take import note_take_note
 
 
 def test_note_take_returns_the_note():
     """The note text is returned unchanged."""
     assert note_take_note('x') == 'x'
-
-
-def _note_fixture() -> str:
-    """Privates sit below the tests, exactly as in a tool."""
-    return 'x'
 ```
 
-* The docstring is in **English**, like every identifier and comment (`rule/code.md` §1.2,
-  `rule/testing.md` §2) — the old "docstring in Russian" line was stale; the measured tree is
-  98.7% English.
-* **T9** (`--coverage`) reports public functions of non-test modules that no test file references
-  by name. It is a **hint, never a gate**: a function may be covered indirectly, and a name search
-  cannot see that. It exits 0 whatever it says.
-* `conftest.py` is glue: it gets the module-docstring and network checks and the order rule, but
-  no shape/name/docstring/assert rule — it holds fixtures, not `test_` functions. A
-  `@pytest.fixture` inside a test file is glue too: T2 leaves its public name alone.
+- A public function starts with the file's namespace — the stem, its trailing `_` not part of it
+  (`rule/code.md` §1.1). A helper nobody searches for becomes private `_`.
+- Privates live below all publics; the `__main__` guard is the very last line. Drifted order is
+  repaired by `code_lint --fix`.
+- The `Search:` line is required in the module docstring and in every public function, in both
+  trees (3–8 English phrases, `rule/english_style.md`). A misspelled marker is reported by
+  `code_lint` as `search_line`.
+- The `Documentation:` line is required once, in the module docstring right after `Search:`: the
+  page name in `docs/tool/` without folder and extension. The tie and its check are on
+  [`pattern_docs.md`](pattern_docs.md) and [`pattern_docs_tie.md`](pattern_docs_tie.md); the check is
+  being built on another branch and is not on master yet.
+- A runnable module parses arguments with `argparse` or the layer's `ToolArgumentParser`, and
+  `_main(argv) -> int` returns the exit code; `--help` says what the flags do.
+- Names, comments and docstrings are Latin letters and English words (`rule/code.md` §1.2).
 
-## What the validator reports
+## 5. The rules
 
-| kind | means |
-|------|-------|
-| `module_docstring` | no summary line telling what the module is about |
-| `search_line` | no `Search:` line — in the module docstring or a public function (a misspelled marker reports here too) |
-| `documentation_line` | no `Documentation:` line in the module docstring, or the page it names does not exist (not built yet) |
-| `cyrillic` | Cyrillic letters where English belongs (§1.2) |
-| `folder_word` | the file name continues no word of any folder above it |
-| `function_prefix` | a public function does not start with the file's namespace |
-| `function_grammar` | an action stands before an object inside a name |
-| `file_action` | an action verb in the file name — rename while it is new |
-| `package_dir` | a package folder breaks the underscore policy (`rule/naming.md`) |
-| `test_file` | a runnable tool without its next-door `_test.py` |
-| `cli_help` | a runnable module without the argument-parsing contract |
-| `test_shape`, `test_name`, `test_docstring`, `test_assert` | the test profile T1/T2/T4/T8 over a `*_test.py` |
-| `test_network`, `test_duplicate` | the test profile T5/T7 — advisory only |
-| `public_after_private`, `main_not_last` | the two order rules — always stop in a tool, `--fix` moves the block; in a test the debt is look |
+| Rule | Level | Checked | What is right | Why |
+|------|-------|---------|---------------|-----|
+| `public_after_private` | stop | lint | every private definition is below the last public one; `--fix` moves the block | the file is opened to learn what the module can do, not how it does it (`rule/code.md` §3) |
+| `main_not_last` | stop | lint | the `__main__` guard is the very last block; `--fix` puts it there | a guard above a private definition raises `NameError` when the module runs (`rule/code.md` §3) |
+| `module_docstring` | stop | lint | the module docstring opens with a one-line summary | the first line is what `cct find` catches and `cct list` shows (`guide/project_tools.md`) |
+| `search_line` | stop | lint | a `Search:` line sits in the module docstring and in every public function | a missing line makes a tool unfindable |
+| `cyrillic` | stop | lint | names, keys and identifiers use Latin letters and English words | Cyrillic names need a layout change to type or select (`rule/code.md` §1.2) |
+| `folder_word` | stop | lint | the file name continues a word of a folder above it | the folder chain is part of the name's namespace (`rule/code.md` §1.1) |
+| `function_prefix` | stop | lint | every public function starts with the file's namespace | ? |
+| `function_grammar` | stop | lint | objects come first and the action last | a verb before an object breaks the namespace and scatters neighbors (`rule/code.md` §1) |
+| `file_action` | stop | lint | a file name carries objects; the action lives in its functions | the file names the subject and its functions add their actions (`rule/code.md` §1) |
+| `package_dir` | stop | lint | a package folder follows the trailing-underscore policy | a bare name can shadow a stdlib or installed library (`rule/naming.md`) |
+| `test_file` | stop | lint | a runnable tool keeps `<stem>_test.py` next to it | ? |
+| `cli_help` | stop | lint | a runnable module parses arguments with argparse or `ToolArgumentParser`, and `--help` explains the flags | ? |
+| `env_registry` | stop | lint | an env read names a variable declared in `config_.config_env` or the extension registry | one registry feeds the files, the lint and the generated page, so they cannot drift (`rule/env_config.md` §6) |
+| `alias_use` | stop | lint | code names the live name, not a registered deprecated alias; a past `remove_after` is a wall | the registry records old names so removal is planned; a call keeps the alias alive (`reference/alias_registry.md`) |
+| `alias_registration` | stop | lint | an alias site in the layer has a registry row; a `constant_reuse` row is always `look` | ? |
 
-## Stop and look
+## 6. Exceptions
 
-A rule over code your change touched (against `HEAD`, or a `--base` ref) **stops**: exit code 1.
-The same rule over code you did not touch **looks**: it rides along silently and is listed only
-with `--full` — an old tree is debt, not a wall, and a task of one file must not turn into a task
-of the whole repository. The order rules and the `__main__` rule keep the old always-stop
-behaviour in **tool** files: the checker was once its own module, `code_def_order.py`, and the
-order rules stop there because that is where they always stopped (the deprecated address was
-removed on 19.12 — `code_.code_lint` is the only one). In a **test** file the order rule reads the same but its debt is `look` —
-321 files grew helpers-first, and `--fix` moves them when someone touches the file. The test
-profile's T1/T2/T3/T4/T8 stop for new/changed code; T5/T7 are advisory; T9 never gates.
+`code_lint` has no per-file `allow` marker: an untouched file's finding is debt at `look`, and a
+changed definition's finding is `stop`. The `pattern_lint: allow` marker belongs to the documentation
+linter's page check (`pattern_docs.md` §6), on the branch that builds it; `code_lint` has none.
 
-**The severity switch.** A rule can be promoted from "debt in an old file" to a wall everywhere:
-the registry `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the kinds that **stop in every file**,
-touched or not. It names `search_line` (since 18.12, when the five repos paid that debt): a missing
-`Search:` line makes a tool unfindable, so every missing line stops the deploy, in a touched file or
-not. Another rule joins the set the same way, one word, once its debt is paid.
+A kind's exception is its profile: a test file is routed to the test profile, a wired or card-carrying
+hook to the hook profile, and `cli_help` stands down for a hook because a hook has no flags.
 
-**The debt ratchet.** Paying debt down is optional; adding it is not. The `debt` line of
-`deploy_precheck` counts every rule's `--full` findings over the whole tree under check and
-compares them with the counts on the base (`origin/master`): a rule whose count **grew** stops the
-deploy, naming the rule, the before → after counts and the new offenders; a rule that shrank or
-held passes. The base counts are cached by tree hash (`~/.cache/clacoto/lint_debt/`), so the slow
-half — linting the base revision — runs only when the base moves. Each run also records its
-per-rule counts as a `lint.debt` journal event, which the stats report reads: the Clacoto section's
-"Lint debt" table shows rule × repo, the latest count and its change against the previous interval.
-The ratchet is the backstop for growth the changed-file `lint` line cannot see (an untracked new
-file, a hole in the changedness reasoning) and the trail that makes the whole-repo debt visible.
+## 7. Moving old ones
 
-## Where the pieces live
+1. Run the validator over the folder and read the `stop` findings; `--full` lists the untouched debt.
+2. Fix the name or the docstring only when the change touches it; an old wrong name is advised, not
+   demanded. The changed file's new definition stops.
+3. Run `code_lint --fix --dry` to see the order moves, then `code_lint --fix` to apply them.
+4. Add the next-door test and the missing `Documentation:` line when the tool is new or its page is
+   being written.
+5. Run the validator again and the tool's test; a clean run has no `stop` findings.
 
-| page | piece |
-|------|-------|
-| `rule/code.md` | the grammar and the order — **why** the shape is this (§1, §3, §7) |
-| `rule/naming.md` | the trailing underscore in package names, both directions |
-| `rule/english_style.md` §3 | the `Search:` line form and its typo catching |
-| `guide/project_tools.md` §3 | the same contract seen from the project side |
-| `rule/llm_tool.md` | the other tool kind: DB registry, scenario engine |
-| `rule/pattern_hook.md` | the other module kind: a Claude Code hook under `hooks/**` — the `<stem>(event)` function and the `HOOK` card |
+History is in git: an old module path or a removed rule is not repeated on the page.

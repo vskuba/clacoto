@@ -733,7 +733,7 @@ async def mysql_pool_get() -> Pool:
     """
 ```
 
-A module as a whole is described not by a docstring but by a page in `docs/` — `rule/pattern_docs.md`, §7.
+A module as a whole is described not by a docstring but by a page in `docs/` — `rule/pattern_docs_text.md`, §4.
 
 ## Automatic checks
 
@@ -864,7 +864,7 @@ done
 ```
 
 Traces of a failed edit in prose — a letter substituted from another alphabet, glued-together words,
-a repetition. Goes before a commit together with the other checks (`rule/pattern_docs.md`, §6.0):
+a repetition. Goes before a commit together with the other checks (`tool/tool_typo.md`):
 
 ```bash
 PYTHONPATH=. python3 -m clacoto.tool_.tool_typo

@@ -65,6 +65,7 @@ per dispatcher process, as the agent pays for it: one line, not one per check.
 
 Search: check the hook wiring before a layer push; run every registered hook live; hooks.json
 against the hook files; is a hook registered and missing.
+Documentation: deploy_integrate
 """
 import json
 import os
@@ -585,7 +586,7 @@ def _timing_of(rel: str, event: str, budget: float, samples: list, again=None) -
         return _marked([_look(where, f'its card budgets {budget:.0f} ms against a measured median of '
                                      f'{number:.0f} ms — {budget / number:.1f} of it: budget too loose '
                                      'to detect regressions, take it to about twice the measurement '
-                                     '(docs/rule/pattern_hook.md)')])
+                                     '(docs/rule/pattern_hook_budget.md)')])
 
     return []
 

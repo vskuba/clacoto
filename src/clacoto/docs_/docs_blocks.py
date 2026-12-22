@@ -2,6 +2,7 @@
 Generated docs blocks — markdown blocks whose content is rendered from the code around them.
 
 Search: docs blocks, generated marker, docs drift, regenerate docs, table from code
+Documentation: docs_blocks
 
 A block is a pair of HTML comments around the rendered content:
 

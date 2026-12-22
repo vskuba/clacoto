@@ -293,14 +293,11 @@ ln -s ../.clacoto/core/docs .claude/docs-common
 index of `docs/` and `docs-common/`. The agent reads it first, so the index is not
 ornament: without it the agent greps around and finds the wrong thing.
 
-It was not always so, and the reason for the move is exactly this: while the folder
-was copied, the copies diverged. Live, `rule/code.md` had drifted between projects
-by 67 lines — an edit was made in one and not carried over. Now the source is one,
-and an edit arrives with a submodule update.
+The source is one, and an edit arrives with a submodule update.
 
 ⚠️ **An edit through a symlink is an edit of the shared repository.** The file
-opened as `.claude/docs-common/code_rules.md` physically lies in `clacoto`: the
-commit goes there, and every project will see the change. Project-specific matters
+opened as `.claude/docs-common/rule/code.md` physically lies in the core checkout:
+the commit goes there, and every project will see the change. Project-specific matters
 have no place here.
 
 ## 8. Deploy

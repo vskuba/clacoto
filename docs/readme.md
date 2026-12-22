@@ -51,6 +51,7 @@ month that was two different documents with one name.
 | `guide/clacoto.md` | clacoto — the common layer of libraries for all projects |
 | `guide/ecosystem.md` | The Clacoto ecosystem: the base layer and its extensions |
 | `guide/getting_started.md` | Where to start — clacoto in your project |
+| `guide/hook_dispatcher.md` | Hook dispatcher — register a hook and run one process per event |
 | `guide/new_project.md` | New Project — the skeleton of a new project |
 | `guide/panel.md` | The panel skeleton (`dashboard/src/panel/`) |
 | `guide/plugin.md` | Clacoto as a Claude Code plugin |
@@ -78,10 +79,13 @@ month that was two different documents with one name.
 | `rule/observability.md` | Observability Rules — the execution trace |
 | `rule/pattern.md` | Pattern — the one shape every pattern has |
 | `rule/pattern_docs.md` | Documentation pattern — the one shape of a page |
+| `rule/pattern_docs_text.md` | Documentation text — the body, the words and the length of a page |
 | `rule/pattern_docs_tie.md` | Tool and page tie — how a page stays true to its tool |
-| `rule/pattern_hook.md` | Hook pattern: the one shape of a Claude Code hook (`code_lint`, profile `hook`) |
+| `rule/pattern_hook.md` | Hook pattern — the one shape of a Claude Code hook (`code_lint`, profile `hook`) |
+| `rule/pattern_hook_budget.md` | Hook budget — choosing `budget_ms` for a hook |
 | `rule/pattern_outcome.md` | Outcome Pattern — the record shape of a learned search outcome |
-| `rule/pattern_tool.md` | Tool pattern: the one shape of a module tool (`code_lint`) |
+| `rule/pattern_test.md` | Test pattern — the one shape of a test file (`code_lint`, test profile) |
+| `rule/pattern_tool.md` | Tool pattern — the one shape of a module tool (`code_lint`) |
 | `rule/testing.md` | Testing Rules — a check after implementation |
 | `tool/claude_hook.md` | Claude Hook — the Claude Code hook contract in one place for all gates |
 | `tool/claude_hook_gate.md` | Claude Gate — the interruption policy: valve, budget, memory |
@@ -98,6 +102,7 @@ month that was two different documents with one name.
 | `tool/code_cyrillic.md` | Cyrillic in code names: find it without confusing it with comments and strings |
 | `tool/code_dead.md` | Tool dead — names that are defined but nobody reads them |
 | `tool/code_import.md` | Tool import — imports that nobody in the file reads |
+| `tool/code_lint.md` | code_lint — the tool, test and hook pattern validator |
 | `tool/code_overengineering.md` | Tool overengineering — wrapping that outlived its reason |
 | `tool/code_unbound.md` | A variable read before assignment: `UnboundLocalError` before a run |
 | `tool/deploy_integrate.md` | Deploy Integrate — landing, checks, versions and release in one document |
