@@ -1,0 +1,29 @@
+{
+  "shown": [
+    {
+      "kind": "flat",
+      "query": "save the page to disk",
+      "steps": [
+        {
+          "text": "save the page to disk",
+          "lexical": "web_shot",
+          "verdict": "weak",
+          "confidence": 55,
+          "choices": [
+            {
+              "name": "web_shot",
+              "summary": "Take a screenshot of a page.",
+              "weight": 1.0,
+              "confidence": 55,
+              "perfect_weight": 1.0
+            }
+          ],
+          "weak": true
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "color": true,
+  "width": 100
+}

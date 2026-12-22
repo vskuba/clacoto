@@ -1,0 +1,25 @@
+{
+  "shown": [
+    {
+      "kind": "flat",
+      "query": "take a page screenshot",
+      "steps": [
+        {
+          "text": "take a page screenshot",
+          "lexical": "web_shot",
+          "verdict": "confident",
+          "choices": [
+            {
+              "name": "web_shot",
+              "summary": "Take a screenshot of a page."
+            }
+          ]
+        }
+      ],
+      "layer_version": "0.1.120"
+    }
+  ],
+  "total": 1,
+  "color": true,
+  "width": 100
+}

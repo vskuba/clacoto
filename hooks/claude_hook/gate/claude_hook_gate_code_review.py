@@ -145,7 +145,8 @@ def claude_hook_gate_code_review(event: dict) -> dict:
 
     verdict = {**verdict, 'commands': _commands(), 'rules': _rules_rel()}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, verdict, '')
+    from claude_hook.claude_hook_widget_states import claude_hook_widget_code_review_state
+    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_widget_code_review_state(verdict))
     return {'decision': 'block',
             'reason': claude_hook_gate_code_review_format(verdict)}
 

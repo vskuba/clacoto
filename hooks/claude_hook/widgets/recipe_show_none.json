@@ -1,0 +1,20 @@
+{
+  "shown": [
+    {
+      "kind": "flat",
+      "query": "translate a poem into Klingon",
+      "steps": [
+        {
+          "text": "translate a poem into Klingon",
+          "lexical": null,
+          "verdict": "none",
+          "confidence": null,
+          "choices": []
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "color": true,
+  "width": 100
+}

@@ -188,6 +188,21 @@ def test_confident_search_journals_its_shown_top_and_per_row_evidence():
     assert step['shown'][0]['perfect_weight'] == 20.0
 
 
+def test_record_stamps_the_layer_version_in_the_legacy_and_unified_journals(monkeypatch):
+    """A new search record says which project layer wrote it, in both journal shapes."""
+    from clacoto.clacoto import clacoto_hook_widgets
+    from clacoto.clacoto import clacoto_journal
+    seen = []
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kwargs: seen.append((kind, payload)))
+    assert journal.tool_find_journal_flat('take a page screenshot', [])
+
+    record, = journal.tool_find_journal_load()
+    layer = clacoto_hook_widgets.clacoto_hook_widgets_layer_version()
+    assert record['layer_version'] == layer
+    assert seen and seen[0][0] == 'find.show' and seen[0][1]['layer_version'] == layer
+
+
 def test_step_fields_survive_junk():
     """A step is not a dict and the fields are wrong: the record keeps its shape, the extra bypasses, a missing field is empty."""
     journal.tool_find_journal_add('query', journal.TOOL_FIND_JOURNAL_KIND_CHAIN,

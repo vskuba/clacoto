@@ -56,7 +56,7 @@ def claude_hook_gate_outcome(event: dict) -> dict:
     if not reason:
         return {}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, {'lines': lines}, '')
+    clacoto_hook_widgets_stage(__name__, {'lines': lines}, 'draft')
     return {'decision': 'block', 'reason': reason}
 
 

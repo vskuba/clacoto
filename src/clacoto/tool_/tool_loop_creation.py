@@ -385,8 +385,12 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
                    'warnings': warning_parts, 'color': color}
         try:
             from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-            clacoto_hook_widgets_stage(stage_module or __name__, payload,
-                                       'ask' if ask else 'auto')
+            try:
+                from claude_hook.claude_hook_widget_states import claude_hook_widget_loop_state
+                widget_state = claude_hook_widget_loop_state(payload)
+            except Exception:                                       # noqa: BLE001 — the old variant is enough
+                widget_state = 'ask' if ask else 'auto'
+            clacoto_hook_widgets_stage(stage_module or __name__, payload, widget_state)
         except Exception:                                           # noqa: BLE001 — recording never breaks
             pass
         system_message = tool_loop_creation_human_format(payload)
@@ -406,6 +410,8 @@ def tool_loop_creation_human_format(payload: dict) -> str:
     Search: render tool loop nudge message, approved tool loop human look
     """
     payload = payload or {}
+    if payload.get('silent') or not payload.get('decision'):
+        return ''
     return _tool_loop_human_message(payload.get('decision') or {},
                                     bool(payload.get('improve')), str(payload.get('name') or ''),
                                     bool(payload.get('ask')), list(payload.get('warnings') or []),

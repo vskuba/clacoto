@@ -32,10 +32,11 @@ import importlib
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
-CLACOTO_HOOK_WIDGETS_CONTRACT = 1
+CLACOTO_HOOK_WIDGETS_CONTRACT = 2
 CLACOTO_HOOK_WIDGETS_DIR_ENV = 'CLACOTO_HOOK_WIDGETS_DIR'
 CLACOTO_HOOK_WIDGETS_OFF_ENV = 'CLACOTO_HOOK_WIDGETS_OFF'
 CLACOTO_HOOK_WIDGETS_BLESS_ENV = 'CLACOTO_HOOK_WIDGETS_BLESS'
@@ -74,7 +75,9 @@ def clacoto_hook_widgets_stage(module: str, value, variant: str = '') -> None:
         if not module or not _clacoto_hook_widgets_enabled():
             return
         _CLACOTO_HOOK_WIDGETS_PENDING[str(module)] = {
-            'input': value, 'variant': str(variant or ''), 'at': time.time()}
+            'input': value, 'variant': str(variant or ''), 'at': time.time(),
+            'plugin_version': _clacoto_hook_widgets_plugin_version(str(module)),
+            'layer_version': clacoto_hook_widgets_layer_version()}
     except Exception:                                             # noqa: BLE001 — never break the hook
         pass
 
@@ -133,6 +136,9 @@ def clacoto_hook_widgets_record(module: str, texts: list, event: str = '',
             'texts': [{'field': str(one.get('field') or ''), 'text': str(one.get('text') or '')}
                       for one in texts if isinstance(one, dict)],
         }
+        for key in ('plugin_version', 'layer_version'):
+            if pending.get(key):
+                entry[key] = pending[key]
         captured, input_note = _clacoto_hook_widgets_capture_input(pending.get('input'))
         if captured is not None:
             entry['input'] = captured
@@ -198,14 +204,41 @@ def clacoto_hook_widgets_render(spec, value) -> str:
     return str(target(value))
 
 
-def clacoto_hook_widgets_compare(spec, field: str, record: dict, samples: list) -> dict:
+def clacoto_hook_widgets_layer_version() -> str:
+    """The clacoto core version that is imported in this process, or an empty string.
+
+    Search: installed layer version, project layer version stamp
+    """
+    try:
+        return _clacoto_hook_widgets_manifest(_clacoto_hook_widgets_layer_root())[1]
+    except Exception:                                             # noqa: BLE001 — a version is optional
+        return ''
+
+
+def clacoto_hook_widgets_versions(plugin: str = '', spec='') -> dict:
+    """The printed/wrote/installed/layer versions of one comparison, all strings.
+
+    Search: hook widget version stamps, emitter installed layer version
+    """
+    module, _ = _clacoto_hook_widgets_renderer(spec)
+    current = _clacoto_hook_widgets_module_version(module)
+    installed = _clacoto_hook_widgets_installed_version(plugin, current)
+    return {'plugin': str(plugin or ''), 'current': current, 'installed': installed,
+            'layer': clacoto_hook_widgets_layer_version()}
+
+
+def clacoto_hook_widgets_compare(spec, field: str, record: dict, samples: list,
+                                 plugin: str = '') -> dict:
     """The match state of one recorded output against the current renderer.
 
     `samples` non-empty means the hook has an approved sample; without one the state is
     `no approved sample` and no re-render is claimed. A recorded output whose renderer input
-    was not captured is a mismatch note, never a claimed match.
+    was not captured is a mismatch note, never a claimed match. A record whose input carries
+    an older layer's choices, or whose printed plugin version differs from the installed one,
+    differs even when the current renderer happens to paint the old input the same way, and
+    names the reason and the action in plain words.
 
-    Search: compare recorded hook output with renderer, hook output match state
+    Search: compare recorded hook output with renderer, hook output match state, version skew reason
     """
     if not samples:
         return {'status': 'no_sample', 'differing': [], 'note': ''}
@@ -218,18 +251,135 @@ def clacoto_hook_widgets_compare(spec, field: str, record: dict, samples: list) 
                      if one.get('field') == field), '')
     if not text:
         text = str(texts[0].get('text') or '') if texts else ''
+    versions = clacoto_hook_widgets_versions(plugin, spec)
+    versions.update({'printed': str(record.get('plugin_version') or ''),
+                     'wrote': str(record.get('layer_version') or '')})
     if 'input' not in record:
+        reason = _clacoto_hook_widgets_skew_reason(record, versions, True)
         return {'status': 'differs', 'differing': [], 'text': text,
-                'note': str(record.get('input_note') or 'the renderer input was not recorded')}
+                'note': str(record.get('input_note') or 'the renderer input was not recorded'),
+                'reason': reason, 'versions': versions}
     try:
         rendered = clacoto_hook_widgets_render(spec, record.get('input'))
     except Exception as bad:                                      # noqa: BLE001 — the page shows the breakage
+        reason = _clacoto_hook_widgets_skew_reason(record, versions, True)
         return {'status': 'differs', 'differing': [], 'text': text,
-                'note': f'the current renderer failed: {type(bad).__name__}: {bad}'}
-    if rendered == text:
-        return {'status': 'match', 'differing': [], 'text': text, 'note': ''}
-    return {'status': 'differs', 'differing': clacoto_hook_widgets_diff(rendered, text),
-            'text': text, 'note': ''}
+                'note': f'the current renderer failed: {type(bad).__name__}: {bad}',
+                'reason': reason, 'versions': versions}
+    differs = rendered != text
+    reason = _clacoto_hook_widgets_skew_reason(record, versions, differs)
+    if not differs and not reason:
+        return {'status': 'match', 'differing': [], 'text': text, 'note': '',
+                'reason': '', 'versions': versions}
+    differing = clacoto_hook_widgets_diff(rendered, text) if differs else []
+    return {'status': 'differs', 'differing': differing, 'text': text, 'note': '',
+            'reason': reason, 'versions': versions}
+
+
+def clacoto_hook_widgets_failure_format(payload) -> str:
+    """The line a human sees when the hook itself broke, was skipped or timed out.
+
+    Search: hook failure stderr line, hook timeout skipped terminal message
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    func = str(payload.get('func') or 'check')
+    if payload.get('kind') == 'timeout' or payload.get('timeout'):
+        cap = int(payload.get('cap_ms') or 0)
+        return f'clacoto hook {func} ran over its {cap} ms ceiling and was stopped, the answer is dropped'
+    if payload.get('kind') == 'skip' or payload.get('skip'):
+        bad = str(payload.get('error') or 'unknown error')
+        return f'clacoto hook {func} skipped due to its own breakage: {bad}'
+    bad = str(payload.get('error') or 'unknown error')
+    return f'clacoto hook {func} skipped due to its own breakage: {bad}'
+
+
+def clacoto_hook_widgets_state_ids(spec) -> list:
+    """The explicitly enumerated state ids a hook's `states` reference returns.
+
+    Search: list hook renderer states for completeness test
+    """
+    module, func = _clacoto_hook_widgets_renderer(spec)
+    if not module or not func:
+        return []
+    value = getattr(importlib.import_module(module), func)()
+    if isinstance(value, dict):
+        return [str(key) for key in value]
+    return [str(one) for one in value]
+
+
+def clacoto_hook_widgets_state_of(spec, value) -> str:
+    """The state id a hook's `state_of` reference returns for one fixed/recorded input.
+
+    Search: resolve hook output state for one sample input
+    """
+    module, func = _clacoto_hook_widgets_renderer(spec)
+    if not module or not func:
+        return ''
+    return str(getattr(importlib.import_module(module), func)(value) or '')
+
+
+def clacoto_hook_widgets_verify_declaration(path) -> list:
+    """Completeness and golden issues of one `hook_widgets.json`; empty means every state is covered.
+
+    Every state the hook's `states` function names has a sample, every sample names a known state
+    and reaches it through `state_of`, and every non-historical sample renders byte-for-byte to
+    its golden file. A silent sample must render to an empty string; an old-look sample marked
+    `historical` only has to keep its non-empty golden.
+
+    Search: verify hook widget states and samples, completeness test for hook renderer branches
+    """
+    path = Path(path)
+    data = json.loads(path.read_text(encoding='utf-8'))
+    base = path.parent
+    issues = []
+    for hook in data.get('hooks') or []:
+        if not isinstance(hook, dict):
+            continue
+        hid = str(hook.get('id') or '')
+        states = clacoto_hook_widgets_state_ids(hook.get('states'))
+        samples = [one for one in hook.get('samples') or [] if isinstance(one, dict)]
+        ids = [str(one.get('id') or '') for one in samples]
+        if not states:
+            issues.append(f'{hid}: no state list')
+        if len(ids) != len(set(ids)):
+            issues.append(f'{hid}: duplicate sample ids')
+        for missing in sorted(set(states) - set(ids)):
+            issues.append(f'{hid}: state {missing} has no sample')
+        for unknown in sorted(set(ids) - set(states)):
+            issues.append(f'{hid}: sample {unknown} is not a declared state')
+        for sample in samples:
+            sid = str(sample.get('id') or '')
+            kind = str(sample.get('kind') or 'human')
+            for field in ('label', 'note'):
+                text = sample.get(field)
+                if not isinstance(text, dict) or not text.get('en') or not text.get('ru'):
+                    issues.append(f'{hid}.{sid}: {field} needs en and ru')
+            try:
+                value = json.loads((base / sample['input']).read_text(encoding='utf-8'))
+                golden = (base / sample['golden']).read_text(encoding='utf-8')
+            except (OSError, ValueError, KeyError):
+                issues.append(f'{hid}.{sid}: input or golden is missing')
+                continue
+            try:
+                got = clacoto_hook_widgets_state_of(hook.get('state_of'), value)
+                if got != sid:
+                    issues.append(f'{hid}.{sid}: state_of returned {got!r}')
+            except Exception as bad:                              # noqa: BLE001 — reported as an issue
+                issues.append(f'{hid}.{sid}: state_of failed: {type(bad).__name__}: {bad}')
+            if kind == 'historical':
+                if not golden.strip():
+                    issues.append(f'{hid}.{sid}: historical golden is empty')
+                continue
+            try:
+                rendered = clacoto_hook_widgets_render(sample.get('renderer') or hook.get('renderer'), value)
+            except Exception as bad:                              # noqa: BLE001 — reported as an issue
+                issues.append(f'{hid}.{sid}: renderer failed: {type(bad).__name__}: {bad}')
+                continue
+            if rendered != golden:
+                issues.append(f'{hid}.{sid}: renderer output differs from golden')
+            if kind == 'silent' and rendered != '':
+                issues.append(f'{hid}.{sid}: silent sample renders text')
+    return issues
 
 
 # ── the contract and the installed-plugin reader ─────────────────────────────────────────────
@@ -266,9 +416,134 @@ def clacoto_hook_widgets_catalog() -> dict:
             records = clacoto_hook_widgets_records(hook.get('module') or '')
             record = records[-1] if records else None
             hook['approved'] = bool(hook.get('samples'))
-            hook['last'] = _clacoto_hook_widgets_last(hook, record)
+            hook['plugin'] = group.get('plugin') or ''
+            hook['last'] = _clacoto_hook_widgets_last(hook, record, group.get('plugin') or '')
     return {'contract': CLACOTO_HOOK_WIDGETS_CONTRACT, 'plugins': plugins,
             'agent_only': agent_only, 'silent': silent}
+
+
+def _clacoto_hook_widgets_manifest(root) -> tuple:
+    """`(name, version)` of a plugin root manifest; empty strings when it cannot be read."""
+    try:
+        data = json.loads((Path(root) / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))
+        if isinstance(data, dict):
+            return str(data.get('name') or ''), str(data.get('version') or '')
+    except (OSError, ValueError):
+        pass
+    return '', ''
+
+
+def _clacoto_hook_widgets_module_root(module: str):
+    """The plugin root of an imported module, found by walking its file to `.claude-plugin`."""
+    mod = sys.modules.get(str(module or ''))
+    file = str(getattr(mod, '__file__', '') or '')
+    if not file:
+        try:
+            import importlib.util
+            spec = importlib.util.find_spec(str(module or ''))
+            file = str(getattr(spec, 'origin', '') or '')
+        except Exception:                                         # noqa: BLE001 — an optional stamp
+            file = ''
+    if not file:
+        return None
+    try:
+        path = Path(file).resolve()
+    except OSError:
+        return None
+    for parent in path.parents:
+        if (parent / '.claude-plugin' / 'plugin.json').is_file():
+            return parent
+    return None
+
+
+def _clacoto_hook_widgets_module_version(module: str) -> str:
+    """The plugin version of a module's own plugin root; empty when it cannot be found."""
+    root = _clacoto_hook_widgets_module_root(module)
+    if root is not None:
+        return _clacoto_hook_widgets_manifest(root)[1]
+    return clacoto_hook_widgets_layer_version()
+
+
+def _clacoto_hook_widgets_plugin_version(module: str) -> str:
+    """The plugin version of the module that emits a hook answer; empty when unknown."""
+    return _clacoto_hook_widgets_module_version(module)
+
+
+def _clacoto_hook_widgets_installed_version(plugin: str, current: str) -> str:
+    """The newest registry version of a plugin; falls back to the current code's version."""
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_plugin_registry_records
+        rows = [row for row in clacoto_plugin_registry_records(os.path.expanduser('~'))
+                if row and row[0] == str(plugin or '')]
+        if rows:
+            best = max(enumerate(rows), key=lambda pair: (
+                pair[1][3] if len(pair[1]) > 3 else '',
+                pair[1][4] if len(pair[1]) > 4 else '',
+                pair[0]))
+            return str(best[1][2] or current)
+    except Exception:                                             # noqa: BLE001 — no registry: current code
+        pass
+    return str(current or '')
+
+
+def _clacoto_hook_widgets_old_data(record: dict) -> bool:
+    """Whether the recorded input is a search record from an older layer without weight/confidence."""
+    value = record.get('input')
+    if not isinstance(value, dict):
+        return False
+    for record in value.get('shown') or []:
+        if not isinstance(record, dict):
+            continue
+        steps = record.get('steps')
+        for step in (steps if isinstance(steps, list) and steps else [record]):
+            if not isinstance(step, dict):
+                continue
+            choices = step.get('choices')
+            if isinstance(choices, list) and choices:
+                for choice in choices:
+                    if isinstance(choice, dict) and (
+                            'weight' not in choice or 'confidence' not in choice):
+                        return True
+            elif step.get('lexical') and step.get('confidence') is None \
+                    and step.get('lexical_score') is None:
+                return True
+    return False
+
+
+def _clacoto_hook_widgets_skew_reason(record: dict, versions: dict, rendered_differs: bool) -> str:
+    """Plain words for why a recorded output differs: which version, which installed, what to do."""
+    printed = str(versions.get('printed') or '')
+    installed = str(versions.get('installed') or '')
+    wrote = str(versions.get('wrote') or '')
+    layer = str(versions.get('layer') or '')
+    value = record.get('input') if isinstance(record.get('input'), dict) else {}
+    got_layer = str(value.get('layer_version') or '')
+    plugin = str(versions.get('plugin') or 'plugin')
+    if _clacoto_hook_widgets_old_data(record):
+        source = wrote or got_layer or 'not recorded'
+        return (f'The record was written by an older project layer (version {source}); its choices '
+                f'have no weight/confidence, so the rows have no bar and no percent. Installed layer: '
+                f'{layer or "not recorded"}. Update the project layer (.clacoto/core).')
+    if wrote and layer and wrote != layer:
+        return (f'The record was written by project layer {wrote}; installed layer is {layer}. '
+                'Update the project layer (.clacoto/core) and reload plugins.')
+    if got_layer and layer and got_layer != layer:
+        return (f'The record was written by project layer {got_layer}; installed layer is {layer}. '
+                'Update the project layer (.clacoto/core) and reload plugins.')
+    if printed and installed and printed != installed:
+        return (f'Printed by {plugin} {printed}; installed is {installed}. This open session still '
+                'runs an older plugin: reload plugins (or restart the session).')
+    if rendered_differs:
+        if not printed and installed:
+            return (f'The record does not say which {plugin} version printed it; installed is {installed}. '
+                    'If this is the old look, the open session still runs an older plugin: reload plugins.')
+        if printed and installed and printed == installed:
+            return (f'The renderer differs although {plugin} {printed} is both printed and installed. '
+                    'The renderer changed in place: reload plugins or regenerate the approved sample.')
+        if not installed:
+            return (f'Printed by {plugin} {printed or "an unrecorded version"}; the installed version '
+                    'is unknown. Reload plugins, then regenerate the approved sample.')
+    return ''
 
 
 def _clacoto_hook_widgets_capture_input(value):
@@ -414,6 +689,7 @@ def _clacoto_hook_widgets_read_declaration(path: Path, plugin: str) -> dict:
                 'id': str(sample.get('id') or ''),
                 'label': _clacoto_hook_widgets_labels(sample.get('label')),
                 'note': _clacoto_hook_widgets_labels(sample.get('note')),
+                'kind': str(sample.get('kind') or 'human'),
                 'renderer': sample.get('renderer') or '',
                 'field': str(sample.get('field') or ''),
                 'text': golden,
@@ -424,6 +700,8 @@ def _clacoto_hook_widgets_read_declaration(path: Path, plugin: str) -> dict:
             'module': str(one.get('module') or ''),
             'renderer': one.get('renderer') or '',
             'field': str(one.get('field') or ''),
+            'states': one.get('states') or '',
+            'state_of': one.get('state_of') or '',
             'title': _clacoto_hook_widgets_labels(one.get('title') or one.get('id') or ''),
             'what': _clacoto_hook_widgets_labels(one.get('what') or ''),
             'events': [str(x) for x in (one.get('events') or [])],
@@ -585,7 +863,7 @@ def _clacoto_hook_widgets_discovered(root: Path, plugin: str) -> dict:
             'silent': silent}
 
 
-def _clacoto_hook_widgets_last(hook: dict, record) -> dict:
+def _clacoto_hook_widgets_last(hook: dict, record, plugin: str = '') -> dict:
     """The last-real-output block of one hook: chosen text, comparison mark and differing lines."""
     samples = hook.get('samples') or []
     field = str(hook.get('field') or '')
@@ -598,8 +876,9 @@ def _clacoto_hook_widgets_last(hook: dict, record) -> dict:
             renderer = sample.get('renderer') or renderer
     if not record:
         return {'status': 'no_sample' if not samples else 'never', 'text': '',
-                'at': 0, 'event': '', 'differing': [], 'texts': [], 'note': ''}
-    comparison = clacoto_hook_widgets_compare(renderer, field, record, samples)
+                'at': 0, 'event': '', 'differing': [], 'texts': [], 'note': '',
+                'reason': '', 'versions': clacoto_hook_widgets_versions(plugin, renderer)}
+    comparison = clacoto_hook_widgets_compare(renderer, field, record, samples, plugin=plugin)
     return {
         'status': comparison.get('status') or '',
         'text': comparison.get('text') or '',
@@ -608,6 +887,8 @@ def _clacoto_hook_widgets_last(hook: dict, record) -> dict:
         'variant': str(record.get('variant') or ''),
         'differing': comparison.get('differing') or [],
         'note': comparison.get('note') or '',
+        'reason': comparison.get('reason') or '',
+        'versions': comparison.get('versions') or {},
         'texts': record.get('texts') or [],
     }
 

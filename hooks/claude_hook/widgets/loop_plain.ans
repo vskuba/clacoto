@@ -1,0 +1,2 @@
+Tool loop: create browser_shot ← "capture a page screenshot"
+↳ answer: yes / later / never   (cct-loop-answer dec-0001 yes|later|never)

@@ -1,0 +1,1 @@
+clacoto hook claude_hook_tool_stats skipped due to its own breakage: RuntimeError: sample failure

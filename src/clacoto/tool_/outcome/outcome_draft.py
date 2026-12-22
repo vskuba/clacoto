@@ -282,6 +282,17 @@ def outcome_draft_block_format(lines) -> str:
     ])
 
 
+def outcome_draft_block_payload_format(payload: dict) -> str:
+    """The Stop gate's block reason from a recorded `{lines, why, silent}` input.
+
+    Search: render outcome draft block payload, approved outcome draft look
+    """
+    payload = payload or {}
+    if payload.get('silent') or not payload.get('lines'):
+        return ''
+    return outcome_draft_block_format(payload.get('lines') or [])
+
+
 def outcome_draft_note(query: str, note: str, root=None) -> tuple:
     """Confirm/correct the draft of an intent — `cct find --note "<query>" "<Field>: ..."`.
 

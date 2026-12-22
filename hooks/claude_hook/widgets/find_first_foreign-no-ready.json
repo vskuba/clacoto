@@ -1,0 +1,7 @@
+{
+  "block": true,
+  "why": "a foreign machine",
+  "instead": "",
+  "find_cmd": "cct find",
+  "variant": "foreign"
+}

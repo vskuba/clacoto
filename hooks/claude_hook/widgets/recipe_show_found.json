@@ -1,0 +1,28 @@
+{
+  "shown": [
+    {
+      "kind": "flat",
+      "query": "take a page screenshot",
+      "steps": [
+        {
+          "text": "take a page screenshot",
+          "lexical": "web_shot",
+          "verdict": "confident",
+          "confidence": 92,
+          "choices": [
+            {
+              "name": "web_shot",
+              "summary": "Take a screenshot of a page.",
+              "weight": 1.0,
+              "confidence": 92,
+              "perfect_weight": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "color": true,
+  "width": 100
+}

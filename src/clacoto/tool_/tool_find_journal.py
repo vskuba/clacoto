@@ -120,6 +120,13 @@ def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None,
                    # read these
                    'cache': _record_cache(rows), 'memory': _record_memory(rows)})
     record.update(_record_choices(rows))
+    try:
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_layer_version
+        layer_version = clacoto_hook_widgets_layer_version()
+        if layer_version:
+            record['layer_version'] = layer_version
+    except Exception:                                          # noqa: BLE001 — the stamp is optional
+        pass
     if not _write(target, record):
         return False
     _journal_note(record)                            # the unified journal's half of the dual-write
@@ -308,7 +315,7 @@ def _journal_note(record: dict) -> None:
         payload = {key: record[key] for key in ('kind', 'query', 'steps', 'saved_recipe',
                                                 'cache', 'memory', 'search_id', 'chain_id',
                                                 'split_by', 'pre_split', 'choices',
-                                                'ambiguous', 'verdict') if key in record}
+                                                'ambiguous', 'verdict', 'layer_version') if key in record}
         clacoto_journal_append('find.show', payload, session=str(record.get('session') or ''),
                                ts=record.get('t'))
     except Exception:                                          # noqa: BLE001 — the dual-write must not break the show

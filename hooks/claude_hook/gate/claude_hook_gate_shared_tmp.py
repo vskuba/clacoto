@@ -152,8 +152,9 @@ def claude_hook_gate_shared_tmp(event: dict) -> dict:
 
     if verdict['block']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+        from claude_hook.claude_hook_widget_states import claude_hook_widget_shared_tmp_state
         clacoto_hook_widgets_stage(__name__, verdict,
-                                   'scratch' if verdict.get('scratch') else 'default')
+                                   claude_hook_widget_shared_tmp_state(verdict))
         return {'permissionDecision': 'deny',
                 'permissionDecisionReason': claude_hook_gate_shared_tmp_format(verdict)}
 
@@ -272,6 +273,9 @@ def claude_hook_gate_shared_tmp_format(verdict) -> str:
 
     Search: shared tmp format deny reason, the scratch note for the agent
     """
+    if not verdict.get('block'):
+        return ''
+
     paths = ' '.join(str(one) for one in verdict['paths'][:3])
     scratch = [one for one in verdict.get('scratch') or [] if one]
 

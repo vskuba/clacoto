@@ -1,0 +1,161 @@
+{
+  "shown": [
+    {
+      "kind": "flat",
+      "query": "render every report section",
+      "steps": [
+        {
+          "text": "render every report section",
+          "lexical": "report_section_1",
+          "verdict": "confident",
+          "confidence": 90,
+          "choices": [
+            {
+              "name": "report_section_1",
+              "summary": "Render report section 1.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_2",
+              "summary": "Render report section 2.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_3",
+              "summary": "Render report section 3.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_4",
+              "summary": "Render report section 4.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_5",
+              "summary": "Render report section 5.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_6",
+              "summary": "Render report section 6.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_7",
+              "summary": "Render report section 7.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_8",
+              "summary": "Render report section 8.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_9",
+              "summary": "Render report section 9.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_10",
+              "summary": "Render report section 10.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_11",
+              "summary": "Render report section 11.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_12",
+              "summary": "Render report section 12.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_13",
+              "summary": "Render report section 13.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_14",
+              "summary": "Render report section 14.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_15",
+              "summary": "Render report section 15.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_16",
+              "summary": "Render report section 16.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_17",
+              "summary": "Render report section 17.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_18",
+              "summary": "Render report section 18.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_19",
+              "summary": "Render report section 19.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            },
+            {
+              "name": "report_section_20",
+              "summary": "Render report section 20.",
+              "weight": 1.0,
+              "confidence": 90,
+              "perfect_weight": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "color": true,
+  "width": 100
+}

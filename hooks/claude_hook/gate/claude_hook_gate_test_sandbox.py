@@ -104,7 +104,8 @@ def claude_hook_gate_test_sandbox(event: dict) -> dict:
 
     if verdict['block']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-        clacoto_hook_widgets_stage(__name__, verdict, '')
+        from claude_hook.claude_hook_widget_states import claude_hook_widget_test_sandbox_state
+        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_widget_test_sandbox_state(verdict))
         return {'permissionDecision': 'deny',
                 'permissionDecisionReason': claude_hook_gate_test_sandbox_format(verdict)}
 
@@ -180,6 +181,9 @@ def claude_hook_gate_test_sandbox_format(verdict) -> str:
 
     Search: test sandbox format deny reason, the wrapper command note for the agent
     """
+    if not verdict.get('block'):
+        return ''
+
     return (
         f'{verdict["why"]}. Run the suite through the sandbox wrapper — it gives the run a fresh '
         'HOME (the real home stays read-only) and re-executes the same arguments:\n'

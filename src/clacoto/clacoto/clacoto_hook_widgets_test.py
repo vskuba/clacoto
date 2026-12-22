@@ -89,3 +89,46 @@ def test_discovered_tables_classify_gate_human_and_additional_context_agent_only
     assert [hook['id'] for hook in group['hooks']] == ['demo_gate']
     assert group['hooks'][0]['samples'] == []
     assert [one['hook'] for one in group['agent_only']] == ['demo_note']
+
+
+def test_stage_records_both_versions_and_compare_explains_plugin_skew(tmp_path, monkeypatch):
+    """The record keeps the plugin and layer versions; an old printed plugin is a plain-word skew."""
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    module = 'claude_hook.gate.claude_hook_gate_test_sandbox'
+    spec = module + ':claude_hook_gate_test_sandbox_format'
+    value = {'block': True, 'why': 'a pytest run outside the sandbox'}
+    golden = str(getattr(importlib.import_module(module.split('.')[0] + '.' + module.split('.')[1]
+                                                  + '.' + module.split('.')[2]), 'claude_hook_gate_test_sandbox_format')(value))
+    widgets.clacoto_hook_widgets_stage(module, value, 'plain')
+    widgets.clacoto_hook_widgets_record(module, [{'field': 'permissionDecisionReason', 'text': golden}],
+                                        event='PreToolUse', check='demo')
+    entry = widgets.clacoto_hook_widgets_records(module)[-1]
+    versions = widgets.clacoto_hook_widgets_versions('clacoto', spec)
+    assert entry['plugin_version'] and entry['layer_version']
+    assert entry['plugin_version'] == versions['current']
+    assert entry['layer_version'] == versions['layer']
+    stale = {**entry, 'plugin_version': '0.0.1'}
+    answer = widgets.clacoto_hook_widgets_compare(spec, 'permissionDecisionReason', stale,
+                                                   [{'id': 'plain'}], 'clacoto')
+    assert answer['status'] == 'differs'
+    assert '0.0.1' in answer['reason'] and 'reload plugins' in answer['reason']
+    assert answer['versions']['printed'] == '0.0.1'
+
+
+def test_compare_names_the_old_layer_when_old_data_has_no_bars(tmp_path, monkeypatch):
+    """An old project-layer record differs on data even when the current renderer paints it as-is."""
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    spec = 'claude_hook.claude_hook_recipe_show:claude_hook_recipe_show_format'
+    old_input = {'shown': [{'kind': 'flat', 'query': 'take a page screenshot', 'steps': [
+        {'text': 'take a page screenshot', 'lexical': 'web_shot', 'verdict': 'confident',
+         'choices': [{'name': 'web_shot', 'summary': 'Take a screenshot of a page.'}]}]}],
+        'total': 1, 'color': True, 'width': 100}
+    golden = widgets.clacoto_hook_widgets_render(spec, old_input)
+    record = {'texts': [{'field': 'systemMessage', 'text': golden}], 'input': old_input,
+              'layer_version': '0.1.120'}
+    answer = widgets.clacoto_hook_widgets_compare(spec, 'systemMessage', record,
+                                                   [{'id': 'old-data'}], 'clacoto')
+    assert answer['status'] == 'differs'
+    assert 'older project layer' in answer['reason']
+    assert 'no weight/confidence' in answer['reason']
+    assert answer['versions']['wrote'] == '0.1.120'

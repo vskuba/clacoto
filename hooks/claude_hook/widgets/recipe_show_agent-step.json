@@ -1,0 +1,20 @@
+{
+  "shown": [
+    {
+      "kind": "flat",
+      "query": "edit the report generator",
+      "steps": [
+        {
+          "text": "edit the report generator",
+          "lexical": null,
+          "verdict": "agent",
+          "agent": true,
+          "choices": []
+        }
+      ]
+    }
+  ],
+  "total": 1,
+  "color": true,
+  "width": 100
+}

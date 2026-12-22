@@ -1,0 +1,19 @@
+{
+  "block": false,
+  "found": [
+    {
+      "mark": "parse an option",
+      "line": "3: parser = argparse.ArgumentParser()",
+      "tools": [
+        {
+          "where": "src/acme/tool_/acme_argv.py",
+          "name": "acme_argv_parse",
+          "summary": "Parse the command arguments with one shared helper."
+        }
+      ]
+    }
+  ],
+  "find_cmd": "cct find",
+  "exec_cmd": "python -m acme.tool_.tool_find_steps",
+  "why": "the candidates were already shown"
+}

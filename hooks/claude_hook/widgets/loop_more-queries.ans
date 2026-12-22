@@ -1,0 +1,13 @@
+[38;5;75mTool loop: [38;5;41mcreate[38;5;75m [38;5;41mbrowser_shot[38;5;75m [38;5;208m←[38;5;75m "capture a page screenshot"[0m
+[38;5;75m  "find tool number 1"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 2"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 3"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 4"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 5"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 6"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 7"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 8"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 9"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[38;5;75m  "find tool number 10"  [38;5;208m→[38;5;75m [38;5;41macme_tool[38;5;75m 80%[0m
+[2m[38;5;75m  +2 more[0m[38;5;75m[0m
+[2m[38;5;75m↳ auto: [0m[38;5;75m[38;5;41mcreate[38;5;75m the tool now[0m

@@ -1,0 +1,5 @@
+{
+  "func": "claude_hook_gate_find_first",
+  "error": "RuntimeError: sample failure",
+  "kind": "crash"
+}

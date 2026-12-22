@@ -1,0 +1,5 @@
+{
+  "func": "claude_hook_gate_tool_exists_check",
+  "error": "RuntimeError: sample failure",
+  "kind": "crash"
+}

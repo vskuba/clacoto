@@ -138,7 +138,8 @@ def claude_hook_gate_find_first(event: dict) -> dict:
     verdict = {**verdict, 'find_cmd': str(verdict.get('find_cmd') or project_find_cmd()),
                'variant': 'foreign' if verdict.get('instead') else 'code'}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, verdict, verdict['variant'])
+    from claude_hook.claude_hook_widget_states import claude_hook_widget_find_first_state
+    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_widget_find_first_state(verdict))
     return {'permissionDecision': 'deny',
             'permissionDecisionReason': claude_hook_gate_find_first_format(verdict)}
 

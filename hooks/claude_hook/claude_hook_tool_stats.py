@@ -88,7 +88,8 @@ def claude_hook_tool_stats(event: dict) -> dict:
 
     payload = {'stats': stats, 'suffix': suffix}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, payload, 'file' if suffix else 'text')
+    from claude_hook.claude_hook_widget_states import claude_hook_widget_tool_stats_state
+    clacoto_hook_widgets_stage(__name__, payload, claude_hook_widget_tool_stats_state(payload))
     return {'decision': 'block', 'reason': claude_hook_tool_stats_format(payload)}
 
 
@@ -99,6 +100,8 @@ def claude_hook_tool_stats_format(payload) -> str:
     """
     from clacoto.tool_.tool_stats import tool_stats_report    # the layer: at call time
     payload = payload or {}
+    if not payload.get('stats') and not payload.get('suffix'):
+        return ''
     return tool_stats_report(payload.get('stats') or {}) + str(payload.get('suffix') or '')
 
 

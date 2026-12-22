@@ -1,0 +1,51 @@
+{
+  "shown": [
+    {
+      "kind": "chain",
+      "query": "find the right tools",
+      "steps": [
+        {
+          "text": "take a screenshot of a page",
+          "lexical": "web_shot",
+          "verdict": "confident",
+          "confidence": 92,
+          "choices": [
+            {
+              "name": "web_shot",
+              "summary": "Take a screenshot of a page.",
+              "weight": 1.0,
+              "confidence": 92,
+              "perfect_weight": 1.0
+            }
+          ]
+        },
+        {
+          "text": "query the stage database",
+          "lexical": "stage_db_query",
+          "verdict": "confident",
+          "confidence": 84,
+          "choices": [
+            {
+              "name": "stage_db_query",
+              "summary": "Query the stage database.",
+              "weight": 1.0,
+              "confidence": 84,
+              "perfect_weight": 1.0
+            }
+          ]
+        },
+        {
+          "text": "translate a poem into Klingon",
+          "lexical": null,
+          "verdict": "none",
+          "confidence": null,
+          "choices": []
+        }
+      ],
+      "layer_version": "0.1.134"
+    }
+  ],
+  "total": 1,
+  "color": true,
+  "width": 100
+}

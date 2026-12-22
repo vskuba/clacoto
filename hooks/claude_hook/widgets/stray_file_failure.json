@@ -1,0 +1,5 @@
+{
+  "func": "claude_hook_gate_stray_file",
+  "error": "RuntimeError: sample failure",
+  "kind": "crash"
+}

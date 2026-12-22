@@ -102,7 +102,8 @@ def claude_hook_gate_tool_exists_check(event: dict) -> dict:
     verdict = {**verdict, 'find_cmd': project_find_cmd(),
                'exec_cmd': project_exec('clacoto.tool_.tool_find_steps')}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, verdict, '')
+    from claude_hook.claude_hook_widget_states import claude_hook_widget_tool_exists_state
+    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_widget_tool_exists_state(verdict))
     return {'permissionDecision': 'deny',
             'permissionDecisionReason': claude_hook_gate_tool_exists_check_format(verdict)}
 

@@ -1,0 +1,2 @@
+[38;5;75mTool loop: [38;5;41mimprove[38;5;75m [38;5;41mbrowser_capture_shot[38;5;75m [38;5;208m←[38;5;75m "capture a page screenshot"[0m
+[2m[38;5;75m↳ answer: [0m[38;5;75m[38;5;41myes[38;5;75m[2m[38;5;75m / [0m[38;5;75m[38;5;220mlater[38;5;75m[2m[38;5;75m / [0m[38;5;75m[38;5;196mnever[38;5;75m   (cct-loop-answer dec-0003 yes|later|never)[0m

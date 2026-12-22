@@ -135,7 +135,8 @@ def claude_hook_recipe_show(event: dict) -> dict:
     color = _color_enabled()
     payload = {'shown': shown, 'total': total, 'color': color, 'width': _terminal_width()}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, payload, '')
+    from claude_hook.claude_hook_widget_states import claude_hook_widget_recipe_show_state
+    clacoto_hook_widgets_stage(__name__, payload, claude_hook_widget_recipe_show_state(payload))
     answer = {'systemMessage': claude_hook_recipe_show_format(payload)}
     if contexts:
         answer['hookSpecificOutput'] = {'hookEventName': 'PostToolUse',
@@ -276,6 +277,8 @@ def claude_hook_recipe_show_format(payload: dict) -> str:
     """
     payload = payload or {}
     shown = list(payload.get('shown') or [])
+    if not shown:
+        return ''
     total = int(payload.get('total') or len(shown))
     width = payload.get('width')
     width = int(width) if width else None
@@ -510,7 +513,8 @@ def _bar(confidence: float, bar_color: str, color_on: bool) -> str:
     empty = SEARCH_HINT_BAR_CELLS - full
     bar = _seg(bar_color, SEARCH_HINT_BAR_FULL * full, color_on) if full else ''
     if empty:
-        bar += _seg(SEARCH_HINT_BAR_EMPTY_COLOR, SEARCH_HINT_BAR_EMPTY * empty, color_on)
+        glyph = SEARCH_HINT_BAR_FULL if color_on else SEARCH_HINT_BAR_EMPTY
+        bar += _seg(SEARCH_HINT_BAR_EMPTY_COLOR, glyph * empty, color_on)
     return bar
 
 

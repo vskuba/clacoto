@@ -1,0 +1,1 @@
+clacoto hook claude_hook_gate_tool_exists_check skipped due to its own breakage: RuntimeError: sample failure

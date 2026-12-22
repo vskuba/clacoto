@@ -1,0 +1,8 @@
+{
+  "block": false,
+  "found": [
+    "src/acme/code_.acme_a.py"
+  ],
+  "lint": {},
+  "why": "the memory did not write — the checkpoint releases itself"
+}

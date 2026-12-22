@@ -678,7 +678,7 @@ def test_colored_empty_bricks_are_gray_not_the_bar_color():
     """Empty bricks painted in the level color would read as filled ones."""
     painted = gate._bar(40, gate.RECIPE_SHOW_GREEN, True)
     assert gate.RECIPE_SHOW_GREEN + '◼◼◼◼' + gate.RECIPE_SHOW_RESET in painted
-    assert gate.SEARCH_HINT_BAR_EMPTY_COLOR + '◻' * 6 + gate.RECIPE_SHOW_RESET in painted
+    assert gate.SEARCH_HINT_BAR_EMPTY_COLOR + '◼' * 6 + gate.RECIPE_SHOW_RESET in painted
 
 
 # ── the implementation details: below the public ones (code_rules.md, §3) ──
