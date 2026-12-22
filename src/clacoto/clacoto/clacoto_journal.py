@@ -30,6 +30,12 @@ and opaque to the transport:
     {"v": 1, "t": 1765900000.123, "kind": "tool.run", "session": "…", "project": "clacoto",
      "cwd": "/home/dev/projects/app", "payload": {"name": "web_.web_shot", "rc": 0, "sec": 1.2}}
 
+A windowed read does not parse the whole stream: a segment last written before the window is
+skipped whole, a few byte-positioned probes (`clacoto_journal_window_text`) start the rest of
+the files near the window's edge, and a line whose head already shows a foreign kind or an
+older stamp passes by unparsed — `clacoto_journal_line_is_out` keeps the verdict conservative,
+so the answer equals the full parse line for line.
+
 Discipline copied from the proven writers (`tool_usage_log`, `tool_find_journal_add`):
 a write never throws — the journal must not break the tool; `TOOL_USAGE_OFF=1` is the one
 kill switch; under pytest without an explicit path or `CLACOTO_JOURNAL_FILE` nothing is
@@ -65,6 +71,7 @@ adds policy and docs, never gates writes. `CLACOTO_JOURNAL_VERSION` is the envel
 """
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -104,6 +111,15 @@ CLACOTO_JOURNAL_TAIL_BYTES = 4 * 1024 * 1024
 CLACOTO_JOURNAL_KIND_CHARS = 128
 CLACOTO_JOURNAL_PROJECT_CHARS = 128
 CLACOTO_JOURNAL_CWD_CHARS = 1024
+# The reader's probe margin: the writer puts `t` and `kind` at the line's head (`v`, `t`,
+# `kind` in this order, `t` a short float), so for written lines the head answers both cheap
+# filters; a field past the margin — a hand-written line — stays opaque and is parsed.
+CLACOTO_JOURNAL_PROBE_BYTES = 128
+# The line head's whole-second stamp — the prefilter's cheap `t`, parsed only as a number.
+CLACOTO_JOURNAL_STAMP_RE = re.compile(r'"t":\s*(\d+)')
+# How far left of the binary-searched window edge the read starts: events inside the margin
+# are re-checked by the line filter anyway, so a clock nudge out-orders nothing that is lost.
+CLACOTO_JOURNAL_WINDOW_MARGIN_BYTES = 256 * 1024
 # Payload fields refused by policy: the work's text never enters the journal — prompts,
 # answers, transcripts and run arguments (the existing `tool_usage` rule, now in one place).
 CLACOTO_JOURNAL_REFUSED_FIELDS = ('prompt', 'answer', 'transcript', 'args', 'arguments')
@@ -328,11 +344,89 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         return False
 
 
+def clacoto_journal_line_is_out(line: str, since: float = 0, prefix: str = '') -> bool:
+    """The cheap verdict on one journal line: True — a reader of this filter surely drops it.
+
+    Search: journal line prefilter, skip parsing old or foreign events, envelope head probe
+
+    The envelope's own fields sit at the line's head, so two questions answer without
+    parsing: a `kind` visible and not the wanted prefix means the event is foreign, a
+    whole-second `t` below the window floor means the event is too old. An unseen field
+    answers unknown — False, parse it. The verdict is conservative in one direction only:
+    the reader may waste a parse, it can never lose an event. `t` compares whole seconds
+    down (`floor(t) < floor(since)`), so a line whose second merely touches the floor is
+    parsed and the real comparison keeps or drops it.
+
+    Args:
+        line: the raw journal line, unparsed.
+        since: the window floor (float epoch); 0 — the window asks nothing.
+        prefix: the wanted kind prefix (`tool.`); empty — the kind asks nothing.
+
+    Returns:
+        bool: True — the line is certainly out; False — the line still needs parsing.
+    """
+    if not since and not prefix:
+        return False
+    head = line[:CLACOTO_JOURNAL_PROBE_BYTES]
+    if prefix and '"kind":' in head and ('"kind": "' + prefix) not in head \
+            and ('"kind":"' + prefix) not in head:
+        return True                            # a visible kind of another family: out certain
+    if since:
+        stamp = CLACOTO_JOURNAL_STAMP_RE.search(head)
+        if stamp is not None and int(stamp.group(1)) < int(since):
+            return True                        # a visible whole second under the floor: out certain
+    return False
+
+
+def clacoto_journal_window_text(path: str, since: float) -> str:
+    """The file's tail a window still needs, as text; the body older than the window is not read.
+
+    Search: read journal window tail, byte binary search first line in window, skip old history bytes
+
+    Append-only files arrive in time order, so a line whose stamp is certainly old says the
+    same about every line above it: a dozen stamp-only probes (`clacoto_journal_line_is_out`
+    with no kind asked) land on the window's edge, and the read starts there, pulled left by
+    `CLACOTO_JOURNAL_WINDOW_MARGIN_BYTES` — the lines inside that margin pass the line filter
+    anyway, so a clock nudge cannot hide an event. An unknown line answers "look left":
+    the reading may cover more than the window, never less. A cut inside a line drops the
+    fragment only; a cut on a line boundary drops nothing; a half-written tail simply ends
+    the text. Unreadable — empty, exactly as a segment read failure was before.
+    """
+    try:
+        with open(path, 'rb') as handle:
+            lo, hi = 0, handle.seek(0, os.SEEK_END)
+            while since and hi - lo > 1:
+                mid = (lo + hi) // 2
+                handle.seek(mid)
+                handle.readline()                                   # the partial line at mid
+                line = handle.readline()
+                if line and clacoto_journal_line_is_out(line.decode('utf-8', 'replace'), since):
+                    lo = mid
+                else:
+                    hi = mid                          # in window, junk or the end: look left
+            cut = max(0, lo - CLACOTO_JOURNAL_WINDOW_MARGIN_BYTES)
+            handle.seek(cut)
+            if cut:
+                handle.seek(cut - 1)
+                if handle.read(1) != b'\n':
+                    handle.readline()                        # the cut fell inside a line: drop it
+            return handle.read().decode('utf-8', 'replace')
+    except OSError:
+        return ''
+
+
 def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
                          session: str = '', project: str = '', prefix: str = '') -> list:
     """Journal events in time order across all segments; broken lines pass by.
 
     Search: load journal events, read the event journal by kind and session, journal events with filters.
+
+    A window read (`days` > 0) skips whole segments whose last write predates it — a segment
+    is append-only, so its newest event is no newer than its last write — starts each kept
+    file near the window's edge (`clacoto_journal_window_text`), and lets
+    `clacoto_journal_line_is_out` pass foreign or old lines by unparsed. The kept events are
+    exactly what parsing every byte would keep; rotation, truncation and a half-written tail
+    cost nothing extra because the reader keeps no state.
 
     Args:
         path: the live segment file; empty — environment or default.
@@ -353,10 +447,14 @@ def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
     events = []
     for spot in _segments(target):
         try:
-            text = spot.read_text(encoding='utf-8', errors='replace')
+            if since and spot.stat().st_mtime < since:
+                continue                     # append-only: the last write is the newest event
+            text = clacoto_journal_window_text(str(spot), since)
         except OSError:
             continue                     # a segment can disappear mid-glob (rotation gc)
         for line in text.splitlines():
+            if clacoto_journal_line_is_out(line, since, prefix):
+                continue
             try:
                 event = json.loads(line)
             except ValueError:

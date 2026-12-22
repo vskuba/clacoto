@@ -18,9 +18,12 @@ import os
 import time
 from pathlib import Path
 
-from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
+from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy,
+                                             clacoto_journal_line_is_out,
+                                             clacoto_journal_load,
                                              clacoto_journal_merge,
-                                             clacoto_journal_synthetic_origin)
+                                             clacoto_journal_synthetic_origin,
+                                             clacoto_journal_window_text)
 
 # The default journal path — part of the frozen plugin-facing surface (docs/ecosystem.md §4.1):
 # an extension reads the journal through `tool_usage_session_counts`, the format is documented there.
@@ -110,12 +113,20 @@ def tool_usage_journal_load(path: str = '', days: int = 0, project: str = '') ->
 
 
 def _usage_legacy_load(target: Path, days: int, project: str) -> list:
-    """The legacy usage file's events in order; broken lines skipped, `days`/`project` filters."""
+    """The legacy usage file's events in order; broken lines skipped, `days`/`project` filters.
+
+    The stamp prefilter (`clacoto_journal_line_is_out`) passes lines that are older than the
+    window by, and `clacoto_journal_window_text` starts the read near the window's edge — the
+    file is append-only and grows every dual-write, so without them every hot-path read would
+    open and parse the whole history again.
+    """
     if not target.is_file():
         return []
     since = time.time() - days * 86400 if days else 0
     events = []
-    for line in target.read_text(encoding='utf-8', errors='replace').splitlines():
+    for line in clacoto_journal_window_text(str(target), since).splitlines():
+        if clacoto_journal_line_is_out(line, since):
+            continue
         try:
             event = json.loads(line)
         except json.JSONDecodeError:

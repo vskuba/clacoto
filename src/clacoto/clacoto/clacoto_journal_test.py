@@ -148,6 +148,68 @@ def test_load_filters_and_skips_broken_lines(tmp_path, monkeypatch):
     assert len(clacoto_journal_load(path=str(path), project='app')) == 2
 
 
+def test_load_window_skips_segments_written_before_it(tmp_path, monkeypatch):
+    """A segment whose last write predates the window passes by whole; `days=0` still reads it.
+
+    Search: aged rotated segment skipped by window, mtime segment skip, all-time load reads history
+    """
+    _live(monkeypatch)
+    now = time.time()
+    aged = tmp_path / 'events-20260101-000000.jsonl'
+    aged.write_text(json.dumps({'v': 1, 't': now - 3 * 86400, 'kind': 'tool.run',
+                                'session': 's1', 'project': 'app', 'payload': {}}) + '\n',
+                    encoding='utf-8')
+    os.utime(aged, (now - 3 * 86400, now - 3 * 86400))
+    kept = tmp_path / 'events-20260102-000000.jsonl'            # rotated yesterday: in the window
+    kept.write_text(json.dumps({'v': 1, 't': now - 0.5 * 86400, 'kind': 'tool.run',
+                                'session': 's1', 'project': 'app', 'payload': {}}) + '\n',
+                    encoding='utf-8')
+    os.utime(kept, (now - 0.5 * 86400, now - 0.5 * 86400))
+    live = tmp_path / 'events.jsonl'
+    assert clacoto_journal_append('tool.run', {'name': 'x_.x_y', 'rc': 0}, session='s1',
+                                  project='app', path=str(live))
+    assert len(clacoto_journal_load(path=str(live), days=1)) == 2      # the aged segment: not read
+    assert len(clacoto_journal_load(path=str(live))) == 3              # all time: every segment
+
+
+def test_line_probe_speaks_only_certainty(monkeypatch):
+    """The prefilter drops only lines certainly out; an unseen field or a floor second — parse.
+
+    Search: journal line probe conservative, kind prefix skip without parsing, whole-second floor
+    """
+    _live(monkeypatch)
+    since = time.time() - 86400
+    floor = int(since)
+    out = clacoto_journal.clacoto_journal_line_is_out
+    assert out(json.dumps({'v': 1, 't': floor - 5, 'kind': 'tool.run'}), since, 'tool.')
+    assert out(json.dumps({'v': 1, 't': floor + 1, 'kind': 'tests.run'}), since, 'tool.')
+    assert out(json.dumps({'v': 1, 't': floor - 5, 'kind': 'tool.run'},
+                          separators=(',', ':')), since, 'tool.')     # compact dumps spelling too
+    assert not out(json.dumps({'v': 1, 't': floor + 1, 'kind': 'tool.run'}), since, 'tool.')
+    # a line whose whole second merely touches the floor: parse, the real comparison decides
+    assert not out(json.dumps({'v': 1, 't': floor + 0.4}), floor + 0.6)
+    # a hand-written order keeps `kind` past the probe margin: unknown — parse
+    assert not out(json.dumps({'payload': {'pad': 'y' * 300}, 'v': 1, 't': floor - 5,
+                               'kind': 'tool.run'}), since, 'tool.')
+    assert not out('not json at all', since, 'tool.')
+
+
+def test_load_completes_a_half_written_tail_on_the_next_read(tmp_path, monkeypatch):
+    """A line cut mid-write is not kept by any read; the read after it completes sees it once.
+
+    Search: half-written journal tail line, torn last line skipped then completed
+    """
+    _live(monkeypatch)
+    path = tmp_path / 'events.jsonl'
+    event = json.dumps({'v': 1, 't': time.time(), 'kind': 'tool.run', 'session': 's',
+                        'project': 'app', 'payload': {}})
+    path.write_text(event[:20], encoding='utf-8')                     # cut mid-stamp
+    assert clacoto_journal_load(path=str(path)) == []
+    with path.open('a', encoding='utf-8') as handle:
+        handle.write(event[20:] + '\n')
+    assert len(clacoto_journal_load(path=str(path))) == 1
+
+
 def test_default_retention_covers_the_report_window():
     """Recon 19.12 fix 7: the segment-count cap, not just the age cap, must hold the stats page's
     window. At the machine-measured ~3.3 MiB/day, the kept raw trail (CLACOTO_JOURNAL_KEEP segments

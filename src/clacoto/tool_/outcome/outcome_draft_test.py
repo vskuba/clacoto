@@ -644,6 +644,92 @@ def test_observe_repairs_caps_and_refuses_bad_stamps():
     assert broken['obs'] == [['nope', 'x'], [0, 'y'], 'junk']   # a bad stamp writes nothing
 
 
+def test_journal_events_build_the_same_drafts_as_a_full_parse(repo, tmp_path, monkeypatch):
+    """The drafts the windowed journal reader feeds equal the drafts a full parse of the files feeds.
+
+    Search: draft content equals full parse, journal windowed read drafts equality, torn aged foreign lines
+    """
+    import time
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_legacy, clacoto_journal_merge
+    from clacoto.tool_.tool_usage_journal import _usage_merge_key
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    monkeypatch.delenv('CLACOTO_JOURNAL_READ', raising=False)
+    journal = tmp_path / 'events.jsonl'
+    legacy = tmp_path / 'usage.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(legacy))
+    now = time.time()
+
+    def envelope(kind, t, payload):
+        return json.dumps({'v': 1, 't': t, 'kind': kind, 'session': 's1', 'project': 'demo',
+                           'cwd': str(repo), 'payload': payload})
+
+    aged = tmp_path / 'events-20250101-000000.jsonl'              # rotated long before the window
+    aged.write_text(envelope('tool.find', now - 5 * 86400,
+                              {'query': 'an aged query', 'hits': ['demo_.demo_tool']}) + '\n',
+                    encoding='utf-8')
+    os.utime(aged, (now - 5 * 86400, now - 5 * 86400))
+    journal.write_text('\n'.join([
+        envelope('tool.find', now - 300, {'query': 'a demo tool to run',
+                                          'hits': ['demo_.demo_tool'],
+                                          'shown': ['demo_.demo_tool']}),
+        envelope('tool.run', now - 240, {'name': 'demo_.demo_tool', 'rc': 0}),
+        envelope('tool.find', now - 5 * 86400, {'query': 'an old query in a fresh file',
+                                                'hits': ['demo_.demo_tool']}),
+        envelope('tests.run', now - 100, {'name': 'foreign', 'rc': 0})]) + '\n'
+        + envelope('tool.find', now - 60, {'query': 'a torn query', 'hits': ['demo_.demo_tool']})[:20],
+        encoding='utf-8')
+    legacy.write_text(json.dumps({'t': int(now - 5 * 86400), 'kind': 'find', 'project': 'demo',
+                                  'query': 'a legacy aged query', 'hits': [], 'session': 's1'})
+                      + '\n', encoding='utf-8')
+
+    def snapshot(store_root):
+        tree = {}
+        for folder, _, files in os.walk(store_root / '.clacoto'):
+            if 'demo_' in folder:
+                continue
+            for one in files:
+                spot = os.path.join(folder, one)
+                tree[os.path.relpath(spot, store_root)] = open(spot, 'rb').read()
+        return tree
+
+    since = now - 86400                                           # the naive reference: parse all
+    envelopes = []
+    for spot in [aged, journal]:
+        for line in spot.read_text(encoding='utf-8', errors='replace').splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if (isinstance(event, dict) and event.get('t', 0) >= since
+                    and str(event.get('kind') or '').startswith('tool.')):
+                envelopes.append(event)
+    legacy_rows = []
+    for line in legacy.read_text(encoding='utf-8').splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get('t', 0) >= since:
+            legacy_rows.append(event)
+    reference = clacoto_journal_merge(
+        [r for r in (clacoto_journal_legacy(e) for e in envelopes) if r is not None],
+        sorted(legacy_rows, key=lambda e: e.get('t', 0)), _usage_merge_key, slack=1)
+
+    drafted = D.outcome_draft_refresh(root=repo, session='s1',
+                                      now=now + 30)              # events=None: the reader's way
+    first = snapshot(repo)
+    import shutil
+    shutil.rmtree(repo / '.clacoto' / 'memory', ignore_errors=True)
+    by_full = D.outcome_draft_refresh(root=repo, session='s1', now=now + 30,
+                                      events=reference)
+    assert drafted == by_full and drafted >= 1
+    second = snapshot(repo)
+    assert second == first, {spot: (first.get(spot), second.get(spot))
+                             for spot in set(first) | set(second)
+                             if first.get(spot) != second.get(spot)}  # byte for byte, same drafts
+
+
 def _find(query, t, cwd, hits=None, session='s1'):
     hits = hits if hits is not None else ['clacoto.demo_.demo_tool']
     return {'kind': 'find', 'query': query, 't': t, 'session': session,

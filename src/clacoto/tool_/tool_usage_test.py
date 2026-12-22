@@ -93,6 +93,122 @@ def test_load_merges_journal_with_legacy_fallback(tmp_path, monkeypatch):
     assert [e['name'] for e in tool_usage_load()] == ['old_.old_x', 'fresh_.fresh_x', 'gap_.gap_x']
 
 
+def test_journal_window_load_equals_the_full_parse(tmp_path, monkeypatch):
+    """The windowed read answers exactly what parsing every byte of the same files would.
+
+    Search: filtered journal load equals full parse, rotation truncation half-written line equal
+    """
+    from clacoto.clacoto.clacoto_journal import (clacoto_journal_append, clacoto_journal_legacy,
+                                                 clacoto_journal_merge)
+    from clacoto.tool_.tool_usage_journal import _usage_merge_key
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    legacy = tmp_path / 'usage.jsonl'
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(legacy))
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    now = time.time()
+    aged = journal.parent / 'events-20250101-000000.jsonl'        # rotated long before the window
+    aged.write_text(json.dumps({'v': 1, 't': now - 5 * 86400, 'kind': 'tool.run',
+                                'session': 's', 'project': 'app',
+                                'payload': {'name': 'aged_.aged_x', 'rc': 0}}) + '\n',
+                   encoding='utf-8')
+    os.utime(aged, (now - 5 * 86400, now - 5 * 86400))
+    assert tool_usage_log('find', 'app', str(legacy), query='q dual', hits=['x_.x_y'],
+                          session='s')                            # a dual-written pair
+    clacoto_journal_append('tool.run', {'name': 'only_.only_x', 'rc': 0},
+                           session='s', project='app')            # journal-only event
+    legacy.write_text(legacy.read_text(encoding='utf-8')          # legacy-only, compact spelling
+                      + json.dumps({'t': int(now) + 1, 'kind': 'run', 'project': 'app',
+                                    'name': 'gap_.gap_x', 'rc': 0, 'session': 's'},
+                                   separators=(',', ':')) + '\n'
+                      + 'nope, not json\n', encoding='utf-8')
+    with journal.open('a', encoding='utf-8') as handle:           # foreign kind + a torn tail
+        handle.write(json.dumps({'v': 1, 't': now, 'kind': 'tests.run', 'session': 's',
+                                 'project': 'app', 'payload': {}}) + '\n')
+        handle.write(json.dumps({'v': 1, 't': now, 'kind': 'tool.run', 'session': 's',
+                                 'project': 'app',
+                                 'payload': {'name': 'torn_.torn_x', 'rc': 0}})[:24])
+    got = tool_usage_load(days=1)
+    since = now - 86400                                           # the naive reference: parse all
+    envelopes = []
+    for spot in [aged, journal]:
+        for line in spot.read_text(encoding='utf-8', errors='replace').splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if (isinstance(event, dict) and event.get('t', 0) >= since
+                    and str(event.get('kind') or '').startswith('tool.')):
+                envelopes.append(event)
+    old_rows = []
+    for line in legacy.read_text(encoding='utf-8', errors='replace').splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get('t', 0) >= since:
+            old_rows.append(event)
+    reference = clacoto_journal_merge(
+        [r for r in (clacoto_journal_legacy(e) for e in envelopes) if r is not None],
+        sorted(old_rows, key=lambda e: e.get('t', 0)), _usage_merge_key, slack=1)
+    assert got == reference
+    assert sorted(e.get('name') or e.get('query') for e in got) == \
+        sorted(['only_.only_x', 'q dual', 'gap_.gap_x'])         # torn, aged, foreign: out
+
+
+def test_journal_window_load_parses_only_what_a_probe_cannot_see(tmp_path, monkeypatch):
+    """The amount read is the regression: a windowed load parses the window's own lines only.
+
+    Search: journal load parses rows not bytes, prefilter count, whole history unread
+    """
+    from clacoto.clacoto import clacoto_journal
+    from clacoto.tool_ import tool_usage_journal as usage_journal
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    legacy = tmp_path / 'usage.jsonl'
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(legacy))
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    now = time.time()
+    aged = journal.parent / 'events-20250101-000000.jsonl'
+    aged.write_text('\n'.join(json.dumps({'v': 1, 't': now - 5 * 86400 - i,
+                                          'kind': 'tests.run', 'session': 's',
+                                          'project': 'app', 'payload': {}})
+                              for i in range(400)) + '\n', encoding='utf-8')
+    os.utime(aged, (now - 5 * 86400, now - 5 * 86400))
+    journal.write_text('\n'.join(
+        [json.dumps({'v': 1, 't': now - 5 * 86400 - i, 'kind': 'tool.run', 'session': 's',
+                     'project': 'app', 'payload': {'name': 'p_.p_%d' % i, 'rc': 0}})
+         for i in range(400)]
+        + [json.dumps({'v': 1, 't': now - 5 * 86400 - i, 'kind': 'tests.run', 'session': 's',
+                       'project': 'app', 'payload': {}}) for i in range(400)]
+        + [json.dumps({'v': 1, 't': now, 'kind': 'tool.run', 'session': 's', 'project': 'app',
+                       'payload': {'name': 'p_.p_live', 'rc': 0}})]), encoding='utf-8')
+    legacy.write_text('\n'.join(
+        [json.dumps({'t': now - 5 * 86400 - i, 'kind': 'run', 'project': 'app',
+                     'name': 'q_.q_%d' % i, 'rc': 0}) for i in range(800)]
+        + [json.dumps({'t': now, 'kind': 'run', 'project': 'app',
+                       'name': 'q_.q_live', 'rc': 0})]), encoding='utf-8')
+
+    class _CountingJson:                                          # counts the parses, not the clock
+        def __init__(self, real):
+            self.real, self.parsed = real, 0
+
+        def loads(self, text):
+            self.parsed += 1
+            return self.real.loads(text)
+
+        def __getattr__(self, name):
+            return getattr(self.real, name)
+
+    counter = _CountingJson(json)
+    monkeypatch.setattr(clacoto_journal, 'json', counter)         # one counter for both readers
+    monkeypatch.setattr(usage_journal, 'json', counter)
+    assert {e.get('name') or e.get('query') for e in tool_usage_load(days=1)} \
+        == {'p_.p_live', 'q_.q_live'}                             # the tie on `t` carries no order
+    assert counter.parsed <= 20                                   # 2 real lines + slack;
+    # 2002 stale ones went by unread (the two modules count together)
+
+
 def test_stats_counts_runs_find_outcome_and_failures():
     ev = [{'t': 100, 'kind': 'find', 'query': 'x', 'hits': ['a_.a_x', 'b_.b_y']},
           {'t': 160, 'kind': 'run', 'name': 'a_.a_x', 'rc': 0},
