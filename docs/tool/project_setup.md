@@ -111,7 +111,7 @@ with `summary: N ok, M fail`; commit the scaffold and the machine file is not co
 `.clacoto/.env` is ignored. If `--json` was used, read `ok` and the `checks` list instead of the
 text.
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -123,3 +123,11 @@ text.
 | `.env.example` was skipped | The project already owns that name; the layer example goes to `.clacoto/.env.example`. |
 | A scaffold file is `skipped` | `init` never overwrites existing files. Edit the file by hand or diff the templates in `.clacoto/core/src/clacoto/project/template/`. |
 | `setup` exits `1` | Read the `❌` lines; each carries the fix command. `➖` lines are optional. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          31c28877
+project_files 99b0f81d  unverified
+project_setup 64de4f78  unverified
+project_tools 025b54f2  unverified
+project_venv  9b98cacb  unverified
+-->

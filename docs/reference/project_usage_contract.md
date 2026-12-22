@@ -3,7 +3,7 @@
 > `cct usage --json` emits the whole unified decisions report, not the weak-cluster list alone.
 > Both shapes are versioned; a reader checks `version` before trusting fields. A plugin contributes
 > signals through the `usage_signals` extension seam or a sidecar file. This page is the field
-> reference; the workflow is in [`project_usage.md`](project_usage.md).
+> reference; the workflow is in [`project_usage.md`](../guide/project_usage.md).
 
 Search: weak cluster json contract, tool decisions report fields, contributed usage signals schema, usage_signals provider, signals check feed
 
@@ -84,7 +84,7 @@ except `time_sink`, is dropped.
 ## 4. Discovery
 
 A plugin declares a provider through the one extension resolver
-(`docs/guide/ecosystem.md` §3.3): the `usage_signals = "module:func"` field of a
+(`docs/guide/ecosystem.md` §2): the `usage_signals = "module:func"` field of a
 `clacoto.extensions` registration (pip mode), or a `usage_signals` row in an installed plugin's
 `.clacoto/stats_sections.json` sidecar (plugin mode). The checkout fallback (`claude_hook_ext_*`
 on `sys.path`, walked by `claude_plugin_ext`) runs only when the resolver names no provider.

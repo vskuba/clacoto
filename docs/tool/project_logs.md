@@ -80,7 +80,7 @@ If the source is OpenSearch, the query is Lucene, not a shell substring:
 python -m clacoto.project.project_logs 'level:ERROR AND service:api' --env stage --since 1h
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -91,3 +91,8 @@ python -m clacoto.project.project_logs 'level:ERROR AND service:api' --env stage
 | An OpenSearch query behaves differently | File sources match substrings; OpenSearch uses Lucene syntax. |
 | `--service` is rejected | Use a canonical service name or an alias from `clacoto_services.py`. |
 | `the layer does not execute kind 'command'` | `kind='command'` is only an extension point; the project's log declaration must supply the executor. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d8180b6a
+project_logs  f6137de2  unverified
+-->

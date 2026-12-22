@@ -21,7 +21,7 @@ The order is: run the check, read the findings, run with `--write`, then run the
 ```bash
 python -m clacoto.project.project_layer_template --root DIR --name <dist> --prefix <PREFIX>
     [--floor DIR] [--env-policy caller|env] [--stamp-cache] [--dispatcher PATH]
-    [--write]
+    [--page PAGE] [--write]
 ```
 
 - `--name` is the plugin distribution name, lowercase words joined by dashes (for example
@@ -33,6 +33,9 @@ python -m clacoto.project.project_layer_template --root DIR --name <dist> --pref
   the pointer variable itself). The default is `caller`.
 - `--stamp-cache` adds the root cache stamp; `--dispatcher` names the dispatcher file relative to
   the plugin root; empty means `hooks/<import name>/hook.py`.
+- `--page` is the plugin's documentation page name, lowercase snake_case without a folder or
+  extension; the renderer writes it as the resolver module's `Documentation:` line. Empty omits
+  the line.
 - Without `--write` the tool checks; with `--write` it writes the rendered files and prints each
   path.
 
@@ -55,15 +58,17 @@ and only avoids re-resolving the root.
 
 ```bash
 python -m clacoto.project.project_layer_template \
-  --root ../my-plugin --name clacoto-my-plugin --prefix MY_PLUGIN --env-policy caller
+  --root ../my-plugin --name clacoto-my-plugin --prefix MY_PLUGIN --env-policy caller \
+  --page my_plugin
 # read the findings, then:
 python -m clacoto.project.project_layer_template \
-  --root ../my-plugin --name clacoto-my-plugin --prefix MY_PLUGIN --env-policy caller --write
+  --root ../my-plugin --name clacoto-my-plugin --prefix MY_PLUGIN --env-policy caller \
+  --page my_plugin --write
 ```
 
 Run the check once more after writing; it should print nothing and exit `0`.
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -73,3 +78,8 @@ Run the check once more after writing; it should print nothing and exit `0`.
 | The check reports a differing file | The file was edited by hand or the parameters changed. Regenerate with the same parameters. |
 | `--write` overwrote an edit | The tool writes the rendered files without a merge. Commit or back up local edits before writing. |
 | The resolver reads the wrong pointer | Use `--env-policy env` if the module should read the pointer itself; otherwise pass the root from the caller. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4fe3d46f
+project_layer_template 33bebaa2  unverified
+-->

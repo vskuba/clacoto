@@ -16,13 +16,20 @@ return-code contract, and the stdin JSON shape are in
 [`../tool/claude_hook.md`](../tool/claude_hook.md). This page is only how a project turns them on
 and checks them.
 
-## 2. Commands
+## 2. Steps
 
-```bash
-cct setup --claude-hooks            # project: .claude/settings.local.json
-cct setup --claude-hooks=user       # user: ~/.claude/settings.json
-cct setup --claude-hooks --json     # machine-readable checklist
-```
+1. Register the hooks for this project:
+   ```bash
+   cct setup --claude-hooks            # project: .claude/settings.local.json
+   ```
+2. Or register them for the whole user:
+   ```bash
+   cct setup --claude-hooks=user       # user: ~/.claude/settings.json
+   ```
+3. Read the machine-readable checklist:
+   ```bash
+   cct setup --claude-hooks --json     # machine-readable checklist
+   ```
 
 The merge is idempotent: an existing hook is not duplicated, foreign keys and foreign hooks stay
 as they were, and a backup (`<file>.bak-clacoto-<timestamp>`) is written next to the file before the edit.
@@ -54,7 +61,14 @@ To stop using project hooks, remove the entries whose commands name `clacoto_hoo
 `.claude/settings.local.json`, or restore the backup setup left. The plugin's hooks are separate:
 disable the plugin to remove those.
 
-## 5. What goes wrong
+## 5. Check
+
+Run `cct setup --claude-hooks --json` and read `ok` and the `checks` list: the hook entries must
+be present and no check may be `❌`. Open `.claude/settings.local.json` and confirm the commands
+name the dispatcher and the project `.venv/bin/python`. Then run a search and make an edit; the
+gate must allow the edit after the search. The plugin path reports hooks as already supplied.
+
+## 6. If it fails
 
 | Symptom | Cause and fix |
 |---------|---------------|

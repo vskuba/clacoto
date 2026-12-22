@@ -65,7 +65,7 @@ For a PHP suite, run from the worktree and name the main checkout:
 python -m clacoto.project.project_worktree test ../main-checkout --suite phpunit --path tests/Unit
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -76,3 +76,8 @@ python -m clacoto.project.project_worktree test ../main-checkout --suite phpunit
 | A worktree directory is deleted while the service runs | Run `down` first; otherwise the container keeps pointing at a missing directory. |
 | `--suite` runs the wrong thing | The positional argument is the main checkout; the suite and path are selected by `--suite` and `--path`. |
 | A service described only by `build:` has no image | Compose does not fill the default image name in `config`; build the image in the main checkout. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ae866bb8
+project_worktree 083998bb  unverified
+-->

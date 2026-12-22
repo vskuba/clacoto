@@ -73,7 +73,7 @@ same = claude_subscription_same('1760000000', '1760003600', drift=12 * 3600)
 
 The second call shares one index, which matters when a table resolves many sessions.
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -83,3 +83,9 @@ The second call shares one index, which matters when a table resolves many sessi
 | Two different accounts look the same | `drift` is too large; use hours, not days, and never zero values. |
 | Zero stamps match | They do not: both must be non-zero. A zero means the account is unknown. |
 | The environment variable change is ignored | `CLAUDE_SESSION_TRANSCRIPT_HOMES` is read at import time; set it before the process starts. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7c620f3e
+claude_session_transcript ed6fcad3  unverified
+claude_subscription 1cb7434d  unverified
+-->

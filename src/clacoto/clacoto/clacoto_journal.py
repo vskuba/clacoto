@@ -137,7 +137,7 @@ CLACOTO_JOURNAL_OFF_ENV = 'TOOL_USAGE_OFF'
 CLACOTO_JOURNAL_READ_ENV = 'CLACOTO_JOURNAL_READ'
 # The base-owned kinds and their policy: `text_fields` are prose-bearing fields (redaction
 # and report-quoting rules), `human_fields` are people's words — a report must not quote them
-# outside the project (`docs/guide/project_usage_contract.md` §1 and `docs/guide/project_usage.md` §4). `*` walks a list of dicts.
+# outside the project (`docs/reference/project_usage_contract.md` §1 and `docs/guide/project_usage.md` §4). `*` walks a list of dicts.
 # Extension namespaces (`dsh.*`, `session.*`, …) register through the discovery mechanisms
 # (a later step); the base never names them here.
 CLACOTO_JOURNAL_KINDS = {

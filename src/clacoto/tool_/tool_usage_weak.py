@@ -21,7 +21,7 @@ Every cluster gets a class, and the class decides the remedy:
 
 The journal is read-only here; nothing is written. `cct usage` prints the top clusters as
 a "Missing tools — candidates" table, `--weak` prints all of them, `--json` prints the
-versioned contract (`tool_usage_weak_contract`, documented in `docs/guide/project_usage_contract.md` §1)
+versioned contract (`tool_usage_weak_contract`, documented in `docs/reference/project_usage_contract.md` §1)
 that the retrospective plugin reads; `--all-projects` aggregates the whole machine journal
 (the journal is one file with a `project` label per record — there is no project registry),
 `--roots dir1 dir2` narrows it to events whose `cwd` lies under the given directories.
@@ -202,7 +202,7 @@ def tool_usage_weak_contract(events: list, days: int = 0, scope: str = 'project'
     Search: machine output of usage json, versioned missing tools contract, the weak searches json contract
 
     This is the shape the retrospective plugin reads; it is documented in
-    `docs/guide/project_usage_contract.md` §1 and changes only with a raised `version`.
+    `docs/reference/project_usage_contract.md` §1 and changes only with a raised `version`.
 
     Args:
         events: journal events (all kinds; the weak finds and runs are picked here).

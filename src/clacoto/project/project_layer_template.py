@@ -11,7 +11,7 @@ Every plugin that reaches the base carries the same small kit: one module that a
 `scripts/clacoto_root.sh`), plus the `conftest.py` that lays the floors for the suite. The
 kits drifted copy by copy — different floors on `PYTHONPATH`, the pointer env read in three
 places, one copy caching the answer and the others paying the resolver per hook. This module
-owns the canonical text: `project_layer_template_render` turns five parameters into the four
+owns the canonical text: `project_layer_template_render` turns its parameters into the four
 files, `project_layer_template_drift` reports where a plugin's kit left the template, and the
 CLI writes or checks a kit in place.
 
@@ -28,6 +28,8 @@ The parameters (a plugin's own shape, never hard-coded in the generated text):
   or `'env'` (the resolver reads it itself when the caller passed none).
 * `stamp_cache` — whether `clacoto_root.sh` caches the resolved root in `~/.cache` (the
   mtime-validated stamp of the perf baseline) or runs the resolver every call.
+* `page` — the documentation page name written as the resolver module's `Documentation:` line;
+  empty omits the line.
 
 The generated Python is stdlib-only and names no core module: the kit answers where the base
 is, so it cannot lean on the base. Nothing here names a particular plugin — the parameters say

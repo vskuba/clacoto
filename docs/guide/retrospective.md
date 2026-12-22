@@ -79,11 +79,18 @@ pausing the main work, not postponed until the review.
 
 ## 5. How to apply
 
-- One find — one commit into `clacoto`: `module: what changed and why`. The submodule's pointer
-  in the project moves with a separate deliberate commit. Push — only at the human's request.
-- A search edit is measured before and after on a set the editor has not seen (§9, 3).
-- Knowledge about a project does not get into the layer in any form (`guide/clacoto.md`).
-- Before the commit — `PYTHONPATH=. python3 -m clacoto.tool_.tool_typo`.
+1. Commit one find into `clacoto` with the module and the reason:
+   ```bash
+   git commit -m "module: what changed and why"
+   ```
+2. Move the submodule pointer in the project with a separate deliberate commit. Push only at the
+   human's request.
+3. Measure a search edit before and after on a set the editor has not seen (§9, 3).
+4. Keep project knowledge out of the layer in every form (`guide/clacoto.md`).
+5. Run the typo check before the commit:
+   ```bash
+   PYTHONPATH=. python3 -m clacoto.tool_.tool_typo
+   ```
 
 ## 6. The review's summary
 

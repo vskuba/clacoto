@@ -76,7 +76,7 @@ rc = project_run_python(module='pytest', argv=['tests/test_health.py', '-q'])
 project_run_save({'rc': rc}, cmd='pytest-health')
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -86,3 +86,10 @@ project_run_save({'rc': rc}, cmd='pytest-health')
 | A relative file path is not found | The child starts at the project root, not at the caller's directory. |
 | `project_run_save` keeps creating new files | That is the contract: every outward run is its own timestamped file, never an overwrite. |
 | A script works in the shell but not here | The shell had `PYTHONPATH` or an activated venv; `project_run` builds both from the project. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          cf0679d4
+project       2bc4c65b  unverified
+project_run   6e0944ec  unverified
+project_run_artifact 558c4cf0  unverified
+-->

@@ -16,26 +16,30 @@ records, not only a personal file; the legacy `.recipe/` folder is still read fo
 The order is: run the chain once → save it with the reason → search for the task → read the recipe
 after the finds.
 
-## 2. Commands
+## 2. Steps
 
-```bash
-cct clacoto.tool_.recipe.tool_recipe_save \
-  --task '<task in words>' \
-  --step '<step text>=<path/to/module.py>:<function>' \
-  --step '<step text>=<path/to/module.py>:<function>' \
-  --why hidden_step|context_choice|order|split \
-  --why-text '<what the recipe adds beyond a search hit>' \
-  [--phrase '<another wording>'] [--note TEXT] [--id SLUG]
-  [--root DIR] [--force]
-```
-
-Candidate modes used by the report:
-
-```bash
-cct clacoto.tool_.recipe.tool_recipe_save --candidate <id> [--project DIR]
-cct clacoto.tool_.recipe.tool_recipe_save --dismiss <id> [--project DIR]
-cct clacoto.tool_.recipe.tool_recipe_save --auto [--project DIR]
-```
+1. Run the chain once and note the module functions.
+2. Save the recipe with its reason:
+   ```bash
+   cct clacoto.tool_.recipe.tool_recipe_save \
+     --task '<task in words>' \
+     --step '<step text>=<path/to/module.py>:<function>' \
+     --step '<step text>=<path/to/module.py>:<function>' \
+     --why hidden_step|context_choice|order|split \
+     --why-text '<what the recipe adds beyond a search hit>' \
+     [--phrase '<another wording>'] [--note TEXT] [--id SLUG]
+     [--root DIR] [--force]
+   ```
+3. Search for the task and read the recipe after the finds:
+   ```bash
+   cct find '<task in words>'
+   ```
+4. When the report proposes a candidate, use one of its modes:
+   ```bash
+   cct clacoto.tool_.recipe.tool_recipe_save --candidate <id> [--project DIR]
+   cct clacoto.tool_.recipe.tool_recipe_save --dismiss <id> [--project DIR]
+   cct clacoto.tool_.recipe.tool_recipe_save --auto [--project DIR]
+   ```
 
 - `--step` is repeatable; a recipe needs at least two tool steps. The reference is
   `path/to/module.py:function`; a spare prefix such as `.clacoto/` or `src/` is trimmed when the
@@ -70,7 +74,13 @@ cct find 'run a check and keep its trace'
 The search prints the recipe after its tool finds. Run the same task without the recipe and the
 search returns the two tools separately; the recipe is what adds the order and the storage step.
 
-## 5. What goes wrong
+## 5. Check
+
+Run the search for the same task again: the recipe must appear after the tool finds, with live
+steps. Run the same task without the recipe and compare; if the search already returns the same
+chain, the recipe adds nothing. A recipe whose steps are dead is not shown.
+
+## 6. If it fails
 
 | Symptom | Cause and fix |
 |---------|---------------|

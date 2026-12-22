@@ -25,25 +25,24 @@ project's credentials file.
 
 ## 2. Steps
 
-Set a value in the right place:
-
-```dotenv
-# .clacoto/.env — this machine, this project
-CLACOTO_NAME=orders
-TOOL_FIND_ROOTS=/srv/shared/tools
-```
-
-```dotenv
-# .env.local — the developer's overlay, mode 0600
-TOOL_FIND_SEMANTIC=0
-SHOP_STAGE_MYSQL_USER=reader
-```
-
-```bash
-# the shell — read before Python starts
-export CLACOTO_PYTHON="$PWD/.venv/bin/python"
-cct find "orders report"
-```
+1. Put machine-specific values in `.clacoto/.env`:
+   ```dotenv
+   # .clacoto/.env — this machine, this project
+   CLACOTO_NAME=orders
+   TOOL_FIND_ROOTS=/srv/shared/tools
+   ```
+2. Put developer-only overrides in `.env.local` with mode `0600`:
+   ```dotenv
+   # .env.local — the developer's overlay, mode 0600
+   TOOL_FIND_SEMANTIC=0
+   SHOP_STAGE_MYSQL_USER=reader
+   ```
+3. Export the interpreter in the shell before Python starts:
+   ```bash
+   # the shell — read before Python starts
+   export CLACOTO_PYTHON="$PWD/.venv/bin/python"
+   cct find "orders report"
+   ```
 
 Use the key convention for environment-specific credentials:
 `<PREFIX>_<ENV>_<FIELD>` — for example `SHOP_STAGE_MYSQL_USER` and `SHOP_PROD_TOKEN`. One

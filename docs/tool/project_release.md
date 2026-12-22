@@ -62,7 +62,7 @@ python -m clacoto.project.project_release run TASK-42 --until deploy --env prod 
 The first run stops at `merge`; the second deploys the merged line to staging; the last one is the
 explicit production confirmation.
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -74,3 +74,8 @@ explicit production confirmation.
 | A service is missing from the plan | No task branch exists and it was not named in `--services`; name it explicitly or create its branch. |
 | `gh` authentication fails | The GitHub rungs use `gh` in the service repository; authenticate it there first. |
 | A tag is not found | The tag rule or prefix differs; check the flow's `tag_prefix` and `next_tag`. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          23a54aa4
+project_release 5d5c4001  unverified
+-->

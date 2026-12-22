@@ -54,7 +54,7 @@ python -m clacoto.commit_.commit_style 'HEAD'
 If the scope report flags a staged module, add the `Documentation:` line to its module docstring
 before committing. If the style report is clean, commit; a finding names the line and the rule.
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -63,3 +63,9 @@ before committing. If the style report is clean, commit; a finding names the lin
 | `commit_style` says nothing | The ref does not exist or `git log` failed; check `--root` and the ref. |
 | Style findings do not fail CI | The tool prints them and returns `0`; the commit hook is the gate. |
 | The blame author is not the last editor | Blame attributes lines, not the last commit that touched the file; the area summary is a hint, not a proof. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e3b54e72
+commit_scope  a459e284  unverified
+commit_style  d397649f  unverified
+-->

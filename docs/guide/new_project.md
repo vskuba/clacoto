@@ -86,9 +86,9 @@ python -m clacoto.project.project_test
 ```
 
 `setup` must have no `❌`; `find` must return the example tool; `compose up` must leave the
-sign-in page reachable; the suite must be green. Open the sign-in page and every panel page in a
-browser and check the frame and the console, not only the HTTP status: a page can serve `200`,
-draw fully, and still have an empty role choice or an `undefined` field.
+sign-in page reachable; the suite must be green. Check the panel pages by frame and console as
+[`new_project_skeleton.md`](new_project_skeleton.md) §5 says: a page can serve `200`, draw fully,
+and still have an empty role choice or an `undefined` field.
 
 ## 4. If it fails
 
@@ -115,5 +115,4 @@ draw fully, and still have an empty role choice or an `undefined` field.
 | Configuration layers and keys | [`project_config.md`](project_config.md) |
 | Naming, splitting files | [`code.md`](../rule/code.md), [`code_structure.md`](../rule/code_structure.md) |
 | Migrations, DDL, idempotency | [`database.md`](../rule/database.md), [`database_migrations.md`](../rule/database_migrations.md) |
-| The panel skeleton internals | [`panel.md`](panel.md) |
 | The shared layer | [`clacoto.md`](clacoto.md) |

@@ -69,7 +69,7 @@ python -m clacoto.commit_.commit_pr_ship --title "orders: accept payment" --dry
 python -m clacoto.commit_.commit_pr_ship --title "orders: accept payment"
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -80,3 +80,10 @@ python -m clacoto.commit_.commit_pr_ship --title "orders: accept payment"
 | `gh` fails with a network miss | The command retries three times; if it still fails, check `gh auth status` in the repository. |
 | `--dry` printed a plan but changed nothing | That is the contract. Run again without `--dry`. |
 | The environment still lacks the base | A sync PR is open or failed; inspect `git`/`gh` output. The feature PR alone does not update dev/staging. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          90bf8fe4
+commit_pr     4aef33fe  unverified
+commit_pr_env 829a1b09  unverified
+commit_pr_ship ef0794b1  unverified
+-->

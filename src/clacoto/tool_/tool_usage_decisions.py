@@ -178,7 +178,7 @@ def tool_usage_decisions_signals() -> list:
     no registration answers at all still gets the harness contribution: the name-based walk of
     `claude_hook_ext_*` modules (`claude_plugin_ext`) — the floors' route, kept only as the
     fallback it is. No extension — an empty list, nothing contributed. Each record is normalized
-    to the versioned schema (see `docs/guide/project_usage_contract.md` §3); a malformed record is dropped,
+    to the versioned schema (see `docs/reference/project_usage_contract.md` §3); a malformed record is dropped,
     a provider that throws is skipped — an extension never knocks the report down. Two providers
     naming the same records (a plugin both pip-installed and floored) are counted once: rows
     deduplicate by their content.
@@ -2074,7 +2074,7 @@ def _signal_normalize(record) -> dict | None:
     if kind == 'hand_written':
         out['reusable'] = bool(record.get('reusable'))
     # An optional name the contributing card chose for the missing tool (`{name, namespace,
-    # scope}`) rides through — the base validates it before use (`docs/guide/project_usage_contract.md` §3).
+    # scope}`) rides through — the base validates it before use (`docs/reference/project_usage_contract.md` §3).
     proposed = record.get('proposed')
     if isinstance(proposed, dict) and str(proposed.get('name') or '').strip():
         out['proposed'] = {'name': str(proposed.get('name') or '').strip().lower(),

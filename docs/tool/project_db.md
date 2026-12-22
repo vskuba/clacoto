@@ -81,7 +81,7 @@ python -m clacoto.project.project_db \
   --env dev --service user --param admin --param 7 --allow-write
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -91,3 +91,8 @@ python -m clacoto.project.project_db \
 | Production write refused with `1` | `prod_read_only` is on. This is a refusal, not a crash; change the workflow, not the flag. |
 | `%s` placeholder error | The SQL uses another placeholder style, or the number of `--param` values does not match. |
 | `--save` contains no values | That is intentional: the trace records the call shape, not secrets or user data. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0c29ee91
+project_db    8b19d6c5  unverified
+-->

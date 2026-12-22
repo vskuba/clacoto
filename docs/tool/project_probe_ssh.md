@@ -75,7 +75,7 @@ python -m clacoto.project.project_probe_ssh \
   --target example-prod
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -85,3 +85,9 @@ python -m clacoto.project.project_probe_ssh \
 | Quotes are mangled | The code must be passed as one `-a` argument; the tool sends it through stdin, so avoid shell interpolation by single-quoting the body. |
 | The probe sees the wrong host addresses | `project_probe` substitutes the host-reachable addresses; for the container's own network use `project_probe_ssh` or `docker_compose_python`. |
 | The probe changes data | These tools run live code. Do not call writers, queue consumers, or migrations from a probe; check the import or the read path. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          fca8df48
+project_probe 9235b76a  unverified
+project_probe_ssh e9ef4583  unverified
+-->

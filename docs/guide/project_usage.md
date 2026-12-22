@@ -3,9 +3,9 @@
 > Every `cct` launch and search is appended to one machine-wide journal. `cct usage` folds it for
 > this project, groups weak searches into missing-tool candidates, and produces the unified tool
 > decisions. The JSON shapes and the contributed-signal contract are in
-> [`project_usage_contract.md`](project_usage_contract.md).
+> [`project_usage_contract.md`](../reference/project_usage_contract.md).
 
-Search: tool usage journal, missing tool candidates, unified tool decisions, settle a decision, noise filters in usage
+Search: tool usage journal, weak search clusters, unified tool decisions, settle a decision, noise filters in usage
 
 ## 1. What the journal records
 
@@ -23,7 +23,12 @@ Synthetic events — bench probes, measurement runs, card probes — are marked 
 recognized at read time and are excluded unless `--with-synthetic` is given. `cct find --probe`
 (or `CLACOTO_USAGE_PROBE=1`) marks a search as synthetic.
 
-## 2. Commands
+## 2. Steps
+
+1. Read the journal summary: `cct usage [--days N]`.
+2. Inspect the weak clusters: `cct usage --weak`.
+3. Open the unified decisions: `cct usage --decisions`.
+4. Settle one row: `cct usage --decide <id> accept|reject|later|done`.
 
 ```bash
 cct usage [--days N] [--top N] [--weak] [--probe] [--file FILE]
@@ -124,9 +129,9 @@ first. A read never rewrites the state. `--pending` prints one cheap line — `N
 (`TOOL_USAGE_DECISIONS_PENDING` overrides the path) keyed by the journal and state mtimes,
 the project root, the inventory stamp, and the signals fingerprint. `--pending --json` answers
 `{line, key, cached}`. The `--decide`, `--json`, `--pending`, `--apply`, and default top-list
-paths pass the real tool catalog as the inventory (`tool_usage_decisions_inventory`); the
-attribution rule (`tool_usage_event_project`) prefers the record's `cwd` folded to its repo root
-and treats a bench/probe label naming the writer module as no project.
+paths pass the real tool catalog as the inventory (`tool_usage_decisions_inventory`). The
+attribution rule is in
+[`../reference/project_usage_contract.md`](../reference/project_usage_contract.md) §2.
 
 ## 6. Noise filters
 
@@ -164,7 +169,14 @@ and treats a bench/probe label naming the writer module as no project.
    is omitted; no valid object name, no suggestion.
    A suggestion never repeats a word or truncates a stem (`task_task`, `count_error_issu`).
 
-## 7. Pitfalls
+## 7. Check
+
+Run `cct usage --json` and check that `version` is present and `decisions` carries the expected
+rows. `cct usage --signals-check` must list each contributed source with its mode and count;
+`cct usage --pending` must print the one-line hook summary. Run from the project root so the
+project inventory is used.
+
+## 8. If it fails
 
 - `usage` reads the journal, never writes it; only `--decide` and `--apply` may write state or
   a docstring.

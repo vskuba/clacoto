@@ -71,7 +71,7 @@ git commit -m "Clacoto: move the layer pointer"
 Read `state` first: if `dirty` is non-empty, the deployment will not see those edits. If `files` is
 empty and `synced` is true, there is nothing to bump.
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -82,3 +82,8 @@ empty and `synced` is true, there is nothing to bump.
 | A sha is passed to `--line` | `git fetch` takes a ref name, not a sha. Fetch the branch and pass the ref. |
 | `state` reports a different project than expected | Pass `--project DIR`; the output names both the project and the layer it used. |
 | The project push hook rejects the pointer | The new tip must be on the layer's origin, not only in a local object. Push the layer first. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          081cf8e7
+project_submodule 41b130b9  unverified
+-->

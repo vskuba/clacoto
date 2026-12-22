@@ -73,13 +73,18 @@ def clacoto_doctor_checks(env=''):
     ]
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
 | Exit `2`, `there are no checks` | Neither `clacoto_doctor_checks` nor an environment registry is declared. Add one; see [`project_env.md`](project_env.md). |
 | `clacoto_doctor_checks` is ignored | The function name is fixed. A differently named function is not loaded; the doctor falls back to the shared checks. |
 | `--only` prints no lines | No check name or group contains the substring; the exit code is `0` because no check failed. |
-| A key is `❌` but the value is in `.clacoto/.env` | Project keys are read from the main checkout's `.env`/`.env.local`; the machine file is a different layer. |
+| A key is `❌` but the value is in `.clacoto/.env` | The machine file is not a key file; project keys come from the main checkout's app files. See [`../guide/project_config.md`](../guide/project_config.md) §5. |
 | A host check fails only from a worktree | The registry or key files are read from the main checkout; verify the environment's DNS/network rather than the worktree path. |
 | Optional line is `➖` | The check returned `None`; it is not a failure and does not change the exit code. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3f536c6e
+project_doctor befd652a  unverified
+-->

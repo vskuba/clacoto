@@ -17,19 +17,25 @@ The project should have no `.clacoto/` yet, or an existing one that you are read
 
 ## 2. Steps
 
-```bash
-cd <your-project>
-git submodule add <clacoto-url> .clacoto/core
-cct setup --claude-hooks
-git add -A && git commit -m "Clacoto: project tools"
-```
-
-Without the plugin, the second line is:
-
-```bash
-CLACOTO_PYTHON=<python with clacoto_tools> \
-  .clacoto/core/src/clacoto/project/bin/cct_setup --claude-hooks
-```
+1. From the project root, attach the layer and run setup:
+   ```bash
+   cd <your-project>
+   git submodule add <clacoto-url> .clacoto/core
+   cct setup --claude-hooks
+   git add -A && git commit -m "Clacoto: project tools"
+   ```
+2. Without the plugin, replace the `cct setup` line with the setup script and a suitable
+   interpreter:
+   ```bash
+   CLACOTO_PYTHON=<python with clacoto_tools> \
+     .clacoto/core/src/clacoto/project/bin/cct_setup --claude-hooks
+   ```
+3. Search the inventory and the example tool:
+   ```bash
+   cct list
+   cct find "one-off database query"
+   cct find "say hello"
+   ```
 
 `setup` creates the project tools scaffold under `.clacoto/tools/`, the machine file
 `.clacoto/.env`, `conftest.py`, the layer key example, and the project `.venv`; it installs the
@@ -37,14 +43,6 @@ layer requirements and, with `--claude-hooks`, merges the Claude Code hook dispa
 `.claude/settings.local.json`. It is idempotent: existing files are skipped, missing ones are
 created, and the checklist tells you what still needs a person. The full file list, flags, and
 checklist semantics are in [`../tool/project_setup.md`](../tool/project_setup.md).
-
-Then search:
-
-```bash
-cct list
-cct find "one-off database query"
-cct find "say hello"
-```
 
 The project's own tools come first, then the shared layer. `cct <module> --help` shows a tool's
 arguments. The module contract, namespace rules, and the move from a script are in

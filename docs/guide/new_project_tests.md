@@ -53,13 +53,20 @@ The network guard must be granted the panel and the database port. Its default i
 ("nowhere"); without the grant it knocks down every test at the first request. Use the shared
 `tests_net_guard` with the panel's loopback pairs and the database's port, as in the harness page.
 
-## 3. Commands
+## 3. Steps
 
-```bash
-docker compose up -d
-pytest tests/ -q
-python -m clacoto.project.project_test
-```
+1. Raise the panel from the project root:
+   ```bash
+   docker compose up -d
+   ```
+2. Run the suite directly:
+   ```bash
+   pytest tests/ -q
+   ```
+3. Run the same suite through the project wrapper:
+   ```bash
+   python -m clacoto.project.project_test
+   ```
 
 `project_test` uses the project interpreter and `PYTHONPATH`, with the same target and filters as
 pytest; see [`../tool/project_test.md`](../tool/project_test.md). Run it from the project root so

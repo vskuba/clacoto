@@ -73,7 +73,7 @@ python -m clacoto.project.project_report render report/spec.json --out report/ou
 python -m clacoto.project.project_report publish report/spec.json --out report/out --yes --folder report/published
 ```
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -83,3 +83,8 @@ python -m clacoto.project.project_report publish report/spec.json --out report/o
 | `no publisher` | The project declared none and `--folder` was not given. Add a publisher or pass a folder. |
 | PDF rendering fails | The PDF backend or its dependencies are unavailable; render `--formats md` to verify the content first. |
 | An arrow points at a foreign frame | The arrow's `shot` must be one of the step's own `shots`. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          7c6826f3
+project_report 2bc85d72  unverified
+-->

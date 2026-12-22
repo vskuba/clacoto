@@ -27,6 +27,23 @@ def test_tools_walk_finds_python_skips_tests_and_js_sources(tmp_path):
     assert next(one for one in tools if one['name'] == 'pdf_extract')['namespace'] == 'pdf_'
 
 
+def test_test_named_tool_with_documentation_line_is_included(tmp_path):
+    """A tool can be named like a test; the tie line tells it apart from a real test module."""
+    root, _tool, _page_path = _write_repo(tmp_path)
+    path = root / 'src' / 'clacoto' / 'pdf_' / 'project_test.py'
+    path.write_text('"""A tool.\n\nSearch: run the suite.\nDocumentation: pdf_tooling\n"""\n',
+                    encoding='utf-8')
+    tests_dir = root / 'tests'
+    tests_dir.mkdir()
+    (tests_dir / 'project_test.py').write_text(
+        '"""Tests.\n\nDocumentation: pdf_tooling\n"""\n', encoding='utf-8')
+
+    names = {one['name'] for one in docs_tie_tools(root)}
+
+    assert 'project_test' in names
+    assert all('tests' not in one['rel'].split('/') for one in docs_tie_tools(root))
+
+
 def test_floor_folder_is_not_a_namespace(tmp_path):
     """`scripts/` and `hooks/` are layout in any repository: the package under them names the pages."""
     root, _tool, _page_path = _write_repo(tmp_path)

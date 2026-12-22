@@ -30,36 +30,36 @@ The project writes exactly three things toward them:
 Custom people storage (`PanelUserStore`) is needed only when the schema diverged from the default
 "role as a string in `user.role`". Do not copy a neighbor's `auth_` folder wholesale: the
 permissions catalog and a thin `auth.py` with the short names are enough. The panel contract and
-its files are in [`panel.md`](panel.md).
+its files live in the `dashboard` submodule.
 
-## 2. Connect the panel
+## 2. Steps — connect the panel
 
-```python
-# Templates and static are searched in two directories: yours first, shared after.
-app.state.jinja2_template = panel_template_env(
-    os.path.join(DATA, 'template'), shared=os.path.join(ROOT, 'dashboard', 'template'))
-app.mount('/static', panel_static_files(PUBLIC_DIR, shared=SHARED_DIR), name='static')
-app.state.jinja2_template.env.globals['static_url'] = lambda path: panel_static_url(
-    path, PUBLIC_DIR, shared=SHARED_DIR)
+1. Import the routers and helpers from `dashboard.src.panel.panel_*`; the panel code lives in the
+   submodule, not in the project's tool namespace.
+2. Compute the `(PUBLIC_DIR, SHARED_DIR)` pair once and pass the same names to static serving and
+   the version stamp. If the two lists diverge, the stamp is computed over one file while another
+   is served, and the shared ES module sticks in the browser cache.
+3. Wire templates and static, then include the routers:
+   ```python
+   # Templates and static are searched in two directories: yours first, shared after.
+   app.state.jinja2_template = panel_template_env(
+       os.path.join(DATA, 'template'), shared=os.path.join(ROOT, 'dashboard', 'template'))
+   app.mount('/static', panel_static_files(PUBLIC_DIR, shared=SHARED_DIR), name='static')
+   app.state.jinja2_template.env.globals['static_url'] = lambda path: panel_static_url(
+       path, PUBLIC_DIR, shared=SHARED_DIR)
 
-app.include_router(panel_auth_api_router())
-app.include_router(panel_setting_api_router())
-app.include_router(panel_user_api_router(extra_fields=('email',)))
-app.include_router(panel_seed_api_router(runtime_tables=(...), title='<project>'))
-app.include_router(panel_backup_api_router())
-```
-
-Import the routers and helpers from `dashboard.src.panel.panel_*` (the panel code lives in the
-submodule, not in the project's tool namespace). Compute the `(PUBLIC_DIR, SHARED_DIR)` pair once
-and pass the same names to static serving and the version stamp: if the two lists diverge, the
-stamp is computed over one file while another is served, and the shared ES module sticks in the
-browser cache. Hand the routers over as functions, not module-level objects: two applications in
-one test process would otherwise share routes already attached.
-
-Connect the permissions catalog and storage at the import of `.clacoto/tools/auth_/auth.py`, not
-in `lifespan`. Tests call `auth_required` without raising the application; if the agreement is
-connected only at startup, permissions are uncreated, which means "full for everyone", and a
-negative test turns green without checking anything.
+   app.include_router(panel_auth_api_router())
+   app.include_router(panel_setting_api_router())
+   app.include_router(panel_user_api_router(extra_fields=('email',)))
+   app.include_router(panel_seed_api_router(runtime_tables=(...), title='<project>'))
+   app.include_router(panel_backup_api_router())
+   ```
+4. Hand the routers over as functions, not module-level objects: two applications in one test
+   process would otherwise share routes already attached.
+5. Connect the permissions catalog and storage at the import of `.clacoto/tools/auth_/auth.py`,
+   not in `lifespan`. Tests call `auth_required` without raising the application; if the agreement
+   is connected only at startup, permissions are uncreated, which means "full for everyone", and a
+   negative test turns green without checking anything.
 
 ## 3. What the skeleton asks — and stays silent about
 
@@ -91,11 +91,13 @@ endpoint. Check by the frame and the console, not by the response code.
 Do not serve bare JSON to the browser for an unauthorized page: redirect to sign-in. A person
 seeing `{"detail": "Not authenticated"}` sees a white screen and does not know what to do.
 
-## 5. Check and pitfalls
+## 5. Check
 
 Open the sign-in page and every panel page in a browser. The role choice is non-empty, the email
 field is present, the seed page lists the working tables, and the header highlights the current
 section. Check the console as well as the HTTP status.
+
+## 6. If it fails
 
 - **`.main-wrapper` is not an ordinary page wrapper.** In the shared `common.css` it is a
   two-panel container with `display: flex; height: 95%`; using it for an ordinary page puts the

@@ -159,7 +159,19 @@ know project names.
 - [ ] 4. Run `pytest .clacoto/tools` and `cct find "<intention>"`; both must see it.
 - [ ] 5. Commit the tool, the test, and, if the topic is new, a line in the project's `CLAUDE.md`.
 
-## 9. Pitfalls
+## 9. Check
+
+```bash
+cct list
+cct find "<intention>"
+pytest .clacoto/tools
+```
+
+The new tool must appear in `cct list` with a launch line, `cct find` must return it, and its
+test must pass. `cct <name> --help` must show the CLI arguments; a non-runnable mark in `list`
+means the `__main__` guard is missing.
+
+## 10. If it fails
 
 - **A module without a `__main__` guard does not launch by a short name.** It appears in `list` as
   non-runnable; run `cct <name>` after every edit.
@@ -172,8 +184,9 @@ know project names.
   not file by file.
 - **The log is common to all projects.** `CLACOTO_NAME` (or the root name) is the only separator;
   `cct usage` filters by it silently.
-- **`{env}` in a registry template is the environment prefix, not its name.** `'{env}db.shop'` on
-  production becomes `db.shop`; use `{name}` when the environment name itself is needed.
+- **A host template's `{env}` is the environment prefix, not its name.** `'{env}db.shop'` on
+  production becomes `db.shop`; a log `index_template` uses `{env}` for the raw environment name
+  and `{name}` for the service name.
 - **A fixed declaration is looked up by name.** `clacoto_doctor_checks` named differently is
   silently ignored; the same holds for the search class and the registries.
 - **A layer tool is called by its canonical address.** `cct clacoto.project.project_db` is stable;

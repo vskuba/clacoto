@@ -83,7 +83,7 @@ print(project_env_database(reg, 'stage', 'orders'))
 The tools that use these facts are [`project_db.md`](project_db.md), [`project_logs.md`](project_logs.md),
 and [`project_doctor.md`](project_doctor.md).
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -93,3 +93,10 @@ and [`project_doctor.md`](project_doctor.md).
 | A key is missing | It is not in the main checkout's `.env`/`.env.local`, or the prefix/environment/field spelling differs. The error names the key and the root. |
 | A value in `.clacoto/.env` is ignored by `project_keys` | That file is the machine settings layer, not the project key file. Put credentials in the main checkout's `.env.local`. |
 | Production accepts an edit | The registry's `prod_read_only` was set to `False`; tools read that flag, not the environment name. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          2025f3b9
+project_env   cccb91cd  unverified
+project_keys  3eafcf3b  unverified
+project_services fa56c151  unverified
+-->

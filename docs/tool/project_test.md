@@ -50,7 +50,7 @@ python -m clacoto.project.project_test --scope src/app/orders.py
 
 The last command only lists the suites and markers; it does not run them.
 
-## 5. What goes wrong
+## 5. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -60,3 +60,8 @@ The last command only lists the suites and markers; it does not run them.
 | `-k` is eaten by the shell | Quote the filter, or pass it as one argument; the tool passes the list to pytest without shell quoting. |
 | Tests fail only on the whole suite | A single test or `-k` filter may pass; compare the panel's line with the edit (`project_submodule state`). |
 | Tests need `.env` values | The suite reads the project's environment layers; start from the project root and do not override `PYTHONPATH` by hand. |
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          5555d7a5
+project_test  439972dd  unverified
+-->

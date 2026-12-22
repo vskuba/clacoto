@@ -74,7 +74,7 @@ def docs_tie_tools(root) -> list:
             if real in seen:
                 continue
             rel = _docs_tie_rel(root, path)
-            if not _docs_tie_python_is_tool(rel):
+            if not _docs_tie_python_is_tool(rel, path):
                 continue
             seen.add(real)
             tool = _docs_tie_python_tool(root, path, rel, walk_root)
@@ -429,16 +429,26 @@ def _docs_tie_walk_roots(root: Path, suffixes: tuple) -> list:
     return roots
 
 
-def _docs_tie_python_is_tool(rel: str) -> bool:
+def _docs_tie_python_test_named_tool(path: Path) -> bool:
+    """A test-named module that still carries the tie line is a tool, not a test."""
+    try:
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+    except (OSError, SyntaxError, ValueError):
+        return False
+    doc = ast.get_docstring(tree) or ''
+    return any(DOCS_TIE_LINE_RE.match(line) for line in doc.splitlines())
+
+
+def _docs_tie_python_is_tool(rel: str, path: Path | None = None) -> bool:
     name = Path(rel).name
     if name in ('__init__.py', 'conftest.py'):
         return False
     if '/' not in rel and name in DOCS_TIE_BOOTSTRAP:
         return False
-    if name.endswith('_test.py') or name.startswith('test_'):
-        return False
     if any(part in ('tests', 'test') for part in Path(rel).parts[:-1]):
         return False
+    if name.endswith('_test.py') or name.startswith('test_'):
+        return bool(path is not None and _docs_tie_python_test_named_tool(path))
     return True
 
 
