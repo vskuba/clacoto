@@ -407,7 +407,9 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
 
 ### 10.2 The per-repo profile
 
-`<repo>/.clacoto/dsh.json` — the same profile the DSH cards read:
+`<repo>/.clacoto/dsh.json` — the same profile the DSH cards read. An extension commits it. The core
+keeps its own out of git (`.gitignore`), because the repository is public and the file may name
+neighbouring checkouts; a fresh clone of the core therefore lands on the defaults below.
 
 ```json
 {
@@ -696,7 +698,7 @@ The first red end stops the land with that end and version named (`dep <name> fl
 or `dep <name> newest <v> failed`), its whole output saved as the step log like any check, and
 the default branch left untouched.
 
-**Reverse direction — a tools-side land checks its consumers.** The committed profile of the
+**Reverse direction — a tools-side land checks its consumers.** The profile of the
 candidate repository lists downstream checkouts and their suites:
 
 ```json
@@ -802,7 +804,7 @@ that gets bypassed. On a skipped run the report carries one line, `conventions: 
 project — conventions skipped`, so the absent sections read as a decision rather than as a
 broken set.
 
-The repository answers for itself through its committed profile, `.clacoto/dsh.json` (§ 10.2):
+The repository answers for itself through its profile, `.clacoto/dsh.json` (§ 10.2):
 
 ```json
 {"clacoto_conventions": false}      // or true: the signs are overruled either way
