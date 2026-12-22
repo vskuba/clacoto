@@ -205,11 +205,12 @@ def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
             one = base / '.venv' / 'bin' / name
             if one.is_file() and os.access(one, os.X_OK):
                 return str(one)
-    venv = claude_plugin_launcher_data_dir() / 'venv' / 'bin'
-    for name in ('python', 'python3'):
-        one = venv / name
-        if one.is_file() and os.access(one, os.X_OK):
-            return str(one)
+    data = claude_plugin_launcher_data_dir()
+    for venv in (data / 'venvs' / 'current' / 'bin', data / 'venv' / 'bin'):
+        for name in ('python', 'python3'):
+            one = venv / name
+            if one.is_file() and os.access(one, os.X_OK):
+                return str(one)
     return '' if need_deps else sys.executable
 
 

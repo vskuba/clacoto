@@ -342,7 +342,8 @@ for cand in "${CLAUDE_PLUGIN_OPTION_PYTHON:-}" "${CLACOTO_PLUGIN_PYTHON:-}" "${C
 done
 [ -z "$PY" ] && [ -x "$PWD/.venv/bin/python" ] && PY="$PWD/.venv/bin/python"
 if [ -z "$PY" ]; then
-    for c in "$HOME"/.claude/plugins/data/clacoto*/venv/bin/python; do
+    for c in "$HOME"/.claude/plugins/data/clacoto*/venvs/current/bin/python \
+             "$HOME"/.claude/plugins/data/clacoto*/venv/bin/python; do
         case $c in *@@SLUG@@*) continue ;; esac   # our own data dir is not the base's venv
         [ -x "$c" ] && PY=$c && break
     done

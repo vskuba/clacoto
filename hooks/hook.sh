@@ -22,6 +22,10 @@ for cand in "${CLAUDE_PLUGIN_OPTION_PYTHON:-}" "${CLACOTO_PLUGIN_PYTHON:-}" "${C
     [ -n "$cand" ] && [ -x "$cand" ] && PY="$cand" && break
 done
 [ -z "$PY" ] && [ -x "$PWD/.venv/bin/python" ] && PY="$PWD/.venv/bin/python"
+if [ -z "$PY" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] \
+   && [ -x "$CLAUDE_PLUGIN_DATA/venvs/current/bin/python" ]; then
+    PY="$CLAUDE_PLUGIN_DATA/venvs/current/bin/python"
+fi
 if [ -z "$PY" ] && [ -n "${CLAUDE_PLUGIN_DATA:-}" ] && [ -x "$CLAUDE_PLUGIN_DATA/venv/bin/python" ]; then
     PY="$CLAUDE_PLUGIN_DATA/venv/bin/python"
 fi
@@ -36,7 +40,10 @@ if [ -z "$PY" ]; then
     NAME=$(sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
         "$ROOT/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
     if [ -n "$NAME" ]; then
-        for c in "$HOME/.claude/plugins/data/$NAME-$NAME/venv/bin/python" \
+        for c in "$HOME/.claude/plugins/data/$NAME-$NAME/venvs/current/bin/python" \
+                 "$HOME/.claude/plugins/data/$NAME/venvs/current/bin/python" \
+                 "$HOME"/.claude/plugins/data/"$NAME"-*/venvs/current/bin/python \
+                 "$HOME/.claude/plugins/data/$NAME-$NAME/venv/bin/python" \
                  "$HOME/.claude/plugins/data/$NAME/venv/bin/python" \
                  "$HOME"/.claude/plugins/data/"$NAME"-*/venv/bin/python; do
             [ -x "$c" ] && PY=$c && break

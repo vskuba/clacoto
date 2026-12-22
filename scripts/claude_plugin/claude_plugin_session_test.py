@@ -9,6 +9,7 @@ JSON and a foreign cwd) returns 0.
 The home directory and `CLAUDE_PLUGIN_DATA` are replaced: the tests do not touch the real `~/.claude`.
 """
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -17,16 +18,14 @@ from claude_plugin import claude_plugin_session, claude_plugin_venv
 
 
 def test_first_session_kicks_install(tmp_path, monkeypatch):
-    """First call: the lock is taken, the background script installs the venv, probes imports and writes the stamp."""
+    """First call: the background builder is started and the session gets the waiting line."""
     calls = _spawner(monkeypatch)
     line = claude_plugin_session._ensure_venv()
     assert 'being built in the background' in line
     assert len(calls) == 1
-    script = calls[0][0][-1]
-    assert '-m venv' in script and 'pip install' in script
-    assert claude_plugin_session.CLAUDE_PLUGIN_SESSION_HASH_FILE in script
-    assert 'clacoto_tools' in script and 'clacoto.text_' in script
-    assert (tmp_path / 'data' / 'venv-install.lock').exists()
+    assert calls[0][0] == claude_plugin_session.CLAUDE_PLUGIN_ROOT
+    assert calls[0][1] == tmp_path / 'data'
+    assert not (tmp_path / 'data' / 'venv').exists()
 
 
 def test_same_stamp_stays_silent(tmp_path, monkeypatch):
@@ -42,6 +41,9 @@ def test_changed_requirements_reinstall(tmp_path, monkeypatch):
     """The stamp did not match an existing venv — a synchronous sync with the import probe."""
     calls = _spawner(monkeypatch)
     _settle_hash(tmp_path)
+    metadata = (tmp_path / 'data' / 'venvs' / 'current'
+                / claude_plugin_venv.CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE)
+    metadata.write_text('stale-hash', encoding='utf-8')
     (tmp_path / 'data' / claude_plugin_session.CLAUDE_PLUGIN_SESSION_HASH_FILE).write_text(
         'stale-hash', encoding='utf-8')
     run_calls = _sync_runner(monkeypatch)
@@ -94,28 +96,31 @@ def _home(tmp_path, monkeypatch):
 
 
 def _spawner(monkeypatch):
-    """Replacement of the background launch: the list of calls `(command, kwargs)`."""
+    """Replacement of the background launcher: the list of `(root, data, python)` calls."""
     calls = []
 
-    def fake(cmd, **kw):
-        calls.append((cmd, kw))
-        return SimpleNamespace(pid=1)
+    def fake(root=None, data=None, python=None):
+        calls.append((root, data, python))
+        return True
 
-    monkeypatch.setattr(claude_plugin_session, 'subprocess',
-                        SimpleNamespace(Popen=fake, DEVNULL=None))
+    monkeypatch.setattr(claude_plugin_session, 'claude_plugin_venv_refresh_start', fake)
     return calls
 
 
 def _settle_hash(tmp_path):
-    """Write the stamp and an existing venv interpreter, as if the build had already finished."""
+    """Write the stamp and an existing versioned venv interpreter, as if the build had finished."""
     data = tmp_path / 'data'
     data.mkdir(parents=True, exist_ok=True)
-    venv_bin = data / 'venv' / 'bin'
+    stamp = claude_plugin_session._venv_stamp()
+    target = data / 'venvs' / stamp
+    venv_bin = target / 'bin'
     venv_bin.mkdir(parents=True, exist_ok=True)
     (venv_bin / 'python').write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).write_text(
+        stamp, encoding='utf-8')
+    (data / 'venvs' / 'current').symlink_to(stamp)
     (data / claude_plugin_session.CLAUDE_PLUGIN_SESSION_HASH_FILE).write_text(
-        claude_plugin_session._venv_stamp(), encoding='utf-8')
-    (data / 'venv-install.lock').unlink(missing_ok=True)
+        stamp, encoding='utf-8')
 
 
 def _sync_runner(monkeypatch):
@@ -124,6 +129,12 @@ def _sync_runner(monkeypatch):
 
     def fake(cmd, **kw):
         calls.append([str(one) for one in cmd])
+        if '-m' in cmd and 'venv' in cmd:
+            target = Path(str(cmd[-1])) / 'bin'
+            target.mkdir(parents=True, exist_ok=True)
+            python = target / 'python'
+            python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            python.chmod(0o755)
         return SimpleNamespace(returncode=0, stdout='', stderr='')
 
     monkeypatch.setattr(claude_plugin_venv.subprocess, 'run', fake)

@@ -57,7 +57,9 @@ def _clacoto_plugin_venv_sync():
     chosen = None
     for one in candidates:
         try:
-            if os.path.realpath(os.path.join(one, 'venv')) == prefix:
+            legacy = os.path.realpath(os.path.join(one, 'venv'))
+            versions = os.path.realpath(os.path.join(one, 'venvs'))
+            if prefix == legacy or os.path.dirname(prefix) == versions:
                 chosen = one
                 break
         except OSError:
@@ -67,7 +69,9 @@ def _clacoto_plugin_venv_sync():
     try:
         from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure
         report = claude_plugin_venv_ensure(root, chosen, create_missing=False)
-        if not report.get('ok') and report.get('action') not in ('current', 'absent'):
+        printing = report.get('action') == 'newer' or (
+            not report.get('ok') and report.get('action') not in ('current', 'absent'))
+        if printing:
             line = report.get('line')
             if line:
                 sys.stderr.write(line + '\n')

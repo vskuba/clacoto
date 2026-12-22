@@ -8,8 +8,13 @@ recorded or run against this interpreter, and the plugin data directory is a tem
 """
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -42,6 +47,7 @@ def test_sync_old_venv_installs_pinned_and_probes_alias(tmp_path):
 
     def fake(cmd, **kw):
         calls.append([str(one) for one in cmd])
+        _make_venv_python(cmd)
         return SimpleNamespace(returncode=0, stdout='', stderr='')
 
     report = claude_plugin_venv.claude_plugin_venv_sync(
@@ -70,6 +76,7 @@ def test_alias_import_works_after_sync(tmp_path):
         calls.append([str(one) for one in cmd])
         if '-c' in cmd:
             return subprocess.run(cmd, **kw)       # the real import probe, on this interpreter
+        _make_venv_python(cmd, execute=True)
         return SimpleNamespace(returncode=0, stdout='', stderr='')
 
     report = claude_plugin_venv.claude_plugin_venv_sync(
@@ -87,6 +94,7 @@ def test_probe_failure_leaves_old_stamp_and_speaks_once(tmp_path):
 
     def fake(cmd, **kw):
         calls.append([str(one) for one in cmd])
+        _make_venv_python(cmd)
         if '-c' in cmd:
             return SimpleNamespace(returncode=1, stdout='',
                                    stderr="ModuleNotFoundError: No module named 'clacoto_tools'\n")
@@ -107,10 +115,9 @@ def test_probe_failure_leaves_old_stamp_and_speaks_once(tmp_path):
 
 
 def test_current_stamp_skips_install_and_probe_for_hook(tmp_path):
-    """The hook fast path: a fresh stamp does not launch pip or the import probe."""
-    data = _old_venv(tmp_path)
-    claude_plugin_venv.claude_plugin_venv_stamp_write(
-        data, claude_plugin_venv.claude_plugin_venv_stamp(ROOT))
+    """The hook fast path: a fresh versioned stamp does not launch pip or the import probe."""
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    data = _versioned_current(tmp_path, stamp)
 
     def fake(cmd, **kw):
         raise AssertionError(f'unexpected launch: {cmd}')
@@ -123,9 +130,8 @@ def test_current_stamp_skips_install_and_probe_for_hook(tmp_path):
 
 def test_session_probe_resyncs_a_lying_stamp(tmp_path):
     """SessionStart probes even a matching stamp; a broken venv is re-synced right away."""
-    data = _old_venv(tmp_path)
-    claude_plugin_venv.claude_plugin_venv_stamp_write(
-        data, claude_plugin_venv.claude_plugin_venv_stamp(ROOT))
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    data = _versioned_current(tmp_path, stamp)
     probes = []
 
     def fake(cmd, **kw):
@@ -133,6 +139,7 @@ def test_session_probe_resyncs_a_lying_stamp(tmp_path):
             probes.append(cmd)
             return SimpleNamespace(returncode=0, stdout='', stderr='') if len(probes) > 1 \
                 else SimpleNamespace(returncode=1, stdout='', stderr='broken import\n')
+        _make_venv_python(cmd)
         return SimpleNamespace(returncode=0, stdout='', stderr='')
 
     report = claude_plugin_venv.claude_plugin_venv_ensure(
@@ -177,6 +184,7 @@ def test_sync_installs_the_member_non_editably(tmp_path):
 
     def fake(cmd, **kw):
         calls.append([str(one) for one in cmd])
+        _make_venv_python(cmd)
         return SimpleNamespace(returncode=0, stdout='', stderr='')
 
     report = claude_plugin_venv.claude_plugin_venv_sync(
@@ -200,6 +208,331 @@ def test_split_repo_cache_keeps_one_install_command(tmp_path):
     assert len(argvs) == 1 and '-r' in argvs[0]
     assert '&&' not in claude_plugin_venv.claude_plugin_venv_install_command(
         tmp_path / 'data', root, which=lambda name: '/usr/bin/uv')
+
+
+def test_flock_releases_immediately_when_owner_is_killed(tmp_path):
+    """A SIGKILLed lock owner releases the kernel flock at once; no stale-file wait remains."""
+    lock = tmp_path / 'data' / 'venv-install.flock'
+    code = (
+        'import sys, time\n'
+        'sys.path.insert(0, sys.argv[1])\n'
+        'from claude_plugin.claude_plugin_venv import _venv_lock_acquire\n'
+        'assert _venv_lock_acquire(sys.argv[2], 0)\n'
+        'print("locked", flush=True)\n'
+        'time.sleep(60)\n')
+    proc = subprocess.Popen(
+        [sys.executable, '-c', code, str(ROOT / 'scripts'), str(lock)],
+        stdout=subprocess.PIPE, text=True,
+        env={**os.environ, 'HOME': str(tmp_path / 'home')})
+    try:
+        assert proc.stdout.readline().strip() == 'locked'
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
+    started = time.monotonic()
+    try:
+        assert claude_plugin_venv._venv_lock_acquire(lock, 0)
+        assert time.monotonic() - started < 1.0
+    finally:
+        claude_plugin_venv._venv_lock_release(lock)
+
+
+def test_legacy_pid_lock_dead_is_removed_and_live_is_kept(tmp_path):
+    """Old-code lock: a dead pid is removed safely; a live pid is never stolen."""
+    dead = subprocess.Popen([sys.executable, '-c', 'pass'])
+    dead.wait()
+    data = _old_venv(tmp_path)
+    lock = data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOCK_FILE
+    lock.write_text(str(dead.pid), encoding='utf-8')
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append([str(one) for one in cmd])
+        _make_venv_python(cmd)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        ROOT, data, create_missing=False, run=fake, wait_seconds=0)
+    assert report['ok'], report
+    assert not lock.exists()
+    assert (data / 'venvs' / 'current' / 'bin' / 'python').is_file()
+
+    live_pid = os.getpid()
+    data2 = tmp_path / 'live' / 'data'
+    _old_venv(tmp_path / 'live')
+    shutil.move(str(tmp_path / 'live' / 'data'), str(data2))
+    lock2 = data2 / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOCK_FILE
+    lock2.write_text(str(live_pid), encoding='utf-8')
+    calls.clear()
+    report2 = claude_plugin_venv.claude_plugin_venv_sync(
+        ROOT, data2, create_missing=False, run=fake, wait_seconds=0)
+    assert report2['ok'], report2
+    assert lock2.exists() and lock2.read_text(encoding='utf-8') == str(live_pid)
+    assert (data2 / 'venvs' / 'current' / 'bin' / 'python').is_file()
+    assert calls
+    # Once the old owner is gone, the next fast start clears the dead pid file and wraps the
+    # legacy path for direct consumers.
+    lock2.write_text(str(dead.pid), encoding='utf-8')
+    repaired = claude_plugin_venv.claude_plugin_venv_ensure(
+        ROOT, data2, create_missing=False, run=fake)
+    assert repaired['ok'] and repaired['action'] == 'current', repaired
+    assert not lock2.exists()
+    assert claude_plugin_venv.CLAUDE_PLUGIN_VENV_WRAPPER_MARK in (
+        data2 / 'venv' / 'bin' / 'python').read_text(encoding='utf-8')
+
+
+def test_old_root_never_replaces_newer_venv(tmp_path):
+    """An older root keeps the newer venv, installs nothing, and speaks reload once."""
+    newer_root = _root(tmp_path / 'newer', version='9.9.9', pinned='one\n')
+    newer_stamp = claude_plugin_venv.claude_plugin_venv_stamp(newer_root)
+    data = _versioned_current(tmp_path, newer_stamp)
+    old_root = _root(tmp_path / 'older', version='1.0.0', pinned='one\n')
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append([str(one) for one in cmd])
+        raise AssertionError(f'unexpected install: {cmd}')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        old_root, data, create_missing=False, run=fake, wait_seconds=0)
+    assert report['ok'] and report['action'] == 'newer', report
+    assert 'reload plugins' in report['line']
+    assert calls == []
+    assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == newer_stamp
+    first = claude_plugin_venv.claude_plugin_venv_ensure(old_root, data, run=fake, now=10.0)
+    assert first['ok'] and first['action'] == 'newer'
+    assert 'reload plugins' in first['line']
+    second = claude_plugin_venv.claude_plugin_venv_ensure(old_root, data, run=fake, now=11.0)
+    assert second['line'] == ''
+    assert calls == []
+
+
+def test_equal_version_different_hash_refreshes_and_old_generation_is_cleaned(tmp_path):
+    """At equal versions a different digest is a newer refresh; old versions are cleaned up."""
+    first_root = _root(tmp_path / 'first', version='1.0.0', pinned='one\n')
+    data = _old_venv(tmp_path)
+    first_calls = []
+
+    def first_fake(cmd, **kw):
+        first_calls.append([str(one) for one in cmd])
+        _make_venv_python(cmd)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    first = claude_plugin_venv.claude_plugin_venv_sync(
+        first_root, data, create_missing=False, run=first_fake, wait_seconds=0)
+    assert first['ok'], first
+    first_stamp = claude_plugin_venv.claude_plugin_venv_stamp(first_root)
+    second_root = _root(tmp_path / 'second', version='1.0.0', pinned='two\n')
+    second_stamp = claude_plugin_venv.claude_plugin_venv_stamp(second_root)
+    assert second_stamp != first_stamp and second_stamp.startswith('1.0.0@')
+    second = claude_plugin_venv.claude_plugin_venv_sync(
+        second_root, data, create_missing=False,
+        run=lambda cmd, **kw: (_make_venv_python(cmd),
+                               SimpleNamespace(returncode=0, stdout='', stderr=''))[1],
+        wait_seconds=0)
+    assert second['ok'], second
+    assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == second_stamp
+    venvs = data / 'venvs'
+    assert not (venvs / first_stamp).exists()
+    assert (venvs / second_stamp / 'bin' / 'python').is_file()
+    assert (venvs / 'current').is_symlink()
+
+
+def test_ten_concurrent_starts_install_once(tmp_path):
+    """Ten simultaneous starts share one versioned build and one install pass."""
+    data = _old_venv(tmp_path)
+    calls = []
+    guard = threading.Lock()
+
+    def fake(cmd, **kw):
+        _make_venv_python(cmd)
+        with guard:
+            calls.append([str(one) for one in cmd])
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    def one_start(_):
+        return claude_plugin_venv.claude_plugin_venv_ensure(
+            ROOT, data, create_missing=False, run=fake, wait_seconds=5)
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        reports = list(pool.map(one_start, range(10)))
+    assert all(one['ok'] for one in reports), reports
+    assert sum(1 for cmd in calls if '-m' in cmd and 'venv' in cmd) == 1
+    assert sum(1 for cmd in calls if '-r' in cmd) == 1
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    assert (data / 'venvs' / stamp / 'bin' / 'python').is_file()
+    assert (data / 'venvs' / 'current').is_symlink()
+
+
+def test_killed_build_is_not_current_and_next_start_recovers(tmp_path, monkeypatch):
+    """A killed install never marks its partial venv current; the next start rebuilds cleanly."""
+    root = _root(tmp_path / 'plugin-build', version='2.0.0', pinned='one\n')
+    data = tmp_path / 'data'
+    data.mkdir(parents=True)
+    fakebin = tmp_path / 'fakebin'
+    fakebin.mkdir()
+    marker = tmp_path / 'install-started'
+    fake_python = tmp_path / 'fake-python'
+    fake_python.write_text(
+        '#!/bin/sh\n'
+        'target="$3"\n'
+        'mkdir -p "$target/bin"\n'
+        'printf "#!/bin/sh\\nexit 0\\n" > "$target/bin/python"\n'
+        'chmod +x "$target/bin/python"\n'
+        'exit 0\n', encoding='utf-8')
+    fake_python.chmod(0o755)
+    fake_uv = fakebin / 'uv'
+    fake_uv.write_text(
+        '#!/bin/sh\n'
+        f'touch {marker}\n'
+        'sleep 60\n', encoding='utf-8')
+    fake_uv.chmod(0o755)
+    env = {**os.environ, 'HOME': str(tmp_path / 'home'),
+           'PATH': str(fakebin) + os.pathsep + os.environ.get('PATH', '')}
+    code = (
+        'import sys\n'
+        'sys.path.insert(0, sys.argv[1])\n'
+        'from claude_plugin.claude_plugin_venv import claude_plugin_venv_sync\n'
+        'r = claude_plugin_venv_sync(sys.argv[2], sys.argv[3], create_missing=True,\n'
+        '                           wait_seconds=0, python=sys.argv[4])\n'
+        'raise SystemExit(0 if r.get("ok") else 1)\n')
+    child = subprocess.Popen(
+        [sys.executable, '-c', code, str(ROOT / 'scripts'), str(root), str(data),
+         str(fake_python)],
+        start_new_session=True, env=env)
+    try:
+        deadline = time.monotonic() + 10
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert marker.exists(), 'the fake install did not start'
+    finally:
+        os.killpg(child.pid, 9)
+        child.wait(timeout=5)
+    assert not (data / 'venvs' / 'current').exists()
+    assert not (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_STAMP_FILE).exists()
+
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append([str(one) for one in cmd])
+        _make_venv_python(cmd)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        root, data, create_missing=True, run=fake, wait_seconds=2)
+    assert report['ok'], report
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(root)
+    assert (data / 'venvs' / 'current' / 'bin' / 'python').is_file()
+    assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stamp
+    assert calls and any('-m' in one and 'venv' in one for one in calls)
+
+
+def test_automatic_start_waits_at_most_the_brief_bound(tmp_path):
+    """A busy build lock makes an automatic start wait the brief bound, then use the present venv."""
+    data = _old_venv(tmp_path)
+    lock = data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_FLOCK_FILE
+    code = (
+        'import sys, time\n'
+        'sys.path.insert(0, sys.argv[1])\n'
+        'from claude_plugin.claude_plugin_venv import _venv_lock_acquire\n'
+        'assert _venv_lock_acquire(sys.argv[2], 0)\n'
+        'print("locked", flush=True)\n'
+        'time.sleep(60)\n')
+    holder = subprocess.Popen(
+        [sys.executable, '-c', code, str(ROOT / 'scripts'), str(lock)],
+        stdout=subprocess.PIPE, text=True,
+        env={**os.environ, 'HOME': str(tmp_path / 'home')})
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append([str(one) for one in cmd])
+        raise AssertionError(f'unexpected install while the lock is held: {cmd}')
+
+    try:
+        assert holder.stdout.readline().strip() == 'locked'
+        started = time.monotonic()
+        report = claude_plugin_venv.claude_plugin_venv_ensure(
+            ROOT, data, create_missing=False, run=fake, wait_seconds=0.6)
+        elapsed = time.monotonic() - started
+    finally:
+        holder.kill()
+        holder.wait(timeout=5)
+    assert report['ok'] and report['action'] == 'running', report
+    assert calls == []
+    assert 0.4 <= elapsed < 1.5
+
+
+def test_automatic_background_build_switches_current(tmp_path):
+    """The real automatic path builds in a detached child and switches the current link."""
+    data = _old_venv(tmp_path)
+    fakebin = tmp_path / 'fakebin'
+    fakebin.mkdir()
+    fake_python = tmp_path / 'fake-python'
+    fake_python.write_text(
+        '#!/bin/sh\n'
+        'target="$3"\n'
+        'mkdir -p "$target/bin"\n'
+        'printf "#!/bin/sh\\nexit 0\\n" > "$target/bin/python"\n'
+        'chmod +x "$target/bin/python"\n'
+        'exit 0\n', encoding='utf-8')
+    fake_python.chmod(0o755)
+    log = tmp_path / 'uv-calls'
+    fake_uv = fakebin / 'uv'
+    fake_uv.write_text(
+        '#!/bin/sh\n'
+        f'printf "%s\\n" "$*" >> {log}\n'
+        'exit 0\n', encoding='utf-8')
+    fake_uv.chmod(0o755)
+    old_path = os.environ.get('PATH', '')
+    os.environ['PATH'] = str(fakebin) + os.pathsep + old_path
+    try:
+        report = claude_plugin_venv.claude_plugin_venv_ensure(
+            ROOT, data, create_missing=False, wait_seconds=5, python=str(fake_python))
+    finally:
+        os.environ['PATH'] = old_path
+    assert report['ok'] and report['action'] in ('synced', 'created'), report
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    assert (data / 'venvs' / stamp / 'bin' / 'python').is_file()
+    assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stamp
+    calls = log.read_text(encoding='utf-8').splitlines() if log.exists() else []
+    assert len(calls) >= 1
+    assert claude_plugin_venv.CLAUDE_PLUGIN_VENV_WRAPPER_MARK in (
+        data / 'venv' / 'bin' / 'python').read_text(encoding='utf-8')
+
+
+def test_new_venv_survives_old_legacy_stamp_downgrade(tmp_path):
+    """The old code rewriting the shared legacy stamp cannot select an older venv for new code."""
+    data = _old_venv(tmp_path)
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append([str(one) for one in cmd])
+        _make_venv_python(cmd)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        ROOT, data, create_missing=False, run=fake, wait_seconds=0)
+    assert report['ok'], report
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    target = data / 'venvs' / stamp
+    wrapper = data / 'venv' / 'bin' / 'python'
+    assert target.is_dir() and wrapper.is_file()
+    assert claude_plugin_venv.CLAUDE_PLUGIN_VENV_WRAPPER_MARK in wrapper.read_text(
+        encoding='utf-8')
+    # The old code keeps its own legacy stamp/venv: overwrite the mirror and the legacy files.
+    (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_STAMP_FILE).write_text(
+        '0.1.115@deadbeef', encoding='utf-8')
+    (data / 'venv' / 'legacy-mutated').write_text('old session', encoding='utf-8')
+    calls.clear()
+
+    def refuse(cmd, **kw):
+        raise AssertionError(f'unexpected install after old code changed legacy state: {cmd}')
+
+    report2 = claude_plugin_venv.claude_plugin_venv_ensure(
+        ROOT, data, create_missing=False, run=refuse)
+    assert report2['ok'] and report2['action'] == 'current', report2
+    assert target.is_dir() and (target / 'bin' / 'python').is_file()
+    assert calls == []
 
 
 @pytest.fixture(autouse=True)
@@ -230,3 +563,35 @@ def _old_venv(tmp_path):
     (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_STAMP_FILE).write_text(
         'old-plain-requirements-hash', encoding='utf-8')
     return data
+
+
+def _versioned_current(tmp_path, stamp):
+    """A data directory whose stable link selects a complete versioned venv at `stamp`."""
+    data = tmp_path / 'data'
+    target = data / 'venvs' / stamp
+    venv_bin = target / 'bin'
+    venv_bin.mkdir(parents=True, exist_ok=True)
+    python = venv_bin / 'python'
+    python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    python.chmod(0o755)
+    (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).write_text(
+        stamp, encoding='utf-8')
+    (data / 'venvs' / 'current').symlink_to(stamp)
+    (data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_STAMP_FILE).write_text(
+        stamp, encoding='utf-8')
+    return data
+
+
+def _make_venv_python(cmd, execute=False):
+    """Make a fake `python -m venv <dir>` create the interpreter the probe looks for."""
+    if '-m' not in cmd or 'venv' not in cmd:
+        return
+    target = Path(str(cmd[-1]))
+    venv_bin = target / 'bin'
+    venv_bin.mkdir(parents=True, exist_ok=True)
+    python = venv_bin / 'python'
+    if execute:
+        python.write_text(f'#!/bin/sh\nexec {sys.executable} "$@"\n', encoding='utf-8')
+    else:
+        python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    python.chmod(0o755)

@@ -117,9 +117,11 @@ def _route(arg: str, payload: bytes) -> int:
     # The plugin venv must match this plugin version before any hook uses it; hooks never crash on
     # a behind venv — one clear line with the fix hint, and the call is skipped.
     venv = claude_plugin_venv_ensure()
-    if not venv.get('ok') and venv.get('action') not in ('current', 'absent'):
+    if venv.get('action') == 'newer' or (
+            not venv.get('ok') and venv.get('action') not in ('current', 'absent')):
         if venv.get('line'):
             print(venv['line'], file=sys.stderr)
+    if not venv.get('ok') and venv.get('action') not in ('current', 'absent'):
         if claude_plugin_venv_python_is_plugin(py):
             return 0
     argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event else [py, target])

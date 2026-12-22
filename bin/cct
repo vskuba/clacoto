@@ -115,11 +115,13 @@ cct_plugin_reexec_enabled "$@"
 # starts the python sync, which verifies `import clacoto_tools` and `import clacoto.text_`.
 cct_plugin_venv_sync() {
     case "$1" in
-        */.claude/plugins/data/*/venv/bin/python) ;;
+        */.claude/plugins/data/*/venv/bin/python)
+            data=${1%/venv/bin/python} ;;
+        */.claude/plugins/data/*/venvs/current/bin/python)
+            data=${1%/venvs/current/bin/python} ;;
         *) return 0 ;;
     esac
     [ -n "${CLACOTO_PLUGIN_VENV_SYNCING:-}" ] && return 0
-    data=$(dirname "$(dirname "$(dirname "$1")")")
     want=""
     if [ -f "$PLUGIN/.claude-plugin/plugin.json" ] && [ -f "$PLUGIN/requirements-pinned.txt" ] \
        && command -v sha256sum >/dev/null 2>&1; then
@@ -128,12 +130,15 @@ cct_plugin_venv_sync() {
         sha=$(sha256sum "$PLUGIN/requirements-pinned.txt" 2>/dev/null | cut -d' ' -f1)
         [ -n "$ver" ] && [ -n "$sha" ] && want="$ver@$sha"
     fi
-    if [ -n "$want" ] && [ "$(cat "$data/venv-requirements.sha256" 2>/dev/null)" = "$want" ]; then
+    active=$(readlink "$data/venvs/current" 2>/dev/null || true)
+    active=$(basename "$active" 2>/dev/null || true)
+    if [ -n "$want" ] && [ "$active" = "$want" ] \
+       && [ -x "$data/venvs/current/bin/python" ]; then
         return 0
     fi
     CLACOTO_PATH_ROOT="$PLUGIN" \
     PYTHONPATH="$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}" \
-    "$1" -c 'import sys; from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure; r = claude_plugin_venv_ensure(create_missing=False); line = r.get("line") if not r.get("ok") and r.get("action") not in ("current", "absent") else ""; line and sys.stderr.write(line + chr(10))' >&2
+    "$1" -c 'import sys; from claude_plugin.claude_plugin_venv import claude_plugin_venv_ensure; r = claude_plugin_venv_ensure(create_missing=False); line = r.get("line") if (r.get("action") == "newer" or (not r.get("ok") and r.get("action") not in ("current", "absent"))) else ""; line and sys.stderr.write(line + chr(10))' >&2
     return 0
 }
 
@@ -200,7 +205,8 @@ cct_pick_python() {
     name=$(cct_plugin_name "$LAYER")
     data="${CLAUDE_PLUGIN_DATA:-}"
     if [ -n "$data" ]; then
-        for cand in "$data/venv/bin/python" "$data/venv/bin/python3"; do
+        for cand in "$data/venvs/current/bin/python" "$data/venvs/current/bin/python3" \
+                    "$data/venv/bin/python" "$data/venv/bin/python3"; do
             if cct_python_fits "$cand"; then
                 CCT_PICKED="$cand"
                 return 0
@@ -215,10 +221,16 @@ cct_pick_python() {
             ;;
     esac
     if [ -n "$market" ]; then
-        candidates+=("$base/$name-$market/venv/bin/python" \
+        candidates+=("$base/$name-$market/venvs/current/bin/python" \
+                     "$base/$name-$market/venvs/current/bin/python3" \
+                     "$base/$name-$market/venv/bin/python" \
                      "$base/$name-$market/venv/bin/python3")
     fi
-    candidates+=("$base/$name-$name/venv/bin/python" "$base/$name-$name/venv/bin/python3" \
+    candidates+=("$base/$name-$name/venvs/current/bin/python" \
+                 "$base/$name-$name/venvs/current/bin/python3" \
+                 "$base/$name-$name/venv/bin/python" "$base/$name-$name/venv/bin/python3" \
+                 "$base/$name/venvs/current/bin/python" \
+                 "$base/$name/venvs/current/bin/python3" \
                  "$base/$name/venv/bin/python" "$base/$name/venv/bin/python3")
     for cand in "${candidates[@]}"; do
         if cct_python_fits "$cand"; then
@@ -226,7 +238,8 @@ cct_pick_python() {
             return 0
         fi
     done
-    for cand in "$base/$name"-*/venv/bin/python "$base/$name"-*/venv/bin/python3; do
+    for cand in "$base/$name"-*/venvs/current/bin/python "$base/$name"-*/venvs/current/bin/python3 \
+                "$base/$name"-*/venv/bin/python "$base/$name"-*/venv/bin/python3; do
         [ -e "$cand" ] || continue
         if cct_python_fits "$cand"; then
             CCT_PICKED="$cand"
