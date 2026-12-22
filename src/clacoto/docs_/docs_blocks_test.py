@@ -364,6 +364,21 @@ def test_pattern_entities_table_lists_one_word_pages_only(tmp_path):
                     '| `skill` | [pattern_skill.md](pattern_skill.md) | A skill. | `pattern_lint` |']
 
 
+def test_pattern_entities_table_starts_with_the_pattern_itself(tmp_path):
+    """`pattern.md` is a kind too; its own check module outranks the lints its text mentions."""
+    rules = tmp_path / 'docs' / 'rule'
+    checks = tmp_path / 'src' / 'clacoto' / 'pattern_'
+    rules.mkdir(parents=True)
+    checks.mkdir(parents=True)
+    (rules / 'pattern.md').write_text(
+        '# Pattern — one shape\n\n> A page and a check.\n\n`docs_lint`, `docs_lint`.\n', encoding='utf-8')
+    (rules / 'pattern_docs.md').write_text('# Docs — one shape\n\n> A page.\n\n`docs_lint`.\n', encoding='utf-8')
+    (checks / 'pattern_pattern.py').write_text('', encoding='utf-8')
+    rows = db.docs_blocks_pattern_entities(tmp_path).splitlines()[2:]
+    assert rows == ['| `pattern` | [pattern.md](pattern.md) | A page and a check. | `pattern_lint` |',
+                    '| `docs` | [pattern_docs.md](pattern_docs.md) | A page. | `docs_lint` |']
+
+
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
     gates = root / 'hooks' / 'claude_hook' / 'gate'
