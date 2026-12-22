@@ -198,6 +198,34 @@ def test_setting_unused_right(tmp_path):
     assert pattern_setting_unused(settings) == []
 
 
+def test_setting_unused_reads_through_a_wrapper(tmp_path):
+    """A key passed through helper functions of the reader file is taken for unread."""
+    settings = _sample(tmp_path)
+    helper = ("from clacoto_tools.config_.config_setting import config_setting_get\n"
+              "KEY = 'sample.value'\n"
+              "def number(key, low):\n"
+              "    return max(low, value(key))\n"
+              "def value(key):\n"
+              "    return config_setting_get(key)\n")
+    _write_sample(tmp_path, 'src/sample/tool_/reader.py', helper)
+    assert len(pattern_setting_unused(settings)) == 1
+    _write_sample(tmp_path, 'src/sample/tool_/reader.py',
+                  helper + "def read_value():\n    return number(KEY, 0)\n")
+    assert pattern_setting_unused(settings) == []
+
+
+def test_setting_copy_through_a_wrapper(tmp_path):
+    """A second default given to a helper function of the reader file is missed."""
+    settings = _sample(tmp_path)
+    _write_sample(tmp_path, 'src/sample/tool_/reader.py',
+                  "from clacoto_tools.config_.config_setting import config_setting_get\n"
+                  "def value(key):\n"
+                  "    return config_setting_get(key)\n"
+                  "def read_value():\n"
+                  "    return value('sample.value') or 5\n")
+    assert len(pattern_setting_copy(settings)) == 1
+
+
 def test_pattern_setting_match(tmp_path):
     """Only settings files and files calling ConfigSetting match the setting kind."""
     settings = _sample(tmp_path)

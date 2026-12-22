@@ -126,7 +126,8 @@ For `setting_owner`, `tool_/reader.py` under `src/sample/settings_/settings.py` 
 `src/sample/tool_/reader.py` and `../other/reader.py` are wrong even when the file carries the
 key. The `setting_unused` rule is a look, not a stop: the owner decides whether to wire the key or
 remove its declaration. It reads Python calls to `config_setting_get` and
-`config_setting_state`, and whole quoted keys in page code (`html`, `js`, `ts` and their
+`config_setting_state`, calls of a function in the same file that hands its first argument to
+`config_setting_get`, and whole quoted keys in page code (`html`, `js`, `ts` and their
 variants).
 
 ## 7. Moving old ones

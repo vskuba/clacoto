@@ -541,9 +541,32 @@ def _pattern_setting_constants(tree) -> dict:
 
 
 def _pattern_setting_get_calls(tree) -> list:
+    names = {'config_setting_get'} | _pattern_setting_get_wrappers(tree)
     return [node for node in ast.walk(tree)
             if isinstance(node, ast.Call)
-            and _pattern_setting_call_name(node) == 'config_setting_get']
+            and _pattern_setting_call_name(node) in names]
+
+
+def _pattern_setting_get_wrappers(tree) -> set:
+    """Functions of the file that hand their first argument to `config_setting_get` as the key."""
+    functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
+                 and node.args.args]
+    names = {'config_setting_get'}
+    grown = True
+    while grown:
+        grown = False
+        for function in functions:
+            if function.name in names:
+                continue
+            first = function.args.args[0].arg
+            for call in ast.walk(function):
+                if isinstance(call, ast.Call) and call.args \
+                        and _pattern_setting_call_name(call) in names \
+                        and isinstance(call.args[0], ast.Name) and call.args[0].id == first:
+                    names.add(function.name)
+                    grown = True
+                    break
+    return names - {'config_setting_get'}
 
 
 def _pattern_setting_state_calls(tree) -> list:
