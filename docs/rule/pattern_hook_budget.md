@@ -25,7 +25,7 @@ the **median** as the everyday number. A budget over 1 s additionally needs a no
 ## 3. Where it lives
 
 The number is in the `HOOK` card of the hook module. The measurement and its verdicts are in
-`src/clacoto/deploy_/deploy_hooks.py` (`DEPLOY_HOOKS_LOAD_PER_CPU = 0.75`); the declaration is read
+`src/clacoto/deploy_/deploy_hooks.py` (`DEPLOY_HOOKS_LOAD_PER_CPU = 0.5`); the declaration is read
 statically from the card by `code_lint` and by the live check. The surrounding pattern is
 [`pattern_hook.md`](pattern_hook.md); the protocol is `docs/tool/claude_hook_protocol.md`.
 
@@ -45,7 +45,7 @@ statically from the card by `code_lint` and by the live check. The surrounding p
    the number stands on the sentence, and the live check still measures it.
 4. Run the live check again. A measured median over the budget is `look`; a budget more than 5x the
    median is a `look` naming the median as `budget too loose to detect regressions`; only the fastest
-   of five cold runs past twice the budget, on a machine whose load per CPU is under 0.75, makes a
+   of five cold runs past twice the budget, on a machine whose load per CPU is under 0.5, makes a
    `stop`. A verdict containing such a timing stop is never cached.
 
 ## 5. The rules
@@ -58,7 +58,7 @@ statically from the card by `code_lint` and by the live check. The surrounding p
 
 - A hook that genuinely needs more than 1 s may keep the budget when `budget_why` says why; the live
   check still measures it.
-- Past twice the median the live check asks the machine first: load per CPU over 0.75 makes the
+- Past twice the median the live check asks the machine first: load per CPU over 0.5 makes the
   finding a `look` naming the load.
 - On a quiet machine it runs two more cold starts; only the fastest of five past twice the budget is
   a `stop`. A slow moment the fastest run denies stays a `look` (`not reproducible`).
@@ -70,3 +70,7 @@ Take an old hook's budget when the hook is moved to the shape: measure its cold 
 guess with the measured number, add `budget_why` if it exceeds 1 s, and run `deploy_hooks` to see
 whether the median, the spread or the load still disagrees. The old number is not trusted; the
 measurement is taken on the current machine, not copied from the old card.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          0ae24b39
+-->

@@ -110,11 +110,12 @@ DEPLOY_HOOKS_RUNS = 3
 DEPLOY_HOOKS_CONFIRM = 2
 
 # The load average (1 minute) per CPU under which a timing `stop` may stand: above it the machine
-# carries more runnable-or-blocked work than three quarters of its cores can chew at any moment,
+# carries more runnable-or-blocked work than half of its cores can chew at any moment,
 # and a slow cold start there measures the machine, not the hook — the finding names the load and
 # drops to a `look`. A quiet desk sits at 0.1-0.3; a machine running test suites climbs past 0.5
-# (the false stop of 2026-12-18 was measured under a load average of ~11).
-DEPLOY_HOOKS_LOAD_PER_CPU = 0.75
+# (the false stop of 2026-12-18 was measured under a load average of ~11). It was 0.75 until
+# 2026-12-22: an untouched hook got 204 ms against the 200 ms line at 0.6 per cpu, a false stop.
+DEPLOY_HOOKS_LOAD_PER_CPU = 0.5
 
 # The line of a timing `stop`, as the deploy report prints it: the deploy gate recognizes such a
 # verdict by this very pattern and keeps it out of the verdict cache — timing is the one number
