@@ -180,3 +180,12 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_recipe_show_test.py
 
 Known problems: a broken journal line is skipped; a cursor write failure repeats the show; the miss
 registry understates synonyms and can lack context in long sessions.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          663f1452
+tool_find_choices 6714d34c  unverified
+tool_find_journal d111ca35  unverified
+tool_instead  79a9e703  unverified
+tool_missing  030406d0  unverified
+tool_search_results ec609f64  unverified
+-->

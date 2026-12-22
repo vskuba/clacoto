@@ -156,8 +156,18 @@ code examples use placeholders (`<entity>`, `<domain>`, `<namespace>`), not real
 | `tool/project_worktree.md` | Project worktree — raise a task server over a copy and run its suite |
 | `tool/tool_cost.md` | Tool Cost — how long the agent would have taken to make a tool itself |
 | `tool/tool_find.md` | Tool Find — find a tool by intent, not by memory |
+| `tool/tool_find_chain.md` | Tool Find Chain — multi-step queries, relatedness and the bench |
+| `tool/tool_find_journal.md` | Tool Find Journal — numbered choices, the show journal and the miss registry |
+| `tool/tool_find_ranking.md` | Tool Find Ranking — how the search scores and how to tune it |
+| `tool/tool_find_semantic.md` | Tool Find Semantic — the "by meaning" top-up and the shared encoder |
+| `tool/tool_loop.md` | Tool Loop — from a repeated need to a created tool |
+| `tool/tool_outcome.md` | Outcome — what a search remembers after the task |
+| `tool/tool_recipe.md` | Tool Recipe — a saved chain the search did not assemble |
 | `tool/tool_report.md` | Tool Report — the statistics engine in the base; the HTML page in clacoto-dashboard |
+| `tool/tool_stats_engine.md` | Tool Stats Engine — model shape, renderer contract and self-refresh |
+| `tool/tool_stats_sections.md` | Tool Stats Sections — what each report page shows and which collector feeds it |
 | `tool/tool_typo.md` | Tool Typo — traces of a botched edit in prose, before a commit |
+| `tool/tool_usage.md` | Tool Usage — the run journal, weak searches and the decisions they feed |
 | **reference/** | |
 | `reference/alias_registry.md` | Deprecated alias registry |
 | `reference/api_names.md` | Frozen plugin-facing surface — the names an extension may import |
@@ -327,8 +337,18 @@ the `import`.
 | [`tool/project_worktree.md`](tool/project_worktree.md) | Project worktree — raise a task server over a copy and run its suite |
 | [`tool/tool_cost.md`](tool/tool_cost.md) | Tool Cost — how long the agent would have taken to make a tool itself |
 | [`tool/tool_find.md`](tool/tool_find.md) | Tool Find — find a tool by intent, not by memory |
+| [`tool/tool_find_chain.md`](tool/tool_find_chain.md) | Tool Find Chain — multi-step queries, relatedness and the bench |
+| [`tool/tool_find_journal.md`](tool/tool_find_journal.md) | Tool Find Journal — numbered choices, the show journal and the miss registry |
+| [`tool/tool_find_ranking.md`](tool/tool_find_ranking.md) | Tool Find Ranking — how the search scores and how to tune it |
+| [`tool/tool_find_semantic.md`](tool/tool_find_semantic.md) | Tool Find Semantic — the "by meaning" top-up and the shared encoder |
+| [`tool/tool_loop.md`](tool/tool_loop.md) | Tool Loop — from a repeated need to a created tool |
+| [`tool/tool_outcome.md`](tool/tool_outcome.md) | Outcome — what a search remembers after the task |
+| [`tool/tool_recipe.md`](tool/tool_recipe.md) | Tool Recipe — a saved chain the search did not assemble |
 | [`tool/tool_report.md`](tool/tool_report.md) | Tool Report — the statistics engine in the base; the HTML page in clacoto-dashboard |
+| [`tool/tool_stats_engine.md`](tool/tool_stats_engine.md) | Tool Stats Engine — model shape, renderer contract and self-refresh |
+| [`tool/tool_stats_sections.md`](tool/tool_stats_sections.md) | Tool Stats Sections — what each report page shows and which collector feeds it |
 | [`tool/tool_typo.md`](tool/tool_typo.md) | Tool Typo — traces of a botched edit in prose, before a commit |
+| [`tool/tool_usage.md`](tool/tool_usage.md) | Tool Usage — the run journal, weak searches and the decisions they feed |
 
 ### reference
 | Page | What it is about |

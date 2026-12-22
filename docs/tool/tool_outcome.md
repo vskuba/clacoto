@@ -218,3 +218,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/outcome/outcome_match_test.py s
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_memory_test.py src/clacoto/tool_/tool_find_outcome_test.py -q
 PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_outcome_draft_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          f898915e
+outcome       26792a8e  unverified
+outcome_base  62cd9f1e  unverified
+outcome_draft 1c7074d5  unverified
+outcome_match 9b2bfcb6  unverified
+outcome_store f7683933  unverified
+tool_find_memory 009a4e5c  unverified
+tool_find_outcome b71acc51  unverified
+-->

@@ -181,3 +181,18 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_memory_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_session_test.py src/clacoto/tool_/tool_retro_signal_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/clacoto/tool_/tool_run_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a203a0f1
+tool_live_example d611bdb1  unverified
+tool_retro_signal f08d3092  unverified
+tool_run      28f624de  unverified
+tool_usage    38bbef2b  unverified
+tool_usage_bash ea2f5b6e  unverified
+tool_usage_decisions fa1ab14a  unverified
+tool_usage_journal 3e99001e  unverified
+tool_usage_memory 27d81072  unverified
+tool_usage_sections 65c86221  unverified
+tool_usage_session 47f46cf5  unverified
+tool_usage_weak 1852671d  unverified
+-->

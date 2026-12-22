@@ -235,3 +235,13 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_time_test.py -q
 Known problems: a section collector that exceeds its time box shows one `unavailable` line; a
 base-owned id ignores an extension replacement; without a renderer the model is still built but
 no page is written.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ce5d41bd
+tool_stats_lint 431240d5  unverified
+tool_stats_memory ea661d2d  unverified
+tool_stats_recipes 65bc6252  unverified
+tool_stats_retro 310cab1b  unverified
+tool_stats_tests 1d980425  unverified
+tool_stats_time 5b54e5b6  unverified
+-->

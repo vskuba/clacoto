@@ -99,3 +99,10 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_semantic_encoder_test.py -
 
 The encoder is optional: without its dependencies or model, the search stays lexical. The top-up
 never reorders the lexical findings, and a disk fault in the cache is silent.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          a1194d85
+tool_find_semantic 4b1494e7  unverified
+tool_find_semantic_measure 838c2847  unverified
+tool_semantic_encoder 7e0a0260  unverified
+-->

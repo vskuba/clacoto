@@ -131,3 +131,10 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_semantic_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_bench_test.py src/clacoto/tool_/tool_find_grow_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_affinity_test.py src/clacoto/tool_/tool_semantic_encoder_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          4398201d
+tool_find_grow 26ab2dba  unverified
+tool_find_score 7cb5dfab  unverified
+tool_find_verdict 8db00bcf  unverified
+-->

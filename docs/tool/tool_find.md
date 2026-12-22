@@ -195,3 +195,13 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_project_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          e25bd7a5
+tool_catalog  41a641cc  unverified
+tool_collections 3d3f48c6  unverified
+tool_find     ae2f95a6  unverified
+tool_find_docs 4561c7c5  unverified
+tool_find_project f23a300d  unverified
+tool_find_roots 1d8387ed  unverified
+-->

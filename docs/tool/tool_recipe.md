@@ -97,3 +97,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/tool_recipe_live_test.py
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/tool_recipe_candidates_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/tool_recipe_block_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          3bbdeb7c
+tool_recipe_block 455d2b51  unverified
+tool_recipe_candidates 1d2ec5d0  unverified
+tool_recipe_files ece941d2  unverified
+tool_recipe_live 77998d03  unverified
+tool_recipe_save 36e8203b  unverified
+tool_recipe_search 235b6a03  unverified
+tool_recipe_store 406df4f5  unverified
+-->

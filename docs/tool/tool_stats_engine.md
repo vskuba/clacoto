@@ -116,3 +116,8 @@ PYTHONPATH=. python3 -c "from clacoto.tool_.tool_stats import tool_stats_model; 
 PYTHONPATH=. python3 -m pytest src/clacoto/clacoto/clacoto_stats_cache_test.py -q
 PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.py -q
 ```
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          5a521085
+tool_stats_base 129762be  unverified
+-->
