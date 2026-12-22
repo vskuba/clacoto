@@ -206,6 +206,6 @@ tool_catalog  41a641cc  unverified
 tool_collections 3d3f48c6  unverified
 tool_find     ae2f95a6  unverified
 tool_find_docs 5a75f4a7  unverified
-tool_find_project f23a300d  unverified
-tool_find_roots 1d8387ed  unverified
+tool_find_project e33949dc  unverified
+tool_find_roots 21118696  unverified
 -->

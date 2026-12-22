@@ -4,8 +4,6 @@
 
 Search: cloudflare turnstile widget find, click turnstile checkbox, turnstile token wait, diagnose cloudflare challenge, pat missing scored silent
 
-<!-- pattern_lint: allow name — the cloudflare page is an established short name; renaming it would break links in the other card readme index -->
-
 ## 1. What it is for
 
 The Cloudflare call is arranged so that its failure is not visible: the page does not fall, the
@@ -103,6 +101,6 @@ The verdict names whether the token arrived or the network rounds say why it did
 - The module does not bypass the challenge. It only finds, presses, and explains.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          504370c7
+page          66ffa40f
 cloudflare    8a111e18  unverified
 -->

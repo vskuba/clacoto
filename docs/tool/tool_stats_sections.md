@@ -241,7 +241,7 @@ page          ce5d41bd
 tool_stats_lint 431240d5  unverified
 tool_stats_memory ea661d2d  unverified
 tool_stats_recipes 65bc6252  unverified
-tool_stats_retro 310cab1b  unverified
+tool_stats_retro 3bfb8de0  unverified
 tool_stats_tests 1d980425  unverified
 tool_stats_time 5b54e5b6  unverified
 -->

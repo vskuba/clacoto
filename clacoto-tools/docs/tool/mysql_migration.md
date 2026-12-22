@@ -55,6 +55,6 @@ Without `--source` it can only say what lies in the directory root.
 page          78b55b6c
 mysql_migration_check 45e2a02c  unverified
 mysql_migration_pending 583bbd1b  unverified
-mysql_migration_seed 7a5be6ed  unverified
+mysql_migration_seed de90c5de  unverified
 mysql_migration_up f3c12d06  unverified
 -->

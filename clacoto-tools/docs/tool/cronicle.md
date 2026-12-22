@@ -4,8 +4,6 @@
 
 Search: cronicle api schedule and switch event, cronicle run history, cronicle log archive retention, day shift to cronicle timing, cronicle event disable
 
-<!-- pattern_lint: allow name — the cronicle page is an established short name; the readme index is maintained by another card -->
-
 ## 1. What it is for
 
 `cronicle_api` reads the schedule and run history and can switch an event or change its timing.
@@ -63,7 +61,7 @@ schedule only when its start lies inside the shift. The boundary is right-open, 
 - The job-data directory is not cleaned here; Cronicle's own maintenance owns it.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9b1e0a94
+page          f4da3f2b
 cronicle_api  d44ac398  unverified
 cronicle_log  46e665bc  unverified
 cronicle_shift a8251434  unverified

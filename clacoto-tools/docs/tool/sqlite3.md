@@ -4,8 +4,6 @@
 
 Search: read a locked sqlite database, sqlite file of a foreign application, scan sqlite blob for text, sqlite localstorage blob, copy sqlite readonly
 
-<!-- pattern_lint: allow name — the sqlite3 page is an established short name; the readme index belongs to another card -->
-
 ## 1. What it is for
 
 `sqlite3_` is for databases that belong to another application and may be open, locked, or
@@ -56,6 +54,6 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local
   localStorage shape it knows.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5fd2d318
+page          25c6336e
 sqlite3       2f873bca  unverified
 -->

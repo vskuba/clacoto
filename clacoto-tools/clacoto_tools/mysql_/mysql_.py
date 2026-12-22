@@ -1,3 +1,11 @@
+"""MySQL connections of a project: the url, one connection, a shared async pool.
+
+Search: mysql connection from project settings, async mysql pool, close mysql pool, mysql url.
+Documentation: mysql_query
+
+The query tools and the repository classes take their connections here; the drivers load at call
+time, so importing the module costs nothing.
+"""
 from __future__ import annotations
 
 import asyncio

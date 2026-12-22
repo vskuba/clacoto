@@ -68,7 +68,7 @@ forms and handles both selects and tab strips.
 page          c1f98555
 tests_e2e_case 43a05bca  unverified
 tests_e2e_probe 9ef85867  unverified
-tests_e2e_rule 2b67e773  unverified
+tests_e2e_rule 1520e78e  unverified
 tests_e2e_run 39e38dac  unverified
 tests_e2e_shot 769cda45  unverified
 -->

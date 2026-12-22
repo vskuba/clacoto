@@ -26,6 +26,10 @@ mail = redis_queue_get('mail')
 `redis_queue_get(name: str)` returns one queue and caches it. A queue object is a wrapper; the
 queue itself lives in Redis and is visible to workers in other containers.
 
+The connection itself comes from `redis_`: `redis_conn_get()` keeps one client per process, with
+the address from `REDIS_URL`. The client returns `bytes`; read a string with
+`redis_text(value, default='')`, never with `str()`, which gives `b'…'` together with the quotes.
+
 ## 3. Worked example
 
 Register the queues at startup and hand one to a task producer:
@@ -50,6 +54,7 @@ The worker only needs the same Redis connection and the queue name. It can call
 - The module creates queues, it does not run workers or register task functions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          59e33b5d
+page          124e60e8
+redis         6f002587  unverified
 redis_queue   6d90e9d6  unverified
 -->

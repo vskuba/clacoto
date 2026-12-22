@@ -445,6 +445,8 @@ def _docs_tie_python_is_tool(rel: str, path: Path | None = None) -> bool:
         return False
     if '/' not in rel and name in DOCS_TIE_BOOTSTRAP:
         return False
+    if name == 'setup.py' and path is not None and (path.parent / 'pyproject.toml').is_file():
+        return False                                  # the build file of a monorepo member
     if any(part in ('tests', 'test') for part in Path(rel).parts[:-1]):
         return False
     if name.endswith('_test.py') or name.startswith('test_'):

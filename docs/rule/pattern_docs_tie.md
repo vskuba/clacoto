@@ -23,7 +23,8 @@ One tie is one tool and one page in the same package's `docs/tool/` folder.
   a page name without folder and extension; the page is `docs/tool/<page>.md` of the same package
   — or of the same project for a tool in `.clacoto/tools/`. The line carries the tie, not the file
   name: one page can serve a group, and renaming a module does not force renaming its page.
-- A test, `__init__.py`, `conftest.py` or a bootstrap file carries no line. Python tools are the
+- A test, `__init__.py`, `conftest.py`, a bootstrap file or a `setup.py` beside its
+  `pyproject.toml` carries no line. Python tools are the
   checked kind; JavaScript, `.mjs` and CSS have no module docstring, so the same two lines stand in
   the first comment of the file and their findings are best-effort `look`. A runnable Python tool
   without either line gets one `documentation_line` stop naming both missing lines; one with

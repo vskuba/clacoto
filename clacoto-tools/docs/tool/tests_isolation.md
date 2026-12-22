@@ -68,5 +68,5 @@ tests_isolation_adopt 4973b4aa  unverified
 tests_live_home_guard d60b95ad  unverified
 tests_model_guard ef87e0e1  unverified
 tests_plugin_seams 6ebe2c76  unverified
-tests_seam    f388447b  unverified
+tests_seam    81e768d8  unverified
 -->

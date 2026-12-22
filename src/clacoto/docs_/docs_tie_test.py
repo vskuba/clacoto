@@ -413,6 +413,19 @@ def test_init_tests_and_conftest_need_no_lines(tmp_path):
                                                          'test_pdf_extract.py', 'conftest.py'))]
 
 
+def test_member_build_file_needs_no_lines_but_a_setup_tool_does(tmp_path):
+    """A setup.py beside its pyproject.toml builds a member; any other setup.py is a tool."""
+    root, _tool, _page_path = _write_repo(tmp_path)
+    for rel in ('member/setup.py', 'member/pyproject.toml', 'src/clacoto/pdf_/setup.py'):
+        spot = root / rel
+        spot.parent.mkdir(parents=True, exist_ok=True)
+        spot.write_text('' if rel.endswith('.toml') else 'X = 1\n', encoding='utf-8')
+
+    found = [one['file'] for one in _kinds(root, 'documentation_line')
+             if one['file'].endswith('setup.py')]
+    assert len(found) == 1 and found[0].endswith('pdf_/setup.py')
+
+
 def test_mjs_source_is_scanned_like_js(tmp_path):
     """A plugin index.mjs with a first comment carrying Documentation: is a tool."""
     root = tmp_path

@@ -4,8 +4,6 @@
 
 Search: rabbitmq management api without client, queue overview across environments, peek dead letter queue safely, purge dlq with depth check, resend dead letter messages, rabbit queue delivery statistics
 
-<!-- pattern_lint: allow name — the rabbitmq page is an established short name; readme links live in another card index -->
-
 ## 1. What it is for
 
 The fleet, peek, purge, resend, and stats modules share one access config at
@@ -62,7 +60,7 @@ different destinations.
   separate and may need `--cacertfile`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          37403b7b
+page          d5e94160
 rabbitmq      08835c24  unverified
 rabbitmq_fleet 5b016ccc  unverified
 rabbitmq_peek 2f3c859c  unverified

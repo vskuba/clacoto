@@ -4,8 +4,6 @@
 
 Search: bin console from python, symfony console in php-fpm container, docker compose symfony console, php84 one-off run, console command from host python
 
-<!-- pattern_lint: allow name — the symfony page is an established short name; renaming would break the other card readme links -->
-
 ## 1. What it is for
 
 `symfony` runs Symfony console commands inside the project's php-fpm container. The container
@@ -60,6 +58,6 @@ container and services match.
   another project.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          85c98d42
+page          30b1be3b
 symfony       003e5b89  unverified
 -->

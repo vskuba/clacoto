@@ -4,8 +4,6 @@
 
 Search: tools public api contract, frozen tools names, package root and layout, module address by path, layer package ownership
 
-<!-- pattern_lint: allow name — the root modules api.py and path.py have a dotted namespace that no snake_case page name can start with -->
-
 ## 1. What it is for
 
 `clacoto_tools.api` is the frozen public face between the core and the universal tools. The core
@@ -55,7 +53,7 @@ second is the module file inside it.
   explicit root or `CLACOTO_PATH_ROOT` points at another base.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          025ac9d1
+page          e3f0b12a
 api           663a5a4d  unverified
 path          6ef84203  unverified
 -->

@@ -1,3 +1,8 @@
+"""Table metadata: column descriptions with their parsed comments.
+
+Search: table column descriptions, column comments as metadata, describe a mysql table.
+Documentation: mysql_query
+"""
 from clacoto_tools.mysql_.mysql_ import mysql_get_db_async
 
 

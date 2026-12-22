@@ -4,8 +4,6 @@
 
 Search: journal failures with root logger handler, error fingerprint and repeat counter, journal sink synchronous write, journal catch installation, clean old failure rows
 
-<!-- pattern_lint: allow name — the journal page is an established short name; readme links are maintained elsewhere -->
-
 ## 1. Why the source must be external
 
 Writing a journal line at the place of an exception works only until the first forgotten branch.
@@ -143,7 +141,7 @@ column may be `datetime(3)`; use `NOW(3)`.
   one.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f214ec73
+page          8d0e67ac
 journal_catch c1c62991  unverified
 journal_key   4a9bb12b  unverified
 journal_sink  3586e97b  unverified

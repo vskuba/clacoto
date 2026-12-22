@@ -1,3 +1,8 @@
+"""The Redis connection of a project, opened at call time.
+
+Search: redis connection from project settings, lazy redis client, get redis connection.
+Documentation: redis_queue
+"""
 import os
 
 from clacoto_tools.function_.function_lazy_importer import function_lazy_importer

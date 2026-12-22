@@ -28,6 +28,13 @@ Useful options: `--write`, `--format table|json|csv`, `--limit N`, `--root PATH`
 neighbouring checkout, `--profile dev|stage` for a remote profile from `.env.local`, and
 `--database NAME` to override the configured database.
 
+From code, `mysql_` gives the connections. `async with mysql_get_db_async() as db` takes a cursor
+from the one shared pool (autocommit, rows as dicts); `mysql_pool_close()` belongs in the
+`finally` of a cronjob, or the process waits for the connections to time out. `mysql_conn_get()`
+opens a separate synchronous connection that the caller closes, and `mysql_get_db()` yields one
+for a FastAPI `Depends`. `mysql_table_metadata_get(table)` in `mysql_table` returns every column's
+comment and its `key: value | key: value` parts as a dictionary.
+
 ## 3. Worked example
 
 Check where the connection goes before running a query:
@@ -52,12 +59,18 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_query sql "UPDATE 
   that possibility instead of blaming Docker Compose.
 - `await` compares the first cell with `--after`; a short timeout reports a timeout, not a
   changed value.
+- The pool takes `host` and `port` only from the call that creates it; a later override changes
+  nothing.
+- `mysql_get_url()` returns the password in plain text: never log it or put it into an error text.
+- `mysql_table_metadata_get` prints an error and returns `{}` when the table cannot be read.
 - `--root` reads another checkout's `.env` and finds its container by project directory. It is
   not the same as `--profile`, which never searches for a container.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6d5b054f
+page          b73dc624
+mysql         6f9f0b66  unverified
 mysql_host    40836543  unverified
 mysql_log     fe9892dd  unverified
 mysql_query   3371a0bd  unverified
+mysql_table   fab50940  unverified
 -->

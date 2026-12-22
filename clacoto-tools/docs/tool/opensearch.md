@@ -4,8 +4,6 @@
 
 Search: opensearch agg empty result reason, watch signature environment, opensearch logwatch output, query logs by env, opensearch timeline rows
 
-<!-- pattern_lint: allow name — the opensearch page is an established short name; its readme links are owned by another card -->
-
 ## 1. What it is for
 
 `opensearch_` queries through a Dashboards SAML session. `opensearch_agg` builds terms
@@ -78,7 +76,7 @@ is substituted automatically.
 - `--sql` keeps DEBUG SQL lines in the timeline; without it they are hidden.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9772adb1
+page          6d5d4bb8
 opensearch    c080d401  unverified
 opensearch_agg 28cc3b1e  unverified
 opensearch_logwatch 6cd77bfd  unverified
