@@ -105,7 +105,7 @@ roots).
    mode) and keeps the floors walk as the checkout fallback. Rows arriving through two
    addresses are counted once (`tool_usage_decisions.tool_usage_decisions_signals`). The
    record shape is versioned by `TOOL_USAGE_SIGNALS_VERSION`; a contributor checks it before
-   feeding (`docs/guide/project_tools.md` §13.4). This is the only designed seam in
+   feeding (`docs/guide/project_usage_contract.md` §3). This is the only designed seam in
    `code_deps_allow.txt`.
 
 **The gap these did not cover:** extension **tool roots** were not registered, so `cct find` /

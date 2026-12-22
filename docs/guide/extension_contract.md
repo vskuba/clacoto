@@ -142,7 +142,7 @@ report walks when no registration answers. Records are normalized to the version
 **must** check `TOOL_USAGE_SIGNALS_VERSION` before contributing and feed nothing on a
 mismatch. The base folds all contributions into `cct usage --decisions`; a standalone create
 candidate from a signal needs the intent repeated across records, or to be this project's own
-evidence in a project-scoped report ([project_tools.md](project_tools.md) §13.4). An
+evidence in a project-scoped report ([project_usage_contract.md](project_usage_contract.md) §3). An
 extension never reads or writes the base's decision state directly;
 `cct usage --signals-check` prints the discovered sources, their row counts and their import
 failures.

@@ -723,7 +723,7 @@ def test_unrelated_signal_still_needs_its_own_row(monkeypatch, fake_encoder):
     monkeypatch.setenv('CLACOTO_MEMORY_SIMILARITY', '0.6')
     rows = [_create_row('export the sales chart to png weekly')]
     # `own={'alpha'}`: the signal names the project of the report, so its one-off note may stand —
-    # the repetition law (§13.4) is what filters a FOREIGN one-off, not the fold path under test.
+    # the repetition law (project_usage_contract.md § 3) is what filters a FOREIGN one-off, not the fold path under test.
     dec._merge_signals(rows, {}, [_signal('rotate the api signing key quarterly')],
                        NOW, dec.TOOL_USAGE_DECISIONS_WEIGHTS, 0.6, None, own={'alpha'})
     assert len(rows) == 2 and rows[1]['occurrences'] == 1

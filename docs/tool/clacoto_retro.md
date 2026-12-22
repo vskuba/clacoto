@@ -13,7 +13,7 @@ Take this when a subagent answer should carry evidence the main agent can use to
 tools and friction, or when you ingest such a block. The block has five keys:
 `searched_not_found`, `hand_written`, `gate_blocks`, `time_sinks`, `suggestions`. The
 record shape and the decision loop are described once in
-[../guide/project_tools.md](../guide/project_tools.md) §13.4 and
+[../guide/project_usage_contract.md](../guide/project_usage_contract.md) §3 and
 [tool_report.md](tool_report.md). Retro records themselves are read from the core store, not
 from a plugin-side collect.
 

@@ -556,7 +556,7 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
     def _fake_sources():
         now = time.time()
         # The same intent from two cards — in the machine-wide report a repeated intent is a
-        # candidate; a one-off note is not (§13.4). The decisions engine groups them into one row.
+        # candidate; a one-off note is not (project_usage_contract.md § 3). The decisions engine groups them into one row.
         return [{'ts': now - 60, 'project': '/u/proj-b', 'card': 'c1', 'session': '',
                  'source': 'card', 'items': {'searched_not_found': ['merge two jsonl files'],
                                              'suggestions': ['add a jsonl merger']}},

@@ -196,4 +196,4 @@ from the streams it reads directly. The OUT/IN hooks write records to
 `~/.cache/clacoto/usage/retro-signals.jsonl`; the core exposes them through the public
 `tool_retro_signal_records()` reader. There is no plugin-side retro feed. The record shape
 and the decision loop are documented once in
-[project_tools.md](project_tools.md) §13.4 and [../tool/tool_report.md](../tool/tool_report.md).
+[project_usage_contract.md](project_usage_contract.md) §3 and [../tool/tool_report.md](../tool/tool_report.md).
