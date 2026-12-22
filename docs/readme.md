@@ -106,6 +106,8 @@ month that was two different documents with one name.
 | `project_tools.md` | Project tools: `cct` on top of clacoto |
 | `readme.md` | Docs Common — universal rules for all projects |
 | `retrospective.md` | Retrospective — a tools review after a task |
+| `rule/docs_pattern.md` | Documentation pattern — the one shape of a page |
+| `rule/docs_tie.md` | Tool and page tie — how a page stays true to its tool |
 | `search_memory.md` | Search Memory — how a search learns its outcome |
 | `testing_rules.md` | Testing Rules — a check after implementation |
 | `tool_cost.md` | Tool Cost — how long the agent would have taken to make a tool itself |

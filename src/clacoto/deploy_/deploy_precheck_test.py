@@ -1342,6 +1342,26 @@ def test_plain_library_repo_runs_cyrillic_lint_and_dead_checks(tmp_path):
     assert not any(one['level'] == '' and 'missing — skipped' in one['what'] for one in found)
 
 
+# ————— the env page against the registry of the checked tree —————
+
+def test_env_page_is_held_to_the_registry_of_the_checked_tree(tmp_path, monkeypatch):
+    """A branch that changes the registry and its page together passes under older running code."""
+    _env_tree(tmp_path, 'branch page\n')
+    monkeypatch.setattr(pc, 'config_env_page_drift', lambda path: [{'where': path, 'what': 'old code'}])
+    monkeypatch.setattr(pc, 'deploy_regen_output', lambda repo, module: (0, 'branch page\n', ''))
+    assert pc._check_env(tmp_path, []) == []
+    monkeypatch.setattr(pc, 'deploy_regen_output', lambda repo, module: (0, 'other page\n', ''))
+    assert [one['level'] for one in pc._check_env(tmp_path, [])] == [DEPLOY_PRECHECK_STOP]
+
+
+def test_env_generator_failure_stops(tmp_path, monkeypatch):
+    """A registry that cannot render its page is a stop with the reason, never a silent pass."""
+    _env_tree(tmp_path, 'branch page\n')
+    monkeypatch.setattr(pc, 'deploy_regen_output', lambda repo, module: (1, '', 'boom'))
+    found = pc._check_env(tmp_path, [])
+    assert found[0]['level'] == DEPLOY_PRECHECK_STOP and 'boom' in found[0]['what']
+
+
 def _git(cwd, *args, env=None):
     """Local git without global hooks and signatures; does not touch the network."""
     proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
@@ -1552,8 +1572,6 @@ def _spy_check(name: str, real, called: list):
     return run
 
 
-# ————— the env page against the registry of the checked tree —————
-
 def _env_tree(root, page):
     """A tree carrying its own registry module and the generated page with the given text."""
     module = root / 'clacoto-tools' / 'clacoto_tools' / 'config_' / 'config_env.py'
@@ -1562,21 +1580,3 @@ def _env_tree(root, page):
     spot = root / 'clacoto-tools' / 'docs' / 'env_registry.md'
     spot.parent.mkdir(parents=True)
     spot.write_text(page, encoding='utf-8')
-
-
-def test_env_page_is_held_to_the_registry_of_the_checked_tree(tmp_path, monkeypatch):
-    """A branch that changes the registry and its page together passes under older running code."""
-    _env_tree(tmp_path, 'branch page\n')
-    monkeypatch.setattr(pc, 'config_env_page_drift', lambda path: [{'where': path, 'what': 'old code'}])
-    monkeypatch.setattr(pc, 'deploy_regen_output', lambda repo, module: (0, 'branch page\n', ''))
-    assert pc._check_env(tmp_path, []) == []
-    monkeypatch.setattr(pc, 'deploy_regen_output', lambda repo, module: (0, 'other page\n', ''))
-    assert [one['level'] for one in pc._check_env(tmp_path, [])] == [DEPLOY_PRECHECK_STOP]
-
-
-def test_env_generator_failure_stops(tmp_path, monkeypatch):
-    """A registry that cannot render its page is a stop with the reason, never a silent pass."""
-    _env_tree(tmp_path, 'branch page\n')
-    monkeypatch.setattr(pc, 'deploy_regen_output', lambda repo, module: (1, '', 'boom'))
-    found = pc._check_env(tmp_path, [])
-    assert found[0]['level'] == DEPLOY_PRECHECK_STOP and 'boom' in found[0]['what']
