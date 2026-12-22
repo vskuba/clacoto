@@ -127,11 +127,28 @@ parts exist once, for all patterns:
 - **Exceptions.** `pattern_lint: allow <rule> — <why>` in a comment of the file itself. Without a
   reason it does not work. Every run prints how many there are.
 - **Output.** One format for a person and one for `--json`.
-- **Places it runs.** After a file is written, and before a branch lands. `live` rules run only
-  before landing, because they start the thing.
+- **Place it runs.** In the tests, and nowhere else (below).
 - **Samples.** `--new <entity> <name>` creates a file from the sample in § 4 of the page.
 
 `code_lint` and `docs_lint` stay as commands and call the engine.
+
+### The lint is a test
+
+Every lint is checked by the tests, never by a hook. A hook fires on each tool call, while the file
+is still half written, and costs memory and time on every one of them. The tests run when the work
+is ready to be judged.
+
+- **One place.** The core adds the lint to the shared test run, so a repository gets it with the
+  package. Nobody copies a test file or configures anything.
+- **It always runs.** A fast run picks only the tests a change affects, but the lint is never left
+  out: a change of one page affects no other test.
+- **What it reads.** A usual run checks the changed files, the run before landing checks the whole
+  repository. `live` rules run only before landing, because they start the thing.
+- **A finding is a failed test.** It names the file, the line, the rule and the fix. A `look` finding
+  is printed and fails nothing.
+- **Once per landing.** The landing reads the result of the test run and does not lint again.
+
+To check a file earlier, run `pattern_lint` on it by hand.
 
 ## 7. The rules of a pattern
 
@@ -164,3 +181,7 @@ included, apart from the two differences named in § 3.
 
 ⚠ The engine, the `PATTERN` card and `pattern_lint` do not exist. The rules for tools, tests and
 hooks are held by `code_lint` in one module, and their pages do not have the seven headings yet.
+
+⚠ The lint does not run in the tests yet. Until it does, `code_lint` is called by the review gate
+(`claude_hook_gate_code_review`) and by a separate step of the landing. The change that adds the lint
+to the tests removes both calls. The gate keeps only the questions a machine cannot answer.
