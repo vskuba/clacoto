@@ -314,6 +314,8 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto_tools.tests_.tests_isolation:tests_isolation_basetemp',
     'clacoto_tools.tests_.tests_isolation:tests_isolation_cache_reset',
     'clacoto_tools.tests_.tests_isolation_adopt:tests_isolation_adopt_drift',
+    'clacoto_tools.tests_.tests_lint:TESTS_LINT_FILE',
+    'clacoto_tools.tests_.tests_lint:tests_lint_declared',
     'clacoto_tools.tests_.tests_model_guard:CLACOTO_TESTS_NO_REAL_MODEL_ENV',
     'clacoto_tools.tests_.tests_model_guard:clacoto_model_guard_active',
     'clacoto_tools.tests_.tests_model_guard:clacoto_model_guard_fake_encoder',

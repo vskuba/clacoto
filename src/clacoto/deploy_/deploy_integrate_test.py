@@ -1797,6 +1797,27 @@ def test_fast_lane_skips_the_suite_for_a_docs_only_branch(tmp_path):
     assert test_row['result'] == 'skip' and 'docs/assets-only' in test_row['detail']
 
 
+def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
+    """The repository switched a lint on: a docs-only landing runs `pyproject.toml`, not the suite."""
+    repo = _repo(tmp_path)
+    runs = tmp_path / 'runs.txt'
+    _profile(repo, test=f'echo pytest >> {runs} && echo')
+    _commit(repo, 'pyproject.toml', '[tool.clacoto.tests]\nlints = ["docs"]\n', 'switch the lint on')
+    (repo / 'docs').mkdir()
+    _git(repo, 'checkout', '-qb', 'docs')
+    _commit(repo, 'docs/notes.md', '# notes\n', 'docs only')
+    _git(repo, 'checkout', '-q', 'master')
+
+    res = _run(repo, ['docs'], tmp_path, fast=True)
+
+    assert res['ok'], res['error']
+    test_row = next(one for one in res['steps'] if one['step'] == 'test')
+    assert test_row['result'] == 'ok' and '1 selected test file(s)' in test_row['detail']
+    assert runs.read_text(encoding='utf-8') == 'pytest\n'
+    cmd, _, applied = di._fast_test_command('python -m pytest -q', {'tests': []}, repo)
+    assert cmd == 'python -m pytest -q pyproject.toml' and applied
+
+
 # ————— batch with shared counters —————
 
 def test_batch_lands_two_branches_with_one_counters_commit(tmp_path, monkeypatch):

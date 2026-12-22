@@ -39,6 +39,7 @@ What it subscribes:
 * **select** — answer the sandbox run planner (`tests_budget`) with the `code_deps_tests` test
   selection for the tree under test, so a bare whole-suite pytest command can run the selection
   instead of the suite while the universal side still names no core module (rule 8).
+* **lints** — the repository lints a test run can carry (`tests_lint`): `docs` is `docs_lint`.
 
 Stdlib-only at import: the journal and the root resolver are imported lazily inside the hooks, so
 discovering the subscription costs about a millisecond, not a journal stack.
@@ -62,7 +63,7 @@ _CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL = ''
 
 
 def clacoto_tests_seam_subscription() -> dict:
-    """The subscription dict the universal seam loads: configure, record, relay, select, caches.
+    """The subscription dict the universal seam loads: configure, record, relay, select, caches, lints.
 
     Search: core tests seam subscription dict, configure record relay select caches keys.
     """
@@ -72,7 +73,18 @@ def clacoto_tests_seam_subscription() -> dict:
         'relay': clacoto_tests_seam_relay,
         'select': clacoto_tests_seam_select,
         'caches': clacoto_tests_seam_caches(),
+        'lints': {'docs': clacoto_tests_seam_docs},
     }
+
+
+def clacoto_tests_seam_docs(root) -> list:
+    """The `docs` lint of the test run: every stop of `docs_lint` over a repository, one line each.
+
+    Search: core tests seam docs lint function, docs lint inside the test run.
+    """
+    from clacoto.docs_.docs_lint import DOCS_LINT_STOP, docs_lint  # noqa: PLC0415
+    return [f"{one['file']}:{one['line']}: {one['kind']}: {one['what']}"
+            for one in docs_lint(root) if one['level'] == DOCS_LINT_STOP]
 
 
 def clacoto_tests_seam_configure(context) -> None:

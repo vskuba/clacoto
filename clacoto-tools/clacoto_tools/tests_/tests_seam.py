@@ -222,6 +222,23 @@ def tests_seam_select(root, base='') -> dict:
     return {}
 
 
+def tests_seam_lints() -> dict:
+    """The repository lints of every subscriber: name to a function of the root giving findings.
+
+    Search: tests seam repository lints, lint functions offered to the test run.
+
+    Returns:
+        dict: `{'docs': callable(root) -> list of finding lines}`; the first owner of a name wins.
+    """
+    found = {}
+    for sub in tests_seam_discover():
+        lints = sub.get('lints')
+        for name, lint in (lints.items() if isinstance(lints, dict) else ()):
+            if callable(lint):
+                found.setdefault(name, lint)
+    return found
+
+
 def _tests_seam_entry_points() -> list:
     """The seam's entry points: the installed metadata channel, else the checkout pyproject declaration.
 

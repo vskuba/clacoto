@@ -114,6 +114,7 @@ from clacoto_tools.config_.config_channel import CONFIG_CHANNEL_PATH, config_cha
 from clacoto_tools.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
+from clacoto_tools.tests_ import tests_lint           # the repository's lints as tests
 from clacoto_tools.tests_ import tests_live_home_guard  # the audit-hook live-HOME guard (rule 8)
 from clacoto_tools.tests_ import tests_sandbox  # the OS sandbox the plain pytest run re-execs into
 from clacoto_tools.tests_ import tests_seam  # the universal seam the core subscribes to (events, caches)
@@ -347,6 +348,7 @@ def tests_isolation_configure(config):
     tests_seam.tests_seam_configure({'home': str(config._clacoto_tests_home),
                                      'cwd': config._clacoto_tests_cwd})
     _clacoto_project_env_drop()
+    tests_lint.tests_lint_add(config)
     config.addinivalue_line(
         'markers',
         f'{ISOLATION_MARKER}: run with the machine\'s real environment — no temporary home, '
@@ -482,6 +484,7 @@ def tests_isolation_fake_encoder():
 # section below is read by them at run time, so the definitions come after the publics.
 pytest_configure = tests_isolation_configure
 pytest_collection_modifyitems = tests_isolation_collection_modifyitems
+pytest_collect_file = tests_lint.tests_lint_collect
 pytest_sessionstart = tests_isolation_sessionstart
 pytest_sessionfinish = tests_isolation_sessionfinish
 pytest_testnodedown = tests_isolation_testnodedown

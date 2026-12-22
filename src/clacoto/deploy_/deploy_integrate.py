@@ -77,7 +77,8 @@ decides where the run happens — a tools change runs the member's own pytest in
 and a change in a root shared file (the conftest, a config, the lock) chains the two suites
 with `&&`. A change that touches ONLY docs and non-code assets
 (`deploy_.deploy_batch.deploy_batch_docs_only`) takes the fast lane to its end: the test step
-skips with `docs/assets-only change` — the docs that matter are held by the precheck's
+skips with `docs/assets-only change`, unless the repository declares lints (`tests_lint`): then
+the step runs those lints alone. The docs that matter are also held by the precheck's
 `docs`/`env`/`alias` gates and, where the repo declares them, by the `regen_goldens` diff. A
 BATCH never uses the fast lane (the whole point of a batch is the suite over the combined
 tree), and its checks run under `CLACOTO_TESTS_FULL=1` for the same reason.
@@ -209,6 +210,7 @@ from clacoto_tools.git_.git_worktree import (git_worktree_create, git_worktree_l
                                        git_worktree_reuse)
 from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.tests_.tests_budget import TESTS_BUDGET_FULL_ENV
+from clacoto_tools.tests_.tests_lint import TESTS_LINT_FILE, tests_lint_declared
 
 # The per-repo check profile: commands and the identity the new commits must carry.
 DEPLOY_INTEGRATE_PROFILE = '.clacoto/dsh.json'
@@ -1036,14 +1038,15 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         fast_run = False
         if name == 'test' and fast:
             changed = _git(wt, 'diff', '--name-only', f'{res["default"]}..HEAD').splitlines()
-            if deploy_batch_docs_only(changed):
+            docs_only = deploy_batch_docs_only(changed)
+            if docs_only and not _declared_lints(wt):
                 # The fast lane's end: a docs/assets-only change has nothing for the suite to
                 # execute; the precheck's docs/env/alias gates and `regen_goldens` hold it.
                 _row(res, name, started, 'skip',
                      'fast: docs/assets-only change — the suite adds nothing')
                 continue
             cmd, note, fast_run = _fast_test_command(
-                cmd, _fast_select(wt, res['default'], python), wt)
+                cmd, {'tests': []} if docs_only else _fast_select(wt, res['default'], python), wt)
             if cmd is None:
                 _row(res, name, started, 'skip', note)
                 continue
@@ -1432,7 +1435,7 @@ def _fast_test_command(cmd, decision, wt=None):
         return cmd, note, False
 
     parts = [cmd] if isinstance(cmd, str) else [str(one) for one in cmd]
-    tests = decision.get('tests') or []
+    tests = decision.get('tests') or _declared_lints(wt)
     if not tests:
         return None, 'fast: no affected tests — step skipped', False
     if not any('pytest' in one for one in parts):
@@ -1454,6 +1457,11 @@ def _fast_test_command(cmd, decision, wt=None):
     if len(halves) == 2 and isinstance(halves[0], str):
         return f'{halves[0]} && {halves[1]}', note, True
     return halves[0], note, True
+
+
+def _declared_lints(wt) -> list:
+    """The one path that runs only the repository's own lints; empty when it declares none."""
+    return [TESTS_LINT_FILE] if wt and tests_lint_declared(wt) else []
 
 
 def _core_and_tools_command(cmd, member: Path, paths: str) -> str:
