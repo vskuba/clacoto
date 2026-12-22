@@ -11,8 +11,9 @@ caches it, so calls do not go to a foreign `sentry.io` host. The module lists pr
 an issue by short id, prints top issues, tags, the latest event, and event counters, and can
 resolve an issue.
 
-The token comes from `SENTRY_TOKEN` or `~/.config/sentry_token`. The organization and project
-are always arguments; the module knows no project of its own.
+The token comes from `SENTRY_API_TOKEN` (or the variable named by `--token-env`) or
+`~/.config/sentry_token`. The organization and project are always arguments; the module knows
+no project of its own.
 
 ## 2. Commands
 
@@ -36,8 +37,9 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.sentry_.sentry_api top --org ex
 PYTHONPATH=clacoto-tools python -m clacoto_tools.sentry_.sentry_api issue EXAMPLE-123 --org example --latest
 ```
 
-The first call prints the issue short ids and counts. The second prints the exception frames
-and tags, which is enough to decide whether the issue belongs to this release.
+The first call prints the issue short ids and counts. The second prints the exception frames;
+add `--tags` to print the issue's tag values too, which is enough to decide whether the issue
+belongs to this release.
 
 ## 4. Known problems
 
@@ -48,10 +50,10 @@ and tags, which is enough to decide whether the issue belongs to this release.
   instead of returning a bare error.
 - Discover counts accepted events only. Rate-limited events are not stored and do not appear in
   `counts`.
-- Issue short ids are project-scoped. A wrong organization returns an empty list, not a
-  different issue.
+- Issue short ids are project-scoped. A wrong organization finds no issue and the lookup raises
+  `RuntimeError`, not a different issue.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          be19e8e9
-sentry_api    d78841f1  unverified
+page          02301d58
+sentry_api    d78841f1
 -->

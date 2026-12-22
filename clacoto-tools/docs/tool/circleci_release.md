@@ -41,8 +41,9 @@ manual.
 
 ## 4. Known problems
 
-- The tag is created on `origin/master`, not on the local head. Fetch tags first if the local
-  clone may lack the commit object.
+- The tag is created on `origin/master`, not on the local head. `circleci_release_tag` runs
+  `git fetch origin --tags` itself before reading the ref, so a clone missing the commit object
+  is updated without a manual fetch.
 - A workflow in `on_hold` is not hung. `circleci_release` reports `hold`; `circleci_board` treats
   it as final. `circleci_watch` alone may wait until timeout.
 - `deployed_at` is the stop of the deploy job, not the moment production became healthy. Check
@@ -52,8 +53,8 @@ manual.
   `--tag` or `--pipeline`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4acea434
-circleci_board adde8893  unverified
-circleci_release ed39b1cb  unverified
-circleci_watch d9f936a1  unverified
+page          0f3b3fb8
+circleci_board adde8893
+circleci_release ed39b1cb
+circleci_watch d9f936a1
 -->

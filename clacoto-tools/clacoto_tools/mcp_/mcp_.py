@@ -133,8 +133,8 @@ def mcp_config_tools_json_get(name: str) -> list[dict[str, Any]]:
 
 def mcp_config_save(name: str, config: McpConfig):
     """
-    Saves the list of MCP server configurations to a JSON file.
-    Accepts a list of dictionaries.
+    Saves one MCP server configuration to a JSON file.
+    Accepts an `McpConfig` (a pydantic model); a dataclass is serialized too.
 
     Search: save the mcp server config to a file, store an mcp server setup, write mcp settings json
 

@@ -151,8 +151,9 @@ as "in vain" is the round's knowledge.
 back"; the source is the mark's own `TTL`, not a second count ("the last visit plus the term").
 `due` and `left` take an `every` argument — the round's current term: the mark stores its
 retention as the value, and with this argument the term is measured from the visit, not from the
-key expiring. A setting edit is seen by the nearest tick; without the argument both answer with
-the pure `TTL`.
+key expiring. A shortened term is seen by the nearest tick; a longer one cannot extend the live
+key, so the mark lives out the old hold and the next mark uses the new term. Without the argument
+both answer with the pure `TTL`.
 
 The function exists because copies broke identically: each substituted the unit into the key
 itself, `KEY.format(site_id=…)` over a template with `{id}`; `.format` threw `KeyError`, an
@@ -186,8 +187,10 @@ argument was missing; add it into the layer, not a copy.
 
 1. **`time.time()` instead of `round_deadline`** — looks the same until the first clock
    correction; then the shift ends instantly or never ends.
-2. **`except Exception` would catch `CancelledError` too** — it is a `BaseException`, and the
-   shift's stop comes exactly from task cancellation. Swallow it and the process will not finish.
+2. **A bare `except:` or `except BaseException` catches `CancelledError` too** — it is a
+   `BaseException`, and the shift's stop comes exactly from task cancellation. `except Exception`
+   does not catch it and is the intended guard; a broader catch would swallow the stop and the
+   process would not finish.
 3. **The mark after the deed** — a neighboring tick starts a second over the first; for outward
    occupations it costs a foreign service's trust.
 4. **A belt read once for the shift** — the setting is edited on the fly, and the remembered
@@ -198,10 +201,10 @@ argument was missing; add it into the layer, not a copy.
    composite: `(unit, occupation)`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cb4ca94c
-round         e82ab5b7  unverified
-round_day     ce3c27ac  unverified
-round_mem     44b480f7  unverified
-round_pass    b8fd9c25  unverified
-round_slot    f50dce0e  unverified
+page          13a4e671
+round         e82ab5b7
+round_day     ce3c27ac
+round_mem     44b480f7
+round_pass    b8fd9c25
+round_slot    f50dce0e
 -->

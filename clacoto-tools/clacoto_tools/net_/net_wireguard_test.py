@@ -129,6 +129,29 @@ def test_tcp_stubborn_child_escalates_to_kill(tmp_path, monkeypatch):
     assert proc.events == ['terminate', 'kill'] and not os.path.exists(made['proxy_conf'])
 
 
+def test_tcp_missing_bin_leaves_no_temp_config(tmp_path, monkeypatch):
+    """No wireproxy binary — the call fails before a temp config is created."""
+    conf = tmp_path / 'peer.conf'
+    conf.write_text('[Interface]\n')
+    orphan = str(tmp_path / 'wireproxy-orphan.conf')
+
+    def mkstemp(prefix='tmp', suffix=''):
+        fd = os.open(orphan, os.O_CREAT | os.O_WRONLY, 0o600)
+        return fd, orphan
+
+    def missing_bin():
+        raise RuntimeError('no wireproxy')
+
+    monkeypatch.setattr(wg, '_free_port', lambda: 34567)
+    monkeypatch.setattr(wg, 'net_wireguard_bin', missing_bin)
+    monkeypatch.setattr(wg.tempfile, 'mkstemp', mkstemp)
+
+    with pytest.raises(RuntimeError, match='no wireproxy'):
+        with wg.net_wireguard_tcp(str(conf), 'db.example.com', 3306):
+            pass
+    assert not os.path.exists(orphan)
+
+
 # ————— stand-ins —————
 
 class _Popen:

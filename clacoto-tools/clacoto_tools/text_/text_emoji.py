@@ -86,7 +86,7 @@ def text_emoji_fix(text: str) -> str:
                for ch in text):
         return text
 
-    out, i, size = [], 0, len(text)
+    out, i, size, changed = [], 0, len(text), False
 
     while i < size:
         ch = text[i]
@@ -96,13 +96,14 @@ def text_emoji_fix(text: str) -> str:
             # The code point is rebuilt: the head is the high digits, the tail the low one.
             out.append(chr(ord(ch) * 16 + int(text[i + 1], 16)))
             i += 2
+            changed = True
 
             continue
 
         out.append(ch)
         i += 1
 
-    return ''.join(out)
+    return ''.join(out) if changed else text
 
 
 def text_emoji_same(text: str) -> str:

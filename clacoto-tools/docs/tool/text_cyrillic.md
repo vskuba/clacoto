@@ -67,5 +67,5 @@ code, where text is originally written in Russian, a check has nothing to do.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f529835e
-text_cyrillic 92c4e9b0  unverified
+text_cyrillic 92c4e9b0
 -->

@@ -102,20 +102,22 @@ def net_wireguard_tcp(conf: str, host: str, port: int, timeout: float = NET_WIRE
     if not conf_path.is_file():
         raise RuntimeError(f'no WireGuard config: {conf_path}')
     local_port = _free_port()
+    proxy_bin = net_wireguard_bin()
     fd, proxy_conf = tempfile.mkstemp(prefix='wireproxy-', suffix='.conf')
-    with os.fdopen(fd, 'w') as fh:
-        fh.write(f'WGConfig = {conf_path}\n\n[TCPClientTunnel]\n'
-                 f'BindAddress = 127.0.0.1:{local_port}\nTarget = {host}:{port}\n')
-    proc = subprocess.Popen([net_wireguard_bin(), '-s', '-c', proxy_conf],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    proc = None
     try:
+        with os.fdopen(fd, 'w') as fh:
+            fh.write(f'WGConfig = {conf_path}\n\n[TCPClientTunnel]\n'
+                     f'BindAddress = 127.0.0.1:{local_port}\nTarget = {host}:{port}\n')
+        proc = subprocess.Popen([proxy_bin, '-s', '-c', proxy_conf],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         if not net_port_wait(local_port, up=True, timeout=timeout, step=0.1):
             proc.kill()
             err = (proc.communicate(timeout=2)[1] or '').strip()[-300:]
             raise RuntimeError(f'wireproxy did not bring up 127.0.0.1:{local_port}: {err or "no output"}')
         yield '127.0.0.1', local_port
     finally:
-        if proc.poll() is None:
+        if proc is not None and proc.poll() is None:
             proc.terminate()
             try:
                 proc.wait(timeout=3)

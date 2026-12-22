@@ -7,9 +7,9 @@ Search: request from private network, x-forwarded-for public hop, internal endpo
 ## 1. What it is for
 
 `net_private_request(client_host, forwarded_for)` is the application-level second line of
-defense for an internal endpoint. It checks that the immediate client is loopback or a private
-address and that `X-Forwarded-For` contains no public address. `net_private_address` classifies
-one address.
+defense for an internal endpoint. It checks that the immediate client is loopback, private or
+link-local and that `X-Forwarded-For` contains no public address (an unparseable hop counts as
+not internal). `net_private_address` classifies one address.
 
 This does not replace a proxy rule. It catches the case where a proxy forwards an external
 request into an endpoint that trusts its network.
@@ -52,6 +52,6 @@ when the immediate peer is a local proxy.
 - Private addresses are not proof of a trusted user. Authenticate the caller separately.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7015738e
-net_private   6eac6137  unverified
+page          b512e06b
+net_private   6eac6137
 -->

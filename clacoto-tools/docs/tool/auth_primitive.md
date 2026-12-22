@@ -59,5 +59,5 @@ store and how to compare it; the module provides the token shape and the request
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          a2a56171
-auth_primitive bc1b4f31  unverified
+auth_primitive bc1b4f31
 -->

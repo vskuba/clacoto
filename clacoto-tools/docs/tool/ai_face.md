@@ -20,7 +20,7 @@ uses, so measurement and generation look with the same eyes.
 python3 -m clacoto_tools.ai_.ai_face score frame.png --anchor anchor.png
 python3 -m clacoto_tools.ai_.ai_face crop frame.png --mode face_hair --out pattern.png
 python3 -m clacoto_tools.ai_.ai_face paste frame.png patch.png --box 100,80,400,500 --out result.png
-python3 -m clacoto_tools.ai_.ai_face check frame.png --anchor anchor.png --min 0.5
+python3 -m clacoto_tools.ai_.ai_face check patches/ --anchor anchor.png --min 0.5
 
 python3 -m clacoto_tools.ai_.ai_landmark frame.png --anchor anchor.png
 python3 -m clacoto_tools.ai_.ai_landmark frame.png --dense
@@ -41,7 +41,8 @@ zones = ai_landmark_zones(lm['kps'])
 
 ## 3. How it works
 
-- **Matching.** `ai_face_score` returns the cosine of the frame face to the anchor; with several
+- **Matching.** `check` reads a directory's `manifest.json`, scores every row's `patch` or `file` against the anchor, adds `score` and `pass` to the row and writes the file back.
+  `ai_face_score` returns the cosine of the frame face to the anchor; with several
   faces it takes the maximum. No face gives `0.0`. A batch centroid (`ai_face_centroid`) carries
   `coherence`, the median cosine of the patches to it: no result jumps above the ceiling real
   photos of this person reach.
@@ -82,9 +83,9 @@ zones = ai_landmark_zones(lm['kps'])
    face is found differently.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d130f328
-ai_enhance    eb4e0082  unverified
-ai_face       7d812da7  unverified
-ai_landmark   c988e4c5  unverified
-ai_look       dda0df3e  unverified
+page          9ff489fc
+ai_enhance    eb4e0082
+ai_face       7d812da7
+ai_landmark   c988e4c5
+ai_look       dda0df3e
 -->

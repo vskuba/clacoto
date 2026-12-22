@@ -29,10 +29,10 @@ broken button, not a missing privilege.
 
 ## What is not here
 
-Creating and deleting events. The installation's schedule is a subject edited
-deliberately and rarely, and there is no reason to do it in passing from
-someone else's panel: a spoiled schedule does not show up quietly, it shows up
-as a run that did not happen.
+Deleting events. Creating is here (`cronicle_api_create`), but the installation's
+schedule is a subject edited deliberately and rarely, and there is no reason to
+delete in passing from someone else's panel: a spoiled schedule does not show up
+quietly, it shows up as a run that did not happen.
 """
 
 import datetime

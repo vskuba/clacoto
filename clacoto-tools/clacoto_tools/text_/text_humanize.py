@@ -192,9 +192,10 @@ def text_humanize_file(src_file: str, out_file: str = '', **kwargs) -> dict:
         return {**got, 'out': ''}
     base, ext = os.path.splitext(src_file)
     out_file = out_file or f'{base}.human{ext}'
+    fmt = 'html' if ext in ('.html', '.htm') else kwargs.pop('fmt', 'auto')
+    kwargs.pop('fmt', None)
     with open(src_file, encoding='utf-8') as fh:
-        got = text_humanize(fh.read(), fmt=kwargs.pop('fmt', 'auto') if ext not in ('.html', '.htm')
-                            else 'html', **kwargs)
+        got = text_humanize(fh.read(), fmt=fmt, **kwargs)
     with open(out_file, 'w', encoding='utf-8') as fh:
         fh.write(got['text'])
     return {**got, 'out': out_file}

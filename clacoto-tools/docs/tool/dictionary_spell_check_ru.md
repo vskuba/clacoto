@@ -119,9 +119,9 @@ parses a long word list as commands the moment a `*` or `+` starts a line.
 
 ### 3.6 No dictionary — the check skips
 
-An empty find list and the line "no Russian dictionary in the system". Not an exception and not a
-nonzero exit code: the check is hung as a gate before a commit, and a gate on its own
-breakage passes, not holds (`docs/tool/claude_hook_gate.md`).
+An empty find list and the line "no Russian dictionary on the system — check skipped." Not an
+exception and not a nonzero exit code: the check is hung as a gate before a commit, and a gate
+on its own breakage passes, not holds (`docs/tool/claude_hook_gate.md`).
 
 ## 4. Known problems
 
@@ -151,6 +151,6 @@ names would have become finds; and the dictionary tolerates a capital at a sente
 by itself.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fa432fd1
-dictionary_spell_check_ru 8ca74cd4  unverified
+page          29e20320
+dictionary_spell_check_ru 8ca74cd4
 -->

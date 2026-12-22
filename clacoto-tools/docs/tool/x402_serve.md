@@ -15,7 +15,7 @@ to a FastAPI app.
 
 ```bash
 python3 -m clacoto_tools.x402_.x402_serve demo
-curl -i http://127.0.0.1:<port>/paid
+curl -i http://127.0.0.1:<port>/npm/downloads
 ```
 
 ```python
@@ -44,6 +44,6 @@ gets 402, a paid one gets the body.
   protected query with "No scheme implementation registered".
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          55e90b37
-x402_serve    5bb830bb  unverified
+page          5bd9fd0b
+x402_serve    5bb830bb
 -->

@@ -7,8 +7,10 @@ Search: scrub secrets from log text, password in a log line, mask authorization 
 ## 1. What it is for
 
 `logging_secret_clean(text)` removes secret values from readable text. It recognizes a JSON
-key from its list, a password inside a connection string, and an authorization header. The
-value is replaced with `•••`, so the line keeps its structure and the place of the secret.
+key from its list, a password inside a connection string, and the value of a secret header —
+`authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `x-api-key`, `x-auth-token`,
+`api-key` or `proxy` (a leading scheme word such as `Bearer` stays). The value is replaced with
+`•••`, so the line keeps its structure and the place of the secret.
 
 This is the shared rule set used by the query journal and other outward text. It is content
 based, not a guess by length or entropy.
@@ -48,6 +50,6 @@ The output keeps `name` and shows `"api_password": "•••"`. A connection st
 - The mark is `•••`, not asterisks. Asterisks may occur in real values.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d89ac364
-logging_secret ba6e4869  unverified
+page          2edccb6a
+logging_secret ba6e4869
 -->

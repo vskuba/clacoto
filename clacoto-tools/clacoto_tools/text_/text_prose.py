@@ -22,8 +22,10 @@ Documentation: text_prose
 """
 import ast
 import html
+import io
 import re
 import sys
+import tokenize
 from pathlib import Path
 
 # The file is also run by path (`python3 clacoto/text_/text_prose.py`). Then the file's
@@ -98,13 +100,9 @@ def text_prose_rows(root=None) -> list[tuple]:
             if doc:
                 out.append((where, getattr(node, 'lineno', 1), _clean(doc)))
 
-        for number, line in enumerate(source.splitlines(), 1):
-            mark = line.find('#')
-            # A hash inside a string literal is not a comment; a rough but sufficient
-            # check: an even number of quotes to the left means the literal has
-            # already closed by this place.
-            if mark >= 0 and line[:mark].count('"') % 2 == 0:
-                out.append((where, number, _clean(line[mark + 1:])))
+        for token in tokenize.generate_tokens(io.StringIO(source).readline):
+            if token.type == tokenize.COMMENT:
+                out.append((where, token.start[0], _clean(token.string[1:])))
 
     for path in file_walk(base, ('.md',)):
         try:

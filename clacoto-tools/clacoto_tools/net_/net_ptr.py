@@ -130,6 +130,8 @@ if __name__ == '__main__':
     _P.add_argument('targets', nargs='+', help='an IP or a CIDR')
     _P.add_argument('--workers', type=int, default=24)
     _C = _P.parse_args()
+    if _C.cmd == 'get' and len(_C.targets) != 1:
+        _P.error('get takes exactly one address')
     if _C.cmd == 'get':
         _res = {'ok': True, 'name': net_ptr_get(_C.targets[0])}
         print(json.dumps(_res, ensure_ascii=False))

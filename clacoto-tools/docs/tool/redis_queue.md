@@ -52,9 +52,11 @@ The worker only needs the same Redis connection and the queue name. It can call
 - Importing the module does not connect to Redis. The first queue call needs a working
   `redis_conn_get` connection.
 - The module creates queues, it does not run workers or register task functions.
+- A long-form import (`clacoto_tools.redis_.redis_`) loads the connection module a second time;
+  each module instance keeps its own client.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          124e60e8
+page          4be102e3
 redis         6f002587
 redis_queue   6d90e9d6
 -->

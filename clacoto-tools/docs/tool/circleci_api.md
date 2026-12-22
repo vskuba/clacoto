@@ -24,7 +24,7 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.circleci_.circleci_blame --slug
 ```
 
 `circleci_api` takes `--pipeline <uuid>` for workflows, `--workflow <uuid>` for jobs, `--number`
-for a pipeline number, and `--step` to filter log lines by step name.
+for a pipeline number, and `--step` to select the steps whose name contains the given substring.
 
 ## 3. Worked example
 
@@ -49,7 +49,7 @@ markers is present, it prints the last log lines.
 - A green CI answer means CI finished, not that production is alive.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e49fdf6f
-circleci_api  a2404c4b  unverified
-circleci_blame eb41ded0  unverified
+page          a633bb1a
+circleci_api  a2404c4b
+circleci_blame eb41ded0
 -->

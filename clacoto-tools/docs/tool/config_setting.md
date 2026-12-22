@@ -69,7 +69,7 @@ conflict. Read the state again instead of retrying blindly.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          ea4dd0b2
-config_retro  82f88c8e  unverified
-config_setting 0959899e  unverified
-settings      ecbf8f00  unverified
+config_retro  82f88c8e
+config_setting 0959899e
+settings      ecbf8f00
 -->

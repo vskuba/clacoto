@@ -31,7 +31,7 @@ counts = text_grammar_apply('site/index.html', [{'from': 'вопрос', 'to': '
 
 ## 3. How it works
 
-- **What counts as text.** In `.html`: text nodes outside `style`, `code`, `pre`, `kbd`, `samp`;
+- **What counts as text.** In `.html`: text nodes outside `style`, `code`, `pre`, `kbd`, `samp`, `textarea`;
   values of `title`, `alt`, `aria-label`, `placeholder`, `content` when they contain Cyrillic; and
   string literals inside `script` with Cyrillic. JS comments are skipped. Inline tags do not break a
   phrase; block tags do. Other files are checked paragraph by paragraph.
@@ -39,9 +39,10 @@ counts = text_grammar_apply('site/index.html', [{'from': 'вопрос', 'to': '
   asks LanguageTool and returns `offset`, `length`, `word`, `message`, `rule`, `category` and up
   to five `replacements`. `--disable` drops a rule id, `--json` writes every finding.
 - **Apply.** `fixes` is a list of `{"from", "to", "word"}`; `word` defaults to true and respects
-  Cyrillic word boundaries. Each replacement is escaped for its location: JS quote and backslash,
-  attribute quote, or HTML `< > &`. A phrase torn by a tag is not found; split it into parts. Each
-  fix prints its hit count, and zero hits exits with code 1.
+  Cyrillic word boundaries. Each replacement is escaped for its location: in a JS literal its
+  backslash and quote (and `${` in a template), in an attribute `&`, `<` and the attribute quote, in
+  HTML text `&`, `<` and `>`. A phrase torn by a tag is not found; split it into parts. Each fix
+  prints its hit count, and zero hits exits with code 1.
 - **Server.** `server` starts the `languagetool` docker container on port 8010
   (`LANGUAGETOOL_URL` overrides) if it is not answering. The public API works with `--url` but
   allows 20 requests per minute and 20 KB per request, and the text leaves the machine.
@@ -57,6 +58,6 @@ counts = text_grammar_apply('site/index.html', [{'from': 'вопрос', 'to': '
 5. **The public API sends the text off the machine** and rate-limits; use the local container.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4b5553da
-text_grammar  d89ddf4d  unverified
+page          7ffda869
+text_grammar  d89ddf4d
 -->

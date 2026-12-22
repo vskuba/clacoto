@@ -17,7 +17,7 @@ sent to a language model where a cut mid-word invites the model to invent the re
 from clacoto_tools.text_.text_short import text_short
 from clacoto_tools.text_.text_trim_lines import text_trim_lines
 
-text_short('a\nlong   value', 10)       # 'a long…'
+text_short('a\nlong   value', 10)       # 'a long va…'
 text_trim_lines('first line\nsecond line', 12)   # 'first line'
 ```
 
@@ -45,7 +45,7 @@ the result is empty.
    limitation to work around.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          edb3c414
-text_short    126da38e  unverified
-text_trim_lines 2b00b3c7  unverified
+page          e506601e
+text_short    126da38e
+text_trim_lines 2b00b3c7
 -->

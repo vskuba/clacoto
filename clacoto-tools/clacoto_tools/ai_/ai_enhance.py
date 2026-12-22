@@ -66,10 +66,13 @@ def ai_enhance_face(path, out, patch='', box=None, kps=None,
     now = round(lap(up), 1)
     step = 0
     while now < up_want * 0.95 and step < AI_ENHANCE_STEPS:
-        up = np.clip(up.astype('float32') * 1.5 -
-                     cv2.GaussianBlur(up, (3, 3), 0.8).astype('float32') * 0.5,
-                     0, 255).astype('uint8')
-        now = round(lap(up), 1)
+        candidate = np.clip(up.astype('float32') * 1.5 -
+                            cv2.GaussianBlur(up, (3, 3), 0.8).astype('float32') * 0.5,
+                            0, 255).astype('uint8')
+        next_now = round(lap(candidate), 1)
+        if next_now > up_want:
+            break
+        up, now = candidate, next_now
         step += 1
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

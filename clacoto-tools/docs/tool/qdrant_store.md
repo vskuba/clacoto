@@ -27,16 +27,17 @@ There is no CLI; the functions are async. The client connects to `qdrant:6333`.
 ## 3. How it works
 
 - **Save.** The required text field is `document`; every field declared in `metadata` must be
-  present, or a `KeyError` names the index and field. `tags` becomes a list. An `id` field yields
-  a UUID5 from `fact_id_<id>`; without it the id is derived from the document text and a warning
-  is logged. The batch is sent with the dense and sparse models configured on the client.
+  present, or a `KeyError` names the index and field. `tags` becomes a list. A truthy `id` field
+  yields a UUID5 from `fact_id_<id>`; without it the id is derived from the document text and a
+  warning is logged. The batch is sent with the dense and sparse models configured on the client.
 - **Search.** The dense vector is `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`,
   the sparse model is `Qdrant/bm25`. Filter fields whose metadata `table_name` is `fact` and whose
   name ends in `_id`, or is `id`, `document_id` or `tags`, become mandatory `must` conditions; all
   other fields become `should`, which lifts results without narrowing them. A missing collection
   returns an empty list. Vector names are read from the collection schema.
 - **Remove.** Every supplied filter becomes a mandatory condition; a list value is matched item by
-  item. If no condition is built, the call returns `None` instead of clearing the collection.
+  item. A missing collection or a filter that builds no condition returns `None` instead of
+  clearing the collection.
 
 ## 4. Known problems
 
@@ -48,6 +49,6 @@ There is no CLI; the functions are async. The client connects to `qdrant:6333`.
 5. **The client host and port are hard-coded** (`qdrant`, 6333); there is no setting here.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          170ab525
-qdrant        ed65319b  unverified
+page          c76cb3b2
+qdrant        ed65319b
 -->

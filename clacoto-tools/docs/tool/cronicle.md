@@ -6,9 +6,10 @@ Search: cronicle api schedule and switch event, cronicle run history, cronicle l
 
 ## 1. What it is for
 
-`cronicle_api` reads the schedule and run history and can switch an event or change its timing.
-`cronicle_log` prunes rotated log archives while keeping the newest days and reports the size of
-the job-data directory. `cronicle_shift` converts a day shift into Cronicle's hour and minute
+`cronicle_api` reads the schedule and run history, can switch an event or change its timing,
+and can create an event — with `cronicle_api_create`, taking the installation-specific category,
+plugin and target from an existing sample event (`like`). `cronicle_log` prunes rotated log
+archives while keeping the newest days and reports the size of the job-data directory. `cronicle_shift` converts a day shift into Cronicle's hour and minute
 enumeration, and reads a timing back into rows.
 
 The API key is `CRONICLE_API_KEY`; the base URL is `CRONICLE_URL`. The key travels in the
@@ -61,8 +62,8 @@ schedule only when its start lies inside the shift. The boundary is right-open, 
 - The job-data directory is not cleaned here; Cronicle's own maintenance owns it.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f4da3f2b
-cronicle_api  d44ac398  unverified
-cronicle_log  46e665bc  unverified
-cronicle_shift a8251434  unverified
+page          933ec5a9
+cronicle_api  5a7a99f7
+cronicle_log  46e665bc
+cronicle_shift a8251434
 -->

@@ -58,5 +58,5 @@ i18n_languages_parse('ru, en')        # ['ru', 'en']
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          03d5d659
-i18n          05847fbb  unverified
+i18n          05847fbb
 -->

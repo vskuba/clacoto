@@ -76,10 +76,13 @@ class ToolArgumentParser(argparse.ArgumentParser):
         names = self._cli_command_names()
         if not names:
             return argv
+        offset = self._cli_command_offset()
+        if offset is None:
+            return argv
         flat = {}
         for name in names:
             flat.setdefault(_flat(name), set()).add(name)
-        fixed, i = list(argv), 0
+        fixed, i, leading = list(argv), 0, offset
         while i < len(fixed):
             tok = fixed[i]
             if tok.startswith('-') and tok != '-':
@@ -89,6 +92,10 @@ class ToolArgumentParser(argparse.ArgumentParser):
                 skip = (not sep and self._cli_option_takes_value(opt)
                         and nxt is not None and not nxt.startswith('-'))
                 i += 2 if skip else 1
+                continue
+            if leading:
+                leading -= 1
+                i += 1
                 continue
             if tok in names:
                 break  # the command is in place: we do not rewrite deeper in this scan
@@ -101,6 +108,23 @@ class ToolArgumentParser(argparse.ArgumentParser):
                 break
             i += 1
         return fixed
+
+    def _cli_command_offset(self) -> int | None:
+        """Positional slots before the first subcommand or positional-choices action."""
+        slots = 0
+        for action in self._actions:
+            if isinstance(action, argparse._SubParsersAction) or (
+                    not action.option_strings and action.choices):
+                return slots
+            if action.option_strings:
+                continue
+            if action.nargs is None:
+                slots += 1
+            elif isinstance(action.nargs, int):
+                slots += action.nargs
+            else:
+                return None
+        return None
 
     def _cli_hint(self, message: str) -> str:
         """Appendix to the error text: closest names to the typo, or '' if nothing is close."""

@@ -42,12 +42,13 @@ with different stored fields.
 
 1. **"No config" and "broken config" look the same**: `mcp_config_get` returns `None`
    for both; only the log knows which happened.
-2. **A failed save is a log line, not an exception** — check by reading back.
+2. **Serialization and write errors during a save are a log line, not an exception**
+   (a failure to create the directory propagates) — check by reading back.
 3. **`mcp_config_tools_json_get` answers an empty list** for missing file, missing key
    and broken file alike.
 4. **`mcp_config_delete` returns `None`** whether or not a file existed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0f088860
-mcp           6579895f  unverified
+page          c7ef2e32
+mcp           5711ec85
 -->

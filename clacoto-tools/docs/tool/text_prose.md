@@ -28,20 +28,21 @@ There is no CLI; the functions are imported by `tool_.tool_typo` and
 Prose is: docstrings and `#` comments of `*.py`; `/* */` blocks and `//` lines of the JS family
 (with a quote guard); text of `*.md`; and visible text of `*.html`, where scripts and styles are
 cut out first and newlines are kept so line numbers stay real. In Python a hash inside a string is
-not a comment (a rough even-quote check). Backticked code, fenced blocks and URLs are removed from
-the text, because they keep their own spelling. A docstring's text may span several lines under
-its first line's number. Without `root` the layer this file lives in is used.
+not a comment (comments are taken from Python's own tokenizer). Backticked code, fenced blocks
+and URLs are removed from the text, because they keep their own spelling. A docstring's text may
+span several lines under the definition line of its owner (module, class or function), as AST gives
+it. Without `root` the layer this file lives in is used.
 
 ## 4. Known problems
 
 1. **The volume is hundreds of kilobytes.** `text_prose_lines` will not fit a prompt whole; split
    it or narrow `root`.
-2. **Line numbers point at the source**, but a multi-line docstring is reported under its first
-   line.
+2. **Line numbers point at the source**, but a multi-line docstring is reported under its owner's
+   definition line (module, class or function).
 3. **HTML line numbers stay real** because cut scripts leave blank lines, not a collapsed block.
 4. **A URL is not prose** and is removed before checking, so a typo in an address is not reported.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0efb5387
-text_prose    e3b786c0  unverified
+page          0e095f33
+text_prose    e3b786c0
 -->

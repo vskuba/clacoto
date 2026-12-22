@@ -27,10 +27,11 @@ There is no CLI; the functions are synchronous.
 
 Each call sends `initialize` with protocol version `2025-06-18` and client name `clacoto`, reads the
 `mcp-session-id` response header, sends `notifications/initialized` when a session id exists, then
-sends the requested method. `tools/list` returns the list of `{name, required, properties}` entries
-(or the server's raw tools). `tools/call` returns the parsed content: JSON when the text parses,
-`{'text': ...}` otherwise. A top-level JSON-RPC error becomes `{'error': ...}`, and a result with
-`isError` becomes `{'error': ...}`. Request timeouts are 20 s for the handshake and 30 s for the
+sends the requested method. `mcp_client_tools` returns `{'tools': [...]}` with the server's raw
+tool objects (name, description, inputSchema). `mcp_client_call` returns the parsed content: JSON
+when the text parses, `{'text': ...}` otherwise. For `tools/call`, a top-level JSON-RPC error
+becomes `{'error': ...}`, and a result with `isError` becomes `{'error': ...}`; for `tools/list`
+an error becomes an empty tool list. Request timeouts are 20 s for the handshake and 30 s for the
 call; SSE replies are reduced to their `data:` lines.
 
 ## 4. Known problems
@@ -43,6 +44,6 @@ call; SSE replies are reduced to their `data:` lines.
 4. **A non-JSON tool result** comes back under `'text'`, not as a structured object.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9e6ac191
-mcp_client    b3e494dc  unverified
+page          4ed25cdf
+mcp_client    b3e494dc
 -->

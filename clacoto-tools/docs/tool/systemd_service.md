@@ -59,10 +59,10 @@ directive. Validation at construction names the service and the field in every e
 `systemd_service_record_install` compares the rendered text with the installed files first. An
 unchanged unit and timer cause no write, no backup and no `systemctl` call; a changed unit is backed
 up with a stamp and rewritten, then `daemon-reload` runs and the service (or the timer) is enabled.
-A scheduled record reloads the service unit and enables its timer, not the service. A dry run
-writes nothing and runs nothing. The install function never restarts a running service; after it
-returns, the release tool restarts each service it changed or updated when `may_restart` allows
-that.
+A scheduled record installs its service unit with `enable=False` so the timer owns autostart; when
+the timer changes, the timer is enabled, not the service. A dry run writes nothing and runs
+nothing. The install function never restarts a running service; after it returns, the release
+tool restarts each service it changed or updated when `may_restart` allows that.
 `systemd_service_record_command_check` starts the same command on another port;
 `systemd_service_record_health_ask` returns `{ok, status, url, reason, body, json}` and treats any
 status other than 200 or a timeout as a failure with the reason. The health contract is 200 with
@@ -94,6 +94,6 @@ from clacoto_tools.systemd_.systemd_service_record import ServiceRecord, systemd
   version with the one installed in the runtime environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ab6e42fb
-systemd_service_record cf559ecd  unverified
+page          a22fc26e
+systemd_service_record cf559ecd
 -->

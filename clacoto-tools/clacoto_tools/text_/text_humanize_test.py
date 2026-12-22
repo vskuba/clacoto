@@ -130,6 +130,24 @@ def test_file_is_written_next_to_the_source(tmp_path):
     assert out.read_text(encoding='utf-8') == got['text']
 
 
+def test_html_file_ignores_explicit_fmt_without_duplicate(tmp_path, monkeypatch):
+    """An explicit fmt on an .html file is not passed twice; the extension forces html."""
+    import clacoto_tools.text_.text_humanize as humanize
+    src = tmp_path / 'report.html'
+    src.write_text('<p>hello</p>', encoding='utf-8')
+    seen = {}
+
+    def fake(text, fmt='auto', **kwargs):
+        seen['fmt'] = fmt
+        return {'text': text, 'fmt': fmt}
+
+    monkeypatch.setattr(humanize, 'text_humanize', fake)
+    got = humanize.text_humanize_file(str(src), fmt='md')
+
+    assert seen['fmt'] == 'html'
+    assert got['out'].endswith('report.human.html')
+
+
 @pytest.mark.parametrize('text, lang', [('Стоит отметить результаты', 'ru'), ('Варто зазначити звіт', 'uk'),
                                         ('The report is ready', 'en'), ('123 456 — 2026', 'en')])
 def test_guess_lang_by_script(text, lang):

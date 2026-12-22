@@ -27,7 +27,9 @@ returns only what one repository declares; `config_channel_format(channels)` ren
 A channel enters the ledger three ways: an explicit row of `CONFIG_CHANNELS`, a path or port
 derived from an env record whose default is a path or digits, or an explicit `channels` key in
 a repo declaration or a `clacoto_env` registration. Every record carries a `zone` — `core`,
-`tool` or `plugin` — and the owner's head. A literal in one zone naming a channel owned by
+`tool` or `plugin` — except a base record derived from an env row, whose zone is empty until
+the guard fills it from the owner's package; records also carry the owner, whose head is the
+guard's input. A literal in one zone naming a channel owned by
 another is a cross-layer reach; the ledger files themselves are exempt because they are the one
 place the names live as data.
 
@@ -41,6 +43,6 @@ place the names live as data.
    declares no port, so add an explicit channel row if the port is real.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ead957a4
-config_channel 3b910d8b  unverified
+page          5eed857d
+config_channel 3b910d8b
 -->

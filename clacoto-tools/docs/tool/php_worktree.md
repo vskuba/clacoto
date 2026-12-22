@@ -25,6 +25,8 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.php_.php_worktree /srv/repo --w
 
 `--suite` accepts `phpunit`, `behat`, `phpcs`, or `psalm`. `--filter` maps to phpunit `--filter`
 or behat `--name`; `--path` selects the feature or suite path; `--timeout` sets the run ceiling.
+`phpcs` and `psalm` check the `.php` files changed against merge-base, not the whole tree; when
+there are no changed files the call returns `ok` with a note and starts no container.
 
 ## 3. Worked example
 
@@ -49,6 +51,6 @@ result; the copy can then be removed.
   run, not optional.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          20d4de5e
-php_worktree  50d40aa5  unverified
+page          25f1bfeb
+php_worktree  50d40aa5
 -->

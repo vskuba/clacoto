@@ -13,8 +13,8 @@ Rewrite a report's AI text in living language with a local model while keeping n
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.text_.text_humanize report.md [--tone friendly --keep Name]`.
-python3 -m clacoto_tools.text_.text_humanize_diff source.html rewritten.html --out diff.html` — two
+python3 -m clacoto_tools.text_.text_humanize report.md [--tone friendly --keep Name]
+python3 -m clacoto_tools.text_.text_humanize_diff source.html rewritten.html --out diff.html
 ```
 
 ## 3. How it works
@@ -22,13 +22,15 @@ python3 -m clacoto_tools.text_.text_humanize_diff source.html rewritten.html --o
 ### 3.1 What this is and what it is not
 
 There is no separate database or downloadable model "for humanizing": commercial
-humanizers are a language model with a prompt. Ours already stands (a local
-Qwen3.8-27B, the binary picked by `ai_local_bin()` in `~/.claude/bin`); the quality is determined by the **system prompt and the reconciliation after
+humanizers are a language model with a prompt. Ours already stands (the local model wrapper picked by
+`ai_local_bin()`: `LLM_LOCAL_BIN`/config first, then the newest matching executable in
+`~/.claude/bin`); the quality is determined by the **system prompt and the reconciliation after
 the edit**. This is a style fix **in the same language**; translation is the job of
 `html_translate`, a tool that graduated into an extension plugin (`docs/rule/ecosystem.md`).
 
-`text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}`;
-`text_humanize_file(src, out)` — a file nearby `<name>.human<ext>`; the CLI —
+`text_humanize(text, tone='plain')` → `{'text','fmt','chunks','retried'}` (html adds `changed`
+and `kept`); `text_humanize_file(src, out)` — a file nearby `<name>.human<ext>`; for `.html` and
+`.htm` the extension forces `fmt='html'` (an explicit `fmt` is ignored, not passed twice); the CLI —
 `python3 -m clacoto_tools.text_.text_humanize report.md [--tone friendly --keep Name]`.
 
 ### 3.2 The guard
@@ -42,13 +44,15 @@ the edit**. This is a style fix **in the same language**; translation is the job
 
 ### 3.3 Protection against losing meaning
 
-A count of tags and numbers does not see a dropped thought, so for each element there are two more checks:
-the edit's length (shorter than 60% or longer than 160% of the original — a suspicion) and **a turn of phrase without a single
-common word** (a phrase of 2+ significant words, none of whose roots survived into the edit).
+A count of tags and numbers does not see a dropped thought, so for each element there are two more checks
+(the first only when the source element is at least 80 characters after tags): the edit's length
+(shorter than 60% or longer than 160% of the original — a suspicion) and **a turn of phrase without
+a single common word** (a phrase of 2+ significant words, none of whose roots survived into the edit).
 Filler phrases-padding ("it is worth noting that", "in conclusion") are excluded from the check:
 cutting them out is the very goal. Did not pass — a retry **with a remark on exactly what was
 lost** leaves to the model; on a real report this is how "through their license and responsibility" came back.
-Did not pass even the second time — the element stays as it was.
+Did not pass even the second time — in html mode the element stays as it was; in text/md mode the
+chunk raises `RuntimeError`.
 ⚠ The heuristic gives false flags on synonyms ("they extend the payment" → "they charge money"): the price is
 an element staying the original, not a lost meaning. A checking model voting "OK/LOST" does not do:
 it called a real loss OK.
@@ -85,10 +89,10 @@ Before handing to people, the edit is looked over by eye.
 - ⚠ It fixes style, not facts: an error in the source will remain; a human reads the conclusions themselves.
 - ⚠ A URL at the end of a phrase: a period and a comma do not enter the link (otherwise "acme..").
 - ⚠ The check is only what a count can see; semantic drift and dropped parts of a phrase are caught by an eye (§3.6), not by code.
-- ⚠ Blocks shorter than 40 characters are not rewritten in html; text straight in an `<li>` next to a nested list — either.
+- ⚠ Blocks shorter than 40 characters are not rewritten in html; text straight in an `<li>` next to a nested list is not rewritten either.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8a987f35
-text_humanize bd442db3  unverified
-text_humanize_diff accc6388  unverified
+page          b9c47f9f
+text_humanize bd442db3
+text_humanize_diff accc6388
 -->

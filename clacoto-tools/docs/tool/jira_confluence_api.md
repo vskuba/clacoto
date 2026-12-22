@@ -44,10 +44,19 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.confluence_.confluence_api sear
 `comment` publishes; `--append ID` adds paragraphs to the end of a comment without touching its
 body (GET the comment, append to its nodes, PUT it back), `[^file]` makes a download link for an
 attached file (the `content` of the attach answer), and `--edit ID` replaces the text entirely.
-The flags are mutually exclusive. `prod-pushed` publishes the "@QA I pushed to Prod" comment for
-release tasks; `--dry` shows whom it would mention without publishing, and `--mention ID`
-supplies a person if no QA is found. `move` changes status and may walk through intermediate
-statuses.
+`--edit` and `--append` are mutually exclusive; `--attach` combines with either. The publish
+subcommand turns Markdown (tables, fenced code, nested lists) into storage XHTML and creates or
+updates a page:
+
+```bash
+PYTHONPATH=clacoto-tools python -m clacoto_tools.confluence_.confluence_api publish doc.md --space ABC --parent 1019904001
+PYTHONPATH=clacoto-tools python -m clacoto_tools.confluence_.confluence_api publish doc.md --page 777 --dry
+```
+
+`--dry` prints the title and storage XHTML without API calls. `prod-pushed` publishes the
+"@QA I pushed to Prod" comment for release tasks; `--dry` shows whom it would mention without
+publishing, and `--mention ID` supplies a person if no QA is found. `move` changes status and may
+walk through intermediate statuses.
 
 ## 4. Worked example
 
@@ -79,10 +88,11 @@ transition leads before a `move`.
   `!file!` an image.
 - Confluence spaces are numeric ids in the API, not keys. CQL is available only in v1
   `rest/api/search`.
-- `prod-pushed` without a mention does not publish: QA is the author of the last transition to
-  "QA Verified" from the changelog; some records have no author and must be skipped (an ad-hoc
-  script that read `author` directly fell with `KeyError`). Otherwise the reporter is used if
-  they are not the token owner. For a release with no QA, rerun with `--mention <accountId>`.
+- If no QA can be found and no `--mention` is given, `prod-pushed` does not publish: QA is the
+  author of the last transition to "QA Verified" from the changelog; some records have no author
+  and must be skipped (an ad-hoc script that read `author` directly fell with `KeyError`).
+  Otherwise the reporter is used if they are not the token owner. For a release with no QA,
+  rerun with `--mention <accountId>`.
 - Task branches come from the dev-status API, not a task field: the issue id comes from
   `rest/api/3/issue/<key>?fields=summary`, then `rest/dev-status/latest/issue/summary` and
   `.../detail`. The `applicationType` is taken from the summary's `pullrequest.byInstanceType`,
@@ -99,7 +109,7 @@ transition leads before a `move`.
   ADF text field is wrapped automatically.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          10266f18
-confluence_api 1c01ee8f  unverified
-jira_api      7083f154  unverified
+page          b8d7e0d7
+confluence_api 1c01ee8f
+jira_api      7083f154
 -->

@@ -16,8 +16,9 @@ def crypto_ed25519_pair(seed: bytes | None = None) -> tuple[bytes, bytes]:
 
     Search: generate an ed25519 key pair, public and private key from a seed, random signing key
 
-    ⚠ seed is exactly 32 bytes, not "a favorite string": a string is hashed first
-    (sha256), otherwise the key depends on the text encoding and does not reproduce.
+    ⚠ seed is exactly 32 bytes, not "a favorite string": text seeds belong to the
+    CLI (`--seed-text`), which hashes them with sha256 first; otherwise the key
+    depends on the text encoding and does not reproduce.
     """
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 

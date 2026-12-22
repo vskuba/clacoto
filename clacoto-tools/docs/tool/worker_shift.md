@@ -15,7 +15,7 @@ Run one recurring job per installation without doubling it.
 ## 2. Commands
 
 ```python
-from worker_.worker_shift import (worker_shift_enqueue, worker_shift_keep,
+from clacoto_tools.worker_.worker_shift import worker_shift_enqueue, worker_shift_keep
 ```
 
 ## 3. How it works
@@ -112,8 +112,8 @@ Everything else — is in the layer.
 ### 3.7 How the project's side looks
 
 ```python
-from worker_.worker_shift import (worker_shift_enqueue, worker_shift_keep,
-                                  worker_shift_keep_stop, worker_shift_run)
+from clacoto_tools.worker_.worker_shift import (worker_shift_enqueue, worker_shift_keep,
+                                               worker_shift_keep_stop, worker_shift_run)
 
 QUEUE, WHAT, KEY = 'myqueue', 'my_worker', 'my_worker:flight'
 HOLD_SEC, KEEP_STEP = 6 * 3600, 30
@@ -176,6 +176,6 @@ async def my_worker_keep_stop():       # on a server's stop
   serve by two orders.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3089ff69
-worker_shift  73e2f718  unverified
+page          aba772e0
+worker_shift  73e2f718
 -->

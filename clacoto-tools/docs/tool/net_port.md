@@ -6,10 +6,10 @@ Search: is tcp port free, wait until port is taken, wait for service port to clo
 
 ## 1. What it is for
 
-You cannot eyeball a port, and a `while ! nc -z` loop in every script is noise. A single TCP
-connect poke every half second answers the question more precisely than `ss` without privileges.
-`net_port_free` asks whether someone accepts on a port; `net_port_wait` waits until the port is
-taken or released.
+You cannot eyeball a port, and a `while ! nc -z` loop in every script is noise. A TCP connect
+probe (up to one second, repeated every 250 ms while waiting) answers the question more precisely
+than `ss` without privileges. `net_port_free` asks whether someone accepts on a port;
+`net_port_wait` waits until the port is taken or released.
 
 ## 2. Commands
 
@@ -67,11 +67,13 @@ endpoint when the service has one.
   migration already holds the port.
 - Free is not unreachable for everyone. `net_port_free` looks from the given host. A port
   firewalled from outside looks free from outside and occupied on loopback.
-- A hanging listener makes `free` take a full second where an instant answer is expected.
+- A listener that accepts TCP makes `free` return `False` immediately; an address that drops the
+  SYN (or otherwise never answers the connect) makes `free` take the full one-second timeout and
+  then report `True`.
 - The module deliberately does not name the owner. `ss -tlnp` needs privileges, and "port taken,
   by whom" is usually a human decision.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1e862aad
-net_port      ce1671cb  unverified
+page          1ea1d921
+net_port      ce1671cb
 -->

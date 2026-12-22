@@ -40,7 +40,7 @@ The rules by roles:
 
 An em dash, guillemets, `°`, `×` are typography: a filter for any sign above
 ASCII would chase them all out of every English text. What is judged is the Cyrillic block
-`U+0400–U+04FF` (the whole of it, with `ё`) and kana/hangul/hanja with CJK punctuation.
+`U+0400–U+04FF` (the whole of it, with `ё`) and kana/hangul/hanja with CJK punctuation and fullwidth ASCII.
 
 ### 3.3 CLI
 
@@ -66,6 +66,6 @@ python3 -m clacoto_tools.text_.text_charset --json            # for parsing
    is fixed at its own place, and in a glued file you cannot sort it out by eye.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6a0e1fd2
-text_charset  17c3a052  unverified
+page          795e6511
+text_charset  17c3a052
 -->

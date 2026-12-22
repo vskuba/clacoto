@@ -14,7 +14,7 @@ Repair emoji that a foreign parser split into an escaped surrogate pair.
 ## 2. Commands
 
 ```python
-from text_.text_emoji import text_emoji_same
+from clacoto_tools.text_.text_emoji import text_emoji_same
 ```
 
 ## 3. How it works
@@ -37,7 +37,7 @@ stopped matching the one sent.
 ### 3.2 How to call it
 
 ```python
-from text_.text_emoji import text_emoji_same
+from clacoto_tools.text_.text_emoji import text_emoji_same
 
 text = text_emoji_same(text)     # at the border: from a page, from a script, from a foreign API
 ```
@@ -89,10 +89,10 @@ Verified on the boundaries: `U+1F00`+`0` → `U+1F000`, `U+1FAF`+`F` → `U+1FAF
 3. **Not a string and a string shorter than two characters are returned as is** — `None`, a number,
    a list pass straight through without an exception. Convenient at the border, but it means that
    a typo in the type will not surface here.
-4. **When there is nothing to fix, the very object is returned**, not a copy: calling it on every
-   message is cheap, and you can rely on this (`fixed is text` is the sign of "untouched").
+4. **When there is nothing to fix — no candidate head, or a head without a valid hex tail — the
+   very object is returned**, not a copy; `fixed is text` is the sign of that fast path.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          58181d55
-text_emoji    d03dd20f  unverified
+page          e7cf9bbb
+text_emoji    d03dd20f
 -->

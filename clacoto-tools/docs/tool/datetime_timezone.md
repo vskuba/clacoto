@@ -31,8 +31,8 @@ shown = datetime_offset_apply(row['created_at'], '+3')   # stored UTC for a huma
 cuts out of the string: '+3', 'UTC+2', bare `3` all parse; junk and empty mean UTC.
 `datetime_day_minutes` turns the same shift into minutes from local midnight (0–1439) —
 the number schedule shifts are compared against. `datetime_offset_apply` shifts a stored
-UTC value into the setting's zone, and `datetime_local` is the same for a current value
-with scopes.
+UTC value by the offset passed to it, and `datetime_local` does the same while reading the
+offset (and user/node scopes) from the `timezone` setting itself.
 
 ## 4. Known problems
 
@@ -51,6 +51,6 @@ with scopes.
    the database out of the loop.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          35904eae
-datetime      c385e431  unverified
+page          63f9289c
+datetime      c385e431
 -->

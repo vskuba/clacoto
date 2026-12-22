@@ -154,7 +154,7 @@ kilometers it is not.
 1. **No `User-Agent`** — 406, and not a word about the reason
 2. **`building=yes`** — schools and shops mixed with housing
 3. **A house without a number** — OSM has building ways without an address; such rows
-   pass silently, "вул. Садова, None" is worse than absence
+   are skipped silently, "вул. Садова, None" is worse than absence
 4. **A query per order** — someone else's service does not forgive that
 5. **An empty answer taken for "no housing"** — a mirror without a database answers 200 and
    an empty list fastest of all (§"live and empty at once")
@@ -162,6 +162,6 @@ kilometers it is not.
    arrives a second before the answer
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d2847c88
-geo_osm_address d5d907e9  unverified
+page          79bf6961
+geo_osm_address d5d907e9
 -->

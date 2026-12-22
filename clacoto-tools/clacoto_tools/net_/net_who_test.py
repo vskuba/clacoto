@@ -162,6 +162,19 @@ def test_aa_explicit_servers_skip_the_ns_lookup(monkeypatch):
     assert set(asked) == {'ns9.other.net'}
 
 
+def test_aa_all_servers_failing_is_not_ok(monkeypatch):
+    """Every authoritative query failed — nobody answered, so ok is false with a reason."""
+    def dig(server, target, rtype):
+        return {'aa': False, 'values': [], 'error': 'timeout'}
+
+    _patch_aa(monkeypatch, ns=['ns1.example.com'], rec_a=[], dig_a=[], dig=dig)
+    res = asyncio.run(who.net_who_aa('example.com'))
+
+    assert res['ok'] is False
+    assert res['servers']['ns1.example.com']['error'] == 'timeout'
+    assert 'no authoritative server answered' in res['error']
+
+
 # ————— RDAP: the IP's owner and the domain's dates —————
 
 RDAP_IP = {'name': 'NET-ONE', 'startAddress': '198.51.100.0',

@@ -27,9 +27,10 @@ touches nothing and returns an error. `serve` is the foreground worker used inte
 ```python
 from clacoto_tools.net_.net_serve import net_serve_up, net_serve_down, net_serve_status
 
-got = net_serve_up('data/uvicorn/public')   # {'url': 'http://127.0.0.1:41213/', ...}
+got = net_serve_up('data/uvicorn/public')   # {'url': 'http://127.0.0.1:41213', ...}
 # curl, a browser, web_shot
-net_serve_down(port=got['port'])            # port free, state deleted
+net_serve_down(port=got['port'])            # port free; the state file stays without a directory
+net_serve_down(directory='data/uvicorn/public')  # also removes the state file
 ```
 
 A port already taken by the same directory is not an error: a second `net_serve_up` returns the
@@ -38,10 +39,11 @@ binding is `127.0.0.1` only.
 
 ## 4. How "your own" process is recognized
 
-The state lands in `tmp/net_serve-<sha1 of the directory>.json`: pid, port, url. It can be
-missing after a `-9` or a reboot; then `down` uses `proc_ps_kill(port=...)` and only strikes a
-process whose command line carries the `net_.net_serve` marker, minus your own ancestors. A
-foreign service on the same port is untouched.
+The state lands in `/tmp/net_serve-<first 12 hex of sha1(absolute directory)>.json`: pid, port
+and directory. It can be missing after a `-9` or a reboot; then `down --port` uses
+`proc_ps_kill(port=...)` and only strikes a process whose command line carries the
+`net_.net_serve` marker, minus your own ancestors. A foreign service on the same port is
+untouched.
 
 ## 5. Worked example
 
@@ -69,6 +71,6 @@ The `finally` block is the point: the server does not outlive the check.
   CORS. For SSR pages use `uvicorn_dev`; here the job is static files for a browser or `curl`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fe889df0
-net_serve     57fc20e9  unverified
+page          6bb14171
+net_serve     d0b20082
 -->

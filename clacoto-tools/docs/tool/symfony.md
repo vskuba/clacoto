@@ -54,10 +54,12 @@ container and services match.
   compose v2.
 - A command that returns non-zero is returned in `(rc, stdout, err)`, not always raised. Check the
   answer.
-- The default container name and console path belong to one stack. Pass the project's values for
-  another project.
+- The default container name and console path belong to one stack. `symfony_console_run` takes
+  `container` and `console_bin`; `symfony_compose_run` and the one-off path use the fixed
+  `php-fpm` and console-bin constants, so a project with different names needs those constants
+  respected or another call.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          30b1be3b
-symfony       003e5b89  unverified
+page          f4f676b4
+symfony       003e5b89
 -->

@@ -56,6 +56,21 @@ def test_positional_choices_variant_is_accepted(capsys):
     assert 'job_log → job-log' in capsys.readouterr().err
 
 
+def test_positional_value_before_subcommand_is_not_rewritten(capsys):
+    """A leading positional value matching a command variant stays the value; the command after it is."""
+    p = ToolArgumentParser(prog='x')
+    p.add_argument('project')
+    sub = p.add_subparsers(dest='cmd')
+    sub.add_parser('dev-box')
+
+    ns = p.parse_args(['dev_box', 'dev-box'])
+
+    assert ns.project == 'dev_box' and ns.cmd == 'dev-box'
+    assert capsys.readouterr().err == ''
+    ns = p.parse_args(['proj', 'dev_box'])
+    assert ns.project == 'proj' and ns.cmd == 'dev-box'
+
+
 def test_invalid_choice_gets_did_you_mean(capsys):
     """A typo in a subcommand — the usual refusal (code 2) plus `did you mean: <closest>`."""
     with pytest.raises(SystemExit) as gone:

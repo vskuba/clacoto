@@ -57,5 +57,5 @@ cached global, and `ensure` does not overwrite a name that is already present.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          3dfb98e1
-function_lazy_importer d3a9f6c0  unverified
+function_lazy_importer d3a9f6c0
 -->

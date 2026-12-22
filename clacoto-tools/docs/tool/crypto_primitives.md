@@ -11,7 +11,7 @@ Build Ed25519 keys and signatures and search proof-of-work nonces outside any ch
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.crypto_.crypto_pow SEED --bits 18` —
+python3 -m clacoto_tools.crypto_.crypto_pow SEED --bits 18
 ```
 
 ## 3. How it works
@@ -38,8 +38,9 @@ the nonce and the number of zeros must match.
 
 ## 4. Known problems
 
-- **the seed is exactly 32 bytes.** A string used as a seed is hashed first (sha256), otherwise
-  the key depends on the text encoding and does not reproduce on another machine.
+- **the seed is exactly 32 bytes.** `crypto_ed25519_pair` takes the 32 bytes; the CLI's
+  `--seed-text` hashes a phrase with sha256 to that seed first, so the key does not depend on
+  the text encoding or fail to reproduce on another machine.
 - **the message is signed byte by byte "as in the challenge"** — no strip, no
   line breaks from JSON; the service checks the signature byte-for-byte.
 - **encodings differ per platform**: MolTrust expects the public key in hex and the signature in
@@ -50,7 +51,7 @@ the nonce and the number of zeros must match.
   in the caller.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bb9b0f8d
-crypto_ed25519 2530d375  unverified
-crypto_pow    8dbcb95d  unverified
+page          70dff91e
+crypto_ed25519 b372673a
+crypto_pow    8dbcb95d
 -->

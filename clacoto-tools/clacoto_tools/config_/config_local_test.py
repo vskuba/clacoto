@@ -164,6 +164,16 @@ def test_get_falls_back_to_the_registry(tmp_path, monkeypatch):
     assert config_local_get('LLM_LOCAL_BIN', 'own') == 'own'      # an explicit default wins
 
 
+def test_file_value_equal_to_generic_default_reads_as_unset(tmp_path, monkeypatch):
+    """A file line naming only the generic default does not shadow an explicit reader default."""
+    monkeypatch.delenv('LLM_LARGE_API_URL', raising=False)
+    _write(tmp_path, 'LLM_LARGE_API_URL=http://127.0.0.1:8000/v1\n')
+
+    assert config_local_get('LLM_LARGE_API_URL', 'own') == 'own'
+    monkeypatch.setenv('LLM_LARGE_API_URL', 'http://127.0.0.1:8000/v1')
+    assert config_local_get('LLM_LARGE_API_URL', 'own') == 'http://127.0.0.1:8000/v1'
+
+
 def test_ensure_creates_every_key_with_defaults(tmp_path):
     created, added = config_local_ensure(tmp_path)
     assert created and added == _NAMES

@@ -15,6 +15,8 @@ project root, and the main checkout of a worktree.
 For `config_local_get`, precedence is the real environment, then the machine file
 `<project>/.clacoto/.env`, then the passed default, then the registry default. `config_get`
 reads the process environment, with `.env.local` overriding `.env` when the layer loads them.
+Loading `config_` also merges `.clacoto/.env` values into the environment for keys the process
+did not start with, on top of the app's `.env`/`.env.local`.
 
 ## 2. Commands
 
@@ -59,8 +61,8 @@ the generated table.
   not a local choice.
 - `config_root` resolves a checkout by the module's own location. A pip install falls back to
   walking up from the working directory, bounded by project markers.
-- `CLACOTO_PROJECT_ROOT` overrides every root resolution. A wrong value sends every project file
-  lookup elsewhere.
+- `CLACOTO_PROJECT_ROOT` overrides every project-root resolution (the layer and checkout lookups
+  do not read it). A wrong value sends every project file lookup elsewhere.
 - An extension can declare variables through the `clacoto_env` entry point or a committed
   `.clacoto/env.json`. The base registry never names the extension.
 - A read that the lint reports as undeclared belongs in `CONFIG_ENV_VARS` or in the extension's
@@ -68,9 +70,9 @@ the generated table.
 - An extension's variable that is missing: `--extensions` and `--repo PATH` show what was discovered.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b8915ca1
-config        b8127450  unverified
-config_env    d22c85fb  unverified
-config_local  179ea72f  unverified
-config_root   ad29b8d1  unverified
+page          ed35b55d
+config        b8127450
+config_env    d22c85fb
+config_local  179ea72f
+config_root   ad29b8d1
 -->

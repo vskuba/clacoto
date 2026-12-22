@@ -36,11 +36,14 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local
 ```
 
 The output prints localStorage keys and value prefixes. To find which record contains a marker,
-pass the byte pattern:
+pass the raw text:
 
 ```bash
 PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local/share/app/state.db --grep 'session-'
 ```
+
+The scan reports the table, record key, offset, length, and a ten-byte value prefix for each
+match. Use `--table` or `--column` to narrow it.
 
 ## 4. Known problems
 
@@ -51,11 +54,12 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.sqlite3_.sqlite3_ --db ~/.local
   argument as plain UTF-8 text, and its help shows the plain form `xoxc-`; pass it without a `b`
   prefix or quotes.
 - `--table` without `--column` scans the `value` column only, not every BLOB column; pass
-  `--column ''` to search all of them. A table with no matching column produces no rows.
+  `--column ''` to search all of them. A table without the chosen column fails the scan;
+  without `--table`, tables whose schema has no BLOB column are skipped.
 - A BLOB may be compressed or encrypted by the application. `--kv` only decodes the
   localStorage shape it knows.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d095b5df
+page          0220498f
 sqlite3       2f873bca
 -->

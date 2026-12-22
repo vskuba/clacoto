@@ -194,8 +194,11 @@ def config_local_get(key: str, default: str = '') -> str:
     Search: read one setting, env value lookup, machine file setting, get config value.
     """
     key = key.upper()
-    return (os.environ.get(key) or config_local_values().get(key)
-            or default or config_local_default(key))
+    generic = config_local_default(key)
+    named = config_local_values().get(key)
+    if named == generic:
+        named = ''                  # setup writes every default into the file: such a line is nobody's choice
+    return os.environ.get(key) or named or default or generic
 
 
 def config_local_ensure(root: str = '') -> tuple[bool, tuple]:

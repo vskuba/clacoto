@@ -149,13 +149,23 @@ async def ai_vision_describe(image: bytes, prompt: str = '', model_name: str = '
     }
     body.update(provider.raw_body_no_thinking())
 
-    url = f'{base_url.rstrip("/")}/chat/completions'
-    if out is not None:
-        out['url'] = url       # before the request: on a network break at least the target is visible
+    base_urls = [base_url]
+    fallback_url = str(config_get('LLM_VISION_API_URL_FALLBACK') or '').strip()
+    if fallback_url:
+        base_urls.append(fallback_url)
 
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        resp = await client.post(url, json=body,
-                                 headers={'Authorization': f'Bearer {api_key}'})
+    for attempt, base in enumerate(base_urls):
+        url = f'{base.rstrip("/")}/chat/completions'
+        if out is not None:
+            out['url'] = url   # before the request: on a network break at least the target is visible
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(url, json=body,
+                                         headers={'Authorization': f'Bearer {api_key}'})
+            break
+        except (httpx.ConnectError, httpx.ConnectTimeout):   # switched off; a slow answer is not a reason
+            if attempt == len(base_urls) - 1:
+                raise
 
     if out is not None:
         out['status'] = resp.status_code   # and failure too: the log survives not only success

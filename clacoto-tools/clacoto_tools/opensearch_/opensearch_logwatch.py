@@ -54,16 +54,17 @@ Exit code: 0 — clean, 3 — there are unfamiliar signatures.
 """
 import argparse
 import json
-import os
 import re
 from collections import Counter
 from pathlib import Path
 
+from clacoto_tools.config_.config_ import config_get
 from clacoto_tools.opensearch_.opensearch_ import opensearch_hits
 
-# the baseline lives in the project: the path — from OPENSEARCH_LOGWATCH_KNOWN or --known;
-# the row format — in logwatch_known.example.txt next to the module
-KNOWN_FILE = os.environ.get('OPENSEARCH_LOGWATCH_KNOWN', '')
+# The baseline lives in the project: the path comes from OPENSEARCH_LOGWATCH_KNOWN or
+# --known; the row format — in logwatch_known.example.txt next to the module. The
+# constant stays as a caller/test pin; the environment is read at call time.
+KNOWN_FILE = ''
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _NUM = re.compile(r'\b\d+\b')
 _QUOT = re.compile(r"[\"'`][^\"'`]{0,60}[\"'`]")
@@ -117,7 +118,7 @@ def opensearch_logwatch(window: str = '2h', envs=('prod', 'stage', 'dev'),
         `new_by_env` — the same statistics, but the signatures do not merge between
         environments: for the same trouble in prod and stage the counters stay separate.
     """
-    fmt = index_fmt or os.environ.get('OPENSEARCH_INDEX_FMT', '')
+    fmt = index_fmt or config_get('OPENSEARCH_INDEX_FMT')
     if not fmt:
         raise SystemExit("the index template is not set: index_fmt=/--index-fmt or "
                          "OPENSEARCH_INDEX_FMT in the project's .env.local — the layer has no common default")
@@ -160,7 +161,7 @@ def opensearch_logwatch_lines(got: dict, envs=()) -> list:
 
 
 def _known(path: str = '') -> list:
-    path = path or KNOWN_FILE
+    path = path or KNOWN_FILE or config_get('OPENSEARCH_LOGWATCH_KNOWN')
     if not path or not Path(path).is_file():
         return []
     return [tuple(l.strip().split('|', 1)) for l in open(path, encoding='utf-8')
@@ -179,7 +180,7 @@ if __name__ == '__main__':
     _P.add_argument('--add', default='', help='the row `service|fragment` into the baseline and exit')
     _C = _P.parse_args()
     if _C.add:
-        _known_file = _C.known or KNOWN_FILE
+        _known_file = _C.known or KNOWN_FILE or config_get('OPENSEARCH_LOGWATCH_KNOWN')
         if not _known_file:
             raise SystemExit('--add: the baseline file is not set (--known or OPENSEARCH_LOGWATCH_KNOWN)')
         with open(_known_file, 'a', encoding='utf-8') as fh:

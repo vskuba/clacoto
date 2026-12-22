@@ -50,8 +50,9 @@ There is no CLI; the modules are library code.
   `.clacoto/.env` and the real environment, with the real environment winning. `ai_local_env`
   takes the new `LLM_<SUFFIX>` name and falls back to a machine-shaped name with the same suffix
   while the new one is unset; a value equal to the generic default reads as unset. `ai_local_bin`
-  returns `LLM_LOCAL_BIN`, or the newest executable with a machine-shaped name in
-  `~/.claude/bin`, or an empty string.
+  returns `LLM_LOCAL_BIN` from the environment or the machine file (an old machine-shaped
+  `*_BIN` counts too), or the newest executable with a machine-shaped name in `~/.claude/bin`,
+  or an empty string.
 
 ## 4. Known problems
 
@@ -65,13 +66,13 @@ There is no CLI; the modules are library code.
 5. **The real environment beats every file**, so a stale `.env` cannot override an exported value.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a2186231
-ai_local      ee90a74b  unverified
-ai_provider   da594343  unverified
-ai_provider_fake 023aef04  unverified
-ai_provider_gemini 623d70d9  unverified
-ai_provider_local dd3d7f1f  unverified
-ai_provider_openai 9084629f  unverified
-ai_provider_openrouter c0482fba  unverified
-ai_provider_registry 1c3e932f  unverified
+page          b741a4e9
+ai_local      ee90a74b
+ai_provider   da594343
+ai_provider_fake 023aef04
+ai_provider_gemini 623d70d9
+ai_provider_local dd3d7f1f
+ai_provider_openai 9084629f
+ai_provider_openrouter c0482fba
+ai_provider_registry 1c3e932f
 -->

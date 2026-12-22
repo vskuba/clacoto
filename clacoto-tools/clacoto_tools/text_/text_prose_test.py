@@ -28,6 +28,12 @@ def test_py_docstrings_and_comments_addressed(tmp_path):
     assert not any('inside a literal' in text for _, _, text in rows)
 
 
+def test_py_comments_are_what_python_calls_a_comment(tmp_path):
+    """A hash inside any literal is not a comment; a comment after an apostrophe is one."""
+    _file(tmp_path, 'a.py', "x = '# not a comment'\ny = \"don't\"  # a real one\nz = \"\"\"\n# text\n\"\"\"\n")
+    assert text_prose.text_prose_rows(tmp_path) == [('a.py', 2, ' a real one')]
+
+
 def test_md_cuts_inline_code_and_urls(tmp_path):
     """Markdown inline code and URLs leave the prose; the surrounding text keeps its address."""
     _file(tmp_path, 'docs/a.md', '''\

@@ -50,8 +50,9 @@ function_pace_run(
 )
 ```
 
-If the process stops after item 40, the next call reads the checkpoint and continues at the
-same item. The item that triggered a 429 is retried before moving on.
+If the process stops after item 40 is saved, the next call reads the checkpoint and continues
+at the next unprocessed item; if it stopped while item 40 was still in flight, item 40 is
+repeated. The item that triggered a 429 is retried before moving on.
 
 ## 4. Known problems
 
@@ -61,10 +62,13 @@ same item. The item that triggered a 429 is retried before moving on.
   account blocked, not a fix.
 - A checkpoint is written after every item, including one that failed after its retries. A failed
   item is not retried on the next run. A crash in the middle of a request can repeat that request.
-- `function_pace_rate` recognizes a dict with code 429 or `RATE_LIMITED`, or an exception with
-  a status or text. A rate limit hidden in another shape is not detected.
+- `function_pace_rate` recognizes a dict whose `code`/`status`/`status_code` is 429, or a failed
+  dict (`ok`/`success` is false) whose `error`/`code`/`message` text carries 429, `RATE_LIMITED`,
+  `rate limit`, `ratelimited`, `too many` or `лимит`. An exception is recognized by a 429
+  `status_code`/`status`, or by the same marks in its text. A rate limit hidden in another
+  shape is not detected.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bdaf2c9f
-function_pace 644b0606  unverified
+page          24435e5e
+function_pace 644b0606
 -->

@@ -107,6 +107,23 @@ def test_sweep_all_unnamed_is_not_ok(monkeypatch):
     assert res['ok'] is False and res['named'] == 0 and res['probed'] == 6
 
 
+def test_cli_get_rejects_extra_targets(monkeypatch):
+    """The get command takes exactly one address: extra targets are a usage error."""
+    import runpy
+    import sys
+    import pytest
+
+    calls = []
+    monkeypatch.setattr(net_ptr.httpx, 'get',
+                        lambda *a, **k: calls.append(1) or _Resp({}))
+    monkeypatch.setattr(sys, 'argv', ['net_ptr', 'get', '203.0.113.1', '203.0.113.2'])
+
+    with pytest.raises(SystemExit) as ex:
+        runpy.run_path(net_ptr.__file__, run_name='__main__')
+
+    assert ex.value.code == 2 and calls == []
+
+
 # ————— stand-ins —————
 
 class _Resp:

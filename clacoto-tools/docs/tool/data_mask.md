@@ -13,7 +13,9 @@ Remove secrets from a dump before it leaves for a ticket, chat, model or report.
 ## 2. Commands
 
 ```bash
-python3 -m clacoto_tools.data_.data_mask find --path dump.json`, `mask`, and
+python3 -m clacoto_tools.data_.data_mask find --path dump.json
+python3 -m clacoto_tools.data_.data_mask mask --path dump.json
+python3 -m clacoto_tools.data_.data_mask sweep --path artifacts/ --values secrets.txt
 ```
 
 ## 3. How it works
@@ -23,7 +25,7 @@ python3 -m clacoto_tools.data_.data_mask find --path dump.json`, `mask`, and
 | Call | For what |
 |-------|----------|
 | `data_mask_text(text)` | text or bytes (`curl -v`, a log): PAN, CVV, Bearer/Slack/JWT tokens by pattern |
-| `data_mask_json(obj)` | parsed JSON: keys from `DATA_MASK_SECRET_KEYS` → `***`, strings — via `data_mask_text` |
+| `data_mask_json(obj)` | parsed JSON: keys from `DATA_MASK_SECRET_KEYS` → `*` × min(value length, 6), strings — via `data_mask_text` |
 | `data_mask_find(text)` | what was found and where — values truncated to 10 characters, the secrets themselves do not go out |
 | `data_mask_sweep_text(text, values)` | mask's backstop by VALUES: the artifact text does not contain those very values from settings |
 | `data_mask_sweep(paths, values, reader=None)` | the same over files and trees; PDF text comes from the `reader` callback (the `pdf_` package passes its own `pdf_text`); None — the file is read as raw bytes; `{scanned, hits}` |
@@ -71,6 +73,6 @@ truncated to 10 characters — the report itself yields nothing.
 Tests — `clacoto_tools/data_/data_mask_test.py`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6e5150de
-data_mask     e89bd5aa  unverified
+page          9ba6534c
+data_mask     e89bd5aa
 -->

@@ -50,7 +50,9 @@ unit of work under a new label.
 
 `log_request_body` / `log_response_body` are hung as `event_hooks` on a client: the
 request hook logs method, URL, headers and body and stamps a `Datetime` header, the
-response hook logs the answer with the duration counted from that header.
+response hook logs the answer with the duration counted from that header. For a
+pydantic-ai request (its `user-agent`) the response hook also records the dialog by
+roles with the `total_tokens` counter.
 
 ## 4. Known problems
 
@@ -64,6 +66,6 @@ response hook logs the answer with the duration counted from that header.
 5. **The `extra` fields never reach stdout** — search them in the file only.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4cbe9907
-logging       b9f9dd68  unverified
+page          4216ffe7
+logging       b9f9dd68
 -->

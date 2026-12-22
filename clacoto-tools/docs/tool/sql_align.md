@@ -7,9 +7,9 @@ Search: reconcile insert and select columns, sql column lists in one file, inser
 ## 1. Why
 
 Adding a column to a snapshot table means three manual edits: the `INSERT` list in the saver, the
-`SELECT` list in the reader, and the `VALUES` order. Forget one and a test that reads a tuple by
-index starts reading a neighbouring column. The failure looks like data lying, not like a shift.
-A `%s` count that diverges from the list length fails only on a live database.
+`SELECT` list in the reader, and the number of values in `VALUES`. Forget one and a test that
+reads a tuple by index starts reading a neighbouring column. The failure looks like data lying,
+not like a shift. A `%s` count that diverges from the list length fails only on a live database.
 
 ## 2. Commands
 
@@ -25,7 +25,8 @@ The command exits 1 when it finds divergences. `--table` limits the check to one
 - **Equal-length lists** of one table in one file: the sets (a missing or extra column) and the
   order (a moved column).
 - The length of the `INSERT` list against the number of **values** in `VALUES`. Literals such as
-  `1, NULL` are counted; functions with commas inside are not, to avoid a false count.
+  `1, NULL` are counted; a value containing an opening parenthesis (a function call, or a comma
+  inside one) makes the count skip rather than guess.
 
 Lists of different length are a normal sub-task read, for example `SELECT at, price` from a table
 whose saver writes five columns. They are not a divergence.
@@ -60,6 +61,6 @@ list in the same file; a different-length `SELECT` is left alone.
   not. The tool reports the order difference; the reading side decides.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          44472d60
+page          0d0ed9e5
 sql_align     5399235c
 -->

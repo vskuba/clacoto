@@ -43,5 +43,5 @@ The request-answer scheme over events differs by site: one answer carries the sa
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          434c4095
-socketio_v2   f6b9e6a3  unverified
+socketio_v2   f6b9e6a3
 -->

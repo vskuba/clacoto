@@ -55,8 +55,9 @@ state = await setting_state('photo.search.schedule', {'enabled': False, 'shifts'
 updated = await setting_state_patch('photo.search.schedule', {'enabled': True})
 ```
 
-The first call returns the defaults in full. The second stores only the edited field over the
-current state, with `dynamic=1`.
+The first call returns the defaults in full. The second merges the edited field over the current
+state and stores the merged state with `dynamic=1`; fields not named in the patch stay as they
+are.
 
 ## 6. Pitfalls
 
@@ -68,6 +69,6 @@ current state, with `dynamic=1`.
 - A patch is not a replacement. Fields not named in the patch stay as they are.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          04b81494
-setting_state d370a246  unverified
+page          67c0fa41
+setting_state d370a246
 -->

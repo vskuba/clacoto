@@ -22,7 +22,7 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.jetbrains.jetbrains_tab new /p
 
 ## 3. How it works
 
-The plugin hangs `GET /api/claude-tab?title=...` on the IDE's built-in server. Each running IDE listens on its own port (63342, 63343, and so on in start order); the module polls the ports in sequence, asks for the list and matches the title. A match returns the project and tab; no match returns an empty string. `new` sends a request that opens a terminal tab in the given folder, and `attach` connects an existing tmux session to a tab.
+The plugin hangs `GET /api/claude-tab?title=...` on the IDE's built-in server. Each running IDE listens on its own port (63342, 63343, and so on in start order); the module polls the ports in sequence, asks for the list and matches the title. A shortened title carrying `…` matches by its head and tail (together at least six characters). The matched tab is selected through the plugin, which answers with the project name; no match returns an empty string. `new` sends a request that opens a terminal tab in the given folder, and `attach` connects an existing tmux session to a tab.
 
 The IDE must be running with the plugin. Without the plugin the IDE answers 404 at that address, which looks like “no tab”; the module reports the same empty result.
 
@@ -37,6 +37,6 @@ The IDE must be running with the plugin. Without the plugin the IDE answers 404 
 - **A new tab runs Claude Code.** Use `select` for an existing tab; `new` is for a new working folder.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8e94bdf5
-jetbrains_tab 18f8b596  unverified
+page          886772d5
+jetbrains_tab 18f8b596
 -->

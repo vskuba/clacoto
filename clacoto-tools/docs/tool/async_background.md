@@ -66,7 +66,7 @@ returns without waiting.
 
 1. **Everything here is silent without init.** The gate functions and
    `async_loop_task_cancel` do nothing at all until `async_loop_init` has run — no
-   error, no log line saying so.
+   error; only `async_waiting_is_active` logs that the gate is not active.
 2. **The gate is one per process.** A second waiter is released by the same single
    clear as the first; `async_waiting_is_active` cannot tell "no pause" from "not
    initialized".
@@ -78,9 +78,9 @@ returns without waiting.
    started by `thread_with_callback`, and a result delivered nowhere is lost silently.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8d27cffe
-async         cbef2d0b  unverified
-event         ee647a5a  unverified
-queue         09f00427  unverified
-thread        872a7a79  unverified
+page          cc874516
+async         cbef2d0b
+event         ee647a5a
+queue         09f00427
+thread        872a7a79
 -->

@@ -102,5 +102,5 @@ The verdict names whether the token arrived or the network rounds say why it did
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          66ffa40f
-cloudflare    8a111e18  unverified
+cloudflare    8a111e18
 -->

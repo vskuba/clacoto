@@ -95,13 +95,14 @@ in the middle of the country.
 
 ## 4. Known problems
 
-1. **No `libexpat1` in the image** — `ImportError` on importing osmium, and only
-   in the container
+1. **No `libexpat1` in the image** — `import osmium` raises `ImportError`, and only
+   in the container; `geo_osm_dump_addresses` catches it and raises `RuntimeError`
+   with the install hint
 2. **`building=yes` taken for housing** — schools and shops in order addresses
 3. **The first node instead of the center** — a house "slides" fifty meters
 4. **`list(geo_osm_dump_addresses(...))`** — a million dicts in memory
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fe5d1ed9
-geo_osm_dump  c84e2b67  unverified
+page          4dfac729
+geo_osm_dump  c84e2b67
 -->

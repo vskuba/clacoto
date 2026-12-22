@@ -250,7 +250,7 @@ if __name__ == '__main__':  # py-codex-hist load-line: edit the shell string, do
 
     _P = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     _P.add_argument('--db', help='DB file of a foreign application')
-    _P.add_argument('--grep', help='raw substring for the raw BLOB scan, e.g. "xoxc-"')
+    _P.add_argument('--grep', help='raw substring for the raw BLOB scan, e.g. xoxc-')
     _P.add_argument('--table', default='', help='table; empty — all with a BLOB column')
     _P.add_argument('--column', default='value', help='BLOB column')
     _P.add_argument('--kv', action='store_true', help='show kv from the localStorage BLOB')

@@ -52,7 +52,7 @@ sig = evm_keys_sign(priv, digest)        # over a ready digest, the caller prepa
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          395ddb95
-evm_eip3009   7282f539  unverified
-evm_keys      b50492b5  unverified
-evm_typed     91802811  unverified
+evm_eip3009   7282f539
+evm_keys      b50492b5
+evm_typed     91802811
 -->

@@ -72,15 +72,17 @@ is substituted automatically.
 - A `watch` line without an environment is not printed when several environments are requested.
   A stage-only error must not be read as a prod one; one such error was sought with six requests
   across environments before the environment was named.
-- `opensearch_logwatch` needs `OPENSEARCH_INDEX_FMT` or `--index-fmt`; without a template it
-  refuses.
+- `opensearch_logwatch` needs `OPENSEARCH_INDEX_FMT` or `--index-fmt`; both environment
+  variables (`OPENSEARCH_INDEX_FMT`, `OPENSEARCH_LOGWATCH_KNOWN`) are read at call time
+  through `config_get` (the project's `.env.local` over the process environment), and without
+  a template it refuses.
 - `opensearch_logwatch` takes at most `--size` hits per index (1500 by default); with more
   events in the window the unseen part is silently left out, so narrow the window or raise
   `--size`.
 - `--sql` keeps DEBUG SQL lines in the timeline; without it they are hidden.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6e2dd385
+page          c7a3611c
 opensearch    c080d401
 opensearch_agg 28cc3b1e
 opensearch_logwatch 6cd77bfd

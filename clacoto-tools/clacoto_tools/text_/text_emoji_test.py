@@ -36,6 +36,12 @@ def test_text_emoji_fix_head_without_hex_tail_untouched():
         assert text_emoji_fix(chr(0x1F60) + tail) == chr(0x1F60) + tail, tail
 
 
+def test_text_emoji_fix_head_without_tail_returns_same_object():
+    """A head with no valid hex tail has nothing to fix and keeps the original object."""
+    text = chr(0x1F60) + '!'
+    assert text_emoji_fix(text) is text
+
+
 def test_text_emoji_fix_several_pairs_in_one_line():
     """Several pairs in one line — each rebuilt in its place, order intact."""
     line = chr(0x1F60) + '9' + ' ok ' + chr(0x1F44) + 'D' + '!'

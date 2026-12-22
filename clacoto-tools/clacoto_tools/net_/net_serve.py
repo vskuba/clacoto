@@ -122,7 +122,8 @@ def net_serve_down(directory: str = '', port: int = 0) -> dict:
 
     The targets are the port's holders (`proc_ps_port_owners`), of which only those
     whose cmdline carries the `net_.net_serve` mark are killed: if a foreign service
-    stands on the port, that is an error, not a target. The state file is removed.
+    stands on the port, that is an error, not a target. The state file is removed
+    when `directory` is given; a port-only call leaves it.
 
     Args:
         directory: the directory whose server we put out (its state is what we look for).

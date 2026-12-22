@@ -19,6 +19,7 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_sub example.net --word
 
 `--words` replaces the default word list. Without it, the default covers `dev`, `test`, `stage`,
 `staging`, `shop`, `m`, `cdn`, `old`, `admin`, `api`, `new`, `demo`, `beta`, and `www`.
+The CLI exits 0 only when at least one live subdomain was found (`ok` in the result).
 
 ## 3. How
 
@@ -60,6 +61,6 @@ the zone is wildcarded.
 - A DNS failure is not proof that a name is unused; try again or use a different resolver.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e50486a3
-net_sub       3837ccab  unverified
+page          dac302f9
+net_sub       3837ccab
 -->

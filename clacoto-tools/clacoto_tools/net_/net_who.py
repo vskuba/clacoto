@@ -99,6 +99,7 @@ async def net_who_aa(domain: str, servers: list = (),
     rec = await net_who_dns(domain, ('NS',) + tuple(types))
     ns = list(servers) or rec['records'].get('NS', [])
     servers_out = {}
+    answered = False
     for s in ns[:6]:
         row = {'aa': True, 'soa': '', 'error': ''}
         for t in types:
@@ -107,15 +108,21 @@ async def net_who_aa(domain: str, servers: list = (),
             row['aa'] = row['aa'] and d['aa']
             if d['error'] and not row['error']:
                 row['error'] = d['error']
+            if not d['error']:
+                answered = True
         soa = await asyncio.to_thread(_net_who_dig, s, domain, 'SOA')
         row['soa'] = soa['values'][0] if soa['values'] else ''
+        if not soa['error']:
+            answered = True
         servers_out[s] = row
     ra = {t: rec['records'].get(t, []) for t in types}
     diff = any(row.get('A', []) != ra.get('A', [])
                for row in servers_out.values() if 'A' in row)
-    return {'ok': bool(servers_out), 'domain': domain, 'ns': ns,
+    return {'ok': answered, 'domain': domain, 'ns': ns,
             'recursive': ra, 'servers': servers_out, 'diff': diff,
-            'error': '' if servers_out else 'nobody to ask — the NS are empty'}
+            'error': '' if answered else (
+                'nobody to ask — the NS are empty' if not servers_out
+                else 'no authoritative server answered')}
 
 
 async def net_who_ip(ip: str) -> dict:

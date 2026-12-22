@@ -19,8 +19,8 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_ptr sweep 198.51.100.0
 PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_ptr sweep 2001:db8:0:2d00::/120 --workers 16
 ```
 
-`get` accepts one or more addresses. `sweep` accepts addresses or CIDR blocks; `--workers` sets
-the parallel lookups.
+`get` accepts exactly one address (extra arguments are rejected). `sweep` accepts addresses
+or CIDR blocks; `--workers` sets the parallel lookups.
 
 ## 3. A single address
 
@@ -44,8 +44,9 @@ r['named']    # how many had a reverse
 r['by_name']['pool-141.example-hoster.net']   # name to all of its addresses
 ```
 
-The CIDR expands to addresses. `cap` defaults to 4096, so a stray `/8` does not hammer the
-resolver. Addresses without a reverse are counted in `probed` but not in `named`.
+Each CIDR expands to addresses, with `cap` applied per CIDR (default 4096), so a stray `/8` does
+not hammer the resolver. Addresses without a reverse are counted in `probed` but not in `named`.
+`r['ok']` is true only if at least one address got a name; the CLI exits 1 otherwise.
 
 ## 5. Worked example
 
@@ -72,6 +73,6 @@ not as a conclusion about the owner.
   exist.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a065f400
-net_ptr       64e25b54  unverified
+page          b56eb9d8
+net_ptr       64e25b54
 -->

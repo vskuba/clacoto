@@ -49,6 +49,6 @@ quotes, and joins them as a GBNF alternation; an empty list gives an empty strin
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          8e074238
-ai_gbnf       c9818df1  unverified
-ai_think      740a502b  unverified
+ai_gbnf       c9818df1
+ai_think      740a502b
 -->

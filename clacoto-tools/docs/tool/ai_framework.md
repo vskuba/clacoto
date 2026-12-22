@@ -57,8 +57,8 @@ There is no CLI. The dispatcher never returns; start it as a background task.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          d4b9512d
-ai_framework  400e8a51  unverified
-ai_framework_dispatch f1831300  unverified
-ai_framework_manager bb0980e1  unverified
-ai_framework_model 806f07a8  unverified
+ai_framework  400e8a51
+ai_framework_dispatch f1831300
+ai_framework_manager bb0980e1
+ai_framework_model 806f07a8
 -->

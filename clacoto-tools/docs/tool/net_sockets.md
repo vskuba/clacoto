@@ -58,12 +58,13 @@ and command. To watch a single address, call again; the snapshot is not a tracke
 
 - The host's `ss` is blind to foreign netns. "No connection on the host" does not mean none
   anywhere; databases and panels live in containers.
-- `pid` is empty without privileges. `ss` shows processes of its own owner; the container name
-  is still found through docker and the parent chain.
+- `pid` is empty without privileges. `ss` shows processes of its own owner; container rows still
+  carry the container name from the docker walk, but a host-netns socket whose pid is hidden
+  cannot be attributed to a container.
 - This is a snapshot, not a tracker. State changes between polls.
 - TIME-WAIT is not a connection. It is absent by default; `--all` shows it and LISTEN.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          81b474e7
-net_sockets   0dff1c41  unverified
+page          e2eeef19
+net_sockets   0dff1c41
 -->

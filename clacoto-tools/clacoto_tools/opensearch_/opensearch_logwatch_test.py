@@ -25,6 +25,30 @@ def test_logwatch_new_by_env_counts_per_env(monkeypatch):
     assert got['samples'] == {'acme-prod-fpm-*': 1, 'acme-stage-fpm-*': 3}
 
 
+def test_logwatch_index_format_is_read_at_call_time(monkeypatch):
+    """OPENSEARCH_INDEX_FMT set after the module import is honoured when the caller names no template."""
+    seen = []
+    monkeypatch.setenv('OPENSEARCH_INDEX_FMT', 'acme-{env}-app-*')
+    monkeypatch.setattr(lw, 'KNOWN_FILE', '')
+    monkeypatch.setattr(lw, 'opensearch_hits',
+                        lambda index, query, env=None, **kw: seen.append(index) or [])
+
+    lw.opensearch_logwatch('2h', ('prod',), '', known_file='')
+
+    assert seen == ['acme-prod-app-*']
+
+
+def test_logwatch_known_env_read_at_call_time(tmp_path, monkeypatch):
+    """OPENSEARCH_LOGWATCH_KNOWN set after the module import is still honoured."""
+    known = tmp_path / 'known.txt'
+    known.write_text('svc|bad\n', encoding='utf-8')
+    monkeypatch.setattr(lw, 'KNOWN_FILE', '')
+    monkeypatch.delenv('OPENSEARCH_LOGWATCH_KNOWN', raising=False)
+    monkeypatch.setenv('OPENSEARCH_LOGWATCH_KNOWN', str(known))
+
+    assert lw._known() == [('svc', 'bad')]
+
+
 def test_lines_multi_env_put_env_in_brackets():
     """The summary row with two environments: `[stage svc]` — "where" is readable from the output."""
     got = {'new': Counter({('svc', 'sig'): 3}),

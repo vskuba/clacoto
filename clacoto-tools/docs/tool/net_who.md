@@ -21,7 +21,8 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_who sweep example.com 
 ```
 
 `dns` prints A, AAAA, NS, MX, and TXT. `aa` asks the zone's own name servers. `ip` reads the AS
-and organisation. `reg` reads registry dates. `sweep` prints a table of layers for many names.
+and organisation. `reg` reads registry dates. `sweep` prints one line per name — created date, NS,
+first MX, A, and error; the returned rows also carry SPF, expiry and registrar.
 
 ## 3. Records and owner
 
@@ -57,8 +58,8 @@ geo-serving). The value is the fact itself.
 PYTHONPATH=clacoto-tools python -m clacoto_tools.net_.net_who sweep example.com example.org example.net
 ```
 
-The sweep runs the layers for each target and prints one table. Use it to compare several
-domains without repeating the same commands.
+The sweep runs the layers for each target and prints one line per domain. Use it to compare
+several domains without repeating the same commands.
 
 ## 6. Worked example
 
@@ -84,6 +85,6 @@ investigate, not an automatic error.
 - Registry data can lag a recent transfer. The date is a signal, not proof of ownership.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          66d4b25b
-net_who       347f1f48  unverified
+page          ed4830f5
+net_who       347f1f48
 -->
