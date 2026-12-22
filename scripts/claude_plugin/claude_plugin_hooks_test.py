@@ -100,6 +100,17 @@ def test_data_dir_from_env_and_glob(tmp_path, monkeypatch):
     assert claude_plugin_launcher.claude_plugin_launcher_data_dir() == canon
 
 
+def test_data_dir_skips_matching_regular_file(tmp_path, monkeypatch):
+    """A matching regular file is skipped so the search returns a real data directory."""
+    monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
+    root = Path.home() / '.claude' / 'plugins' / 'data'
+    root.mkdir(parents=True)
+    (root / 'clacoto-a').write_text('not a directory', encoding='utf-8')
+    canon = root / 'clacoto-clacoto'
+    canon.mkdir()
+    assert claude_plugin_launcher.claude_plugin_launcher_data_dir() == canon
+
+
 def test_python_order(monkeypatch, tmp_path):
     """The interpreter: env → the project .venv → the plugin venv; empty — '' or this process."""
     monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)

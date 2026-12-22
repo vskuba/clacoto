@@ -179,7 +179,8 @@ def claude_plugin_launcher_data_dir() -> Path:
     if root.is_dir():
         for name in sorted(os.listdir(root)):
             if any(fnmatch.fnmatch(name, g) for g in CLAUDE_PLUGIN_LAUNCHER_DATA_GLOBS):
-                return root / name
+                if (root / name).is_dir():
+                    return root / name
     return root / f'{CLAUDE_PLUGIN_LAUNCHER_NAME}-{CLAUDE_PLUGIN_LAUNCHER_NAME}'
 
 

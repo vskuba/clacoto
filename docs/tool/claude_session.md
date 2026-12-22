@@ -29,7 +29,8 @@ from clacoto.claude_.session.claude_subscription import claude_subscription_same
 ```
 
 - `claude_session_transcript_path(session_id, cwd='')` returns the `.jsonl` path, or `''`.
-  Passing `cwd` checks the slug folder directly and avoids a scan.
+  Passing `cwd` checks the slug folder first and avoids a scan when that file exists; a miss
+  still falls back to the index or scan.
 - `claude_session_transcript_cwd(session_id)` returns the project folder, or `''` when the slug
   does not match a known folder.
 - `claude_session_transcript_index()` returns `{session_id: path}` for the whole projects tree.
@@ -43,8 +44,9 @@ from clacoto.claude_.session.claude_subscription import claude_subscription_same
 Transcripts live under `~/.claude/projects/<slug>/<sessionId>.jsonl`; the slug replaces every
 character outside Latin letters and digits with `-`. `CLAUDE_SESSION_TRANSCRIPT_HOMES` is a
 comma-separated list of folder globs used to expand a slug back to a real directory
-(`~/projects/*,/srv/www/*,~/*` by default). A session id found in several folders keeps the first
-file in folder-name order.
+(`~/projects/*,/srv/www/*,~/*` by default). `claude_session_transcript_index` scans folders in
+sorted order, so a session id found in several folders keeps the first file in folder-name order
+inside a pass; outside a pass the fallback glob has no such order.
 
 `claude_subscription_same` treats two stamps as one account when both are non-zero and differ by
 less than `drift` seconds. Empty, zero, or non-numeric values match nothing: they mean "unknown",
@@ -79,13 +81,13 @@ The second call shares one index, which matters when a table resolves many sessi
 |---------|---------------|
 | `path` is empty | The session id is wrong, the transcript tree is absent, or the file is not `.jsonl`. |
 | The cwd is empty but the transcript exists | The slug did not match a real folder under `CLAUDE_SESSION_TRANSCRIPT_HOMES`; add the root to that variable. |
-| A cwd guess is wrong | The transcript was written under another path; omit `cwd` so the scan can find it. |
+| A cwd guess is wrong | A missed guess already falls back to the index or scan, so omitting `cwd` is not required; an empty result means the session id or tree is wrong. |
 | Two different accounts look the same | `drift` is too large; use hours, not days, and never zero values. |
 | Zero stamps match | They do not: both must be non-zero. A zero means the account is unknown. |
 | The environment variable change is ignored | `CLAUDE_SESSION_TRANSCRIPT_HOMES` is read at import time; set it before the process starts. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7c620f3e
-claude_session_transcript ed6fcad3  unverified
-claude_subscription 1cb7434d  unverified
+page          b6c4f4a3
+claude_session_transcript ed6fcad3
+claude_subscription 1cb7434d
 -->

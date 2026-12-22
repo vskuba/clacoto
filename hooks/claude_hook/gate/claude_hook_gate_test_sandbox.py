@@ -43,7 +43,7 @@ side: the gate would climb into commands that never run the suite.
 |-------|-----|-----------------|
 | not a pytest run | 0 | nothing |
 | a run through the wrapper, or opted out | 0 | nothing |
-| a run, released by the valve | 0 | an `allow` answer naming the valve — the transcript shows the bypass |
+| a run, released by the valve | 0 | nothing — the valve is seen only in the command itself |
 | a run, not through the wrapper | 2 | a report in stderr — and **the command does not run** |
 
 Code `2` is the Claude Code contract: the call is cancelled, and stderr goes to the agent as a

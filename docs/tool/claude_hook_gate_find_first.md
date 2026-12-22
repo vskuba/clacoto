@@ -77,5 +77,5 @@ rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          5849300d
-claude_hook_gate_find_first ffd3425d  unverified
+claude_hook_gate_find_first ffd3425d
 -->

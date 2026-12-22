@@ -64,5 +64,5 @@ returns `{'decision': 'block', 'reason': reason}`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          2004365b
-claude_hook_gate_outcome 1d55f601  unverified
+claude_hook_gate_outcome 1d55f601
 -->

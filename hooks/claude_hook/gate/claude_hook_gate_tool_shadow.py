@@ -30,8 +30,8 @@ every layer edit is noise. The project floors and the project's own `.clacoto/to
 blind — this is exactly where the checkpoint is meant to stand.
 
 ⚠ It does not look at the file's content — the fact is the file tree, not the text: a write of
-one line into a twin's package already hides the twin. `Edit` of an existing twin is not asked
-about either: only the moment of creation matters.
+one line into a twin's package already hides the twin. `Edit` of an existing twin is asked about too, once: the edit would go
+into a copy that is never imported.
 
 Search: tool shadow checkpoint write gate, same-named package floors hidden twin
 Documentation: claude_hook_gate_tool_shadow

@@ -74,5 +74,5 @@ file reads as an empty record.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          0b2ba320
-claude_hook_gate cef95495  unverified
+claude_hook_gate cef95495
 -->

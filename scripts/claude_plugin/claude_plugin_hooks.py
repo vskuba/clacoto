@@ -56,8 +56,8 @@ def claude_plugin_hooks_build() -> dict:
 
     Search: build hooks.json from the table, glue one event's matchers, hooks.json entries order
 
-    The order of entries — the order of the table (the checks of one event follow it), the groups
-    of one event and matcher are glued into one command, an empty matcher is not written
+    The order of entries — the order of the table (the checks of one event follow it), the rows
+    of one event and matcher go into one group, each row its own entry there; an empty matcher is not written
     (events without a tool filter).
 
     Returns:
@@ -146,7 +146,7 @@ def _claude_plugin_hooks_entries(specs: list, command: str = '') -> dict:
     """The shared emission core: spec rows (event, matcher, target/arg/file, timeout) to JSON.
 
     `command` — the entry template; empty — the base's `${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh`.
-    The groups of one event and matcher are glued into one command; an empty matcher is not
+    The rows of one event and matcher go into one group, each row its own entry; an empty matcher is not
     written (events without a tool filter).
     """
     events: dict = {}

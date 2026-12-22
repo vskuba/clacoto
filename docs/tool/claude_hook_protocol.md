@@ -22,12 +22,13 @@ hook stays silent before this contract runs; its rules are in
 ## 2. Commands
 
 ```bash
-echo '{}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/claude_hook.py
+PYTHONPATH=src:hooks:. python3 -c 'import claude_hook.claude_hook'
 PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/claude_hook_test.py
 ```
 
-The module has no CLI of its own: the command above runs the shim and feeds an empty event.
-A real hook is invoked the same way with its JSON event on stdin.
+The module has no CLI of its own: the command above only imports it and reads no stdin.
+A real hook is invoked through its own module shim, which feeds its JSON event to
+`claude_hook_cli`.
 
 ## 3. How it works
 
@@ -108,6 +109,6 @@ state table are in [`claude_hook_plumbing.md`](claude_hook_plumbing.md).
   is not visible in that answer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5400909c
-claude_hook   8a04248c  unverified
+page          5ddf7f0d
+claude_hook   8a04248c
 -->

@@ -76,19 +76,21 @@ code `2`. The rest of the message may carry a day count (1–365, default 7, the
 wins) and a format (`html` or `pdf`, the first match wins). The report is collected by
 `tool_stats_collect`; a requested format renders through the `clacoto.stats_renderer`
 extension via `tool_stats_render_legacy_html` and is saved by `tool_stats_reports_dir`:
-`TOOL_STATS_REPORTS_DIR` from the environment or the project's `.env.local`/`.env`, else
-`.clacoto/report/` in the project, else `~/.cache/clacoto/report/<project>`. The path is
-appended as `Report saved: <path>`. Without a renderer, the text report is followed by
-`TOOL_STATS_RENDERER_HINT`. An exception is left to the hook plumbing: the CLI prints
-`hook failed, call allowed: <error>` and exits `0`; the dispatcher records the skipped
-check. The hook card says `show`, while the dispatcher registers it as a `gate` with no
-valve.
+`TOOL_STATS_REPORTS_DIR` from the environment or the project's `.env.local`/`.env`; without
+it, an existing legacy `project_ai/report/` when `.clacoto/report/` is absent, else
+`.clacoto/report/` in a project that has `.clacoto`, else
+`~/.cache/clacoto/report/<project>`. The path is appended as `Report saved: <path>`. Without
+a renderer, the text report is followed by `TOOL_STATS_RENDERER_HINT`. An exception is left
+to the hook plumbing: the CLI prints `hook failed, call allowed: <error>` and exits `0`; the
+dispatcher records the skipped check. The hook card says `show`, while the dispatcher
+registers it as a `gate` with no valve.
 
 ### 3.6 `claude_hook_recipe_show.py`
 
-The `PostToolUse` hook on `Bash` reads the search journal
-`~/.cache/claude_recipe_show/recipes.jsonl` (or the path in `TOOL_FIND_JOURNAL_FILE`) and a
-per-session cursor `~/.cache/claude_recipe_show/cursor-<sanitized session>`. It shows new
+The `PostToolUse` hook on `Bash` reads the search journal through `tool_find_journal_load`:
+unified `find.show` events are merged with `~/.cache/claude_recipe_show/recipes.jsonl` (or the
+path in `TOOL_FIND_JOURNAL_FILE`) unless `CLACOTO_JOURNAL_READ=0`; it also keeps a per-session
+cursor `~/.cache/claude_recipe_show/cursor-<sanitized session>`. It shows new
 recipes only, up to `RECIPE_SHOW_MAX_RECIPES` (8), in blocks of up to
 `MESSAGE_MAX_LINES` (15) lines. The human
 message is a `systemMessage`: `TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"`
@@ -113,11 +115,11 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          094ab0c4
-claude_hook_outcome_draft ef994cf7  unverified
-claude_hook_recipe_show 339aab74  unverified
-claude_hook_retro_in 6d56748b  unverified
-claude_hook_stats_refresh 3c08c772  unverified
-claude_hook_tool_stats d0583b97  unverified
-claude_hook_tool_usage fc6d17f9  unverified
+page          da455ec9
+claude_hook_outcome_draft ef994cf7
+claude_hook_recipe_show 339aab74
+claude_hook_retro_in 6d56748b
+claude_hook_stats_refresh 3c08c772
+claude_hook_tool_stats d0583b97
+claude_hook_tool_usage fc6d17f9
 -->

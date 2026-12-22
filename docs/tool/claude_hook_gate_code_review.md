@@ -69,8 +69,9 @@ Four items have mechanical checks, counted by the gate before speaking: item 3
 item 9 `code_overengineering`. The first three run on `.py` files; overengineering also
 parses `.php` through the project's PHP parser. `tool_typo_cyrillic` looks at the function
 or key name itself; `code_cyrillic` looks inside the body, so a Cyrillic name over a Latin
-body passes the latter. Findings are shown up to five per check
-(`CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND`). Spelling is not counted: it needs a corpus and costs
+body passes the latter. Findings are capped at five for items 3, 5 and 9
+(`CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND`); item 4 prints the whole `code_lint_format` report
+without a cap. Spelling is not counted: it needs a corpus and costs
 seconds per run, so the remark names the command and leaves the judgment to the editor.
 Overengineering is judged on the whole batch file, not only the edit, because wrapping grows
 through edits. The gate does not judge whether functionality is smeared or dead; it lists
@@ -92,6 +93,6 @@ commands such as `code_.code_impact`, `code_.code_import`, `code_.code_dead`,
   [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8fbeb9d7
-claude_hook_gate_code_review dd76dd1b  unverified
+page          91f60a50
+claude_hook_gate_code_review dd76dd1b
 -->

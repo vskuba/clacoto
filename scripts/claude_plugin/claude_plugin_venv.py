@@ -760,8 +760,9 @@ def claude_plugin_venv_ensure(root=None, data=None, python=None, now=None) -> di
     there — is used at once even when its stamp is newer, older or merely different; the last two
     answer with at most one quiet line naming the update command. A missing venv is `absent` and
     is left to SessionStart's background build; a root that may not write the data directory
-    says `skipped` and changes nothing there. The call never builds, never waits, never takes a
-    lock and never spawns; nothing about it raises.
+    says `skipped` and changes nothing there. The call never builds, never waits and never
+    spawns; a current venv may get its old interpreter wrapper repaired, under a build lock that is
+    tried once and never waited for. Nothing about it raises.
     """
     root = claude_plugin_venv_root(root)
     data = claude_plugin_venv_data_dir(data)
@@ -1639,14 +1640,14 @@ def _venv_legacy_lock_state(data: Path):
         pid = int(first)
     except (TypeError, ValueError):
         pid = None
+    try:
+        age = time.time() - lock.stat().st_mtime
+    except OSError:
+        return 'absent', None
+    if age > CLAUDE_PLUGIN_VENV_LOCK_STALE:
+        return 'dead', pid
     if pid is None or pid <= 0:
-        try:
-            age = time.time() - lock.stat().st_mtime
-        except OSError:
-            return 'absent', None
-        if age < CLAUDE_PLUGIN_VENV_LEGACY_LOCK_GRACE:
-            return 'live', None
-        return ('dead', None) if age > CLAUDE_PLUGIN_VENV_LOCK_STALE else ('live', None)
+        return ('live' if age < CLAUDE_PLUGIN_VENV_LEGACY_LOCK_GRACE else 'dead'), None
     return ('live' if _venv_pid_alive(pid) else 'dead'), pid
 
 

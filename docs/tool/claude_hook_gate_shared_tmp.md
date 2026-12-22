@@ -38,11 +38,11 @@ grep pattern or a heredoc body is not a delete.
 
 ### 3.2 What counts as shared
 
-A target is expanded from `$TMPDIR`, `${TMPDIR}` and `~`, then judged against the session's
-own scratch and the shared roots. The own scratch is `TMPDIR`, `TEMP` or `TMP` of the hook
-environment plus the `temp_scratch` hook extension answer for this `session_id`; any name
-at any depth under an own root is free. The shared roots are `/tmp`, `/var/tmp` and the
-machine temp root.
+A target is expanded from any `$VAR` or `${VAR}` in the hook environment and from `~`, then
+judged against the session's own scratch and the shared roots. The own scratch is `TMPDIR`,
+`TEMP` or `TMP` of the hook environment plus the `temp_scratch` hook extension answer for
+this `session_id`; any name at any depth under an own root is free. The shared roots are
+`/tmp`, `/var/tmp` and the machine temp root.
 
 Refused under a shared root: the root itself; any path component starting a family name;
 a glob in the first component (`/tmp/*`, `/var/tmp/build*`); the scratchpad root
@@ -77,6 +77,6 @@ block. The shared valve and memory policy are in
   environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3c27271a
-claude_hook_gate_shared_tmp 7776422c  unverified
+page          73c90694
+claude_hook_gate_shared_tmp 7776422c
 -->

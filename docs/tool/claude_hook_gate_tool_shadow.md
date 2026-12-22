@@ -66,11 +66,11 @@ that a repeat write passes. The answer is
 - Edits are checked too, not only creation: editing an existing hidden twin also triggers
   the row while it remains hidden.
 - The suffix check is case-sensitive; `.PY` is not looked at.
-- The blind list uses substring checks for three paths and path components for the layer
+- The blind list uses substring checks for five paths and path components for the layer
   directories.
 - A memory write that fails can leave every attempt looking like the first.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6d4005b3
-claude_hook_gate_tool_shadow 8163a423  unverified
+page          10861143
+claude_hook_gate_tool_shadow f55b621d
 -->

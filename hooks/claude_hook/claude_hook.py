@@ -508,7 +508,7 @@ def _tail_zstd(path, nbytes=CLAUDE_HOOK_TAIL_BYTES):
 
     chunk = (got.stdout or b'').decode('utf-8', 'replace')
 
-    return chunk, len(chunk.encode('utf-8')) >= CLAUDE_HOOK_TAIL_BYTES
+    return chunk, len(got.stdout or b'') >= max(0, int(nbytes))
 
 
 def _row_args(arguments) -> dict:

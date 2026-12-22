@@ -68,10 +68,12 @@ refresh. It may wait up to `CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS` (120 s) for an
 build's lock and up to `CLAUDE_PLUGIN_VENV_INSTALL_TIMEOUT` (900 s) for an install. Its
 report is `{action, ok, stamp, line, error, log}` with action `current`, `synced`,
 `created`, `failed`, `running`, `newer`, `absent` or `skipped`. An older plugin root never
-replaces a newer installed venv; it keeps the newer one and reports the reload line once.
+replaces a newer installed venv; it keeps the newer one and reports the reload line (ensure
+speaks it at most once).
 
-`claude_plugin_venv_ensure` never builds, waits, takes a lock or spawns. A working venv is
-used at once even when its stamp is newer, older or different; a different stamp returns
+`claude_plugin_venv_ensure` never builds, waits or spawns; it may take the build lock without
+waiting when a current venv needs legacy-dispatcher repair. A working venv is used at once
+even when its stamp is newer, older or different; a different stamp returns
 `stale` (with at most one update-command line) or `newer` (with at most one reload line).
 A missing venv is `absent`, left to SessionStart's background build; a root that may not
 write the data directory is `skipped`. A root may write only when it is the installed copy
@@ -81,7 +83,8 @@ explicitly; otherwise the data directory stays untouched.
 `claude_plugin_venv_failure_line` names the fix command
 `<venv_python> -m pip install -r <requirements>` and the log
 `venv-install.log`. `claude_plugin_venv_degrade_say` speaks that line once per stamp through
-the `venv-degraded.stamp` marker and clears the marker after a successful sync.
+the `venv-degraded.stamp` marker (a root that may not write the marker speaks it every time)
+and clears the marker after a successful sync.
 `claude_plugin_venv_refresh_start` starts one detached background builder for a brand-new
 machine; the `venv-install.spawn` lock keeps concurrent starts to one. Other marker and
 lock files are `venv-install.lock`, `venv-install.flock`, `venv-reload.stamp` and
@@ -99,6 +102,6 @@ lock files are `venv-install.lock`, `venv-install.flock`, `venv-reload.stamp` an
   writes the data directory, so its first build cannot start there.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c7e7809b
-claude_plugin_venv 07eb0afb  unverified
+page          254c9fc5
+claude_plugin_venv d9e36b5f
 -->

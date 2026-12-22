@@ -43,9 +43,9 @@ Per target path, the shown set sits in
 `claude_hook_gate_spot`) and expires after a day. One ask per file
 (`CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_ASKS`). If the text has no marks, the episode is
 forgotten, so a mark returning later cancels again. A blind path, a non-code suffix, an
-already shown file and a valve all pass silently. Tool names are compared
-case-insensitively, so a lowercase `write`/`edit` from a foreign harness still reaches the
-gate.
+already shown file and a valve all pass silently. The gate itself does not check `tool_name`
+and reads the write fields from any event; the dispatcher's `claude_hook_wanted` filter
+compares names case-insensitively, so lowercase writes from a foreign harness still reach it.
 
 The refusal starts:
 
@@ -75,6 +75,6 @@ policy: [`claude_hook_gate.md`](claude_hook_gate.md).
   directory selection is the fallback.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2e05e28d
-claude_hook_gate_tool_exists_check 06db02be  unverified
+page          9f400342
+claude_hook_gate_tool_exists_check 06db02be
 -->

@@ -242,6 +242,16 @@ class TestTranscriptRows:
         monkeypatch.setattr(hook.subprocess, 'run', lambda cmd, **kw: Got())
         assert hook.claude_hook_transcript_rows(str(tmp_path / 's.jsonl.zstd'), 10) == [{'i': 2}]
 
+    def test_zstd_tail_cut_uses_requested_tail_size(self, monkeypatch):
+        """A requested tail smaller than the global default still drops the unpacked first line."""
+        monkeypatch.setattr(hook, 'CLAUDE_HOOK_TAIL_BYTES', 1024)
+
+        class Got:
+            stdout = b'{"i": 1}\n{"i": 2}\n'
+
+        monkeypatch.setattr(hook.subprocess, 'run', lambda cmd, **kw: Got())
+        assert hook.claude_hook_transcript_rows('/j/session.v3.jsonl.zstd', 10, tail=1) == [{'i': 2}]
+
 
 # ————— parsing records into tool calls —————
 

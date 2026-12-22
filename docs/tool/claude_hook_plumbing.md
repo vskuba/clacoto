@@ -73,7 +73,7 @@ detect the `…` cut line. The remaining states do not depend on rendered prose.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          75d4b3d2
-claude_hook_argv 62dddad1  unverified
-claude_hook_dispatch ae3af840  unverified
-claude_hook_widget_states d48f9a3a  unverified
+claude_hook_argv 62dddad1
+claude_hook_dispatch ae3af840
+claude_hook_widget_states d48f9a3a
 -->

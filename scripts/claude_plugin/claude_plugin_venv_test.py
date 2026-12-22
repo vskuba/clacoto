@@ -424,6 +424,22 @@ def test_old_pid_lock_dead_never_delays_live_is_bounded(tmp_path, monkeypatch):
         data2 / 'venv' / 'bin' / 'python').read_text(encoding='utf-8')
 
 
+def test_legacy_lock_grace_and_stale_age_turn_old_locks_dead(tmp_path):
+    """A pid-less lock dies after its grace, and any legacy lock dies after the stale age."""
+    data = tmp_path / 'data'
+    data.mkdir()
+    lock = data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOCK_FILE
+    lock.write_text('', encoding='utf-8')
+    now = time.time()
+    grace_old = now - claude_plugin_venv.CLAUDE_PLUGIN_VENV_LEGACY_LOCK_GRACE - 1
+    os.utime(lock, (grace_old, grace_old))
+    assert claude_plugin_venv._venv_legacy_lock_state(data) == ('dead', None)
+    lock.write_text(str(os.getpid()), encoding='utf-8')
+    stale_old = now - claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOCK_STALE - 1
+    os.utime(lock, (stale_old, stale_old))
+    assert claude_plugin_venv._venv_legacy_lock_state(data) == ('dead', os.getpid())
+
+
 def test_sync_lock_held_waits_the_bound_then_uses_the_present_venv(tmp_path):
     """A held build lock makes an explicit sync wait its bound, then keep the present venv."""
     data = _old_venv(tmp_path)

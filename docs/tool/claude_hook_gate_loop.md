@@ -98,5 +98,5 @@ layer rules.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          3320a1b0
-claude_hook_gate_loop 48c15176  unverified
+claude_hook_gate_loop 48c15176
 -->
