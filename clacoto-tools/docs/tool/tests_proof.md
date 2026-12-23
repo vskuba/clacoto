@@ -73,7 +73,11 @@ to its old body one at a time, and only the tests that execute it (from
 check 1's coverage map) are run. Up to four functions are checked side by
 side, each in its own copy, stopping at the first test that falls. At least
 one must fail; otherwise the function is listed as `weak`. A function new
-in the change has only check 1. When the signature changed too, the old
+in the change has only check 1; a changed test function itself is no
+revert candidate (reverting a stronger test to its old body passes on the
+new code by construction), and neither is a function whose old and new
+code differ only in docstrings, comments or layout.
+When the signature changed too, the old
 body under the new signature is tried first: a fall only with the full old
 definition is reported apart as `signature_only` — it proves the call
 sites, not the logic. A function no test executes is reported as

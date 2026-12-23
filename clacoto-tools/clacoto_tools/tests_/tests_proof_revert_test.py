@@ -54,6 +54,38 @@ def test_revert_skips_new_functions(monkeypatch, tmp_path):
     assert findings == []
 
 
+def test_revert_skips_a_changed_test_function(monkeypatch, tmp_path):
+    """Reverting a strengthened test to its old body is no weak finding."""
+    item = _item()
+    item['file'] = 'calc_test.py'
+    item['qualified'] = 'test_flow'
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_changed_functions',
+                        lambda repo, base, head: [item])
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_run',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            AssertionError('changed test function must not run')))
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, {'per_test': {}})
+    assert findings == []
+
+
+def test_revert_skips_a_function_whose_code_did_not_change(monkeypatch, tmp_path):
+    """A docstring-only change in a function is no weak finding and runs no test."""
+    item = _item()
+    item['old_source'] = 'def add(a, b):\n    """Old words."""\n    return a + b + 1'
+    item['new_source'] = 'def add(a, b):\n    """New words."""\n    return a + b + 1'
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_changed_functions',
+                        lambda repo, base, head: [item])
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_run',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            AssertionError('docstring-only change must not run')))
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, {'per_test': {}})
+    assert findings == []
+
+
 def test_revert_not_from_copy_when_control_stays_green(monkeypatch, tmp_path):
     """A green AssertionError control names the file the tests really loaded."""
     calls, coverage = _setup(monkeypatch, tmp_path, [0, 0, 0])

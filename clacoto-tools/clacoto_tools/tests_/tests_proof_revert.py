@@ -45,7 +45,10 @@ def tests_proof_revert_run(ctx: dict, coverage) -> list:
     """
     repo, base, head, command = ctx['repo'], ctx['base'], ctx['head'], ctx['command']
     changed = lang_python.tests_proof_lang_python_changed_functions(repo, base, head)
-    candidates = [item for item in changed if not item['is_new']]
+    candidates = [item for item in changed
+                  if not item['is_new']
+                  and not _is_test_function(item)
+                  and not _code_equivalent(item['old_source'], item['new_source'])]
     if not candidates:
         return []
     per_test = (coverage or {}).get('per_test', {})
@@ -76,6 +79,40 @@ def tests_proof_revert_run(ctx: dict, coverage) -> list:
         })
     findings.sort(key=lambda item: (item['file'], item['line'] or 0, item['kind']))
     return findings
+
+
+def _is_test_function(item: dict) -> bool:
+    """Whether the changed function is a test itself, not code a test guards.
+
+    Search: changed test function, revert a test function
+    """
+    return item['qualified'].rsplit('.', 1)[-1].startswith('test_')
+
+
+def _code_equivalent(old_source: str, new_source: str) -> bool:
+    """Whether two function sources differ only in docstrings, comments and layout.
+
+    Search: docstring-only change, function text changed but code the same
+    """
+    old = _code_tree(old_source)
+    new = _code_tree(new_source)
+    return old is not None and old == new
+
+
+def _code_tree(source: str):
+    """The syntax tree with docstrings removed, as text; None on a syntax error."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            body = node.body
+            if (body and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)):
+                node.body = body[1:] or [ast.Pass()]
+    return ast.dump(tree, include_attributes=False)
 
 
 def _revert_worker(copy: Path, items: list, repo, command, per_test: dict) -> tuple:
