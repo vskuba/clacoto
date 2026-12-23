@@ -175,7 +175,7 @@ _DEPLOY_LINT_RULES = (
     ('runtime_paths_only_current', 'repo', 'land', _lint_rule_runtime_paths_only_current, ''),
     ('unreleased_version_has_entry', 'repo', 'release',
      _lint_rule_unreleased_version_has_entry, ''),
-    ('packages_declare_checks_and_data', 'repo', 'release',
+    ('packages_declare_checks_and_data', 'repo', 'land',
      _lint_rule_packages_declare_checks_and_data, ''),
     ('rule_holders_exist', 'repo', 'land', _lint_rule_rule_holders_exist, ''),
     ('current_generation_complete', 'machine', 'after',

@@ -76,7 +76,7 @@ cause. The waiting row is printed as `wait`, never as `ok`.
 | `release_tree_clean` | release | nothing uncommitted and no local commit is missing from the default branch; a checkout behind the pushed branch is not an unpushed commit | the dirty files or the HEAD with unpushed commits |
 | `min_api_level_agrees` | land | `min_api_level` is the same in `plugin.json` and in the extension registration, and covers every frozen core name the extension imports, at the level the name was frozen | the two numbers, or the uncovered name and its level |
 | `rule_holders_exist` | land | every rule table on `rule/deploy.md`, `rule/deploy_env.md` and `guide/deploy_ship.md` has a unique id, rule text and holder; holders name an existing deploy_lint rule, deploy_ship step, test `path::name` or `by hand: reason`, and every deploy_lint rule is named | the missing id, holder, test, step, lint rule or duplicate id |
-| `packages_declare_checks_and_data` | release | a package with console commands declares a `clacoto.checks` entry point with `<package>.check_.checks:CHECKS`; a package that writes data (a `settings_/settings.py` or a known journal, settings or memory writer) declares a `clacoto.data` entry point with `<package>.data_.data:DATA` | the package and the missing declaration |
+| `packages_declare_checks_and_data` | land | a package with console commands declares a `clacoto.checks` entry point with `<package>.check_.checks:CHECKS`; a package that writes data (a `settings_/settings.py` or a known journal, settings or memory writer) declares a `clacoto.data` entry point with `<package>.data_.data:DATA` | the package and the missing declaration |
 
 The version rule reads declarations through `deploy_version` (`deploy_version_places` and
 `deploy_version_read`), not through a second parser, and includes the package `__init__.py`
@@ -232,7 +232,7 @@ the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint 
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fc58a397
+page          3e8e1ca4
 deploy_lint   05a17241
 deploy_lint_machine 3598ad1e
 deploy_lint_repo 187d10ec
