@@ -521,11 +521,13 @@ if _FILES and _OUT:
     _CURRENT_NODE = _NODE
     _DROPPED_ENV = False
 
-    # Cache code object id to filename: `frame.f_code` access fires an
+    # Cache code object to filename: `frame.f_code` access fires an
     # audit event, and an audit hook taking a lock the caller holds would
     # deadlock on the first access of every new code object. The flag
     # keeps a nested tracer call (the audit hook calls back into here)
-    # from re-entering before the first access lands.
+    # from re-entering before the first access lands. Keyed by the code
+    # object itself, not its id: a freed code object's id is reused by
+    # the next function and would answer with the wrong filename.
     _FILENAMES = {}
     _IN_TRACER = False
 
@@ -537,11 +539,11 @@ if _FILES and _OUT:
             return None
         _IN_TRACER = True
         try:
-            code_id = id(frame.f_code)
-            filename = _FILENAMES.get(code_id)
+            code = frame.f_code
+            filename = _FILENAMES.get(code)
             if filename is None:
-                filename = frame.f_code.co_filename
-                _FILENAMES[code_id] = filename
+                filename = code.co_filename
+                _FILENAMES[code] = filename
             if filename not in _TARGETS:
                 return None
             if event == "line":

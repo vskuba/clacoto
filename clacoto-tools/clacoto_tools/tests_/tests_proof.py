@@ -12,7 +12,7 @@ The frame runs the registered checks in order and prints one sorted report.
 A check is one file: `tests_proof_lines` (every changed executable line
 runs), `tests_proof_revert` (putting a function back to its old body makes
 a test fall), `tests_proof_weakened` (a changed test was not weakened),
-`tests_proof_cannot_fail` (a changed test can fail), `tests_proof_fix` (a
+`tests_proof_cannot_fail` (a changed test can fail), `tests_proof_repair` (a
 fix has a test failing on old code) and `tests_proof_stub` (a stub has the
 real function's signature). Check 1's coverage map feeds check 2, so the
 suite is traced once. Later checks — order, leftovers, error branches,

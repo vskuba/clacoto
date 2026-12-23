@@ -44,6 +44,13 @@ test (a line executed only at import counts as run by the suite). The
 Python adapter reads `git diff -U0`, keeps only lines that belong to a
 statement in the new file's AST, and traces one test run with a small
 pytest plugin recording, per test node, the lines executed during the test.
+The trace starts at module level, before the first conftest and the first
+import of the product code, and child processes started by tests report
+too (the plugin is also loaded as `sitecustomize` in the child). When a
+test hands a child an environment without the trace markers, the child's
+lines cannot be seen, and an uncovered line becomes `cannot_tell` instead
+of `not_run`. A trace that hits its time limit reports `not_finished`
+instead of a silent 0.
 
 A line that genuinely cannot run in tests gets a written confirmation with
 a reason in `tests_proof_confirms.json` at the repository root:
@@ -58,14 +65,19 @@ confirmation expires, and the line is reported again.
 
 ### 3.2 Reverts fall (`tests_proof_revert`)
 
-In a temporary copy of the new code, each changed function is spliced back
+In temporary copies of the new code, each changed function is spliced back
 to its old body one at a time, and only the tests that execute it (from
-check 1's coverage map) are run. At least one must fail; otherwise the
-function is listed as `weak`. A function new in the change has only
-check 1. When the signature changed too, the old body under the new
-signature is tried first: a fall only with the full old definition is
-reported apart as `signature_only` — it proves the call sites, not the
-logic. A function no test executes is reported as `no_test_executes`.
+check 1's coverage map) are run. Up to four functions are checked side by
+side, each in its own copy, stopping at the first test that falls. At least
+one must fail; otherwise the function is listed as `weak`. A function new
+in the change has only check 1. When the signature changed too, the old
+body under the new signature is tried first: a fall only with the full old
+definition is reported apart as `signature_only` — it proves the call
+sites, not the logic. A function no test executes is reported as
+`no_test_executes`. When the executing tests are already red on the new
+code, nothing can be said: one `baseline_red` line names the red tests
+instead of one finding per function. A run that hits its time limit
+reports `not_finished` instead of a silent 0.
 
 A `weak` function is controlled once: the copy of that function is
 replaced with `raise AssertionError` and the same tests run again. If they
@@ -85,10 +97,13 @@ The findings are:
   exists (the base trace is used when cheap, otherwise `cannot_tell`);
 - `skip_added` — a skip/xfail decorator, `pytest.skip` or
   `pytest.importorskip` was added;
-- `expected_changed` — the expected value changed in an assertion whose
-  tested function did not change;
 - `loosened` — an exact comparison became looser (`==` to `in`, `>=`, a
-  bare truth check, or `pytest.raises(X)` to a base class of `X`).
+  bare truth check, or `pytest.raises(X)` to a base class of `X`);
+- `not_finished` — the base trace hit its time limit, so the removed test
+  could not be judged.
+
+A changed expectation is not a weakening one can prove, so it is not a
+finding: a check that is sometimes wrong is not used by anybody.
 
 A written confirmation in `tests_proof_confirms.json` can suppress a
 finding, bound to the test function's content hash:
@@ -117,7 +132,7 @@ cannot settle it. Confirmations use the same `tests_proof_confirms.json`
 with `"check": "cannot_fail"` and the hash from
 `tests_proof_cannot_fail_hash`.
 
-### 3.5 A fix with a failing old test (`tests_proof_fix`)
+### 3.5 A fix with a failing old test (`fix`)
 
 The check is named `fix`; its module is `tests_proof_repair`. It runs only
 when a commit subject between base and head starts with the word `fix`
@@ -133,16 +148,20 @@ confirmation file for this check.
 
 In changed test files, a function given to `monkeypatch.setattr`,
 `mock.patch(..., new=)`, `side_effect`, or assigned over a module
-attribute is compared with the real function read from the syntax tree of
-the real module:
+attribute is judged at the call sites of the patched name in the module
+where it is patched: each call is bound to both the stub signature and the
+real signature read from the syntax tree of the real module. A call the
+stub accepts and the real function refuses is the fault — a call with
+`*args`/`**kwargs` that cannot be bound is no finding at all and is
+counted only in one closing line:
 
-- `extra_parameter` — a stub parameter the real function does not have;
-- `missing_parameter` — a required real parameter the stub does not take;
-- `default_mismatch` — a different default for the same parameter name;
+- `call_refused` — a call site of the patched name binds to the stub but
+  not to the real function;
 - `async_mismatch` — an async stub for a normal function or the reverse;
 - `missing_target` — the target does not exist in the real module;
-- `cannot_tell` — the stub uses `*args`/`**kwargs`, or the real module
-  cannot be resolved; it is counted but is not a fault.
+- `cannot_tell` — the real module cannot be resolved;
+- `unbound_calls` — one closing line counting the `*args`/`**kwargs`
+  call sites that could not be bound.
 
 ### 3.7 Confirmations
 
@@ -192,8 +211,8 @@ builds the repos and runs the command in a clean environment (`env -i`, no
 - Check 2 reverts by source splice: a function moved between classes or
   re-indented in the change may splice into a wrong indent and fail for
   that reason; read the finding before trusting it.
-- A test that fails on the new code makes the function `baseline_red`:
-  fix the test first, then judge the revert.
+- A test that fails on the new code makes one `baseline_red` line naming
+  the red tests: fix the tests first, then judge the reverts.
 - `weakened` and `cannot_fail` read Python syntax trees and the trace of
   changed test files: dynamically generated tests or assertions inside
   helpers from another package may be reported as `cannot_tell`, not
@@ -205,7 +224,7 @@ builds the repos and runs the command in a clean environment (`env -i`, no
   `cannot_tell`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4dfba3d0
+page          6ae813f9
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.base.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.head.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_good.base.calc 567f44d4  unverified
@@ -218,8 +237,14 @@ clacoto_tools.tests_.tests_proof_samples.fix_unproven_bad.base.calc 58afbf1b  un
 clacoto_tools.tests_.tests_proof_samples.fix_unproven_bad.head.calc 58afbf1b  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_bad.base.calc 5a9e757a  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_bad.head.calc dac80563  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_child.base.calc 5a9e757a  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_child.head.calc 8d3a4579  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_child_env_drop.base.calc 5a9e757a  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_child_env_drop.head.calc 8d3a4579  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_good.base.calc 5a9e757a  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_good.head.calc 5a9e757a  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_import.base.calc 5a9e757a  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_import.head.calc 5a9e757a  unverified
 clacoto_tools.tests_.tests_proof_samples.revert_bad.base.calc 8f3a7598  unverified
 clacoto_tools.tests_.tests_proof_samples.revert_bad.head.calc 8f3a7598  unverified
 clacoto_tools.tests_.tests_proof_samples.revert_good.base.calc 8f3a7598  unverified
@@ -227,19 +252,19 @@ clacoto_tools.tests_.tests_proof_samples.revert_good.head.calc 8f3a7598  unverif
 clacoto_tools.tests_.tests_proof_samples.revert_not_from_copy_bad.base.calc 58afbf1b  unverified
 clacoto_tools.tests_.tests_proof_samples.revert_not_from_copy_bad.head.calc 58afbf1b  unverified
 clacoto_tools.tests_.tests_proof_samples.stub_bad.base.calc 7e023944  unverified
-clacoto_tools.tests_.tests_proof_samples.stub_bad.head.calc 7e023944  unverified
+clacoto_tools.tests_.tests_proof_samples.stub_bad.head.calc a55c6044  unverified
 clacoto_tools.tests_.tests_proof_samples.stub_good.base.calc 7e023944  unverified
 clacoto_tools.tests_.tests_proof_samples.stub_good.head.calc 7e023944  unverified
 clacoto_tools.tests_.tests_proof_samples.weakened_bad.base.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.weakened_bad.head.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.weakened_good.base.calc 5cb1ff36  unverified
 clacoto_tools.tests_.tests_proof_samples.weakened_good.head.calc 567f44d4  unverified
-tests_proof   5501d375  unverified
+tests_proof   e2f99100  unverified
 tests_proof_cannot_fail 87ec2e71  unverified
-tests_proof_lang_python 37e0e49f  unverified
+tests_proof_lang_python 20e515c5  unverified
 tests_proof_lines 3dc53a1e  unverified
 tests_proof_repair 1cc64d2b  unverified
-tests_proof_revert 228777b2  unverified
-tests_proof_stub fb0bb6d0  unverified
-tests_proof_weakened cec13e96  unverified
+tests_proof_revert 65c579c3  unverified
+tests_proof_stub 0242b57e  unverified
+tests_proof_weakened 89a43c66  unverified
 -->
