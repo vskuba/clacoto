@@ -1,0 +1,9 @@
+calc_test.py:8 [assertion_removed] test_assertion_removed: assertion removed: assert calc_add(1, 2) == 3
+calc_test.py:13 [skip_added] skip or xfail added: pytest.mark.skip
+calc_test.py:13 [test_removed] test_remove_me: test removed while calc.py:calc_add still exists
+calc_test.py:21 [expected_changed] test_expected_changed: expected value changed: assert calc_sub(5, 2) == 3 -> assert calc_sub(5, 2) == 4
+calc_test.py:26 [loosened] test_loosened_in: comparison loosened: == to in
+calc_test.py:31 [loosened] test_loosened_ge: comparison loosened: == to GtE
+calc_test.py:36 [loosened] test_loosened_truth: comparison loosened: == to bare truth check
+calc_test.py:41 [loosened] test_loosened_raises: raises loosened: ValueError -> Exception
+findings: 8 (lines: 0, revert: 0, weakened: 8, cannot_fail: 0, fix: 0, stub: 0)

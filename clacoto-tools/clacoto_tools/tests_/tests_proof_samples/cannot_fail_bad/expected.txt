@@ -1,0 +1,9 @@
+calc_test.py:6 [no_assertion] test_no_assertion: test has no assertion
+calc_test.py:13 [constant_assertion] test_constant_true: constant assertion: assert True
+calc_test.py:18 [constant_assertion] test_constant_text: constant assertion: assert 'text'
+calc_test.py:25 [constant_assertion] test_constant_tuple: constant assertion: assert (a, b)
+calc_test.py:31 [constant_assertion] test_same_expression: constant assertion: assert x == x
+calc_test.py:37 [after_return] test_after_return: assertion after an unconditional return: assert calc_add(1, 2) == 3
+calc_test.py:43 [conditional_assertion] test_conditional_if: assertion inside if or except did not run
+calc_test.py:51 [conditional_assertion] test_conditional_except: assertion inside if or except did not run
+findings: 8 (lines: 0, revert: 0, weakened: 0, cannot_fail: 8, fix: 0, stub: 0)

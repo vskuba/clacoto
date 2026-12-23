@@ -1,0 +1,2 @@
+calc_test.py:11 [new_name_only] test_added: test fails on the base only because a name does not exist there
+findings: 1 (lines: 0, revert: 0, weakened: 0, cannot_fail: 0, fix: 1, stub: 0)
