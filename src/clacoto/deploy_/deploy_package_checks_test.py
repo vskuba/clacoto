@@ -3,10 +3,13 @@
 Search: package check tests, old version reads new data test, temporary home data copy test,
 broken check timeout test, package checks parallel test.
 """
+import signal
+import subprocess
 import tempfile
-import time
+import threading
 from pathlib import Path
 
+import clacoto.deploy_.deploy_package_checks as checks_module
 from clacoto.deploy_.deploy_package_checks import (
     deploy_package_checks_run,
 )
@@ -17,7 +20,7 @@ def test_broken_check_stops_and_names_package_and_check(tmp_path):
     """A red check stops with its package and check name, not its output."""
     new_python, _ = _env(tmp_path, 'new', {'bad': 'printf "private-output\\n"\nexit 3\n'})
     out = deploy_package_checks_run(
-        [CheckRecord(name='red', command='bad', timeout=1.0, package='demo')],
+        [CheckRecord(name='red', command='bad', timeout=30.0, package='demo')],
         [], new_python, '', str(tmp_path))
     assert out['error']
     assert 'package demo check red failed' in out['error']
@@ -38,17 +41,26 @@ def test_a_check_never_reaches_the_persons_tmux_server(tmp_path, monkeypatch):
     assert out['error'] == ''
 
 
-def test_hanging_check_times_out_and_is_killed(tmp_path):
-    """A check over its limit times out and is stopped, not left hanging."""
+def test_hanging_check_times_out_and_is_killed(tmp_path, monkeypatch):
+    """A check over its limit times out through the limit passed to communicate and is killed."""
     new_python, _ = _env(tmp_path, 'new', {'hang': 'sleep 30\n'})
-    started = time.monotonic()
+    killed = []
+    proc = _FakeHangingProc()
+
+    def fake_popen(argv, **kwargs):
+        proc.argv = argv
+        return proc
+
+    monkeypatch.setattr(checks_module.subprocess, 'Popen', fake_popen)
+    monkeypatch.setattr(checks_module.os, 'killpg',
+                        lambda pid, sig: killed.append((pid, sig)))
     out = deploy_package_checks_run(
         [CheckRecord(name='slow', command='hang', timeout=0.25, package='demo')],
         [], new_python, '', str(tmp_path))
-    elapsed = time.monotonic() - started
     assert 'package demo check slow failed' in out['error']
     assert 'timed out after 0.25 s' in out['error']
-    assert elapsed < 3.0
+    assert proc.timeouts == [0.25, 5]
+    assert killed == [(proc.pid, signal.SIGKILL)]
 
 
 def test_previous_environment_cannot_read_new_data_stops_with_two_releases(tmp_path):
@@ -168,21 +180,42 @@ def test_no_previous_declaration_uses_new_read_command_in_old_environment(tmp_pa
     assert out['data'] == ['demo store']
 
 
-def test_checks_run_in_parallel(tmp_path):
-    """Two waiting checks overlap instead of adding their time together."""
-    new_python, _ = _env(tmp_path, 'new', {
-        'slow-one': 'sleep 0.4\nprintf "one\\n"\n',
-        'slow-two': 'sleep 0.4\nprintf "two\\n"\n',
-    })
-    started = time.monotonic()
+def test_checks_run_in_parallel(tmp_path, monkeypatch):
+    """Two checks meet at a barrier, so the run must start both before either can finish."""
+    barrier = threading.Barrier(2)
+
+    def fake_check(record, new_python):
+        barrier.wait(timeout=5)
+        return {'ok': True, 'kind': 'check', 'label': f'demo {record.name}', 'error': ''}
+
+    monkeypatch.setattr(checks_module, '_package_check_one', fake_check)
     out = deploy_package_checks_run([
         CheckRecord(name='one', command='slow-one', timeout=2.0, expect='one', package='demo'),
         CheckRecord(name='two', command='slow-two', timeout=2.0, expect='two', package='demo'),
-    ], [], new_python, '', str(tmp_path))
-    elapsed = time.monotonic() - started
+    ], [], str(tmp_path / 'python'), '', str(tmp_path))
     assert out['error'] == ''
     assert sorted(out['checks']) == ['demo one', 'demo two']
-    assert elapsed < 0.75
+
+
+class _FakeHangingProc:
+    """A command whose communicate times out once, then returns after the kill."""
+
+    pid = 424242
+
+    def __init__(self):
+        self.timeouts = []
+        self.returncode = None
+        self.killed = False
+
+    def communicate(self, input=None, timeout=None):
+        self.timeouts.append(timeout)
+        if len(self.timeouts) == 1:
+            raise subprocess.TimeoutExpired(['hang'], timeout)
+        self.returncode = -9
+        return '', ''
+
+    def kill(self):
+        self.killed = True
 
 
 def _env(tmp_path, name, scripts):

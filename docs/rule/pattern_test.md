@@ -79,6 +79,8 @@ def _note_sample() -> str:
 - Public tests stand above private helpers and fixtures; `--fix` moves a helper below the last test.
 - A real-model library at module top is a `stop` unless the file carries the
   `clacoto_real_encoder` opt-in marker; a lazy import inside a guard test is not a module-top import.
+- A test does not decide by the clock: a comparison of a clock difference against a number is a
+  `stop` (`test_clock`, T10). A watchdog that compares two clock points is not a clock difference.
 - `--coverage` (T9) reports public functions of non-test modules that no test file references by
   name. It is a hint, never a gate: a function may be covered indirectly, and a name search cannot
   see that. It exits 0 whatever it says.
@@ -97,7 +99,28 @@ def _note_sample() -> str:
 | `test_model_import` | stop | lint | a real-model import at module top carries the `clacoto_real_encoder` marker | a real model load OOM-kills a worker and checks the model, not meaning (`rule/testing_model.md` §1) |
 | `test_duplicate` | look | lint | one private helper body is not copied across three or more test files | the family `conftest.py` would hold the shared helper once (`rule/code_structure.md` §3) |
 | `test_assert` | stop | lint | a test asserts, raises, delegates to a local asserting helper, or says `no-assert` | a test that checks nothing is green for any code |
+| `test_clock` | stop | lint | a comparison of a clock difference against a number is not the answer | a slow or busy machine must not change what a test says (`rule/pattern_test.md` §5) |
 | `cyrillic` | stop | lint | test names and identifiers use Latin letters and English words | Cyrillic test names break `pytest -k` and force a layout change (`rule/code_latin.md` §1) |
+
+### 5.1 What to assert instead of time
+
+A test must give the same answer on a quiet machine and on a loaded one. Ask what the test really
+wants and assert that directly:
+
+- **It does not wait** — assert that `sleep`/wait was not called, or that the recorded pauses are
+  exactly the expected list.
+- **It runs in parallel** — use a barrier that opens only when every part has arrived; the test
+  cannot finish unless all parts are inside at once.
+- **It does not block the caller** — return from the call while the event the worker needs is still
+  unset, then set it and assert what was delivered.
+- **It is cheap** — count the costly calls (files read, processes started, texts parsed) and assert
+  their exact number and targets.
+- **It gives up in time** — assert the limit passed to the call, or make the fake raise the timeout;
+  do not measure elapsed time and assert `< N`.
+
+A generous watchdog may stay when it is passed as a timeout to a call and nothing asserts elapsed
+time. A fake clock is exact when the code consumes time itself: return fixed readings, record the
+pauses, and let the test assert the resulting decisions rather than the machine's weather.
 
 ## 6. Exceptions
 
@@ -109,6 +132,8 @@ finding on changed code is `stop`. The documented exceptions are in the profile 
 - A qualified test name is accepted with `look`, not `stop`.
 - A real-model bench is allowed by the `clacoto_real_encoder` marker.
 - A test that asserts elsewhere documents itself with `no-assert`.
+- A deadline built from `time.monotonic()` and compared with another clock point is a watchdog, not
+  a clock difference; a short timeout passed to a call and not measured by the test is not a finding.
 - `--coverage` is a hint and never holds a landing.
 
 ## 7. Moving old ones

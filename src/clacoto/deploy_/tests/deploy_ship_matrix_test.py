@@ -22,7 +22,7 @@ _STEPS = ('release_list', 'build', 'check', 'switch', 'restart', 'live_check', '
 _KINDS = ('fail', 'timeout', 'kill_before', 'kill_middle', 'kill_after')
 
 _DRIVER = r'''
-import json, os, signal, sys, time
+import json, os, signal, sys, time, types
 from pathlib import Path
 root = Path(os.environ['SHIP_ROOT'])
 for one in (root, root / 'src', root / 'scripts', root / 'hooks', root / 'clacoto-tools'):
@@ -33,6 +33,15 @@ import clacoto.deploy_.deploy_ship_switch as dw
 
 STEP, KIND = os.environ.get('SHIP_STEP', ''), os.environ.get('SHIP_KIND', '')
 GATE_DIR = Path(os.environ.get('SHIP_GATE_DIR') or '')
+clock = {'now': 0.0}
+
+def advance(seconds):
+    clock['now'] += seconds
+
+def fake_sleep(seconds):
+    clock['now'] += seconds
+
+dw.time = types.SimpleNamespace(monotonic=lambda: clock['now'], sleep=fake_sleep)
 
 def gate(stage):
     if not GATE_DIR or not KIND.startswith('kill') or KIND.rsplit('_', 1)[-1] != stage:
@@ -52,7 +61,7 @@ def fake_build(data_dir, release, timeout=None):
     if STEP == 'build' and KIND == 'fail':
         return {'ok': False, 'error': 'matrix build fault'}
     if STEP == 'build' and KIND == 'timeout':
-        time.sleep(0.15)
+        advance(1801)
     runtime.mkdir(parents=True, exist_ok=True)
     for name in ('python', 'true'):
         script = runtime / name
@@ -82,7 +91,7 @@ def fake_switch(data_dir, stamp):
     if STEP == 'switch' and KIND == 'fail':
         return {'ok': False, 'error': 'matrix switch fault'}
     if STEP == 'switch' and KIND == 'timeout':
-        time.sleep(0.15)
+        advance(31)
     data = Path(data_dir)
     venvs = data / 'venvs'
     venvs.mkdir(parents=True, exist_ok=True)
@@ -117,7 +126,7 @@ def fake_probe(python, timeout=None, isolated=False):
     if STEP == 'check' and KIND == 'fail':
         return {'ok': False, 'detail': 'matrix check fault'}
     if STEP == 'check' and KIND == 'timeout':
-        time.sleep(0.15)
+        advance(11)
     result = {'ok': True, 'detail': ''}
     if STEP == 'check':
         gate('middle')
@@ -127,10 +136,6 @@ dw.claude_plugin_venv_release_build = fake_build
 dw.claude_plugin_venv_release_switch = fake_switch
 dw.claude_plugin_venv_probe = fake_probe
 dw.claude_plugin_venv_python_path = lambda data: Path(data) / 'venvs' / 'current' / 'bin' / 'python'
-# Only the step whose lateness is the case gets the short limit: the check step starts a real
-# process, and a loaded machine must not turn another case into a timeout.
-dw._ship_timeout = lambda profile, kind: 0.05 if KIND == 'timeout' and kind == STEP else 60
-
 if STEP == 'release_list':
     real_ranges = dw._ship_check_ranges
     def ranges(roots, merged):
@@ -138,8 +143,6 @@ if STEP == 'release_list':
             gate('before')
         if KIND == 'fail':
             return 'matrix release_list fault'
-        if KIND == 'timeout':
-            time.sleep(0.15)
         result = real_ranges(roots, merged)
         if KIND in ('kill_middle', 'kill_after'):
             gate('after' if KIND == 'kill_after' else 'middle')
@@ -163,7 +166,7 @@ if STEP == 'restart':
         if KIND == 'fail':
             return [], 'matrix restart fault'
         if KIND == 'timeout':
-            return [], 'matrix restart timed out after 0.05 s'
+            return [], 'matrix restart timed out after 30 s'
         result = real_apply(*args, **kwargs)
         if KIND == 'kill_middle':
             gate('middle')
@@ -185,7 +188,7 @@ if STEP == 'live_check':
         if KIND == 'fail':
             return 'matrix live_check fault', []
         if KIND == 'timeout':
-            return 'matrix live_check timed out after 0.05 s', []
+            return 'matrix live_check timed out after 30 s', []
         result = real_live(*args, **kwargs)
         if KIND == 'kill_middle':
             gate('middle')
@@ -206,7 +209,7 @@ if STEP == 'publish':
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'kill_middle':
             gate('middle')
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'timeout':
-            time.sleep(0.15)
+            return {'rc': None, 'out': f'timed out after {kwargs["timeout"]:g} s', 'timeout': True}
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'fail':
             return {'rc': 3, 'out': 'matrix publish fault', 'timeout': False}
         return real_run(argv, *args, **kwargs)
@@ -229,8 +232,9 @@ Path(os.environ['SHIP_RESULT']).write_text(json.dumps(res), encoding='utf-8')
 '''
 
 
-@pytest.mark.parametrize('step', _STEPS)
-@pytest.mark.parametrize('kind', _KINDS)
+@pytest.mark.parametrize('step, kind', [
+    (step, kind) for kind in _KINDS for step in _STEPS
+    if (step, kind) != ('release_list', 'timeout')])     # the list is a file written at once: no limit
 def test_fault_matrix(tmp_path, monkeypatch, step, kind):
     """One break at one step: the machine ends wholly old or wholly new, then a plain run wins."""
     repo, _remote = _make_repo(tmp_path, plugin=True)

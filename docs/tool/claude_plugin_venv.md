@@ -82,7 +82,8 @@ distributions from the current generation (if any) and the legacy `venv/` into t
 generation and verifies their imports before switching; that is the only place packages
 outside the release list survive. The reason is that those packages predate any release list
 and nowhere else keeps them. As soon as a release list appears — failed or rolled back counts
-too — the release owns the environment: `claude_plugin_venv_sync` returns
+too — the release owns the environment: when a working active release environment names the
+same plugin version, `claude_plugin_venv_sync` returns `action='current'`; otherwise it returns
 `action='release'` without building, copying or switching, and
 `claude_plugin_venv_refresh_start` returns False. The release builder
 (`claude_plugin_venv_release_build`) installs only the release list and never copies
@@ -91,11 +92,12 @@ packages from a previous or legacy venv.
 `claude_plugin_venv_ensure` never builds, waits or spawns; it may take the build lock without
 waiting when a current venv needs legacy-dispatcher repair. A working venv is used at once
 even when its stamp is newer, older or different; a different stamp returns
-`stale` (with at most one update-command line) or `newer` (with at most one reload line).
-A missing venv is `absent`, left to SessionStart's background build; a root that may not
-write the data directory is `skipped`. A root may write only when it is the installed copy
-named by `.claude/plugins/installed_plugins.json` or when `CLAUDE_PLUGIN_DATA` is set
-explicitly; otherwise the data directory stays untouched.
+`stale` (with at most one update-command line) or `newer` (with at most one reload line),
+except that a working current release environment for the same plugin version returns
+`current` silently. A missing venv is `absent`, left to SessionStart's background build; when there is no
+working venv and the root may not write the data directory, the result is `skipped`. A root may
+write only when it is the installed copy named by `.claude/plugins/installed_plugins.json` or
+when `CLAUDE_PLUGIN_DATA` is set explicitly; otherwise the data directory stays untouched.
 
 `claude_plugin_venv_failure_line` names the update command
 `cct deploy_.deploy_ship <repo> --update` and the log `venv-install.log`; the stale,
@@ -122,6 +124,6 @@ keyed by stamp, not by version.
   writes the data directory, so its first build cannot start there.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b64ec8cb
+page          55a82e20
 claude_plugin_venv fc0252e9
 -->

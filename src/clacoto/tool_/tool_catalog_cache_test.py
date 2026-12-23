@@ -17,7 +17,6 @@ import pickle
 import re
 import textwrap
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -144,16 +143,18 @@ def test_write_is_atomic(cache_dir, layer):
 def test_parallel_builders_agree(cache_dir, layer):
     """Two builders of one root leave no streak: the winner is visible whole."""
     results = []
+    barrier = threading.Barrier(4)
 
     def build():
-        time.sleep(0.02)                     # the builders start almost simultaneously
+        barrier.wait(timeout=5)
         results.append(len(tool_catalog(layer)))
 
-    for _ in range(4):
-        threading.Thread(target=build).start()
-    deadline = time.time() + 10
-    while len(results) < 4 and time.time() < deadline:
-        time.sleep(0.05)
+    threads = [threading.Thread(target=build) for _ in range(4)]
+    for one in threads:
+        one.start()
+    for one in threads:
+        one.join(timeout=10)
+    assert all(not one.is_alive() for one in threads)
     assert len(results) == 4
     assert len(set(results)) == 1            # all saw the same inventory
     assert _cache_files(cache_dir)           # and all left one readable file

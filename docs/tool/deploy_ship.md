@@ -39,8 +39,8 @@ the ship modules; the synthetic-repo and fake-tool fixtures for those modules' t
 ## 2. Step rows
 
 The report is one table row per step with `step`, `result`, `seconds` and `reason`; a failed row
-carries its detail and the log path. A run returns non-zero on the first failed step. The step
-order and what stops each step are in [the guide's step table](../guide/deploy_ship.md#3-the-release-steps);
+carries its detail, and the run reports the log path separately (`log`, not a row field). A run
+returns non-zero on the first failed step. The step order and what stops each step are in [the guide's step table](../guide/deploy_ship.md#3-the-release-steps);
 this page does not repeat that table. Before the release list is prepared `deploy_lint` runs
 **all repository rules** (so `release_tree_clean` and tags hold this release) and `machine_lint`
 runs the machine `before` rules; a stop there means the release never starts. After the live
@@ -73,15 +73,15 @@ interpreter; `{repo}`, `{worktree}` and `{layer_src}` keep their profile meaning
 | Key | Shape | Meaning |
 |---|---|---|
 | `ship_build_timeout` | seconds | ceiling for one build (default 1800) |
-| `ship_service_timeout` | seconds | release health deadline for spare-port and live checks (default 30); `wait_s` is only systemd `RestartSec` |
-| `ship_check_timeout` | seconds | ceiling for the new-environment probe and the installed-launcher check (default 10) |
-| `ship_release_list_timeout` | seconds | ceiling for building the release list (default 30) |
-| `ship_switch_timeout` | seconds | ceiling for the `current` switch (default 30) |
-| `ship_publish_timeout` | seconds | ceiling for publishing the plugin copies (default 30) |
+| `ship_service_timeout` | seconds | release health deadline for spare-port and live checks and timeout of service discovery and snapshot calls (default 30); `wait_s` is only systemd `RestartSec` |
+| `ship_check_timeout` | seconds | ceiling for the new-environment probe, the installed-launcher check and package declaration discovery (default 10); each check or data record carries its own `timeout` (default 5) |
+| `ship_switch_timeout` | seconds | deadline for the `current` switch; a switch that finished late rolls back (default 30) |
+| `ship_publish_timeout` | seconds | limit for each `claude plugin` command that updates the plugin copies; a command over it is stopped (default 300) |
 | `identity_email` | email string | when set, every pushed commit must match this author and committer email |
 | `identity_name` | name string | when set with `identity_email`, the author and committer name must match too |
 
-There are no profile keys for delivery commands, live checks or service declarations. A package
+There are no profile keys for the commands a service or package check starts: a service record
+names its command, and each check or data record carries its own `timeout`. A package
 that owns a service declares it as a record in its `service_/service.py` module, registered as
 entry point group `clacoto.services` with value `<package>.service_.service:SERVICES`, and read by
 `systemd_service_record_discover` (`clacoto_tools/systemd_/systemd_service_record.py`). A record
@@ -105,8 +105,9 @@ and `ExecStart`, or checks the same main PID over two reads one second apart for
 without port and schedule. A red answer rolls back to the stored snapshot, restoring old unit
 text or absence, enabled and active state without asking the old environment for records. The
 guide's step 8 publishes the copies at the end; a publish failure is finished by `--resume`
-alone, with no rollback. A repeated release after a red one takes a new snapshot; only an
-interrupted one keeps its own. A service with `may_restart` false and a health port that still
+alone, with no rollback. A repeated release after a red one, or an interrupted run that stopped
+before the switch, takes a new snapshot; only a run interrupted after the switch keeps its
+stored snapshot. A service with `may_restart` false and a health port that still
 answers from the old version is reported `still old`, not red; a service without a port is
 checked only for activity and PID. `after_release` text is printed as `next:` and never
 executed.
@@ -119,10 +120,12 @@ executed.
 | 1 | a step failed or a pre-release lint stopped, or `--status` reported a red state |
 | 2 | command-line usage error: missing repository, branches with `--update` or `--resume`, unknown option |
 
-A failed release leaves the previous `current` active. If the failure comes after the switch,
-the previous generation becomes current again, restartable services restart, and the failed
-environment and its log stay; the release is marked `rolled_back`. After a green release the
-previous environment always stays, also one older than release lists; it is the way back.
+A failed release before the switch leaves the previous `current` active. If restart or live
+check fails after the switch, the previous generation becomes current again, restartable
+services restart, and the failed environment and its log stay; the release is marked
+`rolled_back`. A publish failure does not roll back: the machine runs the new release, the list
+stays `checked`, and `--resume` finishes the publish. After a green release the previous
+environment always stays, also one older than release lists; it is the way back.
 
 ## 5. Known problems
 
@@ -149,6 +152,9 @@ previous environment always stays, also one older than release lists; it is the 
   result names each stopped rule; run `deploy_lint --machine --stage after` to read the facts
   and fix the machine before the next release. The `before` rows would not have let that release
   start.
+* **The publish step stopped at its limit** (reason `publish_timeout`). The `claude plugin` command
+  did not answer in `ship_publish_timeout` seconds and was stopped; the release itself is live. A
+  slow command that finished is no fault. Run `--resume`: it only publishes.
 
 ## 6. Related
 
@@ -158,14 +164,14 @@ previous environment always stays, also one older than release lists; it is the 
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          da86918e
-checks        45e3e3b5  unverified
-data          ca7e9248  unverified
-deploy_package_checks be4ae629  unverified
-deploy_ship   f227eacb  unverified
-deploy_ship_audit 21b5c1a8  unverified
-deploy_ship_pins b1f9916d  unverified
-deploy_ship_release afa7b196  unverified
-deploy_ship_switch fd7032b3  unverified
-deploy_ship_test_helpers e07a78c3  unverified
+page          06ba97c7
+checks        45e3e3b5
+data          ca7e9248
+deploy_package_checks be4ae629
+deploy_ship   f227eacb
+deploy_ship_audit 21b5c1a8
+deploy_ship_pins b1f9916d
+deploy_ship_release afa7b196
+deploy_ship_switch fd7032b3
+deploy_ship_test_helpers e07a78c3
 -->

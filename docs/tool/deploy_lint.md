@@ -192,8 +192,8 @@ row for every rule of that mode.
 * Machine mode depends on local systemd and `/proc`; when either cannot be read, the service
   rule stops instead of guessing the process environment.
 * The changelog rule uses local git tags and recognizes only the repository's existing
-  changelog/release convention. A repository that keeps no such convention gets no rule, as
-  required, rather than a guessed release-note location.
+  changelog/release convention. A repository that keeps no such convention gets no finding (the
+  rule is still reported, silent), as required, rather than a guessed release-note location.
 * A machine without a usable current release list gets one `current_generation_complete` stop;
   the five list-dependent rows carry `status: "wait"` and `waiting_for`, and are not stops of
   their own; the result remains `stop` because of the cause. Other machine rules still run
@@ -232,8 +232,8 @@ the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint 
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          94185c50
-deploy_lint   05a17241  unverified
-deploy_lint_machine 3598ad1e  unverified
-deploy_lint_repo 187d10ec  unverified
+page          fc58a397
+deploy_lint   05a17241
+deploy_lint_machine 3598ad1e
+deploy_lint_repo 187d10ec
 -->

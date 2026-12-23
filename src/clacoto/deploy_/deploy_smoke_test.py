@@ -15,12 +15,12 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 
 from pathlib import Path
 
 import pytest
 
+import clacoto.deploy_.deploy_smoke as smoke_module
 from clacoto.deploy_.deploy_smoke import (DEPLOY_SMOKE_PROBE_TIMEOUT, DEPLOY_SMOKE_STOP,
                                           _deploy_smoke_probe_cct_no_project,
                                           _deploy_smoke_probe_cct_pip_entry,
@@ -48,13 +48,20 @@ def test_probe_failure_captures_code_and_stderr(tmp_path):
     assert 'boom line' in result['err']
 
 
-def test_probe_timeout_is_a_result_not_a_hang(tmp_path):
-    """A probe that overruns: `timed_out`, no exit code, and the run does not wait for the sleep."""
-    started = time.monotonic()
-    result = deploy_smoke_probe('fake_slow', [sys.executable, '-c', 'import time; time.sleep(30)'],
-                                tmp_path, timeout=1)
+def test_probe_timeout_is_a_result_not_a_hang(tmp_path, monkeypatch):
+    """A probe timeout is a result: the limit reaches subprocess.run and TimeoutExpired becomes it."""
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        raise subprocess.TimeoutExpired(argv, kwargs['timeout'])
+
+    monkeypatch.setattr(smoke_module.subprocess, 'run', fake_run)
+    result = deploy_smoke_probe('fake_slow', ['fake-slow'], tmp_path, timeout=7)
     assert result['timed_out'] and result['rc'] is None
-    assert time.monotonic() - started < 10
+    assert result['err'] == 'timed out after 7 s'
+    assert len(calls) == 1 and calls[0][0] == ['fake-slow']
+    assert calls[0][1]['timeout'] == 7
 
 
 def test_clean_env_drops_the_callers_names_and_keeps_the_rest(monkeypatch):

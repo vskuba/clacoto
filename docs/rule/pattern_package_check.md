@@ -65,7 +65,10 @@ empty, `stderr_absent` to empty, and `package` is filled by discovery. `command`
 `shlex` and run without a shell; it starts with a console script name installed in the
 environment. `expect` is a substring the standard output must contain, `stderr_absent` a
 substring the standard error must not contain. The time limit is per check and the check is
-killed together with its process group when it expires.
+killed together with its process group when it expires. Each check and data command runs in a
+clean environment with a temporary home and temporary directory; `TMUX` and `TMUX_PANE` are
+dropped and `TMUX_TMPDIR` points at that temporary directory, so a check never talks to the
+owner's tmux server.
 
 `DataRecord` has required `name`, `paths`, `write` and `read`; `root` defaults to `home`
 (`home` or `project`), `timeout` to 5 seconds, `write_expect` and `read_expect` to empty, and
@@ -75,7 +78,7 @@ temporary copy, then `read` runs in the previous environment (`venvs/current` be
 switch) on the same copy. `write_expect` and `read_expect` are substrings the command output
 must contain; both commands must exit 0. When the previous version has no declaration for
 that record, its new read command is used in the previous environment if that environment has
-the command installed; otherwise the row says `no baseline yet`.
+the command installed; otherwise the report says `no baseline yet` for that package and data record.
 
 ```python
 # file: sample_plugin/check_/checks.py
@@ -125,13 +128,15 @@ sample-plugin = "sample_plugin.data_.data:DATA"
 | `CheckRecord` fields | stop | discovery | one file `check_/checks.py` with a list through `<package>.check_.checks:CHECKS`; a simple name, console-script command, positive limit and string expectations | a check in another place or with an interpreter cannot be trusted to run from the new environment |
 | `DataRecord` fields | stop | discovery | one file `data_/data.py` with a list through `<package>.data_.data:DATA`; relative paths under `home` or `project`, new write command, old read command | a second declaration or a path outside the root can copy or write the wrong data |
 | old read | stop | check | the previous environment reads the new-written copy with the declared command; a failure says the change must go in two releases | data that the previous version cannot read breaks a rollback |
-| no baseline | report | check | a previous version without a declaration and without the new read command is reported as `no baseline yet` by data name, never as green | an old version that predates the declaration has nothing to prove against |
+| no baseline | report | check | a previous version without a declaration and without the new read command is reported as `no baseline yet` by package and data name, never as green | an old version that predates the declaration has nothing to prove against |
 
-If an answer is red, a command exceeds its limit, a record cannot be read, or the previous
-environment rejects the copy, the release stops before the switch naming the package and check;
-a real store that cannot be copied is checked from the empty temporary shape instead. Each check
-gets its own temporary home and runs in parallel; the row carries the measured time. The
-temporary folder is removed, and neither copied values nor command answers are reported.
+If an answer is red, a command exceeds its limit, a record cannot be read, a copy fails, or
+the previous environment rejects the copy, the release stops before the switch naming the
+package and check. A missing source path starts the temporary copy empty; a store that exists
+but cannot be copied is a stop naming the relative path and the error type. Checks and data
+proofs each get their own temporary home and run in parallel; the step result's `sec` is the
+time for the whole step, not a time per check or record. The temporary folder is removed, and
+neither copied values nor command answers are reported.
 
 ## 6. Exceptions
 
@@ -151,4 +156,8 @@ kind; do not declare it to silence the rule.
 4. Register both lists through the two entry-point groups with the exact package spelling.
 5. Run `python -m clacoto.deploy_.deploy_lint .`, then release: the check step runs the checks
    and both data commands before the switch. A first release with no previous declaration reports
-   `no baseline yet`; the next release proves the old read.
+   `no baseline yet` for that package and record; the next release proves the old read.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          14d5d1a3
+-->

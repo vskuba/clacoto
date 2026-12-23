@@ -133,16 +133,22 @@ def test_spawn_failure_releases_the_lock(report, monkeypatch):
 
 
 def test_the_tick_is_one_stat_and_silent_when_fresh(report, monkeypatch):
-    """The common fresh tick is one stat, silent, and well under a millisecond."""
+    """The common fresh tick is one stat of the report, silent, and never spawns."""
     _model(report, age_s=10)
     spawned = []
     monkeypatch.setattr(cache, 'clacoto_stats_cache_spawn', lambda: spawned.append(1) or True)
-    began = time.perf_counter()
+    calls = []
+    real_stat = cache.os.stat
+
+    def counting_stat(path, *args, **kwargs):
+        calls.append(str(path))
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(cache.os, 'stat', counting_stat)
     for _ in range(200):
         assert cache.clacoto_stats_cache_tick() == {}
-    took_ms = (time.perf_counter() - began) * 1000 / 200
     assert spawned == []                                    # fresh — no spawn
-    assert took_ms < 1.0                                    # the common case is about a millisecond
+    assert len(calls) == 200 and set(calls) == {str(report / 'stats.json')}
 
 
 def test_the_tick_guards_hold_the_spawn(report, monkeypatch):

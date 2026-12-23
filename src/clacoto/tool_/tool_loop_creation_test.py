@@ -665,15 +665,19 @@ def test_full_chain_three_misses_over_two_sessions_mature_nudge_and_journal(tmp_
 
 
 
-def test_hook_sleeping_report_returns_within_budget_and_starts_one_worker(monkeypatch, tmp_path):
-    """The Stop hook only starts a detached worker; a slow report is never run in the hook."""
+def test_hook_only_starts_one_worker_and_never_runs_the_slow_report(monkeypatch, tmp_path):
+    """The Stop hook only starts a detached worker; it never calls the slow report in the hook."""
     home = tmp_path / 'home'
     monkeypatch.setenv('HOME', str(home))
     monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
     monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
     _wire(monkeypatch, [], sync=False)
-    monkeypatch.setattr(L, 'tool_usage_decisions', lambda *a, **k: time.sleep(2))
+
+    def never_run(*args, **kwargs):
+        raise AssertionError('the hook ran the slow report')
+
+    monkeypatch.setattr(L, 'tool_usage_decisions', never_run)
     spawned = []
 
     class FakeChild:
@@ -684,11 +688,7 @@ def test_hook_sleeping_report_returns_within_budget_and_starts_one_worker(monkey
         return FakeChild()
 
     monkeypatch.setattr(subprocess, 'Popen', fake_popen)
-    start = time.perf_counter()
-    answer = L.tool_loop_creation_nudge(_event(session_id='slow'))
-    elapsed = time.perf_counter() - start
-    assert answer == {}
-    assert elapsed < 0.2
+    assert L.tool_loop_creation_nudge(_event(session_id='slow')) == {}
     assert len(spawned) == 1
     assert any('tool_loop_worker' in str(arg) for arg in spawned[0])
 

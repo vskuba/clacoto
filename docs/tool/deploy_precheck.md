@@ -75,7 +75,8 @@ line names the ref and its commit (`N stops vs <ref> @ <sha>`). `--whole` return
 upstream..HEAD, and `instead`, `dead` and `keys`, which stay on the departing set by design.
 
 ⚠ The selection goes **by files**, not by lines: a find in a file you touched shows even if the
-line is old. This is a deliberate trade — checking against line ranges would cost more than it
+line is old. (The Cyrillic check is the exception: an old line that only moved is a `look`, not
+a `stop`.) This is a deliberate trade — checking against line ranges would cost more than it
 saves.
 
 **The repository release rules (`deploy_lint`).** This row reads the whole repository in the
@@ -161,8 +162,8 @@ reserved `.test`-class TLDs, GitHub `noreply` and the canonical public examples 
 
 ⚠ The words are read from every **tracked file** (`git ls-files`; a folder without git falls back
 to the selected files), not only the departing lines: a name usually arrived earlier and sits in
-an untouched file. The shape detectors read the departing files (or the whole tree under `--whole
---only private`); the layer's own fixture addresses answer for themselves in
+an untouched file. The shape detectors read the departing files (or the whole tree under
+`--whole`); the layer's own fixture addresses answer for themselves in
 `code_private_allow.txt` next to the tool.
 
 ## 7. `commits` — the commits that leave for the upstream
@@ -222,7 +223,7 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bbe1620a
+page          fa759cc8
 deploy_conflict ef51b863
 deploy_hooks  cdfe317e
 deploy_lock   02e5b93e

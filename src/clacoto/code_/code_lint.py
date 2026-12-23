@@ -41,6 +41,7 @@ is not a tool: the naming/Search/CLI rules above stand down, and the test rules 
 * `test_duplicate` (T7) — one helper body copied across ≥3 test files (advisory);
 * `test_assert` (T8) — a test asserts, raises, delegates to a local asserting helper, or
   documents itself `no-assert`;
+* `test_clock` (T10) — a test does not decide by comparing a clock difference with a number;
 * the order rules read the same in a test (public tests above, private helpers below),
   but their debt is **look** there — `--fix` moves it when the file is touched.
 
@@ -217,11 +218,12 @@ CODE_LINT_TEST_NETWORK = 'test_network'      # T5: a network import pairs with a
 CODE_LINT_TEST_DUPLICATE = 'test_duplicate'  # T7: one helper body copied across >=3 test files
 CODE_LINT_TEST_ASSERT = 'test_assert'        # T8: a test asserts, or raises, or is marked no-assert
 CODE_LINT_TEST_MODEL = 'test_model_import'   # T6: a real-model lib import needs the opt-in marker
+CODE_LINT_TEST_CLOCK = 'test_clock'          # T10: a test must not decide by a clock comparison
 
 # The test-profile kinds (T3 reuses CODE_LINT_DOCSTRING; order reuses the two order kinds).
 CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TEST_DOCSTRING,
                         CODE_LINT_TEST_NETWORK, CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_ASSERT,
-                        CODE_LINT_TEST_MODEL)
+                        CODE_LINT_TEST_MODEL, CODE_LINT_TEST_CLOCK)
 
 # The hook profile: rules over a hook module of a `hooks/` tree — the layer's `claude_hook/` and
 # a plugin's `claude_dsh/` (`docs/rule/pattern_hook.md`). A hook is not a tool: it answers an event,
@@ -381,6 +383,9 @@ CODE_LINT_HINTS = {
                               'fixture in the family conftest.py would hold it once',
     CODE_LINT_TEST_ASSERT: 'a test asserts something or uses pytest.raises; a documented '
                            'no-raise test carries a `no-assert` note in its docstring',
+    CODE_LINT_TEST_CLOCK: 'a test comparison must not decide by the clock — one side is a '
+                          'time difference and the other a number; assert the behaviour instead '
+                          '(docs/rule/pattern_test.md §5)',
     CODE_LINT_HOOK_SHAPE: 'the module needs a `HOOK` card — `event`, `matcher`, `kind`, '
                           '`budget_ms` (docs/rule/pattern_hook.md)',
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
@@ -1045,6 +1050,9 @@ def _test_checks(tree, path: Path, root: Path, change: dict, text: str) -> list:
     # T6 — a real-model library import without the clacoto_real_encoder opt-in marker (stop).
     out.extend(_test_model_check(tree, path, text))
 
+    # T10 — a comparison of a clock difference with a number decides by the wall clock.
+    out.extend(_test_clock_checks(tree, path, change))
+
     if glue:
         return out
 
@@ -1216,6 +1224,311 @@ def _test_model_check(tree, path: Path, text: str) -> list:
 
     return out
 
+
+
+_CLOCK_READ_NAMES = frozenset({
+    'monotonic', 'perf_counter', 'time', 'process_time', 'thread_time',
+    'monotonic_ns', 'perf_counter_ns', 'time_ns',
+})
+
+
+def _test_clock_checks(tree, path: Path, change: dict) -> list:
+    """T10: stop a comparison of a clock difference against a number.
+
+    The rule reads only syntax and simple single-name assignments inside one function:
+    a clock reading is a point on the clock; subtracting clock-derived values produces a
+    duration.  A comparison (an assert, or an if whose body fails) between such a duration
+    and a number is a clock-decided test, because a slow machine changes the answer.
+    A watchdog comparing two clock points (`time.monotonic() < deadline`) is not flagged.
+    """
+    out = []
+
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+
+        level = CODE_LINT_STOP if _changed_uses(change, node) else CODE_LINT_LOOK
+
+        for line in _function_clock_lines(node):
+            out.append(_at(str(path), line, node.name, CODE_LINT_TEST_CLOCK, None,
+                           CODE_LINT_HINTS[CODE_LINT_TEST_CLOCK], level))
+
+    return out
+
+
+def _function_clock_lines(node) -> list:
+    """The lines of clock-decided comparisons in one function, in source order."""
+    env = {}
+    events = []
+
+    for child in _function_nodes(node):
+        if isinstance(child, (ast.Assign, ast.AnnAssign)):
+            events.append((child.lineno, child.col_offset, 'assign', child))
+        elif isinstance(child, ast.Compare):
+            events.append((child.lineno, child.col_offset, 'compare', child))
+
+    events.sort(key=lambda one: (one[0], one[1]))
+
+    for line, _col, kind, child in events:
+        if kind == 'assign':
+            _remember_clock_assignment(env, child)
+            continue
+
+        if not _clock_comparison(child, env):
+            continue
+
+        if not _clock_comparison_allowed(child, node):
+            continue
+
+        yield line
+
+
+def _function_nodes(node):
+    """Nodes of this function body, without descending into nested functions or classes."""
+    stack = list(node.body)
+
+    while stack:
+        child = stack.pop(0)
+
+        yield child
+
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+
+        for nested in ast.iter_child_nodes(child):
+            stack.append(nested)
+
+
+def _remember_clock_assignment(env: dict, node) -> None:
+    """Remember a simple `name = ...` assignment's clock or number kind."""
+    target = None
+
+    if isinstance(node, ast.Assign):
+        if len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target = node.targets[0].id
+        value = node.value
+    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        target = node.target.id
+        value = node.value
+    else:
+        return
+
+    if target is None or value is None:
+        return
+
+    kind = _clock_expr_kind(value, env)
+
+    if kind is None and _number_expr(value, env):
+        kind = 'number'
+
+    if kind is None:
+        env.pop(target, None)
+    else:
+        env[target] = kind
+
+
+def _clock_expr_kind(node, env):
+    """'clock', 'duration' or 'number' for an expression; None when unknown."""
+    if isinstance(node, ast.Call):
+        if _clock_read(node):
+            return 'clock'
+
+        name = _call_name(node)
+
+        if name in ('abs', 'round') and node.args:
+            return _clock_expr_kind(node.args[0], env)
+
+        if name in ('max', 'min') and node.args:
+            kinds = [_clock_expr_kind(one, env) for one in node.args]
+
+            if all(one == 'duration' for one in kinds):
+                return 'duration'
+
+            if all(one in ('clock', 'duration') for one in kinds):
+                return 'clock' if 'clock' in kinds else 'duration'
+
+        if isinstance(node.func, ast.Attribute) and node.func.attr == 'total_seconds':
+            if _clock_expr_kind(node.func.value, env) in ('clock', 'duration'):
+                return 'duration'
+
+        return None
+
+    if isinstance(node, ast.Name):
+        return env.get(node.id)
+
+    if isinstance(node, ast.UnaryOp):
+        return _clock_expr_kind(node.operand, env)
+
+    if isinstance(node, ast.BinOp):
+        left = _clock_expr_kind(node.left, env)
+        right = _clock_expr_kind(node.right, env)
+        left_num = _number_expr(node.left, env)
+        right_num = _number_expr(node.right, env)
+
+        if isinstance(node.op, ast.Sub):
+            if left == 'clock' and right == 'clock':
+                return 'duration'
+
+            if left == 'duration' and right == 'duration':
+                return 'duration'
+
+            if left == 'clock' and right == 'duration':
+                return 'clock'
+
+            if left == 'clock' and (right_num or right == 'number'):
+                return 'clock'
+
+            if left == 'clock':
+                return 'duration'
+
+            if left == 'duration' and (right_num or right == 'number'):
+                return 'duration'
+
+            if right == 'clock' and left is None:
+                return 'duration'
+
+            if right == 'duration' and left is None:
+                return 'duration'
+
+            return None
+
+        if isinstance(node.op, ast.Add):
+            if left == 'clock' and right == 'clock':
+                return None
+
+            if left in ('clock', 'duration') and right in ('clock', 'duration'):
+                return 'clock' if 'clock' in (left, right) else 'duration'
+
+            if left in ('clock', 'duration') and (right_num or right is None):
+                return left
+
+            if right in ('clock', 'duration') and (left_num or left is None):
+                return right
+
+            return None
+
+        if isinstance(node.op, (ast.Mult, ast.Div, ast.FloorDiv, ast.Mod)):
+            if left == 'duration' and (right_num or right == 'number'):
+                return 'duration'
+
+            if right == 'duration' and (left_num or left == 'number'):
+                return 'duration'
+
+            return None
+
+    return None
+
+
+def _number_expr(node, env) -> bool:
+    """A numeric literal or simple numeric arithmetic/name."""
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (int, float, complex)) and not isinstance(node.value, bool)
+
+    if isinstance(node, ast.Name):
+        return env.get(node.id) == 'number'
+
+    if isinstance(node, ast.UnaryOp):
+        return _number_expr(node.operand, env)
+
+    if isinstance(node, ast.BinOp):
+        return _number_expr(node.left, env) and _number_expr(node.right, env)
+
+    return False
+
+
+def _clock_read(node) -> bool:
+    """A call of a time-clock reading, by name or attribute."""
+    if isinstance(node.func, ast.Name):
+        return node.func.id in _CLOCK_READ_NAMES
+
+    return isinstance(node.func, ast.Attribute) and node.func.attr in _CLOCK_READ_NAMES
+
+
+def _call_name(node) -> str:
+    """The bare final name of a call's target."""
+    if isinstance(node.func, ast.Name):
+        return node.func.id
+
+    if isinstance(node.func, ast.Attribute):
+        return node.func.attr
+
+    return ''
+
+
+def _clock_comparison(node, env) -> bool:
+    """Does any adjacent pair compare a duration with a number?"""
+    left = node.left
+
+    for op, right in zip(node.ops, node.comparators):
+        left_kind = _clock_expr_kind(left, env)
+        right_kind = _clock_expr_kind(right, env)
+        left_num = _number_expr(left, env)
+        right_num = _number_expr(right, env)
+
+        if (left_kind == 'duration' and right_num) or (right_kind == 'duration' and left_num):
+            return True
+
+        left = right
+
+    return False
+
+
+def _clock_comparison_allowed(node, function) -> bool:
+    """True when the comparison is an assert or guards a failure branch."""
+    if _under_assert(node, function):
+        return True
+
+    return _under_failing_if(node, function)
+
+
+def _under_assert(node, function) -> bool:
+    """Is the comparison inside an assert's test?"""
+    for child in _function_nodes(function):
+        if isinstance(child, ast.Assert):
+            for inner in ast.walk(child.test):
+                if inner is node:
+                    return True
+
+    return False
+
+
+def _under_failing_if(node, function) -> bool:
+    """Is the comparison the test of an if whose body raises or fails?"""
+    for child in _function_nodes(function):
+        if not isinstance(child, ast.If):
+            continue
+
+        if not _leads_to_failure(child.body):
+            continue
+
+        for inner in ast.walk(child.test):
+            if inner is node:
+                return True
+
+    return False
+
+
+def _leads_to_failure(body) -> bool:
+    """Does a statement body raise, assert, call fail, or exit non-zero?"""
+    stack = list(body)
+
+    while stack:
+        child = stack.pop()
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+
+        if isinstance(child, (ast.Raise, ast.Assert)):
+            return True
+
+        if isinstance(child, ast.Call):
+            name = _call_name(child)
+
+            if name == 'fail' or name == 'exit':
+                return True
+
+        stack.extend(ast.iter_child_nodes(child))
+
+    return False
 
 def _test_asserts(node, helpers: frozenset = frozenset()) -> bool:
     """Does the test body assert, call `raises`, or call a local helper that itself asserts.

@@ -67,8 +67,8 @@ directory. The settings files are `.claude/settings.local.json`,
 `clacoto_hook.py` and that target; for a hook file it looks for the file's basename.
 `session` and retired groups are never considered registered.
 
-`claude_plugin_launcher_plugin_enabled` parses `enabledPlugins` and is true when a truthy
-key starts with `clacoto@`. `claude_plugin_launcher_everywhere` reads
+`claude_plugin_launcher_plugin_enabled` parses `enabledPlugins` and is true when a key starting
+with `clacoto@` has a truthy value. `claude_plugin_launcher_everywhere` reads
 `CLAUDE_PLUGIN_OPTION_EVERYWHERE` or `CLACOTO_PLUGIN_EVERYWHERE`; `1`, `true`, `yes` and
 `on` (case-insensitive) are true. The data directory is `CLAUDE_PLUGIN_DATA`, else the
 first sorted `clacoto` or `clacoto-*` directory under `~/.claude/plugins/data`, else
@@ -107,9 +107,10 @@ a foreign directory it is `CLAUDE_PLUGIN_SESSION_REMINDER`, with the "checkpoint
 here" sentence changed when `everywhere` is on. The venv line comes from `_ensure_venv`: it
 reads the stamp `<manifest version>@<digest>` and calls `claude_plugin_venv_ensure`. The stamp
 is the manifest version plus a digest of the pinned export, folded with the tools member
-digest when that member exists. A working venv is used immediately and, in a writable data directory, an
-update line is returned when its stamp differs; only an `absent` venv starts a background
-build through `claude_plugin_venv_refresh_start`, reporting the data-dir log. A checkout
+digest when that member exists. A working venv is used immediately; when its stamp differs, an
+update line is returned in a writable data directory — unless a working active release
+environment names the same plugin version, when it is used silently as current. Only an `absent` venv starts a background build through
+`claude_plugin_venv_refresh_start`, reporting the data-dir log. A checkout
 that is not the installed plugin and has no explicit `CLAUDE_PLUGIN_DATA` never writes the
 data directory; with no working venv it names the update command instead.
 
@@ -138,10 +139,10 @@ frees a second release.
   [`claude_plugin_venv.md`](claude_plugin_venv.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8998c295
+page          8781f619
 claude_plugin_hook 923fc9fb
 claude_plugin_hooks 23b99389
 claude_plugin_launcher fea25b6b
-claude_plugin_release_lock cde513f0  unverified
+claude_plugin_release_lock cde513f0
 claude_plugin_session 01af0222
 -->

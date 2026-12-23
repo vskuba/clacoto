@@ -9,6 +9,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -1997,23 +1998,38 @@ def test_landed_packages_of_a_one_package_repo_is_core(tmp_path):
     assert di._landed_packages(repo, ahead) == ('core',)
 
 
-def test_run_timeout_keeps_partial_output_and_kills_the_grandchild(tmp_path):
-    """TimeoutExpired bytes are decoded and the whole process group is killed."""
-    marker = tmp_path / 'grandchild-alive'
-    script = (
-        "import subprocess, sys, time\n"
-        "print('before hang', flush=True)\n"
-        "subprocess.Popen([sys.executable, '-c', "
-        "'import pathlib, sys, time; time.sleep(1.0); pathlib.Path(sys.argv[1]).write_text(\"alive\")', "
-        "sys.argv[1]])\n"
-        "time.sleep(60)\n")
-    done = deploy_integrate_shared_run([sys.executable, '-c', script, str(marker)], cwd=tmp_path, timeout=0.4)
-    assert done['timeout']
-    assert 'before hang' in done['out']
-    time.sleep(1.2)
-    assert not marker.exists()
+def test_run_timeout_keeps_partial_output_and_kills_the_process_group(monkeypatch, tmp_path):
+    """TimeoutExpired bytes are decoded and the process group is killed through the limit passed."""
+    timeouts = []
+    killed = []
 
+    class FakeProc:
+        pid = 424242
+        returncode = None
 
+        def communicate(self, input=None, timeout=None):
+            timeouts.append(timeout)
+            if len(timeouts) == 1:
+                raise subprocess.TimeoutExpired(['fake'], timeout, output=b'before hang\n')
+            return '', ''
+
+        def kill(self):
+            raise AssertionError('killpg succeeded, proc.kill must not run')
+
+    proc = FakeProc()
+
+    def fake_popen(argv, **kwargs):
+        assert kwargs['start_new_session'] is True
+        return proc
+
+    monkeypatch.setattr(di.subprocess, 'Popen', fake_popen)
+    monkeypatch.setattr(di.os, 'killpg',
+                        lambda pid, sig: killed.append((pid, sig)))
+    done = deploy_integrate_shared_run(['fake'], cwd=tmp_path, timeout=0.4)
+    assert done['timeout'] and done['rc'] is None
+    assert 'before hang' in done['out'] and 'timed out after 0.4 s' in done['out']
+    assert timeouts == [0.4, 5]
+    assert killed == [(proc.pid, signal.SIGKILL)]
 
 
 def test_shared_pure_helpers_keep_their_contract():

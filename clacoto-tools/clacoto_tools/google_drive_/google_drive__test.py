@@ -97,12 +97,9 @@ def test_token_short_expiry_keeps_small_reserve(monkeypatch):
         return 'TOK', 60      # below GOOGLE_DRIVE_TOKEN_SPARE — the 30 s floor kicks in
 
     monkeypatch.setattr(gd, '_token_fetch', fake_fetch)
-    before = time.time()
+    monkeypatch.setattr(gd.time, 'time', lambda: 1000.0)
     asyncio.run(gd.google_drive_token())
-    _, until = gd._tokens['/k.json']
-    # Anchored before the call: the 30 s floor counts from the fetch inside it, so a stall
-    # between the fetch and the assertion cannot eat the margin (a wall-clock lower bound did).
-    assert 30 <= until - before <= 30 + (time.time() - before)
+    assert gd._tokens['/k.json'] == ('TOK', 1030.0)
 
 
 def test_token_default_scope_reaches_fetch(monkeypatch):

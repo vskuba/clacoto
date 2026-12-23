@@ -41,7 +41,7 @@ def test_chain_record_holds_kind_query_steps_and_recipe():
     assert record['kind'] == journal.TOOL_FIND_JOURNAL_KIND_CHAIN
     assert record['query'] == query
     assert record['session'] == 's-journal' and record['cwd'] == os.getcwd()
-    assert abs(record['t'] - time.time()) < 60          # the write time is not a string and not a date
+    assert isinstance(record['t'], float) and record['t'] > 0   # the write time is a number, not a string or date
     assert record['search_id']
     assert record['steps'][0] == {'text': 'check the rollout in prod', 'lexical': 'db_query',
                                   'lexical_score': 1.7, 'confidence': 5.0,

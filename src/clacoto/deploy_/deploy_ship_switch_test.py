@@ -7,6 +7,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
@@ -46,16 +47,21 @@ def test_declared_services_are_checked_and_only_permitted_ones_restart(tmp_path,
 
 
 def test_build_overrun_names_the_build_step_and_marks_the_list_failed(tmp_path, monkeypatch):
-    """A builder that returns after the provisional limit fails build and records the reason."""
-    repo, _remote = _make_repo(tmp_path, profile={'ship_build_timeout': 0.05})
+    """A builder whose fake clock jumps past the limit fails build and records the reason."""
+    repo, _remote = _make_repo(tmp_path)
     _feature(repo)
     claude = tmp_path / 'claude'
     old_build = dw.claude_plugin_venv_release_build
+    clock = {'now': 0.0}
 
     def slow_build(data, payload, timeout=None):
-        time.sleep(0.15)
-        return old_build(data, payload, timeout=timeout)
+        got = old_build(data, payload, timeout=timeout)
+        clock['now'] += dw.DEPLOY_SHIP_BUILD_TIMEOUT + 1
+        return got
 
+    monkeypatch.setattr(dw, 'time', SimpleNamespace(
+        monotonic=lambda: clock['now'], sleep=lambda seconds: clock.__setitem__(
+            'now', clock['now'] + seconds)))
     monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', slow_build)
     res = ds.deploy_ship(repo, ['feature'], push=True,
                          worktree_root=tmp_path / 'base', claude_home=claude)
@@ -70,14 +76,23 @@ def test_build_overrun_names_the_build_step_and_marks_the_list_failed(tmp_path, 
 
 
 def test_service_restart_overrun_names_the_restart_step(tmp_path, monkeypatch):
-    """A service restart over its profile limit fails restart with the step's name."""
-    repo, _remote = _make_repo(tmp_path, profile={'ship_service_timeout': 0.05})
+    """A restart timeout from the systemctl seam fails restart with the step's name."""
+    repo, _remote = _make_repo(tmp_path)
     _feature(repo)
     claude = tmp_path / 'claude'
     _fake_bins(tmp_path, monkeypatch)
-    monkeypatch.setenv('FAKE_SYSTEMCTL_SLEEP', '0.2')
     _patch_service_discover(monkeypatch, [_service_record(
         'slow', command='slow-serve', may_restart=True)])
+    calls = []
+    real_run = dw._ship_systemctl_run
+
+    def fake_run(res, log, main, argv, timeout):
+        calls.append((argv, timeout))
+        if argv[:3] == ['systemctl', '--user', 'restart']:
+            return f'systemctl --user restart slow.service timed out after {timeout:g} s'
+        return real_run(res, log, main, argv, timeout)
+
+    monkeypatch.setattr(dw, '_ship_systemctl_run', fake_run)
     res = ds.deploy_ship(repo, ['feature'], push=True,
                          worktree_root=tmp_path / 'base', claude_home=claude)
 
@@ -85,6 +100,7 @@ def test_service_restart_overrun_names_the_restart_step(tmp_path, monkeypatch):
     row = _row(res, 'restart')
     assert row['result'] == 'failed' and row['reason'] == 'restart_timeout'
     assert 'restart of slow.service timed out' in row['detail']
+    assert calls == [(['systemctl', '--user', 'restart', 'slow.service'], 30.0)]
 
 
 def test_plugin_copies_update_after_switch_and_never_after_a_failed_switch(tmp_path, monkeypatch):
@@ -889,6 +905,32 @@ def test_real_release_may_not_restart_names_the_old_version_and_stays_green(tmp_
         server.server_close()
 
 
+def test_a_slow_publish_that_finished_is_published(tmp_path, monkeypatch):
+    """The installed copy answers, not the minutes: a late command that did its work is no fault."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    claude = tmp_path / 'claude'
+    _registry(claude, 'demo@demo', _git(repo, 'rev-parse', 'master'), '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_TOOL_LOG', str(tmp_path / 'tool.log'))
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    clock, limits, real_run = {'now': 0.0}, [], dw.deploy_integrate_shared_run
+
+    def slow_run(argv, *args, **kwargs):
+        if argv[:2] == ['claude', 'plugin']:
+            clock['now'] += 10_000
+            limits.append(kwargs['timeout'])
+        return real_run(argv, *args, **kwargs)
+
+    monkeypatch.setattr(dw, 'time', SimpleNamespace(monotonic=lambda: clock['now'], sleep=lambda seconds: None))
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', slow_run)
+    done = ds.deploy_ship(repo, ['feature'], push=True,
+                          worktree_root=tmp_path / 'base', claude_home=claude)
+    assert done['ok'], done['error']
+    assert _row(done, 'publish')['result'] == 'ok'
+    assert limits == [300.0, 300.0]
+
+
 def test_publish_goes_last_and_a_failed_publish_resumes_only_the_publish(tmp_path, monkeypatch):
     """switch, restart, live_check, publish: a red publish keeps the new env, `--resume` only publishes."""
     repo, _remote = _make_repo(tmp_path, plugin=True)
@@ -1257,15 +1299,19 @@ def _attack_bump(repo, version):
 
 
 def _attack_slow_switch(monkeypatch):
-    """Make the switch itself take 0.3 s while its limit is 0.1 s."""
+    """Make the switch's fake clock jump past its limit after the link has moved."""
+    clock = {'now': 0.0}
+
+    def sleep(seconds):
+        clock['now'] += seconds
+
+    monkeypatch.setattr(dw, 'time', SimpleNamespace(
+        monotonic=lambda: clock['now'], sleep=sleep))
     real = dw.claude_plugin_venv_release_switch
 
     def slow(data, stamp):
         got = real(data, stamp)
-        time.sleep(0.3)
+        clock['now'] += dw.DEPLOY_SHIP_TIMEOUTS['switch'] + 1
         return got
 
-    limit = dw._ship_timeout
     monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', slow)
-    monkeypatch.setattr(dw, '_ship_timeout',
-                        lambda profile, kind: 0.1 if kind == 'switch' else limit(profile, kind))

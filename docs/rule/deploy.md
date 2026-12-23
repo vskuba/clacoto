@@ -64,7 +64,7 @@ with the commit that closes the gap.
 | an extension's refresh installs no packages (`guide/deploy_ship.md` § 10) | **not yet**: some extensions still reinstall themselves into the runtime environment at session start; each must stop and use the release command |
 | check before the restart (`guide/deploy_ship.md` § 3, step 5) | **partly**: the command checks versions, `pip check`, imports and declared services; a hook answer check in the release command is still missing |
 | all Python code comes from the environment (`rule/deploy_env.md` § 2.1) | **not yet**: the launcher still puts the plugin copy's `src/`, `hooks/` and `scripts/` first, so the core of the hooks changes with `claude plugin update`, not with the switch |
-| the previous version can read the data (`guide/deploy_ship.md` § 11) | **not checked**: nothing tests an old version against files written by the new one; the two-release rule is still a hand check |
+| the previous version can read the data (`guide/deploy_ship.md` § 11) | **partly**: the release check proves every declared data record by writing it in the new environment and reading it in the previous one before the switch; a store with no declaration, or a previous version with neither a declaration nor an installed read command, is not proved |
 
 ## 5. Example
 
@@ -109,5 +109,5 @@ version.
 | docs-rule-holders | every deploy rule and checklist line names an existing holder | deploy_lint:rule_holders_exist |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a7ecadcc
+page          f1366e77
 -->

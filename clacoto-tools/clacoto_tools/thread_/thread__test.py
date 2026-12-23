@@ -121,21 +121,15 @@ def test_context_without_after_method_does_not_crash_worker(capsys):
 
 
 def test_call_returns_before_coroutine_finishes():
-    """Control returns immediately: with a half-second coroutine the call takes fractions of a second."""
-
-    async def slow_coro():
-        await asyncio.sleep(0.4)
-        return 'payload'
-
-    ctx, got = _Ctx(), []
+    """Control returns while the coroutine is still gated, then the worker delivers its result."""
+    events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
-    t0 = time.monotonic()
-    thread_with_callback(slow_coro, got.append, ctx)
-    elapsed = time.monotonic() - t0
-    assert elapsed < 0.3, f'function waited for the result ({elapsed:.2f} s)'
+    assert thread_with_callback(_gated_coro(events), got.append, ctx) is None
+    assert events['started'].wait(5)
     assert ctx.calls == [] and got == []
     worker = _worker_since(before)
-    worker.join(5.0)
+    assert worker.is_alive()
+    _finish(events, before)
     assert _delivered(ctx, got) == 'payload'
 
 

@@ -187,33 +187,31 @@ def test_logging_init_rotates_file_at_10mb_with_seven_backups(tmp_log_dir, root_
 
 # ————— httpx hooks (no network, on live httpx objects) —————
 
-def test_log_request_body_stamps_datetime_and_logs_request(caplog, fixed_trace_id):
+def test_log_request_body_stamps_datetime_and_logs_request(caplog, fixed_trace_id, monkeypatch):
     """The hook stamps the request with the current time and writes the method, address, body and headers."""
     caplog.set_level(logging.INFO)
+    monkeypatch.setattr(lg.time, 'time', lambda: 1234.0)
     request = httpx.Request('POST', 'https://example.com/bot123/send', json={'k': 'v'})
     asyncio.run(lg.log_request_body(request))
-    assert abs(int(request.headers['Datetime']) - time.time()) < 5
+    assert request.headers['Datetime'] == '1234'
     [record] = caplog.records
     assert 'POST https://example.com/bot123/send' in record.getMessage()
     assert '"k"' in record.body and '"v"' in record.body
     assert 'datetime' in {k.lower() for k in record.headers}
 
 
-def test_log_response_body_logs_status_body_and_duration(caplog, fixed_trace_id):
-    """Response 200: checkmark, status, body and duration from the request's Datetime header."""
+def test_log_response_body_logs_status_body_and_duration(caplog, fixed_trace_id, monkeypatch):
+    """Response 200: checkmark, status, body and exact duration from the request's Datetime header."""
     caplog.set_level(logging.INFO)
+    monkeypatch.setattr(lg.time, 'time', lambda: 1000.0)
     request = httpx.Request('GET', 'https://example.com/x')
-    started = time.time()
-    request.headers['Datetime'] = str(int(started) - 2)
+    request.headers['Datetime'] = '998'
     response = httpx.Response(200, request=request, content=b'ok')
     asyncio.run(lg.log_response_body(response))
     [record] = caplog.records
     assert '✅ HTTP Response: 200' in record.getMessage()
     assert 'request time' in record.getMessage()
-    # The stamp is truncated to a whole second: duration = 2 + the stamp's fractional
-    # part + the time spent since it was set. The upper bound moves with that spent
-    # time — a fixed `< 3` fails whenever the fraction plus the gap reaches a second.
-    assert 1.5 < record.duration < 3 + (time.time() - started)
+    assert record.duration == 2.0
     assert record.body == 'ok'
 
 

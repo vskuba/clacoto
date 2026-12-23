@@ -3,8 +3,8 @@ import json
 import os
 import socket
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from types import SimpleNamespace
 from pathlib import Path
 import pytest
 import clacoto.deploy_.deploy_ship as ds
@@ -221,26 +221,30 @@ def test_foreign_process_on_the_service_port(tmp_path, monkeypatch):
         server.server_close()
 
 
-def test_service_that_starts_and_dies_after_a_second(tmp_path, monkeypatch):
+def test_service_that_exits_on_start_is_a_check_failure(tmp_path, monkeypatch):
     """A spare-port start that exits is a check failure, not a live one."""
-    repo, _remote = _make_release_repo(tmp_path, profile={'ship_service_timeout': 3.0})
+    repo, _remote = _make_release_repo(tmp_path)
     extension, _ext_remote, head = _custom_service_package(
-        tmp_path, '    import time\n    time.sleep(1)\n    sys.exit(0)\n')
+        tmp_path, '    sys.exit(0)\n')
     claude = tmp_path / 'claude'
     _add_registry_entry(claude, 'ext@ext', head, '1.0.0', extension)
     _use_real_release_env(monkeypatch)
     bin_dir = _fake_bins(tmp_path, monkeypatch)
     _hide_uv(monkeypatch, bin_dir)
+    spawned, stopped = _fake_service_start(
+        monkeypatch, _FakeServiceProc(returncode=0),
+        lambda *args, **kwargs: {'ok': False, 'reason': 'no answer'})
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
     assert not res['ok']
     assert 'exited' in _row(res, 'check')['detail']
+    assert len(spawned) == 1 and stopped and stopped[0].returncode == 0
     assert not (Path(res['data_dir']) / 'venvs' / 'current').is_symlink()
 
 
 def test_service_that_hangs_on_start(tmp_path, monkeypatch):
-    """A start that never answers is red at the service deadline, not a hang."""
-    repo, _remote = _make_release_repo(tmp_path, profile={'ship_service_timeout': 0.3})
+    """A start that never answers is red at the fake service deadline, not a hang."""
+    repo, _remote = _make_release_repo(tmp_path)
     extension, _ext_remote, head = _custom_service_package(
         tmp_path, '    import time\n    time.sleep(30)\n')
     claude = tmp_path / 'claude'
@@ -248,17 +252,27 @@ def test_service_that_hangs_on_start(tmp_path, monkeypatch):
     _use_real_release_env(monkeypatch)
     bin_dir = _fake_bins(tmp_path, monkeypatch)
     _hide_uv(monkeypatch, bin_dir)
-    started = time.monotonic()
+    sleeps = _fake_service_clock(monkeypatch)
+    health_timeouts = []
+
+    def fake_health(record, port=None, timeout=0.0):
+        health_timeouts.append(timeout)
+        return {'ok': False, 'reason': 'no answer'}
+
+    spawned, stopped = _fake_service_start(
+        monkeypatch, _FakeServiceProc(), fake_health)
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
-    assert time.monotonic() - started < 20
     assert not res['ok']
     assert 'health is red' in _row(res, 'check')['detail']
+    assert len(spawned) == 1 and len(stopped) == 1
+    assert len(sleeps) == 300 and set(sleeps) == {0.1}
+    assert health_timeouts[0] == 1.0 and health_timeouts[-1] == 0.05
 
 
 def test_service_that_answers_with_the_wrong_version(tmp_path, monkeypatch):
     """Spare-port health must name the release version."""
-    repo, _remote = _make_release_repo(tmp_path, profile={'ship_service_timeout': 1.0})
+    repo, _remote = _make_release_repo(tmp_path)
     extension, _ext_remote, head = _make_service_package(
         tmp_path / 'ext', 'ext', '1.0.0', port=_PORT, health_version='9.9.9')
     claude = tmp_path / 'claude'
@@ -266,11 +280,19 @@ def test_service_that_answers_with_the_wrong_version(tmp_path, monkeypatch):
     _use_real_release_env(monkeypatch)
     bin_dir = _fake_bins(tmp_path, monkeypatch)
     _hide_uv(monkeypatch, bin_dir)
+    sleeps = _fake_service_clock(monkeypatch)
+
+    def fake_health(record, port=None, timeout=0.0):
+        return {'ok': True, 'json': {'service': 'ext', 'version': '9.9.9'}}
+
+    _spawned, _stopped = _fake_service_start(
+        monkeypatch, _FakeServiceProc(), fake_health)
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
     assert not res['ok']
     assert _row(res, 'check')['result'] == 'failed'
     assert '9.9.9' in _row(res, 'check')['detail']
+    assert len(sleeps) == 300
     assert not (Path(res['data_dir']) / 'venvs' / 'current').is_symlink()
 
 
@@ -417,7 +439,7 @@ def _bump_extension(extension, new_version):
 
 
 def _service_release(tmp_path, monkeypatch, port=_PORT, **package_kwargs):
-    repo, _remote = _make_release_repo(tmp_path, profile={'ship_service_timeout': 1.0})
+    repo, _remote = _make_release_repo(tmp_path)
     extension, _ext_remote, head = _make_service_package(
         tmp_path / 'ext', 'ext', '1.0.0', port=port, **package_kwargs)
     claude = tmp_path / 'claude'
@@ -435,6 +457,43 @@ def _service_release(tmp_path, monkeypatch, port=_PORT, **package_kwargs):
         server.shutdown()
         server.server_close()
     return repo, extension, claude, Path(first['data_dir']), first['release']['stamp']
+
+
+class _FakeServiceProc:
+    """A spawned service process stub with a fixed poll return code."""
+
+    def __init__(self, returncode=None):
+        self.pid = 424242
+        self.returncode = returncode
+
+    def poll(self):
+        return self.returncode
+
+
+def _fake_service_start(monkeypatch, proc, health):
+    """Stub service spawn, health and stop; return the spawned argv list and stopped list."""
+    spawned = []
+    stopped = []
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_spawn',
+                        lambda argv, **kwargs: spawned.append(argv) or proc)
+    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', health)
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_stop',
+                        lambda one: stopped.append(one))
+    return spawned, stopped
+
+
+def _fake_service_clock(monkeypatch):
+    """Install a fake deploy_ship_switch clock whose sleep advances it; return the sleeps."""
+    clock = {'now': 0.0}
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        clock['now'] += seconds
+
+    monkeypatch.setattr(dw, 'time', SimpleNamespace(
+        monotonic=lambda: clock['now'], sleep=fake_sleep))
+    return sleeps
 
 
 def _custom_service_package(tmp_path, body):

@@ -35,9 +35,10 @@ Search: environments on the machine and who writes each, project venv versus plu
 | `releases/<stamp>.json` | the release list of that environment and its result (`guide/deploy_ship.md` § 4.1) |
 | `venv-install.log` | the output of the last build |
 
-* **Stamp** — the core version plus a digest of the release list (`guide/deploy_ship.md` § 4.1),
-  so a change in any package gives a new stamp even when the core version stays the same; in the
-  monorepo the tools member's sources ride in the same hash, so a tools-only land re-syncs too.
+* **Stamp** — the core version plus a digest of the release list's `packages` rows and `locked`
+  map (`guide/deploy_ship.md` § 4.1), so a change in any package gives a new stamp even when the
+  core version stays the same; in the monorepo the tools member's sources ride in the same hash,
+  so a tools-only land re-syncs too.
   Today the freshness record is the stamp inside the active generation and the mirror
   `venv-requirements.sha256` beside `venvs/` — the name kept from the requirements-hash era.
 * **One build at a time**, under an operating-system file lock: it disappears together with the
@@ -48,7 +49,9 @@ Search: environments on the machine and who writes each, project venv versus plu
   file mid-release cannot free a second release.
 * **One owner of `current`.** The release command is the only writer of the link: once
   any release list exists, or a release holds its lock, a session hook never builds,
-  carries packages or switches — it says the update command and leaves the link alone.
+  carries packages or switches — it uses a current release environment for the same plugin
+  version silently and otherwise leaves the link alone and names the update command when the
+  stamp is behind.
   Only a first installation with no release list at all may let the session builder create
   the first environment. Cleanup keeps the generation a running process started with,
   found from its command line, environment or mapped files (a start before the last switch
@@ -57,7 +60,8 @@ Search: environments on the machine and who writes each, project venv versus plu
 * **A hook neither builds nor waits, ever.** It runs on the environment in front of it; a build
   belongs to the release or update command. A working environment whose stamp is behind is used
   at once — no wait, no probe, no background build — and one line, said once per stamp, names
-  the update command that updates it (`guide/deploy_ship.md` § 8).
+  the update command that updates it, unless a current release environment names the same
+  version and is used silently (`guide/deploy_ship.md` § 8).
 * **The one background build left is the first installation**: on a machine that has no
   working environment yet and no release list, the session start spawns a single detached
   builder, and concurrent starts collapse to it; the builder writes `venv-install.log`.
@@ -121,8 +125,10 @@ it. The user's own answer (`python` in the plugin settings, `CLAUDE_PLUGIN_OPTIO
 the legacy `CLACOTO_PLUGIN_PYTHON` / `CLACOTO_PYTHON`) outranks everything: the first executable
 one wins. After those answers `hooks/hook.sh` tries the project's `.venv`, then
 `venvs/current/bin/python` in the plugin's data directory (the legacy `venv/bin/python` wrapper
-after it), and only then bare `python3` — the standard-library-only launcher is the last resort
-while there is no environment yet. That is the one deliberate exception to rule 4: the release
+after it), then any plugin data directories found by the plugin's manifest name (the canonical
+names exact, then the name glob), and only then bare `python3` — the standard-library-only
+launcher is the last resort while there is no environment yet. That is the one deliberate
+exception to rule 4: the release
 does not manage such an interpreter, and no release check validates it. The wrappers in
 `venv/bin`: only `python-legacy` is materialized as the real interpreter; every existing
 `python*` name — `python`, `python3`, `python3.X` — becomes a dispatcher pointing to it, so
@@ -212,5 +218,5 @@ switched; the previous one stays until you are sure.
 | dev-spare-port | an unreleased change is seen in a separate environment on a spare port | by hand: no check sees a person starting a service by hand |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2f0dac0d
+page          a9ee704e
 -->

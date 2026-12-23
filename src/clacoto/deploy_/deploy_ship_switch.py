@@ -94,13 +94,11 @@ DEPLOY_SHIP_TIMEOUTS = {
     'build': DEPLOY_SHIP_BUILD_TIMEOUT,
     'check': DEPLOY_SHIP_CHECK_TIMEOUT,
     'service': DEPLOY_SHIP_SERVICE_TIMEOUT,
-    'release_list': 30.0,
     'switch': 30.0,
-    'publish': 30.0,
+    'publish': DEPLOY_SHARED_TOOL_TIMEOUT,
 }
 DEPLOY_SHIP_TIMEOUT_KEYS = {'build': 'ship_build_timeout', 'service': 'ship_service_timeout',
                             'check': 'ship_check_timeout',
-                            'release_list': 'ship_release_list_timeout',
                             'switch': 'ship_switch_timeout',
                             'publish': 'ship_publish_timeout'}
 
@@ -1342,7 +1340,11 @@ def _ship_publish_step(res, log, main, head, claude_home, dry_run, profile=None)
     env = dict(os.environ)
     for argv in commands:
         done = deploy_integrate_shared_run(
-            argv, cwd=main, env=env, log=log, timeout=DEPLOY_SHARED_TOOL_TIMEOUT)
+            argv, cwd=main, env=env, log=log, timeout=_ship_timeout(profile or {}, 'publish'))
+        if done['timeout']:
+            return _ship_publish_fail(
+                res, started, f'{key}: {shlex.join(argv)}: '
+                f'{deploy_integrate_shared_tail(done["out"], 1)}', 'publish_timeout')
         if done['rc'] != 0:
             what = 'marketplace update' if argv[2] == 'marketplace' else 'plugin update'
             return deploy_integrate_shared_row(
@@ -1351,10 +1353,6 @@ def _ship_publish_step(res, log, main, head, claude_home, dry_run, profile=None)
                 f'{deploy_integrate_shared_tail(done["out"], 1)}',
                 reason='plugin_update_failed', error=f'{key}: claude plugin {what} failed',
                 tail=deploy_integrate_shared_tail(done['out']))
-    if profile is not None and time.monotonic() - started > _ship_timeout(profile, 'publish'):
-        message = (f'{key}: publish timed out after {_ship_timeout(profile, "publish"):g} s; '
-                   f'the machine runs the new release, the plugin copy is still old')
-        return _ship_publish_fail(res, started, message, 'publish_timeout')
     after = deploy_plugin_installed_info(main, claude_home)
     if not after['installed']:
         return _ship_publish_fail(
@@ -1527,14 +1525,6 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
         deploy_integrate_shared_row(
             res, 'release_list', started, 'ok',
             f'{stamp} -> {release_path}{dropped_note}', reason='')
-    if time.monotonic() - started > _ship_timeout(profile, 'release_list'):
-        message = f'release list timed out after {_ship_timeout(profile, "release_list"):g} s'
-        _ship_release_mark(data_dir, payload, 'failed', message)
-        deploy_integrate_shared_row(res, 'release_list', started, 'failed', message,
-                                    reason='release_list_timeout', error=message)
-        res['error'] = message
-        res['release'].update(result='failed')
-        return False
     build = _ship_build_step(res, log, main, data_dir, payload, stamp, profile)
     if build is None:
         return False

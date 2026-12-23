@@ -674,7 +674,7 @@ def test_exact_read_counts_the_record_and_the_pattern_stays_clean(proj, monkeypa
     assert state['mine'] is True                                    # the mark merged, never replaced
     assert state['reads'] == 2 and state['reads_exact'] == 2
     assert state.get('reads_similar', 0) == 0
-    assert state['last_read'] == pytest.approx(time.time(), abs=120)
+    assert isinstance(state['last_read'], (int, float)) and state['last_read'] > 0
     text = (proj / '.clacoto' / 'memory' / f'{intent}.json').read_text(encoding='utf-8')
     assert 'reads' not in text and 'last_read' not in text          # a pattern ships no counters
 

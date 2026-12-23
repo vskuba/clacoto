@@ -30,7 +30,8 @@ from clacoto.code_.code_lint import (CODE_LINT_ALIAS_REGISTRATION, CODE_LINT_ALI
                                      CODE_LINT_MAIN_LATE, CODE_LINT_PACKAGE_DIR,
                                      CODE_LINT_PREFIX, CODE_LINT_PUBLIC_LATE,
                                      CODE_LINT_SEARCH, CODE_LINT_TEST,
-                                     CODE_LINT_TEST_ASSERT, CODE_LINT_TEST_DOCSTRING,
+                                     CODE_LINT_TEST_ASSERT, CODE_LINT_TEST_CLOCK,
+                                     CODE_LINT_TEST_DOCSTRING,
                                      CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_KINDS,
                                      CODE_LINT_TEST_NAME, CODE_LINT_TEST_NETWORK,
                                      CODE_LINT_TEST_SHAPE,
@@ -1557,6 +1558,133 @@ def test_pytest_raises_counts_as_a_check(tmp_path):
 
     assert [one for one in code_lint(tmp_path)
             if one['kind'] == CODE_LINT_TEST_ASSERT] == []
+
+
+def test_clock_difference_against_a_number_is_a_stop(tmp_path):
+    """T10: elapsed, scaled, absolute and chained clock differences against numbers stop."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD + '''
+
+    import time
+
+
+    def test_direct_elapsed():
+        """The direct clock difference against a number."""
+        started = time.monotonic()
+        assert time.monotonic() - started < 2.0
+
+
+    def test_assigned_elapsed():
+        """An assigned clock difference against a number."""
+        started = time.monotonic()
+        elapsed = time.monotonic() - started
+        assert elapsed < 2.0
+
+
+    def test_scaled_elapsed():
+        """A clock difference scaled by a number."""
+        started = time.perf_counter()
+        elapsed = (time.perf_counter() - started) * 1000
+        assert elapsed < 2000
+
+
+    def test_absolute_clock_difference():
+        """An absolute clock difference against a number."""
+        record = {'t': time.time()}
+        assert abs(record['t'] - time.time()) < 60
+
+
+    def test_chained_clock_difference():
+        """A chained comparison with a clock difference and numbers."""
+        started = time.monotonic()
+        elapsed = time.monotonic() - started
+        assert 0.3 <= elapsed < 3.0
+
+
+    def test_named_number_limit():
+        """A clock difference against a numeric name."""
+        limit = 2
+        started = time.monotonic()
+        elapsed = time.monotonic() - started
+        assert elapsed < limit
+    ''')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_CLOCK]
+
+    assert [one['name'] for one in found] == [
+        'test_direct_elapsed', 'test_assigned_elapsed', 'test_scaled_elapsed',
+        'test_absolute_clock_difference', 'test_chained_clock_difference',
+        'test_named_number_limit']
+    assert all(one['level'] == 'stop' for one in found)
+
+
+def test_clock_watchdog_and_number_comparison_are_quiet(tmp_path):
+    """T10: a deadline watchdog and a plain number comparison do not decide by the clock."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD + '''
+
+    import time
+
+
+    def test_deadline_watchdog():
+        """Two clock points compared to each other are a watchdog, not an elapsed claim."""
+        deadline = time.monotonic() + 5
+        assert time.monotonic() < deadline
+
+
+    def test_number_comparison():
+        """Two numbers compared to each other have no clock in them."""
+        assert 1 < 2
+    ''')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_CLOCK]
+
+    assert found == []
+
+
+def test_clock_comparison_in_a_failing_if_is_a_stop(tmp_path):
+    """T10: an if guarding a raise is a comparison that decides by the clock."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD + '''
+
+    import time
+
+
+    def test_clock_failing_if():
+        """Raise when the fake elapsed clock crosses the limit."""
+        started = time.monotonic()
+        elapsed = time.monotonic() - started
+        if elapsed > 1:
+            raise AssertionError('took too long')
+    ''')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_CLOCK]
+
+    assert [one['name'] for one in found] == ['test_clock_failing_if']
+    assert found[0]['level'] == 'stop'
+
+
+def test_clock_comparison_in_a_nonfailing_if_is_quiet(tmp_path):
+    """T10: a non-failing if does not turn a clock comparison into a test verdict."""
+    _file(tmp_path, 'note_take.py', '"""Takes a note."""\n')
+    _file(tmp_path, 'note_take_test.py', TEST_GOOD + '''
+
+    import time
+
+
+    def test_clock_nonfailing_if():
+        """Record the elapsed value without deciding anything by it."""
+        seen = []
+        started = time.monotonic()
+        elapsed = time.monotonic() - started
+        if elapsed > 1:
+            seen.append(elapsed)
+        assert seen == []
+    ''')
+
+    found = [one for one in code_lint(tmp_path) if one['kind'] == CODE_LINT_TEST_CLOCK]
+
+    assert found == []
 
 
 def test_a_documented_no_raise_test_opts_out(tmp_path):

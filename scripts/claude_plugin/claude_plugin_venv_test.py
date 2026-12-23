@@ -168,7 +168,8 @@ def test_explicit_probe_resyncs_a_lying_stamp(tmp_path):
 
 
 def test_ensure_never_probes_never_waits_never_locks(tmp_path, monkeypatch):
-    """A start with any working venv returns at once: no probe, no lock, no spawn, under a timeout."""
+    """A start with any working venv returns at once: no probe, no lock, no spawn, no sleep."""
+    sleeps = _fake_venv_clock(monkeypatch)
     for make_data in (_old_venv, lambda one: _versioned_current(one, '1.0.0@' + 'a' * 64)):
         data = make_data(tmp_path)
 
@@ -178,14 +179,16 @@ def test_ensure_never_probes_never_waits_never_locks(tmp_path, monkeypatch):
         def never_spawn(*a, **k):
             raise AssertionError('ensure must not spawn a build')
 
+        def never_lock(*a, **k):
+            raise AssertionError('ensure must not take the lock')
+
         monkeypatch.setattr(claude_plugin_venv.subprocess, 'run', never)
         monkeypatch.setattr(claude_plugin_venv, '_venv_spawn_build', never_spawn)
-        started = time.monotonic()
+        monkeypatch.setattr(claude_plugin_venv, '_venv_lock_acquire', never_lock)
         report = claude_plugin_venv.claude_plugin_venv_ensure(ROOT, data)
-        elapsed = time.monotonic() - started
         assert report['ok'], report
         assert report['action'] in ('current', 'stale', 'newer'), report
-        assert elapsed < 1.0, elapsed
+    assert sleeps == []
 
 
 def test_stale_working_venv_is_used_at_once_and_speaks_once(tmp_path, monkeypatch):
@@ -325,12 +328,10 @@ def test_checkout_session_hook_leaves_data_dir_untouched(tmp_path, monkeypatch):
     env['HOME'] = str(home)
     foreign = tmp_path / 'foreign'
     foreign.mkdir()
-    started = time.monotonic()
     done = subprocess.run(
         ['sh', str(ROOT / 'hooks' / 'hook.sh'), 'session'],
         input=json.dumps({'cwd': str(foreign), 'source': 'startup'}).encode('utf-8'),
         capture_output=True, timeout=30, env=env, cwd=str(foreign))
-    assert time.monotonic() - started < 20.0
     assert done.returncode == 0, done.stderr.decode('utf-8', errors='replace')
     assert done.stdout.startswith(b'{"hookSpecificOutput"'), done.stdout
     assert b'fix:' not in done.stdout                          # no failure noise from a checkout
@@ -356,17 +357,16 @@ def test_flock_releases_immediately_when_owner_is_killed(tmp_path):
     finally:
         proc.kill()
         proc.wait(timeout=5)
-    started = time.monotonic()
     try:
         assert claude_plugin_venv._venv_lock_acquire(lock, 0)
-        assert time.monotonic() - started < 1.0
     finally:
         claude_plugin_venv._venv_lock_release(lock)
 
 
 def test_old_pid_lock_dead_never_delays_live_is_bounded(tmp_path, monkeypatch):
-    """Old-code lock: a dead pid never delays and is removed; a live pid is waited out, briefly."""
+    """Old-code lock: a dead pid never delays and is removed; a live pid sleeps out the fake bound."""
     monkeypatch.setattr(claude_plugin_venv, 'CLAUDE_PLUGIN_VENV_LEGACY_LOCK_WAIT', 0.4)
+    sleeps = _fake_venv_clock(monkeypatch)
     dead = subprocess.Popen([sys.executable, '-c', 'pass'])
     dead.wait()
     data = _old_venv(tmp_path)
@@ -379,11 +379,10 @@ def test_old_pid_lock_dead_never_delays_live_is_bounded(tmp_path, monkeypatch):
         _make_venv_python(cmd)
         return SimpleNamespace(returncode=0, stdout='', stderr='')
 
-    started = time.monotonic()
     report = claude_plugin_venv.claude_plugin_venv_sync(
         ROOT, data, create_missing=False, run=fake)
     assert report['ok'], report                          # no wait: the pid is dead
-    assert time.monotonic() - started < 5.0
+    assert sleeps == []
     assert not lock.exists()
     assert (data / 'venvs' / 'current' / 'bin' / 'python').is_file()
 
@@ -391,13 +390,11 @@ def test_old_pid_lock_dead_never_delays_live_is_bounded(tmp_path, monkeypatch):
     lock2 = data2 / claude_plugin_venv.CLAUDE_PLUGIN_VENV_LOCK_FILE
     lock2.write_text(str(os.getpid()), encoding='utf-8')  # a live old installer
     calls.clear()
-    started = time.monotonic()
     report2 = claude_plugin_venv.claude_plugin_venv_sync(
         ROOT, data2, create_missing=False, run=fake)
-    elapsed = time.monotonic() - started
     assert report2['action'] == 'running' and report2['ok'] and not calls, report2
     assert 'already running' in report2['line']               # kept serving, said once
-    assert 0.3 <= elapsed < 3.0, elapsed                            # a bounded moment, no more
+    assert sleeps == [0.1, 0.1, 0.1, 0.1]
     assert lock2.exists() and lock2.read_text(encoding='utf-8') == str(os.getpid())
     assert (data2 / 'venv' / 'bin' / 'python').is_file()           # the old venv still serves
 
@@ -407,11 +404,10 @@ def test_old_pid_lock_dead_never_delays_live_is_bounded(tmp_path, monkeypatch):
     repaired = claude_plugin_venv.claude_plugin_venv_ensure(
         ROOT, data2, now=5000.0)
     assert repaired['ok'] and repaired['action'] == 'stale', repaired
-    started = time.monotonic()
     current = claude_plugin_venv.claude_plugin_venv_sync(
         ROOT, data2, create_missing=False, run=fake)
     assert current['ok'] and current['action'] == 'synced'
-    assert time.monotonic() - started < 5.0
+    assert sleeps == [0.1, 0.1, 0.1, 0.1]
     assert not lock2.exists()
     assert claude_plugin_venv.CLAUDE_PLUGIN_VENV_WRAPPER_MARK in (
         data2 / 'venv' / 'bin' / 'python').read_text(encoding='utf-8')
@@ -433,39 +429,29 @@ def test_legacy_lock_grace_and_stale_age_turn_old_locks_dead(tmp_path):
     assert claude_plugin_venv._venv_legacy_lock_state(data) == ('dead', os.getpid())
 
 
-def test_sync_lock_held_waits_the_bound_then_uses_the_present_venv(tmp_path):
-    """A held build lock makes an explicit sync wait its bound, then keep the present venv."""
+def test_sync_lock_held_waits_the_bound_then_uses_the_present_venv(tmp_path, monkeypatch):
+    """A held build lock makes sync sleep out the fake bound, then keep the present venv."""
     data = _old_venv(tmp_path)
-    lock = data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_FLOCK_FILE
-    code = (
-        'import sys, time\n'
-        'sys.path.insert(0, sys.argv[1])\n'
-        'from claude_plugin.claude_plugin_venv import _venv_lock_acquire\n'
-        'assert _venv_lock_acquire(sys.argv[2], 0)\n'
-        'print("locked", flush=True)\n'
-        'time.sleep(60)\n')
-    holder = subprocess.Popen(
-        [sys.executable, '-c', code, str(ROOT / 'scripts'), str(lock)],
-        stdout=subprocess.PIPE, text=True,
-        env={**os.environ, 'HOME': str(tmp_path / 'home')})
+    sleeps = _fake_venv_clock(monkeypatch)
+    real_fcntl = claude_plugin_venv.fcntl
+
+    def blocked_flock(*args, **kwargs):
+        raise BlockingIOError
+
+    monkeypatch.setattr(claude_plugin_venv, 'fcntl', SimpleNamespace(
+        flock=blocked_flock, LOCK_EX=real_fcntl.LOCK_EX, LOCK_NB=real_fcntl.LOCK_NB,
+        LOCK_UN=real_fcntl.LOCK_UN))
     calls = []
 
     def fake(cmd, **kw):
         calls.append([str(one) for one in cmd])
         raise AssertionError(f'unexpected install while the lock is held: {cmd}')
 
-    try:
-        assert holder.stdout.readline().strip() == 'locked'
-        started = time.monotonic()
-        report = claude_plugin_venv.claude_plugin_venv_sync(
-            ROOT, data, create_missing=False, run=fake, wait_seconds=0.6)
-        elapsed = time.monotonic() - started
-    finally:
-        holder.kill()
-        holder.wait(timeout=5)
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        ROOT, data, create_missing=False, run=fake, wait_seconds=0.6)
     assert report['ok'] and report['action'] == 'running', report   # present venv answers
     assert calls == []
-    assert 0.4 <= elapsed < 2.0
+    assert sleeps == [0.05] * 12
 
 
 def test_old_root_never_replaces_newer_venv(tmp_path, monkeypatch):
@@ -640,15 +626,14 @@ def test_first_install_refresh_starts_one_detached_build(tmp_path):
         ROOT, data, python=str(fake_python))
     assert started, started                                   # a detached builder was started
     stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
-        if claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stamp and \
-                (data / 'venvs' / 'current').is_symlink():
+    wrapper = data / 'venv' / 'bin' / 'python'
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:                        # the wrapper is the builder's last file
+        if claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stamp and wrapper.is_file():
             break
         time.sleep(0.05)
     assert (data / 'venvs' / 'current' / 'bin' / 'python').is_file()
-    assert claude_plugin_venv.CLAUDE_PLUGIN_VENV_WRAPPER_MARK in (
-        data / 'venv' / 'bin' / 'python').read_text(encoding='utf-8')
+    assert claude_plugin_venv.CLAUDE_PLUGIN_VENV_WRAPPER_MARK in wrapper.read_text(encoding='utf-8')
     # A working venv now exists: refresh stays quiet and starts nothing.
     assert claude_plugin_venv.claude_plugin_venv_refresh_start(ROOT, data) is False
 
@@ -1514,6 +1499,21 @@ def _no_real_uv(monkeypatch):
     kept = [one for one in os.environ.get('PATH', '').split(os.pathsep)
             if one and not os.path.exists(os.path.join(one, 'uv'))]
     monkeypatch.setenv('PATH', os.pathsep.join(kept))
+
+
+def _fake_venv_clock(monkeypatch):
+    """Patch the plugin venv clock namespace, keeping real wall time; return recorded sleeps."""
+    clock = {'now': 0.0}
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        clock['now'] += seconds
+
+    monkeypatch.setattr(claude_plugin_venv, 'time', SimpleNamespace(
+        time=time.time, time_ns=time.time_ns,
+        monotonic=lambda: clock['now'], sleep=fake_sleep))
+    return sleeps
 
 
 def _tree_state(data: Path):

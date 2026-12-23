@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -81,9 +82,17 @@ def test_missing_service_gives_up_within_the_bounded_wait_and_says_so(monkeypatc
     monkeypatch.setattr(svc, '_service_python', lambda: '/bin/true')
     monkeypatch.setattr(svc, '_spawn', lambda py: None)
     monkeypatch.setattr(svc, '_deps_importable', lambda: False)
-    started = time.monotonic()
+    clock = {'now': 0.0}
+    sleeps = []
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        clock['now'] += seconds
+
+    monkeypatch.setattr(svc, 'time', SimpleNamespace(
+        monotonic=lambda: clock['now'], sleep=fake_sleep))
     assert svc.tool_semantic_encoder_encode(['a query']) is None
-    assert time.monotonic() - started < 2.0
+    assert sleeps == [0.1, 0.1]
     note = svc.tool_semantic_encoder_miss_note()
     assert 'did not answer' in note and 'lexical' in note
 

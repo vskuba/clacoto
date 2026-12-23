@@ -180,6 +180,7 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
     Search: stop row loop first slow sibling, record ceiling starvation loop gate
     """
     calls = []
+    armed, cut = _fake_signal_timing(monkeypatch)
 
     def _stub(module_name, func_name, body):
         module = types.ModuleType(module_name)
@@ -192,7 +193,7 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
 
     def slow_record(data):
         calls.append('slow')
-        time.sleep(0.4)                      # far over the 20 ms ceiling armed below
+        cut()                                # the 20 ms ceiling fires inside the record
         return {'systemMessage': 'never lands'}
 
     _stub('fake_stop_loop', 'loop_gate', loop_gate)
@@ -208,6 +209,7 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
                                   checks=checks, events=events)
 
     assert calls == ['loop', 'slow']                       # the table order is the run order
+    assert armed == [0.02, 0.0]                            # armed for 20 ms, cleared after the cut
     assert outcome['answer'] == {'decision': 'block', 'reason': 'loop spoke'}
     assert 'ceiling' in outcome['skipped']['slow']         # the slow sibling was cut, the loop kept
 
@@ -253,11 +255,14 @@ def test_record_never_skipped_even_when_the_budget_is_spent(fake):
 
     Search: record never skipped budget spent show skipped
     """
-    import time
+    clock = {'now': 0.0}
+
+    def tick():
+        clock['now'] += 1.0
+        return clock['now']
 
     def slow(data):
         fake.calls.append('slow')
-        time.sleep(0.02)
         return {}
 
     slow_module = types.ModuleType('fake_check_slow')
@@ -270,6 +275,7 @@ def test_record_never_skipped_even_when_the_budget_is_spent(fake):
         .add('speaker', kind='show', answers={'systemMessage': 'late wisdom'}, budget_ms=0,
              tools=('Write',)) \
         .event('PostToolUse', 'Write', 'slow', 'journal', 'speaker')
+    fake._monkeypatch.setattr(ch, 'time', types.SimpleNamespace(monotonic=tick))
 
     outcome = ch.clacoto_hook_run('PostToolUse', 'Write',
                                   {'hook_event_name': 'PostToolUse', 'tool_name': 'Write',
@@ -487,9 +493,11 @@ def test_a_record_over_its_ceiling_is_stopped_and_said(fake, monkeypatch, capsys
 
     Search: record wall time ceiling cut dropped CLACOTO_HOOK_RECORD_CAP_MS
     """
+    armed, cut = _fake_signal_timing(monkeypatch)
+
     def sleepy(data):
         fake.calls.append('sleepy')
-        time.sleep(5)                                   # a record that forgot its place
+        cut()                                           # a record that forgot its place
         return {'systemMessage': 'too late'}
 
     module = types.ModuleType('fake_check_sleepy')
@@ -501,13 +509,11 @@ def test_a_record_over_its_ceiling_is_stopped_and_said(fake, monkeypatch, capsys
     monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '50')
     fake.event('PostToolUse', 'Bash', 'sleepy')
 
-    began = time.monotonic()
     outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
                                   'tool_input': {'command': 'ls'}, 'session_id': 't'})
-    spent = (time.monotonic() - began) * 1000
 
-    assert spent < 1500, f'the ceiling owes control back in ms, it took {spent:.0f}'
+    assert armed == [0.05, 0.0]
     assert outcome['answer'] == {} and outcome['ran'] == []
     assert outcome['skipped']['sleepy'] == 'stopped over the 50 ms ceiling'
     assert 'ran over its 50 ms ceiling' in capsys.readouterr().err
@@ -518,9 +524,10 @@ def test_a_record_under_an_off_ceiling_runs_to_its_end(fake, monkeypatch):
 
     Search: record ceiling off zero journal complete
     """
+    armed, _cut = _fake_signal_timing(monkeypatch)
+
     def slowish(data):
         fake.calls.append('slowish')
-        time.sleep(0.12)
         return {'systemMessage': 'slow and complete'}
 
     module = types.ModuleType('fake_check_slowish')
@@ -536,6 +543,7 @@ def test_a_record_under_an_off_ceiling_runs_to_its_end(fake, monkeypatch):
                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
                                   'tool_input': {'command': 'ls'}, 'session_id': 't'})
 
+    assert armed == []
     assert outcome['answer'] == {'systemMessage': 'slow and complete'}
     assert 'slowish' not in outcome['skipped']
 
@@ -545,9 +553,10 @@ def test_the_ceiling_of_a_record_never_cuts_a_gate(fake, monkeypatch):
 
     Search: gate never cut record ceiling deny worth waiting
     """
+    armed, _cut = _fake_signal_timing(monkeypatch)
+
     def thoughtful(data):
         fake.calls.append('thoughtful')
-        time.sleep(0.12)
         return {'permissionDecision': 'deny', 'permissionDecisionReason': 'held'}
 
     module = types.ModuleType('fake_check_thoughtful')
@@ -563,6 +572,7 @@ def test_the_ceiling_of_a_record_never_cuts_a_gate(fake, monkeypatch):
                                  {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
                                   'tool_input': {'command': 'ls'}, 'session_id': 't'})
 
+    assert armed == []
     assert outcome['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
     assert 'thoughtful' not in outcome['skipped']
 
@@ -577,9 +587,10 @@ def test_a_cut_record_check_leaves_a_journal_record(monkeypatch, tmp_path):
     monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
     monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '20')
     monkeypatch.setenv(ch.CLACOTO_HOOK_TIMING_ENV, '0')
+    armed, cut = _fake_signal_timing(monkeypatch)
 
     def sleepy(data):
-        time.sleep(0.3)                              # far over the 20 ms ceiling
+        cut()                                        # the 20 ms ceiling fires
         return {'systemMessage': 'the answer that is dropped'}
 
     module = types.ModuleType('fake_check_dropped')
@@ -598,6 +609,7 @@ def test_a_cut_record_check_leaves_a_journal_record(monkeypatch, tmp_path):
     assert len(timing) == 1
     assert timing[0]['session'] == 's-drop'
     why = timing[0]['payload']['skipped']['dropped']
+    assert armed == [0.02, 0.0]
     assert 'ceiling' in why and 'stopped over the' in why
     assert 'answer that is dropped' not in journal.read_text(encoding='utf-8')
 
@@ -1125,6 +1137,23 @@ class _Fake:
     def event(self, event, matcher='', *names):
         self._monkeypatch.setitem(ch.CLACOTO_HOOK_EVENTS, (event, matcher), tuple(names))
         return self
+
+
+def _fake_signal_timing(monkeypatch):
+    """Record ceiling timer arms and return the installed SIGALRM handler as a cut."""
+    armed = []
+
+    def fake_setitimer(which, seconds):
+        armed.append(seconds)
+        return (0.0, 0.0)
+
+    monkeypatch.setattr(ch.signal, 'setitimer', fake_setitimer)
+
+    def cut():
+        handler = ch.signal.getsignal(ch.signal.SIGALRM)
+        handler(ch.signal.SIGALRM, None)
+
+    return armed, cut
 
 
 def _old_route(module_name: str, func_name: str, payload: dict) -> str:
