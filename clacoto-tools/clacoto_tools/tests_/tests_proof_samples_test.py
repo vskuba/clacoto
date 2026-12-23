@@ -34,6 +34,56 @@ def test_sample_revert_bad(tmp_path):
     _check_sample('revert_bad', tmp_path)
 
 
+def test_sample_revert_not_from_copy_bad(tmp_path):
+    """A weak revert whose tests load another copy is not_from_copy."""
+    _check_sample('revert_not_from_copy_bad', tmp_path)
+
+
+def test_sample_weakened_good(tmp_path):
+    """A moved test and a test whose function is gone give no finding."""
+    _check_sample('weakened_good', tmp_path)
+
+
+def test_sample_weakened_bad(tmp_path):
+    """Removed assertion, test, skip, expected change and loosenings are found."""
+    _check_sample('weakened_bad', tmp_path)
+
+
+def test_sample_cannot_fail_good(tmp_path):
+    """Helpers, raises, mock asserts and executed conditionals give no finding."""
+    _check_sample('cannot_fail_good', tmp_path)
+
+
+def test_sample_cannot_fail_bad(tmp_path):
+    """No assertion, constant, after return and unrun conditionals are found."""
+    _check_sample('cannot_fail_bad', tmp_path)
+
+
+def test_sample_fix_good(tmp_path):
+    """A fix with a test failing on base and passing on head gives no finding."""
+    _check_sample('fix_good', tmp_path)
+
+
+def test_sample_fix_new_name_bad(tmp_path):
+    """A base failure only for a missing name is new_name_only."""
+    _check_sample('fix_new_name_bad', tmp_path)
+
+
+def test_sample_fix_unproven_bad(tmp_path):
+    """A fix with no test failing on base is not_proven."""
+    _check_sample('fix_unproven_bad', tmp_path)
+
+
+def test_sample_stub_good(tmp_path):
+    """Stubs matching the real signatures give no finding."""
+    _check_sample('stub_good', tmp_path)
+
+
+def test_sample_stub_bad(tmp_path):
+    """Every stub signature mismatch kind is found."""
+    _check_sample('stub_bad', tmp_path)
+
+
 def _git(repo, *args, env):
     """Run a git command in the sample repo."""
     subprocess.run(['git', '-C', str(repo), *args], check=True, env=env,
@@ -49,7 +99,10 @@ def _build_repo(sample: Path, dest: Path, env) -> None:
     _git(dest, 'commit', '-qm', 'base', env=env)
     shutil.copytree(sample / 'head', dest, dirs_exist_ok=True)
     _git(dest, 'add', '.', env=env)
-    _git(dest, 'commit', '-qm', 'head', '--allow-empty', env=env)
+    subject_file = sample / 'subject.txt'
+    subject = (subject_file.read_text(encoding='utf-8').strip()
+               if subject_file.exists() else 'head')
+    _git(dest, 'commit', '-qm', subject, '--allow-empty', env=env)
 
 
 def _check_sample(name: str, tmp_path: Path) -> None:
@@ -67,13 +120,18 @@ def _check_sample(name: str, tmp_path: Path) -> None:
         'PATH': os.environ['PATH'], 'HOME': str(tmp_path / 'home'),
         'PYTHONPATH': str(Path(__file__).resolve().parents[2]),
         'TESTS_PROOF_DEBUG': os.environ.get('TESTS_PROOF_DEBUG', ''), 'CLACOTO_TESTS_SANDBOX_OFF': '1',
+        'TESTS_PROOF_SAMPLE_ORIGIN': str(repo),
     }
     command = f'{sys.executable} -m pytest -q -p no:cacheprovider'
+    args = [sys.executable, '-m', 'clacoto_tools.tests_.tests_proof', str(repo),
+            '--base', 'HEAD~1', '--command', command]
+    only_file = sample / 'only.txt'
+    if only_file.exists():
+        args += ['--only', only_file.read_text(encoding='utf-8').strip()]
     proc = subprocess.run(
-        [sys.executable, '-m', 'clacoto_tools.tests_.tests_proof', str(repo),
-         '--base', 'HEAD~1', '--command', command],
-        capture_output=True, text=True, env=clean_env, timeout=120)
-    expected = (sample / 'expected.txt').read_text(encoding='utf-8').splitlines()
+        args, capture_output=True, text=True, env=clean_env, timeout=120)
+    expected = [line.replace('{repo}', str(repo))
+                for line in (sample / 'expected.txt').read_text(encoding='utf-8').splitlines()]
     got = proc.stdout.splitlines()
     # Header line 0 names the repo; line 1 names the checks. Both are
     # fixed except the path, so compare from the findings onward.

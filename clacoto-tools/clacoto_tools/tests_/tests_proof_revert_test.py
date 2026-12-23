@@ -8,13 +8,13 @@ import clacoto_tools.tests_.tests_proof_lang_python as adapter
 
 
 def test_revert_weak_when_old_body_still_passes(monkeypatch, tmp_path):
-    """Baseline green and reverted green means the test guards nothing."""
-    calls, coverage = _setup(monkeypatch, tmp_path, [0, 0])
+    """Baseline, old body and AssertionError control all stay green."""
+    calls, coverage = _setup(monkeypatch, tmp_path, [0, 0, 1])
     findings = revert.tests_proof_revert_run(
         {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
          'command': 'pytest'}, coverage)
     assert [(f['kind'], f['line']) for f in findings] == [('weak', 1)]
-    assert len(calls) == 2  # baseline, then the reverted run
+    assert len(calls) == 3  # baseline, reverted run, control run
 
 
 def test_revert_passes_when_old_body_falls(monkeypatch, tmp_path):
@@ -52,6 +52,43 @@ def test_revert_skips_new_functions(monkeypatch, tmp_path):
         {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
          'command': 'pytest'}, {'per_test': {}})
     assert findings == []
+
+
+def test_revert_not_from_copy_when_control_stays_green(monkeypatch, tmp_path):
+    """A green AssertionError control names the file the tests really loaded."""
+    calls, coverage = _setup(monkeypatch, tmp_path, [0, 0, 0])
+    other = tmp_path / 'installed' / 'calc.py'
+    other.parent.mkdir()
+    other.write_text('def add(a, b):\n    return a + b + 1\n', encoding='utf-8')
+    monkeypatch.setattr(
+        adapter, 'tests_proof_lang_python_loaded_files',
+        lambda copy, command, nodeids, qualified: [str(other.resolve())])
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, coverage)
+    assert [f['kind'] for f in findings] == ['not_from_copy']
+    assert 'installed/calc.py' in findings[0]['message']
+    assert len(calls) == 3
+
+
+def test_revert_control_runs_only_for_weak(monkeypatch, tmp_path):
+    """A signature-only fall has no AssertionError control run."""
+    (tmp_path / 'calc.py').write_text(
+        'def add(a, b):\n    return a + b + 1\n', encoding='utf-8')
+    calls = []
+
+    def fake_run(copy, command, nodeids, timeout=300):
+        calls.append(tuple(nodeids))
+        return [0, 0, 1][len(calls) - 1]
+
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_changed_functions',
+                        lambda repo, base, head: [_item(signature_changed=True)])
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_run', fake_run)
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, _setup_coverage(tmp_path))
+    assert [f['kind'] for f in findings] == ['signature_only']
+    assert len(calls) == 3
 
 
 def _item(signature_changed=False, is_new=False):

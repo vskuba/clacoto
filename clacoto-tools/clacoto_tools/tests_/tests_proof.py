@@ -10,13 +10,15 @@ network or date.
 
 The frame runs the registered checks in order and prints one sorted report.
 A check is one file: `tests_proof_lines` (every changed executable line
-runs) and `tests_proof_revert` (putting a function back to its old body
-makes a test fall). Check 1's coverage map feeds check 2, so the suite is
-traced once. Later checks — weakened tests, tests that cannot fail, a fix
-with a test failing on old code, stubs equal to the real signature, order,
-leftovers, error branches, counters, old-versus-new answers, parameter
-pairs, invariants — register as one file each with the same `ctx` shape and
-the same finding shape; the frame does not change.
+runs), `tests_proof_revert` (putting a function back to its old body makes
+a test fall), `tests_proof_weakened` (a changed test was not weakened),
+`tests_proof_cannot_fail` (a changed test can fail), `tests_proof_fix` (a
+fix has a test failing on old code) and `tests_proof_stub` (a stub has the
+real function's signature). Check 1's coverage map feeds check 2, so the
+suite is traced once. Later checks — order, leftovers, error branches,
+counters, old-versus-new answers, parameter pairs, invariants — register
+as one file each with the same `ctx` shape and the same finding shape;
+the frame does not change.
 
 The language lives behind an adapter (`tests_proof_lang_python` for
 pytest). The frame imports no `clacoto` and no project code: it works in
@@ -28,8 +30,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import clacoto_tools.tests_.tests_proof_cannot_fail as check_cannot_fail
+import clacoto_tools.tests_.tests_proof_repair as check_fix
 import clacoto_tools.tests_.tests_proof_lines as check_lines
 import clacoto_tools.tests_.tests_proof_revert as check_revert
+import clacoto_tools.tests_.tests_proof_stub as check_stub
+import clacoto_tools.tests_.tests_proof_weakened as check_weakened
 
 
 def tests_proof_default_base(repo) -> str:
@@ -70,14 +76,22 @@ def tests_proof_run(ctx: dict, only=None) -> dict:
     Search: run tests_proof, run all checks on a change
     Args:
         ctx: `{'repo', 'base', 'head', 'command'}` for the change.
-        only: check names to run (`'lines'`, `'revert'`); `None` runs all.
+        only: check names to run (`'lines'`, `'revert'`, `'weakened'`,
+        `'cannot_fail'`, `'fix'`, `'stub'`); `None` runs all.
     Returns:
-        `{'findings': [...], 'counts': {'lines': n, 'revert': n}}` with
-        findings sorted by file, line and kind.
+        `{'findings': [...], 'counts': {name: n, ...}}` with findings sorted
+        by file, line and kind.
     """
     checks = {'lines': check_lines.tests_proof_lines_run,
-              'revert': check_revert.tests_proof_revert_run}
+              'revert': check_revert.tests_proof_revert_run,
+              'weakened': check_weakened.tests_proof_weakened_run,
+              'cannot_fail': check_cannot_fail.tests_proof_cannot_fail_run,
+              'fix': check_fix.tests_proof_repair_run,
+              'stub': check_stub.tests_proof_stub_run}
     wanted = list(checks) if only is None else list(only)
+    unknown = [name for name in wanted if name not in checks]
+    if unknown:
+        raise ValueError(f'unknown check: {unknown[0]}')
     coverage = None
     findings = []
     for name in wanted:
@@ -88,7 +102,7 @@ def tests_proof_run(ctx: dict, only=None) -> dict:
         elif name == 'revert':
             findings.extend(checks[name](ctx, coverage))
         else:
-            raise ValueError(f'unknown check: {name}')
+            findings.extend(checks[name](ctx))
     findings.sort(key=lambda item: (item['file'], item['line'] or 0, item['kind']))
     counts = {name: sum(1 for item in findings if item['check'] == name)
               for name in checks}
@@ -102,16 +116,16 @@ def tests_proof_format(result: dict, ctx: dict) -> str:
     """
     lines = [
         f"tests_proof: repo={ctx['repo']} base={ctx['base']} head={ctx['head']}",
-        f"checks: lines, revert",
+        "checks: lines, revert, weakened, cannot_fail, fix, stub",
     ]
     for item in sorted(result['findings'],
                        key=lambda i: (i['file'], i['line'] or 0, i['kind'])):
         location = f"{item['file']}:{item['line']}" if item['line'] else item['file']
         lines.append(f"{location} [{item['kind']}] {item['message']}")
     counts = result['counts']
-    lines.append(
-        f"findings: {len(result['findings'])} "
-        f"(lines: {counts['lines']}, revert: {counts['revert']})")
+    order = ('lines', 'revert', 'weakened', 'cannot_fail', 'fix', 'stub')
+    parts = ', '.join(f"{name}: {counts.get(name, 0)}" for name in order)
+    lines.append(f"findings: {len(result['findings'])} ({parts})")
     return '\n'.join(lines)
 
 
@@ -136,7 +150,10 @@ if __name__ == '__main__':
     parser.add_argument('--command', default=None,
                         help='test command (default: pytest -q -p no:cacheprovider)')
     parser.add_argument('--only', default=None,
-                        help='comma-separated checks to run: lines, revert')
+                        help='comma-separated checks to run: lines, revert, '
+                             'weakened, cannot_fail, fix, stub')
+    parser.add_argument('--fix', action='store_true',
+                        help='run the fix check even when the commit does not say fix')
     parser.add_argument('--json', action='store_true', help='print the result as JSON')
     args = parser.parse_args()
 
@@ -146,7 +163,7 @@ if __name__ == '__main__':
     command = args.command or ' '.join(tests_proof_default_command())
     only = args.only.split(',') if args.only else None
     result = tests_proof_run({'repo': repo, 'base': base, 'head': head,
-                              'command': command}, only=only)
+                              'command': command, 'fix': args.fix}, only=only)
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True))
     else:

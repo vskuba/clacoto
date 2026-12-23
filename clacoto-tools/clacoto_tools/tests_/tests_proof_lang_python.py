@@ -62,6 +62,30 @@ def tests_proof_lang_python_changed_files(repo, base, head) -> list:
     return sorted(p for p in out.splitlines() if p.endswith('.py'))
 
 
+def tests_proof_lang_python_path_is_test(path) -> bool:
+    """Whether a repository path is a test file under the pytest naming rules.
+
+    Search: is a path a test file, pytest test file naming
+    """
+    name = Path(path).name
+    if name == 'conftest.py':
+        return True
+    if name.startswith('test_') and name.endswith('.py'):
+        return True
+    if name.endswith('_test.py'):
+        return True
+    return 'tests' in Path(path).parts
+
+
+def tests_proof_lang_python_tests_changed_files(repo, base, head) -> list:
+    """Changed test files between base and head, sorted, repo-relative.
+
+    Search: changed test files between refs, list tests touched by a change
+    """
+    return [path for path in tests_proof_lang_python_changed_files(repo, base, head)
+            if tests_proof_lang_python_path_is_test(path)]
+
+
 def tests_proof_lang_python_file_text(repo, ref, path) -> str:
     """File content at a ref; empty string when the path is absent there.
 
@@ -273,6 +297,49 @@ def tests_proof_lang_python_coverage(repo, command, files, timeout: int = 900) -
             'returncode': proc.returncode}
 
 
+def tests_proof_lang_python_coverage_nodes(repo, command, files, nodeids,
+                                            timeout: int = 900) -> dict:
+    """Trace only the given test nodes and map lines to them.
+
+    Search: trace selected test nodes, coverage of named tests only
+    """
+    repo = Path(repo)
+    targets = sorted({str((repo / f).resolve()) for f in files})
+    if not nodeids:
+        return {'per_test': {}, 'session': set(), 'returncode': 0}
+    with tempfile.TemporaryDirectory(prefix='tests_proof_trace_') as tmp:
+        plugin = Path(tmp) / '_tests_proof_trace.py'
+        plugin.write_text(_TRACE_PLUGIN, encoding='utf-8')
+        out_base = str(Path(tmp) / 'trace')
+        env = dict(os.environ)
+        env['PYTHONPATH'] = tmp + os.pathsep + env.get('PYTHONPATH', '')
+        env['TESTS_PROOF_TRACE_OUT'] = out_base
+        env['TESTS_PROOF_TRACE_FILES'] = json.dumps(targets)
+        env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
+        argv = _strip_positionals(_prepare_command(command)) + list(nodeids)
+        if '_tests_proof_trace' not in argv:
+            argv += ['-p', '_tests_proof_trace']
+        if 'no:cacheprovider' not in argv:
+            argv += ['-p', 'no:cacheprovider']
+        if '-n' in argv and 'xdist' not in argv:
+            argv += ['-p', 'xdist']
+        proc = subprocess.run(
+            argv, cwd=str(repo), env=env, capture_output=True, text=True,
+            timeout=timeout)
+        per_test = {}
+        session = set()
+        for out_file in sorted(Path(tmp).glob('trace-*.json')):
+            data = json.loads(out_file.read_text(encoding='utf-8'))
+            for nodeid, lines in data.get('per_test', {}).items():
+                per_test.setdefault(nodeid, set()).update(
+                    (str((repo / f).resolve()), int(line)) for f, line in lines)
+            session.update(
+                (str((repo / f).resolve()), int(line))
+                for f, line in data.get('session', []))
+    return {'per_test': per_test, 'session': session,
+            'returncode': proc.returncode}
+
+
 def tests_proof_lang_python_tests_run(repo, command, nodeids, timeout: int = 300) -> int:
     """Run only the given test nodes in a copy; return the exit code.
 
@@ -289,6 +356,38 @@ def tests_proof_lang_python_tests_run(repo, command, nodeids, timeout: int = 300
         argv, cwd=str(repo), env=env, capture_output=True, text=True, timeout=timeout)
     return proc.returncode
 
+
+
+def tests_proof_lang_python_loaded_files(repo, command, nodeids, qualified,
+                                         timeout: int = 300) -> list:
+    """Files whose executing code carried the function's name during a test run.
+
+    Search: which file a test loads, trace the loaded copy of a function
+    """
+    if not nodeids:
+        return []
+    with tempfile.TemporaryDirectory(prefix='tests_proof_loaded_') as tmp:
+        plugin = Path(tmp) / '_tests_proof_loaded.py'
+        plugin.write_text(_LOADED_PLUGIN, encoding='utf-8')
+        out = Path(tmp) / 'loaded.json'
+        env = dict(os.environ)
+        env['PYTHONPATH'] = tmp + os.pathsep + env.get('PYTHONPATH', '')
+        env['TESTS_PROOF_LOADED_OUT'] = str(out)
+        env['TESTS_PROOF_LOADED_NAME'] = qualified.rsplit('.', 1)[-1]
+        env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
+        argv = _strip_positionals(_prepare_command(command)) + list(nodeids)
+        if '_tests_proof_loaded' not in argv:
+            argv += ['-p', '_tests_proof_loaded']
+        if 'no:cacheprovider' not in argv:
+            argv += ['-p', 'no:cacheprovider']
+        if '-n' in argv and 'xdist' not in argv:
+            argv += ['-p', 'xdist']
+        subprocess.run(
+            argv, cwd=str(repo), env=env, capture_output=True, text=True,
+            timeout=timeout)
+        if not out.exists():
+            return []
+        return sorted(set(json.loads(out.read_text(encoding='utf-8'))))
 
 
 def _strip_positionals(argv: list) -> list:
@@ -402,4 +501,31 @@ def pytest_sessionfinish(session, exitstatus):
     base = os.environ["TESTS_PROOF_TRACE_OUT"]
     with open(f"{base}-{os.getpid()}.json", "w", encoding="utf-8") as fh:
         json.dump({"per_test": _RESULTS, "session": sorted(_SESSION)}, fh)
+'''
+
+
+# Records the files whose frames carry the name of the function under control.
+_LOADED_PLUGIN = '''\
+"""Trace the loaded file of a function (generated, temp only)."""
+import json
+import os
+import sys
+
+_NAME = os.environ["TESTS_PROOF_LOADED_NAME"]
+_FILES = set()
+
+
+def _tracer(frame, event, arg):
+    if event == "call" and frame.f_code.co_name == _NAME:
+        _FILES.add(frame.f_code.co_filename)
+    return _tracer
+
+
+def pytest_configure(config):
+    sys.settrace(_tracer)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    with open(os.environ["TESTS_PROOF_LOADED_OUT"], "w", encoding="utf-8") as fh:
+        json.dump(sorted(_FILES), fh)
 '''

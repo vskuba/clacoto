@@ -1,0 +1,2 @@
+calc.py:5 [not_from_copy] calc_limit: tests stay green with AssertionError; tests load calc.py
+findings: 1 (lines: 0, revert: 1, weakened: 0, cannot_fail: 0, fix: 0, stub: 0)
