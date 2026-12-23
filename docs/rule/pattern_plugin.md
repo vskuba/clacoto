@@ -7,8 +7,8 @@
 Search: plugin repository shape, plugin manifest fields, plugin package folder, plugin name and version, plugin skills and hooks, plugin base dependency
 
 The manifest, project file, package folder, skills and hooks sit at the repository root. The
-checker lives in `src/clacoto/pattern_/pattern_plugin.py`; this page is its description. The skills
-a plugin ships have their own page: [`pattern_skill.md`](pattern_skill.md).
+`lekalo14` check holds the manifest pattern and its validators; this page is their description.
+The skills a plugin ships have their own page: [`pattern_skill.md`](pattern_skill.md).
 
 ## 1. What it is for
 
@@ -30,8 +30,8 @@ package folder is still a plugin and gets a finding; the manifest says what it c
 
 At the repository root: `.claude-plugin/plugin.json`, `pyproject.toml` and the package folder
 `<snake_case name>/__init__.py`. Skills live under `skills/<name>/SKILL.md`; hooks live under
-`hooks/` and their commands are listed in `hooks/hooks.json`. The checker is
-`src/clacoto/pattern_/pattern_plugin.py`; this page describes the kind.
+`hooks/` and their commands are listed in `hooks/hooks.json`. The `lekalo14` pattern is `plugin` and
+its validators are in `.lekalo14/validators/`; this page describes the kind.
 
 ## 4. The shape
 
@@ -83,26 +83,26 @@ version = "0.1.0"
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `plugin_package_folder` | stop | lint | the repository root has `<snake_case name>/__init__.py` | a package under `src/` is not what the plugin layout expects |
-| `plugin_name_pair` | stop | lint | the manifest name equals the `pyproject.toml` `[project] name` | two names for one plugin make the install ambiguous |
-| `plugin_version_pair` | stop | lint | the manifest version equals the `pyproject.toml` `[project] version` | a release must not ship two versions |
-| `plugin_layout` | stop | lint | every skill is `skills/<name>/SKILL.md` and every hook command target exists | a missing skill page or hook file breaks the plugin at run time |
-| `plugin_base` | stop | lint | an add-on names `clacoto@clacoto` and carries both base bounds; the base carries neither | an add-on without bounds accepts a base it was never tested with |
-| `plugin_fields` | stop | lint | the manifest carries the required official name and the fields all our plugins share | a manifest without its metadata is hard to list, install and trust |
+| `plugin_folder` | stop | `lekalo14` | the repository root has `<snake_case name>/__init__.py` | a package under `src/` is not what the plugin layout expects |
+| `plugin_name` | stop | `lekalo14` | the manifest name equals the `pyproject.toml` `[project] name` | two names for one plugin make the install ambiguous |
+| `plugin_version` | stop | `lekalo14` | the manifest version equals the `pyproject.toml` `[project] version` | a release must not ship two versions |
+| `plugin_hooks` | stop | `lekalo14` | every skill is `skills/<name>/SKILL.md` and every hook command target exists | a missing skill page or hook file breaks the plugin at run time |
+| `plugin_base` | stop | `lekalo14` | an add-on names `clacoto@clacoto` and carries both base bounds; the base carries neither | an add-on without bounds accepts a base it was never tested with |
+| `plugin_fields` | stop | `lekalo14` | the manifest carries the required official name and the fields all our plugins share | a manifest without its metadata is hard to list, install and trust |
 
 ## 6. Exceptions
 
-The manifest is JSON and has no comments. A finding reported on `plugin.json` therefore cannot be
-allowed; fix the manifest. A finding reported on a file that can carry a comment (a skill page, a
-Python file or `pyproject.toml`) can use `pattern_lint: allow <rule> — <why>` in that file, as
-described in [`pattern.md`](pattern.md) § 6. An allow marker without a reason is a stop.
+An exception is an entry in `.lekalo14/exceptions.yaml`, as described in
+[`pattern.md`](pattern.md) § 6. The manifest is JSON and has no comments, so an exception is the
+only way to silence a finding there; it names the manifest, the fault and the reason.
 
-```text
-❌ pattern_lint: allow plugin_name_pair — the names differ on purpose
-✅ pattern_lint: allow plugin_name_pair — the published name differs while the migration lasts
+```yaml
+.claude-plugin/plugin.json:
+  plugin_name: the published name differs while the migration lasts
 ```
 
-The wrong line hides a real mismatch. The right line names the reason and the end of the exception.
+The entry names the reason and the end of the exception; a reason that hides a real mismatch is
+still the reviewer's question.
 
 ## 7. Moving old ones
 
@@ -111,4 +111,4 @@ The wrong line hides a real mismatch. The right line names the reason and the en
 3. Make the manifest name and version equal to `pyproject.toml`.
 4. Put every skill under `skills/<name>/SKILL.md` and every hook target under the path named in
    `hooks/hooks.json`.
-5. Run `python -m clacoto.pattern_.pattern_lint .` and move the findings to zero.
+5. Run `lekalo14 check .` and move the findings to zero.

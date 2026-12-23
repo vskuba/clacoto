@@ -216,6 +216,8 @@ jsonschema-specifications==2025.9.1
     # via jsonschema
 lazy-importer==0.1.0 ; python_full_version >= '3.11' and python_full_version < '3.15'
     # via importlib-metadata
+lekalo14 @ git+https://github.com/vskuba/lekalo14@c6cc3f50663c44522d0c6678d13985c70d4b5123 ; python_full_version >= '3.11'
+    # via clacoto
 logfire==6.0.1 ; python_full_version < '3.11'
     # via pydantic-ai-slim
 logfire==6.2.0 ; python_full_version >= '3.11'
@@ -453,6 +455,7 @@ pywin32==312 ; sys_platform == 'win32'
 pyyaml==6.0.5
     # via
     #   clacoto-tools
+    #   lekalo14
     #   pydantic-ai-slim
     #   pydantic-evals
 qdrant-client==1.20.1

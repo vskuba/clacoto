@@ -1,0 +1,155 @@
+tool:
+  description: One tool an agent can run
+  files:
+    - "src/clacoto/**/{name}.py"
+    - "clacoto-tools/clacoto_tools/**/{name}.py"
+    - "hooks/claude_hook/**/{name}.py"
+    - "scripts/claude_plugin/{name}.py"
+  except:
+    - "**/__init__.py"
+    - "**/*_test.py"
+    - "**/conftest.py"
+    - "**/settings_/settings.py"
+    - "**/event_/event.py"
+    - "**/check_/checks.py"
+    - "**/data_/data.py"
+    - "**/tests_proof_samples/**"
+    - "**/*_test_helpers.py"
+  comment:
+    contain: ["Search: *", "Documentation: *"]
+  code:
+    not_contain: ["*ConfigSetting(key*", "*EventRecord(kind*", "*ServiceRecord(name*"]
+
+test:
+  description: The tests of one module
+  files: "**/{name}_test.py"
+  except:
+    - "**/tests_proof_samples/**"
+    - "**/project_test.py"
+  code:
+    contain: "def test_*(*"
+
+test_helper:
+  description: The helpers of the tests of one module
+  files: "**/{name}_test_helpers.py"
+  comment:
+    contain: ["Search: *", "Documentation: *"]
+
+settings:
+  description: The settings of one package
+  files:
+    - "src/clacoto/settings_/settings.py"
+    - "clacoto-tools/clacoto_tools/settings_/settings.py"
+  code:
+    contain: "*ConfigSetting(*"
+  validators: [setting_key, setting_fields, setting_default, setting_owner, setting_copy, setting_unused]
+
+events:
+  description: The journal events of one package
+  files:
+    - "src/clacoto/event_/event.py"
+    - "clacoto-tools/clacoto_tools/event_/event.py"
+  code:
+    contain: "*EventRecord(*"
+  validators: [event_unique, event_declared, event_unwritten, event_fields]
+
+declarations:
+  description: The checks and the data files of one package
+  files:
+    - "**/check_/checks.py"
+    - "**/data_/data.py"
+  comment:
+    contain: "Search: *"
+
+page:
+  description: A page about one tool
+  files:
+    - "docs/tool/{name}.md"
+    - "clacoto-tools/docs/tool/{name}.md"
+  text:
+    contain: ["# * — *", "> *", "Search: *"]
+  comment:
+    contain: "docs_lint:synced*"
+  validators: [page_fresh, page_cyrillic]
+
+guide:
+  description: A guide, a rule or a reference page
+  files:
+    - "docs/guide/{name}.md"
+    - "docs/rule/{name}.md"
+    - "docs/reference/{name}.md"
+    - "clacoto-tools/docs/guide/{name}.md"
+    - "clacoto-tools/docs/reference/{name}.md"
+  text:
+    contain: ["# * — *", "> *", "Search: *"]
+  validators: [page_fresh, page_cyrillic]
+
+intro:
+  description: The first page of a repository or of a set of pages
+  files:
+    - ".claude/CLAUDE.md"
+    - "clacoto-tools/README.md"
+    - "docs/readme.md"
+    - "clacoto-tools/docs/readme.md"
+  text:
+    contain: ["# *"]
+  validators: [page_cyrillic]
+
+skill:
+  description: A skill of Claude Code
+  files: "skills/*/SKILL.md"
+  text:
+    contain: ["name: *", "description: *", "# *"]
+  validators:
+    - skill_name
+    - skill_fields
+    - skill_command
+    - skill_link
+    - internal.value_unique: {line: "name: *", in: "skills/*/SKILL.md"}
+
+plugin:
+  description: The manifest of the plugin
+  files: ".claude-plugin/plugin.json"
+  text:
+    contain: ['"name": "*"*', '"version": "*"*', '"description": "*"*', '"author": *', '"repository": "*"*', '"keywords": *']
+  validators: [plugin_folder, plugin_name, plugin_version, plugin_hooks, plugin_base]
+
+docs_link:
+  description: The core package's link to the repository docs
+  files: "src/clacoto/docs"
+
+widget:
+  description: The text a hook shows
+  files:
+    - "hooks/claude_hook/widgets/*"
+    - "hooks/claude_hook/hook_widgets.json"
+
+other:
+  description: A file that is none of the entities above
+  files:
+    - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/**"
+    - "clacoto-tools/clacoto_tools/**/*.txt"
+    - "clacoto-tools/clacoto_tools/**/*.json"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/*.mjs"
+    - "src/clacoto/**/*.txt"
+    - "src/clacoto/project/template/*.tmpl"
+    - "src/clacoto/project/bin/*"
+    - "src/clacoto/docs_/about/*"
+    - "src/clacoto/code_/code_overengineering_php_dump.php"
+    - "bin/*"
+    - "src/clacoto/project/project_test.py"
+    - "hooks/hook.sh"
+    - "hooks/hooks.json"
+    - "clacoto-tools/LICENSE"
+    - "clacoto-tools/MANIFEST.in"
+    - "clacoto-tools/pyproject.toml"
+    - "clacoto-tools/setup.py"
+    - "docs/reference/clacoto_about.html"
+    - ".clacoto/env.json"
+    - ".claude-plugin/marketplace.json"
+    - "MANIFEST.in"
+    - "setup.py"
+    - "sitecustomize.py"
+    - "clacoto_settings_source_plugin.py"
+    - ".spell-allow"
+    - "uv.lock"

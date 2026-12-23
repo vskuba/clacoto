@@ -7,7 +7,7 @@ Documentation: clacoto_journal
 Every kind written from this package is declared once here, with its meaning and its
 payload field table (see `clacoto_tools.event_.event` for the `EventRecord` shape and
 the universal kinds). `clacoto_journal_append` checks each payload against its record
-at write time; the `pattern_event` lint reads these declarations by `ast` and stops a
+at write time; the `lekalo14` event validators read these declarations by `ast` and stops a
 kind written but not declared, a literal field the record does not know, or a record
 declared twice. A kind an add-on writes is declared by the add-on, in its own
 `event_/event.py`, and registered with `clacoto_journal_register`.

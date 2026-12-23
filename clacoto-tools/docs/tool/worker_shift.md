@@ -6,7 +6,6 @@
 
 Search: one rq job per installation, recurring background job with a redis lock, keep a worker shift alive, revive a worker shift
 
-<!-- pattern_lint: allow cyrillic — the quoted Russian word is language data -->
 
 ## 1. Purpose
 
@@ -176,6 +175,6 @@ async def my_worker_keep_stop():       # on a server's stop
   serve by two orders.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          aba772e0
+page          9b01e26a
 worker_shift  73e2f718
 -->

@@ -19,7 +19,7 @@ parentheses is the one answered with `look`. "By find type" — the tool decides
 | `cyrillic` | `code_cyrillic` + `tool_typo_cyrillic` | stop/look | names **and dictionary keys** in Latin letters — the rule in `rule/code_latin.md` § 1; a foreign key is marked `# cyrillic-key: reason`; a finding on an old line that only moved is `look` |
 | `lint` | `code_lint` | stop/look | the tool pattern: order, names, docstrings, Search lines (`rule/pattern_tool.md`) |
 | `docs_lint` | `docs_lint` | stop (docs not moved — a note) | a documentation page breaking the docs pattern, caught before the suite runs (`tool/docs_lint.md`) |
-| `pattern_lint` | `pattern_lint` | stop (no pattern files / no base — a note) | a pattern-rule stop new against the base — an old stop is debt, never a hold; stops are counted per file and kind, so one more of the same kind is new (`rule/pattern.md`) |
+| `lekalo14` | `lekalo14` | stop (no `.lekalo14` folder — a note) | a declared pattern, validator, exception or debt fault in the tree; every fault stops a land (`rule/pattern.md`) |
 | `deploy_lint` | `deploy_lint` repository rules (`--stage land`) | stop | a repository release rule a landing can hold: versions, floors, git pins, unique scripts/entry points/modules, clean services, current-only runtime paths, API level or a deploy rule without an existing holder; release-only rules do not block a land |
 | `debt` | `code_lint` (`--full` counts) | stop (a rule grew) / note (no base) | the debt ratchet: a rule whose whole-tree count grew since the base holds the deploy; paying debt down never holds (`tool/code_lint.md`) |
 | `env` | `config_env` | stop (no registry page — a note) | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
@@ -54,5 +54,5 @@ parentheses is the one answered with `look`. "By find type" — the tool decides
 * `tool/deploy_integrate.md` — where the checks sit in the landing loop
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0c99e806
+page          218b40a7
 -->

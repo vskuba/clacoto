@@ -18,7 +18,6 @@ _HEADING = re.compile(r'^(#{1,6})\s+(.+?)\s*$')
 _NUMBER = re.compile(r'^(\d+(?:\.\d+)*)\.?\s+(.+)$')
 _LINK = re.compile(r'(?<!!)\[[^\]]*\]\(([^)\s]+)\)')
 _CODE = re.compile(r'`[^`]*`')
-_ALLOW = re.compile(r'<!--\s*pattern_lint:\s*allow\s+(\w+)\s*(?:—|--|-)\s*(.+?)\s*-->')
 _GENERATED = re.compile(r'<!--\s*docs_lint:\s*generated\s*(?:—|--|-)\s*(.+?)\s*-->')
 _SYNCED = re.compile(r'\n*<!--\s*docs_lint:synced\b((?:(?!-->).)*)-->\s*\Z', re.S)
 
@@ -51,8 +50,7 @@ def docs_page_parse(text: str) -> dict:
     Returns:
         dict: `title`, `about` (the part after the dash), `summary` (the first blockquote),
         `search` (list of phrases), `sections` (`level`, `number`, `title`, `line`), `links`
-        (`target`, `line`), `code` (`line`, `text` of every line inside a fence), `allows`
-        (`rule`, `why`, `line`), `generated` (the render command or an empty string), `synced`
+        (`target`, `line`), `code` (`line`, `text` of every line inside a fence), `generated` (the render command or an empty string), `synced`
         (the raw rows of the fingerprint block; it counts only at the very end of the page), `body` (the text without that block) and
         `lines` (how many lines the body has).
     """
@@ -60,7 +58,7 @@ def docs_page_parse(text: str) -> dict:
     synced = [row.strip() for row in found.group(1).splitlines()[1:] if row.strip()] if found else []
     body = (_SYNCED.sub('\n', text).rstrip() + '\n') if found else text
     page = {'title': '', 'about': '', 'summary': '', 'search': [], 'sections': [], 'links': [],
-            'code': [], 'allows': [], 'generated': '', 'synced': synced, 'body': body,
+            'code': [], 'generated': '', 'synced': synced, 'body': body,
             'lines': len(body.splitlines())}
     fence, quote = '', []
     for number, line in enumerate(body.splitlines(), 1):
@@ -93,8 +91,6 @@ def _prose_line(page: dict, quote: list, number: int, line: str) -> None:
         quote.append(line[1:].strip())
     elif line.startswith('Search:') and not page['sections'] and not page['search']:
         page['search'] = [one.strip() for one in line[7:].split(',') if one.strip()]
-    for allow in _ALLOW.finditer(_CODE.sub('', line)):
-        page['allows'].append({'rule': allow.group(1), 'why': allow.group(2), 'line': number})
     made = _GENERATED.search(_CODE.sub('', line))
     if made:
         page['generated'] = made.group(1)

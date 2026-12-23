@@ -31,7 +31,6 @@ without tools     = measurement − time_for_tool_steps + Σ creation_minutes
 
 The weights — the `TOOL_COST_W_*` constants in the module, changed only there:
 
-<!-- pattern_lint: allow cyrillic — Russian fix-words in commit messages are the data the check reads -->
 
 | Multiplier | What is counted | Why so |
 |---|---|---|
@@ -111,6 +110,6 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_cost_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          48a11454
+page          686cc314
 tool_cost     eae4bab0
 -->

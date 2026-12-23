@@ -38,7 +38,7 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 # `clacoto_tools.path` is the universal paths/roots bootstrap, not core: every universal tool may
 # import it (universal → universal), and the core uses it too (core → universal, allowed).
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',
-                  'claude_hook', 'claude_plugin', 'docs_', 'event_', 'pattern_', 'settings_',
+                  'claude_hook', 'claude_plugin', 'docs_', 'event_', 'settings_',
                   'check_', 'data_')
 
 # The consumer project's adapter to the layer: the fixed-name package in

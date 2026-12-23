@@ -5,6 +5,7 @@ import json
 
 
 import os
+import re
 
 
 import shutil
@@ -76,6 +77,10 @@ BREAKING = {
     'current_generation_complete': 'test_current_generation_complete_breaks',
     'installed_versions_match_list': 'test_installed_versions_match_list_breaks',
     'services_run_current': 'test_services_run_current_breaks',
+    'service_unit_installed': 'test_service_unit_installed_breaks',
+    'service_active': 'test_service_active_breaks',
+    'service_health_live': 'test_service_health_live_breaks',
+    'service_runtime': 'test_service_runtime_breaks',
     'previous_generation_complete': 'test_previous_generation_complete_breaks',
     'release_lists_not_orphaned': 'test_release_lists_not_orphaned_breaks_without_a_live_lock',
     'plugin_copies_match_list': 'test_plugin_copies_match_list_breaks',
@@ -188,6 +193,25 @@ def test_git_pins_agree_accepts_core_omitted_by_uv_export(tmp_path):
             'source = { editable = "clacoto-tools" }\n')
     _write(root / 'uv.lock', lock)
     _assert_ok(deploy_lint(str(root)))
+
+
+@pytest.mark.parametrize('dynamic', [True, False])
+def test_git_pins_agree_reads_the_files_pyproject_names(tmp_path, dynamic):
+    """With `dynamic` dependencies a git pin in a requirement file is pyproject's own; else it is not."""
+    pin = 'checker @ git+https://github.com/vskuba/checker@' + FULL
+    root = _make_repo(tmp_path, dependencies=[], pinned=pin + '\n')
+    _write(root / 'requirements-dev.txt', pin + ' ; python_version >= "3.11"\n')
+    if dynamic:
+        path = root / 'pyproject.toml'
+        path.write_text(re.sub(r'(?m)^dependencies = .*$', 'dynamic = ["dependencies"]',
+                               path.read_text(encoding='utf-8'), count=1), encoding='utf-8')
+    _write(root / 'uv.lock', '[[package]]\nname = "checker"\nversion = "1.0.0"\n'
+           'source = { git = "https://github.com/vskuba/checker?rev=' + FULL + '#' + FULL + '" }\n')
+    result = deploy_lint(str(root))
+    if dynamic:
+        _assert_ok(result)
+    else:
+        _assert_stop(result, 'git_pins_agree')
 
 
 def test_git_pins_agree_stops_when_omitted_package_is_exported_with_other_commit(tmp_path):
@@ -606,6 +630,93 @@ def test_services_run_current_scheduled_good(tmp_path, monkeypatch):
     assert _rule(res, 'services_run_current')['status'] == 'ok'
 
 
+def test_service_unit_installed_good(tmp_path, monkeypatch):
+    """The installed unit and timer equal the text rendered from the release record."""
+    fix = _live_service_machine(tmp_path)
+    _live_patch_service(fix, monkeypatch)
+    _assert_ok(deploy_lint(machine=True, data_dir=str(fix['data']),
+                           claude_home=str(fix['claude'])))
+
+
+def test_service_unit_installed_breaks(tmp_path, monkeypatch):
+    """A missing installed unit stops the machine lint."""
+    fix = _live_service_machine(tmp_path)
+    _live_patch_service(fix, monkeypatch)
+    (fix['units'] / 'clacoto-svc.service').unlink()
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+    _assert_stop(res, 'service_unit_installed')
+    assert any('is missing' in one['fact']
+               for one in _rule(res, 'service_unit_installed')['findings'])
+
+
+def test_service_active_good(tmp_path, monkeypatch):
+    """An active unit passes the live active rule."""
+    fix = _live_service_machine(tmp_path)
+    _live_patch_service(fix, monkeypatch)
+    _assert_ok(deploy_lint(machine=True, data_dir=str(fix['data']),
+                           claude_home=str(fix['claude'])))
+
+
+def test_service_active_breaks(tmp_path, monkeypatch):
+    """An inactive unit stops the machine lint."""
+    fix = _live_service_machine(tmp_path)
+    _live_patch_service(fix, monkeypatch)
+    monkeypatch.setattr(dm, 'systemd_status_get',
+                        lambda unit, user=True: {'state': 'inactive', 'pid': 0})
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+    _assert_stop(res, 'service_active')
+    assert any('not active' in one['fact']
+               for one in _rule(res, 'service_active')['findings'])
+
+
+def test_service_health_live_good(tmp_path, monkeypatch):
+    """A ported service answers 200 with its name and the installed runtime version."""
+    fix = _live_service_machine(tmp_path, port=18997)
+    _live_patch_service(fix, monkeypatch)
+    monkeypatch.setattr(dm, 'systemd_service_record_health_ask', lambda record: {
+        'ok': True, 'status': 200, 'url': 'http://127.0.0.1:18997/health', 'reason': '',
+        'json': {'service': 'clacoto-svc', 'version': '0.2.0'}})
+    _assert_ok(deploy_lint(machine=True, data_dir=str(fix['data']),
+                           claude_home=str(fix['claude'])))
+
+
+def test_service_health_live_breaks(tmp_path, monkeypatch):
+    """A health answer other than 200 stops the machine lint with the real reason."""
+    fix = _live_service_machine(tmp_path, port=18997)
+    _live_patch_service(fix, monkeypatch)
+    monkeypatch.setattr(dm, 'systemd_service_record_health_ask', lambda record: {
+        'ok': False, 'status': 503, 'url': 'http://127.0.0.1:18997/health',
+        'reason': 'HTTP 503'})
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+    _assert_stop(res, 'service_health_live')
+    assert any('HTTP 503' in one['fact']
+               for one in _rule(res, 'service_health_live')['findings'])
+
+
+def test_service_runtime_good(tmp_path, monkeypatch):
+    """A process running the current generation passes the runtime rule."""
+    fix = _live_service_machine(tmp_path)
+    _live_patch_service(fix, monkeypatch)
+    _assert_ok(deploy_lint(machine=True, data_dir=str(fix['data']),
+                           claude_home=str(fix['claude'])))
+
+
+def test_service_runtime_breaks(tmp_path, monkeypatch):
+    """A process running an older generation stops the machine lint."""
+    fix = _live_service_machine(tmp_path)
+    _live_patch_service(fix, monkeypatch)
+    monkeypatch.setattr(dm, '_lint_process_generation',
+                        lambda pid, data, cmdline: '0.1.0@old')
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+    _assert_stop(res, 'service_runtime')
+    assert any('0.1.0@old' in one['fact']
+               for one in _rule(res, 'service_runtime')['findings'])
+
+
 def test_previous_generation_complete_good(tmp_path):
     """Checks previous generation complete good."""
     _assert_ok(deploy_lint(machine=True, data_dir=str(_make_machine(tmp_path)['data']),
@@ -789,7 +900,9 @@ def test_real_release_machine_lint_is_ok_with_all_six_rules_decided(tmp_path, mo
             'release_lists_not_orphaned', 'plugin_copies_match_list',
             'no_bak_units', 'plugin_copies_within_keep', 'registry_rows_have_folder',
             'no_dropin_changes_execstart', 'no_masked_unit', 'one_core_data_folder',
-            'current_moved_only_by_release', 'installed_copies_not_newer_than_list'}
+            'current_moved_only_by_release', 'installed_copies_not_newer_than_list',
+            'service_unit_installed', 'service_active', 'service_health_live',
+            'service_runtime'}
     finally:
         fix['server'].shutdown()
         fix['server'].server_close()
@@ -1560,6 +1673,32 @@ def _service_machine(tmp_path, schedule=''):
     _write(fix['units'] / 'svc.service',
            f'[Service]\nExecStart={fix["data"]}/venvs/current/bin/python -m svc\n')
     return fix
+
+
+def _live_service_machine(tmp_path, schedule='', port=0):
+    """A machine fixture with one complete service record, rendered unit and timer."""
+    record = {
+        'name': 'clacoto-svc', 'description': 'Demo service', 'command': 'svc-cli',
+        'port': port, 'health': '/health' if port else '', 'schedule': schedule,
+    }
+    fix = _make_machine(tmp_path, services=[record])
+    _write(fix['data'] / 'venvs' / fix['stamp'] / 'bin' / 'svc-cli', '')
+    fix['units'].mkdir(parents=True, exist_ok=True)
+    runtime = fix['data'] / 'venvs' / 'current'
+    parsed = dm.ServiceRecord(**record)
+    _write(fix['units'] / 'clacoto-svc.service',
+           dm.systemd_service_record_unit(parsed, runtime))
+    if schedule:
+        _write(fix['units'] / 'clacoto-svc.timer',
+               dm.systemd_service_record_timer(parsed, runtime))
+    return fix
+
+
+def _live_patch_service(fix, monkeypatch):
+    """Point the fixture's unit dir at its units and give it a current process."""
+    monkeypatch.setenv('CLACOTO_SERVICE_UNIT_DIR', str(fix['units']))
+    _patch_service(monkeypatch, [
+        f'{fix["data"]}/venvs/{fix["stamp"]}/bin/python', '-m', 'svc'])
 
 
 def _patch_service(monkeypatch, argv):

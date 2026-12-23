@@ -73,8 +73,6 @@ touches the name itself.
 
 Complete sample — the module `note_take.py` and its next-door test `note_take_test.py`:
 
-<!-- pattern_lint: allow command — the sample module is invented and not in the catalog -->
-
 ```python
 """Take notes into the book — notes of a work session, one file per day.
 
@@ -83,7 +81,7 @@ Documentation: note_book
 
 CLI:
 
-    cct note_book.note_take "called the vendor"
+    cct <note_book.note_take> "called the vendor"
 """
 import argparse
 import sys
@@ -162,8 +160,8 @@ def test_note_take_returns_the_note():
 ## 6. Exceptions
 
 `code_lint` has no per-file `allow` marker: an untouched file's finding is debt at `look`, and a
-changed definition's finding is `stop`. The `pattern_lint: allow` marker belongs to the documentation
-linter's page check (`pattern_docs.md` §6).
+changed definition's finding is `stop`. A false alarm in a documentation page is silenced in
+`.lekalo14/exceptions.yaml` with a reason (`pattern_docs.md` §6).
 
 A kind's exception is its profile: a test file is routed to the test profile, a wired or card-carrying
 hook to the hook profile, and `cli_help` stands down for a hook because a hook has no flags.

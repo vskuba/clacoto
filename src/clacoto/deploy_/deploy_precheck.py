@@ -28,7 +28,7 @@ every deploy, and it is needed exactly every time.
 | `cyrillic`    | `code_cyrillic` + `tool_typo_cyrillic` | identifiers **and dict keys** in Latin script — the `rule/code_latin.md` §1 rule |
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/rule/pattern_tool.md`) |
 | `docs_lint`   | `docs_lint`         | a documentation page breaking the docs pattern — caught here, before the suite, not three minutes into it |
-| `pattern_lint` | `pattern_lint`     | a pattern-rule stop **new against the base** (plugin, skill, service, settings) — an old stop is debt, not a hold |
+| `lekalo14`    | `lekalo14 check`    | a declared pattern, validator, exception or debt fault in the tree |
 | `deploy_lint` | `deploy_lint` repository rules, `land` stage | a repository rule a landing can hold: versions, floors, git pins, entry points, service declarations, runtime paths, or a deploy rule without an existing holder — release-only rules do not block a land |
 | `debt`        | `code_lint` (`--full` counts) | a rule whose whole-repo debt **grew** since the base — the ratchet: paying debt is optional, adding it is not |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
@@ -73,7 +73,7 @@ how a gate gets bypassed and then switched off.
 
 What stays everywhere: `conflict` (a half-merged file), `private` (a secret or a machine name
 leaving), `commits` (the author's identity on a public repo), `js`, `migrations`, `collate`,
-`lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint` and `pattern_lint` (self-scoping:
+`lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint` and `lekalo14` (self-scoping:
 the docs switch, the deploy rule pages and the matched pattern files decide, with a note where there is nothing to hold).
 These judge the repository by its own artifacts, and most of them already skip themselves with a
 note where the files are absent.
@@ -113,7 +113,6 @@ not run, rather than passing silently: "checked" and "could not check" are diffe
 """
 import ast
 import concurrent.futures
-import hashlib
 import json
 import multiprocessing
 import os
@@ -123,7 +122,6 @@ import subprocess
 import sys
 import tempfile
 import warnings
-from collections import Counter
 
 from pathlib import Path
 
@@ -188,8 +186,6 @@ from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
                                        docs_blocks_prose_numbers)
 from clacoto.docs_.docs_lint import DOCS_LINT_STOP, docs_lint, docs_lint_switch
 from clacoto.docs_.docs_paths import docs_paths_page
-import clacoto.pattern_.pattern_lint as pattern_lint_module
-from clacoto.pattern_.pattern_lint import pattern_lint_cards, pattern_lint_report
 from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_shape
 from clacoto_tools.git_.git_ref import (git_ref_branch, git_ref_default_branch,
@@ -248,14 +244,14 @@ DEPLOY_PRECHECK_CONVENTIONS_NOTE = ('not a Clacoto project — conventions skipp
                                     '(`.clacoto/dsh.json`: `"clacoto_conventions": true` to ask '
                                     'for them)')
 
-# The cheap lints run together: `lint`, `docs_lint` and `pattern_lint` are all
+# The cheap lints run together: `lint`, `docs_lint` and `lekalo14` are all
 # whole-tree static passes over the same checkout, so one waits for none of the
 # others — and none of them waits for the rest of the set either. They run in
 # separate processes, not threads: the lints are pure Python, and under the GIL
 # three threads are one slow thread. Their findings land together, in
 # `DEPLOY_PRECHECK_ORDER`, so one fix round covers every stop. `debt` reads the
 # same `code_lint` rows as `lint`, so it runs after `lint` lands.
-DEPLOY_PRECHECK_PARALLEL = ('lint', 'docs_lint', 'pattern_lint')
+DEPLOY_PRECHECK_PARALLEL = ('lint', 'docs_lint', 'lekalo14')
 
 # The memory headroom line: the last full suite peak above this share of the profile's
 # `MemoryMax` is a `look` — the wall is close, the run itself is not stopped.
@@ -364,7 +360,7 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None) -> list[
     ⚠ The order follows `DEPLOY_PRECHECK_ORDER`, not strictness: the output is read
     top to bottom, and one check should not be smeared across it in two places.
 
-    ⚠⚠ The cheap lints (`lint`, `docs_lint`, `pattern_lint`) run in parallel with
+    ⚠⚠ The cheap lints (`lint`, `docs_lint`, `lekalo14`) run in parallel with
     each other and with the rest of the set (`DEPLOY_PRECHECK_PARALLEL`): a stop in
     one does not hide the others, so every finding lands in one run and one round
     of fixes covers them all. The report still follows the declared order.
@@ -655,103 +651,35 @@ def _check_docs_lint(base: Path, going) -> list[dict]:
             for one in docs_lint(base) if one.get('level') == DOCS_LINT_STOP]
 
 
-def _check_pattern_lint(base: Path, going) -> list[dict]:
-    """Pattern rules over the tree: only a stop new against the base holds the deploy.
+def _check_lekalo14(base: Path, going) -> list[dict]:
+    """The declared patterns, validators, exceptions and debt: whole tree, every fault stops.
 
-    ⚠ The base's own stops are debt, not a hold: a land is stopped by a finding new
-    against the base, never by an old one. Current and base trees are linted with the
-    same cards, in parallel; the base run is cached by tree hash like the debt ratchet.
-    The comparison is whole-tree, not by departing files, so an untracked new file
-    (outside `_changed`) owes the pattern too.
+    ⚠ The check runs without `--base`: the exceptions and the debt live in `.lekalo14`, so a
+    fault the repository still carries stops the land. A repository that never had `.lekalo14`
+    skips with a note; one that had it on the base and lost it is stopped, or deleting the
+    folder would pass as silence.
+    ⚠ The installed command runs in a child without `PYTHONPATH`: a folder `lekalo14` inside
+    the judged repository must never stand in for the checker.
     """
-    cards = pattern_lint_cards()
-    tree = _git_answer(base, 'rev-parse', '--verify', '--quiet',
-                       f'{_base_ref(base)}^{{tree}}')
-    if tree:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            now_future = pool.submit(pattern_lint_report, base, cards=cards)
-            before_future = pool.submit(_pattern_base_keys, base, tree, cards)
-            now = now_future.result()
-            base_keys = before_future.result()
-    else:
-        now = pattern_lint_report(base, cards=cards)
-        base_keys = None
-    if not now.get('files'):
-        return [_note('pattern_lint', 'no pattern files — skipped')]
-    if base_keys is None:
-        return [_note('pattern_lint', f'base {_base_ref(base)} is not visible — the lint is silent')]
-    stops = [one for one in now['findings'] if one.get('level') == DEPLOY_PRECHECK_STOP]
-    counts = Counter((_pattern_rel(base, one['file']), one['kind']) for one in stops)
-    fresh = [one for one in stops
-             if counts[key := (_pattern_rel(base, one['file']), one['kind'])] > base_keys[key]]
-    return [{'check': 'pattern_lint', 'level': DEPLOY_PRECHECK_STOP,
-             'where': f"{_short(base, base / one['file'])}:{one['line']}",
-             'what': f"{one['kind']}: {one['what']}"} for one in fresh]
-
-
-def _pattern_base_keys(base: Path, tree: str, cards) -> Counter | None:
-    """How many stops each (`file`, `kind`) has in the base tree; None — nothing to unpack.
-
-    ⚠ The key omits line and `what` on purpose: an old finding keeps its identity
-    when lines move above it or its text names an absolute path that differs in
-    the extracted tree — a land is held by one more stop of a kind in a file, not by a shifted one.
-
-    Search: pattern lint stops of the base revision, cache pattern stops by tree hash.
-    """
-    cache = _pattern_cache_file(tree)
-    try:
-        if cache.is_file():
-            return Counter(tuple(one) for one in json.loads(cache.read_text(encoding='utf-8')))
-    except (OSError, ValueError, TypeError):
-        pass                             # a cache is a cache — a broken one just recomputes
-    with tempfile.TemporaryDirectory(prefix='clacoto-pattern-') as tmp:
-        try:
-            unpacked = subprocess.run(['git', '-C', str(base), 'archive', '--format=tar', tree],
-                                      capture_output=True, check=False)
-            if unpacked.returncode != 0:
-                return None
-            extracted = subprocess.run(['tar', '-x', '-C', tmp, '-f', '-'],
-                                       input=unpacked.stdout, capture_output=True, check=False)
-            if extracted.returncode != 0:
-                return None
-            report = pattern_lint_report(tmp, cards=cards)
-        except OSError:
-            return None
-    keys = Counter((_pattern_rel(Path(tmp), one['file']), one['kind'])
-                   for one in report['findings'] if one.get('level') == DEPLOY_PRECHECK_STOP)
-    try:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(sorted(keys.elements()), ensure_ascii=False), encoding='utf-8')
-        for old in sorted(cache.parent.glob('*.json'),
-                          key=lambda one: one.stat().st_mtime, reverse=True)[20:]:
-            old.unlink(missing_ok=True)  # a bounded cache: the newest trees, the rest is dust
-    except OSError:
-        pass
-    return keys
-
-
-def _pattern_rel(root: Path, path) -> str:
-    """A pattern finding's file as a path under `root` — `pattern_lint_report`
-    names files absolutely when the root is a Path, relatively for `.`."""
-    try:
-        return os.path.relpath(str(path), str(root))
-    except ValueError:               # a foreign drive (Windows) — the absolute path stands
-        return str(path)
-
-
-def _pattern_cache_file(tree: str) -> Path:
-    """The cache slot of one base tree under one set of rules.
-
-    The rules are part of the key: a new rule must be counted on the base too, or its old
-    stops would look new. The home is re-read at call time, so a test with a temporary home
-    redirects the cache without re-import.
-    """
-    rules = hashlib.sha256()
-    for one in sorted(Path(pattern_lint_module.__file__).parent.glob('pattern_*.py')):
-        if not one.stem.endswith('_test'):
-            rules.update(one.read_bytes())
-    name = f'{tree}-{rules.hexdigest()[:16]}.json'
-    return Path.home() / '.cache' / 'clacoto' / 'lint_pattern' / name
+    if not (base / '.lekalo14').is_dir():
+        if _show(base, '.lekalo14'):
+            return [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': '.lekalo14:1',
+                     'what': 'the folder with the rules is gone: put it back'}]
+        return [_note('lekalo14', 'no .lekalo14 folder — skipped')]
+    command = Path(sys.executable).parent / 'lekalo14'
+    if not command.is_file():
+        return [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': '.lekalo14:1',
+                 'what': f'{command} is not installed: install requirements-dev.txt of the core'}]
+    env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
+    done = subprocess.run([str(command), 'check', str(base)], cwd=str(base), env=env,
+                          capture_output=True, text=True, check=False)
+    if done.returncode == 0:
+        return []
+    lines = [re.match(r'(\S.*?:\d+)  (.+)', line) for line in done.stdout.splitlines()]
+    found = [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP,
+              'where': one.group(1), 'what': one.group(2)} for one in lines if one]
+    return found or [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': '.lekalo14:1',
+                      'what': (done.stderr or done.stdout).strip()[-300:] or 'no answer'}]
 
 
 def _check_debt(base: Path, going) -> list[dict]:
@@ -2384,7 +2312,7 @@ def _memory_limit_mib(command: str) -> float:
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'docs_lint': _check_docs_lint,
-           'pattern_lint': _check_pattern_lint, 'deploy_lint': _check_deploy_lint,
+           'lekalo14': _check_lekalo14, 'deploy_lint': _check_deploy_lint,
            'debt': _check_debt,
            'env': _check_env,
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,

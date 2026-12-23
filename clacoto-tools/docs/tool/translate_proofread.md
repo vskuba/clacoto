@@ -5,7 +5,6 @@
 
 Search: proofread a translation, fix rusisms in ukrainian, merge translation fix lists, semantic review of a translation, false friends dictionary scan
 
-<!-- pattern_lint: allow cyrillic — the cited Ukrainian letters are spelling data -->
 
 ## 1. Purpose
 
@@ -56,7 +55,7 @@ module that never translates does not pay for it.
 - **To a sub-agent send a piece of about 600 lines**, not 1500.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          33c02a6b
+page          0aa0adbd
 translate_engine 70bb4547
 translate_falsefriend de1dbc5d
 translate_fixes 58aecf55

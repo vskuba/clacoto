@@ -45,7 +45,7 @@ events to the real target, preserving time, session, project, main-checkout cwd 
 synthetic verdict; an explicit env override means there is nothing to relay. **select** asks
 `code_deps_tests` which tests a change touches; an error propagates to the seam, which treats
 it as no answer and the run stays the full suite. **lints** offers the repository lints a test run
-can carry — `docs` (`docs_lint`) and `pattern` (`pattern_lint`); see
+can carry — `docs` (`docs_lint`) and `lekalo14` (`lekalo14_check`); see
 `clacoto-tools/docs/tool/tests_lint.md`. **caches** declares the core's dict, lru,
 singleton and ContextVar caches in the shapes the universal reset walks; only already-imported
 modules are touched.
@@ -71,6 +71,6 @@ modules are touched.
    or the project's path bootstrap. Check the metadata above.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          626f8177
-clacoto_tests_seam e4ab5d20
+page          7353ed20
+clacoto_tests_seam b8ff67b3
 -->

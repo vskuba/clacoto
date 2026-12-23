@@ -47,5 +47,5 @@ add-on registers its declarations with `clacoto_journal_register`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          324d1faf
-event         7fea7f7f  unverified
+event         2a1c031a  unverified
 -->

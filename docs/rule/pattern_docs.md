@@ -144,7 +144,6 @@ The body, the required parts for each folder, the text rules and the length tabl
 | `sibling_link` | stop | lint | a link into a configured sibling repository names a page that exists in its local checkout | another repository's page drifts without this repository noticing; the check is offline and reads only the configured checkout |
 | `sibling_anchor` | stop | lint | the anchor or `§` section in such a link exists in that page | a heading there is renumbered or renamed without this repository noticing |
 | `sibling_unchecked` | look | lint | a configured sibling with no local checkout, or an ambiguous or unresolved bare page, is reported as not checked | an unchecked link is not a working link, but a missing checkout is not proof of a dead page |
-| `allow` | stop | lint | an exception names a rule and a non-empty reason, and silences a finding | a false alarm is silenced in the page with a reason; a marker that silences nothing is a hole |
 | `command` | stop | lint | a command names an existing module and a known long option | readers and agents copy commands as they stand |
 | `outside_docs` | stop | lint | a tracked `.md` stands in `docs/`, except the files listed in § 2 | a page outside `docs/` is found by no search and checked by nobody |
 | `contents` | stop | lint | `docs/readme.md` exists, carries the `docs-toc` block, the block is current and the section numbers run 1, 2, 3… | one generated contents page answers where a page lives; a hand-maintained table drifts |
@@ -155,21 +154,21 @@ in the linter; the configuration and the offline checkout rule are in [`docs_lin
 
 ## 6. Exceptions
 
-A false alarm is silenced in the page itself with a reason:
+The docs linter has no page exceptions and reads no markers in pages. The Cyrillic-prose rule is
+held by `lekalo14` as `page_cyrillic`, and a false Cyrillic finding is silenced in
+`.lekalo14/exceptions.yaml`, as described on [`pattern.md`](pattern.md) § 6; the entry names the
+page, the fault and a reason. An entry that silences nothing, or has no reason, is a fault of the
+`lekalo14` check.
 
-```html
-<!-- pattern_lint: allow <rule> — <why> -->
+```yaml
+docs/tool/sample.md:
+  page_cyrillic: the quoted word is language data and must stay Cyrillic
 ```
 
-The `docs_lint:` spelling is accepted too. A marker with no reason, or one that silences no finding
-on its page, is itself a stop. The rule may be a family alias: `search`, `duplicates`,
-`duplication`, `links`, `commands`, `sections` or `length`. Every run prints how many exceptions
-there are; an invented sample uses the same marker (`allow command`).
-
-The linter is a test, not a landing step or a hook ([`pattern.md`](pattern.md) § 6). It is switched on
-per repository: `docs_lint_switch` is true only when every docs root holds nothing but `readme.md` and
-the four folders. While the switch is off the run prints the counts and never fails; when it is on, any
-`stop` finding in the whole tree fails the tests.
+The linter is switched on per repository: `docs_lint_switch` is true only when every docs root holds
+nothing but `readme.md` and the four folders. While the switch is off the run prints the counts and
+never fails; when it is on, any `stop` finding in the whole tree fails the tests and the precheck
+`docs_lint` row. Hooks do not run it.
 
 The linter checks the contents page and the search rank of every page: a page that does not
 lead its own `Search:` phrases back to itself stops with `search_rank`. A page must still be
@@ -187,3 +186,7 @@ read by someone other than its author for clarity and truth.
 5. Keep code and page in one commit; a page whose code is gone is fixed or deleted with its last tool.
    `CLAUDE.md` names the rules, never the list of pages; the generated contents table is refreshed with
    `python -m clacoto.docs_.docs_blocks --docs --root <repo>`.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          1a1dc62a
+-->

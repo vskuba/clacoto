@@ -44,12 +44,17 @@ except ImportError:                                  # a checkout without the sc
 from clacoto_tools.proc_.proc_ps import proc_ps_list
 from clacoto_tools.systemd_.systemd_service_record import (
     SERVICE_RECORD_UNIT_DIR,
+    ServiceRecord,
     systemd_service_record_discover,
+    systemd_service_record_health_ask,
+    systemd_service_record_timer,
+    systemd_service_record_unit,
 )
 from clacoto_tools.systemd_.systemd_status import systemd_status_get
 
 # The runtime data directory's unit-directory seam and the release states that need a live holder.
 DEPLOY_LINT_UNIT_DIR_ENV = 'CLACOTO_SERVICE_UNIT_DIR'
+DEPLOY_LINT_RUNTIME_ENV = 'CLACOTO_SERVICE_RUNTIME'
 DEPLOY_LINT_RELEASE_LOCK = 'ship.lock'
 DEPLOY_LINT_INTERMEDIATE = ('planned', 'built', 'checked')
 DEPLOY_LINT_BOOTSTRAP_PACKAGES = ('pip', 'setuptools')
@@ -178,6 +183,167 @@ def _lint_rule_services_run_current(context):
     for path, kind, text in _lint_machine_command_files(context, ours):
         found.extend(_lint_file_outside_refs(path, kind, data, text))
     return _lint_unique_findings(found)
+
+
+def _lint_rule_service_unit_installed(context):
+    """The installed unit and timer equal the text rendered from the release's record."""
+    data = context['data']
+    runtime = _lint_runtime_dir(data)
+    unit_dir = _lint_unit_dir()
+    found = []
+    for record, _package in _lint_live_service_records(context):
+        name = record.name
+        try:
+            expected = systemd_service_record_unit(record, runtime)
+            timer = systemd_service_record_timer(record, runtime) if record.schedule else ''
+        except Exception as bad:                         # noqa: BLE001 — a broken record is a stop
+            found.append(_lint_finding(
+                str(unit_dir / f'{name}.service'),
+                f"service '{name}' unit cannot be rendered: {type(bad).__name__}: {bad}",
+                'fix the record or install its console script in the current runtime'))
+            continue
+        unit = unit_dir / f'{name}.service'
+        problem = _lint_service_file_state(unit, expected)
+        if problem:
+            found.append(_lint_finding(
+                str(unit), f"installed unit {unit.name} for service '{name}' {problem}",
+                'run the release tool to install the unit rendered from the record'))
+        if record.schedule:
+            path = unit_dir / f'{name}.timer'
+            problem = _lint_service_file_state(path, timer)
+            if problem:
+                found.append(_lint_finding(
+                    str(path), f"installed timer {path.name} for service '{name}' {problem}",
+                    'run the release tool to install the timer rendered from the record'))
+    return found
+
+
+def _lint_rule_service_active(context):
+    """The declared unit is active; a scheduled service is checked by its timer."""
+    data = context['data']
+    unit_dir = _lint_unit_dir()
+    found = []
+    for record, _package in _lint_live_service_records(context):
+        unit = f'{record.name}.timer' if record.schedule else f'{record.name}.service'
+        try:
+            status = systemd_status_get(unit, user=True)
+        except Exception as bad:                         # noqa: BLE001 — probe failure is a stop
+            found.append(_lint_finding(
+                str(unit_dir / unit), f"cannot read running state of {unit}: {bad}",
+                'make systemd status readable for the service'))
+            continue
+        state = status.get('state') if isinstance(status, dict) else 'unknown'
+        if state != 'active':
+            found.append(_lint_finding(
+                str(unit_dir / unit),
+                f"service '{record.name}' unit {unit} is not active (state {state!r})",
+                'start the unit or inspect its journal'))
+    return found
+
+
+def _lint_rule_service_health_live(context):
+    """The health address answers 200 with the service name and the installed version."""
+    data = context['data']
+    runtime = _lint_runtime_dir(data)
+    installed = _lint_installed_versions(runtime / 'bin' / 'python')
+    found = []
+    for record, package in _lint_live_service_records(context):
+        if not record.port:
+            continue
+        answer = systemd_service_record_health_ask(record)
+        url = answer.get('url') or record.health
+        name = record.name
+        if not answer.get('ok'):
+            status = answer.get('status')
+            reason = (f'HTTP {status}' if status is not None
+                      else (answer.get('reason') or 'no answer'))
+            found.append(_lint_finding(
+                str(data), f"service '{name}' health {url} answers 200, found {reason}",
+                answer.get('reason') or 'the health address did not answer 200'))
+            continue
+        payload = answer.get('json')
+        if payload is None and isinstance(answer.get('body'), str):
+            try:
+                payload = json.loads(answer['body'])
+            except ValueError:
+                payload = None
+        if not isinstance(payload, dict):
+            found.append(_lint_finding(
+                str(data), f"service '{name}' health {url} answers 200 JSON {{service, version}}, "
+                f"found body {answer.get('body', '')!r}",
+                'answer /health with 200 and {"service", "version"}'))
+            continue
+        if payload.get('service') != name:
+            found.append(_lint_finding(
+                str(data), f"service '{name}' health JSON service field '{name}', "
+                f"found service {payload.get('service')!r}",
+                'name this service in its health answer'))
+        owner = package or _lint_service_package(name, list(installed))
+        version = installed.get(deploy_integrate_shared_normalize_name(owner), '') if owner else ''
+        if not owner or not version:
+            found.append(_lint_finding(
+                str(data), f"service '{name}' health version is unknown for package {owner!r} "
+                f'in {runtime}',
+                'install the package whose version the health answer reports'))
+        elif payload.get('version') != version:
+            found.append(_lint_finding(
+                str(data), f"service '{name}' health version {version}, "
+                f"found version {payload.get('version')!r}",
+                'restart the service from the current runtime environment'))
+    return found
+
+
+def _lint_rule_service_runtime(context):
+    """A running process comes from the current runtime generation."""
+    data = context['data']
+    found = []
+    for record, _package in _lint_live_service_records(context):
+        if record.schedule:
+            continue
+        name = record.name
+        unit = f'{name}.service'
+        try:
+            status = systemd_status_get(unit, user=True)
+        except Exception as bad:                         # noqa: BLE001 — probe failure is a stop
+            found.append(_lint_finding(
+                str(data), f"cannot read running state of {unit}: {bad}",
+                'make systemd status readable for the service'))
+            continue
+        state = status.get('state') if isinstance(status, dict) else 'unknown'
+        pid = int(status.get('pid') or 0) if isinstance(status, dict) else 0
+        if state != 'active' or pid <= 0:
+            found.append(_lint_finding(
+                str(data), f"service '{name}' process runs from the runtime environment, "
+                f"found no running process (state {state!r}, pid {pid})",
+                'start the service from the current runtime environment'))
+            continue
+        rows, error = proc_ps_list(limit=0)
+        cmdline = next((str(row.get('cmdline') or '') for row in rows or []
+                        if row.get('pid') == pid), '')
+        if not cmdline:
+            why = f': {error}' if error else ''
+            found.append(_lint_finding(
+                f'/proc/{pid}/cmdline',
+                f'cannot read the command line of {unit} (pid {pid}){why}',
+                'let the service run so its interpreter can be checked'))
+            continue
+        generation = _lint_process_generation(pid, data, cmdline)
+        current = _lint_current_generation_stamp(data)
+        if generation is not None and generation == current:
+            continue
+        if generation is None:
+            found.append(_lint_finding(
+                f'/proc/{pid}/cmdline',
+                f'service {unit} process generation cannot be told from the current '
+                f'{current or "?"}: {cmdline[:120]}',
+                'restart the service from the current runtime environment'))
+            continue
+        found.append(_lint_finding(
+            f'/proc/{pid}/cmdline',
+            f"service '{name}' process runs generation {generation or 'an older one'}, "
+            f'not the current {current or "?"}: {cmdline[:120]}',
+            'restart the service from the current runtime environment'))
+    return found
 
 
 def _lint_rule_previous_generation_complete(context):
@@ -542,6 +708,61 @@ def _lint_env_is_current_generation(value, data):
         return True
     bases = {str(data).rstrip('/'), str(Path(data).resolve()).rstrip('/')}
     return prefix in bases
+
+
+def _lint_live_service_records(context):
+    """The release's records and their owning package; malformed rows are left to repo rules."""
+    data = context['data']
+    payload = context.get('current_release') or _ship_current_release(data) or {}
+    packages = payload.get('packages') if isinstance(payload.get('packages'), list) else []
+    stored = payload.get('services') if isinstance(payload.get('services'), dict) else None
+    if stored is not None and isinstance(stored.get('records'), list):
+        raw = stored['records']
+        records = []
+        for one in raw:
+            if not isinstance(one, dict):
+                continue
+            try:
+                record = ServiceRecord(**one)
+            except (TypeError, ValueError):
+                continue
+            records.append((record, _lint_service_package(record.name, packages)))
+        return records
+    got = systemd_service_record_discover()
+    return [(one, _lint_service_package(one.name, packages))
+            for one in got.get('records') or [] if hasattr(one, 'name')]
+
+
+def _lint_service_package(name, packages):
+    """The longest package name that prefixes the service name, normalized or empty."""
+    best = ''
+    for one in packages or []:
+        package = one if isinstance(one, str) else (
+            one.get('name') if isinstance(one, dict) else '')
+        package = deploy_integrate_shared_normalize_name(package)
+        if package and (name == package or name.startswith(package + '-')) \
+                and len(package) > len(best):
+            best = package
+    return best
+
+
+def _lint_service_file_state(path, expected):
+    """Empty when the file equals the rendered text; otherwise the fact for one finding."""
+    if not path.is_file():
+        return 'is missing'
+    try:
+        text = path.read_text(encoding='utf-8')
+    except OSError as bad:
+        return f'cannot be read: {bad}'
+    return '' if text == expected else 'differs from the rendered record'
+
+
+def _lint_runtime_dir(data):
+    """The runtime environment the live service rules inspect; an explicit env override wins."""
+    override = os.environ.get(DEPLOY_LINT_RUNTIME_ENV, '').strip()
+    if override:
+        return Path(override)
+    return Path(data) / DEPLOY_SHIP_VENVS_DIR / DEPLOY_SHIP_CURRENT_LINK
 
 
 def _lint_declared_unit_names(raw):

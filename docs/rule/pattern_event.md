@@ -3,12 +3,13 @@
 > A journal kind is one frozen `EventRecord` in the package's `event_/event.py`: its meaning,
 > its payload field table (name, type, required, allowed values when finite) and its format
 > version. `clacoto_journal_append` checks every payload against its record and marks the
-> envelope; the `pattern_event` lint reads the declarations by `ast`.
+> envelope; the `lekalo14` validators read the declarations by `ast`.
 
 Search: event record shape, one record per journal kind, journal kind declaration, EventRecord, event_/event.py, journal event field table
 
-The frozen classes live in `clacoto-tools/clacoto_tools/event_/event.py` and the check in
-`src/clacoto/pattern_/pattern_event.py`. The journal itself is
+The frozen classes live in `clacoto-tools/clacoto_tools/event_/event.py` and the checks in
+`.lekalo14/validators/` (`event_unique`, `event_declared`, `event_unwritten`, `event_fields`).
+The journal itself is
 [`clacoto_journal.md`](../tool/clacoto_journal.md).
 
 ## 1. What it is for
@@ -40,7 +41,7 @@ kinds (`tests.run`, `tests.memory`, `tests.slots.set`, `setting.set`) live with
 The declaration file is `event_/event.py` inside the package (for example
 `sample_plugin/event_/event.py`). The frozen classes `EventRecord` and `EventField` live in
 `clacoto-tools/clacoto_tools/event_/event.py`, so the universal layer names no core module;
-the checker is `src/clacoto/pattern_/pattern_event.py`. There is no entry-point discovery:
+the `lekalo14` validators are in `.lekalo14/validators/`. There is no entry-point discovery:
 `clacoto_journal` imports the core and universal declaration files once at import time, and
 an add-on imports its own `event_/event.py` and registers its `EVENTS` once with
 `clacoto_journal_register`. A kind never registered still writes — the envelope marks it
@@ -130,26 +131,26 @@ def write_sample():
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `event_place` | stop | lint | the package declares records only in `event_/event.py` | two places for one declaration make the owner ambiguous |
-| `event_unique` | stop | lint | each journal kind is declared once across the repository | two records for one kind disagree on its fields |
-| `event_declared` | stop | lint | every kind written in a file has a declaration somewhere in the repository | a written kind with no record is checked by nothing |
-| `event_unwritten` | stop | lint | every declared kind is written somewhere in the repository | a record with no writer describes a kind that does not exist |
-| `event_fields` | stop | lint | every literal payload field at a write site is in the kind's record | a field typo is a second name for the same fact, and the chart reads one of them |
+| `event_place` | stop | `lekalo14` | the package declares records only in `event_/event.py` | two places for one declaration make the owner ambiguous |
+| `event_unique` | stop | `lekalo14` | each journal kind is declared once across the repository | two records for one kind disagree on its fields |
+| `event_declared` | stop | `lekalo14` | every kind written in a file has a declaration somewhere in the repository | a written kind with no record is checked by nothing |
+| `event_unwritten` | stop | `lekalo14` | every declared kind is written somewhere in the repository | a record with no writer describes a kind that does not exist |
+| `event_fields` | stop | `lekalo14` | every literal payload field at a write site is in the kind's record | a field typo is a second name for the same fact, and the chart reads one of them |
 
 ## 6. Exceptions
 
-Exceptions ride the `pattern_lint: allow <rule> — <why>` marker of
-[`pattern.md`](pattern.md) § 6; an exception without its reason stops the lint. A kind written
+An exception is an entry in `.lekalo14/exceptions.yaml`, as described on
+[`pattern.md`](pattern.md) § 6; an entry without its reason is a fault. A kind written
 from a package outside this repository is not an exception to `event_declared` in that package:
-the record lives with the writer, and this repository's lint does not see it. A new field is
+the record lives with the writer, and this repository's check does not see it. A new field is
 not an exception to `event_fields`: add the field to the record first, then write it.
 
-```text
-❌ pattern_lint: allow event_fields — the field is new
-✅ pattern_lint: allow event_fields — the legacy writer keeps `shown` until the dual-write retires
+```yaml
+src/sample/writer.py:
+  event_fields: the legacy writer keeps `shown` until the dual-write retires
 ```
 
-The bad line hides a new field; the good line states why it stays and when it may end.
+The entry states why the finding stays and when it may end.
 
 ## 7. Moving old ones
 
@@ -160,7 +161,6 @@ The bad line hides a new field; the good line states why it stays and when it ma
    meaning and field table; keep the universal kinds with `clacoto_tools`.
 3. Let `clacoto_journal_append` check the payload and mark the envelope; add
    `CLACOTO_JOURNAL_STRICT=1` to the tests of the writers.
-4. Run `python -m clacoto.pattern_.pattern_lint .` and fix `event_declared`,
-   `event_unwritten` and `event_fields` at the source.
+4. Run `lekalo14 check .` and fix `event_declared`, `event_unwritten` and `event_fields` at the source.
 5. Move the one-kind readers onto `clacoto_journal_events` where the call is a plain
    simplification; keep the multi-kind and prefix reads on `clacoto_journal_load`.

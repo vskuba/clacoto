@@ -29,7 +29,7 @@ python -m pytest pyproject.toml::docs
 | Lint | Provided by | What must hold |
 |---|---|---|
 | `docs` | the core | `docs_lint` has 0 stops over the repository |
-| `pattern` | the core | `pattern_lint` has 0 stops over the repository (live rules are not run) |
+| `lekalo14` | the core | `lekalo14` has 0 faults over the repository (live rules are not run) |
 
 ## 3. How it works
 
@@ -51,6 +51,6 @@ The landing uses the same path. A change of documentation alone skips the suite 
 - **Python 3.10 has no `tomllib`**, so a repository with the table fails there with that reason.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f267a764
+page          9c2591f1
 tests_lint    fd496699
 -->

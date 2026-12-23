@@ -40,7 +40,7 @@ What it subscribes:
   selection for the tree under test, so a bare whole-suite pytest command can run the selection
   instead of the suite while the universal side still names no core module (rule 8).
 * **lints** — the repository lints a test run can carry (`tests_lint`): `docs` is `docs_lint`,
-  `pattern` is `pattern_lint`.
+  `lekalo14` is `lekalo14 check`.
 
 Stdlib-only at import: the journal and the root resolver are imported lazily inside the hooks, so
 discovering the subscription costs about a millisecond, not a journal stack.
@@ -74,7 +74,7 @@ def clacoto_tests_seam_subscription() -> dict:
         'relay': clacoto_tests_seam_relay,
         'select': clacoto_tests_seam_select,
         'caches': clacoto_tests_seam_caches(),
-        'lints': {'docs': clacoto_tests_seam_docs, 'pattern': clacoto_tests_seam_pattern},
+        'lints': {'docs': clacoto_tests_seam_docs, 'lekalo14': clacoto_tests_seam_lekalo14},
     }
 
 
@@ -88,15 +88,13 @@ def clacoto_tests_seam_docs(root) -> list:
             for one in docs_lint(root) if one['level'] == DOCS_LINT_STOP]
 
 
-def clacoto_tests_seam_pattern(root) -> list:
-    """The `pattern` lint of the test run: every stop of `pattern_lint` over a repository.
+def clacoto_tests_seam_lekalo14(root) -> list:
+    """The `lekalo14` lint of the test run: every fault of `lekalo14 check` over a repository.
 
-    Search: core tests seam pattern lint function, pattern lint inside the test run.
+    Search: core tests seam lekalo14 lint function, lekalo14 lint inside the test run.
     """
-    from clacoto.pattern_.pattern_lint import pattern_lint_report  # noqa: PLC0415
-    report = pattern_lint_report(root)
-    return [f"{one['file']}:{one['line']}: {one['kind']}: {one['what']}"
-            for one in report['findings'] if one['level'] == 'stop']
+    from lekalo14 import lekalo14_report  # noqa: PLC0415
+    return [str(one) for one in lekalo14_report(root)]
 
 
 def clacoto_tests_seam_configure(context) -> None:

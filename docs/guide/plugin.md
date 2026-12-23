@@ -159,5 +159,5 @@ manifests (`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketp
 so that the Claude Code showcase shows the license without reading the repository.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cde1f0d9
+page          89135322
 -->

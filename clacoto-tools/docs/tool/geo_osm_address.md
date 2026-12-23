@@ -6,7 +6,6 @@
 
 Search: residential addresses near a point, openstreetmap address lookup, addresses within a radius, overpass address query
 
-<!-- pattern_lint: allow cyrillic — Ukrainian street-type words and address examples are the tool's data -->
 
 ```python
 from geo_.geo_osm_address import geo_osm_address_around
@@ -162,6 +161,6 @@ kilometers it is not.
    arrives a second before the answer
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          79bf6961
+page          c912e708
 geo_osm_address d5d907e9
 -->

@@ -18,7 +18,6 @@ cct pdf_.pdf_extract file.pdf
 ```
 
 ### 1.1 Traps
-<!-- pattern_lint: allow command — a sample name -->
 
 ## Plain
 
@@ -44,12 +43,11 @@ def test_docs_page_parse_reads_sections_outside_code():
         (2, '1', 'Commands'), (3, '1.1', 'Traps'), (2, '', 'Plain')]
 
 
-def test_docs_page_parse_reads_links_code_and_exceptions():
-    """Links in inline code are skipped, code lines and exceptions are kept with their place."""
+def test_docs_page_parse_reads_links_and_code():
+    """Links in inline code are skipped, code lines are kept with their place."""
     page = docs_page_parse(_TEXT)
     assert [one['target'] for one in page['links']] == ['../rule/pattern_docs.md']
     assert page['code'][-1]['text'] == 'cct pdf_.pdf_extract file.pdf'
-    assert [(one['rule'], one['why']) for one in page['allows']] == [('command', 'a sample name')]
 
 
 def test_docs_page_parse_takes_the_fingerprints_out_of_the_body():

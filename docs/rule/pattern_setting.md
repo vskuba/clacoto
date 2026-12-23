@@ -6,8 +6,8 @@
 Search: setting declaration file, ConfigSetting records, setting owner file, setting default bounds, one settings file per package, unused setting
 
 The declaration files are `clacoto-tools/clacoto_tools/settings_/settings.py` and
-`src/clacoto/settings_/settings.py`. The checker lives in
-`src/clacoto/pattern_/pattern_setting.py`; this page is its description. The registry and the
+`src/clacoto/settings_/settings.py`. The `lekalo14` pattern `settings` and its validators in
+`.lekalo14/validators/` hold this shape; this page is their description. The registry and the
 reading code are described on [`config_setting`](../../clacoto-tools/docs/tool/config_setting.md).
 
 ## 1. What it is for
@@ -22,8 +22,8 @@ tree so it never imports a package to find out what it declares.
 
 The kind is the file `settings_/settings.py` at the root of a Python package (the folder holding
 the package `__init__.py`). A package has one such file; the records are its `ConfigSetting(...)`
-calls. A Python file that calls `ConfigSetting(...)` outside that place matches the kind only so
-the placement rule can name the stray call.
+calls. A Python file that calls `ConfigSetting(...)` outside that place is not a settings file;
+the `settings` pattern owns only the package-root settings file.
 
 The base package and an add-on are separate packages. A key must be declared once across the
 package and its base; an add-on finds its base checkout through `CLACOTO_ROOT`. A file named
@@ -40,7 +40,8 @@ registry and the reading functions, and no records. The universal tools package 
 package: the registry imports `clacoto_tools.settings_.settings.SETTINGS` directly through a lazy
 import, so its own rows work alone, without installed metadata and without a checkout around
 them. The core and add-ons sit above the tools and register through the `clacoto.settings` entry
-point. The checker is `src/clacoto/pattern_/pattern_setting.py`; this page describes the kind.
+point. `lekalo14` owns the `settings` pattern; the validators sit in `.lekalo14/validators/`,
+and this page describes the kind.
 
 ## 4. The shape
 
@@ -97,19 +98,22 @@ def read_value() -> int:
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `setting_place` | stop | lint | every `ConfigSetting(...)` call stands in a package-root `settings_/settings.py` | a record declared in a tool module is hidden from the one declaration review |
-| `setting_key` | stop | lint | the key is `<section>.<name>` and is declared once across the package and its base | a duplicate key makes the registry silently pick one declaration |
-| `setting_fields` | stop | lint | every record fills `label`, `help` and `owner` | a record without metadata cannot be shown or followed to its reader |
-| `setting_default` | stop | lint | the literal default fits its kind and stands inside bounds and choices | a default that cannot pass the store's own validation makes the declaration a lie |
-| `setting_owner` | stop | lint | the owner file exists in the same package and carries the key as one whole string literal | a glued key, a missing owner file or an owner outside the package sends the reader to the wrong place |
-| `setting_copy` | stop | lint | no reader passes `default=` or `or`-s a fallback at the read of a declared key | a second default in the reader drifts from the declaration |
-| `setting_unused` | look | lint | at least one file outside the settings file and tests reads the key | an unread setting is debt the owner must remove or wire, never a silent deletion |
+| `setting_place` | stop | `lekalo14` | the `settings` pattern owns only package-root `settings_/settings.py` | a record declared in a tool module is hidden from the one declaration review |
+| `setting_key` | stop | `lekalo14` | the key is `<section>.<name>` and is declared once in the project | a duplicate key makes the registry silently pick one declaration |
+| `setting_fields` | stop | `lekalo14` | every record fills `label`, `help` and `owner` | a record without metadata cannot be shown or followed to its reader |
+| `setting_default` | stop | `lekalo14` | the literal default fits its kind and stands inside bounds and choices | a default that cannot pass the store's own validation makes the declaration a lie |
+| `setting_owner` | stop | `lekalo14` | the owner file exists in the same package and carries the key as one whole string literal | a glued key, a missing owner file or an owner outside the package sends the reader to the wrong place |
+| `setting_copy` | stop | `lekalo14` | no reader passes `default=` or `or`-s a fallback at the read of a declared key | a second default in the reader drifts from the declaration |
+| `setting_unused` | look | `lekalo14` | at least one file outside the settings file and tests reads the key | an unread setting is debt the owner must remove or wire, never a silent deletion |
 
 ## 6. Exceptions
 
-A finding can be allowed in the file that carries it with `pattern_lint: allow <rule> — <why>`;
-the marker must name a reason and silence a real finding. The rule table's examples show the
-wrong and the right shape for each rule.
+Where a rule is wrong for a real case, write the settings file, the fault and the explanation into
+`.lekalo14/exceptions.yaml` ([`pattern.md`](pattern.md) § 6). An entry without a reason, or one
+that covers nothing, fails the check. The table below shows right and wrong shapes.
+
+The old duplicate check across the package and its base is a reviewer question: `.lekalo14` reads
+only files inside the project.
 
 | Rule | Wrong | Right |
 |------|-------|-------|
@@ -146,5 +150,4 @@ variants).
    default.
 5. Make each owner file carry its key as one whole string literal in the same package and make
    each key lowercase dotted and unique across the package and its base.
-6. Run `python -m clacoto.pattern_.pattern_lint .` and resolve the stop findings; list the
-   `setting_unused` looks for the owner.
+6. Run `lekalo14 check .` and resolve the stop findings; list the `setting_unused` looks for the owner.

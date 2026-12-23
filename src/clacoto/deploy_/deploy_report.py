@@ -24,7 +24,7 @@ DEPLOY_PRECHECK_LOOK = 'look'
 # behind them are listed in `DEPLOY_PRECHECK_NOTE_SECTIONS`; `deploy_precheck` runs a check only
 # when the name has one.
 DEPLOY_PRECHECK_ORDER = ('conventions',
-                         'cyrillic', 'lint', 'docs_lint', 'pattern_lint', 'deploy_lint',
+                         'cyrillic', 'lint', 'docs_lint', 'lekalo14', 'deploy_lint',
                          'debt', 'env',
                          'alias', 'docs', 'isolation', 'api',
                          'lock',

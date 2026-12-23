@@ -7,6 +7,7 @@ from the diff are on real texts, not on mocks.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -346,15 +347,15 @@ def test_lint_check_reports_the_changed_file(tmp_path, monkeypatch):
 
 
 def test_lint_checks_are_registered_and_ordered():
-    """`docs_lint` and `pattern_lint` sit right after `lint`: cheap lints first."""
+    """`docs_lint` and `lekalo14` sit right after `lint`: cheap lints first."""
     assert pc.DEPLOY_PRECHECK_ORDER.index('docs_lint') \
         == pc.DEPLOY_PRECHECK_ORDER.index('lint') + 1
-    assert pc.DEPLOY_PRECHECK_ORDER.index('pattern_lint') \
+    assert pc.DEPLOY_PRECHECK_ORDER.index('lekalo14') \
         == pc.DEPLOY_PRECHECK_ORDER.index('docs_lint') + 1
     assert pc.DEPLOY_PRECHECK_ORDER.index('deploy_lint') \
-        == pc.DEPLOY_PRECHECK_ORDER.index('pattern_lint') + 1
+        == pc.DEPLOY_PRECHECK_ORDER.index('lekalo14') + 1
     assert pc._CHECKS['docs_lint'] is pc._check_docs_lint
-    assert pc._CHECKS['pattern_lint'] is pc._check_pattern_lint
+    assert pc._CHECKS['lekalo14'] is pc._check_lekalo14
     assert pc._CHECKS['deploy_lint'] is pc._check_deploy_lint
 
 
@@ -405,79 +406,50 @@ def test_deploy_lint_check_runs_land_rules_and_reports_stops(tmp_path, monkeypat
     assert 'rule row has no holder' in stops[0]['what']
 
 
-def test_pattern_lint_check_skips_without_pattern_files(tmp_path):
-    """A tree with no pattern files — a note, not a finding and not a crash."""
-    found = pc._check_pattern_lint(tmp_path, [])
+def test_lekalo14_check_skips_without_the_folder(tmp_path):
+    """A tree without `.lekalo14` — a note, not a finding and not a crash."""
+    found = pc._check_lekalo14(tmp_path, [])
     assert len(found) == 1 and found[0]['level'] == '' and 'skipped' in found[0]['what']
 
 
-def test_pattern_lint_reports_only_a_new_stop(tmp_path):
-    """An old stop (the base's plugin manifest) never holds the land; a stop new
-    against the base — a pattern page with no check — does."""
-    repo = tmp_path / 'repo'
-    manifest = repo / '.claude-plugin' / 'plugin.json'
-    manifest.parent.mkdir(parents=True)
-    manifest.write_text('{"name": "demo", "version": "0.0.0"}', encoding='utf-8')
-    _git(repo, 'init', '-q')
-    _git(repo, 'add', '-A')
-    _git(repo, 'commit', '-qm', 'base with an old pattern stop')
+def test_lekalo14_check_stops_when_the_folder_was_deleted(tmp_path):
+    """A `.lekalo14` that stood on the base and is gone now stops: silence is no pass."""
+    repo = _lekalo14_repo(tmp_path)
+    shutil.rmtree(repo / '.lekalo14')
+    found = deploy_precheck(repo, only=('lekalo14',), base='main')
+    assert [one['what'] for one in found if one['level'] == 'stop'] \
+        == ['the folder with the rules is gone: put it back']
 
-    found = deploy_precheck(repo, only=('pattern_lint',), base='main')
+
+def test_lekalo14_check_is_not_replaced_by_a_folder_of_the_project(tmp_path, monkeypatch):
+    """A package `lekalo14` inside the judged repository never answers for the checker."""
+    repo = _lekalo14_repo(tmp_path)
+    fake = repo / 'lekalo14'
+    fake.mkdir()
+    (fake / '__init__.py').write_text('', encoding='utf-8')
+    (fake / 'cli.py').write_text('def main():\n    return 0\n', encoding='utf-8')
+    monkeypatch.setenv('PYTHONPATH', str(repo))
+    found = deploy_precheck(repo, only=('lekalo14',), base='main')
+    assert any('stands in place of the installed lekalo14' in one['what']
+               for one in found if one['level'] == 'stop')
+
+
+def test_lekalo14_check_reports_a_planted_fault(tmp_path):
+    """A pattern fault in a minimal declared repository stops the land with file and line."""
+    repo = _lekalo14_repo(tmp_path)
+    found = deploy_precheck(repo, only=('lekalo14',), base='main')
     stops = [one for one in found if one['level'] == 'stop']
-    assert stops == [], found                       # the base's own stop is debt
 
-    page = repo / 'docs' / 'rule' / 'pattern_demo.md'
-    page.parent.mkdir(parents=True)
-    page.write_text('# Demo pattern\n', encoding='utf-8')
-
-    found = deploy_precheck(repo, only=('pattern_lint',), base='main')
-    stops = [one for one in found if one['level'] == 'stop']
-    assert any('pattern_pair' in one['what'] and 'pattern_demo.md' in one['where']
-               for one in stops), stops
-    assert not any('plugin.json' in one['where'] for one in stops), stops
-
-
-def test_pattern_lint_counts_a_second_stop_of_the_same_kind(tmp_path, monkeypatch):
-    """One more stop of a kind the file already had is new, and holds the land."""
-    repo = tmp_path / 'repo'
-    repo.mkdir()
-    (repo / 'page.md').write_text('bad\n', encoding='utf-8')
-    _git(repo, 'init', '-q')
-    _git(repo, 'add', '-A')
-    _git(repo, 'commit', '-qm', 'base with one stop')
-
-    def report(root, cards=None):
-        lines = (Path(root) / 'page.md').read_text(encoding='utf-8').splitlines()
-        rows = [{'file': str(Path(root) / 'page.md'), 'line': at, 'kind': 'demo', 'what': one,
-                 'level': 'stop'} for at, one in enumerate(lines, 1) if one == 'bad']
-        return {'files': 1, 'findings': rows}
-    monkeypatch.setattr(pc, 'pattern_lint_report', report)
-
-    assert deploy_precheck(repo, only=('pattern_lint',), base='main') == []
-    (repo / 'page.md').write_text('moved\nbad\n', encoding='utf-8')
-    assert deploy_precheck(repo, only=('pattern_lint',), base='main') == []
-    (repo / 'page.md').write_text('bad\nbad\n', encoding='utf-8')
-    found = deploy_precheck(repo, only=('pattern_lint',), base='main')
-    assert [one['level'] for one in found] == ['stop', 'stop'], found
-
-
-def test_pattern_base_cache_follows_the_rules(tmp_path, monkeypatch):
-    """A changed pattern rule gives the base another cache slot, so it is counted again."""
-    rules = tmp_path / 'pattern_'
-    rules.mkdir()
-    (rules / 'pattern_lint.py').write_text('one = 1\n', encoding='utf-8')
-    monkeypatch.setattr(pc.pattern_lint_module, '__file__', str(rules / 'pattern_lint.py'))
-    before = pc._pattern_cache_file('tree')
-    assert pc._pattern_cache_file('tree') == before
-    (rules / 'pattern_new.py').write_text('PATTERN = {}\n', encoding='utf-8')
-    assert pc._pattern_cache_file('tree') != before
+    assert len(stops) == 1 and stops[0]['check'] == 'lekalo14'
+    assert stops[0]['where'] == 'note.txt:1'
+    assert stops[0]['what'] == 'ok: add the line'
 
 
 def test_lint_checks_run_in_parallel_and_all_findings_land(tmp_path, monkeypatch):
     """The cheap lints run together, in separate processes: each waits until all three have
     begun, which a sequential run never reaches — and every stop lands in one report, in
     `DEPLOY_PRECHECK_ORDER`."""
-    names = ('lint', 'docs_lint', 'pattern_lint')
+    names = ('lint', 'docs_lint', 'lekalo14')
 
     def make(name):
         def check(base, going):
@@ -499,8 +471,8 @@ def test_lint_checks_run_in_parallel_and_all_findings_land(tmp_path, monkeypatch
     found = deploy_precheck(tmp_path, only=names, whole=True)
 
     assert [one['check'] for one in found] == ['lint', 'lint', 'docs_lint',
-                                               'docs_lint', 'pattern_lint',
-                                               'pattern_lint']
+                                               'docs_lint', 'lekalo14',
+                                               'lekalo14']
     assert deploy_precheck_stopped(found) == 6
     pids = {(tmp_path / f'{one}.begun').read_text(encoding='utf-8') for one in names}
     assert len(pids) == 3, pids
@@ -1307,7 +1279,7 @@ def test_universal_checks_are_the_rest_of_the_order():
     named = set(pc.DEPLOY_PRECHECK_CONVENTIONS) | set(pc.DEPLOY_PRECHECK_NOTE_SECTIONS)
     universal = [one for one in pc.DEPLOY_PRECHECK_ORDER if one not in named]
 
-    assert universal == ['docs_lint', 'pattern_lint', 'deploy_lint', 'lock', 'js',
+    assert universal == ['docs_lint', 'lekalo14', 'deploy_lint', 'lock', 'js',
                          'migrations', 'collate',
                          'pages', 'dead', 'keys', 'smoke', 'conflict', 'private', 'commits',
                          'plugin']
@@ -1571,6 +1543,22 @@ def test_lock_check_uses_the_selected_base_ref(tmp_path):
     found = deploy_precheck(repo, only=('lock',), base='main')
     assert any(one['level'] == DEPLOY_PRECHECK_STOP
                and 'uv.lock was not regenerated' in one['what'] for one in found)
+
+
+def _lekalo14_repo(tmp_path):
+    """A repository on `main` whose one text file lacks the line its pattern demands."""
+    repo = tmp_path / 'repo'
+    folder = repo / '.lekalo14'
+    folder.mkdir(parents=True)
+    (folder / 'project.yaml').write_text('format: 1\n', encoding='utf-8')
+    (folder / 'patterns.yaml').write_text(
+        'other:\n  description: Every text file\n  files: "**/*.txt"\n'
+        '  text:\n    contain: "ok"\n', encoding='utf-8')
+    (repo / 'note.txt').write_text('bad\n', encoding='utf-8')
+    _git(repo, 'init', '-q')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base with a pattern fault')
+    return repo
 
 
 def _git(cwd, *args, env=None):

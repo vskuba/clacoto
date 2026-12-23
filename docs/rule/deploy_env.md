@@ -211,6 +211,10 @@ switched; the previous one stays until you are sure.
 | env-one-core-folder | one core data folder holds the environments | deploy_lint:one_core_data_folder |
 | env-copies-not-newer | installed plugin copies are not newer than the release list | deploy_lint:installed_copies_not_newer_than_list |
 | env-services-current | declared services and their processes run from the current generation | deploy_lint:services_run_current |
+| env-service-unit | installed unit and timer equal the rendered release record | deploy_lint:service_unit_installed |
+| env-service-active | a declared service unit, or timer when scheduled, is active | deploy_lint:service_active |
+| env-service-health | the live health address answers 200 with the service name and installed version | deploy_lint:service_health_live |
+| env-service-runtime | a running service process comes from the current generation | deploy_lint:service_runtime |
 | dev-checkout-venv | each checkout has its own .venv and it is never the runtime environment | by hand: no repository check sees which interpreter a person chooses |
 | dev-pythonpath | code runs from the source tree with PYTHONPATH=src:. | by hand: no repository check sees how a person runs the source tree |
 | dev-landing-base | the landing tests an extension against the current default branch of the base | src/clacoto/deploy_/deploy_integrate_test.py::test_extension_test_step_sees_current_base_master_and_journals_its_sha |
@@ -218,5 +222,5 @@ switched; the previous one stays until you are sure.
 | dev-spare-port | an unreleased change is seen in a separate environment on a spare port | by hand: no check sees a person starting a service by hand |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a9ee704e
+page          609f6852
 -->

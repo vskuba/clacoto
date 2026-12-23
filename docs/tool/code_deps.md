@@ -16,8 +16,8 @@ The boundary rules are three: **inward** — a tool must not reach into the core
 — the base must not reference a domain package; **floors** — universal packages depend on
 each other only top-down: `http_` < `data_` < `web_` < `image_` < `pdf_` < `browser` <
 `tiktok` < `media_`. Core is `clacoto.clacoto.*` plus the core-in-place packages (`tool_`,
-`project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `docs_`, `pattern_`) and the
-hooks/scripts floors. In a consumer project the project's adapter `clacoto_` is core-side.
+`project`, `code_`, `deploy_`, `cct`, `commit_`, `claude_`, `claude_hook`, `claude_plugin`,
+`docs_`, `event_`, `settings_`, `check_`, `data_`) and the hooks/scripts floors. In a consumer project the project's adapter `clacoto_` is core-side.
 
 ## 2. Commands
 
@@ -70,7 +70,7 @@ boundary excludes test files as sources; domain → base is fine, domain → ano
 - **No `clacoto_` package in the layer**; the adapter is a project-side name only.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3308c064
+page          23733b4a
 code_deps     fb3f35ea
 code_deps_domains 362ad978
 code_deps_floors 35234978

@@ -8,6 +8,7 @@ fix. `git_pins_agree` compares the pin content at rest; the precheck `lock` row
 (`deploy_lock_drift`) compares the departing change against its base and owns drift.
 """
 import ast
+import dataclasses
 import json
 import re
 import tomllib
@@ -24,6 +25,7 @@ from clacoto_tools.git_.git_ref import (
     git_ref_is_ancestor,
     git_ref_snapshot,
 )
+from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 
 # The path tokens a repository can name, and the named exception required by the environment rule.
 DEPLOY_LINT_ENV_REF = re.compile(
@@ -434,7 +436,7 @@ def _lint_locked_package_versions(root):
     return out
 
 def _lint_git_pin_records(root):
-    records, errors = [], []
+    records, errors, dynamic = [], [], False
     pyproject = root / 'pyproject.toml'
     if pyproject.is_file():
         try:
@@ -466,6 +468,10 @@ def _lint_git_pin_records(root):
                 if one:
                     records.append({**one, 'file': 'pyproject.toml',
                                     'source': 'pyproject'})
+        # `dynamic` dependencies stand in the requirement files the build reads: those files
+        # ARE the lists of pyproject.
+        dynamic = bool({'dependencies', 'optional-dependencies'}
+                       & set((data.get('project') or {}).get('dynamic') or []))
     lock = root / 'uv.lock'
     if lock.is_file():
         try:
@@ -496,7 +502,7 @@ def _lint_git_pin_records(root):
                 continue
             records.append({**one, 'file': relative,
                             'source': 'pinned' if path.name == 'requirements-pinned.txt'
-                            else 'requirements'})
+                            else 'pyproject' if dynamic else 'requirements'})
     return records, errors
 
 
@@ -621,15 +627,74 @@ def _lint_service_files(root):
             if path.name == 'service.py' and path.parent.name == 'service_']
 
 
+_LINT_SERVICE_FIELDS = tuple(field.name for field in dataclasses.fields(ServiceRecord))
+_LINT_SERVICE_UNREADABLE = object()
+
+
+def _lint_service_objects(path):
+    """A `ServiceRecord(...)` call per record, with its fields parsed from the AST."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding='utf-8'))
+    except (OSError, SyntaxError, UnicodeError, ValueError):
+        return []
+    out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not _lint_service_call_name(node.func):
+            continue
+        row = {'line': node.lineno}
+        for field in _LINT_SERVICE_FIELDS:
+            row[field] = None
+        for index, arg in enumerate(node.args):
+            if index < len(_LINT_SERVICE_FIELDS):
+                row[_LINT_SERVICE_FIELDS[index]] = _lint_service_literal(arg)
+        extras = []
+        for keyword in node.keywords:
+            if keyword.arg in _LINT_SERVICE_FIELDS:
+                row[keyword.arg] = _lint_service_literal(keyword.value)
+            else:
+                extras.append(keyword.arg)
+        if len(node.args) > len(_LINT_SERVICE_FIELDS):
+            extras.append(f'{len(node.args) - len(_LINT_SERVICE_FIELDS)} positional argument(s)')
+        unreadable = [field for field in _LINT_SERVICE_FIELDS
+                      if row[field] is _LINT_SERVICE_UNREADABLE]
+        if unreadable:
+            out.append((row, None, 'unreadable value for ' + ', '.join(unreadable)))
+            continue
+        if extras:
+            out.append((row, None, f'unknown field(s): {", ".join(extras)}'))
+            continue
+        fields = {field: row[field] for field in _LINT_SERVICE_FIELDS
+                  if row[field] is not None}
+        try:
+            out.append((row, ServiceRecord(**fields), ''))
+        except Exception as err:  # noqa: BLE001 — a broken record is a finding
+            out.append((row, None, str(err)))
+    return out
+
+
+def _lint_service_call_name(func):
+    if isinstance(func, ast.Name):
+        return func.id == 'ServiceRecord'
+    if isinstance(func, ast.Attribute):
+        return func.attr == 'ServiceRecord'
+    return False
+
+
+def _lint_service_literal(node):
+    try:
+        return ast.literal_eval(node)
+    except (ValueError, SyntaxError):
+        return _LINT_SERVICE_UNREADABLE
+
+
 def _lint_service_records(path):
-    """The one service-record reader, shared with the pattern lint.
+    """Read every ServiceRecord literal without importing the service module.
 
     Returns `(rows, error)`: each row carries `name`, `file`, `record` and, for a broken
     one, `error`. An unreadable value is a finding, never dropped from the record.
     """
-    from clacoto.pattern_.pattern_service import _pattern_service_objects
     rows = []
-    for row, record, error in _pattern_service_objects(path):
+    for row, record, error in _lint_service_objects(path):
         entry = {
             'name': row['name'] if isinstance(row.get('name'), str) else '<unreadable>',
             'file': str(path), 'record': record,

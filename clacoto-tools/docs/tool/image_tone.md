@@ -9,7 +9,6 @@
 
 Search: per row tint of a frame, tone band verdict, measure channel profile rows, glass translucency delta
 
-<!-- pattern_lint: allow cyrillic — the quoted app label is a literal product name -->
 
 ## 1. Purpose
 
@@ -115,6 +114,6 @@ row into row.
    there is drift; do not lower `min_jump` to noise, but compare the profiles of two frames.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          dd537023
+page          0fc5ba6b
 image_tone    4014c5bd
 -->

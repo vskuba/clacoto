@@ -140,8 +140,9 @@ neither copied values nor command answers are reported.
 
 ## 6. Exceptions
 
-Use the exception marker from [`pattern.md`](pattern.md) § 6 only with a stated reason; an empty
-reason is itself a stop. A package that writes no data needs no `DataRecord`; a package with no
+Use an exception in `.lekalo14/exceptions.yaml` as described on [`pattern.md`](pattern.md) § 6 only
+with a stated reason; an empty reason is itself a stop. A package that writes no data needs no
+`DataRecord`; a package with no
 commands needs no check. A rebuilt cache or another package's file is not a data store of this
 kind; do not declare it to silence the rule.
 
@@ -159,5 +160,5 @@ kind; do not declare it to silence the rule.
    `no baseline yet` for that package and record; the next release proves the old read.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          14d5d1a3
+page          184e9b75
 -->

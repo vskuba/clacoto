@@ -139,6 +139,10 @@ no automated check can hold the rule. Comparison is by exact identifier, never b
 | `current_generation_complete` | after | `venvs/current` is a relative link to a generation with `bin/python`, a matching active stamp, and release lists whose stamps match; without a usable current list it stops and the next five list-dependent rows wait, while other machine rules still run and can stop too | the link, marker, interpreter or list |
 | `installed_versions_match_list` | after | every listed and locked package is installed at its version, and no extra installed package is present except the bootstrap `pip` and `setuptools` | the package, the versions or the extra package |
 | `services_run_current` | after | every declared service has its unit (and timer when scheduled); a scheduled service is checked by its timer and `ExecStart`, and a running process is decided by the real generation (command line, environment, mapped files and the start time against the switch), never by the text `venvs/current`; when `/proc` or the command line cannot tell, the rule stops; a console-script shebang may name `venvs/<stamp>` when that stamp is what `venvs/current` resolves to, but any other generation stops; a unit counts only when its name is declared or named in `replaces`, or its text points into this data dir, and settings/command files count only when they point into this data dir | the unit, process, settings line or command line |
+| `service_unit_installed` | after | every release service record has an installed unit equal to the rendered record, and a scheduled record has its rendered timer; a missing or differing file stops | the unit, timer or record |
+| `service_active` | after | a declared service is active; a scheduled service is judged by its timer, not the service unit | the unit or its state |
+| `service_health_live` | after | a service with a port answers the health address with 200 and JSON carrying its service name and the runtime-installed version | the address, status, body or version |
+| `service_runtime` | after | a running service process comes from the current runtime generation; a scheduled service has no long-running process to inspect | the process, its command line or the current generation |
 | `previous_generation_complete` | after | the current release list names a previous generation that exists with its interpreter and stamp, and its list stamp when present | the missing or incomplete generation |
 | `release_lists_not_orphaned` | before | no list in `planned`, `built` or `checked` lacks a living release process (the data directory lock is held by a live process, or this run is a continuing `--resume`/`--update` ship) | the list and its intermediate result |
 | `plugin_copies_match_list` | after | installed plugin copies equal the current release list in name, version and commit; the release-list fact `plugin_copy` says which rows need a copy, so git libraries and `subdirectory` members need none; versions compare as PEP 440 versions | the copy, the missing copy, the extra list row or the missing `plugin_copy` fact |
@@ -232,7 +236,7 @@ the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint 
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3e8e1ca4
+page          fc1be237
 deploy_lint   05a17241
 deploy_lint_machine 3598ad1e
 deploy_lint_repo 187d10ec

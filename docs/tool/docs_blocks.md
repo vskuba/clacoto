@@ -67,9 +67,9 @@ package/module/first-docstring-line table over any tools directory and skips tes
 links `docs/tool/<stem>.md` when the page exists.
 `docs_blocks_docs_toc` and `docs_blocks_tools_docs_toc` build the numbered folder tables
 from page heads; `docs_blocks_pattern_entities` puts `pattern.md` first and lists the
-one-word `pattern_<entity>.md` kinds, naming the holding check (`pattern_lint` when the kind
-has its own `src/clacoto/pattern_/pattern_<entity>.py` module, otherwise the lint the page
-mentions most); `docs_blocks_api_names` reads the API declarations; the About renderers read
+one-word `pattern_<entity>.md` kinds, naming the holding check (`code_lint`, `docs_lint` or
+`lekalo14` — the one the page mentions most); `docs_blocks_api_names` reads the API
+declarations; the About renderers read
 the package tree. A missing directory or source usually renders a note row, not a crash; a missing
 or malformed About tools manifest raises instead.
 
@@ -112,9 +112,9 @@ not loaded in a production process.
 - A block name must be unique in its file; only the first pair of that name is replaced.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b34e401a
+page          92215726
 clacoto_settings_source_plugin 925efa86
 docs_about    a5262948
-docs_blocks   a81e9fa8
+docs_blocks   6ea24a53
 docs_paths    dcd2a7b8
 -->

@@ -7,7 +7,6 @@
 
 Search: plausible ukrainian name, first and last name by gender, ukrainian city postcode, name for an order form
 
-<!-- pattern_lint: allow cyrillic — Ukrainian name and surname samples are the tool's data -->
 
 ## 1. Purpose
 
@@ -110,7 +109,7 @@ responsible for its own, and any of the three can be substituted separately.
 4. **Pass `rand` for a repeatable check**; a global random makes a test pass sometimes.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          aae2c938
+page          2747897a
 person_ua     479e0e10
 person_ua_postcode 15b0b148
 -->

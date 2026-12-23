@@ -28,7 +28,7 @@ The checks are split in half by **whose rule they hold**, and the split is decid
 
 | Scope | Checks | Asked of |
 |-------|--------|----------|
-| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint`, `pattern_lint` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself; `docs_lint`, `deploy_lint` and `pattern_lint` self-scope (the docs switch, the deploy rule pages and the matched pattern files decide) |
+| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint`, `lekalo14` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself; `docs_lint`, `deploy_lint` and `lekalo14` self-scope (the docs switch, the deploy rule pages and the `.lekalo14` folder decide) |
 | conventions | `cyrillic`, `lint`, `debt`, `env`, `alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `tools_face`, `instead`, `hooks`, `memory` (`DEPLOY_PRECHECK_CONVENTIONS`) | a repository **of the ecosystem** only: the layer's own checkout, or one with tools on the layer, the layer vendored, or `clacoto` among its dependencies |
 
 A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
@@ -223,11 +223,11 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fa759cc8
+page          03e4feda
 deploy_conflict ef51b863
 deploy_hooks  cdfe317e
 deploy_lock   02e5b93e
 deploy_plugin 52bdd5e3
-deploy_precheck 5b78230c
+deploy_precheck 86486dd5
 deploy_smoke  72040e55
 -->

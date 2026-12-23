@@ -166,8 +166,8 @@ CONFIG_ENV_VARS = (
                  'app layers resolve against', owner='config_/config_root.py'),
     ConfigEnvVar('CLACOTO_PATH_ROOT', 'explicit base checkout root the tools path layout and '
                  'installed tools use to find the base layer', owner='config_/config_root.py'),
-    ConfigEnvVar('CLACOTO_ROOT', 'the base checkout an extension plugin checks its settings '
-                 'against in the setting pattern', owner='pattern_/pattern_setting.py'),
+    ConfigEnvVar('CLACOTO_ROOT', 'the explicit base checkout pointer the project layer reads',
+                 owner='project/project_layer_template.py'),
     ConfigEnvVar('CLACOTO_LOCAL_ENV', 'explicit path override of the machine file itself',
                  owner='config_/config_local.py'),
     ConfigEnvVar('CLACOTO_PYTHON', 'the interpreter the project tools run on', owner='project/project_venv.py'),
@@ -559,8 +559,7 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('SHELL', 'the login shell the session switch invokes', owner='claude_/session.py'),
     ConfigEnvVar('HOME', 'the home directory (the OS variable expanduser resolves)', owner='(os)'),
     ConfigEnvVar('XDG_DATA_HOME', 'the freedesktop data home; the plugin cache trash lives '
-                 'under its Trash folder', default='~/.local/share',
-                 owner='deploy_/deploy_plugin_cache.py'),
+                 'under its Trash folder', default='~/.local/share', owner='(os)'),
     ConfigEnvVar('PATH', 'the executable search path (the OS variable)', owner='(os)'),
     ConfigEnvVar('TMPDIR', 'the temporary directory the stray-file gate blesses', owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('ANDROID_HOME', 'the Android SDK home the emulator search reads', owner='adb_/adb_emu.py'),
@@ -593,10 +592,10 @@ CONFIG_ENV_VARS = (
     # --- service record live rules ---
     ConfigEnvVar('CLACOTO_SERVICE_RUNTIME', 'the runtime environment directory the live service '
                  'rules read instead of ~/.claude/plugins/data/clacoto*/venvs/current',
-                 owner='pattern_/pattern_service.py'),
+                 owner='deploy_/deploy_lint_machine.py'),
     ConfigEnvVar('CLACOTO_SERVICE_UNIT_DIR', 'the systemd user unit directory the live service '
                  'rules read instead of ~/.config/systemd/user',
-                 default='~/.config/systemd/user', owner='pattern_/pattern_service.py'),
+                 default='~/.config/systemd/user', owner='deploy_/deploy_lint_machine.py'),
 
     # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
     ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',

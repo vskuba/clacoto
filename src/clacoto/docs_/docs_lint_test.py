@@ -148,17 +148,6 @@ def test_history_traces_are_a_look_only(tmp_path):
     assert rows and rows[0]['level'] == 'look'
 
 
-def test_cyrillic_in_a_clacoto_package_stops(tmp_path):
-    """An English-only repo flags Cyrillic prose but not the English page beside it."""
-    (tmp_path / 'src' / 'clacoto').mkdir(parents=True)
-    bad = _write(tmp_path, 'docs/rule/cyr.md',
-                 _rule('cyr', extra="\n\u041f\u0440\u0438\u0432\u0435\u0442.\n"))
-    good = _write(tmp_path, 'docs/rule/eng.md', _rule('eng', extra='\nEnglish prose only.\n'))
-
-    assert any(one['kind'] == 'cyrillic' for one in _for(bad))
-    assert not any(one['kind'] == 'cyrillic' for one in _for(good))
-
-
 def test_same_search_phrase_on_two_pages_stops_both(tmp_path):
     """One Search phrase belongs to one page; both pages are named."""
     one = _write(tmp_path, 'docs/rule/one.md',
@@ -251,43 +240,6 @@ def test_many_shared_rare_words_is_a_look_naming_both_pages(tmp_path):
     assert {Path(one['file']).name for one in rows} == {'rare_one.md', 'rare_two.md'}
     assert all(one['level'] == 'look' for one in rows)
     assert one.exists() and two.exists()
-
-
-def test_exception_silences_a_finding_and_is_counted(tmp_path):
-    """A valid allow marker removes its finding and the report counts the exception."""
-    page = _write(tmp_path, 'docs/guide/allow.md',
-                  _guide('allow', command='cct no_such_.tool --x')
-                  + '\n<!-- docs_lint: allow command - an invented sample name -->\n')
-
-    report = docs_lint_report(tmp_path)
-
-    assert not [one for one in _for(page) if one['kind'] == 'command']
-    assert not [one for one in _for(page) if one['kind'] == 'allow']
-    assert report['exceptions'] == 1
-
-
-def test_pattern_lint_exception_marker_is_accepted(tmp_path):
-    """The current `pattern_lint:` spelling silences a finding and is counted."""
-    page = _write(tmp_path, 'docs/guide/allow.md',
-                  _guide('allow', command='cct no_such_.tool --x')
-                  + '\n<!-- pattern_lint: allow command — an invented sample name -->\n')
-
-    report = docs_lint_report(tmp_path)
-
-    assert not [one for one in _for(page) if one['kind'] == 'command']
-    assert not [one for one in _for(page) if one['kind'] == 'allow']
-    assert report['exceptions'] == 1
-
-
-def test_stale_or_unreasoned_exception_is_a_stop(tmp_path):
-    """An exception that silences nothing, or has no reason, is itself a stop."""
-    stale = _write(tmp_path, 'docs/rule/stale.md',
-                   _rule('stale') + '\n<!-- docs_lint: allow command - nothing to silence -->\n')
-    unreasoned = _write(tmp_path, 'docs/rule/unreasoned.md',
-                        _rule('unreasoned') + '\n<!-- docs_lint: allow command -->\n')
-
-    assert any(one['kind'] == 'allow' for one in _for(stale))
-    assert any(one['kind'] == 'allow' for one in _for(unreasoned))
 
 
 def test_commands_check_module_existence_and_long_options(tmp_path):
@@ -387,8 +339,7 @@ def test_new_page_template_has_the_parts_of_its_folder(tmp_path):
         kinds = {one['kind'] for one in docs_lint(spot)}
         assert not (kinds & {'required', 'title', 'main_point', 'search', 'sections',
                              'folder', 'name', 'nesting', 'root_page', 'length', 'link',
-                             'anchor', 'section_ref', 'cyrillic', 'history', 'allow',
-                             'command'})
+                             'anchor', 'section_ref', 'history', 'command'})
 
     with pytest.raises(ValueError):
         docs_lint_new('unknown', 'sample_bad', root=tmp_path)
@@ -397,12 +348,11 @@ def test_new_page_template_has_the_parts_of_its_folder(tmp_path):
 def test_format_prints_counts_and_exception_number(tmp_path):
     """The text report always names the exception count and the stop/look totals."""
     page = _write(tmp_path, 'docs/guide/format.md',
-                  _guide('format', command='cct no_such_.tool')
-                  + '\n<!-- docs_lint: allow command - an invented sample name -->\n')
+                  _guide('format', command='cct no_such_.tool'))
     report = docs_lint_report(tmp_path)
     text = docs_lint_format(report['findings'], full=True, meta=report)
 
-    assert 'exceptions: 1' in text
+    assert 'exceptions: 0' in text
     assert Path(page).exists()
 
 
@@ -657,23 +607,6 @@ See [target](https://github.com/vskuba/clacoto/blob/master/docs/rule/target.md).
 '''))
 
     assert not [one for one in docs_lint(page) if one['kind'].startswith('sibling_')]
-
-
-def test_sibling_links_accept_the_links_allow_alias(tmp_path):
-    """`allow links` silences a dead sibling page like the other link rules."""
-    root = tmp_path / 'repo'
-    base = tmp_path / 'base'
-    _write(root, 'pyproject.toml',
-           '[[tool.clacoto.docs.siblings]]\n'
-           'name = "clacoto"\n'
-           'path = "../base"\n')
-    _write(base, 'docs/rule/target.md', _rule('target'))
-    page = _write(root, 'docs/rule/source.md', _rule('source', extra='''
-See `clacoto/docs/rule/gone.md`.
-<!-- pattern_lint: allow links — sample page checks the allow alias -->
-'''))
-
-    assert not [one for one in docs_lint(page) if one['kind'] == 'sibling_link']
 
 
 def test_sibling_configuration_errors_are_not_silent(tmp_path):

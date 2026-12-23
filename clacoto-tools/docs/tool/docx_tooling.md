@@ -7,7 +7,6 @@
 
 Search: edit docx without word, docx zip xml package, docx page size and margins, docx table of contents, fill docx toc from printed pages
 
-<!-- pattern_lint: allow cyrillic — the quoted TOC line is generated document text -->
 
 ## 1. Purpose
 
@@ -157,7 +156,7 @@ the repository; the LibreOffice probe skips when `soffice` is not installed.
     `docx_paragraph_runs(caps=True)` uppercases the letters in the text instead of adding the attribute.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          16b3f34f
+page          2d2435c7
 docx          84b35c35
 docx_page     2973e925
 docx_paragraph 9917870b

@@ -32,6 +32,10 @@ from clacoto.deploy_.deploy_lint_machine import (
     _lint_rule_previous_generation_complete,
     _lint_rule_registry_rows_have_folder,
     _lint_rule_release_lists_not_orphaned,
+    _lint_rule_service_active,
+    _lint_rule_service_health_live,
+    _lint_rule_service_runtime,
+    _lint_rule_service_unit_installed,
     _lint_rule_services_run_current,
 )
 from clacoto.deploy_.deploy_lint_repo import (
@@ -183,6 +187,11 @@ _DEPLOY_LINT_RULES = (
     ('installed_versions_match_list', 'machine', 'after',
      _lint_rule_installed_versions_match_list, 'current_generation_complete'),
     ('services_run_current', 'machine', 'after', _lint_rule_services_run_current, ''),
+    ('service_unit_installed', 'machine', 'after',
+     _lint_rule_service_unit_installed, ''),
+    ('service_active', 'machine', 'after', _lint_rule_service_active, ''),
+    ('service_health_live', 'machine', 'after', _lint_rule_service_health_live, ''),
+    ('service_runtime', 'machine', 'after', _lint_rule_service_runtime, ''),
     ('previous_generation_complete', 'machine', 'after',
      _lint_rule_previous_generation_complete, 'current_generation_complete'),
     ('release_lists_not_orphaned', 'machine', 'before',

@@ -542,9 +542,11 @@ def _code_channel_env_heads(top: Path) -> set:
     rule-9 finding; `$JAVA_HOME` or `$SOME_LOOP` is not the registry's business. The heads come
     from the declared names (exact and family), the extension records and this repo's file.
     """
-    from clacoto_tools.config_.config_env import (config_env_extension_vars, config_env_names,
-                                            config_env_repo_vars)
-    names = list(config_env_names())
+    from clacoto_tools.config_.config_env import (CONFIG_ENV_VARS, config_env_extension_vars,
+                                            config_env_names, config_env_repo_vars)
+    # A variable of the system (`XDG_DATA_HOME`) opens no namespace: `XDG_…` stays the system's.
+    system = {one.name for one in CONFIG_ENV_VARS if one.owner == '(os)'}
+    names = [one for one in config_env_names() if one not in system]
     names += [one.name for one in config_env_extension_vars()]
     names += [one.name for one in config_env_repo_vars(str(top))]
     return {one.split('_', 1)[0] for one in names if one}

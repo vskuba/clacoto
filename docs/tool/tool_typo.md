@@ -9,7 +9,6 @@
 
 Search: find typos, glued words, mixed alphabet letters, repeated word, mechanical text traces, typo check
 
-<!-- pattern_lint: allow cyrillic — Russian examples are data for the typo check -->
 
 ## 1. Purpose and commands
 
@@ -160,6 +159,6 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_typo_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c4f12eba
+page          3534bb4d
 tool_typo     052a7c94
 -->

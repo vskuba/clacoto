@@ -6,9 +6,9 @@
 
 Search: skill page shape, skill front matter, skill name matches folder, skill description cap, skill command module, skill relative link, skill unique name
 
-The checker for this kind lives in `src/clacoto/pattern_/pattern_skill.py`; the command and the
-levels are on [`docs/tool/pattern_lint.md`](../tool/pattern_lint.md). The plugin that ships the
-skill is on [`pattern_plugin.md`](pattern_plugin.md).
+The `lekalo14` validators for this kind live in `.lekalo14/validators/`; the command is
+`lekalo14 check .`, described on [`pattern.md`](pattern.md) § 6. The plugin that ships the skill is
+on [`pattern_plugin.md`](pattern_plugin.md).
 
 ## 1. What it is for
 
@@ -27,7 +27,7 @@ page checks the file.
 ## 3. Where it lives
 
 A skill file sits at `skills/<name>/SKILL.md` inside a plugin repository. The folder name is the
-skill name. The checker is `src/clacoto/pattern_/pattern_skill.py`; this page describes that kind.
+skill name. The `lekalo14` validators are in `.lekalo14/validators/`; this page describes that kind.
 
 ## 4. The shape
 
@@ -63,30 +63,31 @@ python -m tool_.tool_find "sample"
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `skill_name` | stop | lint | the front matter name equals the folder name and is lowercase kebab-case | the folder is how the plugin finds the skill, and the name is what the reader sees |
-| `skill_fields` | stop | lint | `name` and `description` are present, and `description` plus `when_to_use` stays within 1,536 characters | a skill without its description is not discoverable, and a long one is cut off |
-| `skill_command` | stop | lint | every module named by `python -m` or `cct` in a code block or an inline code span exists in the repository or its base; one plain word (`pytest`, `find`) is not a layer module | a command that names a missing module is a dead end |
-| `skill_link` | stop | lint | every relative Markdown link leads to an existing file | a moved page leaves the reader with a broken link |
-| `skill_unique` | stop | lint | the skill name appears once among the skills of one plugin | two skills with one name make the choice ambiguous |
+| `skill_name` | stop | `lekalo14` | the front matter name equals the folder name and is lowercase kebab-case | the folder is how the plugin finds the skill, and the name is what the reader sees |
+| `skill_fields` | stop | `lekalo14` | `name` and `description` are present, and `description` plus `when_to_use` stays within 1,536 characters | a skill without its description is not discoverable, and a long one is cut off |
+| `skill_command` | stop | `lekalo14` | every module named by `python -m` or `cct` in a code block or an inline code span exists in the project; one plain word (`pytest`, `find`) is not a layer module | a command that names a missing module is a dead end |
+| `skill_link` | stop | `lekalo14` | every relative Markdown link leads to an existing file | a moved page leaves the reader with a broken link |
+| `skill_unique` | stop | `lekalo14` | the skill name appears once among the skills of one plugin | two skills with one name make the choice ambiguous |
 
 ## 6. Exceptions
 
-A skill page is Markdown, so a marker in an HTML comment is fair when a rule is wrong for a real
-case. The marker applies to the file that carries it; a marker inside a fenced code block is
-ignored. A missing command module is not a reason to allow the rule: add the module or fix the
-command. A marker without a reason is rejected.
+To excuse a false alarm, add the skill file, the fault and a reason to
+`.lekalo14/exceptions.yaml`; [`pattern.md`](pattern.md) § 6 gives the format. A reasonless entry is
+rejected, and so is one that hides nothing. A missing command module is not a reason to allow the
+rule: add the module or fix the command.
 
-```text
-❌ <!-- pattern_lint: allow skill_command — the module is missing -->
-✅ <!-- pattern_lint: allow skill_command — the page shows a module from a plugin the reader installs first -->
+```yaml
+skills/sample/SKILL.md:
+  skill_command: the page shows a module from a plugin the reader installs first
 ```
 
-The wrong line hides a dead command. The right line names the condition and why it is fair.
+The entry names the condition and why it is fair; a reason that hides a dead command is still
+the reviewer's question.
 
 ## 7. Moving old ones
 
 1. Move the skill to `skills/<name>/SKILL.md` with a lowercase kebab-case `<name>`.
 2. Put `name: <name>` and a short `description` in the front matter.
-3. Make every code block command name a module that exists in the plugin or its base.
+3. Make every code block command name a module that exists in the plugin.
 4. Fix every relative link or remove it.
-5. Run `python -m clacoto.pattern_.pattern_lint .` and move the findings to zero.
+5. Run `lekalo14 check .` and move the findings to zero.

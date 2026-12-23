@@ -206,8 +206,8 @@ def docs_blocks_pattern_entities(root) -> str:
 
     A page `pattern_<entity>.md` with a one-word entity is a kind; `pattern_<entity>_<topic>.md` is a
     part of one and gets no row. `pattern.md` describes the pattern itself, the first kind of the
-    list. A kind with its own check module is held by `pattern_lint`; for the others the last
-    column names the lint the page itself mentions most.
+    list. The last column names the lint the page itself mentions most among `code_lint`,
+    `docs_lint` and `lekalo14`.
     """
     rows = []
     rules = Path(root) / CLACOTO_DOCS_DIR / 'rule'
@@ -217,10 +217,9 @@ def docs_blocks_pattern_entities(root) -> str:
         if '_' in entity:
             continue
         parsed = docs_page(page)
-        lints = Counter(re.findall(r'\b(?:code|docs|pattern)_lint\b', page.read_text(encoding='utf-8')))
+        lints = Counter(re.findall(r'\b(?:code|docs)_lint\b|\blekalo14\b',
+                                  page.read_text(encoding='utf-8')))
         lint = f'`{lints.most_common(1)[0][0]}`' if lints else '—'
-        if (Path(root) / 'src' / 'clacoto' / 'pattern_' / f'pattern_{entity}.py').is_file():
-            lint = '`pattern_lint`'
         rows.append(f'| `{entity}` | [{page.name}]({page.name}) | '
                     f'{_docs_blocks_escape(_docs_blocks_one_line(parsed.get("summary") or ""))} | {lint} |')
     if not rows:

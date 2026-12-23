@@ -7,7 +7,6 @@
 
 Search: addresses from an osm dump, geofabrik country dump to address list, parse osm dump streaming, all addresses of a country
 
-<!-- pattern_lint: allow cyrillic — Ukrainian address examples are the tool's data -->
 
 | Step | Price (Ukraine) |
 |-----|----------------|
@@ -103,6 +102,6 @@ in the middle of the country.
 4. **`list(geo_osm_dump_addresses(...))`** — a million dicts in memory
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4dfac729
+page          4a19ee63
 geo_osm_dump  c84e2b67
 -->

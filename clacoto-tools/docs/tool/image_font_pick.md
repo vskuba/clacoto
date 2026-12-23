@@ -7,7 +7,6 @@
 
 Search: pick a system font for a caption, font that covers this text, check font coverage, pillow caption font
 
-<!-- pattern_lint: allow cyrillic — glyph characters in the mask-size samples are font data -->
 
 ```python
 from clacoto_tools.image_.image_font_pick import image_font_pick, image_font_pick_covers
@@ -113,6 +112,6 @@ at all.
    are needed
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          88264c86
+page          c5055467
 image_font_pick 687cde95
 -->

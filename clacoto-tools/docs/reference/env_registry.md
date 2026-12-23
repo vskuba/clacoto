@@ -42,7 +42,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `LLM_API_KEY` | the one key of the local server, shared by all roles | `(empty)` | yes | ai_/ai_local.py | yes | — |
 | `CLACOTO_PROJECT_ROOT` | explicit claim of the project root the machine file and app layers resolve against | `(empty)` | no | config_/config_root.py | no | — |
 | `CLACOTO_PATH_ROOT` | explicit base checkout root the tools path layout and installed tools use to find the base layer | `(empty)` | no | config_/config_root.py | no | — |
-| `CLACOTO_ROOT` | the base checkout an extension plugin checks its settings against in the setting pattern | `(empty)` | no | pattern_/pattern_setting.py | no | — |
+| `CLACOTO_ROOT` | the explicit base checkout pointer the project layer reads | `(empty)` | no | project/project_layer_template.py | no | — |
 | `CLACOTO_LOCAL_ENV` | explicit path override of the machine file itself | `(empty)` | no | config_/config_local.py | no | — |
 | `CLACOTO_PYTHON` | the interpreter the project tools run on | `(empty)` | no | project/project_venv.py | no | — |
 | `CLACOTO_PLUGIN_BIN` | the plugin bin directory placed on PATH | `(empty)` | no | project/project_setup.py | no | — |
@@ -207,7 +207,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `USER` | the current user name the desktop tools answer with | `(empty)` | no | x11/x11.py | no | — |
 | `SHELL` | the login shell the session switch invokes | `(empty)` | no | claude_/session.py | no | — |
 | `HOME` | the home directory (the OS variable expanduser resolves) | `(empty)` | no | (os) | no | — |
-| `XDG_DATA_HOME` | the freedesktop data home; the plugin cache trash lives under its Trash folder | `~/.local/share` | no | deploy_/deploy_plugin_cache.py | no | — |
+| `XDG_DATA_HOME` | the freedesktop data home; the plugin cache trash lives under its Trash folder | `~/.local/share` | no | (os) | no | — |
 | `PATH` | the executable search path (the OS variable) | `(empty)` | no | (os) | no | — |
 | `TMPDIR` | the temporary directory the stray-file gate blesses | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `ANDROID_HOME` | the Android SDK home the emulator search reads | `(empty)` | no | adb_/adb_emu.py | no | — |
@@ -225,8 +225,8 @@ extension installed (`docs/rule/ecosystem.md`).
 | `PYTEST_CURRENT_TEST` | the running pytest node id — the tools detect a test run by it | `(empty)` | no | tool_/tool_catalog.py | no | — |
 | `CLACOTO_TESTS_NO_REAL_MODEL` | the test-session switch forbidding a real model load (1 — on); set by the isolation plugin, inherited by subprocesses, lifted by the clacoto_real_encoder marker | `(empty)` | no | tests_/tests_model_guard.py | no | — |
 | `CLACOTO_TESTS_ALLOW_REAL_HOME` | the whole-run escape hatch of the live-HOME guard (1 — the audit hook records nothing, for a deliberate machine-facing run); the per-test allowance is the clacoto_real_env mark instead | `(empty)` | no | tests_/tests_live_home_guard.py | no | — |
-| `CLACOTO_SERVICE_RUNTIME` | the runtime environment directory the live service rules read instead of ~/.claude/plugins/data/clacoto*/venvs/current | `(empty)` | no | pattern_/pattern_service.py | no | — |
-| `CLACOTO_SERVICE_UNIT_DIR` | the systemd user unit directory the live service rules read instead of ~/.config/systemd/user | `~/.config/systemd/user` | no | pattern_/pattern_service.py | no | — |
+| `CLACOTO_SERVICE_RUNTIME` | the runtime environment directory the live service rules read instead of ~/.claude/plugins/data/clacoto*/venvs/current | `(empty)` | no | deploy_/deploy_lint_machine.py | no | — |
+| `CLACOTO_SERVICE_UNIT_DIR` | the systemd user unit directory the live service rules read instead of ~/.config/systemd/user | `~/.config/systemd/user` | no | deploy_/deploy_lint_machine.py | no | — |
 | `LLM_*_API_URL` | per-role local server address (the role word stands for <SIZE>) | `(empty)` | no | ai_/ai_local.py | no | `[A-Za-z]+\d+_*` |
 | `LLM_*_API_KEY` | per-role local server key | `(empty)` | yes | ai_/ai_local.py | no | — |
 | `LLM_*_MODEL` | per-role served model name | `(empty)` | no | ai_/ai_local.py | no | — |

@@ -7,7 +7,6 @@
 
 Search: russian spell check of repository prose, unknown words against the system dictionary, aspell suggestions for prose, spelling in docs
 
-<!-- pattern_lint: allow cyrillic — Russian dictionary words and probe pairs are the tool's data -->
 
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru
     PYTHONPATH=.clacoto/core python3 -m clacoto_tools.dictionary_.dictionary_spell_check_ru --distance 2
@@ -151,6 +150,6 @@ names would have become finds; and the dictionary tolerates a capital at a sente
 by itself.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          29e20320
+page          7aa890ec
 dictionary_spell_check_ru 8ca74cd4
 -->

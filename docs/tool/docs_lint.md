@@ -9,7 +9,7 @@ Search: docs lint check, documentation page linter, docs tool tie check, sync do
 ## 1. Purpose
 
 `docs_lint` checks one page, a folder or a repository for the page shape, required parts,
-links, commands, exceptions, the generated contents page, search rank and tool ties.
+links, commands, the generated contents page, search rank and tool ties.
 `docs_page` parses a page into its head, sections, code and synced block; `docs_tie` reads
 `Documentation:` lines, compares tool fingerprints and reports a missing or stale tie. The
 module also contains the page templates used by `--new` and the repository switch used by the
@@ -41,10 +41,12 @@ rows. `--new <folder> <name>` creates a page from the folder template and create
 
 A run finds the repository root and the `docs/` roots, parses every page with `docs_page`
 once and calls `docs_tie` for the tool tie. Page rules cover the head, numbered sections,
-required parts, length, links, anchors, section references, English text, history traces,
-commands, duplicate or rare text, `contents`, `search_rank` and sibling links; the search rank
-check uses only the checked repository's own docs roots. Exceptions are `pattern_lint: allow <rule> —
-<why>` markers in the page; the older `docs_lint:` spelling is accepted too. The tool tie
+required parts, length, links, anchors, section references, history traces, commands,
+duplicate or rare text, `contents`, `search_rank` and sibling links; the search rank
+check uses only the checked repository's own docs roots. The linter has no page exceptions and reads no markers. The Cyrillic-prose rule is
+`page_cyrillic` in `lekalo14`; its false findings are excused in `.lekalo14/exceptions.yaml` with a
+reason.
+The tool tie
 requires every tool that names a page to be named in the page body, scans `.js`, `.mjs` and
 `.css`, strips layout floors before the namespace, and uses a dotted module path in fingerprint
 rows when two tools share a stem. A Python tool module missing both `Search:` and
@@ -74,7 +76,7 @@ repository. A dead page, anchor or `§` section is a stop; malformed configurati
 
 ## 4. Known problems
 
-- The lint is checked by tests; a deploy precheck or hook does not run it.
+- The lint is checked by tests and the deploy precheck's `docs_lint` row; it is switched on per repository.
 - `docs_lint_switch` only reports whether the `docs/` roots have the switched layout; the
   test seam runs `docs_lint` regardless, so it does not count existing findings as debt.
 - A syntax error in a tool file is a stop and prevents `--sync` from writing that page's
@@ -83,8 +85,8 @@ repository. A dead page, anchor or `§` section is a stop; malformed configurati
   that loses its rank is a `search_rank` stop.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c90d4073
-docs_lint     07f1d2a2
-docs_page     6c716ea2
+page          7111a564
+docs_lint     980071c9
+docs_page     64b9188d
 docs_tie      ead38415
 -->

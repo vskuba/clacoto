@@ -358,25 +358,22 @@ def test_pattern_entities_table_lists_one_word_pages_only(tmp_path):
         '# Hook pattern — one shape\n\n> A hook has a card.\n\n`code_lint` holds it.\n', encoding='utf-8')
     (rules / 'pattern_hook_budget.md').write_text('# Hook budget — a part\n\n> Budget.\n', encoding='utf-8')
     (rules / 'pattern_skill.md').write_text(
-        '# Skill pattern — one shape\n\n> A skill.\n\n`pattern_lint` holds it.\n', encoding='utf-8')
+        '# Skill pattern — one shape\n\n> A skill.\n\n`lekalo14` holds it.\n', encoding='utf-8')
     rows = db.docs_blocks_pattern_entities(tmp_path).splitlines()[2:]
     assert rows == ['| `hook` | [pattern_hook.md](pattern_hook.md) | A hook has a card. | `code_lint` |',
-                    '| `skill` | [pattern_skill.md](pattern_skill.md) | A skill. | `pattern_lint` |']
+                    '| `skill` | [pattern_skill.md](pattern_skill.md) | A skill. | `lekalo14` |']
 
 
 def test_pattern_entities_table_starts_with_the_pattern_itself(tmp_path):
-    """`pattern.md` is a kind too; its own check module outranks the lints its text mentions."""
+    """`pattern.md` is a kind too; the lint its text mentions most is its holder."""
     rules = tmp_path / 'docs' / 'rule'
-    checks = tmp_path / 'src' / 'clacoto' / 'pattern_'
     rules.mkdir(parents=True)
-    checks.mkdir(parents=True)
     (rules / 'pattern.md').write_text(
         '# Pattern — one shape\n\n> A page and a check.\n\n`docs_lint`, `docs_lint`.\n', encoding='utf-8')
-    (rules / 'pattern_docs.md').write_text('# Docs — one shape\n\n> A page.\n\n`docs_lint`.\n', encoding='utf-8')
-    (checks / 'pattern_pattern.py').write_text('', encoding='utf-8')
+    (rules / 'pattern_docs.md').write_text('# Docs — one shape\n\n> A page.\n\n`lekalo14`.\n', encoding='utf-8')
     rows = db.docs_blocks_pattern_entities(tmp_path).splitlines()[2:]
-    assert rows == ['| `pattern` | [pattern.md](pattern.md) | A page and a check. | `pattern_lint` |',
-                    '| `docs` | [pattern_docs.md](pattern_docs.md) | A page. | `docs_lint` |']
+    assert rows == ['| `pattern` | [pattern.md](pattern.md) | A page and a check. | `docs_lint` |',
+                    '| `docs` | [pattern_docs.md](pattern_docs.md) | A page. | `lekalo14` |']
 
 
 def _fake_tree(root: Path) -> Path:

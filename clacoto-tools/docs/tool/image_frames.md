@@ -13,7 +13,6 @@
 
 Search: stitch scrolling screenshots, compare frames of a scroll, detect animation in frames, shift between frames, montage of crops
 
-<!-- pattern_lint: allow cyrillic — the quoted system toast label is a literal UI string -->
 
 ## 1. Purpose
 
@@ -166,6 +165,6 @@ python3 -m clacoto_tools.image_.image_frames cycle f0.png f1.png f2.png f3.png f
 4. **A cycle needs the first frame as the reference**; a later start gives another period.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8e65dcba
+page          759bdd96
 image_frames  170954a7
 -->

@@ -18,9 +18,8 @@ and the four folders `guide`, `rule`, `tool`, `reference`. The lint is checked b
 hook: while the switch is off it reports the counts and never stops; when the switch is on
 the test run and the precheck check the whole tree and stop on `stop` findings.
 
-Page exceptions are `<!-- pattern_lint: allow <rule> — <why> -->` markers (the older
-`docs_lint:` spelling is accepted too). A marker with no
-reason, or one that silences no finding on its page, is itself a stop.
+Page-level exceptions live in `.lekalo14/exceptions.yaml`; the linter itself has no page
+markers.
 """
 from __future__ import annotations
 
@@ -35,7 +34,6 @@ import tomllib
 from pathlib import Path
 from urllib.parse import unquote
 
-from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE
 from clacoto.docs_.docs_page import docs_page_parse
 from clacoto.docs_.docs_tie import (docs_tie_findings, docs_tie_sync, docs_tie_tree_sync,
                                    docs_tie_tools)
@@ -53,8 +51,6 @@ DOCS_LINT_FENCE_RE = re.compile(r'^\s*(`{3,}|~{3,})\s*(\S*)')
 DOCS_LINT_HEADING_RE = re.compile(r'^(#{1,6})\s+(.+?)\s*#*\s*$')
 DOCS_LINT_NUMBERED_RE = re.compile(r'^\s*\d+[.)]\s+')
 DOCS_LINT_INLINE_RE = re.compile(r'`([^`]*)`')
-DOCS_LINT_ALLOW_ANY_RE = re.compile(r'<!--\s*(?:docs_lint|pattern_lint):\s*allow\b(.*?)-->')
-DOCS_LINT_ALLOW_CONTENT_RE = re.compile(r'^\s*(\w+)\s*(?:—|--|-)\s*(.*?)\s*$')
 DOCS_LINT_HISTORY_RE = re.compile(
     r'\b(previously|formerly|no longer|used to|was moved|were moved|old name|will be renamed)\b',
     re.I)
@@ -105,9 +101,7 @@ DOCS_LINT_HINTS = {
     'sibling_link': 'a sibling page link names a page that exists in its local checkout',
     'sibling_anchor': 'a sibling anchor or § reference names a heading that exists',
     'sibling_unchecked': 'a sibling link without a local checkout is reported as not checked',
-    'cyrillic': 'Clacoto pages are English only',
     'history': 'history lives in git, not in the page',
-    'allow': 'an exception names a rule and a non-empty reason, and silences a finding',
     'command': 'a command names an existing module and a known long option',
     'duplicate_text': 'a 12-word run belongs to one page; link from the other',
     'rare_words': 'two pages sharing many rare words are probably copies',
@@ -115,19 +109,6 @@ DOCS_LINT_HINTS = {
     'contents': 'docs/readme.md carries a current docs-toc block',
     'search_rank': 'the page is among the first three docs search results for every Search phrase',
 }
-
-# Page-allow rule aliases: an author may name a family rather than a micro-kind.
-DOCS_LINT_ALLOW_ALIASES = {
-    'search': ('search', 'search_duplicate'),
-    'duplicates': ('duplicate_text', 'rare_words'),
-    'duplication': ('duplicate_text', 'rare_words'),
-    'links': ('link', 'anchor', 'section_ref', 'sibling_link', 'sibling_anchor',
-              'sibling_unchecked'),
-    'commands': ('command',),
-    'sections': ('sections', 'required'),
-    'length': ('length',),
-}
-
 
 def docs_lint(path) -> list:
     """Every finding of one page, folder or repository (stops and looks together).
@@ -240,7 +221,7 @@ def docs_lint_report(path) -> dict:
         contents_rows = _docs_lint_contents_rows(repo_root)
     outside_rows = _docs_lint_outside_for_target(repo_root, resolved)
     rows = page_rows + global_rows + tie_rows + contents_rows + outside_rows
-    rows, exceptions = _docs_lint_apply_allows(rows, target_records)
+    exceptions = 0
 
     unverified = 0
     for record in target_records:
@@ -709,8 +690,6 @@ def _docs_lint_page_findings(record: dict, repo_root: Path, tools: list,
     if siblings:
         out.extend(_docs_lint_sibling_findings(
             record, repo_root, siblings, sibling_caches if sibling_caches is not None else {}))
-    if _docs_lint_is_clacoto_package(repo_root):
-        out.extend(_docs_lint_cyrillic_findings(record))
     out.extend(_docs_lint_history_findings(record))
     if command_index is not None:
         out.extend(_docs_lint_command_findings(record, repo_root, command_index))
@@ -971,25 +950,6 @@ def _docs_lint_required_findings(record: dict, folder: str) -> list:
                 out.append(_docs_lint_row(path, table_line, 'required', DOCS_LINT_STOP,
                                           'reference page needs one line on how to read the table',
                                           'add a short note before the table'))
-    return out
-
-
-def _docs_lint_is_clacoto_package(repo_root: Path) -> bool:
-    checks = (
-        repo_root / 'src' / 'clacoto',
-        repo_root / 'clacoto-tools' / 'clacoto_tools',
-        repo_root / '.clacoto' / 'core' / 'src' / 'clacoto',
-    )
-    return any(spot.is_dir() for spot in checks)
-
-
-def _docs_lint_cyrillic_findings(record: dict) -> list:
-    out = []
-    for number, line in _docs_lint_prose_lines(record['page']['body']):
-        if CODE_CYRILLIC_RE.search(_docs_lint_no_code(line)):
-            out.append(_docs_lint_row(record['path'], number, 'cyrillic', DOCS_LINT_STOP,
-                                      'Cyrillic text in a Clacoto page — English only',
-                                      'write the page in English'))
     return out
 
 
@@ -1929,62 +1889,6 @@ def _docs_lint_rare_word_rows(records: list, tokenized: dict = None) -> list:
             f'many shared rare words with {left_record["rel"]}: {words}',
             'two pages with the same rare vocabulary are probably copies; link one from the other'))
     return out
-
-
-def _docs_lint_raw_allows(record: dict) -> list:
-    out = []
-    for number, line in _docs_lint_prose_lines(record['page']['body']):
-        text = _docs_lint_no_code(line)
-        for match in DOCS_LINT_ALLOW_ANY_RE.finditer(text):
-            content = match.group(1).strip()
-            parsed = DOCS_LINT_ALLOW_CONTENT_RE.match(content)
-            if parsed and parsed.group(2).strip():
-                out.append((number, parsed.group(1), parsed.group(2).strip(), True))
-            else:
-                out.append((number, '', '', False))
-    return out
-
-
-def _docs_lint_rule_matches(rule: str, kind: str) -> bool:
-    return kind in DOCS_LINT_ALLOW_ALIASES.get(rule, (rule,))
-
-
-def _docs_lint_apply_allows(rows: list, target_records: list) -> tuple:
-    exceptions = 0
-    keep = []
-    by_file = {}
-    for row in rows:
-        by_file.setdefault(row['file'], []).append(row)
-    handled = set()
-    for record in target_records:
-        path_text = str(record['path'])
-        if path_text in handled:
-            continue
-        handled.add(path_text)
-        page_rows = by_file.get(path_text, [])
-        out_page = []
-        markers = _docs_lint_raw_allows(record)
-        for number, rule, why, valid in markers:
-            if not valid:
-                out_page.append(_docs_lint_row(
-                    record['path'], number, 'allow', DOCS_LINT_STOP,
-                    'exception has no rule or no reason',
-                    'write `<!-- docs_lint: allow <rule> - <why> -->`'))
-                continue
-            exceptions += 1
-            matching = [row for row in page_rows
-                        if _docs_lint_rule_matches(rule, row['kind'])]
-            if matching:
-                page_rows = [row for row in page_rows if row not in matching]
-            else:
-                out_page.append(_docs_lint_row(
-                    record['path'], number, 'allow', DOCS_LINT_STOP,
-                    f'exception for rule `{rule}` silences nothing on this page',
-                    'remove the stale exception or fix the finding it was meant for'))
-        keep.extend(page_rows)
-        keep.extend(out_page)
-    keep.extend([row for row in rows if row['file'] not in handled])
-    return keep, exceptions
 
 
 def _docs_lint_main(argv: list) -> int:

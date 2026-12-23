@@ -87,7 +87,7 @@ One fact, one place:
 |------|-------|---------|---------------|-----|
 | `required` | stop | lint | the page carries every part its folder requires, in order | a reader of one folder meets the same parts in the same order and knows what is missing |
 | `length` | stop | lint | the body stays within 200 lines; 201–300 is a `look`; over 300 stops; generated pages are exempt | a page over 200 lines holds a second topic, and over 300 does not land |
-| `cyrillic` | stop | lint | Clacoto pages are written in English | Clacoto packages are written in English |
+| `cyrillic` | stop | `lekalo14` | Clacoto pages are written in English | Clacoto packages are written in English |
 | `history` | look | lint | history lives in git, not in the page | history is in git |
 | `duplicate_text` | stop | lint | a 12-word run belongs to one page; link from the other | one fact belongs in one place |
 | `rare_words` | look | lint | two pages sharing many rare words are flagged for a person | two pages with the same rare vocabulary are probably copies |
@@ -99,7 +99,9 @@ One fact, one place:
 - Code blocks and generated pages are not compared for duplicated text; a 12-word run in prose is.
 - A rare-word warning is for a person to decide, not a stop; a copied 12-word run is a stop.
 - Clarity and truth are not checked by the linter: a human reader judges them.
-- A false alarm is silenced in the page with a reasoned marker, as described on `pattern_docs.md` § 6.
+- The Cyrillic-prose rule is held by `lekalo14` as `page_cyrillic`; a false Cyrillic finding is
+  silenced in `.lekalo14/exceptions.yaml` with a reason, as described on `pattern_docs.md` § 6.
+  The other linter rules have no page exception: fix the page or ask a reviewer.
 
 ## 7. Moving old ones
 

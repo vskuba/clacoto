@@ -10,7 +10,7 @@ A journal kind is described once, in the package's `event_/event.py`, as a froze
 that writes its own kinds declares them in its own `event_/event.py` and imports the class
 from here, so the universal layer names no core module. `clacoto_journal_append` checks
 every payload against its record (a mismatch is marked on the envelope, never a broken
-write), and the `pattern_event` lint reads the declarations by `ast` — a kind written but
+write), and the `lekalo14` event validators read the declarations by `ast` — a kind written but
 not declared, a literal field the record does not know, a record declared twice are stops.
 
 The field table is a tuple of `EventField` rows: name, type, required, and the allowed

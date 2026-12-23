@@ -6,9 +6,11 @@
 
 Search: service record shape, one service record per service, service unit rendered from record, service port health, service timer schedule, service pattern rules
 
-The record lives in `clacoto_tools.systemd_.systemd_service_record`; the checker lives in
-`src/clacoto/pattern_/pattern_service.py`; this page describes the kind. The runtime environment
-the unit starts from is described in [`deploy_env.md`](deploy_env.md).
+The record lives in `clacoto_tools.systemd_.systemd_service_record`. The core has no service
+record; the service pattern of an add-on that ships services is a `lekalo14` description, and this
+page is its description. The four live rules are held by the `lekalo14`-driven machine check
+`deploy_lint --machine`. The runtime environment the unit starts from is described in
+[`deploy_env.md`](deploy_env.md).
 
 ## 1. What it is for
 
@@ -33,8 +35,9 @@ and each port belongs to one service.
 
 The record file is `service_/service.py` inside the package (for example
 `sample_plugin/service_/service.py`). The frozen class and its tools live in
-`clacoto-tools/clacoto_tools/systemd_/systemd_service_record.py`; the checker is
-`src/clacoto/pattern_/pattern_service.py`. Installed packages expose their records through the
+`clacoto-tools/clacoto_tools/systemd_/systemd_service_record.py`; the add-on's `lekalo14` service
+pattern holds the declaration rules, and `deploy_lint --machine` holds the live rules. Installed
+packages expose their records through the
 `clacoto.services` entry-point group with one spelling: `<package>.service_.service:SERVICES`,
 where `SERVICES` is a list of `ServiceRecord`. Discovery reads only that group; there is no
 second written copy of a record. The release tool reads records with:
@@ -140,35 +143,37 @@ SERVICES = [
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `service_place` | stop | lint | the package declares records only in `service_/service.py`, each name once | two places for one declaration make the owner ambiguous |
-| `service_name` | stop | lint | the service name is the plugin name or starts with the plugin name plus a hyphen, and does not take another installed plugin's name | a unit named after another plugin is hard to find and to remove |
-| `service_port` | stop | lint | no two installed services share a port, and the number appears once in package Python | a shared port breaks the second service, and a second literal drifts |
-| `service_command` | stop | lint | the command's console script exists in the package `pyproject.toml` | a command naming an absent script fails only when the unit starts |
-| `service_environment` | stop | lint | no interpreter or environment path in the record and no hand-written unit template left | the unit must start from the one runtime environment, not a stale path |
-| `service_health` | stop | lint | a service with a port declares health path `/health` | a service without a health address cannot be checked before the switch |
-| `service_unit_installed` | stop | live | the installed unit (and timer) equals the rendered record | a unit edited by hand or left from an older record is not the record |
-| `service_active` | stop | live | the service unit is active; a scheduled service checks its timer | a declared service that is not running is not serving |
-| `service_health_live` | stop | live | the health address answers 200 with JSON `{service, version}` and the version equals the runtime-installed version; a wrong name or version is not final before the deadline, and the last answer is reported when time is over | a port that accepts connections but fails the route or runs old code is not healthy, while a slow restart may still answer from the old process |
-| `service_runtime` | stop | live | the running process's script directory resolves under the runtime environment, and the process started after the `current` link changed; a scheduled record checks that its timer is enabled and active and its service `ExecStart` points into the runtime `bin/`, and a record without port and schedule has the same main PID over two reads one second apart | a process started from a checkout or before the last switch survives updates, and a timer that is disabled or points elsewhere never runs the new job |
+| `service_place` | stop | add-on service pattern | the package declares records only in `service_/service.py`, each name once | two places for one declaration make the owner ambiguous |
+| `service_name` | stop | add-on service pattern | the service name is the plugin name or starts with the plugin name plus a hyphen, and does not take another installed plugin's name | a unit named after another plugin is hard to find and to remove |
+| `service_port` | stop | add-on service pattern | no two installed services share a port, and the number appears once in package Python | a shared port breaks the second service, and a second literal drifts |
+| `service_command` | stop | add-on service pattern | the command's console script exists in the package `pyproject.toml` | a command naming an absent script fails only when the unit starts |
+| `service_environment` | stop | add-on service pattern | no interpreter or environment path in the record and no hand-written unit template left | the unit must start from the one runtime environment, not a stale path |
+| `service_health` | stop | add-on service pattern | a service with a port declares health path `/health` | a service without a health address cannot be checked before the switch |
+| `service_unit_installed` | stop | `deploy_lint --machine` | the installed unit (and timer) equals the rendered record | a unit edited by hand or left from an older record is not the record |
+| `service_active` | stop | `deploy_lint --machine` | the service unit is active; a scheduled service checks its timer | a declared service that is not running is not serving |
+| `service_health_live` | stop | `deploy_lint --machine` | the health address answers 200 with JSON `{service, version}` and the version equals the runtime-installed version | a port that accepts connections but fails the route or runs old code is not healthy |
+| `service_runtime` | stop | `deploy_lint --machine` | the running process comes from the current runtime generation; a scheduled record has no long-running process to inspect | a process started from a checkout or before the last switch survives updates |
 
 The route-answer half of health is live: `service_health` reads the declaration, and
-`service_health_live` asks the address. The checker does not prove that package code answers a
-route from the source; that half is `service_health_live`.
+`service_health_live` asks the address. The static check does not prove that package code answers
+a route from the source; that half is `service_health_live`. The six declaration rules belong to
+the service pattern of the add-on that ships services; the core has no service record, so a
+reviewer of that add-on holds them, and the core page only keeps their wording.
 
 ## 6. Exceptions
 
-A finding in a Python file can use `pattern_lint: allow <rule> — <why>` using the marker form documented in
-[`pattern.md`](pattern.md) § 6; a marker that gives no reason is itself a stop. A hand-written unit
-template is not an exception: delete it and let the record render the unit. A service whose name
-does not start with the plugin name is not an exception either; rename the record and its unit.
+A finding can be waived only in `.lekalo14/exceptions.yaml`, with its reason recorded there; see
+[`pattern.md`](pattern.md) § 6 for the shape. The entry must match a real finding, and the reason
+states when it ends. A hand-written unit template is not an exception: delete it and let the
+record render the unit. A service whose name does not start with the plugin name is not an
+exception either; rename the record and its unit.
 
-```text
-❌ pattern_lint: allow service_environment — the path is temporary
-✅ pattern_lint: allow service_environment — the legacy unit keeps its old environment until the next release
+```yaml
+src/sample/service_/service.py:
+  service_environment: the legacy unit keeps its old environment until the next release
 ```
 
-The bad line hides a real environment path; the good line states why the exception exists and
-when it may end.
+The entry states why the exception exists and when it may end.
 
 ## 7. Moving old ones
 
@@ -185,4 +190,4 @@ when it may end.
 5. Declare the records through the `clacoto.services` entry point spelled
    `<package>.service_.service:SERVICES`, a list of `ServiceRecord` objects.
 6. Give every ported service a `/health` route that answers 200 with `{"service", "version"}`.
-7. Run `python -m clacoto.pattern_.pattern_lint .` and then the live rules with `--live`.
+7. Run `lekalo14 check .` and then the live rules with `deploy_lint --machine`.

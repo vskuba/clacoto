@@ -6,8 +6,6 @@
 
 Search: outcome record shape, learned search outcome, outcome kinds, outcome placeholder, outcome file, outcome_lint
 
-<!-- pattern_lint: allow command — `pkg.module` is a step shape, not a runnable command -->
-
 The search memory (`guide/search_memory.md`) stores what actually solved a task after a `cct find`.
 A learned outcome and a stored recipe are one format — this pattern. The record lives in
 `tool_/outcome/outcome.py` (`OutcomeRecord`), its text block is `outcome_render`, and its validator
@@ -37,7 +35,7 @@ and the query wordings that led to it.
 
 | Kind | Meaning | Do step |
 |------|---------|---------|
-| `tool` | a found catalog tool ran and solved it | `cct pkg.module subcommand <value>` |
+| `tool` | a found catalog tool ran and solved it | `cct <pkg.module> subcommand <value>` |
 | `other-tool` | a different catalog tool solved it (a ranking miss) | the same, plus `Avoid` |
 | `own-code` | the solver wrote code by hand | words only — no command body |
 | `shell` | a shell command solved it | words only |
@@ -112,7 +110,7 @@ blocks a trusted write, LOOK is advice. A trusted record is written only after t
 | `do_answer` | look | lint | an `answer-only` record has no Do steps | an answer with steps is another kind of record |
 | `do_missing` | stop | lint | every kind except `answer-only` has at least one Do step | a record without a step does not tell the next session what to run |
 | `do_count` | stop | lint | a record has at most three ordered Do steps | a longer chain is a tool that nobody has written yet |
-| `do_tool` | stop | lint | a `tool`/`other-tool` step names `cct pkg.module` or `python -m pkg.module` | the step is copied and run as it stands |
+| `do_tool` | stop | lint | a `tool`/`other-tool` step names `cct <pkg.module>` or `python -m <pkg.module>` | the step is copied and run as it stands |
 | `do_unknown` | stop | lint | the named module resolves to a catalog tool of the project's roots or the layer | a Do step naming a tool that does not exist teaches a command that fails |
 | `do_value` | stop | lint | a tool step's values are `<snake_case>` placeholders | a raw value committed in a Do step puts a token, card number or customer id in git history |
 | `do_body` | stop | lint | a words-only kind has no command body in a Do step | a words-only kind describes the action as knowledge, not a script |
@@ -139,7 +137,7 @@ blocks a trusted write, LOOK is advice. A trusted record is written only after t
 ## 7. Moving old ones
 
 The old `<project>/.recipe/*.jsonl` recipes read as outcome records (`outcome_store_migrate`): the
-task becomes the Outcome, each `path.py:name` step a `cct pkg.module name` Do line, the phrases plus
+task becomes the Outcome, each `path.py:name` step a `cct <pkg.module> <name>` Do line, the phrases plus
 the task become the query keys. This only reads — no rewrite; the trusted store is the new home.
 A free-text learned note is not an outcome and is not promoted; it must be written as fields on the
 record. History is in git: old recipe names and old storage paths are not repeated as facts here.
