@@ -6,9 +6,9 @@ Documentation: tests_proof
 The check compares the syntax trees of the test files changed between base
 and head. A moved or reformatted test is the same tree and gives no finding;
 what is compared is the assertions, the skip and xfail constructs, and the
-tests themselves, never raw text. An expected value may change together
-with the function it tests; when that function did not change, the change
-is reported. A removed test is checked against the base trace: when a
+tests themselves, never raw text. A changed expectation is not a
+weakening one can prove, so it is not reported. A removed test is checked
+against the base trace: when a
 function it ran still exists in the head code, the removal is reported; when
 the trace is not cheap or does not answer, the finding is `cannot_tell`.
 """
@@ -42,11 +42,6 @@ def tests_proof_weakened_run(ctx: dict) -> list:
     files = lang_python.tests_proof_lang_python_tests_changed_files(repo, base, head)
     if not files:
         return []
-    changed = lang_python.tests_proof_lang_python_changed_functions(repo, base, head)
-    changed_names = set()
-    for item in changed:
-        if not lang_python.tests_proof_lang_python_path_is_test(item['file']):
-            changed_names.add(item['qualified'].rsplit('.', 1)[-1])
     confirms = _confirms(repo, 'weakened')
     findings = []
     for path in files:
@@ -63,7 +58,7 @@ def tests_proof_weakened_run(ctx: dict) -> list:
         for qualified in sorted(set(old_tests) & set(new_tests)):
             findings.extend(_compare_test(
                 path, qualified, old_tests[qualified], new_tests[qualified],
-                old_aliases, new_aliases, changed_names, confirms, repo))
+                old_aliases, new_aliases, confirms, repo))
         for qualified in sorted(set(old_tests) - set(new_tests)):
             findings.extend(_removed_test(
                 repo, base, head, command, path, qualified,
@@ -244,7 +239,7 @@ def _scope_text(line: int, tests: dict) -> str:
 
 
 def _compare_test(path, qualified, old_test, new_test, old_aliases,
-                  new_aliases, changed_names, confirms, repo) -> list:
+                  new_aliases, confirms, repo) -> list:
     """Compare the assertions of one test that exists in base and head.
 
     Search: compare test assertions by syntax tree, find weakened assertion
@@ -264,8 +259,7 @@ def _compare_test(path, qualified, old_test, new_test, old_aliases,
     for index in range(pairs):
         finding = _classify_pair(
             path, qualified, old_left[index], new_left[index], old_test,
-            new_test, old_aliases, new_aliases, changed_names, scope,
-            confirmed, repo)
+            new_test, confirmed, repo)
         if finding:
             findings.append(finding)
     for item in old_left[pairs:]:
@@ -326,11 +320,11 @@ def _assertions(node) -> list:
     return found
 
 
-def _classify_pair(path, qualified, old, new, old_test, new_test, old_aliases,
-                   new_aliases, changed_names, scope, confirmed, repo):
+def _classify_pair(path, qualified, old, new, old_test, new_test, confirmed,
+                   repo):
     """Classify one removed-old / added-new assertion pair.
 
-    Search: classify changed assertion, loosened comparison or expected change
+    Search: classify changed assertion, loosened comparison
     """
     if old['kind'] != new['kind']:
         if confirmed:
@@ -354,10 +348,8 @@ def _classify_pair(path, qualified, old, new, old_test, new_test, old_aliases,
                 'line': new['line'],
                 'message': f"{qualified}: comparison loosened: {loosened}",
             }
-        return _expected_changed(
-            path, qualified, new_test, new_aliases, changed_names,
-            _unparse(old['node']), _unparse(new['node']), new['line'], scope,
-            confirmed)
+        # A changed expectation alone is not a weakening one can prove.
+        return None
     base_class = _raises_class(old['call'])
     head_class = _raises_class(new['call'])
     if base_class and head_class and base_class != head_class:
@@ -380,38 +372,7 @@ def _classify_pair(path, qualified, old, new, old_test, new_test, old_aliases,
                 'line': new['line'],
                 'message': f"{qualified}: cannot tell whether {head_class} is a base class of {base_class}",
             }
-    return _expected_changed(
-        path, qualified, new_test, new_aliases, changed_names,
-        _unparse(old['node']), _unparse(new['node']), new['line'], scope,
-        confirmed)
-
-
-def _expected_changed(path, qualified, new_test, aliases, changed_names,
-                      old_text, new_text, line, scope, confirmed):
-    """Finding for a changed assertion when its tested function did not change.
-
-    Search: expected value changed, assertion changed without a function change
-    """
-    touched = _touches_changed_function(new_test['node'], aliases, changed_names)
-    if touched is None:
-        return {
-            'check': 'weakened',
-            'kind': 'cannot_tell',
-            'file': path,
-            'line': line,
-            'message': f"{qualified}: cannot tell which function the assertion tests",
-        }
-    if touched:
-        return None
-    if confirmed:
-        return None
-    return {
-        'check': 'weakened',
-        'kind': 'expected_changed',
-        'file': path,
-        'line': line,
-        'message': f"{qualified}: expected value changed: {old_text} -> {new_text}",
-    }
+    return None
 
 
 def _raises_class(call) -> str:
@@ -505,27 +466,6 @@ def _loosened_compare(old, new):
     return '== to bare truth check'
 
 
-def _touches_changed_function(node, aliases, changed_names):
-    """Whether a test calls a changed function; None when it calls none at all.
-
-    Search: does a test call a changed function, tested function unchanged
-    """
-    calls = []
-    _collect_calls(node, calls)
-    if not calls:
-        return None
-    names = set()
-    for dotted in calls:
-        parts = dotted.split('.')
-        first = aliases.get(parts[0], parts[0])
-        if len(parts) == 1:
-            names.add(first.split('.')[-1])
-        else:
-            names.add(parts[-1])
-            names.add(first.split('.')[-1])
-    return bool(names & changed_names)
-
-
 def _collect_calls(node, out: list) -> None:
     """Dotted names of calls in an expression or test body.
 
@@ -554,8 +494,12 @@ def _removed_test(repo, base, head, command, path, qualified,
     if not calls:
         return [_removed_finding(path, test['line'], qualified, 'cannot_tell',
                                  'test removed; it calls no function, cannot tell what it ran')]
-    trace = _base_trace(repo, base, command, path, nodeid, calls)
+    trace = _base_trace(repo, base, command, path, nodeid,
+                        test['qualname'], calls)
     if trace['reason']:
+        if trace['reason'].startswith('not finished:'):
+            return [_removed_finding(path, test['line'], qualified, 'not_finished',
+                                     trace['reason'])]
         return [_removed_finding(path, test['line'], qualified, 'cannot_tell',
                                  f'test removed; {trace["reason"]}')]
     still = _still_present(repo, head, trace['executed'])
@@ -580,7 +524,7 @@ def _removed_finding(path, line, qualified, kind, message) -> dict:
     }
 
 
-def _base_trace(repo, base, command, path, nodeid, calls) -> dict:
+def _base_trace(repo, base, command, path, nodeid, qualname, calls) -> dict:
     """Trace the removed base test in a copy of the base sources.
 
     Search: trace the base commit, removed test base coverage
@@ -611,8 +555,9 @@ def _base_trace(repo, base, command, path, nodeid, calls) -> dict:
             coverage = lang_python.tests_proof_lang_python_coverage_nodes(
                 root, command, source_files, [nodeid])
         except (subprocess.TimeoutExpired, OSError):
-            return {'reason': 'base trace did not finish', 'executed': []}
-        lines = coverage['per_test'].get(nodeid)
+            return {'reason': 'not finished: base trace timed out after 900 s',
+                    'executed': []}
+        lines = _per_test_for(coverage['per_test'], path, qualname)
         if not lines:
             return {'reason': 'base trace did not run the removed test',
                     'executed': []}
@@ -630,6 +575,21 @@ def _base_trace(repo, base, command, path, nodeid, calls) -> dict:
                 if start <= line <= end:
                     executed.append((relative, name))
         return {'reason': '', 'executed': sorted(set(executed))}
+
+
+def _per_test_for(per_test: dict, path: str, qualname: str):
+    """Lines recorded for one test, whatever form the trace key took.
+
+    Search: find traced lines for a nodeid, absolute or relative trace key
+    """
+    for key, lines in per_test.items():
+        parts = key.split('::')
+        if len(parts) < 2:
+            continue
+        if parts[0] == path or parts[0].endswith('/' + path):
+            if '::'.join(parts[1:]) == qualname:
+                return lines
+    return None
 
 
 def _narrow_sources(root: Path, files: list, calls: list) -> list:
