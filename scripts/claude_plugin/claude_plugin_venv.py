@@ -604,6 +604,14 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
             _venv_repair_legacy(data, python)
             claude_plugin_venv_degraded_clear(data)
             return report
+        if _venv_release_active_stamp(data) or _venv_ship_lock_held(data):
+            # One owner of `current`: once a release list is active, or a release holds
+            # its lock, the hook never switches. It only says which command moves it.
+            report['action'] = 'release'
+            report['ok'] = True
+            report['line'] = ('clacoto layer: a release owns the current environment — '
+                              'run `cct deploy_.deploy_ship <repo> --update` to move it.')
+            return report
         if current_python.is_file() and installed == stamp:
             if not probe_current:
                 report['action'] = 'current'
@@ -1305,6 +1313,27 @@ def _venv_lock_file(data: Path) -> Path:
     return data / CLAUDE_PLUGIN_VENV_FLOCK_FILE
 
 
+def _venv_ship_lock_held(data: Path) -> bool:
+    """Whether a release holds its lock on the data directory (`ship.lock` only names it)."""
+    try:
+        dir_fd = os.open(str(Path(data)), os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        try:
+            fcntl.flock(dir_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except OSError:
+            return False
+        return False
+    finally:
+        try:
+            os.close(dir_fd)
+        except OSError:
+            pass
+
+
 def _venv_is_current_target(data: Path, name: str) -> bool:
     try:
         return Path(os.readlink(_venv_current_link(data))).name == name
@@ -1404,13 +1433,112 @@ def _venv_process_may_use_venv(args, exe='', venvs=None) -> bool:
     return any(_venv_path_inside(one, venvs) for one in candidates)
 
 
+def _venv_path_raw_inside(candidate, root) -> bool:
+    """Whether a process path/argument lies inside `root`, without resolving symlinks.
+
+    The `venvs/current` link must not resolve here: a process started as
+    `venvs/current/bin/python` before a switch names the link, and resolving it would
+    answer with the generation `current` points at *now*, not the one it started with.
+    """
+    text = str(candidate or '')
+    if not text:
+        return False
+    try:
+        candidates = [os.path.abspath(text)]
+        if '=' in text:
+            candidates.append(os.path.abspath(text.split('=', 1)[1]))
+    except OSError:
+        return False
+    try:
+        root_abs = os.path.abspath(str(root))
+    except OSError:
+        return False
+    return any(one == root_abs or one.startswith(root_abs + os.sep) for one in candidates)
+
+
+def _venv_process_start_epoch(pid) -> float | None:
+    """The epoch second a process started, or None when `/proc` cannot answer."""
+    try:
+        stat = Path(f'{CLAUDE_PLUGIN_VENV_PROC}/{int(pid)}/stat').read_text(encoding='utf-8')
+        ticks = int(stat.rsplit(')', 1)[1].split()[19])
+        uptime = float(Path(f'{CLAUDE_PLUGIN_VENV_PROC}/uptime')
+                       .read_text(encoding='utf-8').split()[0])
+        return time.time() - (uptime - ticks / os.sysconf('SC_CLK_TCK'))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _venv_process_generation(pid, venvs, current_link=None):
+    """`(kind, value)`: which generation a process runs, if the process can say it.
+
+    `kind` is `generation` (value is a generation dir name: a command line, executable or
+    `VIRTUAL_ENV` names it, or a mapped file lies inside it), `current` (it names only
+    `venvs/current` and started after the last switch), `unknown` (it names only the link
+    but started before the last switch, so it runs an older generation), or `none` (no
+    venv path at all). A process started as `venvs/current/bin/python` keeps its exe at
+    the system python, so its command line is the only place the link shows; the start
+    time against the link's change time is what separates the two sides of a switch.
+    """
+    proc = Path(CLAUDE_PLUGIN_VENV_PROC) / str(int(pid))
+    try:
+        raw_cmdline = (proc / 'cmdline').read_bytes()
+    except PermissionError:
+        return 'unknown', ''
+    except OSError:
+        return 'none', ''
+    args = [os.fsdecode(part) for part in raw_cmdline.split(b'\0') if part]
+    try:
+        exe = os.readlink(str(proc / 'exe'))
+    except OSError:
+        exe = ''
+    tokens = list(args)
+    if exe:
+        tokens.append(exe)
+    try:
+        raw_env = (proc / 'environ').read_bytes()
+    except OSError:
+        raw_env = b''
+    for part in raw_env.split(b'\0'):
+        if part.startswith(b'VIRTUAL_ENV='):
+            tokens.append(os.fsdecode(part).split('=', 1)[1])
+    try:
+        generations = [entry for entry in Path(venvs).iterdir()
+                       if entry.is_dir() and not entry.is_symlink()]
+    except OSError:
+        generations = []
+    for entry in generations:
+        if any(_venv_path_raw_inside(token, entry) for token in tokens):
+            return 'generation', entry.name
+    try:
+        maps = (proc / 'maps').read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        maps = ''
+    if maps:
+        for entry in generations:
+            roots = {os.path.abspath(str(entry)), os.path.realpath(str(entry))}
+            if any(root in maps for root in roots):
+                return 'generation', entry.name
+    link = Path(current_link) if current_link else Path(venvs) / CLAUDE_PLUGIN_VENV_CURRENT_LINK
+    if any(_venv_path_raw_inside(token, link) for token in tokens):
+        started = _venv_process_start_epoch(pid)
+        try:
+            link_mtime = os.lstat(link).st_mtime
+        except OSError:
+            link_mtime = None
+        if started is not None and link_mtime is not None and started >= link_mtime:
+            return 'current', ''
+        return 'unknown', ''
+    return 'none', ''
+
+
 def _venv_live_generations(data: Path):
     """Names of generations a live process uses, or None when `/proc` cannot be inspected.
 
-    Linux exposes the executable, command line and `VIRTUAL_ENV` of each process. A generation is
-    kept when any of those points inside it. If the process table is unavailable, or a process
-    whose readable path names this data directory's venvs cannot be read, the answer is unknown and
-    cleanup must keep every generation.
+    Linux exposes the executable, command line, environment and mapped files of each
+    process. A generation is kept when a process names it or maps into it. A process
+    that names only `venvs/current` but started before the last switch runs an older
+    generation that cannot be named, so the answer is unknown and cleanup keeps every
+    generation; a process started after the switch runs the current one.
     """
     proc = Path(CLAUDE_PLUGIN_VENV_PROC)
     try:
@@ -1425,60 +1553,21 @@ def _venv_live_generations(data: Path):
         return None
     if not generations:
         return set()
-    tokens = []
+    live = set()
     for name in names:
         if not name.isdigit():
             continue
-        base = proc / name
         try:
-            info = base.stat()
+            info = (proc / name).stat()
         except OSError:
             continue
         if info.st_uid != os.getuid():
             continue
-        try:
-            raw_cmdline = (base / 'cmdline').read_bytes()
-        except (FileNotFoundError, ProcessLookupError):
-            continue
-        except PermissionError:
+        kind, value = _venv_process_generation(int(name), venvs, _venv_current_link(data))
+        if kind == 'generation':
+            live.add(value)
+        elif kind == 'unknown':
             return None
-        except OSError:
-            return None
-        args = [os.fsdecode(part) for part in raw_cmdline.split(b'\0') if part]
-        try:
-            exe = os.readlink(str(base / 'exe'))
-        except (FileNotFoundError, ProcessLookupError):
-            exe = ''
-        except PermissionError:
-            exe = ''
-        except OSError:
-            exe = ''
-        if exe:
-            tokens.append(exe)
-        tokens.extend(args)
-        try:
-            raw_env = (base / 'environ').read_bytes()
-        except (FileNotFoundError, ProcessLookupError):
-            raw_env = b''
-        except PermissionError:
-            if _venv_process_may_use_venv(args, exe, venvs):
-                return None
-            raw_env = b''
-        except OSError:
-            return None
-        if raw_env:
-            for part in raw_env.split(b'\0'):
-                if not part:
-                    continue
-                text = os.fsdecode(part)
-                if text.startswith('VIRTUAL_ENV='):
-                    tokens.append(text.split('=', 1)[1])
-    live = set()
-    for entry in generations:
-        for token in tokens:
-            if _venv_path_inside(token, entry):
-                live.add(entry.name)
-                break
     return live
 
 

@@ -61,6 +61,13 @@ BREAKING = {
     'version_agrees': 'test_version_agrees_breaks_on_a_differing_place',
     'floors_cover_pins': 'test_floors_cover_pins_breaks_when_tools_floor_is_lower',
     'git_pins_agree': 'test_git_pins_agree_breaks',
+    'core_pins_agree': 'test_core_pins_agree_breaks',
+    'declared_version_has_tag': 'test_declared_version_has_tag_breaks',
+    'script_names_unique': 'test_script_names_unique_breaks',
+    'entry_points_exist': 'test_entry_points_exist_breaks',
+    'top_modules_unique': 'test_top_modules_unique_breaks',
+    'release_tree_clean': 'test_release_tree_clean_breaks',
+    'min_api_level_agrees': 'test_min_api_level_agree_breaks',
     'services_declare_cleanly': 'test_services_declare_cleanly_breaks',
     'runtime_paths_only_current': 'test_runtime_paths_only_current_breaks',
     'unreleased_version_has_entry': 'test_unreleased_version_has_entry_breaks_without_entry',
@@ -70,6 +77,14 @@ BREAKING = {
     'previous_generation_complete': 'test_previous_generation_complete_breaks',
     'release_lists_not_orphaned': 'test_release_lists_not_orphaned_breaks_without_a_live_lock',
     'plugin_copies_match_list': 'test_plugin_copies_match_list_breaks',
+    'no_bak_units': 'test_no_bak_units_breaks',
+    'plugin_copies_within_keep': 'test_plugin_copies_within_keep_breaks',
+    'registry_rows_have_folder': 'test_registry_rows_have_folder_breaks',
+    'no_dropin_changes_execstart': 'test_no_dropin_changes_execstart_breaks',
+    'no_masked_unit': 'test_no_masked_unit_breaks',
+    'one_core_data_folder': 'test_one_core_data_folder_breaks',
+    'current_moved_only_by_release': 'test_current_moved_only_by_release_breaks',
+    'installed_copies_not_newer_than_list': 'test_installed_copies_not_newer_than_list_breaks',
 }
 
 
@@ -85,6 +100,7 @@ def test_version_agrees_good(tmp_path):
     ('clacoto-tools/pyproject.toml',
      '[project]\nname = "clacoto-tools"\nversion = "9.9.9"\n'),
     ('clacoto-tools/clacoto_tools/__init__.py', '__version__ = "9.9.9"\n'),
+    ('src/clacoto/__init__.py', '__version__ = "9.9.9"\n'),
     ('src/clacoto/docs_/about/clacoto_tools.json', json.dumps({'version': '9.9.9'})),
 ])
 def test_version_agrees_breaks_on_a_differing_place(tmp_path, relative, text):
@@ -294,7 +310,8 @@ def test_runtime_paths_only_current_breaks(tmp_path, case):
 
 def test_unreleased_version_has_entry_without_changelog(tmp_path):
     """Checks unreleased version has entry without changelog."""
-    _assert_ok(deploy_lint(str(_git_repo(tmp_path, tags=['v0.2.0']))))
+    _assert_ok(deploy_lint(str(_git_repo(
+        tmp_path, tags=['v0.1.0', 'v0.2.0', 'clacoto-tools-v1.0.0']))))
 
 
 def test_unreleased_version_has_entry_when_version_is_tagged(tmp_path):
@@ -304,6 +321,7 @@ def test_unreleased_version_has_entry_when_version_is_tagged(tmp_path):
     _git(root, 'add', '-A')
     _git(root, 'commit', '-qm', 'base')
     _git(root, 'tag', 'v0.2.0')
+    _git(root, 'tag', 'clacoto-tools-v1.0.0')
     _assert_ok(deploy_lint(str(root)))
 
 
@@ -315,13 +333,16 @@ def test_unreleased_version_has_entry_treats_pep440_tag_as_current(tmp_path):
     _git(root, 'add', '-A')
     _git(root, 'commit', '-qm', 'base')
     _git(root, 'tag', 'v1.0.0')
+    _git(root, 'tag', 'clacoto-tools-v1.0.0')
     _assert_ok(deploy_lint(str(root)))
 
 
 def test_unreleased_version_has_entry_good_entry(tmp_path):
     """Checks unreleased version has entry good entry."""
-    root = _git_repo(tmp_path, tags=['v0.2.0'])
+    root = _git_repo(tmp_path, tags=['v0.1.0', 'v0.2.0', 'clacoto-tools-v1.0.0'])
     _write(root / 'CHANGELOG.md', '## 0.1.0\n- first release\n')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'changelog')
     _assert_ok(deploy_lint(str(root)))
 
 
@@ -391,7 +412,8 @@ def test_missing_release_list_stops_once_and_dependants_wait(tmp_path):
     stops = [one['rule'] for one in res['rules'] if one['status'] == 'stop']
     assert stops == ['current_generation_complete']
     for name in ('installed_versions_match_list', 'previous_generation_complete',
-                 'plugin_copies_match_list'):
+                 'plugin_copies_match_list', 'current_moved_only_by_release',
+                 'installed_copies_not_newer_than_list'):
         row = _rule(res, name)
         assert row['status'] == 'wait', row
         assert row['findings'] == [], row
@@ -711,7 +733,10 @@ def test_real_release_machine_lint_is_ok_with_all_six_rules_decided(tmp_path, mo
         assert {one['rule'] for one in res['rules']} == {
             'current_generation_complete', 'installed_versions_match_list',
             'services_run_current', 'previous_generation_complete',
-            'release_lists_not_orphaned', 'plugin_copies_match_list'}
+            'release_lists_not_orphaned', 'plugin_copies_match_list',
+            'no_bak_units', 'plugin_copies_within_keep', 'registry_rows_have_folder',
+            'no_dropin_changes_execstart', 'no_masked_unit', 'one_core_data_folder',
+            'current_moved_only_by_release', 'installed_copies_not_newer_than_list'}
     finally:
         fix['server'].shutdown()
         fix['server'].server_close()
@@ -754,6 +779,223 @@ def test_every_rule_has_a_breaking_test():
     names = {name for name, _scope, _check, _wait in dl._DEPLOY_LINT_RULES}
     assert names == set(BREAKING)
     assert all(callable(globals()[name]) for name in BREAKING.values())
+
+
+# ——— new repository rules ———
+
+def test_core_pins_agree_good(tmp_path, monkeypatch):
+    """All add-ons pin the same core commit: no finding."""
+    import clacoto.deploy_.deploy_lint_repo as dr
+    root = _pin_repo(tmp_path, 'self', 'a' * 40)
+    monkeypatch.setattr(dr, 'deploy_dependent_roots',
+                        lambda: [_pin_repo(tmp_path, 'other', 'a' * 40)])
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_core_pins_agree_breaks(tmp_path, monkeypatch):
+    """One add-on pinning another core commit stops the set."""
+    import clacoto.deploy_.deploy_lint_repo as dr
+    root = _pin_repo(tmp_path, 'self', 'a' * 40)
+    monkeypatch.setattr(dr, 'deploy_dependent_roots',
+                        lambda: [_pin_repo(tmp_path, 'other', 'b' * 40)])
+    res = deploy_lint(str(root))
+    _assert_stop(res, 'core_pins_agree')
+    assert any('b' * 40 in one['fact'] for one in _rule(res, 'core_pins_agree')['findings'])
+
+
+def test_declared_version_has_tag_good(tmp_path):
+    """Both declared versions carry their tags."""
+    root = _git_repo(tmp_path, tags=('v0.1.0', 'clacoto-tools-v1.0.0'))
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_declared_version_has_tag_breaks(tmp_path):
+    """A declared version with no tag stops, once the repository has tags."""
+    root = _git_repo(tmp_path, tags=('v0.0.9', 'clacoto-tools-v1.0.0'))
+    _assert_stop(deploy_lint(str(root)), 'declared_version_has_tag')
+
+
+def test_script_names_unique_good(tmp_path):
+    """Different script names in the two packages are fine."""
+    root = _make_repo(tmp_path)
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.scripts]\ncore-tool = "clacoto:main"\n')
+    _write(root / 'clacoto-tools' / 'pyproject.toml',
+           '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n\n'
+           '[project.scripts]\ntools-tool = "clacoto_tools:main"\n')
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_script_names_unique_breaks(tmp_path):
+    """One console script name declared by two packages stops."""
+    root = _make_repo(tmp_path)
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.scripts]\nshared-tool = "clacoto:main"\n')
+    _write(root / 'clacoto-tools' / 'pyproject.toml',
+           '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n\n'
+           '[project.scripts]\nshared-tool = "clacoto_tools:main"\n')
+    _assert_stop(deploy_lint(str(root)), 'script_names_unique')
+
+
+def test_entry_points_exist_good(tmp_path):
+    """An entry point that leads to a module, or to a name in it, is fine."""
+    root = _make_repo(tmp_path)
+    _write(root / 'src' / 'my_pkg' / '__init__.py', 'def thing():\n    return 1\n')
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.entry-points."demo.group"]\nthing = "my_pkg:thing"\nbare = "my_pkg"\n')
+    _assert_ok(deploy_lint(str(root)))
+
+
+@pytest.mark.parametrize('case', ['missing_module', 'missing_name', 'bad_shape'])
+def test_entry_points_exist_breaks(tmp_path, case):
+    """A missing module, a missing name, or a bad `module:name` shape stops."""
+    root = _make_repo(tmp_path)
+    _write(root / 'src' / 'my_pkg' / '__init__.py', 'def thing():\n    return 1\n')
+    if case == 'missing_module':
+        entry = 'thing = "no_such_module:thing"'
+    elif case == 'missing_name':
+        entry = 'thing = "my_pkg:other"'
+    else:
+        entry = 'thing = "my_pkg:"'
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.entry-points."demo.group"]\n' + entry + '\n')
+    _assert_stop(deploy_lint(str(root)), 'entry_points_exist')
+
+
+def test_top_modules_unique_good(tmp_path):
+    """A top module in one package only is fine."""
+    root = _make_repo(tmp_path)
+    _write(root / 'src' / 'only_core' / '__init__.py', '')
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_top_modules_unique_breaks(tmp_path):
+    """The same top module in `src/` and in the tools member stops."""
+    root = _make_repo(tmp_path)
+    _write(root / 'src' / 'shared_mod' / '__init__.py', '')
+    _write(root / 'clacoto-tools' / 'shared_mod' / '__init__.py', '')
+    _assert_stop(deploy_lint(str(root)), 'top_modules_unique')
+
+
+def test_release_tree_clean_good(tmp_path):
+    """A committed tree is fit to release."""
+    root = _git_repo(tmp_path, tags=('v0.1.0', 'clacoto-tools-v1.0.0'))
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_release_tree_clean_breaks(tmp_path):
+    """An uncommitted file stops the release."""
+    root = _git_repo(tmp_path, tags=('v0.1.0', 'clacoto-tools-v1.0.0'))
+    _write(root / 'uncommitted.txt', 'work in progress\n')
+    _assert_stop(deploy_lint(str(root)), 'release_tree_clean')
+
+
+def test_min_api_level_agree_good(tmp_path):
+    """One number in both places, covering the frozen names the extension imports."""
+    root = _extension_repo(
+        tmp_path, 16, 16,
+        'from clacoto.clacoto.clacoto_machine import clacoto_machine_stamp\n')
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_min_api_level_agree_breaks(tmp_path):
+    """`plugin.json` and the registration disagree (16 and 2)."""
+    root = _extension_repo(tmp_path, 16, 2)
+    _assert_stop(deploy_lint(str(root)), 'min_api_level_agrees')
+
+
+def test_min_api_level_agree_breaks_on_an_uncovered_frozen_name(tmp_path):
+    """A frozen name frozen at level 21 needs min_api_level at least 21."""
+    root = _extension_repo(
+        tmp_path, 16, 16,
+        'from clacoto.clacoto.clacoto_journal import clacoto_journal_append\n')
+    res = deploy_lint(str(root))
+    _assert_stop(res, 'min_api_level_agrees')
+    assert any('21' in one['fact'] for one in _rule(res, 'min_api_level_agrees')['findings'])
+
+
+# ——— new machine rules ———
+
+def test_no_bak_units_breaks(tmp_path, monkeypatch):
+    """A `*.bak` file beside a unit stops the machine lint."""
+    fix = _service_machine(tmp_path)
+    _unit_env(monkeypatch, fix)
+    _write(fix['units'] / 'svc.service.bak.20260101-120000', 'old\n')
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'no_bak_units')
+
+
+def test_plugin_copies_within_keep_breaks(tmp_path):
+    """More than the documented two old copies stops, reporting only."""
+    fix = _make_machine(tmp_path)
+    for sha in ('c' * 40, 'd' * 40, 'e' * 40):
+        _write(fix['claude'] / 'plugins' / 'cache' / 'clacoto' / 'clacoto' / sha /
+               'pyproject.toml', '[project]\nname = "clacoto"\nversion = "0.9.0"\n')
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+    _assert_stop(res, 'plugin_copies_within_keep')
+
+
+def test_registry_rows_have_folder_breaks(tmp_path):
+    """A registry row whose install folder is gone stops."""
+    fix = _make_machine(tmp_path)
+    shutil.rmtree(fix['claude'] / 'plugins' / 'cache' / 'clacoto' / FULL)
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'registry_rows_have_folder')
+
+
+def test_no_dropin_changes_execstart_breaks(tmp_path, monkeypatch):
+    """A drop-in that sets ExecStart of a declared unit stops."""
+    fix = _service_machine(tmp_path)
+    _unit_env(monkeypatch, fix)
+    _write(fix['units'] / 'svc.service.d' / 'override.conf',
+           '[Service]\nExecStart=\nExecStart=/old/env/bin/svc\n')
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'no_dropin_changes_execstart')
+
+
+def test_no_masked_unit_breaks(tmp_path, monkeypatch):
+    """A declared unit masked to /dev/null stops."""
+    fix = _service_machine(tmp_path)
+    _unit_env(monkeypatch, fix)
+    (fix['units'] / 'svc.service').unlink()
+    (fix['units'] / 'svc.service').symlink_to('/dev/null')
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'no_masked_unit')
+
+
+def test_one_core_data_folder_breaks(tmp_path):
+    """Two folders with core environments stop; an extension's own folder does not."""
+    fix = _make_machine(tmp_path)
+    folders = fix['claude'] / 'plugins' / 'data'
+    (folders / 'clacoto-clacoto' / 'venvs').mkdir(parents=True)
+    (folders / 'clacoto-demo-clacoto-demo').mkdir(parents=True)
+    rows = deploy_lint(machine=True, data_dir=str(fix['data']), claude_home=str(fix['claude']))
+    assert 'data folders hold core environments' not in json.dumps(rows, default=str)
+    (folders / 'clacoto-backup' / 'venvs').mkdir(parents=True)
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'one_core_data_folder')
+
+
+def test_current_moved_only_by_release_breaks(tmp_path):
+    """A current generation whose list is not live was moved by hand, not by a release."""
+    fix = _make_machine(tmp_path, result='rolled_back')
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'current_moved_only_by_release')
+
+
+def test_installed_copies_not_newer_than_list_breaks(tmp_path):
+    """An installed copy newer than the release list stops."""
+    fix = _make_machine(tmp_path)
+    _write(fix['claude'] / 'plugins' / 'cache' / 'clacoto' / FULL / 'pyproject.toml',
+           '[project]\nname = "clacoto"\nversion = "0.3.0"\n')
+    data = json.loads((fix['claude'] / 'plugins' / 'installed_plugins.json')
+                      .read_text(encoding='utf-8'))
+    data['plugins']['clacoto@clacoto'][0]['version'] = '0.3.0'
+    _write(fix['claude'] / 'plugins' / 'installed_plugins.json', json.dumps(data))
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])),
+                 'installed_copies_not_newer_than_list')
 
 
 def _write(path, text):
@@ -1044,3 +1286,38 @@ def _patch_service(monkeypatch, argv):
                         lambda unit, user=True: {'state': 'active', 'pid': 4242})
     monkeypatch.setattr(dm, 'proc_ps_list',
                         lambda limit=0: ([{'pid': 4242, 'cmdline': ' '.join(argv)}], None))
+
+
+def _pin_repo(tmp_path, name, rev):
+    root = tmp_path / name
+    _write(root / 'pyproject.toml',
+           '[project]\nname = "' + name + '"\nversion = "0.1.0"\n\n'
+           '[tool.uv.sources]\nclacoto = { git = "https://example.com/clacoto.git", '
+           'rev = "' + rev + '" }\n')
+    _write(root / 'uv.lock',
+           'version = 1\n[[package]]\nname = "clacoto"\nversion = "0.1.0"\n'
+           'source = { git = "https://example.com/clacoto.git?rev=' + rev + '#' + rev + '" }\n')
+    _write(root / 'requirements-pinned.txt',
+           'clacoto @ git+https://example.com/clacoto.git@' + rev + '\n')
+    return root
+
+
+def _extension_repo(tmp_path, manifest_level, registered_level, imports=''):
+    root = tmp_path / 'ext'
+    _write(root / 'pyproject.toml',
+           '[project]\nname = "ext"\nversion = "0.1.0"\n\n'
+           '[project.entry-points."clacoto.extensions"]\n'
+           'ext = "ext_mod.extension:extension"\n')
+    _write(root / '.claude-plugin' / 'plugin.json',
+           json.dumps({'name': 'ext', 'version': '0.1.0',
+                       'clacoto': {'min_api_level': manifest_level}}))
+    _write(root / 'src' / 'ext_mod' / 'extension.py',
+           f"extension = {{'contract': 1, 'name': 'ext', "
+           f"'min_api_level': {registered_level}}}\n")
+    if imports:
+        _write(root / 'src' / 'ext_mod' / 'use.py', imports)
+    return root
+
+
+def _unit_env(monkeypatch, fix):
+    monkeypatch.setenv('CLACOTO_SERVICE_UNIT_DIR', str(fix['units']))

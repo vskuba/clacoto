@@ -360,6 +360,22 @@ def test_service_runtime_real_venv_layout_and_old_process(tmp_path, monkeypatch)
         process.wait(timeout=5)
 
 
+def test_pattern_reader_keeps_replaces_and_after_release(tmp_path):
+    """The reader takes the record's own field names: replaces and after_release are read."""
+    path = _write_sample(
+        tmp_path, 'sample_plugin/service_/service.py',
+        'from clacoto_tools.systemd_.systemd_service_record import ServiceRecord\n\n'
+        'SERVICES = [ServiceRecord(\n'
+        "    name='sample-plugin', description='Demo', command='demo-serve', port=0,\n"
+        "    replaces=('old-demo.service',), after_release='cct deploy_.deploy_ship demo --resume')]\n")
+    rows = service_pattern._pattern_service_objects(path)
+    assert len(rows) == 1
+    _row, record, error = rows[0]
+    assert error == ''
+    assert record.replaces == ('old-demo.service',)
+    assert record.after_release == 'cct deploy_.deploy_ship demo --resume'
+
+
 def _sample(root, record_text=None, scripts=None, plugin_name='sample-plugin'):
     _write_sample(root, '.claude-plugin/plugin.json', json.dumps({
         'name': plugin_name, 'version': '0.1.0', 'description': 'A sample plugin.'}))

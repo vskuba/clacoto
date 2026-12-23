@@ -956,6 +956,266 @@ def test_check_proves_installed_launchers_answer_from_the_new_environment(tmp_pa
     assert not any(one['step'] == 'switch' for one in res['steps'])
 
 
+# ——— release attacks: a switch that is done but too slow, a killed run, a hand-edited unit ———
+
+def test_slow_switch_rolls_back_to_the_previous_release(tmp_path, monkeypatch):
+    """A switch that moved `current` but took too long is an after-switch failure: rollback."""
+    repo, go, _units = _attack_world(tmp_path, monkeypatch, [_service_record('demo')])
+    first = go()
+    assert first['ok'], first['error']
+    previous = first['release']['stamp']
+    _attack_bump(repo, '0.2.0')
+    _attack_slow_switch(monkeypatch)
+    second = go()
+    assert not second['ok']
+    assert ds._ship_current_stamp(Path(first['data_dir'])) == previous, second['error']
+
+
+def test_second_run_after_a_slow_switch_keeps_the_way_back(tmp_path, monkeypatch):
+    """`previous` is written before the link moves, so the next run rolls back to it too."""
+    repo, go, _units = _attack_world(tmp_path, monkeypatch, [_service_record('demo')])
+    first = go()
+    assert first['ok'], first['error']
+    previous = first['release']['stamp']
+    _attack_bump(repo, '0.2.0')
+    with monkeypatch.context() as ctx:
+        _attack_slow_switch(ctx)
+        go()
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    second = go()
+    assert ds._ship_current_stamp(Path(first['data_dir'])) == previous, str(second['error'])[:200]
+
+
+def test_killed_run_takes_a_fresh_snapshot(tmp_path, monkeypatch):
+    """A run killed after the check, a unit edited by hand, then a red run: rollback keeps the edit."""
+    repo, go, units = _attack_world(tmp_path, monkeypatch, [_service_record('demo')])
+    first = go()
+    assert first['ok'], first['error']
+    _attack_bump(repo, '0.2.0')
+    real = dw._ship_switch_step
+
+    class Dead(BaseException):
+        pass
+
+    def die(*args, **kwargs):
+        raise Dead()
+
+    monkeypatch.setattr(dw, '_ship_switch_step', die)
+    with pytest.raises(Dead):
+        go()
+    monkeypatch.setattr(dw, '_ship_switch_step', real)
+    unit = units / 'demo.service'
+    edited = unit.read_text() + '# owner edit made after the killed release\n'
+    unit.write_text(edited)
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    second = go()
+    assert _row(second, 'rollback')['result'] == 'ok', second['error']
+    assert unit.read_text() == edited, 'rollback wrote a snapshot of another day'
+
+
+def test_silent_launcher_is_a_stop(tmp_path):
+    """A launcher that prints nothing with exit 0 is not a pass: no answer is a stop."""
+    copy = tmp_path / 'copy'
+    scripts = copy / 'scripts' / 'claude_plugin'
+    scripts.mkdir(parents=True)
+    (scripts / '__init__.py').write_text('')
+    (scripts / 'claude_plugin_launcher.py').write_text('import sys\nsys.exit(0)\n')
+    _add_registry_entry(tmp_path / 'claude', 'x@x', 'a' * 40, '1', copy)
+    assert dw._ship_installed_launcher_check(sys.executable, tmp_path / 'claude', {})
+
+
+@pytest.mark.parametrize('kind', ['mask', 'link'])
+def test_unit_link_and_mask_are_restored_by_rollback(tmp_path, monkeypatch, kind):
+    """A unit that is a link keeps its kind on rollback; a mask stops before the switch."""
+    repo, go, units = _attack_world(tmp_path, monkeypatch, [_service_record('demo')])
+    units.mkdir(parents=True)
+    target = Path('/dev/null') if kind == 'mask' else tmp_path / 'dotfiles.service'
+    if kind == 'link':
+        target.write_text('[Service]\nExecStart=/bin/true\n')
+    (units / 'other.service').write_text('')
+    (units / 'demo.service').symlink_to(target)
+    first = go()
+    _attack_bump(repo, '0.2.0')
+    if first['ok']:
+        if (units / 'demo.service').exists() or (units / 'demo.service').is_symlink():
+            (units / 'demo.service').unlink()
+        if kind == 'link':
+            target.write_text('[Service]\nExecStart=/bin/true\n')
+        (units / 'demo.service').symlink_to(target)
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    second = go()
+    unit = units / 'demo.service'
+    assert unit.is_symlink() and os.readlink(unit) == str(target), (
+        f'after rollback the link is gone; first={first["ok"]} second={second["error"][:90]}')
+    if kind == 'link':
+        assert target.read_text() == '[Service]\nExecStart=/bin/true\n'
+
+
+def test_foreign_process_on_the_port_does_not_pass_the_live_check(tmp_path, monkeypatch):
+    """Besides the health answer: the unit is active and the socket belongs to its process."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({'service': 'demo', 'version': '1.0'}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(
+            dw, '_ship_unit_show',
+            lambda *args, **kwargs: ({'ActiveState': 'failed', 'MainPID': '0',
+                                      'UnitFileState': 'enabled'}, ''))
+        record = _service_record('demo', port=server.server_port, health='/health')
+        error, _still = dw._ship_service_live(
+            [record], {'packages': [{'name': 'demo', 'version': '1.0', 'commit': 'a' * 40}]},
+            tmp_path, {}, None, None)
+    finally:
+        server.shutdown()
+    assert error, 'our service is dead, a foreign process answers, the check is green'
+
+
+def test_dropin_overriding_exec_start_stops_before_the_switch(tmp_path, monkeypatch):
+    """A `<unit>.d/*.conf` that sets ExecStart stops the release before `current` moves."""
+    repo, go, units = _attack_world(tmp_path, monkeypatch, [_service_record('demo')])
+    (units / 'demo.service.d').mkdir(parents=True)
+    (units / 'demo.service.d' / 'override.conf').write_text(
+        '[Service]\nExecStart=\nExecStart=/old/env/bin/demo\n')
+    result = go()
+    assert not result['ok'] or 'override.conf' in json.dumps(result) \
+        or '.service.d' in json.dumps(result)
+
+
+# ——— second attack round ———
+
+def test_snapshot_keeps_a_dangling_link_and_restores_it(tmp_path, monkeypatch):
+    """A unit that is a link to a missing file keeps its kind and target on rollback."""
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dw, '_ship_unit_show',
+                        lambda *args, **kwargs: ({'UnitFileState': 'enabled',
+                                                  'ActiveState': 'active'}, ''))
+    units = tmp_path / 'home' / '.config' / 'systemd' / 'user'
+    units.mkdir(parents=True)
+    (units / 'demo.service').symlink_to(tmp_path / 'gone.service')
+    from clacoto.deploy_.deploy_integrate import DeployLog
+    log = DeployLog(None)
+    snapshot, error = dw._ship_service_snapshot(['demo.service'], tmp_path, log, 10.0)
+    assert not error, error
+    assert snapshot['demo.service']['kind'] == 'link'
+    assert snapshot['demo.service']['target'] == str(tmp_path / 'gone.service')
+    (units / 'demo.service').unlink()
+    (units / 'demo.service').write_text('[Service]\nExecStart=/new\n')
+    res = {'commands': []}
+    payload = {'services': {'snapshot': snapshot}}
+    restore_error = dw._ship_service_restore_snapshot(
+        res, log, tmp_path, tmp_path / 'data', payload, {})
+    assert not restore_error, restore_error
+    assert (units / 'demo.service').is_symlink()
+    assert os.readlink(units / 'demo.service') == str(tmp_path / 'gone.service')
+
+
+def test_masked_unit_of_a_previous_record_is_not_a_stop(tmp_path, monkeypatch):
+    """The mask stop is for our own records; a previous record's mask is restored as-is."""
+    monkeypatch.setattr(dw, '_ship_unit_show',
+                        lambda *args, **kwargs: ({'UnitFileState': 'disabled',
+                                                  'ActiveState': 'inactive'}, ''))
+    units = tmp_path / 'home' / '.config' / 'systemd' / 'user'
+    units.mkdir(parents=True)
+    (units / 'old.service').symlink_to('/dev/null')
+    from clacoto.deploy_.deploy_integrate import DeployLog
+    log = DeployLog(None)
+    snapshot, error = dw._ship_service_snapshot(
+        ['old.service'], tmp_path, log, 10.0, masked_units={'demo.service'})
+    assert not error, error
+    assert snapshot['old.service']['kind'] == 'link'
+    assert snapshot['old.service']['target'] == '/dev/null'
+    _snapshot, error = dw._ship_service_snapshot(
+        ['old.service'], tmp_path, log, 10.0, masked_units={'old.service'})
+    assert 'masked' in error, 'our own masked unit must stop'
+
+
+def test_dropin_check_only_looks_at_our_units(tmp_path, monkeypatch):
+    """A drop-in for a foreign unit is not our release's business."""
+    units = tmp_path / 'home' / '.config' / 'systemd' / 'user'
+    (units / 'other.service.d').mkdir(parents=True)
+    (units / 'other.service.d' / 'override.conf').write_text(
+        '[Service]\nExecStart=/other/bin/other\n')
+    assert dw._ship_dropin_check([_service_record('demo')]) == ''
+    (units / 'demo.service.d').mkdir(parents=True)
+    (units / 'demo.service.d' / 'override.conf').write_text(
+        '[Service]\nExecStart=/old/bin/demo\n')
+    error = dw._ship_dropin_check([_service_record('demo')])
+    assert 'override.conf' in error
+
+
+@pytest.mark.parametrize('argv, same', [
+    ('/x/bin/demo --port 1 --name a b', True), ('/x/bin/demo --port 2 --name a b', False)])
+def test_exec_start_matches_what_systemd_prints(tmp_path, argv, same):
+    """The command systemd reports, in its own shape, is compared with the unit file."""
+    unit = tmp_path / 'demo.service'
+    unit.write_text('[Service]\nExecStart=/x/bin/demo --port 1 --name "a b"\n')
+    shown = (f'{{ path=/x/bin/demo ; argv[]={argv} ; ignore_errors=no ; start_time=[n/a] ; '
+             'stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }')
+    assert (dw._ship_exec_start_matches(unit, shown) == '') is same
+
+
+def test_live_check_socket_belongs_to_the_unit_process(tmp_path, monkeypatch):
+    """A health answer from the unit's own process passes; a foreign holder stops."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({'service': 'demo', 'version': '1.0'}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
+    try:
+        # The runtime path goes through a link, the process names the real folder.
+        link = tmp_path / 'current'
+        link.symlink_to(Path(sys.executable).parent.parent)
+        monkeypatch.setattr(dw, '_ship_current_python',
+                            lambda data: str(link / 'bin' / 'python'))
+        record = _service_record('demo', port=server.server_port, health='/health')
+        payload = {'packages': [{'name': 'demo', 'version': '1.0', 'commit': 'a' * 40}]}
+        monkeypatch.setattr(dw, '_ship_unit_show',
+                            lambda *args, **kwargs: ({'ActiveState': 'active',
+                                                      'MainPID': str(os.getpid())}, ''))
+        error, _still = dw._ship_service_live([record], payload, tmp_path, {}, None, None)
+        assert error == '', error
+        monkeypatch.setattr(dw, '_ship_unit_show',
+                            lambda *args, **kwargs: ({'ActiveState': 'active',
+                                                      'MainPID': str(child.pid)}, ''))
+        error, _still = dw._ship_service_live([record], payload, tmp_path, {}, None, None)
+        assert 'socket' in error, error
+    finally:
+        child.kill()
+        child.wait(timeout=5)
+        server.shutdown()
+
+
+def test_launcher_exit_without_output_is_a_stop(tmp_path):
+    """rc 3 and no JSON is a stop naming the copy, like rc 0 and no JSON."""
+    copy = tmp_path / 'copy'
+    scripts = copy / 'scripts' / 'claude_plugin'
+    scripts.mkdir(parents=True)
+    (scripts / '__init__.py').write_text('')
+    (scripts / 'claude_plugin_launcher.py').write_text('import sys\nsys.exit(3)\n')
+    _add_registry_entry(tmp_path / 'claude', 'x@x', 'a' * 40, '1', copy)
+    error = dw._ship_installed_launcher_check(sys.executable, tmp_path / 'claude', {})
+    assert error and 'no answer' in error
+
+
 def _start_health_server(version, port=0):
     """A real local health endpoint on a high port, answering with one package version."""
     class Handler(BaseHTTPRequestHandler):
@@ -973,3 +1233,43 @@ def _start_health_server(version, port=0):
     server = HTTPServer(('127.0.0.1', port), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server, server.server_address[1]
+
+
+def _attack_world(tmp_path, monkeypatch, records):
+    """A fake release world: one repo, fake bins, service discovery pinned to `records`."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_TOOL_LOG', str(tmp_path / 'log'))
+    _patch_service_discover(monkeypatch, records)
+
+    def go(**kwargs):
+        return ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                              claude_home=tmp_path / 'claude', **kwargs)
+    return repo, go, tmp_path / 'home' / '.config' / 'systemd' / 'user'
+
+
+def _attack_bump(repo, version):
+    """Bump the repo's declared version and push it, as a landed change would."""
+    import re
+    pyproject = repo / 'pyproject.toml'
+    pyproject.write_text(re.sub(r'version = "[^"]+"', f'version = "{version}"',
+                                pyproject.read_text()))
+    (repo / f'bump-{version}.txt').write_text(version)
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', version)
+    _git(repo, 'push', '-q', 'origin', 'master')
+
+
+def _attack_slow_switch(monkeypatch):
+    """Make the switch itself take 0.3 s while its limit is 0.1 s."""
+    real = dw.claude_plugin_venv_release_switch
+
+    def slow(data, stamp):
+        got = real(data, stamp)
+        time.sleep(0.3)
+        return got
+
+    limit = dw._ship_timeout
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', slow)
+    monkeypatch.setattr(dw, '_ship_timeout',
+                        lambda profile, kind: 0.1 if kind == 'switch' else limit(profile, kind))

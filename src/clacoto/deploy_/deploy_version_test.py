@@ -235,6 +235,41 @@ _IDENTITY = {'GIT_AUTHOR_NAME': 'Test Author', 'GIT_AUTHOR_EMAIL': 'author@examp
              'GIT_COMMITTER_NAME': 'Test Author', 'GIT_COMMITTER_EMAIL': 'author@example.com'}
 
 
+def test_places_includes_the_package_init_version(tmp_path):
+    """A package `__init__.py` `__version__` is a declaration of the core package."""
+    repo = _versioned_repo(tmp_path)
+    spot = repo / 'src' / 'demo' / '__init__.py'
+    spot.parent.mkdir(parents=True)
+    spot.write_text('__version__ = "0.1.0"\n', encoding='utf-8')
+    rows = [one for one in dv.deploy_version_places(repo)
+            if one['file'] == 'src/demo/__init__.py']
+    assert rows == [{'package': 'core', 'file': 'src/demo/__init__.py',
+                     'version': '0.1.0'}]
+
+
+def test_bump_raises_the_package_init_version(tmp_path):
+    """A bump lifts the patch in the package `__init__.py` too."""
+    repo = _versioned_repo(tmp_path)
+    spot = repo / 'src' / 'demo' / '__init__.py'
+    spot.parent.mkdir(parents=True)
+    spot.write_text('__version__ = "0.1.0"\n', encoding='utf-8')
+    got = dv.deploy_version_bump(repo)
+    assert got['ok'], got['error']
+    assert spot.read_text(encoding='utf-8') == '__version__ = "0.1.1"\n'
+    assert 'src/demo/__init__.py' in got['files']
+
+
+def test_bump_refuses_a_differing_init_version(tmp_path):
+    """`__init__.py` 0.1.2 beside pyproject 0.1.0 refuses the bump, naming both."""
+    repo = _versioned_repo(tmp_path)
+    spot = repo / 'src' / 'demo' / '__init__.py'
+    spot.parent.mkdir(parents=True)
+    spot.write_text('__version__ = "0.1.2"\n', encoding='utf-8')
+    got = dv.deploy_version_bump(repo)
+    assert not got['ok']
+    assert '0.1.2' in got['error'] and '0.1.0' in got['error']
+
+
 @pytest.fixture(autouse=True)
 def _identity(monkeypatch):
     """Every commit of a test carries the test identity from the environment."""

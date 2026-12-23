@@ -8,16 +8,18 @@ fix. `git_pins_agree` compares the pin content at rest; the precheck `lock` row
 (`deploy_lock_drift`) compares the departing change against its base and owns drift.
 """
 import ast
+import json
 import re
 import tomllib
 from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
+from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
 from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_normalize_name
 from clacoto.deploy_.deploy_version import deploy_version_places
 from clacoto_tools.file_.file_walk import file_walk
-from clacoto_tools.git_.git_ref import git_ref_snapshot
-from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
+from clacoto_tools.git_.git_command import git_command_ask
+from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_snapshot
 
 # The path tokens a repository can name, and the named exception required by the environment rule.
 DEPLOY_LINT_ENV_REF = re.compile(
@@ -513,33 +515,21 @@ def _lint_service_files(root):
 
 
 def _lint_service_records(path):
-    try:
-        tree = ast.parse(Path(path).read_text(encoding='utf-8'), filename=str(path))
-    except (OSError, SyntaxError) as bad:
-        return [], f'service file cannot be parsed: {bad}'
+    """The one service-record reader, shared with the pattern lint.
+
+    Returns `(rows, error)`: each row carries `name`, `file`, `record` and, for a broken
+    one, `error`. An unreadable value is a finding, never dropped from the record.
+    """
+    from clacoto.pattern_.pattern_service import _pattern_service_objects
     rows = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        func = node.func
-        name = func.id if isinstance(func, ast.Name) else \
-            func.attr if isinstance(func, ast.Attribute) else ''
-        if name != 'ServiceRecord':
-            continue
-        fields = {}
-        try:
-            for keyword in node.keywords:
-                if keyword.arg is None:
-                    raise ValueError('**kwargs is not readable statically')
-                fields[keyword.arg] = ast.literal_eval(keyword.value)
-            record = ServiceRecord(**fields)
-        except Exception as bad:                     # noqa: BLE001 — a broken record is a finding
-            rows.append({
-                'name': str(fields.get('name') or '<unreadable>'),
-                'file': str(path), 'record': None,
-                'error': f'service record cannot be loaded: {bad}'})
-            continue
-        rows.append({'name': record.name, 'file': str(path), 'record': record})
+    for row, record, error in _pattern_service_objects(path):
+        entry = {
+            'name': row['name'] if isinstance(row.get('name'), str) else '<unreadable>',
+            'file': str(path), 'record': record,
+        }
+        if error:
+            entry['error'] = f'service record cannot be loaded: {error}'
+        rows.append(entry)
     if not rows:
         return [], 'service file declares no ServiceRecord'
     broken = [row for row in rows if row.get('record') is None]
@@ -732,3 +722,520 @@ def _lint_packages(root):
     return out
 
 
+
+
+# The API level at which each frozen name was frozen, from the commit that first
+# carried the spelling in `clacoto_api.py` (level 1: the initial frozen set).
+_LINT_API_LEVELS = {
+    1: (
+        'clacoto.clacoto.clacoto_api:CLACOTO_API_LEVEL',
+        'clacoto.clacoto.clacoto_api:CLACOTO_API_NAMES',
+        'clacoto.clacoto.clacoto_api:clacoto_api_check',
+        'clacoto.clacoto.clacoto_extensions:CLACOTO_BASE_VERSION',
+        'clacoto.clacoto.clacoto_extensions:CLACOTO_EXTENSIONS_CONTRACT',
+        'clacoto.clacoto.clacoto_extensions:CLACOTO_EXTENSIONS_GROUP',
+        'clacoto.clacoto.clacoto_extensions:clacoto_extensions',
+        'clacoto.clacoto.clacoto_extensions:clacoto_extensions_report',
+        'clacoto.clacoto.clacoto_extensions:clacoto_extensions_tool_roots',
+        'clacoto.clacoto.clacoto_versions:clacoto_versions',
+        'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_HOMES',
+        'clacoto.claude_.session.claude_session_transcript:CLAUDE_SESSION_TRANSCRIPT_ROOT',
+        'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_cwd',
+        'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_index',
+        'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_pass',
+        'clacoto.claude_.session.claude_session_transcript:claude_session_transcript_path',
+        'clacoto.tool_.tool_usage:TOOL_USAGE_FILE',
+        'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_DECISIONS_VERSION',
+        'clacoto.tool_.tool_usage_decisions:TOOL_USAGE_SIGNALS_VERSION',
+        'clacoto.tool_.tool_usage_session:tool_usage_session_counts',
+    ),
+    2: (
+        'clacoto.clacoto.clacoto_machine:clacoto_machine_refresh',
+        'clacoto.clacoto.clacoto_machine:clacoto_machine_stamp',
+    ),
+    3: (
+        'clacoto.clacoto.clacoto_report:CLACOTO_REPORT_ACTIONS',
+        'clacoto.clacoto.clacoto_report:clacoto_report_action',
+        'clacoto.clacoto.clacoto_report:clacoto_report_actions',
+        'clacoto.clacoto.clacoto_report:clacoto_report_default_interval',
+        'clacoto.clacoto.clacoto_report:clacoto_report_memory_edit',
+        'clacoto.clacoto.clacoto_report:clacoto_report_memory_forget',
+        'clacoto.clacoto.clacoto_report:clacoto_report_model',
+        'clacoto.clacoto.clacoto_report:clacoto_report_model_cached',
+        'clacoto.clacoto.clacoto_report:clacoto_report_page_refresh_s',
+        'clacoto.clacoto.clacoto_report:clacoto_report_recipe_dismiss',
+        'clacoto.clacoto.clacoto_report:clacoto_report_recipe_save',
+        'clacoto.clacoto.clacoto_report:clacoto_report_refresh',
+        'clacoto.clacoto.clacoto_report:clacoto_report_schema_version',
+        'clacoto.clacoto.clacoto_report:clacoto_report_sections',
+        'clacoto.clacoto.clacoto_report:clacoto_report_sections_collect',
+        'clacoto.clacoto.clacoto_report:clacoto_report_sections_contract',
+        'clacoto.clacoto.clacoto_report:clacoto_report_sections_group_default',
+        'clacoto.clacoto.clacoto_report:clacoto_report_sections_order_default',
+        'clacoto.clacoto.clacoto_report:clacoto_report_summary',
+        'clacoto.clacoto.clacoto_report:clacoto_report_usage_apply',
+        'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_CONTRACT',
+        'clacoto.clacoto.clacoto_stats_renderer:CLACOTO_STATS_RENDERER_GROUP',
+        'clacoto.clacoto.clacoto_stats_renderer:clacoto_stats_renderer',
+        'clacoto.clacoto.clacoto_stats_renderer:clacoto_stats_renderer_legacy',
+        'clacoto.clacoto.clacoto_stats_renderer:clacoto_stats_renderer_page',
+    ),
+    4: (
+        'clacoto.tool_.tool_find_bench:tool_find_bench_row_checks',
+        'clacoto.tool_.tool_find_bench:tool_find_bench_row_good',
+        'clacoto.tool_.tool_find_project:ToolFindProject',
+    ),
+    5: (
+        'clacoto.clacoto.clacoto_stats_cache:clacoto_report_dir',
+    ),
+    6: (
+        'clacoto.claude_.session.claude_subscription:claude_subscription_same',
+    ),
+    7: (
+        'clacoto.code_.code_dotted:code_dotted_name',
+    ),
+    9: (
+        'clacoto.project.project_layer_template:project_layer_template_drift',
+        'clacoto.project.project_layer_template:project_layer_template_main',
+        'clacoto.project.project_layer_template:project_layer_template_render',
+    ),
+    10: (
+        'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
+        'clacoto.clacoto.clacoto_report:clacoto_report_chain_plain',
+        'clacoto.clacoto.clacoto_report:clacoto_report_step_parts',
+        'clacoto.commit_.commit_pr:commit_pr_gh',
+        'clacoto.commit_.commit_pr:commit_pr_retry',
+    ),
+    11: (
+        'clacoto.clacoto.clacoto_alias:CLACOTO_ALIAS_KINDS',
+        'clacoto.clacoto.clacoto_alias:DeprecatedAlias',
+    ),
+    12: (
+        'clacoto.clacoto.clacoto_report:clacoto_report_slots_set',
+    ),
+    13: (
+        'clacoto.clacoto.clacoto_settings:clacoto_settings_set',
+        'clacoto.clacoto.clacoto_settings:clacoto_settings_state',
+    ),
+    14: (
+        'clacoto.clacoto.clacoto_retro:CLACOTO_RETRO_ASK',
+        'clacoto.clacoto.clacoto_retro:CLACOTO_RETRO_KEYS',
+        'clacoto.clacoto.clacoto_retro:clacoto_retro_extract',
+        'clacoto.clacoto.clacoto_retro:clacoto_retro_hash',
+        'clacoto.clacoto.clacoto_retro:clacoto_retro_instruction',
+        'clacoto.clacoto.clacoto_retro:clacoto_retro_normalize',
+        'clacoto.clacoto.clacoto_retro:clacoto_retro_out_instruction',
+        'clacoto.clacoto.clacoto_retro:clacoto_retro_parse',
+    ),
+    15: (
+        'clacoto.clacoto.clacoto_report:clacoto_report_reports_dir',
+        'clacoto.docs_.docs_about:docs_about_html',
+        'clacoto.docs_.docs_about:docs_about_packaged',
+    ),
+    16: (
+        'claude_hook.claude_hook:claude_hook_claude_pid',
+        'claude_hook.claude_hook:claude_hook_cli',
+        'claude_hook.claude_hook:claude_hook_is_tool',
+        'claude_hook.claude_hook:claude_hook_journal_path',
+        'claude_hook.claude_hook:claude_hook_tool_calls',
+        'claude_hook.claude_hook:claude_hook_transcript_rows',
+        'claude_hook.claude_hook:claude_hook_wanted',
+        'claude_hook.claude_hook_argv:CLAUDE_HOOK_ARGV_ASSIGN_RE',
+        'claude_hook.claude_hook_argv:CLAUDE_HOOK_ARGV_LAUNCHERS',
+        'claude_hook.claude_hook_argv:CLAUDE_HOOK_ARGV_SHELLS',
+        'claude_hook.claude_hook_argv:claude_hook_argv_c_texts',
+        'claude_hook.claude_hook_argv:claude_hook_argv_is_interpreter',
+        'claude_hook.claude_hook_argv:claude_hook_argv_split',
+        'claude_hook.claude_hook_argv:claude_hook_argv_words',
+        'claude_hook.gate.claude_hook_gate:claude_hook_gate_asked',
+        'claude_hook.gate.claude_hook_gate:claude_hook_gate_forget',
+        'claude_hook.gate.claude_hook_gate:claude_hook_gate_note',
+        'claude_hook.gate.claude_hook_gate:claude_hook_gate_noted',
+        'claude_hook.gate.claude_hook_gate:claude_hook_gate_off',
+        'claude_hook.gate.claude_hook_gate:claude_hook_gate_remember',
+        'claude_hook.gate.claude_hook_gate:claude_hook_gate_spot',
+        'claude_plugin.claude_plugin_hooks:CLAUDE_PLUGIN_HOOKS_COMMAND',
+        'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_build_from',
+        'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_text_from',
+        'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_write_from',
+    ),
+    17: (
+        'clacoto.tool_.tool_retro_signal:tool_retro_signal_records',
+    ),
+    19: (
+        'clacoto.clacoto.clacoto_report:clacoto_report_live_example',
+        'clacoto.clacoto.clacoto_report:clacoto_report_result_cases',
+    ),
+    20: (
+        'clacoto.project.project:project_exec',
+        'clacoto_tools.file_.file_walk:file_walk_defaults',
+        'clacoto_tools.file_.file_write_atomic:file_write_atomic',
+        'clacoto_tools.http_.http_guard:http_guard_allow',
+        'clacoto_tools.http_.http_guard:http_guard_token',
+        'clacoto_tools.image_.image_font_pick:image_font_pick_defaults',
+        'clacoto_tools.path:clacoto_path_bootstrap',
+        'clacoto_tools.path:clacoto_path_expand',
+        'clacoto_tools.systemd_.systemd_service:systemd_service_install',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_allow_patterns',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_api_mismatch_speaks_one_line',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_card_says_what_the_wiring_says',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_fake_systemctl',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_floors_point_at_the_repository',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_hook_context',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_never_raises_without_base',
+        'clacoto_tools.tests_.tests_plugin_seams:tests_plugin_seams_no_base',
+        'clacoto_tools.text_.text_short:text_short',
+    ),
+    21: (
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
+        'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
+    ),
+}
+
+
+# ── more repository rules ──
+
+def _lint_rule_core_pins_agree(context):
+    """Every add-on pins the same core commit: the set of repositories, not one."""
+    root = context['repo']
+    pins = {}
+    for candidate in [root, *deploy_dependent_roots()]:
+        try:
+            candidate = Path(candidate).resolve()
+        except OSError:
+            continue
+        if candidate == root:
+            continue
+        rev = _lint_core_pin(candidate)
+        if rev:
+            pins[str(candidate)] = rev
+    own = _lint_core_pin(root)
+    if own:
+        pins[str(root)] = own
+    if len(pins) < 2:
+        return []
+    revs = sorted(set(pins.values()))
+    if len(revs) == 1:
+        return []
+    wanted = revs[0]
+    return [_lint_finding(
+        str(Path(path) / 'pyproject.toml'),
+        f'add-on {Path(path).name} pins clacoto at {rev}, while another add-on pins '
+        f'{wanted} — the set of add-ons must pin one core commit',
+        'pin every add-on to the same core commit and regenerate its lock')
+        for path, rev in sorted(pins.items()) if rev != wanted]
+
+
+def _lint_rule_declared_version_has_tag(context):
+    """Every declared version has its git tag, on the package's own tag pattern."""
+    root = context['repo']
+    tags = sorted(ref[len('refs/tags/'):] for ref in git_ref_snapshot(root)
+                  if ref.startswith('refs/tags/'))
+    if not tags:
+        return []
+    found = []
+    for _package, name, current, pattern in _lint_packages(root):
+        if not current:
+            continue
+        for tag in tags:
+            match = re.fullmatch(pattern, tag)
+            if match and _lint_versions_equal(match.group(1), current):
+                break
+        else:
+            found.append(_lint_finding(
+                'pyproject.toml',
+                f'package {name!r} declares version {current} with no tag {pattern} '
+                'for it in this repository',
+                f'tag version {current} on the landed commit'))
+    return found
+
+
+def _lint_rule_script_names_unique(context):
+    """No console script name is declared by two packages of the repository."""
+    root = context['repo']
+    declared = {}
+    found = []
+    for relative in ('pyproject.toml', 'clacoto-tools/pyproject.toml'):
+        data = _lint_pyproject(root, relative)
+        project = data.get('project') if isinstance(data, dict) else None
+        scripts = project.get('scripts') if isinstance(project, dict) else None
+        if not isinstance(scripts, dict):
+            continue
+        for name in sorted(scripts):
+            if name in declared:
+                found.append(_lint_finding(
+                    relative,
+                    f'console script {name!r} is declared again (first in {declared[name]})',
+                    'give each console script one owner package'))
+            else:
+                declared[name] = relative
+    return found
+
+
+def _lint_rule_entry_points_exist(context):
+    """Every entry point leads to an existing module and a name it defines."""
+    root = context['repo']
+    found = []
+    for relative in ('pyproject.toml', 'clacoto-tools/pyproject.toml'):
+        data = _lint_pyproject(root, relative)
+        project = data.get('project') if isinstance(data, dict) else None
+        groups = project.get('entry-points') if isinstance(project, dict) else None
+        if not isinstance(groups, dict):
+            continue
+        base = root / 'clacoto-tools' if relative.startswith('clacoto-tools/') else root
+        for group, entries in sorted(groups.items()):
+            if not isinstance(entries, dict):
+                continue
+            for name, value in sorted(entries.items()):
+                module, _, attr = str(value).partition(':')
+                if not module or (':' in str(value) and not attr):
+                    found.append(_lint_finding(
+                        relative,
+                        f'entry point {name!r} in group {group!r} is {value!r}, '
+                        'not `module` or `module:name`',
+                        'write the entry point as `module` or `module:name`'))
+                    continue
+                path = _lint_module_file(base, module)
+                if path is None:
+                    found.append(_lint_finding(
+                        relative,
+                        f'entry point {name!r} in group {group!r} leads to module '
+                        f'{module!r}, which has no file',
+                        f'create the module, or point the entry point at an existing one'))
+                    continue
+                # A bare module is a valid entry point: pytest plugins are declared so.
+                if attr and not _lint_attr_defined(path, attr):
+                    found.append(_lint_finding(
+                        _lint_relative(root, path),
+                        f'entry point {name!r} in group {group!r} leads to {module}:{attr}, '
+                        'but the module defines no such name',
+                        f'define {attr} in {module}, or point the entry point at an existing name'))
+    return found
+
+
+def _lint_rule_top_modules_unique(context):
+    """No top module lives in two of our packages (`src/` and the tools member)."""
+    root = context['repo']
+    owners = {}
+    found = []
+    for base, label in ((root / 'src', 'src'), (root / 'clacoto-tools', 'clacoto-tools')):
+        try:
+            children = sorted(base.iterdir())
+        except OSError:
+            continue
+        for child in children:
+            if child.is_dir() and (child / '__init__.py').is_file():
+                name = child.name
+            elif child.suffix == '.py':
+                name = child.stem
+            else:
+                continue
+            if name in owners and owners[name] != label:
+                found.append(_lint_finding(
+                    str(child),
+                    f'top module {name!r} lives in {owners[name]} and in {label}',
+                    'keep each top module in one package; the other imports it'))
+            else:
+                owners.setdefault(name, label)
+    return found
+
+
+def _lint_rule_release_tree_clean(context):
+    """Nothing uncommitted and nothing unpushed when a release is cut."""
+    root = context['repo']
+    try:
+        dirty = git_command_ask(root, 'status', '--porcelain')
+    except Exception:                                # noqa: BLE001 — not a git repo: silent
+        return []
+    if not dirty:
+        dirty = ''
+    found = []
+    if dirty:
+        lines = [one for one in dirty.splitlines() if one.strip()]
+        found.append(_lint_finding(
+            str(root), f'{len(lines)} file(s) are uncommitted: {lines[0]}',
+            'commit the working tree before releasing'))
+    try:
+        default = git_ref_default_branch(root)
+    except Exception:                                # noqa: BLE001 — no default branch to compare
+        default = ''
+    if default:
+        try:
+            head = git_command_ask(root, 'rev-parse', 'HEAD')
+            upstream = git_command_ask(root, 'rev-parse', f'origin/{default}')
+        except Exception:                            # noqa: BLE001 — no upstream: nothing to compare
+            head, upstream = '', ''
+        if head and upstream and head != upstream:
+            found.append(_lint_finding(
+                str(root),
+                f'HEAD {head[:12]} is not pushed: origin/{default} is at {upstream[:12]}',
+                f'push the default branch before releasing'))
+    return found
+
+
+def _lint_rule_min_api_level_agrees(context):
+    """`min_api_level` is one number in `plugin.json` and in the registration, and covers
+    every frozen core name the extension imports."""
+    root = context['repo']
+    manifest = root / '.claude-plugin' / 'plugin.json'
+    try:
+        data = json.loads(manifest.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    block = data.get('clacoto') if isinstance(data, dict) else None
+    declared = block.get('min_api_level') if isinstance(block, dict) else None
+    pyproject = _lint_pyproject(root, 'pyproject.toml')
+    project = pyproject.get('project') if isinstance(pyproject, dict) else None
+    groups = project.get('entry-points') if isinstance(project, dict) else None
+    entries = groups.get('clacoto.extensions') if isinstance(groups, dict) else None
+    if not entries or not isinstance(entries, dict) or not entries:
+        return []
+    found = []
+    registered = None
+    for name, value in sorted(entries.items()):
+        module, _, attr = str(value).partition(':')
+        path = _lint_module_file(root, module) if module and attr else None
+        registered = _lint_registration_level(path, attr) if path else None
+        if registered is None:
+            found.append(_lint_finding(
+                'pyproject.toml',
+                f'extension entry point {name!r} leads to {value!r} with no readable '
+                'min_api_level in the registration',
+                'declare min_api_level in the registration dict'))
+        break
+    if declared is not None and registered is not None and declared != registered:
+        found.append(_lint_finding(
+            '.claude-plugin/plugin.json',
+            f'min_api_level {declared} in plugin.json differs from {registered} in the '
+            'registration',
+            'declare one min_api_level in both places'))
+    level = declared if isinstance(declared, int) else registered
+    if isinstance(level, int):
+        for address, frozen_level in sorted(
+                _lint_imported_frozen_names(root).items()):
+            if frozen_level > level:
+                found.append(_lint_finding(
+                    'pyproject.toml',
+                    f'min_api_level {level} does not cover the frozen name {address}, '
+                    f'frozen at API level {frozen_level}',
+                    f'raise min_api_level to {frozen_level}'))
+    return found
+
+
+def _lint_pyproject(root, relative):
+    try:
+        data = tomllib.loads((Path(root) / relative).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _lint_core_pin(root):
+    """The commit this repository pins `clacoto` at, from its sources, export or lock."""
+    data = _lint_pyproject(root, 'pyproject.toml')
+    sources = ((data.get('tool') or {}).get('uv') or {}).get('sources') \
+        if isinstance(data, dict) else None
+    if isinstance(sources, dict):
+        for key, raw in sources.items():
+            if deploy_integrate_shared_normalize_name(key) != 'clacoto':
+                continue
+            for one in raw if isinstance(raw, list) else [raw]:
+                if isinstance(one, dict) and one.get('rev'):
+                    return str(one['rev'])
+    for path in (Path(root) / 'requirements-pinned.txt', Path(root) / 'uv.lock'):
+        try:
+            lines = path.read_text(encoding='utf-8').splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            match = re.match(r'(?i)^clacoto(?:\[[^\]]*\])?\s*@\s*git\+[^\s@]+@([0-9a-fA-F]{40})',
+                             line.strip())
+            if match:
+                return match.group(1)
+    return ''
+
+
+def _lint_module_file(base, module):
+    """The file a dotted module name lives at under `src/` or the package root, or None."""
+    parts = module.split('.')
+    for root in (Path(base) / 'src', Path(base)):
+        module_file = root.joinpath(*parts).with_suffix('.py')
+        if module_file.is_file():
+            return module_file
+        package_file = root.joinpath(*parts, '__init__.py')
+        if package_file.is_file():
+            return package_file
+    return None
+
+
+def _lint_attr_defined(path, attr):
+    """Whether the module file defines `attr` at top level (assign, def, class, import)."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding='utf-8'), filename=str(path))
+    except (OSError, SyntaxError):
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                and node.name == attr:
+            return True
+        if isinstance(node, ast.Assign):
+            if any(isinstance(target, ast.Name) and target.id == attr
+                   for target in node.targets):
+                return True
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) \
+                and node.target.id == attr:
+            return True
+        if isinstance(node, ast.Import):
+            if any((alias.asname or alias.name.split('.')[0]) == attr for alias in node.names):
+                return True
+        if isinstance(node, ast.ImportFrom):
+            if any(alias.asname or alias.name == attr for alias in node.names):
+                return True
+    return False
+
+
+def _lint_registration_level(path, attr):
+    """The `min_api_level` literal of the registration dict assigned to `attr`, or None."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding='utf-8'), filename=str(path))
+    except (OSError, SyntaxError):
+        return None
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if not any(isinstance(target, ast.Name) and target.id == attr
+                   for target in node.targets):
+            continue
+        try:
+            value = ast.literal_eval(node.value)
+        except (ValueError, SyntaxError):
+            return None
+        if isinstance(value, dict) and isinstance(value.get('min_api_level'), int) \
+                and not isinstance(value.get('min_api_level'), bool):
+            return value['min_api_level']
+        return None
+    return None
+
+
+def _lint_imported_frozen_names(root):
+    """`module:name` -> API level of every frozen core name imported by non-test files."""
+    levels = {}
+    for level, names in _LINT_API_LEVELS.items():
+        for name in names:
+            levels[name] = level
+    found = {}
+    for path in sorted(file_walk(Path(root), suffixes=('.py',), prune=_lint_prune_source)):
+        if path.name.endswith('_test.py') or path.name.startswith('test_'):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+        except (OSError, SyntaxError):
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or not node.module:
+                continue
+            for alias in node.names:
+                address = f'{node.module}:{alias.name}'
+                if address in levels:
+                    found[address] = levels[address]
+    return found

@@ -219,3 +219,107 @@ def test_release_list_discovers_disabled_extensions_and_git_library(tmp_path):
     assert names['ui-kit']['plugin_copy'] is False
     assert prepared['locked'] == {'shared': '1.0'}
 
+
+
+# ——— release-list attacks: the lock, the data folder, the merged rows ———
+
+def test_release_lock_survives_a_deleted_lock_file(tmp_path):
+    """The lock lives on the data directory: deleting `ship.lock` keeps the first holder."""
+    handle, _path = dl._ship_release_lock_acquire(tmp_path / 'd', 'x', {})
+    assert handle
+    (tmp_path / 'd' / 'ship.lock').unlink()
+    handle2, _ = dl._ship_release_lock_acquire(tmp_path / 'd', 'y', {})
+    assert handle2 is None, 'two releases hold the lock'
+    dl._ship_lock_release(handle)
+
+
+def test_data_dir_ignores_a_foreign_plugin_folder(tmp_path, monkeypatch):
+    """`CLAUDE_PLUGIN_DATA` of another plugin does not move the release into it."""
+    claude = tmp_path / 'claude'
+    (claude / 'plugins' / 'data' / 'clacoto-clacoto').mkdir(parents=True)
+    other = claude / 'plugins' / 'data' / 'other-market'
+    other.mkdir()
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(other))
+    assert dl._ship_data_dir('', claude).name == 'clacoto-clacoto', \
+        'release goes into the folder of another plugin'
+
+
+def test_data_dir_prefers_the_core_folder_over_the_alphabet(tmp_path):
+    """`clacoto-clacoto` beats `clacoto-backup` even though the alphabet sorts it last."""
+    claude = tmp_path / 'claude'
+    for name in ('clacoto-clacoto', 'clacoto-backup'):
+        (claude / 'plugins' / 'data' / name).mkdir(parents=True)
+    assert dl._ship_data_dir('', claude).name == 'clacoto-clacoto', \
+        'a folder earlier in the alphabet wins'
+
+
+def test_installed_copy_newer_than_the_list_wins(tmp_path):
+    """An installed copy newer than the list is not silently replaced by the older list row."""
+    got = _attack_rows(tmp_path, [_attack_package('ext', '1.0.0', 'a' * 40)],
+                       [('ext', '1.1.0', 'b' * 40)])
+    versions = [one['version'] for one in got['merged'] if one['name'] == 'ext']
+    assert versions == ['1.1.0'], f'silent downgrade: installed copy 1.1.0, environment gets {versions}'
+
+
+def test_removed_plugin_leaves_the_list(tmp_path):
+    """A plugin row without a registry entry is named and leaves the list."""
+    got = _attack_rows(tmp_path, [_attack_package('gone', '1.0.0', 'a' * 40)], [])
+    assert 'gone' not in [one['name'] for one in got['merged']], 'a removed plugin is installed for ever'
+    assert 'gone' in got['dropped']
+
+
+def test_two_spellings_of_one_package_are_one_row():
+    """`my_ext` and `my-ext` are one package: the merge keys by the normalised name."""
+    got = dl._ship_release_merge([_attack_package('my_ext', '1.0.0', 'a' * 40)],
+                                 [_attack_package('my-ext', '1.1.0', 'b' * 40)])
+    assert len(got) == 1, 'one package twice in the list'
+    assert got[0]['version'] == '1.1.0'
+
+
+# ——— second attack round ———
+
+def test_release_lock_can_be_taken_again_after_release(tmp_path):
+    """Releasing the lock frees the directory; the next acquire holds it alone."""
+    handle, _path = dl._ship_release_lock_acquire(tmp_path / 'd', 'x', {})
+    assert handle
+    assert dl._ship_release_lock_still(handle, tmp_path / 'd' / 'ship.lock') == ''
+    dl._ship_lock_release(handle)
+    handle2, _ = dl._ship_release_lock_acquire(tmp_path / 'd', 'y', {})
+    assert handle2, 'the lock was not freed'
+    dl._ship_lock_release(handle2)
+
+
+def test_data_dir_follows_the_registry_marketplace(tmp_path, monkeypatch):
+    """The registry key `clacoto@other-market` names folder `clacoto-other-market`."""
+    claude = tmp_path / 'claude'
+    (claude / 'plugins' / 'data' / 'clacoto-other-market').mkdir(parents=True)
+    (claude / 'plugins' / 'data' / 'clacoto-clacoto').mkdir(parents=True)
+    _add_registry_entry(claude, 'clacoto@other-market', 'a' * 40, '0.1.0', tmp_path / 'install')
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(claude / 'plugins' / 'data' / 'clacoto-clacoto'))
+    assert dl._ship_data_dir('', claude).name == 'clacoto-other-market'
+    assert 'clacoto-other-market' in dl._ship_data_dir_mismatch('', claude)
+    monkeypatch.delenv('CLAUDE_PLUGIN_DATA')
+    assert dl._ship_data_dir('', claude).name == 'clacoto-other-market'
+
+
+def _attack_rows(tmp_path, base_packages, installed):
+    """A current release list plus registry rows, for the merged-list attacks."""
+    data = tmp_path / 'd'
+    (data / 'releases').mkdir(parents=True)
+    (data / 'venvs' / 's').mkdir(parents=True)
+    (data / 'venvs' / 'current').symlink_to('s')
+    (data / 'releases' / 's.json').write_text(json.dumps(
+        {'stamp': 's', 'result': 'live', 'packages': base_packages, 'locked': {}}))
+    repo, _remote = _make_repo(tmp_path)
+    for name, version, commit in installed:
+        root = tmp_path / name
+        root.mkdir()
+        _git(root, 'init', '-q')
+        _add_registry_entry(tmp_path / 'claude', f'{name}@{name}', commit, version, root)
+    return dl._ship_release_prepare(data, repo, _git(repo, 'rev-parse', 'HEAD'),
+                                    tmp_path / 'claude', True)
+
+
+def _attack_package(name, version, commit):
+    return {'name': name, 'version': version, 'commit': commit,
+            'source': 'https://example.com/' + name}

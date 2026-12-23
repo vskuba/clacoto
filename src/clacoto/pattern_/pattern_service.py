@@ -13,6 +13,7 @@ unit, timer, process and health address with the record.
 from __future__ import annotations
 
 import ast
+import dataclasses
 import importlib.metadata
 import json
 import os
@@ -30,9 +31,11 @@ from clacoto.pattern_.pattern_lint import (
     _pattern_lint_toml,
     pattern_lint_findings,
 )
+from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 
-_SERVICE_FIELDS = ('name', 'description', 'command', 'port', 'health', 'may_restart',
-                   'wait_s', 'schedule', 'env')
+# The field names come from the record itself, so a field added to ServiceRecord
+# (replaces, after_release) is read here without a second list to keep in step.
+_SERVICE_FIELDS = tuple(field.name for field in dataclasses.fields(ServiceRecord))
 _SERVICE_UNREADABLE = object()
 _SERVICE_TEMPLATE_SUFFIXES = ('.service.tmpl', '.timer.tmpl', '.service', '.timer')
 _SERVICE_RUNTIME_ENV = 'CLACOTO_SERVICE_RUNTIME'
@@ -442,8 +445,15 @@ def _pattern_service_records(path) -> list:
                        for kw in node.keywords if kw.arg in _SERVICE_FIELDS})
         row = {'line': node.lineno}
         for field in _SERVICE_FIELDS:
-            value = fields.get(field, _SERVICE_UNREADABLE)
-            row[field] = None if value is _SERVICE_UNREADABLE else value
+            if field not in fields:
+                row[field] = None                     # absent: the record's default answers
+            else:
+                row[field] = fields[field]            # a value, or _SERVICE_UNREADABLE
+        extra = [kw.arg for kw in node.keywords if kw.arg not in _SERVICE_FIELDS]
+        if len(node.args) > len(_SERVICE_FIELDS):
+            extra.append(f'{len(node.args) - len(_SERVICE_FIELDS)} positional argument(s)')
+        if extra:
+            row['extra'] = ', '.join(extra)
         rows.append(row)
     return rows
 
@@ -605,14 +615,18 @@ def _pattern_service_command_error(command: str) -> str:
 
 
 def _pattern_service_objects(path) -> list:
-    try:
-        from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
-    except Exception as err:                              # noqa: BLE001 — a broken tools face
-        return [(row, None, f'{type(err).__name__}: {err}')
-                for row in _pattern_service_records(path)]
     out = []
     for row in _pattern_service_records(path):
-        fields = {field: row[field] for field in _SERVICE_FIELDS if row[field] is not None}
+        unreadable = [field for field in _SERVICE_FIELDS
+                      if row[field] is _SERVICE_UNREADABLE]
+        if unreadable:
+            out.append((row, None, 'unreadable value for ' + ', '.join(unreadable)))
+            continue
+        if row.get('extra'):
+            out.append((row, None, f'unknown field(s): {row["extra"]}'))
+            continue
+        fields = {field: row[field] for field in _SERVICE_FIELDS
+                  if row[field] is not None}
         try:
             out.append((row, ServiceRecord(**fields), ''))
         except Exception as err:                          # noqa: BLE001 — a broken record is a finding

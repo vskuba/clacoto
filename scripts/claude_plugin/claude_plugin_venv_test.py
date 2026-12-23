@@ -1337,6 +1337,125 @@ def test_session_start_accepts_a_release_generation_as_current(tmp_path):
     assert (data / 'venvs' / release_stamp).is_dir()
 
 
+# ------------------------------------------------------------------ helpers
+
+# ——— release attacks: the hook never moves `current`; cleanup keeps a live generation ———
+
+def test_session_hook_never_moves_current_during_a_release(tmp_path, monkeypatch):
+    """One owner of `current`: the hook asks the release lock and only says the command."""
+    data = tmp_path / 'd'
+    _release_generation(data, '0.1.1@rel')
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(data))
+    claude_plugin_venv.claude_plugin_venv_stamp_write(data, '0.1.1@rel')
+    monkeypatch.setattr(claude_plugin_venv, 'claude_plugin_venv_stamp',
+                        lambda root=None: '0.1.2@new')
+    monkeypatch.setattr(claude_plugin_venv, 'claude_plugin_venv_probe',
+                        lambda *args, **kwargs: (True, ''))
+
+    def run(argv, **kwargs):
+        if 'venv' in argv:
+            path = Path(argv[-1]) / 'bin'
+            path.mkdir(parents=True)
+            (path / 'python').write_text('')
+        return subprocess.CompletedProcess(argv, 0)
+
+    import clacoto.deploy_.deploy_ship_release as release
+    lock, _ = release._ship_release_lock_acquire(data, 'release in progress', {})
+    try:
+        report = claude_plugin_venv.claude_plugin_venv_sync(Path.cwd(), data, run=run)
+    finally:
+        release._ship_lock_release(lock)
+    assert os.readlink(data / 'venvs' / 'current') == '0.1.1@rel', \
+        f'hook moved current during a release: {report["action"]}'
+    assert report['action'] == 'release'
+    assert 'deploy_ship' in report['line']
+
+
+def test_cleanup_keeps_a_generation_a_current_started_process_runs(tmp_path):
+    """A process started as `venvs/current/bin/python` keeps the generation it started with."""
+    data = tmp_path / 'd'
+    venvs = data / 'venvs'
+    venvs.mkdir(parents=True)
+
+    def generation(name):
+        subprocess.run([sys.executable, '-m', 'venv', '--without-pip', str(venvs / name)],
+                       check=True)
+        (venvs / name / '.clacoto-release.json').write_text(json.dumps({'stamp': name}))
+        (venvs / name / '.clacoto-plugin-stamp').write_text(name)
+
+    generation('1@a')
+    (venvs / 'current').symlink_to('1@a')
+    proc = subprocess.Popen([str(venvs / 'current' / 'bin' / 'python'), '-c',
+                             'import time; time.sleep(60)'])
+    try:
+        time.sleep(0.3)
+        for index, name in enumerate(('2@b', '3@c', '4@d', '5@e')):
+            generation(name)
+            os.utime(venvs / name, (time.time() + index + 1,) * 2)
+        (venvs / 'current').unlink()
+        (venvs / 'current').symlink_to('5@e')
+        report = claude_plugin_venv.claude_plugin_venv_release_cleanup(data, previous='4@d')
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
+    assert (venvs / '1@a').is_dir(), f'environment removed under a running process: {report["removed"]}'
+
+
+# ——— second attack round ———
+
+def test_process_generation_from_virtual_env(tmp_path):
+    """`VIRTUAL_ENV` naming a generation answers it; naming `current` before a switch is unknown."""
+    data = tmp_path / 'd'
+    venvs = data / 'venvs'
+    for name in ('gen1', 'gen2'):
+        (venvs / name / 'bin').mkdir(parents=True)
+    (venvs / 'current').symlink_to('gen1')
+    named = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
+                             env={**os.environ, 'VIRTUAL_ENV': str(venvs / 'gen1')})
+    via_link = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
+                                env={**os.environ, 'VIRTUAL_ENV': str(venvs / 'current')})
+    try:
+        time.sleep(0.2)
+        assert claude_plugin_venv._venv_process_generation(
+            named.pid, venvs, venvs / 'current') == ('generation', 'gen1')
+        assert claude_plugin_venv._venv_process_generation(
+            via_link.pid, venvs, venvs / 'current') == ('current', '')
+        (venvs / 'current').unlink()
+        (venvs / 'current').symlink_to('gen2')
+        assert claude_plugin_venv._venv_process_generation(
+            via_link.pid, venvs, venvs / 'current') == ('unknown', '')
+    finally:
+        named.kill()
+        named.wait(timeout=5)
+        via_link.kill()
+        via_link.wait(timeout=5)
+
+
+def test_sync_honours_the_ship_lock_without_a_release_list(tmp_path, monkeypatch):
+    """A held ship.lock alone is enough: the hook never switches, it only says the command."""
+    data = tmp_path / 'd'
+    (data / 'venvs' / 'gen1' / 'bin').mkdir(parents=True)
+    (data / 'venvs' / 'gen1' / 'bin' / 'python').write_text('')
+    (data / 'venvs' / 'current').symlink_to('gen1')
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(data))
+    monkeypatch.setattr(claude_plugin_venv, 'claude_plugin_venv_stamp',
+                        lambda root=None: '0.1.2@new')
+    monkeypatch.setattr(claude_plugin_venv, 'claude_plugin_venv_probe',
+                        lambda *args, **kwargs: (True, ''))
+
+    def run(argv, **kwargs):
+        return subprocess.CompletedProcess(argv, 0)
+
+    import clacoto.deploy_.deploy_ship_release as release
+    lock, _ = release._ship_release_lock_acquire(data, 'release in progress', {})
+    try:
+        report = claude_plugin_venv.claude_plugin_venv_sync(Path.cwd(), data, run=run)
+    finally:
+        release._ship_lock_release(lock)
+    assert report['action'] == 'release'
+    assert os.readlink(data / 'venvs' / 'current') == 'gen1'
+
+
 @pytest.fixture(autouse=True)
 def _home(tmp_path, monkeypatch):
     """Replaced home and plugin data directory: no test touches the real `~/.claude`.
@@ -1355,8 +1474,6 @@ def _no_real_uv(monkeypatch):
             if one and not os.path.exists(os.path.join(one, 'uv'))]
     monkeypatch.setenv('PATH', os.pathsep.join(kept))
 
-
-# ------------------------------------------------------------------ helpers
 
 def _tree_state(data: Path):
     """Digest of every file plus the mtime of every directory: one change anywhere shows up."""
@@ -1519,3 +1636,14 @@ def _release(stamp, packages, locked=None):
 
 def _core_row(bare, commit, version='0.1.0'):
     return {'name': 'clacoto', 'version': version, 'source': str(bare), 'commit': commit}
+
+
+def _release_generation(data, stamp):
+    """One release generation with its list and stamp, pointed at by `current`."""
+    generation = data / 'venvs' / stamp / 'bin'
+    generation.mkdir(parents=True)
+    (generation / 'python').write_text('')
+    (generation.parent / '.clacoto-release.json').write_text(
+        json.dumps({'stamp': stamp}))
+    (generation.parent / '.clacoto-plugin-stamp').write_text(stamp)
+    (data / 'venvs' / 'current').symlink_to(stamp)

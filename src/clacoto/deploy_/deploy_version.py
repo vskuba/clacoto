@@ -125,6 +125,9 @@ def deploy_version_places(root) -> list:
         ('core', DEPLOY_VERSION_PLUGIN, core['plugin']),
         ('core', DEPLOY_VERSION_CONSTANT_FILE, core['constant']),
     ]
+    init_path, init_version = _core_init_version(root)
+    if init_path is not None and init_version:
+        rows.append(('core', str(init_path.relative_to(root)), init_version))
     tools = _tools_declared(root)
     rows.append(('tools', DEPLOY_VERSION_TOOLS_PYPROJECT, tools))
     for package, relative, pattern in (
@@ -327,6 +330,7 @@ def _package_bump(root: Path, package: str) -> dict:
     """
     res = {'ok': False, 'package': package, 'old': '', 'new': '', 'files': [], 'error': ''}
     spot = None
+    init_path, init_version = (None, '')
     if package == 'tools':
         old = _tools_declared(root)
         if not old:
@@ -346,6 +350,12 @@ def _package_bump(root: Path, package: str) -> dict:
             res['error'] = (f'versions differ: pyproject {declared["pyproject"]}, '
                             f'plugin.json {declared["plugin"]} — equalize them first')
             return res
+        init_path, init_version = _core_init_version(root)
+        if init_version and init_version != old:
+            res['error'] = (f'versions differ: pyproject {old}, '
+                            f'{init_path.relative_to(root)} {init_version} — '
+                            'equalize them first')
+            return res
     else:
         res['error'] = (f'unknown package {package!r} — expected one of '
                         f'{" / ".join(DEPLOY_VERSION_PACKAGES)}')
@@ -361,11 +371,53 @@ def _package_bump(root: Path, package: str) -> dict:
         return res
     if package == 'tools':
         writes.extend(_tools_writes(root, new))
+    if init_path is not None and init_version:
+        try:
+            text = init_path.read_text(encoding='utf-8')
+        except OSError as bad:
+            res['error'] = f'cannot read {init_path}: {bad}'
+            return res
+        bumped = re.sub(r"(?m)^(__version__\s*=\s*)(['\"])([^'\"]+)\2",
+                        lambda m: f'{m.group(1)}{m.group(2)}{new}{m.group(2)}', text, count=1)
+        if bumped == text:
+            res['error'] = f'{init_path.relative_to(root)}: the __version__ line was not found'
+            return res
+        writes.append((init_path, bumped))
     for path, text in writes:
         path.write_text(text, encoding='utf-8')
     res.update(ok=True, old=old, new=new,
                files=[str(path.relative_to(root)) for path, _ in writes])
     return res
+
+
+def _core_init_version(root) -> tuple:
+    """`(path, version)` of the core package's `__init__.py` `__version__`, or `(None, '')`.
+
+    The package directory is the distribution name with `-` turned into `_`, under `src/`
+    first (the src layout), else at the repository root. A package that declares no
+    `__version__` there has nothing to agree with.
+    """
+    try:
+        data = tomllib.loads((Path(root) / DEPLOY_VERSION_PYPROJECT)
+                             .read_text(encoding='utf-8'))
+        name = str((data.get('project') or {}).get('name') or '').strip()
+    except (OSError, ValueError):
+        return None, ''
+    if not name:
+        return None, ''
+    dist = name.replace('-', '_')
+    for candidate in (Path(root) / 'src' / dist / '__init__.py',
+                      Path(root) / dist / '__init__.py'):
+        if not candidate.is_file():
+            continue
+        try:
+            text = candidate.read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError):
+            continue
+        match = re.search(r"(?m)^__version__\s*=\s*['\"]([^'\"]+)['\"]", text)
+        if match:
+            return candidate, match.group(1)
+    return None, ''
 
 
 def _tools_declared(root) -> str:

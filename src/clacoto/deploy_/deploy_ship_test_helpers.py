@@ -481,6 +481,7 @@ exit 0
     systemctl.write_text('''#!/usr/bin/env python3
 import json
 import os
+import shlex
 import sys
 import time
 
@@ -550,7 +551,11 @@ if command == 'show':
     if not exec_start:
         exec_start = '/data/venvs/current/bin/python -m service'
     values_map = dict(entry)
-    values_map['ExecStart'] = exec_start
+    # The shape the real systemctl prints: words joined by a space, quotes gone.
+    argv = shlex.split(exec_start)
+    values_map['ExecStart'] = (
+        f"{{ path={argv[0]} ; argv[]={' '.join(argv)} ; ignore_errors=no ; "
+        "start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }")
     if '--value' in words:
         for prop in props or ['ActiveState']:
             print(values_map.get(prop, ''))

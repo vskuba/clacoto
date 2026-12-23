@@ -35,15 +35,58 @@ DEPLOY_SHIP_CURRENT_LINK = 'current'
 DEPLOY_SHIP_RELEASE_LOCK = 'ship.lock'
 
 
+def _ship_core_data_folder(home):
+    """The data-folder name the registry gives the core plugin, or '' when it names none.
+
+    The registry key is `<plugin>@<marketplace>`; the folder on disk replaces `@` with `-`.
+    Only a key whose plugin name is `clacoto` names the core's folder: a foreign plugin's
+    folder in the same directory is another plugin's runtime, not this one.
+    """
+    try:
+        registry = deploy_plugin_registry_file(Path(home).expanduser())
+    except Exception:                                # noqa: BLE001 — no registry, no answer
+        registry = None
+    if registry is None:
+        return ''
+    try:
+        with open(registry, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return ''
+    plugins = data.get('plugins') if isinstance(data, dict) else None
+    if not isinstance(plugins, dict):
+        return ''
+    for key in sorted(plugins):
+        if str(key).split('@', 1)[0] == 'clacoto':
+            return str(key).replace('@', '-')
+    return ''
+
+
 def _ship_data_dir(data_dir='', claude_home=None):
     if str(data_dir or '').strip():
         return Path(str(data_dir)).expanduser()
-    env = os.environ.get('CLAUDE_PLUGIN_DATA', '').strip()
-    if env:
-        return Path(env).expanduser()
     home = Path(claude_home).expanduser() if claude_home else Path(
         os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
     plugins = home / 'plugins' / 'data'
+    registry_folder = _ship_core_data_folder(home)
+    env = os.environ.get('CLAUDE_PLUGIN_DATA', '').strip()
+    if env:
+        env_path = Path(env).expanduser()
+        if registry_folder and env_path.name != registry_folder \
+                and (plugins / registry_folder).is_dir():
+            return plugins / registry_folder
+        if not registry_folder and not (env_path.name == 'clacoto'
+                                        or env_path.name.startswith('clacoto-')):
+            # A foreign plugin's folder is not the core's runtime; the canonical one is.
+            canonical = plugins / 'clacoto-clacoto'
+            if canonical.is_dir():
+                return canonical
+        return env_path
+    if registry_folder and (plugins / registry_folder).is_dir():
+        return plugins / registry_folder
+    canonical = plugins / 'clacoto-clacoto'
+    if canonical.is_dir():
+        return canonical
     try:
         if plugins.is_dir():
             for name in sorted(os.listdir(plugins)):
@@ -52,7 +95,30 @@ def _ship_data_dir(data_dir='', claude_home=None):
                     return candidate
     except OSError:
         pass
-    return plugins / 'clacoto-clacoto'
+    return canonical
+
+
+def _ship_data_dir_mismatch(data_dir='', claude_home=None):
+    """A stop naming both folders when `CLAUDE_PLUGIN_DATA` names a foreign plugin's folder.
+
+    Empty when an explicit data directory was given, the variable is unset, or the registry
+    names the same folder the variable names. The release uses `_ship_data_dir`'s answer;
+    this only says the variable was lying about whose runtime it pointed at.
+    """
+    if str(data_dir or '').strip():
+        return ''
+    env = os.environ.get('CLAUDE_PLUGIN_DATA', '').strip()
+    if not env:
+        return ''
+    home = Path(claude_home).expanduser() if claude_home else Path(
+        os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
+    registry_folder = _ship_core_data_folder(home)
+    if not registry_folder or Path(env).expanduser().name == registry_folder:
+        return ''
+    return (f'CLAUDE_PLUGIN_DATA names {Path(env).expanduser()} (folder '
+            f'{Path(env).expanduser().name!r}), while the plugin registry names the core '
+            f'plugin folder {registry_folder!r}; the release uses the registry folder — '
+            'unset CLAUDE_PLUGIN_DATA, or point it at the core plugin folder')
 
 
 def _ship_release_prepare(data_dir, main, head, claude_home, update):
@@ -65,9 +131,25 @@ def _ship_release_prepare(data_dir, main, head, claude_home, update):
         claude_home, known_names=known, with_roots=True)
     if not base_rows and installed_rows:
         base = {'packages': installed_rows, 'locked': base.get('locked') or {}}
-    target_rows = (_ship_package_rows(main, head, update=update, claude_home=claude_home)
+    target_rows = (_ship_package_rows(main, head, update=update, claude_home=claude_home,
+                                      known_names=known)
                    if main else installed_rows if update else [])
-    merged = _ship_release_merge(base.get('packages') or [], target_rows)
+    # A plugin row survives only while the registry names it: a removed plugin leaves
+    # the list (a disabled plugin keeps its registry entry and stays). Repo and library
+    # rows (`plugin_copy` false, or a subdirectory member) stay: their discovery comes
+    # from the repositories, not the registry.
+    registry_names = {deploy_integrate_shared_normalize_name(one.get('name'))
+                      for one in installed_rows if isinstance(one, dict) and one.get('name')}
+    dropped = [str(one.get('name')) for one in base.get('packages') or []
+               if isinstance(one, dict) and one.get('name')
+               and not one.get('subdirectory') and one.get('plugin_copy') is not False
+               and deploy_integrate_shared_normalize_name(one.get('name')) not in registry_names]
+    dropped_names = {deploy_integrate_shared_normalize_name(one) for one in dropped}
+    base_rows = [one for one in base.get('packages') or []
+                 if not (isinstance(one, dict) and one.get('name')
+                         and deploy_integrate_shared_normalize_name(one['name']) in dropped_names)]
+    base = {**base, 'packages': base_rows}
+    merged = _ship_release_merge(base_rows, target_rows)
     if not merged:
         return {'merged': [], 'payload': None}
     roots = dict(installed_roots)
@@ -94,7 +176,8 @@ def _ship_release_prepare(data_dir, main, head, claude_home, update):
     return {'base': base, 'target_rows': target_rows, 'merged': merged, 'locked': locked,
             'locked_error': locked_error, 'core_version': core_version, 'stamp': stamp,
             'release_path': release_path, 'existing': existing, 'roots': roots,
-            'previous_stamp': previous_stamp, 'payload': payload, 'state': state}
+            'previous_stamp': previous_stamp, 'payload': payload, 'state': state,
+            'dropped': dropped}
 
 
 def _ship_release_base(data_dir):
@@ -197,11 +280,12 @@ def _ship_now():
     return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 
 
-def _ship_package_rows(main, head, update=False, claude_home=None):
+def _ship_package_rows(main, head, update=False, claude_home=None, known_names=()):
     repo_rows = _ship_repo_rows(main, head, update=update, claude_home=claude_home)
     known = {deploy_integrate_shared_normalize_name(one.get('name')) for one in repo_rows
              if one.get('name')}
     known.update(_ship_repo_dependency_names(main))
+    known.update(deploy_integrate_shared_normalize_name(one) for one in known_names if one)
     installed_rows, roots = _ship_installed_rows(claude_home, known_names=known, with_roots=True)
     plugin_names = {deploy_integrate_shared_normalize_name(one.get('name'))
                     for one in installed_rows if one.get('plugin_copy')}
@@ -513,9 +597,18 @@ def _ship_requirement(line):
 
 
 def _ship_release_merge(base_packages, target_rows):
-    by_name = {str(one['name']): dict(one) for one in base_packages
-               if isinstance(one, dict) and one.get('name')}
-    by_name.update({str(one['name']): dict(one) for one in target_rows if one.get('name')})
+    """One row per package, keyed by the one normalised name; the target row wins.
+
+    `my_ext` and `my-ext` are the same package (PEP 503): both spellings land on one key,
+    so the list never carries a package twice.
+    """
+    by_name = {}
+    for one in base_packages:
+        if isinstance(one, dict) and one.get('name'):
+            by_name[deploy_integrate_shared_normalize_name(one['name'])] = dict(one)
+    for one in target_rows:
+        if isinstance(one, dict) and one.get('name'):
+            by_name[deploy_integrate_shared_normalize_name(one['name'])] = dict(one)
     return [by_name[name] for name in sorted(by_name)]
 
 
@@ -627,32 +720,85 @@ def _ship_version_matches(version, spec):
 
 
 def _ship_release_lock_acquire(data_dir, main, res):
+    """Take the release lock on the data directory itself; `ship.lock` only carries the holder.
+
+    `flock` locks the open file, not the path: deleting `ship.lock` mid-release would let
+    a second release open a fresh inode and take a second lock beside the first. The
+    directory cannot be deleted by accident, so its flock survives any edit of the file.
+    Returns `(handle, path)`: handle is `(directory_fd, lock_file)` while held.
+    """
     data = Path(data_dir)
     data.mkdir(parents=True, exist_ok=True)
     path = data / DEPLOY_SHIP_RELEASE_LOCK
-    handle = open(path, 'a+', encoding='utf-8')
     try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        dir_fd = os.open(str(data), os.O_RDONLY)
+    except OSError as bad:
+        return None, f'cannot lock the data directory {data}: {bad}'
+    try:
+        fcntl.flock(dir_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        handle.seek(0)
-        holder = handle.read().strip() or 'unknown holder'
-        handle.close()
-        return None, holder
+        os.close(dir_fd)
+        try:
+            handle = open(path, 'r', encoding='utf-8')
+        except OSError:
+            return None, 'unknown holder'
+        with handle:
+            handle.seek(0)
+            return None, handle.read().strip() or 'unknown holder'
+    except OSError as bad:
+        os.close(dir_fd)
+        return None, f'cannot lock the data directory {data}: {bad}'
+    handle = open(path, 'a+', encoding='utf-8')
     handle.seek(0)
     handle.truncate()
     handle.write(json.dumps({'pid': os.getpid(), 'user': os.environ.get('USER', ''),
                              'started': int(time.time()), 'repo': str(main or ''),
                              'argv': ' '.join(sys.argv)}))
     handle.flush()
-    return handle, path
+    return (dir_fd, handle), path
+
+
+def _ship_release_lock_still(handle, path):
+    """'' while the directory flock is still held; a reason when another release took it."""
+    if handle is None:
+        return ''
+    if isinstance(handle, tuple):
+        dir_fd = handle[0]
+        try:
+            fcntl.flock(dir_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return f'lock of {path} was taken by another release'
+        except OSError as bad:
+            return f'lock file {path} cannot be checked: {bad}'
+        return ''
+    try:
+        if os.stat(path).st_ino != os.fstat(handle.fileno()).st_ino:
+            return f'lock file {path} was replaced during the release'
+    except OSError as bad:
+        return f'lock file {path} cannot be checked: {bad}'
+    return ''
 
 
 def _ship_lock_release(handle):
     if handle is None:
         return
-    for action in (lambda: (handle.seek(0), handle.truncate(), handle.flush()),
-                   lambda: fcntl.flock(handle.fileno(), fcntl.LOCK_UN), handle.close):
+    if isinstance(handle, tuple):
+        dir_fd, handle = handle
+    else:
+        dir_fd = None
+    if handle is not None:
+        for action in (lambda: (handle.seek(0), handle.truncate(), handle.flush()),
+                       lambda: fcntl.flock(handle.fileno(), fcntl.LOCK_UN), handle.close):
+            try:
+                action()
+            except OSError:
+                pass
+    if dir_fd is not None:
         try:
-            action()
+            fcntl.flock(dir_fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        try:
+            os.close(dir_fd)
         except OSError:
             pass

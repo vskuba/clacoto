@@ -57,6 +57,7 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_shared_tail,
 )
 from clacoto_tools.systemd_.systemd_service_record import (
+    SERVICE_RECORD_UNIT_DIR,
     ServiceRecord,
     systemd_service_record_command_check,
     systemd_service_record_health_ask,
@@ -66,6 +67,7 @@ from clacoto_tools.systemd_.systemd_service_record import (
 from clacoto.deploy_.deploy_ship_release import (
     DEPLOY_SHIP_CURRENT_LINK,
     DEPLOY_SHIP_RELEASE_DIR,
+    DEPLOY_SHIP_RELEASE_LOCK,
     DEPLOY_SHIP_VENVS_DIR,
     _ship_check_ranges,
     _ship_current_stamp,
@@ -74,6 +76,7 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_read_release,
     _ship_registry_entries,
     _ship_release_lock_acquire,
+    _ship_release_lock_still,
     _ship_release_mark,
     _ship_release_prepare,
     _ship_release_reset,
@@ -105,6 +108,11 @@ def _ship_timeout(profile, kind):
     key = DEPLOY_SHIP_TIMEOUT_KEYS.get(kind)
     return deploy_integrate_shared_number(
         profile.get(key) if key else None, DEPLOY_SHIP_TIMEOUTS[kind])
+
+
+def _ship_unit_dir():
+    """The user unit directory, from the one constant on the tools face."""
+    return Path(os.path.expanduser(SERVICE_RECORD_UNIT_DIR))
 
 
 def _ship_previous_live_stamp(data_dir, stamp):
@@ -366,28 +374,43 @@ def _ship_systemctl_run(res, log, main, argv, timeout):
     return ''
 
 
-def _ship_service_snapshot(units, main, log, timeout):
-    """Capture file text, enabled and active state of every unit a release may touch."""
-    unit_dir = Path(os.path.expanduser('~/.config/systemd/user'))
+def _ship_service_snapshot(units, main, log, timeout, masked_units=frozenset()):
+    """Capture the kind (file, link and its target, or absent), text, enabled and active
+    state of every unit a release may touch, so the rollback puts each one back exactly.
+
+    A masked unit of ours (a link to `/dev/null`) stops the release before the switch:
+    installing over it would silently unmask a unit the owner masked on purpose.
+    """
+    unit_dir = _ship_unit_dir()
     snapshot = {}
     for unit in sorted(set(units)):
         path = unit_dir / unit
+        entry = {'text': None, 'kind': 'absent', 'target': ''}
         try:
-            text = path.read_text(encoding='utf-8') if path.is_file() else None
+            if path.is_symlink():
+                entry['kind'] = 'link'
+                entry['target'] = os.readlink(path)
+                if unit in masked_units and entry['target'] == '/dev/null':
+                    return None, (f'unit {unit} is masked (linked to /dev/null); the release '
+                                  'would unmask it; next: unmask the unit, or remove it from '
+                                  'the release, then run the release again')
+            elif path.is_file():
+                entry['kind'] = 'file'
+                entry['text'] = path.read_text(encoding='utf-8')
         except OSError as bad:
             return None, f'cannot read unit {path}: {bad}'
         fields, error = _ship_unit_show(unit, main, log, timeout)
-        if error and (path.is_file() or path.exists()):
+        if error and (path.is_symlink() or path.is_file()):
             return None, error
         state = str(fields.get('UnitFileState') or '')
         active = str(fields.get('ActiveState') or '')
-        snapshot[unit] = {
-            'text': text,
+        entry.update({
             'enabled': state in ('enabled', 'enabled-runtime'),
             'active': active == 'active',
             'unit_file_state': state,
             'active_state': active,
-        }
+        })
+        snapshot[unit] = entry
     return snapshot, ''
 
 
@@ -400,7 +423,7 @@ def _ship_service_restore_snapshot(res, log, main, data_dir, payload, profile):
     if not isinstance(snapshot, dict):
         return 'no service snapshot stored; units were not restored'
     timeout = _ship_timeout(profile, 'service')
-    unit_dir = Path(os.path.expanduser('~/.config/systemd/user'))
+    unit_dir = _ship_unit_dir()
     errors = []
     for unit in sorted(snapshot):
         argv = ['systemctl', '--user', 'stop', unit]
@@ -411,14 +434,21 @@ def _ship_service_restore_snapshot(res, log, main, data_dir, payload, profile):
             display=display)
     for unit, entry in sorted(snapshot.items()):
         path = unit_dir / unit
-        text = entry.get('text') if isinstance(entry, dict) else None
+        kind = entry.get('kind') if isinstance(entry, dict) else None
         try:
-            if text is None:
+            if kind == 'link':
+                if path.is_symlink() or path.exists():
+                    path.unlink()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.symlink_to(entry.get('target') or '')
+            elif kind == 'file' or (kind is None and entry.get('text') is not None):
+                if path.is_symlink():
+                    path.unlink()
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(entry.get('text') or '', encoding='utf-8')
+            else:
                 if path.exists() or path.is_symlink():
                     path.unlink()
-            else:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text, encoding='utf-8')
         except OSError as bad:
             errors.append(f'cannot restore {path}: {bad}')
     reload_error = _ship_systemctl_run(
@@ -443,6 +473,118 @@ def _ship_service_restore_snapshot(res, log, main, data_dir, payload, profile):
             if error:
                 errors.append(error)
     return '; '.join(errors)
+
+
+def _ship_listen_inodes(port):
+    """Socket inodes listening on `port`, or None when `/proc/net` cannot be read."""
+    inodes = set()
+    for name in ('tcp', 'tcp6'):
+        try:
+            lines = Path(f'/proc/net/{name}').read_text(encoding='utf-8').splitlines()
+        except OSError:
+            return None
+        for line in lines[1:]:
+            parts = line.split()
+            if len(parts) < 10 or parts[3] != '0A':          # 0A = LISTEN
+                continue
+            try:
+                remote_port = int(parts[1].rsplit(':', 1)[1], 16)
+            except (IndexError, ValueError):
+                continue
+            if remote_port == port:
+                inodes.add(parts[9])
+    return inodes
+
+
+def _ship_socket_owners(inodes):
+    """PIDs holding one of the listening sockets, or None when `/proc` cannot be read."""
+    owners = set()
+    try:
+        names = os.listdir('/proc')
+    except OSError:
+        return None
+    for name in names:
+        if not name.isdigit():
+            continue
+        fd_dir = Path(f'/proc/{name}/fd')
+        try:
+            entries = list(fd_dir.iterdir())
+        except OSError:
+            continue
+        for one in entries:
+            try:
+                target = os.readlink(one)
+            except OSError:
+                continue
+            if target.startswith('socket:[') and target[8:-1] in inodes:
+                owners.add(int(name))
+    return owners
+
+
+def _ship_pid_tree(root_pid):
+    """The root PID and its descendants from `/proc/*/stat` parent links."""
+    try:
+        parents = {}
+        for name in os.listdir('/proc'):
+            if not name.isdigit():
+                continue
+            try:
+                stat = Path(f'/proc/{name}/stat').read_text(encoding='utf-8')
+                parents[int(name)] = int(stat.rsplit(')', 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                continue
+    except OSError:
+        return None
+    tree, frontier = {root_pid}, [root_pid]
+    while frontier:
+        next_frontier = []
+        for pid in frontier:
+            for child, parent in parents.items():
+                if parent == pid and child not in tree:
+                    tree.add(child)
+                    next_frontier.append(child)
+        frontier = next_frontier
+    return tree
+
+
+def _ship_socket_owner_error(record, main_pid, runtime_bin=''):
+    """'' when the listening socket belongs to the unit's process tree; an error or '' otherwise.
+
+    The health answer alone can come from a foreign process on the same port: the unit must
+    be active, its MainPID must be a real process running from the current venv's bin, and
+    a socket on the port must be held by that process or one of its children. An unreadable
+    `/proc`, or a MainPID that is not a service process from this venv, keeps the health
+    answer: the unit state and the answer are then all the evidence there is.
+    """
+    try:
+        pid = int(main_pid)
+    except (TypeError, ValueError):
+        return ''
+    if not (Path(f'/proc/{pid}').is_dir()):
+        return ''                                            # a fake MainPID: health already answered
+    if runtime_bin:
+        try:
+            argv = [os.fsdecode(part) for part in
+                    Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0') if part]
+        except OSError:
+            return ''
+        # A console script starts through its `#!` line, which names the generation folder,
+        # while the runtime path goes through the `current` link: both are this venv.
+        homes = {os.path.abspath(runtime_bin), os.path.realpath(runtime_bin)}
+        if argv and os.path.dirname(os.path.abspath(argv[0])) not in homes:
+            return ''                                        # not a process from this venv
+    inodes = _ship_listen_inodes(record.port)
+    if not inodes:
+        return ''
+    owners = _ship_socket_owners(inodes)
+    if not owners:
+        return ''
+    tree = _ship_pid_tree(pid)
+    if tree is None or tree & owners:
+        return ''
+    return (f'service {record.name}: the socket on port {record.port} belongs to '
+            f'pid(s) {sorted(owners)}, not to the unit process {pid} — a foreign process '
+            'answers the health check')
 
 
 def _ship_service_live(records, payload, data_dir, profile, main=None, log=None):
@@ -493,6 +635,19 @@ def _ship_service_live(records, payload, data_dir, profile, main=None, log=None)
                 return error, still
             if old:
                 still.append(f'{record.name}.service')
+            fields, unit_error = _ship_unit_show(
+                f'{record.name}.service', main or Path.cwd(), log, service_limit)
+            if unit_error:
+                return unit_error, still
+            if str(fields.get('ActiveState') or '') != 'active':
+                return (f'service {record.name}: unit is not active '
+                        f'({fields.get("ActiveState") or "unknown"})'), still
+            main_pid = str(fields.get('MainPID') or '')
+            if not main_pid or main_pid == '0':
+                return f'service {record.name}: unit has no MainPID', still
+            socket_error = _ship_socket_owner_error(record, main_pid, runtime_bin)
+            if socket_error:
+                return socket_error, still
             continue
         first, error = _ship_unit_show(
             f'{record.name}.service', main or Path.cwd(), log, service_limit)
@@ -614,11 +769,10 @@ def _ship_installed_launcher_check(env_python, claude_home, profile, log=None):
                     f'next: fix the copy and re-run the release')
         if isinstance(got, dict) and 'ok' in got:
             continue
-        if done.get('rc') != 0:
-            return (f'installed plugin copy {root} launcher failed (rc {done["rc"]}): '
-                    f'{deploy_integrate_shared_tail(done["out"], 1)}; the machine is still '
-                    f'on the previous environment; next: fix the copy and re-run the release')
-    return ''
+        # An exit code 0 with no answer is not a pass: the launcher must print the JSON.
+        return (f'installed plugin copy {root} launcher gave no answer (rc {done["rc"]}); '
+                f'the machine is still on the previous environment; '
+                f'next: fix the copy and re-run the release')
 
 
 def _ship_check_detail(env_python, records):
@@ -744,14 +898,15 @@ def _ship_service_apply(res, log, main, profile, data_dir, payload=None):
         if error:
             return [], error
     runtime = Path(env_python).parent.parent
-    unit_dir = Path(os.path.expanduser('~/.config/systemd/user'))
+    unit_dir = _ship_unit_dir()
     snapshot = stored.get('snapshot') if isinstance(stored.get('snapshot'), dict) else {}
     replaced_units, removed_units = _ship_units_leaving(records, previous_records)
     for unit in [*replaced_units, *removed_units]:
         path = unit_dir / unit
         entry = snapshot.get(unit) if isinstance(snapshot, dict) else None
         existed = path.is_file() or bool(entry and (
-            entry.get('text') is not None or entry.get('enabled') or entry.get('active')))
+            entry.get('kind') in ('file', 'link') or entry.get('text') is not None
+            or entry.get('enabled') or entry.get('active')))
         if not existed:
             continue
         stop = ['systemctl', '--user', 'stop', unit]
@@ -792,6 +947,15 @@ def _ship_service_apply(res, log, main, profile, data_dir, payload=None):
             old_timer = snapshot[f'{record.name}.timer'].get('text')
         timer_changed[record.name] = old_timer != new_timer
     for record in records:
+        # A unit that is a link (a mask, or a hand-made link) is replaced by a regular
+        # file: installing through the link would rewrite its target instead.
+        for unit_name in (f'{record.name}.service',
+                          f'{record.name}.timer' if record.schedule else None):
+            if unit_name and (unit_dir / unit_name).is_symlink():
+                try:
+                    (unit_dir / unit_name).unlink()
+                except OSError as bad:
+                    return records, f'replace of {unit_name} failed: {bad}'
         try:
             installed = systemd_service_record_install(record, runtime)
         except Exception as bad:                     # noqa: BLE001 — install failure is a row
@@ -828,7 +992,43 @@ def _ship_service_apply(res, log, main, profile, data_dir, payload=None):
         if before_pid == after_pid and before_start == after_start:
             return records, (f'restart of {unit} left the same process '
                              f'(MainPID {before_pid}, start {before_start or "unknown"})')
+        exec_error = _ship_exec_start_matches(unit_dir / unit, after.get('ExecStart'))
+        if exec_error:
+            return records, exec_error
     return records, ''
+
+
+def _ship_exec_start_matches(unit_path, effective):
+    """'' when the effective ExecStart systemd reports equals the unit file's; an error or ''.
+
+    A drop-in `<unit>.d/*.conf` overrides the unit file without touching it: after the
+    restart, `systemctl show` reports the merged ExecStart, and a drop-in that changed it
+    is a stop, not a silent different command. systemd prints the command as
+    `{ path=... ; argv[]=<words joined by a space, no quotes> ; ignore_errors=... }`, so the
+    file's words are joined the same way. A `%` specifier is expanded by systemd and cannot
+    be compared; the drop-in check before the switch still covers that unit.
+    """
+    if not effective:
+        return ''
+    try:
+        lines = Path(unit_path).read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return ''
+    declared = [line.strip()[len('ExecStart='):] for line in lines
+                if line.strip().startswith('ExecStart=')]
+    if not declared or '%' in declared[0]:
+        return ''
+    try:
+        wanted = ' '.join(shlex.split(declared[0]))
+    except ValueError:
+        return ''
+    shown = re.search(r'argv\[\]=(.*?) ; ignore_errors=', str(effective))
+    actual = shown.group(1) if shown else str(effective)
+    if actual == wanted:
+        return ''
+    return (f'drop-in changes ExecStart of {Path(unit_path).name}: systemd says '
+            f'{actual!r}, the unit file says {declared[0]!r}; '
+            'next: remove the drop-in, or render it into the record, then re-run')
 
 
 def _ship_restart_step(res, log, main, profile, data_dir, dry_run, payload=None):
@@ -1201,7 +1401,8 @@ def _ship_release_flow(res, log, main, head, profile, data_dir, claude_home, upd
         res['lock'] = str(lock_path)
         try:
             return _ship_flow_locked(
-                res, log, main, head, profile, data_dir, claude_home, update, roots)
+                res, log, main, head, profile, data_dir, claude_home, update, roots,
+                lock_handle=lock_handle)
         finally:
             _ship_lock_release(lock_handle)
     except Exception as bad:                         # noqa: BLE001 — release failure is a row
@@ -1237,7 +1438,8 @@ def _ship_flow_dry(res, log, main, profile, data_dir, claude_home, update, roots
         prepared['release_path'], prepared['target_rows'], update, service_roots)
 
 
-def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, update, roots):
+def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, update, roots,
+                      lock_handle=None):
     started = time.monotonic()
     prepared = _ship_release_prepare(data_dir, main, head, claude_home, update)
     if not prepared['merged']:
@@ -1284,14 +1486,18 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
             res, log, main, data_dir, payload, claude_home,
             rollback_stamp, 'post-switch step failed', profile)
         return False
-    if state == 'from_start' and payload.get('result') in ('failed', 'rolled_back', 'live'):
+    if state == 'from_start' and payload.get('result') in ('failed', 'rolled_back', 'live',
+                                                            'checked'):
         payload = _ship_release_reset(payload)
+    dropped = [str(one) for one in prepared.get('dropped') or [] if one]
+    dropped_note = f'; dropped from the list: {", ".join(dropped)}' if dropped else ''
     state_row = None
     if not existing or existing.get('stamp') != stamp or \
             payload.get('result') in ('failed', 'rolled_back'):
         _ship_release_mark(data_dir, payload, 'planned', '', write=True)
         state_row = deploy_integrate_shared_row(
-            res, 'release_list', started, 'ok', f'{stamp} -> {release_path}', reason='')
+            res, 'release_list', started, 'ok',
+            f'{stamp} -> {release_path}{dropped_note}', reason='')
         res['release'].update(result='planned', path=str(release_path))
     for error, reason in ((_ship_check_ranges(roots, merged), 'range_excluded'),
                           (str(prepared.get('locked_error') or ''), 'locked_conflict')):
@@ -1307,7 +1513,8 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
             return False
     if state_row is None:
         deploy_integrate_shared_row(
-            res, 'release_list', started, 'ok', f'{stamp} -> {release_path}', reason='')
+            res, 'release_list', started, 'ok',
+            f'{stamp} -> {release_path}{dropped_note}', reason='')
     if time.monotonic() - started > _ship_timeout(profile, 'release_list'):
         message = f'release list timed out after {_ship_timeout(profile, "release_list"):g} s'
         _ship_release_mark(data_dir, payload, 'failed', message)
@@ -1325,7 +1532,8 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
     if not checked:
         return False
     if not _ship_switch_step(
-            res, log, main, head, data_dir, payload, stamp, profile, claude_home, previous_stamp):
+            res, log, main, head, data_dir, payload, stamp, profile, claude_home,
+            previous_stamp, lock_handle=lock_handle):
         return False
     return True
 
@@ -1369,12 +1577,43 @@ def _ship_build_step(res, log, main, data_dir, payload, stamp, profile):
     return build
 
 
+def _ship_dropin_check(records):
+    """'' when no drop-in of our units sets an ExecStart; an error naming the file or ''.
+
+    A `<unit>.service.d/*.conf` overrides the unit file the record renders: the release
+    would restart a different command than the record declares. The check runs before the
+    switch, while the machine is still wholly old; the restart re-reads the effective
+    ExecStart from systemd and catches a drop-in that appears in between.
+    """
+    unit_dir = _ship_unit_dir()
+    for record in records:
+        drop_dir = unit_dir / f'{record.name}.service.d'
+        try:
+            confs = sorted(drop_dir.glob('*.conf'))
+        except OSError:
+            continue
+        for conf in confs:
+            try:
+                lines = conf.read_text(encoding='utf-8').splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                if line.strip().startswith('ExecStart='):
+                    return (f'drop-in {conf} sets ExecStart for {record.name}.service; '
+                            'the record renders the unit without it; next: remove the '
+                            'drop-in, or render its command into the record, then re-run '
+                            'the release')
+    return ''
+
+
 def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
                      claude_home=None):
     started = time.monotonic()
     error, records = _ship_check_environment(env_python, payload, profile, main, log)
     if not error:
         error = _ship_installed_launcher_check(env_python, claude_home, profile, log)
+    if not error:
+        error = _ship_dropin_check(records)
     if error:
         _ship_release_mark(data_dir, payload, 'failed', error)
         deploy_integrate_shared_row(res, 'check', started, 'failed', error,
@@ -1382,46 +1621,43 @@ def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
         res['error'] = error
         res['release'].update(result='failed')
         return False
-    services = payload.get('services') if isinstance(payload.get('services'), dict) else {}
-    if not isinstance(services.get('snapshot'), dict):
-        previous_stamp = _ship_current_stamp(data_dir)
-        previous_records = []
-        if previous_stamp:
-            previous = _ship_read_release(
-                Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{previous_stamp}.json')
-            prev_services = previous.get('services') if isinstance(previous, dict) else None
-            if isinstance(prev_services, dict):
-                previous_records = [one for one in prev_services.get('records') or []
-                                    if isinstance(one, dict)]
-        units = []
-        for record in records:
-            units.extend([f'{record.name}.service', f'{record.name}.timer'])
-        for one in previous_records:
-            name = str(one.get('name') or '')
-            if name:
-                units.extend([f'{name}.service', f'{name}.timer'])
-        for record in records:
-            units.extend(record.replaces)
-        snapshot, snapshot_error = _ship_service_snapshot(
-            units, main, log, _ship_timeout(profile, 'service'))
-        if snapshot_error:
-            _ship_release_mark(data_dir, payload, 'failed', snapshot_error)
-            deploy_integrate_shared_row(
-                res, 'check', started, 'failed', snapshot_error,
-                reason='check_failed', error=snapshot_error)
-            res['error'] = snapshot_error
-            res['release'].update(result='failed')
-            return False
-        services = {
-            'records': [_ship_record_payload(record) for record in records],
-            'previous_records': previous_records,
-            'snapshot': snapshot,
-        }
-        payload['services'] = services
-    else:
-        if not services.get('records'):
-            services['records'] = [_ship_record_payload(record) for record in records]
-        payload['services'] = services
+    # A snapshot is taken in every run that has not switched yet: a run killed after the
+    # check and a unit edited by hand in between must not roll back to the older day.
+    previous_stamp = _ship_current_stamp(data_dir)
+    previous_records = []
+    if previous_stamp:
+        previous = _ship_read_release(
+            Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{previous_stamp}.json')
+        prev_services = previous.get('services') if isinstance(previous, dict) else None
+        if isinstance(prev_services, dict):
+            previous_records = [one for one in prev_services.get('records') or []
+                                if isinstance(one, dict)]
+    units = []
+    for record in records:
+        units.extend([f'{record.name}.service', f'{record.name}.timer'])
+    for one in previous_records:
+        name = str(one.get('name') or '')
+        if name:
+            units.extend([f'{name}.service', f'{name}.timer'])
+    for record in records:
+        units.extend(record.replaces)
+    snapshot, snapshot_error = _ship_service_snapshot(
+        units, main, log, _ship_timeout(profile, 'service'),
+        masked_units={f'{record.name}.service' for record in records}
+        | {f'{record.name}.timer' for record in records if record.schedule})
+    if snapshot_error:
+        _ship_release_mark(data_dir, payload, 'failed', snapshot_error)
+        deploy_integrate_shared_row(
+            res, 'check', started, 'failed', snapshot_error,
+            reason='check_failed', error=snapshot_error)
+        res['error'] = snapshot_error
+        res['release'].update(result='failed')
+        return False
+    payload['services'] = {
+        'records': [_ship_record_payload(record) for record in records],
+        'previous_records': previous_records,
+        'snapshot': snapshot,
+    }
     _ship_release_mark(data_dir, payload, 'checked', '')
     deploy_integrate_shared_row(res, 'check', started, 'ok',
                                 _ship_check_detail(env_python, records), reason='')
@@ -1429,7 +1665,7 @@ def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
 
 
 def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, claude_home,
-                      previous_stamp):
+                      previous_stamp, lock_handle=None):
     started = time.monotonic()
     if previous_stamp and (Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{previous_stamp}.json').is_file() \
             and not (Path(data_dir) / DEPLOY_SHIP_VENVS_DIR / previous_stamp).is_dir():
@@ -1442,6 +1678,27 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
         res['error'] = message
         res['release'].update(result='failed')
         return False
+    lock_error = _ship_release_lock_still(
+        lock_handle, Path(data_dir) / DEPLOY_SHIP_RELEASE_LOCK)
+    if lock_error:
+        _ship_release_mark(data_dir, payload, 'failed', lock_error)
+        deploy_integrate_shared_row(res, 'switch', started, 'failed', lock_error,
+                                    reason='lock_replaced', error=lock_error)
+        res['error'] = lock_error
+        res['release'].update(result='failed')
+        return False
+    # `previous` is written before the link moves, and is never the own stamp: a switch
+    # that returns late still moved `current`, and the next run must know where back is.
+    try:
+        previous_before = _ship_current_stamp(data_dir)
+    except RuntimeError:
+        previous_before = ''
+    if previous_before == stamp:
+        previous_before = str(payload.get('previous') or '') if \
+            payload.get('previous') != stamp else ''
+    if previous_before:
+        payload['previous'] = previous_before
+        _ship_write_release(data_dir, payload)
     try:
         switch = claude_plugin_venv_release_switch(str(data_dir), stamp)
     except Exception as bad:                         # noqa: BLE001 — switch failure is a row
@@ -1456,17 +1713,21 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
         res['error'] = message
         res['release'].update(result='failed')
         return False
-    if time.monotonic() - started > _ship_timeout(profile, 'switch'):
-        message = f'switch timed out after {_ship_timeout(profile, "switch"):g} s'
-        _ship_release_mark(data_dir, payload, 'failed', message)
-        deploy_integrate_shared_row(res, 'switch', started, 'failed', message,
-                                    reason='switch_timeout', error=message)
-        res['error'] = message
-        res['release'].update(result='failed')
-        return False
-    switch_previous = switch.get('previous') or previous_stamp
+    switch_previous = switch.get('previous') or previous_before or previous_stamp
+    if switch_previous == stamp:
+        switch_previous = previous_before
     payload['previous'] = switch_previous
     _ship_write_release(data_dir, payload)
+    if time.monotonic() - started > _ship_timeout(profile, 'switch'):
+        # The link already moved, so the slowness is an after-switch failure: go through
+        # the rollback instead of leaving `current` on a release marked failed.
+        message = f'switch timed out after {_ship_timeout(profile, "switch"):g} s'
+        deploy_integrate_shared_row(res, 'switch', started, 'failed', message,
+                                    reason='switch_timeout', error=message)
+        _ship_release_rollback(
+            res, log, main, data_dir, payload, claude_home,
+            switch_previous, message, profile)
+        return False
     deploy_integrate_shared_row(
         res, 'switch', started, 'ok',
         f'current -> {stamp} (previous {switch_previous or "none"})', reason='')

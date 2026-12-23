@@ -43,7 +43,15 @@ Search: environments on the machine and who writes each, project venv versus plu
 * **One build at a time**, under an operating-system file lock: it disappears together with the
   process that held it. The older plugin versions left a lock file with a process number inside;
   a dead one never blocks or delays anybody and is cleared by the next build, a live one gets a
-  bounded moment, after which the current environment simply keeps serving.
+  bounded moment, after which the current environment simply keeps serving. The release lock
+  is taken on the data directory itself (`ship.lock` only carries the holder): deleting the
+  file mid-release cannot free a second release.
+* **One owner of `current`.** The release command is the only writer of the link: once a
+  release list is active, or a release holds its lock, a session hook never switches —
+  it says the update command and leaves the link alone. Cleanup keeps the generation a
+  running process started with, found from its command line, environment or mapped
+  files (a start before the last switch makes it unknown, and unknown keeps every
+  generation), not from the text `venvs/current` in its command line.
 * **A hook neither builds nor waits, ever.** It runs on the environment in front of it; a build
   belongs to the release or update command. A working environment whose stamp is behind is used
   at once — no wait, no probe, no background build — and one line, said once per version, names

@@ -74,4 +74,7 @@ def test_deploy_ship_audit_wrapper_delegates_to_machine_lint(tmp_path):
         'current_generation_complete', 'installed_versions_match_list',
         'services_run_current', 'previous_generation_complete',
         'release_lists_not_orphaned', 'plugin_copies_match_list',
+        'no_bak_units', 'plugin_copies_within_keep', 'registry_rows_have_folder',
+        'no_dropin_changes_execstart', 'no_masked_unit', 'one_core_data_folder',
+        'current_moved_only_by_release', 'installed_copies_not_newer_than_list',
     }

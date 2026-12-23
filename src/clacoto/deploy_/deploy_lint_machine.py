@@ -27,8 +27,19 @@ from clacoto.deploy_.deploy_lint_repo import (
     _lint_env_value,
     _lint_finding,
     _lint_unique_findings,
+    _lint_version_key,
     _lint_versions_equal,
 )
+from clacoto_tools.config_.config_root import config_root_layer_checkout
+try:
+    from claude_plugin.claude_plugin_venv import _venv_process_generation
+except ImportError:                                  # a checkout without the scripts floor on sys.path
+    import sys
+    _checkout = config_root_layer_checkout(__file__)
+    _scripts = _checkout / 'scripts' if _checkout else None
+    if _scripts is not None and _scripts.is_dir() and str(_scripts) not in sys.path:
+        sys.path.insert(0, str(_scripts))
+    from claude_plugin.claude_plugin_venv import _venv_process_generation
 from clacoto_tools.proc_.proc_ps import proc_ps_list
 from clacoto_tools.systemd_.systemd_service_record import (
     SERVICE_RECORD_UNIT_DIR,
@@ -433,6 +444,16 @@ def _lint_running_service(name, data):
         return [_lint_finding(
             f'/proc/{pid}/cmdline', f'cannot read the command line of {unit} (pid {pid}){why}',
             'let the service run so its interpreter can be checked')]
+    generation = _lint_process_generation(pid, data, cmdline)
+    if generation is not None:
+        current_stamp = _lint_current_generation_stamp(data)
+        if generation == current_stamp:
+            return []
+        return [_lint_finding(
+            f'/proc/{pid}/cmdline',
+            f'{unit} process runs generation {generation or "an older one"}, not the '
+            f'current {current_stamp or "?"}: {cmdline[:120]}',
+            'restart the service from the current runtime environment')]
     if not _lint_text_uses_current_generation(cmdline, data):
         return [_lint_finding(
             f'/proc/{pid}/cmdline', f'{unit} process does not use the current generation: '
@@ -446,6 +467,33 @@ def _lint_running_service(name, data):
             f'/proc/{pid}/cmdline', f'{unit} process names another environment: {env}',
             'restart the service from the current runtime environment'))
     return found
+
+
+def _lint_process_generation(pid, data, cmdline):
+    """The generation a service process really runs, or None when it cannot be decided.
+
+    The text `venvs/current` in a command line is not a generation: a process started
+    that way before the switch still runs the old one. The same function the cleanup
+    uses resolves it from `/proc/<pid>` (command line, environment, mapped files, and
+    the start time against the link's change); a concrete generation named in the
+    command line answers even when `/proc/<pid>` is not there. `''` means the process
+    started before the last switch and runs an older generation that cannot be named.
+    """
+    for name in re.findall(r'venvs/([A-Za-z0-9_.@+-]+)', str(cmdline or '')):
+        if name != DEPLOY_SHIP_CURRENT_LINK:
+            return name
+    if not (Path(f'/proc/{pid}').is_dir()):
+        return None
+    kind, value = _venv_process_generation(
+        pid, Path(data) / DEPLOY_SHIP_VENVS_DIR,
+        Path(data) / DEPLOY_SHIP_VENVS_DIR / DEPLOY_SHIP_CURRENT_LINK)
+    if kind == 'generation':
+        return value
+    if kind == 'current':
+        return _lint_current_generation_stamp(data)
+    if kind == 'unknown':
+        return ''
+    return None
 
 
 def _lint_text_uses_current(text, data):
@@ -612,3 +660,224 @@ def _lint_release_lock_held(data):
 
 
 # The one table: name, scope and small rule function. A finding is a stop; no findings is ok.
+
+
+# ── more machine rules ──
+
+def _lint_rule_no_bak_units(context):
+    """No `*.bak*` file beside our units: the release renders units, a hand edit leaves one."""
+    unit_dir = _lint_unit_dir()
+    try:
+        entries = sorted(unit_dir.iterdir())
+    except OSError:
+        return []
+    found = []
+    for path in entries:
+        if path.is_file() and '.bak' in path.name:
+            base = path.name.split('.bak', 1)[0]
+            found.append(_lint_finding(
+                str(path),
+                f'backup file {path.name} beside unit {base or "?"!r}',
+                'remove the backup: the release renders the unit from its record'))
+    return found
+
+
+def _lint_rule_plugin_copies_within_keep(context):
+    """Not more old plugin copies than the documented number; report only, never delete."""
+    from clacoto.deploy_.deploy_plugin_cache import (
+        DEPLOY_PLUGIN_CACHE_KEEP_OTHERS,
+        deploy_plugin_cache_installed_paths,
+    )
+    home = context['claude_home']
+    cache = Path(home) / 'plugins' / 'cache'
+    if not cache.is_dir():
+        return []
+    protected, _note = deploy_plugin_cache_installed_paths(home)
+    if protected is None:
+        return []
+    found = []
+    for market in sorted(p for p in cache.iterdir() if p.is_dir()):
+        for plugin in sorted(p for p in market.iterdir() if p.is_dir()):
+            versions = [one for one in plugin.iterdir() if one.is_dir()]
+            rest = [one for one in versions
+                    if one.resolve() not in protected]
+            if len(rest) > DEPLOY_PLUGIN_CACHE_KEEP_OTHERS:
+                found.append(_lint_finding(
+                    str(plugin),
+                    f'{len(rest)} old copies of {market.name}/{plugin.name} stay in the '
+                    f'plugin cache (documented keep: {DEPLOY_PLUGIN_CACHE_KEEP_OTHERS})',
+                    'run the cache gc: the lint only reports, it never deletes'))
+    return found
+
+
+def _lint_rule_registry_rows_have_folder(context):
+    """Every registry row's install folder exists."""
+    from clacoto.deploy_.deploy_plugin import deploy_plugin_registry_file
+    registry = deploy_plugin_registry_file(context['claude_home'])
+    if registry is None:
+        return []
+    try:
+        with open(registry, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as bad:
+        return [_lint_finding(str(registry), f'installed plugin registry unreadable: {bad}',
+                              'repair the plugin registry')]
+    plugins = data.get('plugins') if isinstance(data, dict) else None
+    if not isinstance(plugins, dict):
+        return []
+    found = []
+    for key in sorted(plugins):
+        entries = plugins[key]
+        if isinstance(entries, dict):
+            entries = [entries]
+        for entry in entries if isinstance(entries, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            install = str(entry.get('installPath') or '').strip()
+            if install and not Path(install).is_dir():
+                found.append(_lint_finding(
+                    str(registry), f'installed plugin copy {key!r} folder is gone: {install}',
+                    'reinstall the plugin, or drop the registry row'))
+    return found
+
+
+def _lint_declared_units(context):
+    """The unit names the current release's stored records (or discovery) declare."""
+    data = context['data']
+    payload = _ship_current_release(data) or {}
+    stored = payload.get('services') if isinstance(payload.get('services'), dict) else None
+    if stored is not None and isinstance(stored.get('records'), list):
+        raw = stored['records']
+    else:
+        got = systemd_service_record_discover()
+        raw = [{'name': one.name, 'command': one.command, 'schedule': one.schedule,
+                'replaces': list(one.replaces)} for one in got.get('records') or []
+               if hasattr(one, 'name')]
+    return _lint_declared_unit_names(raw)
+
+
+def _lint_rule_no_dropin_changes_execstart(context):
+    """No drop-in of our units changes ExecStart: the record renders the unit."""
+    unit_dir = _lint_unit_dir()
+    found = []
+    for unit in sorted(_lint_declared_units(context)):
+        if not unit.endswith('.service'):
+            continue
+        drop_dir = unit_dir / f'{unit}.d'
+        try:
+            confs = sorted(drop_dir.glob('*.conf'))
+        except OSError:
+            continue
+        for conf in confs:
+            try:
+                lines = conf.read_text(encoding='utf-8').splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                if line.strip().startswith('ExecStart='):
+                    found.append(_lint_finding(
+                        str(conf), f'drop-in {conf.name} sets ExecStart for {unit}',
+                        'remove the drop-in, or render its command into the record'))
+                    break
+    return found
+
+
+def _lint_rule_no_masked_unit(context):
+    """No masked unit of ours: a link to /dev/null the release must not unmask."""
+    unit_dir = _lint_unit_dir()
+    found = []
+    for unit in sorted(_lint_declared_units(context)):
+        path = unit_dir / unit
+        try:
+            if path.is_symlink() and os.readlink(path) == '/dev/null':
+                found.append(_lint_finding(
+                    str(path), f'unit {unit} is masked (linked to /dev/null)',
+                    'unmask the unit, or remove it from the release'))
+        except OSError:
+            continue
+    return found
+
+
+def _lint_rule_one_core_data_folder(context):
+    """One folder under `plugins/data` holds the core's environments, not several.
+
+    Only the core keeps environments (`venvs/`, or `venv/` of an old install) in its data
+    folder. An extension's own folder starts with `clacoto-` too, so the name says nothing.
+    """
+    home = context['claude_home']
+    plugins = Path(home) / 'plugins' / 'data'
+    try:
+        folders = sorted(p.name for p in plugins.iterdir()
+                         if (p.name == 'clacoto' or p.name.startswith('clacoto-'))
+                         and ((p / 'venvs').is_dir() or (p / 'venv').is_dir()))
+    except OSError:
+        return []
+    if len(folders) <= 1:
+        return []
+    return [_lint_finding(
+        str(plugins),
+        f'{len(folders)} data folders hold core environments: {", ".join(folders)}',
+        'find which one the services and the registry use before touching the others')]
+
+
+def _lint_rule_current_moved_only_by_release(context):
+    """`current` was moved only by a release: its list is live, or a release is in flight."""
+    data = context['data']
+    stamp = _lint_current_generation_stamp(data)
+    if not stamp:
+        return [_lint_finding(
+            str(data / DEPLOY_SHIP_VENVS_DIR / DEPLOY_SHIP_CURRENT_LINK),
+            'venvs/current is not a relative link to a generation',
+            'point venvs/current at a release generation')]
+    path = data / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json'
+    payload = _ship_read_release(path)
+    if not payload:
+        return [_lint_finding(
+            str(path), f'no release list for the current generation {stamp!r}',
+            'the link was moved by hand, or by an old hook: release once so the list '
+            'carries the generation')]
+    if str(payload.get('result') or '') not in ('live', 'checked'):
+        return [_lint_finding(
+            str(path),
+            f'current generation {stamp!r} has release result '
+            f'{payload.get("result")!r}, not live — a finished release does not leave '
+            'current on itself',
+            'release again, so current returns to a live generation')]
+    return []
+
+
+def _lint_rule_installed_copies_not_newer_than_list(context):
+    """Installed copies are not newer than the release list they run from."""
+    data = context['data']
+    payload = _ship_current_release(data)
+    if not payload:
+        return [_lint_finding(
+            str(data / DEPLOY_SHIP_RELEASE_DIR),
+            'no current release list is readable to compare installed copies',
+            'release the repository once so the list and plugin copies can be compared')]
+    listed = {deploy_integrate_shared_normalize_name(one['name']): one
+              for one in payload.get('packages') or []
+              if isinstance(one, dict) and one.get('name')}
+    try:
+        installed = _ship_installed_rows(context['claude_home'], known_names=list(listed))
+    except Exception as bad:                         # noqa: BLE001 — a broken registry is a stop
+        return [_lint_finding(
+            str(context['claude_home']), f'installed plugin registry cannot be read: {bad}',
+            'repair the plugin registry before releasing')]
+    found = []
+    for one in installed:
+        if not one.get('name') or one.get('plugin_copy') is False or one.get('subdirectory'):
+            continue
+        row = listed.get(deploy_integrate_shared_normalize_name(one['name']))
+        if not row:
+            continue
+        installed_key, listed_key = _lint_version_key(one.get('version')), \
+            _lint_version_key(row.get('version'))
+        if installed_key is not None and listed_key is not None and installed_key > listed_key:
+            found.append(_lint_finding(
+                str(context['claude_home']),
+                f'installed plugin copy {one["name"]!r} is at version '
+                f'{one.get("version")!r}, newer than the release list '
+                f'{row.get("version")!r} — the environment silently gets the older one',
+                'release the plugin copy, then run the update command'))
+    return found

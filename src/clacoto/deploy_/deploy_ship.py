@@ -49,6 +49,7 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_current_release,
     _ship_current_stamp,
     _ship_data_dir,
+    _ship_data_dir_mismatch,
     _ship_lock_release,
     _ship_new_release,
     _ship_package_rows,
@@ -117,6 +118,10 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
             head=head,
             data_dir=str(data),
         )
+        mismatch = _ship_data_dir_mismatch(data_dir, claude_home)
+        if mismatch:
+            _ship_stop(res, log, 'data_dir', mismatch, main, base)
+            return _ship_end(res, log, None, main, base)
         if not dry_run:
             log_path = base / (
                 f'{name or "release"}-ship-'
