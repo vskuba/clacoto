@@ -251,6 +251,17 @@ def tests_proof_lang_python_splice(source: str, new_range, replacement: str,
     return '\n'.join(new_lines) + '\n'
 
 
+def tests_proof_lang_python_env_run(tmp) -> dict:
+    """Environment for one test run: its temp dirs live inside the tool's temp tree.
+
+    Search: test run environment, keep test temp files inside the tool, no temp left behind
+    """
+    env = dict(os.environ)
+    env['TMPDIR'] = env['TEMP'] = env['TMP'] = str(tmp)
+    env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
+    return env
+
+
 def tests_proof_lang_python_coverage(repo, command, files, timeout: int = 900) -> dict:
     """Run the test command once and map lines to the tests that run them.
 
@@ -268,13 +279,12 @@ def tests_proof_lang_python_coverage(repo, command, files, timeout: int = 900) -
         (Path(tmp) / 'sitecustomize.py').write_text(
             _TRACE_PLUGIN, encoding='utf-8')
         out_base = str(Path(tmp) / 'trace')
-        env = dict(os.environ)
+        env = tests_proof_lang_python_env_run(tmp)
         env['PYTHONPATH'] = tmp + os.pathsep + env.get('PYTHONPATH', '')
         env['TESTS_PROOF_TRACE_OUT'] = out_base
         env['TESTS_PROOF_TRACE_FILES'] = json.dumps(targets)
         # Entry-point plugins (e.g. a session-isolation plugin) change the
         # run's shape and can fight the tracer; conftest plugins still load.
-        env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
         argv = _prepare_command(command)
         if '_tests_proof_trace' not in argv:
             argv += ['-p', '_tests_proof_trace']
@@ -321,11 +331,10 @@ def tests_proof_lang_python_coverage_nodes(repo, command, files, nodeids,
         (Path(tmp) / 'sitecustomize.py').write_text(
             _TRACE_PLUGIN, encoding='utf-8')
         out_base = str(Path(tmp) / 'trace')
-        env = dict(os.environ)
+        env = tests_proof_lang_python_env_run(tmp)
         env['PYTHONPATH'] = tmp + os.pathsep + env.get('PYTHONPATH', '')
         env['TESTS_PROOF_TRACE_OUT'] = out_base
         env['TESTS_PROOF_TRACE_FILES'] = json.dumps(targets)
-        env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
         argv = _strip_positionals(_prepare_command(command)) + list(nodeids)
         if '_tests_proof_trace' not in argv:
             argv += ['-p', '_tests_proof_trace']
@@ -371,10 +380,10 @@ def tests_proof_lang_python_tests_run(repo, command, nodeids=None, timeout: int 
         argv += ['-rf']
     if stop_at_first and '-x' not in argv:
         argv += ['-x']
-    env = dict(os.environ)
-    env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
-    proc = subprocess.run(
-        argv, cwd=str(repo), env=env, capture_output=True, text=True, timeout=timeout)
+    with tempfile.TemporaryDirectory(prefix='tests_proof_run_') as tmp:
+        proc = subprocess.run(
+            argv, cwd=str(repo), env=tests_proof_lang_python_env_run(tmp),
+            capture_output=True, text=True, timeout=timeout)
     failed = []
     for line in proc.stdout.splitlines():
         if line.startswith('FAILED '):
@@ -394,12 +403,11 @@ def tests_proof_lang_python_loaded_files(repo, command, nodeids, qualified,
     with tempfile.TemporaryDirectory(prefix='tests_proof_loaded_') as tmp:
         plugin = Path(tmp) / '_tests_proof_loaded.py'
         plugin.write_text(_LOADED_PLUGIN, encoding='utf-8')
-        out = Path(tmp) / 'loaded.json'
-        env = dict(os.environ)
+        out = Path(tmp) / 'loaded'
+        env = tests_proof_lang_python_env_run(tmp)
         env['PYTHONPATH'] = tmp + os.pathsep + env.get('PYTHONPATH', '')
         env['TESTS_PROOF_LOADED_OUT'] = str(out)
         env['TESTS_PROOF_LOADED_NAME'] = qualified.rsplit('.', 1)[-1]
-        env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
         argv = _strip_positionals(_prepare_command(command)) + list(nodeids)
         if '_tests_proof_loaded' not in argv:
             argv += ['-p', '_tests_proof_loaded']
@@ -410,9 +418,13 @@ def tests_proof_lang_python_loaded_files(repo, command, nodeids, qualified,
         subprocess.run(
             argv, cwd=str(repo), env=env, capture_output=True, text=True,
             timeout=timeout)
-        if not out.exists():
-            return []
-        return sorted(set(json.loads(out.read_text(encoding='utf-8'))))
+        loaded = set()
+        for out_file in sorted(Path(tmp).glob('loaded-*.json')):
+            try:
+                loaded.update(json.loads(out_file.read_text(encoding='utf-8')))
+            except (OSError, ValueError):
+                continue
+        return sorted(loaded)
 
 
 def _repo_relative_nodeid(nodeid: str, repo) -> str:
@@ -579,10 +591,11 @@ if _FILES and _OUT:
             _RESULTS[_NODE] = sorted(_CURRENT)
         data = {"per_test": _RESULTS, "session": sorted(_SESSION),
                 "dropped_env": _DROPPED_ENV}
+        path = f"{_OUT}-{os.getpid()}-{id(_RESULTS)}.json"
         try:
-            with open(f"{_OUT}-{os.getpid()}-{id(_RESULTS)}.json",
-                      "w", encoding="utf-8") as fh:
+            with open(path + ".tmp", "w", encoding="utf-8") as fh:
                 json.dump(data, fh)
+            os.replace(path + ".tmp", path)
         except OSError:
             pass
 
@@ -656,6 +669,8 @@ def pytest_configure(config):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    with open(os.environ["TESTS_PROOF_LOADED_OUT"], "w", encoding="utf-8") as fh:
+    path = f'{os.environ["TESTS_PROOF_LOADED_OUT"]}-{os.getpid()}-{id(_FILES)}.json'
+    with open(path + '.tmp', 'w', encoding='utf-8') as fh:
         json.dump(sorted(_FILES), fh)
+    os.replace(path + '.tmp', path)
 '''

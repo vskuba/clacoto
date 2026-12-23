@@ -5,6 +5,7 @@ measured against the tools it wraps, not against a fake of them.
 """
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import clacoto_tools.tests_.tests_proof_lang_python as adapter
@@ -91,6 +92,33 @@ def test_coverage_maps_lines_to_the_test_that_ran_them(tmp_path):
     nodes = result['per_test']
     assert any((target, 4) in lines for lines in nodes.values())
     assert all((target, 3) not in lines for lines in nodes.values())
+
+
+def test_tests_run_leaves_nothing_the_child_wrote_in_tmp(monkeypatch, tmp_path):
+    """A test command's own temp files land in the tool's temp tree and are removed."""
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    monkeypatch.setenv('TMPDIR', str(scratch))
+    monkeypatch.setattr(tempfile, 'tempdir', str(scratch))
+    code = ('import os, pathlib\n'
+            'pathlib.Path(os.environ["TMPDIR"], "left.txt").write_text("x")\n')
+    returncode, failed = adapter.tests_proof_lang_python_tests_run(
+        str(tmp_path), [sys.executable, '-c', code], ['test_x.py::test_a'])
+    assert returncode == 0 and failed == []
+    assert list(scratch.iterdir()) == []
+
+
+def test_coverage_leaves_nothing_the_child_wrote_in_tmp(monkeypatch, tmp_path):
+    """The traced run's temp files are removed together with the trace directory."""
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    monkeypatch.setenv('TMPDIR', str(scratch))
+    monkeypatch.setattr(tempfile, 'tempdir', str(scratch))
+    code = ('import os, pathlib\n'
+            'pathlib.Path(os.environ["TMPDIR"], "left.txt").write_text("x")\n')
+    adapter.tests_proof_lang_python_coverage(
+        str(tmp_path), [sys.executable, '-c', code], ['calc.py'])
+    assert list(scratch.iterdir()) == []
 
 
 def test_strip_positionals_keeps_option_values():

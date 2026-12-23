@@ -215,7 +215,10 @@ line cases). `tests_proof_samples_test.py` builds the repos and runs the
 command in a clean environment (`env -i`, no `clacoto` installed) and gets
 the same answer. The same test plants every changed line of the line
 samples: a `not_run` line planted leaves the tests green and a line called
-run planted makes them fall.
+run planted makes them fall. Another test runs a full check and asserts
+the caller's temp folder stays empty: the test command's `TMPDIR`, `TEMP`
+and `TMP` point inside the tool's own temporary tree, so temp files a
+test harness leaves behind are removed with it.
 
 ## 7. Known problems
 
@@ -238,7 +241,7 @@ run planted makes them fall.
   `cannot_tell`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cc944d3f
+page          2668e01b
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.base.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.head.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_good.base.calc 567f44d4  unverified
@@ -255,6 +258,8 @@ clacoto_tools.tests_.tests_proof_samples.lines_child.base.calc 5a9e757a  unverif
 clacoto_tools.tests_.tests_proof_samples.lines_child.head.calc 8d3a4579  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_child_env_drop.base.calc 5a9e757a  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_child_env_drop.head.calc 8d3a4579  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_child_env_drop_not_run.base.calc 5a9e757a  unverified
+clacoto_tools.tests_.tests_proof_samples.lines_child_env_drop_not_run.head.calc 8d3a4579  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_good.base.calc 5a9e757a  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_good.head.calc 5a9e757a  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_import.base.calc 5a9e757a  unverified
@@ -275,8 +280,8 @@ clacoto_tools.tests_.tests_proof_samples.weakened_good.base.calc 5cb1ff36  unver
 clacoto_tools.tests_.tests_proof_samples.weakened_good.head.calc 567f44d4  unverified
 tests_proof   e2f99100  unverified
 tests_proof_cannot_fail 87ec2e71  unverified
-tests_proof_lang_python 20e515c5  unverified
-tests_proof_lines 3dc53a1e  unverified
+tests_proof_lang_python 9f0725c6  unverified
+tests_proof_lines 1b85d438  unverified
 tests_proof_repair 1cc64d2b  unverified
 tests_proof_revert 65c579c3  unverified
 tests_proof_stub 0242b57e  unverified

@@ -129,8 +129,9 @@ def _run_junit(repo, command, report: Path) -> dict:
         argv += ['-p', 'no:cacheprovider']
     if '-n' in argv and 'xdist' not in argv:
         argv += ['-p', 'xdist']
-    env = dict(os.environ)
-    env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
+    scratch = report.parent / 'tmp'
+    scratch.mkdir(exist_ok=True)
+    env = lang_python.tests_proof_lang_python_env_run(scratch)
     try:
         subprocess.run(argv, cwd=str(repo), env=env, capture_output=True,
                        text=True, timeout=900)

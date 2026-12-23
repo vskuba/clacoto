@@ -116,6 +116,34 @@ def test_sample_stub_bad(tmp_path):
     _check_sample('stub_bad', tmp_path)
 
 
+def test_sample_run_leaves_no_temp_dir_behind(tmp_path):
+    """A full line check with a planted run leaves nothing in the caller's temp dir."""
+    sample = SAMPLES / 'lines_child_env_drop'
+    env = {
+        'PATH': os.environ['PATH'], 'HOME': str(tmp_path / 'home'),
+        'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t',
+        'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t',
+    }
+    (tmp_path / 'home').mkdir(parents=True)
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    repo = tmp_path / 'repo'
+    _build_repo(sample, repo, env)
+    clean_env = {
+        'PATH': os.environ['PATH'], 'HOME': str(tmp_path / 'home'),
+        'PYTHONPATH': str(Path(__file__).resolve().parents[2]),
+        'CLACOTO_TESTS_SANDBOX_OFF': '1',
+        'TMPDIR': str(scratch), 'TEMP': str(scratch), 'TMP': str(scratch),
+    }
+    command = f'{sys.executable} -m pytest -q -p no:cacheprovider'
+    proc = subprocess.run(
+        [sys.executable, '-m', 'clacoto_tools.tests_.tests_proof', str(repo),
+         '--base', 'HEAD~1', '--command', command],
+        capture_output=True, text=True, env=clean_env, timeout=120)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert list(scratch.iterdir()) == []
+
+
 def _git(repo, *args, env):
     """Run a git command in the sample repo."""
     subprocess.run(['git', '-C', str(repo), *args], check=True, env=env,
