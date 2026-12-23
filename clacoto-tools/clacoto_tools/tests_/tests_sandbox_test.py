@@ -519,7 +519,8 @@ def test_sweep_removes_an_old_orphan_with_a_dead_pid(tmp_path, capsys):
     root.mkdir()
     orphan = _dead_tree(root, 'dead-owner', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1)
     stats = sandbox.tests_sandbox_sweep(root=root,
-                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'},
+                                        statvfs=_healthy_statvfs)
     assert not orphan.exists()
     assert stats['removed'] == 1 and stats['kept'] == 0 and not stats['low']
     assert stats['inodes'] >= 1 and stats['bytes'] >= 0
@@ -535,7 +536,7 @@ def test_sweep_keeps_the_newest_cap_and_removes_the_rest(tmp_path, capsys):
     root = tmp_path / 'tmp'
     root.mkdir()
     trees = [_dead_tree(root, f'old{i}', 2 + i, files=2) for i in range(8)]  # old0 newest
-    stats = sandbox.tests_sandbox_sweep(root=root)
+    stats = sandbox.tests_sandbox_sweep(root=root, statvfs=_healthy_statvfs)
     assert stats['kept'] == sandbox.TESTS_SANDBOX_KEEP_FAILED
     assert stats['removed'] == 8 - sandbox.TESTS_SANDBOX_KEEP_FAILED
     assert all(one.is_dir() for one in trees[:sandbox.TESTS_SANDBOX_KEEP_FAILED])
@@ -558,7 +559,8 @@ def test_sweep_keeps_only_the_cap_even_when_all_are_young(tmp_path):
     young = _dead_tree(root, 'b-young', 0.7)              # inside the old fresh hour, past the cap
     older = _dead_tree(root, 'c-older', 2)                # past the cap
     stats = sandbox.tests_sandbox_sweep(
-        root=root, env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '1'})
+        root=root, env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '1'},
+        statvfs=_healthy_statvfs)
     assert stats['kept'] == 1 and stats['removed'] == 2
     assert youngest.is_dir() and not young.exists() and not older.exists()
 
@@ -574,14 +576,16 @@ def test_sweep_removes_a_tree_older_than_the_age_bound_even_inside_the_cap(tmp_p
     yesterday = _dead_tree(root, 'a-yesterday', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 6)  # past 24 h
     today = _dead_tree(root, 'b-today', 20)               # rank 0: inside the cap and the bound
     stats = sandbox.tests_sandbox_sweep(root=root,
-                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '5'})
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '5'},
+                                        statvfs=_healthy_statvfs)
     assert stats['kept'] == 1 and stats['removed'] == 1
     assert not yesterday.exists() and today.is_dir()
     assert 'sandbox: kept 1 failed tree, removed 1 (' in capsys.readouterr().err
     # a roomier age bound stands: a 30-h tree inside the moved wall stays.
     again = _dead_tree(root, 'c-again', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 6)
     stats = sandbox.tests_sandbox_sweep(
-        root=root, env={sandbox.TESTS_SANDBOX_MAX_AGE_HOURS_ENV: '48'})
+        root=root, env={sandbox.TESTS_SANDBOX_MAX_AGE_HOURS_ENV: '48'},
+        statvfs=_healthy_statvfs)
     assert stats['kept'] == 2 and stats['removed'] == 0
     assert again.is_dir() and today.is_dir()
 
@@ -602,7 +606,8 @@ def test_sweep_spares_live_runs_and_unmarked_dirs(tmp_path, capsys):
     foreign = root / 'someone-elses-dir'
     foreign.mkdir()                                       # no prefix: not the wrapper's
     stats = sandbox.tests_sandbox_sweep(root=root,
-                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'},
+                                        statvfs=_healthy_statvfs)
     assert stats['removed'] == 0 and stats['kept'] == 0
     assert live.is_dir() and unmarked.is_dir() and foreign.is_dir()
     assert capsys.readouterr().err == ''                  # nothing removed, nothing to say
@@ -620,7 +625,8 @@ def test_sweep_spares_a_live_run_holding_its_lock(tmp_path, capsys):
     fcntl.flock(fd, fcntl.LOCK_EX)  # the pid file says dead; the lock says the run is home
     try:
         stats = sandbox.tests_sandbox_sweep(root=root,
-                                            env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+                                            env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'},
+                                            statvfs=_healthy_statvfs)
     finally:
         os.close(fd)
     assert stats['removed'] == 0 and stats['kept'] == 0
@@ -639,7 +645,8 @@ def test_sweep_removes_a_dead_root_whose_lock_is_free(tmp_path):
     recycled = _dead_tree(root, 'recycled-pid', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1,
                           pid=os.getpid(), lock=True)
     stats = sandbox.tests_sandbox_sweep(root=root,
-                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'},
+                                        statvfs=_healthy_statvfs)
     assert stats['removed'] == 1 and not recycled.exists()
 
 
@@ -654,7 +661,8 @@ def test_sweep_spares_a_legacy_root_with_a_live_pid(tmp_path):
     legacy = _dead_tree(root, 'no-lock-file', sandbox.TESTS_SANDBOX_MAX_AGE_HOURS + 1,
                         pid=os.getpid())
     stats = sandbox.tests_sandbox_sweep(root=root,
-                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'})
+                                        env={sandbox.TESTS_SANDBOX_KEEP_FAILED_ENV: '0'},
+                                        statvfs=_healthy_statvfs)
     assert stats['removed'] == 0 and legacy.is_dir()
 
 
@@ -695,7 +703,7 @@ def test_sweep_skips_a_symlink_named_like_a_run(tmp_path):
     elsewhere.mkdir()
     link = root / (sandbox.TESTS_SANDBOX_FRESH_PREFIX + 'link')
     link.symlink_to(elsewhere)
-    stats = sandbox.tests_sandbox_sweep(root=root)
+    stats = sandbox.tests_sandbox_sweep(root=root, statvfs=_healthy_statvfs)
     assert stats['removed'] == 0
     assert link.is_symlink() and elsewhere.is_dir()
 
@@ -796,7 +804,7 @@ def test_the_retention_bounds_follow_the_stored_setting(tmp_path):
     root = tmp_path / 'tmp'
     root.mkdir()
     inside_default = _dead_tree(root, 'a-day-young', 12)  # inside the module day, past the stored 6 h
-    stats = sandbox.tests_sandbox_sweep(root=root, env={})
+    stats = sandbox.tests_sandbox_sweep(root=root, env={}, statvfs=_healthy_statvfs)
     assert stats['removed'] == 1 and not inside_default.exists()
 
 
@@ -919,6 +927,12 @@ def test_run_failing_child_keeps_its_basetemp_and_prints_it(monkeypatch, tmp_pat
     err = capsys.readouterr().err
     assert f'the run failed (exit 1)' in err
     assert str(keep) in err                                   # where they are, printed
+
+
+def _healthy_statvfs(one):
+    """A filesystem with room to spare: the low-space guard must not fire on the test's own cap."""
+    return types.SimpleNamespace(f_files=1_000_000, f_favail=900_000,
+                                 f_bavail=20_000_000, f_frsize=4096)
 
 
 def _dead_tree(root, name, age_hours, files=1, pid='dead', lock=False):

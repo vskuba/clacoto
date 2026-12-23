@@ -18,6 +18,21 @@ import pytest
 import clacoto_tools.config_.config_root as cr
 
 
+@pytest.fixture(autouse=True)
+def _root_env_isolated(monkeypatch):
+    """No launcher root env leaks into a resolution: both overrides start absent.
+
+    Search: config root env isolation, CLACOTO_PATH_ROOT leak, CLACOTO_PROJECT_ROOT leak.
+
+    The root conftest sets `CLACOTO_PATH_ROOT` at session start whenever a `src/` file
+    joins the run, so a test that assumes the by-place answer must drop both overrides
+    itself — otherwise the same test answers by place alone and by env with a neighbour.
+    A test that names an override sets it inside its own body, on top of this clean start.
+    """
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    monkeypatch.delenv('CLACOTO_PATH_ROOT', raising=False)
+
+
 # ————— root —————
 
 def test_root_is_derived_from_module_place_not_from_cwd(tmp_path, monkeypatch):

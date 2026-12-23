@@ -109,8 +109,20 @@ def test_old_top_level_path_import_warns():
     assert any('clacoto_tools.path' in one for one in got['warnings']), got
 
 
+def _has_python_files(folder: Path) -> bool:
+    """Whether a folder holds a real package: a `.py` file directly inside it.
+
+    Search: package folder with python files, pycache only folder is not a package.
+
+    A leftover folder holding only `__pycache__` (a stale import of a moved package)
+    is no module: the bytecode lives one floor down and the package itself is gone.
+    """
+    return folder.is_dir() and any(one.is_file() and one.suffix == '.py'
+                                   for one in folder.glob('*.py'))
+
+
 def test_core_package_has_no_universal_modules():
     """The base checkout does not ship the moved universal packages under its own package."""
-    assert not (REPO / 'src' / 'clacoto' / 'mysql_').exists()
-    assert not (REPO / 'src' / 'clacoto' / 'config_').exists()
+    assert not _has_python_files(REPO / 'src' / 'clacoto' / 'mysql_')
+    assert not _has_python_files(REPO / 'src' / 'clacoto' / 'config_')
     assert (REPO / 'src' / 'clacoto' / '__init__.py').is_file()

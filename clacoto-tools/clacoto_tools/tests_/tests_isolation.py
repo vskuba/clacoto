@@ -777,6 +777,41 @@ def _clacoto_console_env_guard(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
+def _clacoto_shell_env_guard(monkeypatch, request):
+    """The shell must not decide: the console variables are fixed for every test.
+
+    Search: shell env fixed for tests, NO_COLOR COLUMNS TERM TZ LANG isolation.
+
+    `NO_COLOR` switches colour off, `COLUMNS` narrows the human text, `TERM` and `LANG` change
+    what the libraries answer, and `TZ` moves local time — a suite run from a shell carrying
+    any of them would answer differently from the same suite run from another shell. The
+    variables are removed (`NO_COLOR`, `COLUMNS`) or fixed (`TERM`, `LANG`, `TZ`) before the
+    test, so the test that cares sets its own value on top; a `clacoto_real_env` test keeps
+    the machine's shell as it is. `TZ` is applied with `tzset` too: the C library reads the
+    variable only when told.
+    """
+    if _clacoto_isolation_off(request):
+        yield
+        return
+    monkeypatch.delenv('NO_COLOR', raising=False)
+    monkeypatch.delenv('COLUMNS', raising=False)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('LANG', 'C.UTF-8')
+    old_tz = os.environ.get('TZ')
+    monkeypatch.setenv('TZ', 'UTC')
+    tzset = getattr(time, 'tzset', None)
+    if tzset is not None:
+        tzset()
+    yield
+    if tzset is not None:
+        if old_tz is None:
+            os.environ.pop('TZ', None)
+        else:
+            os.environ['TZ'] = old_tz
+        tzset()
+
+
+@pytest.fixture(autouse=True)
 def _clacoto_live_home_window(request):
     """Attribute the test's writes to it; the allowance of a marked test never outlives the test.
 
@@ -1207,7 +1242,9 @@ _CLACOTO_TEST_DICT_CACHES = (
 _CLACOTO_TEST_LRU_CACHES = ()
 # Singletons cached by assignment (a path or None): reset to None so the next test recomputes
 # against its own cwd instead of inheriting a dead tmp_path root.
-_CLACOTO_TEST_SINGLETON_CACHES = ()
+_CLACOTO_TEST_SINGLETON_CACHES = (
+    ('clacoto_tools.config_.config_setting', '_DISCOVERED_AT'),  # else the cleared rows stay hidden
+)
 
 
 _LIBC = None  # the trim handle, resolved once: a teardown must not spawn a subprocess (a test

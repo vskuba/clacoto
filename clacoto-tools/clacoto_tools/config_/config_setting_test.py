@@ -359,6 +359,24 @@ def test_tools_rows_need_no_extension_discovery(monkeypatch):
     assert cs.config_setting_get('tests.sandbox_keep_failed', env={}) == 3
 
 
+def test_discovered_rows_return_after_a_reset_and_an_empty_scan_is_kept(monkeypatch):
+    """The reset between tests brings the rows back; a scan that found nothing is not repeated."""
+    from clacoto_tools.tests_ import tests_isolation
+    row = ConfigSetting(key='probe.discovered', label='Discovered', kind='bool', default=False)
+    scans, found = [], [row]
+    monkeypatch.setattr(cs, '_MANUAL', {})
+    monkeypatch.setattr(cs, '_DISCOVERED', {})
+    monkeypatch.setattr(cs, '_DISCOVERED_AT', None)
+    monkeypatch.setattr(cs, '_config_setting_extension_rows', lambda: scans.append(1) or found)
+    assert 'probe.discovered' in cs.config_setting_registry()['rows']
+    tests_isolation.tests_isolation_cache_reset()
+    assert 'probe.discovered' in cs.config_setting_registry()['rows']
+    found.clear()
+    cs.config_setting_registry(refresh=True)
+    cs.config_setting_registry()
+    assert len(scans) == 3
+
+
 def test_tools_retention_knobs_follow_env_over_setting_over_default(tmp_path, monkeypatch):
     """The two sandbox retention knobs are tools declarations and obey the store's precedence:
     environment overrides a saved value, which overrides the declared default."""

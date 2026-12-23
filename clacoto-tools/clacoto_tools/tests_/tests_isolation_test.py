@@ -558,6 +558,10 @@ def test_contextvar_caches_reset_to_the_declared_value(monkeypatch):
     monkeypatch.setattr(tests_seam, 'tests_seam_caches',
                         lambda: ((), (), (), (('fake.ctx.caches', '_LAST'),
                                               ('fake.ctx.caches', '_STATUS', 'miss'))))
+    # the universal tables stay out: a neighbour's settings rows must not join the exact list
+    monkeypatch.setattr(tests_isolation, '_CLACOTO_TEST_DICT_CACHES', ())
+    monkeypatch.setattr(tests_isolation, '_CLACOTO_TEST_LRU_CACHES', ())
+    monkeypatch.setattr(tests_isolation, '_CLACOTO_TEST_SINGLETON_CACHES', ())
 
     cleared = tests_isolation.tests_isolation_cache_reset()
 
@@ -631,7 +635,15 @@ class _CacheHost:
 
 
 def _seed_fake_caches(monkeypatch, tests_seam, entries):
-    """Put a fake subscriber table and a fake module into the process for one reset call."""
+    """Put a fake subscriber table and a fake module into the process for one reset call.
+
+    Search: fake cache tables for reset, universal tables pinned out of the reset test.
+
+    The universal tables are pinned empty too: a neighbour that registered settings rows
+    (`config_setting._MANUAL`) would otherwise join the `cleared` list of a test that
+    asserts on the fake tables alone — the exact-list assertion is about the seam tables.
+    """
+    from clacoto_tools.tests_ import tests_isolation
     _CacheHost.scoped = {'/checkout/tree': ['inventory'],
                          '/run/basetemp/p0/test0': ['dead root'],
                          ('not', 'a path'): ['kept anyway']}
@@ -639,6 +651,9 @@ def _seed_fake_caches(monkeypatch, tests_seam, entries):
     monkeypatch.setitem(sys.modules, 'fake.scoped.caches', _CacheHost)
     monkeypatch.setattr(tests_seam, 'tests_seam_caches',
                         lambda: (entries, (), ()))
+    monkeypatch.setattr(tests_isolation, '_CLACOTO_TEST_DICT_CACHES', ())
+    monkeypatch.setattr(tests_isolation, '_CLACOTO_TEST_LRU_CACHES', ())
+    monkeypatch.setattr(tests_isolation, '_CLACOTO_TEST_SINGLETON_CACHES', ())
 
 def _child_run(tmp_path) -> subprocess.CompletedProcess:
     """Launch the child pytest from inside the foreign project dir; give back the whole run."""

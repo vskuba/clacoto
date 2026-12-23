@@ -88,7 +88,7 @@ _CACHE: dict = {}
 # per-test cache reset of the isolation plugin clears them like any other process memo.
 _MANUAL: dict = {}
 _DISCOVERED: dict = {}
-_DISCOVERED_AT = 0.0
+_DISCOVERED_AT: float | None = None      # None: never scanned, or a reset forgot the scan
 _DISCOVERED_TTL = 60.0
 
 
@@ -181,7 +181,7 @@ def config_setting_registry(refresh: bool = False) -> dict:
         rows[row.key] = row
     global _DISCOVERED_AT
     now = time.monotonic()
-    if refresh or now - _DISCOVERED_AT > _DISCOVERED_TTL:
+    if refresh or _DISCOVERED_AT is None or now - _DISCOVERED_AT > _DISCOVERED_TTL:
         _DISCOVERED.clear()
         for row in _config_setting_extension_rows():
             _DISCOVERED.setdefault(row.key, row)
