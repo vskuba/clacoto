@@ -1,0 +1,134 @@
+"""Check 2: put each changed function back to its old body and see a test fall.
+
+Search: revert changed function, old body fails test, weak test revert, signature-only failure
+Documentation: tests_proof
+
+A test that stays green when the function it guards goes back to its old
+body guards nothing. This check works in a temporary copy of the new code:
+one changed function at a time is spliced back to its old body, and only
+the tests that execute it (from check 1's coverage map) are run. At least
+one must fail; if none does, the function is listed as weak.
+
+When the signature changed too, a failure may come only from the new call
+sites: the old body under the new signature is tried first. Only when that
+stays green and the full old definition falls is the failure reported apart
+as `signature_only` — it proves the call sites, not the logic.
+"""
+import shutil
+import tempfile
+from pathlib import Path
+
+import clacoto_tools.tests_.tests_proof_lang_python as lang_python
+
+_IGNORE = shutil.ignore_patterns(
+    '.git', '__pycache__', '.pytest_cache', '.venv', 'node_modules', '.mypy_cache')
+
+
+def tests_proof_revert_run(ctx: dict, coverage) -> list:
+    """Run check 2 and return the findings, sorted by file and function.
+
+    Search: run revert check, splice old bodies and rerun executing tests
+    Args:
+        ctx: `{'repo', 'base', 'head', 'command'}` for the change.
+        coverage: the coverage map from check 1, or `None` when check 1
+            was skipped — then no test selection exists and every changed
+            function is reported as `no_test_executes`.
+    """
+    repo, base, head, command = ctx['repo'], ctx['base'], ctx['head'], ctx['command']
+    changed = lang_python.tests_proof_lang_python_changed_functions(repo, base, head)
+    candidates = [item for item in changed if not item['is_new']]
+    if not candidates:
+        return []
+    per_test = (coverage or {}).get('per_test', {})
+    with tempfile.TemporaryDirectory(prefix='tests_proof_revert_') as tmp:
+        copy = Path(tmp) / 'copy'
+        shutil.copytree(repo, copy, ignore=_IGNORE)
+        findings = []
+        baseline = {}
+        for item in sorted(candidates, key=lambda i: (i['file'], i['qualified'])):
+            findings.extend(_revert_one(
+                copy, item, command, per_test, baseline, repo))
+    findings.sort(key=lambda item: (item['file'], item['line'] or 0, item['kind']))
+    return findings
+
+
+def _revert_one(copy: Path, item: dict, command, per_test: dict, baseline: dict, repo) -> list:
+    """Revert one function in the copy and classify the result.
+
+    Search: revert one function, classify weak or signature-only
+    """
+    path = copy / item['file']
+    original = path.read_text(encoding='utf-8')
+    start, end = item['new_range']
+    nodes = _executing_tests(item, per_test, repo)
+    if not nodes:
+        return [_finding(item, 'no_test_executes',
+                         'no test executes this function')]
+    key = tuple(sorted(nodes))
+    if key not in baseline:
+        baseline[key] = lang_python.tests_proof_lang_python_tests_run(
+            copy, command, sorted(nodes))
+    if baseline[key] != 0:
+        return [_finding(item, 'baseline_red',
+                         'executing tests already fail on the new code')]
+    if not item['signature_changed']:
+        path.write_text(lang_python.tests_proof_lang_python_splice(
+            original, item['new_range'], item['old_source']), encoding='utf-8')
+        try:
+            code = lang_python.tests_proof_lang_python_tests_run(
+                copy, command, sorted(nodes))
+        finally:
+            path.write_text(original, encoding='utf-8')
+        if code == 0:
+            return [_finding(item, 'weak',
+                             'no executing test fails with the old body')]
+        return []
+    # Signature changed: old body under the new signature first.
+    path.write_text(lang_python.tests_proof_lang_python_splice(
+        original, item['new_range'], item['old_source'], body_only=True),
+        encoding='utf-8')
+    try:
+        code = lang_python.tests_proof_lang_python_tests_run(
+            copy, command, sorted(nodes))
+    finally:
+        path.write_text(original, encoding='utf-8')
+    if code != 0:
+        return []
+    path.write_text(lang_python.tests_proof_lang_python_splice(
+        original, item['new_range'], item['old_source']), encoding='utf-8')
+    try:
+        code = lang_python.tests_proof_lang_python_tests_run(
+            copy, command, sorted(nodes))
+    finally:
+        path.write_text(original, encoding='utf-8')
+    if code != 0:
+        return [_finding(item, 'signature_only',
+                         'only the old signature fails; the old body under the new signature does not')]
+    return [_finding(item, 'weak',
+                     'no executing test fails with the old body')]
+
+
+def _executing_tests(item: dict, per_test: dict, repo) -> list:
+    """Test nodes whose executed lines intersect the function's new range.
+
+    Search: tests executing a function, select tests by function range
+    """
+    # Coverage lines are (absolute path, line); only this file counts.
+    target = str((Path(repo) / item['file']).resolve())
+    return [nodeid for nodeid, lines in per_test.items()
+            if any(path == target and item['new_range'][0] <= line <= item['new_range'][1]
+                   for path, line in lines)]
+
+
+def _finding(item: dict, kind: str, message: str) -> dict:
+    """One revert finding for a changed function.
+
+    Search: build revert finding, function finding from range
+    """
+    return {
+        'check': 'revert',
+        'kind': kind,
+        'file': item['file'],
+        'line': item['new_range'][0],
+        'message': f"{item['qualified']}: {message}",
+    }

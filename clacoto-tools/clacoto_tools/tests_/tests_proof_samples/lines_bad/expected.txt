@@ -1,0 +1,2 @@
+calc.py:12 [not_run] changed line not run by any test: return x * 2
+findings: 1 (lines: 1, revert: 0)

@@ -1,0 +1,90 @@
+"""Tests for tests_proof_revert: weak, signature-only and new-function cases.
+
+Changed functions and test runs are stubbed; the copy is a real temp tree
+so the splice and restore are exercised against real files.
+"""
+import clacoto_tools.tests_.tests_proof_revert as revert
+import clacoto_tools.tests_.tests_proof_lang_python as adapter
+
+
+def test_revert_weak_when_old_body_still_passes(monkeypatch, tmp_path):
+    """Baseline green and reverted green means the test guards nothing."""
+    calls, coverage = _setup(monkeypatch, tmp_path, [0, 0])
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, coverage)
+    assert [(f['kind'], f['line']) for f in findings] == [('weak', 1)]
+    assert len(calls) == 2  # baseline, then the reverted run
+
+
+def test_revert_passes_when_old_body_falls(monkeypatch, tmp_path):
+    """A fall on the old body is a real guard: no finding."""
+    _setup(monkeypatch, tmp_path, [0, 1])
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, _setup_coverage(tmp_path))
+    assert findings == []
+
+
+def test_revert_signature_only_when_only_full_old_definition_falls(monkeypatch, tmp_path):
+    """Body under the new signature stays green; the old def falls apart."""
+    (tmp_path / 'calc.py').write_text(
+        'def add(a, b):\n    return a + b + 1\n', encoding='utf-8')
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_changed_functions',
+                        lambda repo, base, head: [_item(signature_changed=True)])
+    codes = iter([0, 0, 1])
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_run',
+                        lambda copy, command, nodeids, timeout=300: next(codes))
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, _setup_coverage(tmp_path))
+    assert [f['kind'] for f in findings] == ['signature_only']
+
+
+def test_revert_skips_new_functions(monkeypatch, tmp_path):
+    """A function only in the new code has only check 1, never a revert."""
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_changed_functions',
+                        lambda repo, base, head: [_item(is_new=True)])
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_run',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            AssertionError('new function must not be run')))
+    findings = revert.tests_proof_revert_run(
+        {'repo': str(tmp_path), 'base': 'HEAD~1', 'head': 'HEAD',
+         'command': 'pytest'}, {'per_test': {}})
+    assert findings == []
+
+
+def _item(signature_changed=False, is_new=False):
+    """One changed function in calc.py, range 1-2, old body returns 2."""
+    return {
+        'file': 'calc.py', 'qualified': 'add',
+        'new_range': (1, 2), 'old_range': (1, 2),
+        'new_source': 'def add(a, b):\n    return a + b + 1',
+        'old_source': 'def add(a, b):\n    return a + b',
+        'signature_changed': signature_changed, 'is_new': is_new,
+    }
+
+
+def _setup(monkeypatch, tmp_path, codes, coverage_lines=(1, 2)):
+    """A copy source, a stubbed adapter, and a scripted run_tests sequence."""
+    (tmp_path / 'calc.py').write_text(
+        'def add(a, b):\n    return a + b + 1\n', encoding='utf-8')
+    calls = []
+
+    def fake_run(copy, command, nodeids, timeout=300):
+        calls.append((str(copy), tuple(nodeids)))
+        return codes[len(calls) - 1]
+
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_changed_functions',
+                        lambda repo, base, head: [_item()])
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_run', fake_run)
+    coverage = {'per_test': {'test_calc.py::test_add': {
+        (str((tmp_path / 'calc.py').resolve()), line) for line in coverage_lines}}}
+    return calls, coverage
+
+
+def _setup_coverage(tmp_path):
+    """Coverage map naming one test that executes calc.py lines 1-2."""
+    return {'per_test': {'test_calc.py::test_add': {
+        (str((tmp_path / 'calc.py').resolve()), 1),
+        (str((tmp_path / 'calc.py').resolve()), 2)}}}

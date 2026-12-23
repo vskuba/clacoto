@@ -363,7 +363,7 @@ CONFIG_ENV_VARS = (
                  'on; unset — the whole suite unless --fast is passed) — outranks the stored '
                  'tests.fast; --full still forces the whole suite',
                  default='0', owner='tests_/tests_budget.py'),
-    ConfigEnvVar('CLACOTO_TESTS_CHECK_TIMEOUT_S',
+    ConfigEnvVar('CLACOTO_TESTS_PROOF_TIMEOUT_S',
                  'seconds one integration check command may run before it is stopped as a '
                  'timeout — outranks the stored tests.check_timeout_s',
                  default='3600', owner='deploy_/deploy_integrate.py'),
@@ -647,7 +647,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'CLACOTO_TESTS_SANDBOX', 'CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_SANDBOX_REAL_HOME',
     'CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_BUDGET_OFF', 'CLACOTO_TESTS_SLOTS',
     'CLACOTO_TESTS_WORKERS', 'CLACOTO_TESTS_MEMORY_LIMIT_MB', 'CLACOTO_TESTS_DIST',
-    'CLACOTO_TESTS_FAST_DEFAULT', 'CLACOTO_TESTS_CHECK_TIMEOUT_S', 'CLACOTO_TESTS_LOG_KEEP',
+    'CLACOTO_TESTS_FAST_DEFAULT', 'CLACOTO_TESTS_PROOF_TIMEOUT_S', 'CLACOTO_TESTS_LOG_KEEP',
     'CLACOTO_TESTS_SLOT_DIR', 'CLACOTO_TESTS_ALLOW_REAL_HOME',
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',

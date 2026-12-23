@@ -1180,13 +1180,13 @@ def test_layer_defaults_carry_the_layer_src_and_read_the_settings():
 def test_test_settings_are_read_through_the_registry(monkeypatch):
     """Check timeout and kept logs read `tests.*` settings (env > setting)."""
     from clacoto_tools.config_ import config_setting as cs
-    monkeypatch.setenv('CLACOTO_TESTS_CHECK_TIMEOUT_S', '17')
+    monkeypatch.setenv('CLACOTO_TESTS_PROOF_TIMEOUT_S', '17')
     monkeypatch.setenv('CLACOTO_TESTS_LOG_KEEP', '2')
     rows = cs.config_setting_registry()['rows']
     assert (rows['tests.check_timeout_s'].default, rows['tests.log_keep'].default) == (3600, 5)
     assert di._deploy_integrate_check_timeout() == 17.0
     assert di._deploy_integrate_log_keep() == 2
-    monkeypatch.delenv('CLACOTO_TESTS_CHECK_TIMEOUT_S')
+    monkeypatch.delenv('CLACOTO_TESTS_PROOF_TIMEOUT_S')
     monkeypatch.delenv('CLACOTO_TESTS_LOG_KEEP')
     cs.config_setting_set({'tests.check_timeout_s': 23, 'tests.log_keep': 3}, env={})
     assert di._deploy_integrate_check_timeout() == 23.0

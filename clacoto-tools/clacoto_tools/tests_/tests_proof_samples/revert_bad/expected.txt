@@ -1,0 +1,2 @@
+calc.py:5 [weak] limit: no executing test fails with the old body
+findings: 1 (lines: 0, revert: 1)
