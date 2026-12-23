@@ -12,7 +12,6 @@ import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
-import clacoto.deploy_.deploy_ship_audit as da
 from claude_plugin import claude_plugin_venv
 from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
@@ -136,9 +135,9 @@ def test_resume_after_switch_reads_the_link_and_continues_without_rebuilding(tmp
                            claude_home=claude)
     assert first['ok'], first['error']
     path = repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', '0.2.0'),
-                    encoding='utf-8')
+    _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
     head = _git(repo, 'rev-parse', 'master')
     data = Path(first['data_dir'])
     base = ds._ship_current_release(data)
@@ -187,9 +186,9 @@ def test_red_live_check_switches_back_to_the_previous_release(tmp_path, monkeypa
     data = Path(first['data_dir'])
     old_stamp = ds._ship_current_stamp(data)
     path = repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', '0.2.0'),
-                    encoding='utf-8')
+    _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
     head = _git(repo, 'rev-parse', 'master')
     _FAKE_RELEASE_FLAGS['live_red'] = True
     failed = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
@@ -232,8 +231,9 @@ def test_every_step_row_appears_once_in_success_failed_build_and_rollback(tmp_pa
                            claude_home=rollback_claude)
     assert first['ok'], first['error']
     path = rollback_repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', '0.2.0'), encoding='utf-8')
+    _bump_core_version(rollback_repo)
     _commit(rollback_repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
+    _git(rollback_repo, 'push', '-q', 'origin', 'master')
     _FAKE_RELEASE_FLAGS['live_red'] = True
     rolled = ds.deploy_ship(rollback_repo, update=True,
                             worktree_root=tmp_path / 'rollback-base',
@@ -265,8 +265,9 @@ def test_rollback_names_the_old_plugin_copy_and_the_old_environment(tmp_path, mo
     old_head = _git(repo, 'rev-parse', 'master')
 
     path = repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', '0.2.0'), encoding='utf-8')
+    _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
     head = _git(repo, 'rev-parse', 'master')
     assert head != old_head
     _FAKE_RELEASE_FLAGS['live_red'] = True
@@ -324,8 +325,7 @@ def test_real_release_one_package_changes_others_keep_versions(tmp_path, monkeyp
     old_stamp = first['release']['stamp']
 
     pyproject = repo / 'pyproject.toml'
-    pyproject.write_text(pyproject.read_text(encoding='utf-8').replace(
-        'version = "0.1.0"', 'version = "0.2.0"'), encoding='utf-8')
+    _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', pyproject.read_text(encoding='utf-8'), 'bump core')
     _git(repo, 'push', '-q', 'origin', 'master')
     second = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
@@ -429,8 +429,7 @@ def test_real_release_first_release_from_old_generation_without_list_rolls_back(
      claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).unlink()
     assert ds._ship_current_release(data) is None
     pyproject = repo / 'pyproject.toml'
-    pyproject.write_text(pyproject.read_text(encoding='utf-8').replace(
-        'version = "0.1.0"', 'version = "0.2.0"'), encoding='utf-8')
+    _bump_core_version(repo)
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'first release over an old environment')
     _git(repo, 'push', '-q', 'origin', 'master')
@@ -465,8 +464,7 @@ def test_real_release_red_check_after_switch_rolls_back_and_restarts(tmp_path, m
     data = Path(first['data_dir'])
     old_stamp = first['release']['stamp']
     pyproject = repo / 'pyproject.toml'
-    pyproject.write_text(pyproject.read_text(encoding='utf-8').replace(
-        'version = "0.1.0"', 'version = "0.2.0"'), encoding='utf-8')
+    _bump_core_version(repo)
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'red live service')
     _git(repo, 'push', '-q', 'origin', 'master')
@@ -496,8 +494,7 @@ def test_real_release_resume_after_interruption_finishes_live(tmp_path, monkeypa
     data = Path(first['data_dir'])
     old_stamp = first['release']['stamp']
     pyproject = repo / 'pyproject.toml'
-    pyproject.write_text(pyproject.read_text(encoding='utf-8').replace(
-        'version = "0.1.0"', 'version = "0.2.0"'), encoding='utf-8')
+    _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', pyproject.read_text(encoding='utf-8'), 'second version')
     _git(repo, 'push', '-q', 'origin', 'master')
     original = ds._ship_after_switch
@@ -562,8 +559,7 @@ def test_real_release_going_back_builds_the_earlier_list_again(tmp_path, monkeyp
     old_stamp = first['release']['stamp']
     old_commit = _git(repo, 'rev-parse', 'master')
     pyproject = repo / 'pyproject.toml'
-    pyproject.write_text(pyproject.read_text(encoding='utf-8').replace(
-        'version = "0.1.0"', 'version = "0.2.0"'), encoding='utf-8')
+    _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', pyproject.read_text(encoding='utf-8'), 'second version')
     _git(repo, 'push', '-q', 'origin', 'master')
     second = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',

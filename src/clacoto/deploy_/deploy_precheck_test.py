@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -350,8 +351,11 @@ def test_lint_checks_are_registered_and_ordered():
         == pc.DEPLOY_PRECHECK_ORDER.index('lint') + 1
     assert pc.DEPLOY_PRECHECK_ORDER.index('pattern_lint') \
         == pc.DEPLOY_PRECHECK_ORDER.index('docs_lint') + 1
+    assert pc.DEPLOY_PRECHECK_ORDER.index('deploy_lint') \
+        == pc.DEPLOY_PRECHECK_ORDER.index('pattern_lint') + 1
     assert pc._CHECKS['docs_lint'] is pc._check_docs_lint
     assert pc._CHECKS['pattern_lint'] is pc._check_pattern_lint
+    assert pc._CHECKS['deploy_lint'] is pc._check_deploy_lint
 
 
 def test_docs_lint_check_skips_when_docs_not_moved(tmp_path):
@@ -377,6 +381,28 @@ def test_docs_lint_check_reports_stops_only(tmp_path, monkeypatch):
     assert len(found) == 1 and found[0]['check'] == 'docs_lint' and found[0]['level'] == 'stop'
     assert found[0]['where'] == 'docs/rule/broken.md:1'
     assert 'bad_title' in found[0]['what']
+
+
+def test_deploy_lint_check_runs_land_rules_and_reports_stops(tmp_path, monkeypatch):
+    """The precheck row runs the repository `land` rules and keeps their file, fact and fix."""
+    calls = []
+
+    def lint(root, stage=''):
+        calls.append((str(root), stage))
+        return {'ok': False, 'error': '', 'rules': [
+            {'rule': 'rule_holders_exist', 'status': 'stop', 'findings': [
+                {'file': 'docs/rule/deploy.md', 'fact': 'rule row has no holder',
+                 'fix': 'name a check or write by hand: <reason>'}]}]}
+
+    monkeypatch.setattr(pc, 'deploy_lint', lint)
+    found = pc._check_deploy_lint(tmp_path, [])
+
+    assert calls == [(str(tmp_path), 'land')]
+    stops = [one for one in found if one['level'] == 'stop']
+    assert len(stops) == 1 and stops[0]['check'] == 'deploy_lint'
+    assert stops[0]['where'] == 'docs/rule/deploy.md'
+    assert 'rule_holders_exist' in stops[0]['what']
+    assert 'rule row has no holder' in stops[0]['what']
 
 
 def test_pattern_lint_check_skips_without_pattern_files(tmp_path):
@@ -448,33 +474,36 @@ def test_pattern_base_cache_follows_the_rules(tmp_path, monkeypatch):
 
 
 def test_lint_checks_run_in_parallel_and_all_findings_land(tmp_path, monkeypatch):
-    """The cheap lints run together, in separate processes: each records its own
-    pid, so a sequential run would show one pid — and every stop lands in one
-    report, in `DEPLOY_PRECHECK_ORDER`."""
-    seen = tmp_path / 'pids.txt'
+    """The cheap lints run together, in separate processes: each waits until all three have
+    begun, which a sequential run never reaches — and every stop lands in one report, in
+    `DEPLOY_PRECHECK_ORDER`."""
+    names = ('lint', 'docs_lint', 'pattern_lint')
 
     def make(name):
         def check(base, going):
-            with seen.open('a', encoding='utf-8') as handle:
-                handle.write(f'{name} {os.getpid()}\n')
+            (tmp_path / f'{name}.begun').write_text(str(os.getpid()), encoding='utf-8')
+            deadline = time.monotonic() + 60
+            while not all((tmp_path / f'{one}.begun').exists() for one in names):
+                if time.monotonic() > deadline:
+                    raise AssertionError(f'{name} waited alone: the lints do not run together')
+                time.sleep(0.01)
             return [{'check': name, 'level': 'stop', 'where': f'{name}.py:1',
                      'what': f'{name} first stop'},
                     {'check': name, 'level': 'stop', 'where': f'{name}.py:2',
                      'what': f'{name} second stop'}]
         return check
 
-    for name in ('lint', 'docs_lint', 'pattern_lint'):
+    for name in names:
         monkeypatch.setitem(pc._CHECKS, name, make(name))
 
-    found = deploy_precheck(tmp_path, only=('lint', 'docs_lint', 'pattern_lint'),
-                            whole=True)
+    found = deploy_precheck(tmp_path, only=names, whole=True)
 
     assert [one['check'] for one in found] == ['lint', 'lint', 'docs_lint',
                                                'docs_lint', 'pattern_lint',
                                                'pattern_lint']
     assert deploy_precheck_stopped(found) == 6
-    pids = {line.rsplit(' ', 1)[-1] for line in seen.read_text(encoding='utf-8').splitlines()}
-    assert len(pids) == 3, seen.read_text(encoding='utf-8')
+    pids = {(tmp_path / f'{one}.begun').read_text(encoding='utf-8') for one in names}
+    assert len(pids) == 3, pids
 
 
 def test_lint_check_carries_test_profile_findings(tmp_path, monkeypatch):
@@ -1254,7 +1283,8 @@ def test_universal_checks_are_the_rest_of_the_order():
     named = set(pc.DEPLOY_PRECHECK_CONVENTIONS) | set(pc.DEPLOY_PRECHECK_NOTE_SECTIONS)
     universal = [one for one in pc.DEPLOY_PRECHECK_ORDER if one not in named]
 
-    assert universal == ['docs_lint', 'pattern_lint', 'lock', 'js', 'migrations', 'collate',
+    assert universal == ['docs_lint', 'pattern_lint', 'deploy_lint', 'lock', 'js',
+                         'migrations', 'collate',
                          'pages', 'dead', 'keys', 'smoke', 'conflict', 'private', 'commits',
                          'plugin']
     assert 'isolation' not in universal and 'private' in universal

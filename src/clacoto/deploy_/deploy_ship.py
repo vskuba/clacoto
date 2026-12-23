@@ -1,16 +1,15 @@
 """Ship a release: integrate, push, release, verify and bump pins.
 Search: push landed branch and update the installed plugin, bump a pinned git dependency and
 relock, land and release a plugin, ship a land to live, deploy ship, update installed plugin
-after push, pins consumer worktrees, ship status, release list build switch rollback, audit
-release rules.
+after push, pins consumer worktrees, ship status, release list build switch rollback.
 Documentation: deploy_ship
 `deploy_ship` orders the steps, reports each row and returns the exit code. The release list,
-switch, pins and read-only status/audit live in their own modules.
+switch, pins and read-only status live in their own modules; the machine release rules
+are `deploy_lint --machine`.
     cct deploy_.deploy_ship <repo> <branch> [<branch> ...] [--push] [--dry-run]
     cct deploy_.deploy_ship <repo> --resume [--push] [--pins]
     cct deploy_.deploy_ship <repo> --update [--dry-run]
     cct deploy_.deploy_ship --status <repo>
-    cct deploy_.deploy_ship --audit <repo>
 """
 import argparse
 import os
@@ -36,7 +35,7 @@ from clacoto.deploy_.deploy_integrate import (
 )
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
 from clacoto.deploy_.deploy_precheck import deploy_precheck
-from clacoto.deploy_.deploy_lint import deploy_lint, deploy_lint_format
+from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.deploy_.deploy_ship_audit import (
     _ship_status_format,
     deploy_ship_audit_status,
@@ -145,9 +144,16 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
         if not _ship_push_step(
                 res, log, main, default, head, profile, push, dry_run, pins):
             return _ship_end(res, log, None, main, base)
+        if not _ship_deploy_lint_step(res, main, dry_run):
+            return _ship_end(res, log, None, main, base)
+        if not _ship_machine_lint_step(
+                res, data, claude_home, 'before', dry_run,
+                release_live=bool(resume or update)):
+            return _ship_end(res, log, None, main, base)
         if not _ship_release_flow(
                 res, log, main, head, profile, data, claude_home, update, dry_run):
             return _ship_end(res, log, None, main, base)
+        _ship_machine_lint_after(res, data, claude_home, dry_run)
         if not _ship_pins_stage(
                 res, log, main, head, worktree_root, pins, dry_run):
             return _ship_end(res, log, None, main, base)
@@ -222,6 +228,113 @@ def deploy_ship_format(res) -> str:
     if res.get('lock'):
         lines.append(f'lock: {res["lock"]}')
     return '\n'.join(lines)
+
+
+def _ship_lint_stops(res_lint):
+    """Names, facts and files of the stopped rows in a `deploy_lint` report, in rule order."""
+    stops = []
+    for row in res_lint.get('rules') or []:
+        if row.get('status') != 'stop':
+            continue
+        facts = [f"{one['fact']} ({one['file']})" if one.get('file') else str(one['fact'])
+                 for one in row.get('findings') or [] if one.get('fact')]
+        stops.append((row.get('rule', ''), '; '.join(facts)))
+    return stops
+
+
+def _ship_lint_text(stops):
+    """The rule names a result must carry; the first finding fact follows each name."""
+    return ', '.join(name if not fact else f'{name}: {fact}' for name, fact in stops)
+
+
+def _ship_deploy_lint_step(res, main, dry_run):
+    """Repository rules of `deploy_lint` before the release list is prepared.
+
+    A stop means the release never starts; a release-only rule (`release_tree_clean`, tags,
+    cross-repository pins, unreleased entries) is included here because this is the release.
+    """
+    started = time.monotonic()
+    if dry_run:
+        deploy_integrate_shared_row(res, 'deploy_lint', started, 'skipped', reason='dry-run')
+        return True
+    try:
+        out = deploy_lint(str(main))
+    except Exception as bad:                         # noqa: BLE001 — a broken check holds the release
+        text = f'deploy_lint crashed: {type(bad).__name__}: {bad}'
+        deploy_integrate_shared_row(res, 'deploy_lint', started, 'failed', text,
+                                    reason='deploy lint')
+        res['error'] = text
+        return False
+    stops = _ship_lint_stops(out)
+    if stops:
+        text = _ship_lint_text(stops)
+        deploy_integrate_shared_row(res, 'deploy_lint', started, 'failed', text,
+                                    reason='deploy lint')
+        res['error'] = f'deploy_lint stop: {text}'
+        return False
+    deploy_integrate_shared_row(res, 'deploy_lint', started, 'ok',
+                                f'{len(out.get("rules") or [])} repository rules pass')
+    return True
+
+
+def _ship_machine_lint_step(res, data, claude_home, stage, dry_run, release_live=False):
+    """Machine rules in the `before` or `after` stage, read-only against the machine."""
+    step = 'machine_lint' if stage == 'before' else 'machine_lint_after'
+    started = time.monotonic()
+    if dry_run:
+        deploy_integrate_shared_row(res, step, started, 'skipped', reason='dry-run')
+        return True
+    try:
+        out = deploy_lint(machine=True, data_dir=str(data),
+                          claude_home=claude_home, stage=stage,
+                          release_live=release_live)
+    except Exception as bad:                         # noqa: BLE001 — report the check failure by name
+        text = f'machine_lint {stage} crashed: {type(bad).__name__}: {bad}'
+        deploy_integrate_shared_row(res, step, started, 'failed', text,
+                                    reason='machine lint')
+        res['error'] = text
+        return False
+    stops = _ship_lint_stops(out)
+    if stops:
+        text = _ship_lint_text(stops)
+        deploy_integrate_shared_row(res, step, started, 'failed', text,
+                                    reason=f'machine lint {stage}')
+        res['error'] = f'machine_lint {stage} stop: {text}'
+        return False
+    waiting = [row.get('rule', '') for row in out.get('rules') or []
+               if row.get('waiting_for')]
+    detail = f'{len(out.get("rules") or [])} machine rules pass'
+    if waiting:
+        detail += f'; waiting: {", ".join(waiting)}'
+    deploy_integrate_shared_row(res, step, started, 'ok', detail)
+    return True
+
+
+def _ship_machine_lint_after(res, data, claude_home, dry_run):
+    """After live check: a stop cannot unmake the live release, so it is a named result note."""
+    if dry_run:
+        _ship_machine_lint_step(res, data, claude_home, 'after', dry_run)
+        return res
+    started = time.monotonic()
+    try:
+        out = deploy_lint(machine=True, data_dir=str(data),
+                          claude_home=claude_home, stage='after')
+    except Exception as bad:                         # noqa: BLE001 — keep the live release, name the check
+        text = f'machine_lint after crashed: {type(bad).__name__}: {bad}'
+        deploy_integrate_shared_row(res, 'machine_lint_after', started, 'failed', text,
+                                    reason='machine lint after')
+        res['error'] = text
+        return res
+    stops = _ship_lint_stops(out)
+    if stops:
+        text = _ship_lint_text(stops)
+        deploy_integrate_shared_row(res, 'machine_lint_after', started, 'failed', text,
+                                    reason='machine lint after')
+        res['error'] = f'machine_lint after stop: {text}'
+        return res
+    deploy_integrate_shared_row(res, 'machine_lint_after', started, 'ok',
+                                f'{len(out.get("rules") or [])} machine rules pass')
+    return res
 
 
 def _ship_target(repo, update, worktree_root):
@@ -569,8 +682,6 @@ def _main(argv=None) -> int:
                     help='prepare pin-bump worktree branches in consumer repos')
     ap.add_argument('--status', action='store_true',
                     help='report landed/pushed/installed/running/pinned and exit')
-    ap.add_argument('--audit', action='store_true',
-                    help='read-only machine release lint and exit')
     ap.add_argument('--worktree-root', default='',
                     help='base directory for the integration worktree and log')
     ap.add_argument('--claude-home', default='',
@@ -578,7 +689,7 @@ def _main(argv=None) -> int:
     ap.add_argument('--data-dir', default='',
                     help='the runtime data directory (default: CLAUDE_PLUGIN_DATA or the reader rule)')
     ns = ap.parse_args(sys.argv[1:] if argv is None else argv)
-    if not ns.repo and not (ns.update or ns.audit):
+    if not ns.repo and not ns.update:
         ap.error('name a repository')
     if ns.status:
         if not ns.repo:
@@ -586,11 +697,6 @@ def _main(argv=None) -> int:
         res = deploy_ship_audit_status(
             ns.repo, claude_home=ns.claude_home or None, data_dir=ns.data_dir)
         print(deploy_ship_format(res))
-        return 0 if res.get('ok') else 1
-    if ns.audit:
-        res = deploy_lint(
-            machine=True, data_dir=ns.data_dir, claude_home=ns.claude_home or None)
-        print(deploy_lint_format(res))
         return 0 if res.get('ok') else 1
     if ns.resume and ns.refs:
         ap.error('--resume runs the remaining steps of an already landed branch and takes no refs')

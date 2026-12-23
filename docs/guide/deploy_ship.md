@@ -42,7 +42,7 @@ A red post-switch check rolls back by itself (§ 11).
 
 ## 3. The release steps
 
-The release command is `deploy_ship`. One invocation owns steps 1–8 and reports each step as a row; the update command (§ 8) is the same tool without the landing and the push.
+The release command is `deploy_ship`. One invocation owns steps 1–8 and the lint rows around them, and reports each step as a row; the update command (§ 8) is the same tool without the landing and the push.
 
 ```bash
 cct deploy_.deploy_ship <repo> <branch> [<branch> ...] --push
@@ -54,12 +54,15 @@ cct deploy_.deploy_ship <repo> --update [--dry-run]
 |---|---|---|---|
 | 1 | `integrate` | `deploy_integrate … --land` (`tool/deploy_integrate.md`): checks, tests, merge, version, local tag | a red check, a conflict |
 | 2 | `push` | fast-forward-only push of the default branch and the tag with `--push` | the identity or privacy gates, or the remote |
+| 2a | `deploy_lint` | all repository release rules: versions, floors, pins, tags, clean tree, services, runtime paths, API level and rule holders | any repository rule stop; the release does not start |
+| 2b | `machine_lint` | machine `before` rules: no stray release lists, no backup or masked units, no drop-in that changes `ExecStart`, registry folders present, plugin copies within keep, one core data folder | any `before` machine rule stop; the release does not start |
 | 3 | `release_list` | discovers the installed ecosystem packages and their git libraries, resolves one third-party `locked` map, writes the list beside the environments | a range that excludes a listed version (the error names which repository to release first when its floor is higher), or two incompatible exact demands |
 | 4 | `build` | builds `venvs/<stamp>` from the list beside the active environment, with no carry-over | a failed install, `pip check` or probe |
 | 5 | `check` | checks the new environment before the switch: versions equal the list, `pip check`, imports and probe, the launcher of each installed plugin copy answering from it (an exit code 0 with no answer is a stop, not a pass), and each declared service started on a spare port from the new environment with `/health` and version compared; before the switch it snapshots every unit the release may write, stop or remove (file text, link and its target, or absence, enabled, active) into the release list, and stops on a masked unit of ours or a drop-in that sets `ExecStart` | any mismatch or red service check, an unreadable unit snapshot, a masked unit, or a drop-in |
 | 6 | `switch`, `restart` | writes `previous` before the link moves (never the own stamp), switches `current` atomically (`rule/deploy_env.md` § 2) under a lock on the data directory itself — `ship.lock` only carries the holder, so deleting it cannot free a second release — and re-checks the lock before the switch; a switch that moved the link but took too long rolls back like any other after-switch failure; then stops/disables/removes `replaces` units and records that disappeared, installs changed units, restarts a changed timer with `restart <name>.timer` (never starts the scheduled job), and restarts running services whose record says `may_restart`, checking `MainPID` and `ExecMainStartTimestampMonotonic` before and after, and the effective `ExecStart` after the restart against the unit file | a unit/restart failure, a restart that leaves the same process, or a drop-in that changed `ExecStart` |
 | 7 | `live_check` | asks `/health` on the live port for each declared service until the release deadline (30 s, profile key `ship_service_timeout`), compares the version, checks that the unit is active with a real main PID and that the listening socket belongs to its process tree (a foreign process answering on the port is not enough), checks timers and service `ExecStart`, or for a service without port and schedule checks that the unit is active with the same main PID over two reads one second apart | anything red — the command rolls back (§ 11) |
 | 8 | `publish` | updates the plugin copies (its § 2.1) last, after restart and live check are green; a failed publish leaves the machine running the new release with one copy still old, the list not `live`, and `--resume` finishes only that publish — no rollback | a copy that does not update |
+| 8a | `machine_lint_after` | machine `after` rules: the new generation, installed versions, services on it, previous generation, copies and current list | a stop is reported by rule name in the result; the release is already live and does not roll back |
 
 Until the switch the machine has not changed, so a failure there costs nothing; a red restart or live check rolls back before any plugin copy moves.
 
@@ -196,8 +199,8 @@ once (§ 7). The release command does the same after a landing; there is one imp
   removes the unit and reports it; `replaces` names older units that are still around under
   another name. Its status line pieces are removed by its own uninstall command.
 * **Outside `venvs/`:** an environment outside `venvs/` (the legacy `venv/` wrapper) is never
-  deleted by a release. `--audit` calls `deploy_lint --machine` (`tool/deploy_lint.md` § 5), which
-  names it when a unit, settings or command file still points into it.
+  deleted by a release. `deploy_lint --machine` (`tool/deploy_lint.md` § 5) names it when a
+  unit, settings or command file still points into it.
 * **Disk:** old environments are cleaned by the release command (`rule/deploy_env.md` § 2), check
   logs and old plugin copies by `gc` (`tool/deploy_integrate.md` § 7).
 
@@ -240,18 +243,20 @@ Rollback is steps 6–7 backwards and the release command performs it: `current`
 
 ## 12. Release checklist
 
-- [ ] reviewed by somebody other than the author
-- [ ] repositories landed from the dependency upwards, pins moved together with the locks
-- [ ] landed with green checks, `ahead` lists only the expected commits
-- [ ] pushed with the tag; for a public repository the private-words check ran
-- [ ] the release list names the new version, all ranges accept it
-- [ ] the new environment is built beside the active one and equals the list
-- [ ] the previous version can read what the new one writes, or the change is split in two releases
-- [ ] entry modules import, hooks answer, the service starts on a spare port
-- [ ] switched, services restarted, live check green, then plugin copies updated
-- [ ] the live page shows the released version and the change itself was seen
-- [ ] the previous environment is still there
-- [ ] services left on the old version are named in the report
+| id | rule | holder |
+|---|---|---|
+| checklist-review | reviewed by somebody other than the author | by hand: no check knows who reviewed the change |
+| checklist-dependency-order | repositories landed from the dependency upwards, pins moved together with the locks | by hand: no automated check sees the order across repositories |
+| checklist-green-ahead | landed with green checks, ahead lists only the expected commits | by hand: integrate runs the green checks; the reviewer reads the ahead list |
+| checklist-push-tag | pushed with the tag; for a public repository the private-words check ran | by hand: the push step sends the branch and runs the private-words gate; tags are pushed by hand |
+| checklist-release-list | the release list names the new version, all ranges accept it | deploy_ship:release_list |
+| checklist-new-env | the new environment is built beside the active one and equals the list | deploy_ship:build |
+| checklist-old-data | the previous version can read what the new one writes, or the change is split in two releases | by hand: gap § 4 is open — nothing tests an old version against new data |
+| checklist-imports-hooks-service | entry modules import, hooks answer, the service starts on a spare port | by hand: gap § 4 is open — the release check has no hook answer check; imports and the service spare port are checked by deploy_ship:check |
+| checklist-switch-restart-live-publish | switched, services restarted, live check green, then plugin copies updated | deploy_ship:publish |
+| checklist-live-page | the live page shows the released version and the change itself was seen | by hand: a person has to look at the live page |
+| checklist-previous-exists | the previous environment is still there | deploy_lint:previous_generation_complete |
+| checklist-old-services | services left on the old version are named in the report | deploy_ship:restart |
 
 ## 13. Check commands
 
@@ -286,5 +291,5 @@ systemctl --user cat <unit> | grep ExecStart                 # which environment
 * `rule/ecosystem.md` — layers and the API level; `guide/plugin.md` — installing; `rule/testing.md` — tests; `tool/deploy_sha.md` — static pages
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3325f1ba
+page          762f4087
 -->

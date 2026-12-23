@@ -13,23 +13,29 @@ git pin is short or disagrees with the lock, two services claim one port, a unit
 environment, `venvs/current` points at an incomplete generation, or a release list was left
 halfway without a living process. The tool checks those facts before or beside a release.
 
-`deploy_ship --audit` is a call of `deploy_lint --machine`; `deploy_ship --status` stays a
-separate read-only report. The tool reads files and local git tags; it never fetches, writes,
-switches, restarts a service or takes a lock.
+`deploy_precheck` runs the repository rules in the `land` stage as its `deploy_lint` row;
+`deploy_ship` runs all repository rules before a release, the machine `before` rules before it
+and the machine `after` rules after the live check. A continuing `--resume` or `--update` ship
+is the living release process, so its own intermediate release list is not an orphan. `deploy_lint --machine` is the read-only
+machine release audit. `deploy_ship --status` stays a separate read-only report. The tool reads
+files and local git tags; it never fetches, writes, switches, restarts a service or takes a lock.
 
 ## 2. Commands
 
 ```bash
 cct deploy_.deploy_lint <repo>
+cct deploy_.deploy_lint <repo> --stage land
 cct deploy_.deploy_lint --machine
+cct deploy_.deploy_lint --machine --stage before
 cct deploy_.deploy_lint --machine --data-dir <data> --claude-home <home>
 cct deploy_.deploy_lint <repo> --help
 ```
 
 `<repo>` is the repository root for the repository rules; empty means the current directory.
-`--machine` selects the machine rules. `--data-dir` overrides the runtime data directory, and
-`--claude-home` overrides the Claude home holding the plugin registry, settings and commands.
-The command exits 0 for `ok` and 1 for `stop`.
+`--machine` selects the machine rules. `--stage` filters to one explicit stage: repository
+`land` or `release`, machine `before` or `after`; empty runs them all. `--data-dir` overrides
+the runtime data directory, and `--claude-home` overrides the Claude home holding the plugin
+registry, settings and commands. The command exits 0 for `ok` and 1 for `stop`.
 
 ## 3. How it works
 
@@ -52,21 +58,22 @@ cause. The waiting row is printed as `wait`, never as `ok`.
 
 ## 4. Repository rules
 
-| Rule | What it checks | A stop names |
-|------|----------------|--------------|
-| `version_agrees` | every declaration of the core and of the tools member carries one version | the differing file and both values |
-| `floors_cover_pins` | the repository's core and tools floors are not lower than the versions in `uv.lock` or an exact pin in the requirements export; versions compare as PEP 440 versions | the floor file and the pinned release |
-| `git_pins_agree` | every git dependency is a full 40-character commit and pyproject, `uv.lock` and `requirements-pinned.txt` name the same one; a package named by the uv export header's `--no-emit-package` may be absent from the export, but a present pin must still agree | the short or differing pin |
-| `services_declare_cleanly` | each `service_/service.py` loads, names and ports are unique, and `replaces` names no declared service | the record and the duplicate or replacement |
-| `runtime_paths_only_current` | no unit template, shell/launcher script, service record field or setting default names a runtime environment outside `venvs/current`; a project `.venv` is legitimate. The named exception is the legacy plugin `venv/bin/python` fallback in launcher scripts, required by `rule/deploy_env.md` §2–§3 | the file, line or field and the path |
-| `unreleased_version_has_entry` | a version behind the newest local tag has a changelog or release entry **only where the repository already keeps one** | the package and the missing version |
-| `core_pins_agree` | every add-on pins the same core commit — the set of repositories (dependent roots and the repository itself), not one | the add-on and both commits |
-| `declared_version_has_tag` | every declared version has its git tag (`v<version>` or `<name>-v<version>`, by package) | the package and the missing tag |
-| `script_names_unique` | no console script name is declared by two packages of the repository | the script and both packages |
-| `entry_points_exist` | every entry point leads to an existing module and, when it names one, to a name the module defines | the entry point, the missing module or name |
-| `top_modules_unique` | no top module lives in both `src/` and the tools member | the module and both places |
-| `release_tree_clean` | nothing uncommitted and nothing unpushed at a release | the dirty files or the unpushed HEAD |
-| `min_api_level_agrees` | `min_api_level` is the same in `plugin.json` and in the extension registration, and covers every frozen core name the extension imports, at the level the name was frozen | the two numbers, or the uncovered name and its level |
+| Rule | Stage | What it checks | A stop names |
+|------|-------|----------------|--------------|
+| `version_agrees` | land | every declaration of the core and of the tools member carries one version | the differing file and both values |
+| `floors_cover_pins` | land | the repository's core and tools floors are not lower than the versions in `uv.lock` or an exact pin in the requirements export; versions compare as PEP 440 versions | the floor file and the pinned release |
+| `git_pins_agree` | land | every git dependency is a full 40-character commit and pyproject, `uv.lock` and `requirements-pinned.txt` name the same one; a package named by the uv export header's `--no-emit-package` may be absent from the export, but a present pin must still agree | the short or differing pin |
+| `services_declare_cleanly` | land | each `service_/service.py` loads, names and ports are unique, and `replaces` names no declared service | the record and the duplicate or replacement |
+| `runtime_paths_only_current` | land | no unit template, shell/launcher script, service record field or setting default names a runtime environment outside `venvs/current`; a project `.venv` is legitimate. The named exception is the legacy plugin `venv/bin/python` fallback in launcher scripts, required by `rule/deploy_env.md` §2–§3 | the file, line or field and the path |
+| `unreleased_version_has_entry` | release | a version behind the newest local tag has a changelog or release entry **only where the repository already keeps one** | the package and the missing version |
+| `core_pins_agree` | release | every add-on pins the same core commit — the set of repositories (dependent roots and the repository itself), not one | the add-on and both commits |
+| `declared_version_has_tag` | release | every declared version has its git tag (`v<version>` or `<name>-v<version>`, by package) | the package and the missing tag |
+| `script_names_unique` | land | no console script name is declared by two packages of the repository | the script and both packages |
+| `entry_points_exist` | land | every entry point leads to an existing module and, when it names one, to a name the module defines | the entry point, the missing module or name |
+| `top_modules_unique` | land | no top module lives in both `src/` and the tools member | the module and both places |
+| `release_tree_clean` | release | nothing uncommitted and no local commit is missing from the default branch; a checkout behind the pushed branch is not an unpushed commit | the dirty files or the HEAD with unpushed commits |
+| `min_api_level_agrees` | land | `min_api_level` is the same in `plugin.json` and in the extension registration, and covers every frozen core name the extension imports, at the level the name was frozen | the two numbers, or the uncovered name and its level |
+| `rule_holders_exist` | land | every rule table on `rule/deploy.md`, `rule/deploy_env.md` and `guide/deploy_ship.md` has a unique id, rule text and holder; holders name an existing deploy_lint rule, deploy_ship step, test `path::name` or `by hand: reason`, and every deploy_lint rule is named | the missing id, holder, test, step, lint rule or duplicate id |
 
 The version rule reads declarations through `deploy_version` (`deploy_version_places` and
 `deploy_version_read`), not through a second parser, and includes the package `__init__.py`
@@ -107,24 +114,41 @@ The changelog rule looks at local git tags only. Core tags are `v<version>` or
 repository keeps no changelog/release convention or has no tags; otherwise a differing current
 version needs an entry that contains that version.
 
+
+### 4.1 Rule ids and holders
+
+The three rule pages keep one table per page with `id`, `rule`, `holder`, matching the ids a
+reader can cite. `rule_holders_exist` is itself a `land` repository rule: a missing id or holder
+stops; a holder that names a missing lint rule, ship step or test stops; a `deploy_lint` rule
+that no page names stops; a repeated id stops. The holder forms are `deploy_lint:<rule>`,
+`deploy_ship:<step>`, `path::name` for a top-level test function, or `by hand: <reason>` when
+no automated check can hold the rule. Comparison is by exact identifier, never by wording.
+
 ## 5. Machine rules
 
-| Rule | What it checks | A stop names |
-|------|----------------|--------------|
-| `current_generation_complete` | `venvs/current` is a relative link to a generation with `bin/python`, a matching active stamp, and release lists whose stamps match; without a usable current list it is the one stop and the next five list-dependent rows wait | the link, marker, interpreter or list |
-| `installed_versions_match_list` | versions installed in the active generation equal the current release list's packages and locked versions | the package and both versions |
-| `services_run_current` | every declared service has its unit (and timer when scheduled), the unit and its running process use the current generation, decided by the real generation of the process (command line, environment, mapped files and the start time against the switch), not by the text `venvs/current`; a console-script shebang may name `venvs/<stamp>` when that stamp is what `venvs/current` resolves to, but any other generation stops; a unit counts only when its name is declared or named in `replaces`, or its text points into this data dir, and settings/command files count only when they point into this data dir | the unit, process, settings line or command line |
-| `previous_generation_complete` | the current release list names a previous generation that exists with its interpreter and stamp, and its list stamp when present | the missing or incomplete generation |
-| `release_lists_not_orphaned` | no list in `planned`, `built` or `checked` lacks a living release process holding the data directory's `ship.lock` | the list and its intermediate result |
-| `plugin_copies_match_list` | installed plugin copies equal the current release list in name, version and commit; the release-list fact `plugin_copy` says which rows need a copy, so git libraries and `subdirectory` members need none; versions compare as PEP 440 versions | the copy, the missing copy, the extra list row or the missing `plugin_copy` fact |
-| `no_bak_units` | no `*.bak*` file beside our units | the backup file |
-| `plugin_copies_within_keep` | not more old plugin copies than the documented keep (installed plus two); report only, never delete | the plugin and the count |
-| `registry_rows_have_folder` | every registry row's install folder exists | the row and the missing folder |
-| `no_dropin_changes_execstart` | no drop-in of our units sets `ExecStart` | the drop-in file |
-| `no_masked_unit` | no masked unit of ours (a link to `/dev/null`) | the unit |
-| `one_core_data_folder` | one folder under `plugins/data` holds the core's environments (`venvs/`) | the folders |
-| `current_moved_only_by_release` | the current generation's list is `live` (or `checked` while a release is in flight) — the link was moved by a release, not by hand | the generation and its result |
-| `installed_copies_not_newer_than_list` | installed copies are not newer than the release list they run from | the copy and both versions |
+| Rule | Stage | What it checks | A stop names |
+|------|-------|----------------|--------------|
+| `current_generation_complete` | after | `venvs/current` is a relative link to a generation with `bin/python`, a matching active stamp, and release lists whose stamps match; without a usable current list it is the one stop and the next five list-dependent rows wait | the link, marker, interpreter or list |
+| `installed_versions_match_list` | after | versions installed in the active generation equal the current release list's packages and locked versions | the package and both versions |
+| `services_run_current` | after | every declared service has its unit (and timer when scheduled), the unit and its running process use the current generation, decided by the real generation of the process (command line, environment, mapped files and the start time against the switch), not by the text `venvs/current`; a console-script shebang may name `venvs/<stamp>` when that stamp is what `venvs/current` resolves to, but any other generation stops; a unit counts only when its name is declared or named in `replaces`, or its text points into this data dir, and settings/command files count only when they point into this data dir | the unit, process, settings line or command line |
+| `previous_generation_complete` | after | the current release list names a previous generation that exists with its interpreter and stamp, and its list stamp when present | the missing or incomplete generation |
+| `release_lists_not_orphaned` | before | no list in `planned`, `built` or `checked` lacks a living release process (the data directory lock is held by a live process, or this run is a continuing `--resume`/`--update` ship) | the list and its intermediate result |
+| `plugin_copies_match_list` | after | installed plugin copies equal the current release list in name, version and commit; the release-list fact `plugin_copy` says which rows need a copy, so git libraries and `subdirectory` members need none; versions compare as PEP 440 versions | the copy, the missing copy, the extra list row or the missing `plugin_copy` fact |
+| `no_bak_units` | after | no `*.bak*` file beside our units | the backup file |
+| `plugin_copies_within_keep` | after | not more old plugin copies than the documented keep (installed plus two); report only, never delete | the plugin and the count |
+| `registry_rows_have_folder` | before | every registry row's install folder exists | the row and the missing folder |
+| `no_dropin_changes_execstart` | before | no drop-in of our units sets `ExecStart` | the drop-in file |
+| `no_masked_unit` | before | no masked unit of ours (a link to `/dev/null`) | the unit |
+| `one_core_data_folder` | before | one folder under `plugins/data` holds the core's environments (`venvs/`) | the folders |
+| `current_moved_only_by_release` | after | the current generation's list is `live` (or `checked` while a release is in flight) — the link was moved by a release, not by hand | the generation and its result |
+| `installed_copies_not_newer_than_list` | after | installed copies are not newer than the release list they run from | the copy and both versions |
+
+The `before` stage holds the rules that must hold on any machine before a release starts,
+including a machine that has never been released. The `after` stage holds the rules that judge
+the release's own result — the new generation, its list, the services, the previous generation
+and the plugin copies — so they run after the live check and cannot make a first release
+impossible. Harmless leftovers (backup units, old plugin copies) are named there too: they never
+hold a release.
 
 The current generation is read through `venvs/current`; the installed versions come from the
 site-packages metadata of that generation. The service rule uses the records stored in the
@@ -175,25 +199,27 @@ can fail. `test_every_rule_has_a_breaking_test` asserts that every name in
 port service, a timer, two releases so `previous` exists, and a git library in the list; the
 first asserts machine lint is `ok` with every machine rule decided, and the second starts from that
 release for the old-generation and missing-fact stops. The table is the one place a rule is
-registered: `(name, scope, function, waits_for)`. The code is split at the same boundary:
+registered: `(name, scope, stage, function, waits_for)`. The code is split at the same boundary:
 `deploy_lint_repo` holds the repository rules and their helpers, `deploy_lint_machine` the
 machine rules and their helpers, and `deploy_lint` the one table, report, formatter and CLI.
 The shared file walk, git ref snapshot and process command-line reader come from
-`clacoto_tools`. `deploy_ship_audit_test.py` keeps the status tests and proves that
-`deploy_ship --audit` calls the machine lint.
+`clacoto_tools`. `deploy_ship_test.py` proves the repository and machine lint rows run
+before the release and the `after` row after the live check; `deploy_ship_audit_test.py` keeps
+the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint --machine`.
 
 ## 9. Adjacent
 
 * `guide/deploy_ship.md` § 9 — adding/removing a package and the outside-`venvs/` note
-* `tool/deploy_ship.md` — the release command and its `--audit` / `--status` flags
+* `tool/deploy_ship.md` — the release command and its `--status` flag, and its lint rows
+* `rule/deploy.md` § 6, `rule/deploy_env.md` § 7, `guide/deploy_ship.md` § 12 — the rule ids and holders
 * `rule/deploy.md` — the five release rules and the remaining gaps
 * `rule/deploy_env.md` — the runtime environment and its legacy `venv/`
 * `rule/pattern_service.md` — the service record shape and its own lint rules
 * `tool/deploy_version.md` — version declarations and tags consumed by the repository rules
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c101ee62
-deploy_lint   0670dfbc  unverified
+page          3dcda611
+deploy_lint   05a17241  unverified
 deploy_lint_machine 3598ad1e  unverified
 deploy_lint_repo 187d10ec  unverified
 -->

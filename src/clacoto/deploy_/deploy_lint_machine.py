@@ -209,7 +209,7 @@ def _lint_rule_release_lists_not_orphaned(context):
                 'repair or remove the unreadable release list'))
             continue
         result = str(payload.get('result') or '')
-        if result in DEPLOY_LINT_INTERMEDIATE and not held:
+        if result in DEPLOY_LINT_INTERMEDIATE and not held and not context.get('release_live'):
             found.append(_lint_finding(
                 str(path),
                 f"release list {payload.get('stamp', path.stem)!r} is left in {result!r} "
@@ -639,24 +639,27 @@ def _lint_file_outside_refs(path, kind, data, text=None):
 
 
 def _lint_release_lock_held(data):
-    path = Path(data) / DEPLOY_LINT_RELEASE_LOCK
-    if not path.is_file():
-        return False
+    """True while a release holds the lock on the data directory itself.
+
+    `ship.lock` only names the holder; the release locks the directory, so that file's
+    flock says nothing about a live release.
+    """
+    directory = Path(data)
     try:
-        handle = open(path, 'r', encoding='utf-8')
+        fd = os.open(str(directory), os.O_RDONLY)
     except OSError:
         return False
     try:
         try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return True
         except OSError:
             return False
-        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        fcntl.flock(fd, fcntl.LOCK_UN)
         return False
     finally:
-        handle.close()
+        os.close(fd)
 
 
 # The one table: name, scope and small rule function. A finding is a stop; no findings is ok.

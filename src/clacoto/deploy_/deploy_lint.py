@@ -43,6 +43,7 @@ from clacoto.deploy_.deploy_lint_repo import (
     _lint_rule_git_pins_agree,
     _lint_rule_min_api_level_agrees,
     _lint_rule_release_tree_clean,
+    _lint_rule_rule_holders_exist,
     _lint_rule_runtime_paths_only_current,
     _lint_rule_script_names_unique,
     _lint_rule_services_declare_cleanly,
@@ -53,7 +54,8 @@ from clacoto.deploy_.deploy_lint_repo import (
 from clacoto.deploy_.deploy_ship_release import _ship_current_release, _ship_data_dir
 
 
-def deploy_lint(repo='', machine=False, data_dir='', claude_home=None) -> dict:
+def deploy_lint(repo='', machine=False, data_dir='', claude_home=None, stage='',
+                release_live=False) -> dict:
     """Run the repository or machine release rules and return one report with only ok or stop.
 
     Search: run deploy lint, repository release lint, machine release audit, fit to release.
@@ -63,6 +65,9 @@ def deploy_lint(repo='', machine=False, data_dir='', claude_home=None) -> dict:
         machine: True — run the machine rules against the runtime data directory.
         data_dir: the runtime data directory; empty — discover it from the Claude home.
         claude_home: the Claude home holding settings and the plugin registry; None — the default.
+        stage: empty — every rule; otherwise only rules whose explicit stage matches.
+        release_live: True — a continuing ship (--resume or --update) is the living release
+            process, so an intermediate release list is being continued, not orphaned.
 
     Returns:
         dict: `{ok, result, machine, repo, data_dir, claude_home, rules, error}`; `result` is
@@ -79,7 +84,8 @@ def deploy_lint(repo='', machine=False, data_dir='', claude_home=None) -> dict:
         'rules': [],
         'error': '',
     }
-    context = {'repo': None, 'data': None, 'claude_home': None}
+    context = {'repo': None, 'data': None, 'claude_home': None,
+               'release_live': bool(release_live)}
     if machine:
         data = _ship_data_dir(data_dir, claude_home)
         home = _lint_claude_home(claude_home)
@@ -102,8 +108,10 @@ def deploy_lint(repo='', machine=False, data_dir='', claude_home=None) -> dict:
         context['repo'] = root
         out['repo'] = str(root)
     rows = []
-    for name, scope, check, waits_for in _DEPLOY_LINT_RULES:
+    for name, scope, rule_stage, check, waits_for in _DEPLOY_LINT_RULES:
         if scope != ('machine' if machine else 'repo'):
+            continue
+        if stage and rule_stage != stage:
             continue
         if waits_for and not context.get('current_release'):
             rows.append({
@@ -152,39 +160,44 @@ def deploy_lint_format(res) -> str:
 
 
 _DEPLOY_LINT_RULES = (
-    ('version_agrees', 'repo', _lint_rule_version_agrees, ''),
-    ('floors_cover_pins', 'repo', _lint_rule_floors_cover_pins, ''),
-    ('git_pins_agree', 'repo', _lint_rule_git_pins_agree, ''),
-    ('core_pins_agree', 'repo', _lint_rule_core_pins_agree, ''),
-    ('declared_version_has_tag', 'repo', _lint_rule_declared_version_has_tag, ''),
-    ('script_names_unique', 'repo', _lint_rule_script_names_unique, ''),
-    ('entry_points_exist', 'repo', _lint_rule_entry_points_exist, ''),
-    ('top_modules_unique', 'repo', _lint_rule_top_modules_unique, ''),
-    ('release_tree_clean', 'repo', _lint_rule_release_tree_clean, ''),
-    ('min_api_level_agrees', 'repo', _lint_rule_min_api_level_agrees, ''),
-    ('services_declare_cleanly', 'repo', _lint_rule_services_declare_cleanly, ''),
-    ('runtime_paths_only_current', 'repo', _lint_rule_runtime_paths_only_current, ''),
-    ('unreleased_version_has_entry', 'repo', _lint_rule_unreleased_version_has_entry, ''),
-    ('current_generation_complete', 'machine',
+    ('version_agrees', 'repo', 'land', _lint_rule_version_agrees, ''),
+    ('floors_cover_pins', 'repo', 'land', _lint_rule_floors_cover_pins, ''),
+    ('git_pins_agree', 'repo', 'land', _lint_rule_git_pins_agree, ''),
+    ('core_pins_agree', 'repo', 'release', _lint_rule_core_pins_agree, ''),
+    ('declared_version_has_tag', 'repo', 'release', _lint_rule_declared_version_has_tag, ''),
+    ('script_names_unique', 'repo', 'land', _lint_rule_script_names_unique, ''),
+    ('entry_points_exist', 'repo', 'land', _lint_rule_entry_points_exist, ''),
+    ('top_modules_unique', 'repo', 'land', _lint_rule_top_modules_unique, ''),
+    ('release_tree_clean', 'repo', 'release', _lint_rule_release_tree_clean, ''),
+    ('min_api_level_agrees', 'repo', 'land', _lint_rule_min_api_level_agrees, ''),
+    ('services_declare_cleanly', 'repo', 'land', _lint_rule_services_declare_cleanly, ''),
+    ('runtime_paths_only_current', 'repo', 'land', _lint_rule_runtime_paths_only_current, ''),
+    ('unreleased_version_has_entry', 'repo', 'release',
+     _lint_rule_unreleased_version_has_entry, ''),
+    ('rule_holders_exist', 'repo', 'land', _lint_rule_rule_holders_exist, ''),
+    ('current_generation_complete', 'machine', 'after',
      _lint_rule_current_generation_complete, ''),
-    ('installed_versions_match_list', 'machine',
+    ('installed_versions_match_list', 'machine', 'after',
      _lint_rule_installed_versions_match_list, 'current_generation_complete'),
-    ('services_run_current', 'machine', _lint_rule_services_run_current, ''),
-    ('previous_generation_complete', 'machine',
+    ('services_run_current', 'machine', 'after', _lint_rule_services_run_current, ''),
+    ('previous_generation_complete', 'machine', 'after',
      _lint_rule_previous_generation_complete, 'current_generation_complete'),
-    ('release_lists_not_orphaned', 'machine',
+    ('release_lists_not_orphaned', 'machine', 'before',
      _lint_rule_release_lists_not_orphaned, ''),
-    ('plugin_copies_match_list', 'machine',
+    ('plugin_copies_match_list', 'machine', 'after',
      _lint_rule_plugin_copies_match_list, 'current_generation_complete'),
-    ('no_bak_units', 'machine', _lint_rule_no_bak_units, ''),
-    ('plugin_copies_within_keep', 'machine', _lint_rule_plugin_copies_within_keep, ''),
-    ('registry_rows_have_folder', 'machine', _lint_rule_registry_rows_have_folder, ''),
-    ('no_dropin_changes_execstart', 'machine', _lint_rule_no_dropin_changes_execstart, ''),
-    ('no_masked_unit', 'machine', _lint_rule_no_masked_unit, ''),
-    ('one_core_data_folder', 'machine', _lint_rule_one_core_data_folder, ''),
-    ('current_moved_only_by_release', 'machine',
+    ('no_bak_units', 'machine', 'after', _lint_rule_no_bak_units, ''),
+    ('plugin_copies_within_keep', 'machine', 'after',
+     _lint_rule_plugin_copies_within_keep, ''),
+    ('registry_rows_have_folder', 'machine', 'before',
+     _lint_rule_registry_rows_have_folder, ''),
+    ('no_dropin_changes_execstart', 'machine', 'before',
+     _lint_rule_no_dropin_changes_execstart, ''),
+    ('no_masked_unit', 'machine', 'before', _lint_rule_no_masked_unit, ''),
+    ('one_core_data_folder', 'machine', 'before', _lint_rule_one_core_data_folder, ''),
+    ('current_moved_only_by_release', 'machine', 'after',
      _lint_rule_current_moved_only_by_release, 'current_generation_complete'),
-    ('installed_copies_not_newer_than_list', 'machine',
+    ('installed_copies_not_newer_than_list', 'machine', 'after',
      _lint_rule_installed_copies_not_newer_than_list, 'current_generation_complete'),
 )
 
@@ -202,11 +215,13 @@ def _main(argv=None) -> int:
                     help='the runtime data directory (machine mode)')
     ap.add_argument('--claude-home', default='',
                     help='the Claude home holding the plugin registry and settings')
+    ap.add_argument('--stage', default='',
+                    help='only rules of this stage: land, release, before or after')
     ns = ap.parse_args(sys.argv[1:] if argv is None else argv)
     if ns.repo and ns.machine:
         ap.error('give either a repository or --machine, not both')
     res = deploy_lint(ns.repo, machine=ns.machine, data_dir=ns.data_dir,
-                      claude_home=ns.claude_home or None)
+                      claude_home=ns.claude_home or None, stage=ns.stage)
     print(deploy_lint_format(res))
     return 0 if res.get('ok') else 1
 

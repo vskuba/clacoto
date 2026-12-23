@@ -71,6 +71,7 @@ BREAKING = {
     'services_declare_cleanly': 'test_services_declare_cleanly_breaks',
     'runtime_paths_only_current': 'test_runtime_paths_only_current_breaks',
     'unreleased_version_has_entry': 'test_unreleased_version_has_entry_breaks_without_entry',
+    'rule_holders_exist': 'test_rule_holders_exist_breaks',
     'current_generation_complete': 'test_current_generation_complete_breaks',
     'installed_versions_match_list': 'test_installed_versions_match_list_breaks',
     'services_run_current': 'test_services_run_current_breaks',
@@ -620,6 +621,16 @@ def test_release_lists_not_orphaned_passes_with_a_live_lock(tmp_path, result, mo
     assert _rule(res, 'release_lists_not_orphaned')['status'] == 'ok'
 
 
+@pytest.mark.parametrize('result', ['planned', 'built', 'checked'])
+def test_release_lists_not_orphaned_accepts_a_continuing_ship(tmp_path, result, monkeypatch):
+    """A continuing --resume/--update is the living process that owns its list."""
+    fix = _make_machine(tmp_path, result=result)
+    monkeypatch.setattr(dm, '_lint_release_lock_held', lambda data: False)
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']), release_live=True)
+    assert _rule(res, 'release_lists_not_orphaned')['status'] == 'ok'
+
+
 def test_release_lists_not_orphaned_unreadable_list_stops(tmp_path):
     """Checks release lists not orphaned unreadable list stops."""
     fix = _make_machine(tmp_path)
@@ -633,13 +644,12 @@ def test_release_lock_held_sees_a_live_process(tmp_path):
     """Checks release lock held sees a live process."""
     data = tmp_path / 'data'
     data.mkdir()
-    (data / 'ship.lock').write_text('', encoding='utf-8')
-    script = ('import fcntl, sys, time\n'
-              'handle = open(sys.argv[1], "r")\n'
-              'fcntl.flock(handle.fileno(), fcntl.LOCK_EX)\n'
+    script = ('import fcntl, os, sys, time\n'
+              'fd = os.open(sys.argv[1], os.O_RDONLY)\n'
+              'fcntl.flock(fd, fcntl.LOCK_EX)\n'
               'print("locked", flush=True)\n'
               'time.sleep(30)\n')
-    child = subprocess.Popen([sys.executable, '-c', script, str(data / 'ship.lock')],
+    child = subprocess.Popen([sys.executable, '-c', script, str(data)],
                              stdout=subprocess.PIPE, text=True)
     try:
         assert child.stdout.readline().strip() == 'locked'
@@ -776,7 +786,7 @@ def test_real_release_machine_lint_breaks_on_old_generation_and_missing_fact(tmp
 
 def test_every_rule_has_a_breaking_test():
     """Checks every rule has a breaking test."""
-    names = {name for name, _scope, _check, _wait in dl._DEPLOY_LINT_RULES}
+    names = {name for name, _scope, _stage, _check, _wait in dl._DEPLOY_LINT_RULES}
     assert names == set(BREAKING)
     assert all(callable(globals()[name]) for name in BREAKING.values())
 
@@ -890,6 +900,40 @@ def test_release_tree_clean_breaks(tmp_path):
     _assert_stop(deploy_lint(str(root)), 'release_tree_clean')
 
 
+def test_release_tree_clean_breaks_on_a_commit_not_pushed(tmp_path):
+    """A local commit the default branch does not have stops the release."""
+    root = _make_repo(tmp_path)
+    _git(root, 'init', '-q', '-b', 'master')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'base')
+    bare = tmp_path / 'origin.git'
+    _git(tmp_path, 'init', '-q', '--bare', str(bare))
+    _git(root, 'remote', 'add', 'origin', str(bare))
+    _git(root, 'push', '-q', '-u', 'origin', 'master')
+    _write(root / 'ahead.txt', 'not pushed\n')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'ahead')
+    _assert_stop(deploy_lint(str(root)), 'release_tree_clean')
+
+
+def test_release_tree_clean_accepts_a_checkout_behind_its_branch(tmp_path):
+    """Nothing is unpushed when local HEAD is an ancestor of the pushed branch."""
+    root = _make_repo(tmp_path)
+    _git(root, 'init', '-q', '-b', 'master')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'base')
+    bare = tmp_path / 'origin.git'
+    _git(tmp_path, 'init', '-q', '--bare', str(bare))
+    _git(root, 'remote', 'add', 'origin', str(bare))
+    _git(root, 'push', '-q', '-u', 'origin', 'master')
+    _write(root / 'later.txt', 'pushed later\n')
+    _git(root, 'add', '-A')
+    _git(root, 'commit', '-qm', 'later')
+    _git(root, 'push', '-q', 'origin', 'master')
+    _git(root, 'reset', '--hard', 'HEAD~1')
+    _assert_ok(deploy_lint(str(root)))
+
+
 def test_min_api_level_agree_good(tmp_path):
     """One number in both places, covering the frozen names the extension imports."""
     root = _extension_repo(
@@ -996,6 +1040,76 @@ def test_installed_copies_not_newer_than_list_breaks(tmp_path):
     _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
                              claude_home=str(fix['claude'])),
                  'installed_copies_not_newer_than_list')
+
+
+def test_rule_holders_exist_breaks(tmp_path):
+    """Missing ids/holders, bad holders, duplicate ids and unnamed lint rules all stop."""
+    cases = [
+        ('missing id', ['| | rule | deploy_lint:version_agrees |'], 'no id'),
+        ('missing holder', ['| r0 | rule | |'], 'no holder'),
+        ('missing by-hand reason', ['| r0 | rule | by hand: |'], 'no reason'),
+        ('unknown lint', ['| r0 | rule | deploy_lint:not_a_rule |'], 'not a deploy_lint rule'),
+        ('unknown step', ['| r0 | rule | deploy_ship:not_a_step |'], 'not a deploy_ship step'),
+        ('missing test file', ['| r0 | rule | tests/nope_test.py::test_x |'],
+         'does not exist'),
+        ('missing test name', ['| r0 | rule | tests/sample_test.py::test_nope |'],
+         'no top-level test'),
+        ('duplicate id', ['| r0 | one | deploy_lint:version_agrees |',
+                          '| r0 | two | deploy_lint:version_agrees |'], 'already used'),
+    ]
+    for index, (label, extra, expected) in enumerate(cases):
+        root = _make_repo(tmp_path / f'case{index}')
+        rows = _holder_rows()
+        if label == 'duplicate id':
+            rows = [rows[0]] + [rows[0]] + rows[1:]
+        else:
+            rows = extra + rows[1:]
+        _write(root / 'docs' / 'rule' / 'deploy.md', _holder_table(rows))
+        if 'test file' in label or 'test name' in label:
+            _write(root / 'tests' / 'sample_test.py', 'def test_nope_placeholder():\n    pass\n')
+        res = deploy_lint(str(root))
+        _assert_stop(res, 'rule_holders_exist')
+        row = _rule(res, 'rule_holders_exist')
+        assert any(expected in one['fact'] for one in row['findings']), (label, row)
+
+    root = _make_repo(tmp_path / 'orphan')
+    rows = _holder_rows(skip=('version_agrees',))
+    _write(root / 'docs' / 'rule' / 'deploy.md', _holder_table(rows))
+    res = deploy_lint(str(root))
+    _assert_stop(res, 'rule_holders_exist')
+    assert any('version_agrees' in one['fact'] and 'no rule holder' in one['fact']
+               for one in _rule(res, 'rule_holders_exist')['findings'])
+
+
+def test_rule_holders_exist_good_with_test_and_by_hand(tmp_path):
+    """A page with all lint rules, a real test holder and a by-hand reason is green."""
+    root = _make_repo(tmp_path)
+    _write(root / 'tests' / 'sample_test.py', 'def test_ok():\n    pass\n')
+    rows = _holder_rows() + [
+        '| test-row | a test-held rule | tests/sample_test.py::test_ok |',
+        '| hand-row | a hand-held rule | by hand: a person reads this |',
+    ]
+    _write(root / 'docs' / 'rule' / 'deploy.md', _holder_table(rows))
+    res = deploy_lint(str(root))
+    _assert_ok(res)
+
+
+def test_rule_holders_exist_skips_without_rule_pages(tmp_path):
+    """A repository without deploy rule pages is not checked by the holder rule."""
+    root = _make_repo(tmp_path)
+    res = deploy_lint(str(root))
+    _assert_ok(res)
+
+
+def test_stage_filter_runs_only_named_rules(tmp_path):
+    """The stage filter selects the explicit rule stage, not a rule name."""
+    root = _make_repo(tmp_path)
+    land = deploy_lint(str(root), stage='land')
+    assert [one['rule'] for one in land['rules']] == [
+        name for name, scope, stage, _check, _wait in dl._DEPLOY_LINT_RULES
+        if scope == 'repo' and stage == 'land']
+    assert 'rule_holders_exist' in {one['rule'] for one in land['rules']}
+    assert 'release_tree_clean' not in {one['rule'] for one in land['rules']}
 
 
 def _write(path, text):
@@ -1219,6 +1333,8 @@ def _real_release_machine(tmp_path, monkeypatch):
            'version = 1\n[[package]]\nname = "ui-kit"\nversion = "1.0.0"\n'
            'source = { git = "' + str(library_bare) + '?rev=' + library_head + '#' +
            library_head + '" }\n')
+    _write(repo / 'requirements-pinned.txt',
+           'ui-kit @ git+' + library_bare.as_uri() + '@' + library_head + '\n')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'add the ui-kit library')
     _git(repo, 'push', '-q', 'origin', 'master')
@@ -1239,6 +1355,9 @@ def _real_release_machine(tmp_path, monkeypatch):
         pyproject = repo / 'pyproject.toml'
         pyproject.write_text(pyproject.read_text(encoding='utf-8').replace(
             'version = "0.1.0"', 'version = "0.2.0"'), encoding='utf-8')
+        init = repo / 'clacoto' / '__init__.py'
+        init.write_text(init.read_text(encoding='utf-8').replace(
+            '__version__ = "0.1.0"', '__version__ = "0.2.0"'), encoding='utf-8')
         _git(repo, 'add', '-A')
         _git(repo, 'commit', '-qm', 'bump the core')
         _git(repo, 'push', '-q', 'origin', 'master')
@@ -1321,3 +1440,16 @@ def _extension_repo(tmp_path, manifest_level, registered_level, imports=''):
 
 def _unit_env(monkeypatch, fix):
     monkeypatch.setenv('CLACOTO_SERVICE_UNIT_DIR', str(fix['units']))
+
+
+def _holder_table(rows):
+    return '\n'.join(['# Rules', '', '| id | rule | holder |', '|---|---|---|'] + rows) + '\n'
+
+
+def _holder_rows(skip=()):
+    rows = []
+    for index, (name, *_rest) in enumerate(dl._DEPLOY_LINT_RULES):
+        if name in skip:
+            continue
+        rows.append(f'| r{index} | rule {index} | deploy_lint:{name} |')
+    return rows

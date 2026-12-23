@@ -11,9 +11,9 @@ import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
-import clacoto.deploy_.deploy_ship_audit as da
 from claude_plugin import claude_plugin_venv
 from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
+from clacoto.deploy_.deploy_lint import _DEPLOY_LINT_RULES
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 
 def test_no_push_without_flag_stops_after_land_and_resume_pushes(tmp_path):
@@ -299,10 +299,71 @@ def test_push_sends_the_checked_sha_and_dry_run_shows_the_same_ref(tmp_path, mon
     res = ds.deploy_ship(race_repo, ['feature'], push=True,
                          worktree_root=tmp_path / 'race-base',
                          claude_home=tmp_path / 'race-claude')
-    assert res['ok'], res['error']
+    assert not res['ok']
     checked = res['head']
     assert _git(race_remote, 'rev-parse', 'master') == checked
     assert moved and moved[0] != checked
+    assert _git(race_repo, 'rev-parse', 'master') == moved[0]
+    row = _row(res, 'deploy_lint')
+    assert row['result'] == 'failed'
+    assert 'release_tree_clean' in row['detail']
+    assert not any(one['step'] == 'release_list' for one in res['steps'])
+
+
+def test_machine_before_stop_keeps_the_release_from_starting(tmp_path, monkeypatch):
+    """A `before` machine rule stop runs before the release list and changes nothing."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    for name in ('clacoto-one', 'clacoto-two'):
+        (tmp_path / 'claude' / 'plugins' / 'data' / name / 'venvs').mkdir(parents=True)
+
+    res = ds.deploy_ship(repo, ['feature'], push=True,
+                         worktree_root=tmp_path / 'base', claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    row = _row(res, 'machine_lint')
+    assert row['result'] == 'failed' and 'one_core_data_folder' in row['detail']
+    assert not any(one['step'] == 'release_list' for one in res['steps'])
+    assert _git(repo, 'rev-parse', 'master') == _git(remote, 'rev-parse', 'master')
+
+
+def test_harmless_leftovers_do_not_hold_a_release():
+    """Old backups and plugin copies are named after a release; they never keep one from starting."""
+    stages = {one[0]: one[2] for one in _DEPLOY_LINT_RULES}
+    assert stages['no_bak_units'] == stages['plugin_copies_within_keep'] == 'after'
+
+
+def test_machine_after_stop_is_named_and_the_release_stays_live(tmp_path, monkeypatch):
+    """An `after` machine rule stop is reported by name without rolling the live release back."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    real_lint = ds.deploy_lint
+
+    def lint(repo='', machine=False, data_dir='', claude_home=None, stage='',
+             release_live=False):
+        out = real_lint(repo=repo, machine=machine, data_dir=data_dir,
+                        claude_home=claude_home, stage=stage,
+                        release_live=release_live)
+        if machine and stage == 'after':
+            out.update(ok=False, result='stop', rules=[{
+                'rule': 'current_generation_complete', 'status': 'stop',
+                'findings': [{'file': 'venvs/current', 'fact': 'after test stop',
+                              'fix': 'repair the generation'}]}])
+        return out
+
+    monkeypatch.setattr(ds, 'deploy_lint', lint)
+    res = ds.deploy_ship(repo, ['feature'], push=True,
+                         worktree_root=tmp_path / 'base', claude_home=tmp_path / 'claude')
+
+    assert res['ok'], res['error']
+    row = _row(res, 'machine_lint_after')
+    assert row['result'] == 'failed' and 'current_generation_complete' in row['detail']
+    assert 'current_generation_complete' in res['error']
+    latest = sorted((Path(res['data_dir']) / 'releases').glob('*.json'))[-1]
+    assert json.loads(latest.read_text(encoding='utf-8'))['result'] == 'live'
+
 
 def test_identity_gate_refuses_when_rev_list_cannot_read(tmp_path, monkeypatch):
     """A failing git rev-list refuses the push instead of looking like an empty range."""

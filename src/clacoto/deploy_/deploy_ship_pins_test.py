@@ -11,7 +11,6 @@ import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
-import clacoto.deploy_.deploy_ship_audit as da
 from claude_plugin import claude_plugin_venv
 from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
@@ -22,7 +21,7 @@ def test_no_push_next_command_keeps_pins_when_asked(tmp_path, monkeypatch):
     _feature(repo)
     _fake_bins(tmp_path, monkeypatch)
     res = ds.deploy_ship(repo, ['feature'], push=False, pins=True,
-                         worktree_root=tmp_path / 'base',
+                         worktree_root=tmp_path / 'pins-base-scratch',
                          claude_home=tmp_path / 'claude')
 
     assert res['ok']
@@ -45,7 +44,7 @@ def test_pins_bump_two_packages_with_subdirectory_and_resume_is_idempotent(tmp_p
     monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
 
     res = ds.deploy_ship(base, ['feature'], push=True, pins=True,
-                         worktree_root=tmp_path / 'base', claude_home=tmp_path / 'claude')
+                         worktree_root=tmp_path / 'pins-base-scratch', claude_home=tmp_path / 'claude')
 
     assert res['ok'], res['error']
     pins = _row(res, 'pins')
@@ -70,7 +69,7 @@ def test_pins_bump_two_packages_with_subdirectory_and_resume_is_idempotent(tmp_p
     first_commit = _git(consumer, 'rev-parse', branch)
 
     resumed = ds.deploy_ship(base, None, push=True, resume=True, pins=True,
-                             worktree_root=tmp_path / 'base',
+                             worktree_root=tmp_path / 'pins-base-scratch',
                              claude_home=tmp_path / 'claude')
 
     assert resumed['ok'], resumed['error']
@@ -91,7 +90,7 @@ def test_pins_failure_leaves_the_worktree_and_resume_finishes_it(tmp_path, monke
     monkeypatch.setenv('PINS_OK', '0')
 
     failed = ds.deploy_ship(base, ['feature'], push=True, pins=True,
-                            worktree_root=tmp_path / 'base',
+                            worktree_root=tmp_path / 'pins-base-scratch',
                             claude_home=tmp_path / 'claude')
 
     assert not failed['ok']
@@ -99,13 +98,13 @@ def test_pins_failure_leaves_the_worktree_and_resume_finishes_it(tmp_path, monke
     assert pins['result'] == 'failed' and pins['reason'] == 'pins_failed'
     head = failed['head']
     branch = f'ship-pins-{head[:12]}'
-    worktree = tmp_path / 'base' / 'consumer-ship-pins'
+    worktree = tmp_path / 'pins-base-scratch' / 'consumer-ship-pins'
     assert worktree.is_dir()
     assert 'regenerated.txt' not in _git(consumer, 'ls-tree', '-r', '--name-only', branch)
 
     monkeypatch.setenv('PINS_OK', '1')
     resumed = ds.deploy_ship(base, None, push=True, resume=True, pins=True,
-                             worktree_root=tmp_path / 'base',
+                             worktree_root=tmp_path / 'pins-base-scratch',
                              claude_home=tmp_path / 'claude')
 
     assert resumed['ok'], resumed['error']

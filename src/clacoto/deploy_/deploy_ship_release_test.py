@@ -11,7 +11,6 @@ import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
-import clacoto.deploy_.deploy_ship_audit as da
 from claude_plugin import claude_plugin_venv
 from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
@@ -91,9 +90,9 @@ def test_update_mode_skips_landing_and_push_and_uses_the_local_release_head(tmp_
     assert _row(first, 'push')['reason'] == 'update'
     old_remote = _git(repo, 'rev-parse', 'master')
     path = repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', '0.2.0'),
-                    encoding='utf-8')
+    _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'new package version')
+    _git(repo, 'push', '-q', 'origin', 'master')
     head = _git(repo, 'rev-parse', 'master')
 
     def forbidden(*args, **kwargs):
@@ -107,7 +106,8 @@ def test_update_mode_skips_landing_and_push_and_uses_the_local_release_head(tmp_
     assert _row(again, 'integrate')['result'] == 'skipped'
     assert _row(again, 'push')['result'] == 'skipped'
     assert _git(repo, 'rev-parse', 'master') == head
-    assert _git(repo, 'rev-parse', 'origin/master') == old_remote
+    assert _git(repo, 'rev-parse', 'origin/master') == head
+    assert old_remote != head
     data = Path(again['data_dir'])
     latest = json.loads(sorted((data / 'releases').glob('*.json'))[-1].read_text(encoding='utf-8'))
     assert latest['packages'][0]['version'] == '0.2.0'
@@ -151,18 +151,19 @@ def test_release_reads_its_base_after_taking_the_lock(tmp_path, monkeypatch):
         other_pyproject.read_text(encoding='utf-8').replace('name = "clacoto"', 'name = "other"'),
         encoding='utf-8')
     _commit(other, 'pyproject.toml', other_pyproject.read_text(encoding='utf-8'), 'other package')
+    _git(other, 'push', '-q', 'origin', 'master')
     second = ds.deploy_ship(other, update=True, worktree_root=tmp_path / 'other-base',
                             claude_home=claude)
     assert second['ok'], second['error']
 
     core_pyproject = repo / 'pyproject.toml'
-    core_pyproject.write_text(
-        core_pyproject.read_text(encoding='utf-8').replace('0.1.0', '0.1.1'), encoding='utf-8')
+    _bump_core_version(repo, '0.1.0', '0.1.1')
     _commit(repo, 'pyproject.toml', core_pyproject.read_text(encoding='utf-8'), 'core bump')
+    _git(repo, 'push', '-q', 'origin', 'master')
 
-    other_pyproject.write_text(
-        other_pyproject.read_text(encoding='utf-8').replace('0.1.0', '0.2.0'), encoding='utf-8')
+    _bump_core_version(other, '0.1.0', '0.2.0')
     _commit(other, 'pyproject.toml', other_pyproject.read_text(encoding='utf-8'), 'other bump')
+    _git(other, 'push', '-q', 'origin', 'master')
 
     original = ds._ship_release_lock_acquire
     fired = [False]

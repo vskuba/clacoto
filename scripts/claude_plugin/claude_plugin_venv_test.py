@@ -562,15 +562,16 @@ def test_twenty_stale_hooks_with_dead_lock_start_at_once(tmp_path, monkeypatch):
 
     monkeypatch.setattr(claude_plugin_venv, '_venv_spawn_build', record_spawn)
 
+    waits = []                               # a wait is a call to sleep, not a number of seconds
+    monkeypatch.setattr(claude_plugin_venv.time, 'sleep', waits.append)
+
     def one_start(_):
-        started = time.monotonic()
-        report = claude_plugin_venv.claude_plugin_venv_ensure(ROOT, data)
-        return report, time.monotonic() - started
+        return claude_plugin_venv.claude_plugin_venv_ensure(ROOT, data)
 
     with ThreadPoolExecutor(max_workers=20) as pool:
         results = list(pool.map(one_start, range(20)))
-    assert all(report['ok'] and report['action'] == 'stale' for report, _ in results), results
-    assert max(elapsed for _, elapsed in results) < 2.0    # no wait, no 4-minute hang
+    assert all(report['ok'] and report['action'] == 'stale' for report in results), results
+    assert waits == []                                     # no wait, no 4-minute hang
     assert spawns == []                                    # the working venv serves as is
 
 

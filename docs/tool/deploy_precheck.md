@@ -28,7 +28,7 @@ The checks are split in half by **whose rule they hold**, and the split is decid
 
 | Scope | Checks | Asked of |
 |-------|--------|----------|
-| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `pattern_lint` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself; `docs_lint` and `pattern_lint` self-scope (the docs switch and the matched pattern files decide) |
+| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint`, `pattern_lint` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself; `docs_lint`, `deploy_lint` and `pattern_lint` self-scope (the docs switch, the deploy rule pages and the matched pattern files decide) |
 | conventions | `cyrillic`, `lint`, `debt`, `env`, `alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `tools_face`, `instead`, `hooks`, `memory` (`DEPLOY_PRECHECK_CONVENTIONS`) | a repository **of the ecosystem** only: the layer's own checkout, or one with tools on the layer, the layer vendored, or `clacoto` among its dependencies |
 
 A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
@@ -77,6 +77,13 @@ upstream..HEAD, and `instead`, `dead` and `keys`, which stay on the departing se
 ⚠ The selection goes **by files**, not by lines: a find in a file you touched shows even if the
 line is old. This is a deliberate trade — checking against line ranges would cost more than it
 saves.
+
+**The repository release rules (`deploy_lint`).** This row reads the whole repository in the
+`land` stage of `deploy_lint`: version agreement, floors, git pins, service declarations, entry
+points, unique top modules and scripts, runtime paths, the API level and the rule-holder table.
+Release-only rules (`release_tree_clean`, tags, cross-repository core pins and an unreleased
+changelog entry) stay in `deploy_ship`, so a local commit, an unpushed branch or an unlanded
+dependency never blocks a land. Machine rules run in `deploy_ship`, not here.
 
 **The debt ratchet (`debt`).** The departing selection keeps a deploy from demanding the whole
 debt at once — but it also lets the debt grow unseen, because an old file's new violation can
@@ -212,11 +219,11 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          11a9bc77
+page          d94ae459
 deploy_conflict ef51b863
 deploy_hooks  cdfe317e
 deploy_lock   1025042c
 deploy_plugin 52bdd5e3
-deploy_precheck 75b84d54
+deploy_precheck a4077ce1
 deploy_smoke  72040e55
 -->

@@ -1,14 +1,13 @@
-"""Read-only ship state: `--status` and the machine release audit.
-Search: ship status, is the land pushed, installed plugin version, service running,
-read-only release audit, machine release lint.
+"""Read-only ship status: the state of a land, its plugin copies, services and pins.
+
+Search: ship status, is the land pushed, installed plugin version, service running.
 Documentation: deploy_ship
-`deploy_ship_audit_status` reads git, the plugin registry and the declared services;
-`deploy_ship_audit` delegates the release rules to `deploy_lint(machine=True)`.
-Both are read-only and never lock, log, write, install, restart or push.
+`deploy_ship_audit_status` reads git, the plugin registry and the declared services.
+It is read-only and never locks, logs, writes, installs, restarts or pushes; the machine
+release rules are `deploy_lint --machine`.
 """
 from pathlib import Path
 
-from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.deploy_.deploy_plugin import (
     deploy_plugin_identity,
     deploy_plugin_installed_info,
@@ -98,17 +97,6 @@ def deploy_ship_audit_status(repo, claude_home=None, data_dir='') -> dict:
     except Exception as bad:                         # noqa: BLE001 — status reports the reason
         out.update(ok=False, error=str(bad) or type(bad).__name__)
     return out
-
-
-def deploy_ship_audit(repo='', data_dir='', claude_home=None) -> dict:
-    """Read-only machine release audit, delegated to `deploy_lint(machine=True)`.
-
-    Search: release rules audit, section 9 check, machine release lint, read-only release audit.
-    """
-    res = deploy_lint(machine=True, data_dir=data_dir, claude_home=claude_home)
-    if repo:
-        res['repo'] = str(Path(repo).resolve())
-    return res
 
 
 def _ship_installed_state(main, head, claude_home):

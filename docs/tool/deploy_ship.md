@@ -17,19 +17,19 @@ cct deploy_.deploy_ship <repo> <branch> [<branch> ...] [--push] [--dry-run]
 cct deploy_.deploy_ship <repo> --resume [--push] [--pins]
 cct deploy_.deploy_ship <repo> --update [--dry-run]
 cct deploy_.deploy_ship --status <repo>
-cct deploy_.deploy_ship --audit <repo>
 ```
 
 `--push` is explicit: without it the run stops after the landing and prints the command that
 continues. `--resume` continues an already landed branch; `--update` skips landing and push and
-uses the installed plugin copies. `--dry-run` prints commands and changes nothing. `--status`
-and `--audit` are read-only. `--pins` prepares consumer pin-bump worktree branches after the
-release, never lands or pushes them.
+uses the installed plugin copies. `--dry-run` prints commands and changes nothing. `--status` is read-only. `--pins`
+prepares consumer pin-bump worktree branches after the release, never lands or pushes them.
+`deploy_lint --machine` is the read-only machine release audit.
 
 The command is split by job: `deploy_ship` owns the order, report and exit codes;
 `deploy_ship_release` discovers packages, versions, stamp and states; `deploy_ship_switch` builds,
 checks, switches, applies service records and rolls back; `deploy_ship_pins` prepares consumer
-pins; `deploy_ship_audit` implements `--status` and delegates `--audit` to `deploy_lint --machine`.
+pins; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
+`deploy_lint --machine`.
 The shared command, git, timeout,
 log and profile-token mechanics live once in `deploy_integrate`, the shared helper module used by the landing loop and
 the ship modules; the synthetic-repo and fake-tool fixtures for those modules' tests live in
@@ -40,7 +40,11 @@ the ship modules; the synthetic-repo and fake-tool fixtures for those modules' t
 The report is one table row per step with `step`, `result`, `seconds` and `reason`; a failed row
 carries its detail and the log path. A run returns non-zero on the first failed step. The step
 order and what stops each step are in [the guide's step table](../guide/deploy_ship.md#3-the-release-steps);
-this page does not repeat that table.
+this page does not repeat that table. Before the release list is prepared `deploy_lint` runs
+**all repository rules** (so `release_tree_clean` and tags hold this release) and `machine_lint`
+runs the machine `before` rules; a stop there means the release never starts. After the live
+check and publish `machine_lint_after` runs the machine `after` rules: the release is already
+live, so a stop is reported by rule name in the result and does not roll it back.
 
 The release list is built from the repository's core and tools member, every installed Python
 extension from the plugin registry (enabled or not), and git libraries those packages declare.
@@ -104,8 +108,8 @@ not red. `after_release` text is printed as `next:` and never executed.
 
 | Code | Meaning |
 |---|---|
-| 0 | every step succeeded, or a step was skipped with a successful run (`--dry-run`, a missing `--push`) |
-| 1 | a step failed, or `--status` / `--audit` reported a red state |
+| 0 | every step succeeded, a step was skipped with a successful run (`--dry-run`, a missing `--push`), or a live release carries an `after` rule note |
+| 1 | a step failed or a pre-release lint stopped, or `--status` reported a red state |
 | 2 | command-line usage error: missing repository, branches with `--update` or `--resume`, unknown option |
 
 A failed release leaves the previous `current` active. If the failure comes after the switch,
@@ -134,6 +138,10 @@ previous environment always stays, also one older than release lists; it is the 
 * **The live check is red after a release.** The release has already rolled back; read the failed
   environment and its log, fix the cause, then land and release again. Never edit `venvs/current`
   by hand.
+* **A machine `after` rule stopped after a live release.** The release remains live and the
+  result names each stopped rule; run `deploy_lint --machine --stage after` to read the facts
+  and fix the machine before the next release. The `before` rows would not have let that release
+  start.
 
 ## 6. Related
 
@@ -143,9 +151,9 @@ previous environment always stays, also one older than release lists; it is the 
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          10719a57
-deploy_ship   bcd660b9  unverified
-deploy_ship_audit a7b1a4b5  unverified
+page          01d6467e
+deploy_ship   f227eacb  unverified
+deploy_ship_audit 21b5c1a8  unverified
 deploy_ship_pins b1f9916d  unverified
 deploy_ship_release afa7b196  unverified
 deploy_ship_switch fd7032b3  unverified

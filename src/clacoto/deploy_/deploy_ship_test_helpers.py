@@ -16,7 +16,6 @@ import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
-import clacoto.deploy_.deploy_ship_audit as da
 from claude_plugin import claude_plugin_venv
 from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 from clacoto_tools.config_.config_root import config_root_layer_checkout
@@ -346,6 +345,17 @@ def _commit(repo, rel, text, message, identity=None):
     _git(repo, 'commit', '-qm', message, identity=identity)
 
 
+def _bump_core_version(repo, old='0.1.0', new='0.2.0'):
+    """Rewrite every declared core version place the synthetic repos carry."""
+    for relative in ('pyproject.toml', '.claude-plugin/plugin.json', 'clacoto/__init__.py'):
+        path = Path(repo) / relative
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding='utf-8')
+        if old in text:
+            path.write_text(text.replace(old, new), encoding='utf-8')
+
+
 def _profile(extra=None):
     """The default synthetic check profile plus overrides."""
     data = {'precheck': 'true', 'lint': 'true', 'test': 'true', 'smoke': 'true'}
@@ -373,7 +383,7 @@ def _make_repo(tmp_path, name='demo', remote=True, plugin=False, profile=None):
     if plugin:
         manifest = repo / '.claude-plugin' / 'plugin.json'
         manifest.parent.mkdir(parents=True, exist_ok=True)
-        manifest.write_text(json.dumps({'name': name, 'version': '1.0.0'}) + '\n',
+        manifest.write_text(json.dumps({'name': name, 'version': '0.1.0'}) + '\n',
                             encoding='utf-8')
         _git(repo, 'add', '-A')
         _git(repo, 'commit', '-qm', 'plugin manifest')
@@ -432,8 +442,9 @@ def _registry(claude_home, key, commit, version):
     """Write a minimal installed_plugins.json the way a Claude install records a plugin."""
     path = Path(claude_home) / 'plugins' / 'installed_plugins.json'
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = {'plugins': {key: [{'installPath': str(Path(claude_home) / 'plugins' / 'cache' /
-                                                     'demo' / commit),
+    install = Path(claude_home) / 'plugins' / 'cache' / 'demo' / commit
+    install.mkdir(parents=True, exist_ok=True)
+    data = {'plugins': {key: [{'installPath': str(install),
                                'gitCommitSha': commit, 'version': version}]}}
     path.write_text(json.dumps(data), encoding='utf-8')
 
@@ -462,8 +473,9 @@ if args[:2] == ['plugin', 'update']:
     path = os.path.join(home, 'plugins', 'installed_plugins.json')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     version = os.environ.get('FAKE_CLAUDE_VERSION', '1.0.0')
-    data = {'plugins': {key: [{'installPath': os.path.join(home, 'plugins', 'cache',
-                                                           'demo', sha),
+    install = os.path.join(home, 'plugins', 'cache', 'demo', sha)
+    os.makedirs(install, exist_ok=True)
+    data = {'plugins': {key: [{'installPath': install,
                                'gitCommitSha': sha, 'version': version}]}}
     with open(path, 'w') as handle:
         json.dump(data, handle)
@@ -706,4 +718,4 @@ def _ship_machine_state(data_dir, claude_home=None):
     return {'current': current, 'units': units, 'services': services,
             'plugins': plugins, 'releases': releases, 'generations': generations}
 
-__all__ = ['_ship_machine_state', '_FAKE_RELEASE_FLAGS', '_isolated_home', '_fake_release_env', '_make_release_package', '_make_release_repo', '_service_record', '_patch_service_discover', '_make_service_package', '_add_registry_entry', '_use_real_release_env', '_hide_uv', '_row', '_cli', '_git', '_commit', '_profile', '_write_profile_file', '_make_repo', '_bare', '_feature', '_make_consumer', '_registry', '_fake_bins', '_IDENTITY']
+__all__ = ['_ship_machine_state', '_FAKE_RELEASE_FLAGS', '_isolated_home', '_fake_release_env', '_make_release_package', '_make_release_repo', '_service_record', '_patch_service_discover', '_make_service_package', '_add_registry_entry', '_use_real_release_env', '_hide_uv', '_row', '_cli', '_git', '_commit', '_bump_core_version', '_profile', '_write_profile_file', '_make_repo', '_bare', '_feature', '_make_consumer', '_registry', '_fake_bins', '_IDENTITY']

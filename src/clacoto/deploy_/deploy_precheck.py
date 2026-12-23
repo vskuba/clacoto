@@ -29,6 +29,7 @@ every deploy, and it is needed exactly every time.
 | `lint`        | `code_lint`         | the tool pattern: order, names, Search lines (`docs/rule/pattern_tool.md`) |
 | `docs_lint`   | `docs_lint`         | a documentation page breaking the docs pattern — caught here, before the suite, not three minutes into it |
 | `pattern_lint` | `pattern_lint`     | a pattern-rule stop **new against the base** (plugin, skill, service, settings) — an old stop is debt, not a hold |
+| `deploy_lint` | `deploy_lint` repository rules, `land` stage | a repository rule a landing can hold: versions, floors, git pins, entry points, service declarations, runtime paths, or a deploy rule without an existing holder — release-only rules do not block a land |
 | `debt`        | `code_lint` (`--full` counts) | a rule whose whole-repo debt **grew** since the base — the ratchet: paying debt is optional, adding it is not |
 | `env`         | `config_env`        | the env registry docs page drifted from `config_.config_env` — the table lies about a variable |
 | `alias`       | `clacoto_alias`     | an alias site without a registry row, a row whose place is gone, the alias docs page drifted, a row past its `remove_after` |
@@ -72,8 +73,8 @@ how a gate gets bypassed and then switched off.
 
 What stays everywhere: `conflict` (a half-merged file), `private` (a secret or a machine name
 leaving), `commits` (the author's identity on a public repo), `js`, `migrations`, `collate`,
-`lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint` and `pattern_lint` (self-scoping:
-the docs switch and the matched pattern files decide, with a note where there is nothing to hold).
+`lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint` and `pattern_lint` (self-scoping:
+the docs switch, the deploy rule pages and the matched pattern files decide, with a note where there is nothing to hold).
 These judge the repository by its own artifacts, and most of them already skip themselves with a
 note where the files are absent.
 
@@ -159,6 +160,7 @@ from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.deploy_.deploy_hooks import deploy_hooks
 from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from clacoto.deploy_.deploy_lock import deploy_lock_drift
+from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_LAYER_DEFAULTS,
                                               deploy_integrate_profile)
 # The report vocabulary and renderer live in the leaf `deploy_report`: the smoke and hooks
@@ -1570,6 +1572,32 @@ def _api_decl(text: str):
     return {'level': level, 'names': names}
 
 
+def _check_deploy_lint(base: Path, going) -> list[dict]:
+    """Repository rules of `deploy_lint` in the `land` stage: the ones a landing can hold.
+
+    Release-only rules (`release_tree_clean`, tags, core pins across repositories and the
+    unreleased changelog entry) are left to `deploy_ship`, so a local commit or an unlanded
+    dependency never blocks a land. The machine rules are wired into `deploy_ship` instead.
+    """
+    res = deploy_lint(str(base), stage='land')
+    if res.get('error'):
+        return [{'check': 'deploy_lint', 'level': DEPLOY_PRECHECK_STOP,
+                 'where': '', 'what': res['error']}]
+    found = []
+    for row in res.get('rules') or []:
+        if row.get('status') != 'stop':
+            continue
+        for finding in row.get('findings') or []:
+            where = str(finding.get('file') or '')
+            what = f"{row['rule']}: {finding.get('fact', '')}"
+            fix = str(finding.get('fix') or '')
+            if fix:
+                what += f' — {fix}'
+            found.append({'check': 'deploy_lint', 'level': DEPLOY_PRECHECK_STOP,
+                          'where': where, 'what': what})
+    return found
+
+
 def _check_lock(base: Path, going) -> list[dict]:
     """Pinned dependencies: a dep declaration that moved without the lock, or a lock without the export.
 
@@ -2353,7 +2381,8 @@ def _memory_limit_mib(command: str) -> float:
 # ⚠ Below the dictionary — because it references the functions: building it above
 # would mean keeping names as strings and losing the typo check at startup.
 _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'docs_lint': _check_docs_lint,
-           'pattern_lint': _check_pattern_lint, 'debt': _check_debt,
+           'pattern_lint': _check_pattern_lint, 'deploy_lint': _check_deploy_lint,
+           'debt': _check_debt,
            'env': _check_env,
            'alias': _check_alias, 'docs': _check_docs, 'isolation': _check_isolation,
            'api': _check_api,

@@ -260,14 +260,19 @@ def test_fault_matrix(tmp_path, monkeypatch, step, kind):
     if kind.startswith('kill'):
         deadline = time.monotonic() + 90
         while not (gate_dir / 'entered').exists() and time.monotonic() < deadline:
+            if proc.poll() is not None:      # it ended before the break: say why, do not wait
+                break
             time.sleep(0.02)
-        assert (gate_dir / 'entered').exists(), f'{step} {kind}: gate never entered'
+        assert (gate_dir / 'entered').exists(), (step, kind, 'gate never entered',
+                                                 _driver_error(result_path))
         proc.kill()
         out, err = proc.communicate()
         assert proc.returncode == -signal.SIGKILL, (step, kind, proc.returncode, out, err)
     else:
         out, err = proc.communicate(timeout=60)
         assert proc.returncode == 0, (step, kind, out, err)
+        if kind == 'fail':                   # the break itself stopped it, not something earlier
+            assert f'matrix {step} fault' in _driver_error(result_path), (step, kind)
     state = _ship_machine_state(data, claude)
     if state['current'].get('target') not in ('', old_stamp):
         new_stamp = state['current']['target']
@@ -300,11 +305,19 @@ def test_fault_matrix(tmp_path, monkeypatch, step, kind):
     assert state['releases'][new_stamp]['result'] == 'live', (step, kind, state)
 
 
+def _driver_error(result_path):
+    """What the broken release answered; empty when it never came to an answer."""
+    if not result_path.is_file():
+        return ''
+    return json.dumps(json.loads(result_path.read_text(encoding='utf-8')))
+
+
 def _bump(repo, new_version='0.2.0'):
-    path = repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', new_version),
-                     encoding='utf-8')
-    _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
+    """A second version as a release wants it: the same number everywhere, committed and pushed."""
+    _bump_core_version(repo, new=new_version)
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
     return _git(repo, 'rev-parse', 'master')
 
 

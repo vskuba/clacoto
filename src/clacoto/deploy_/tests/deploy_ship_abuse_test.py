@@ -13,6 +13,10 @@ import clacoto.deploy_.deploy_ship_release as dl
 from claude_plugin import claude_plugin_venv
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 
+with socket.socket() as _probe:              # a port of its own for every test worker
+    _probe.bind(('127.0.0.1', 0))
+    _PORT = _probe.getsockname()[1]
+
 
 def test_two_releases_at_once_second_names_the_holder(tmp_path, monkeypatch):
     """The second release refuses at once and names the holder's pid."""
@@ -77,7 +81,7 @@ def test_release_list_truncated_empty_or_not_json(tmp_path, monkeypatch, content
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
     assert not res['ok']
-    assert f'release list {path} is unreadable' in res['error']
+    assert str(path) in res['error'] and 'release list is unreadable' in res['error']
     assert ds._ship_current_stamp(data) == old_stamp
 
 
@@ -202,7 +206,7 @@ def test_network_lost_during_the_real_build(tmp_path, monkeypatch):
 def test_foreign_process_on_the_service_port(tmp_path, monkeypatch):
     """The spare-port check is green, the live port answers another version: roll back."""
     repo, extension, claude, data, old_stamp = _service_release(tmp_path, monkeypatch)
-    server = _foreign_server('9.9.9', 18901)
+    server = _foreign_server('9.9.9', _PORT)
     try:
         new_head = _bump_extension(extension, '1.0.1')
         _add_registry_entry(claude, 'ext@ext', new_head, '1.0.1', extension)
@@ -256,7 +260,7 @@ def test_service_that_answers_with_the_wrong_version(tmp_path, monkeypatch):
     """Spare-port health must name the release version."""
     repo, _remote = _make_release_repo(tmp_path, profile={'ship_service_timeout': 1.0})
     extension, _ext_remote, head = _make_service_package(
-        tmp_path / 'ext', 'ext', '1.0.0', port=18904, health_version='9.9.9')
+        tmp_path / 'ext', 'ext', '1.0.0', port=_PORT, health_version='9.9.9')
     claude = tmp_path / 'claude'
     _add_registry_entry(claude, 'ext@ext', head, '1.0.0', extension)
     _use_real_release_env(monkeypatch)
@@ -320,10 +324,7 @@ def test_release_to_an_older_version(tmp_path, monkeypatch):
     """Releasing 0.0.9 after 0.1.0 builds and switches that older list."""
     repo, claude, first = _first_release(tmp_path, monkeypatch)
     data = Path(first['data_dir'])
-    path = repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', '0.0.9'),
-                     encoding='utf-8')
-    _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'older version')
+    _bump(repo, '0.0.9')
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
     assert res['ok'], res['error']
@@ -368,10 +369,11 @@ def _first_release(tmp_path, monkeypatch, plugin=True, profile=None, data_dir=No
 
 
 def _bump(repo, new_version):
-    path = repo / 'pyproject.toml'
-    path.write_text(path.read_text(encoding='utf-8').replace('0.1.0', new_version),
-                     encoding='utf-8')
-    _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), f'version {new_version}')
+    """The next version as a release wants it: the same number everywhere, committed and pushed."""
+    _bump_core_version(repo, new=new_version)
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', f'version {new_version}')
+    _git(repo, 'push', '-q', 'origin', 'master')
     return _git(repo, 'rev-parse', 'master')
 
 
@@ -414,7 +416,7 @@ def _bump_extension(extension, new_version):
     return _git(extension, 'rev-parse', 'HEAD')
 
 
-def _service_release(tmp_path, monkeypatch, port=18901, **package_kwargs):
+def _service_release(tmp_path, monkeypatch, port=_PORT, **package_kwargs):
     repo, _remote = _make_release_repo(tmp_path, profile={'ship_service_timeout': 1.0})
     extension, _ext_remote, head = _make_service_package(
         tmp_path / 'ext', 'ext', '1.0.0', port=port, **package_kwargs)
@@ -439,13 +441,13 @@ def _custom_service_package(tmp_path, body):
     module = '''import argparse, sys
 from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 SERVICES = [ServiceRecord(name="ext", description="ext service", command="ext-serve",
-                          port=18903, health="/health", may_restart=True, wait_s=1,
+                          port=PORT_OF_TEST, health="/health", may_restart=True, wait_s=1,
                           schedule="", env={})]
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=18903)
+    parser.add_argument("--port", type=int, default=PORT_OF_TEST)
     args = parser.parse_args()
-''' + body
+'''.replace('PORT_OF_TEST', str(_PORT)) + body
     modules = {'ext/__init__.py': '', 'ext/service_/__init__.py': '',
                'ext/service_/service.py': module}
     points = ('[console_scripts]\next-serve = ext.service_.service:main\n\n'

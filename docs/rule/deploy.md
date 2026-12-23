@@ -73,6 +73,39 @@ environment: one package moves, its pins do not, and the next session sees a dif
 new generation, checks it and moves `current` — every hook, service and card sees the same one
 version.
 
+
+## 6. Ids and holders
+
+| id | rule | holder |
+|---|---|---|
+| env-one | one runtime environment per machine (§ 1) | by hand: gap § 4 is open — the session extension keeps a second environment |
+| release-new-dir | every release is installed into a new directory | src/clacoto/deploy_/deploy_ship_switch_test.py::test_real_release_one_package_changes_others_keep_versions |
+| release-check-before-switch | after its check passes, current switches to the new directory | src/clacoto/deploy_/deploy_ship_switch_test.py::test_real_release_red_check_before_switch_keeps_current |
+| release-previous-stays | the previous generation stays for the way back | src/clacoto/deploy_/deploy_ship_switch_test.py::test_red_live_check_switches_back_to_the_previous_release |
+| release-only-writer | only the release or update command changes the runtime environment | deploy_lint:current_moved_only_by_release |
+| runtime-hooks | hooks run from the runtime environment, never a project .venv | by hand: gap § 4 is open — hook launcher order is not exercised by a test |
+| runtime-services | services run from the runtime environment | deploy_lint:services_run_current |
+| dev-separate | development and tests never touch the runtime environment | by hand: no repository check observes which interpreter a person starts |
+| runtime-write-gate | a worktree or checkout never writes the runtime data directory | scripts/claude_plugin/claude_plugin_venv_test.py::test_checkout_session_hook_leaves_data_dir_untouched |
+| runtime-readers | a hook, service or card uses the environment and names the command when it is missing or stale | by hand: no check follows a card or a service's own reading of the environment |
+| runtime-tests-home | tests get a temporary home | tests/clacoto_home_guard_test.py::test_the_console_environment_is_a_probe_environment |
+| runtime-no-hand-pip | a hand-typed pip install never changes the runtime environment | by hand: no check can see a person typing pip |
+| runtime-project-venv | the runtime never looks into a project's .venv | by hand: gap § 4 is open — hooks/hook.sh still looks into the project .venv |
+| repo-version-agrees | all declared versions agree | deploy_lint:version_agrees |
+| repo-floors | declared floors cover every pin and export | deploy_lint:floors_cover_pins |
+| repo-git-pins | git pins are full commits and agree in pyproject, lock and export | deploy_lint:git_pins_agree |
+| repo-core-pins | core pins agree across repositories that depend on it | deploy_lint:core_pins_agree |
+| repo-version-tag | the declared version has its tag | deploy_lint:declared_version_has_tag |
+| repo-script-names | console script names are unique | deploy_lint:script_names_unique |
+| repo-entry-points | every declared entry point module exists | deploy_lint:entry_points_exist |
+| repo-top-modules | top-level module names are unique | deploy_lint:top_modules_unique |
+| repo-release-tree | the release tree is clean and pushed | deploy_lint:release_tree_clean |
+| repo-min-api | the declared minimum API level agrees with the API used | deploy_lint:min_api_level_agrees |
+| repo-services-declare | service declarations are clean and unique | deploy_lint:services_declare_cleanly |
+| repo-runtime-paths | runtime files name only the current environment, never another path | deploy_lint:runtime_paths_only_current |
+| repo-unreleased-entry | an unreleased version has its changelog entry | deploy_lint:unreleased_version_has_entry |
+| docs-rule-holders | every deploy rule and checklist line names an existing holder | deploy_lint:rule_holders_exist |
+
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4833de89
+page          a7ecadcc
 -->

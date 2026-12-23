@@ -138,6 +138,57 @@ directory, the pin list says otherwise, and nobody can tell which import broke.
 ✅ A scratch generation built by the release command on a branch's requirements, checked, then
 switched; the previous one stays until you are sure.
 
+
+## 7. Ids and holders
+
+| id | rule | holder |
+|---|---|---|
+| env-new-generation | each release builds one complete environment under venvs/<stamp> | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_build_installs_only_the_release_list_and_copies_it |
+| env-generation-frozen | a checked generation is never changed after its check passed | by hand: no check rehashes a checked generation; builders write new stamps |
+| env-current-link | venvs/current is a relative link to the active generation | deploy_lint:current_generation_complete |
+| env-atomic-switch | switching current is atomic, and a refused switch leaves it unchanged | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_switch_refuses_missing_unfinished_and_red_probe |
+| env-stable-wrapper | venv/bin/python dispatches to the current generation and the old real interpreter moves to python-legacy | scripts/claude_plugin/claude_plugin_venv_test.py::test_wrapper_layouts_never_loop_under_syncing_flag |
+| env-stamp | the stamp is the core version plus the release-list digest | scripts/claude_plugin/claude_plugin_venv_test.py::test_stamp_moves_on_version_and_requirements |
+| env-stamp-tools | the tools member sources ride in the same digest | scripts/claude_plugin/claude_plugin_venv_test.py::test_stamp_moves_on_tools_only_land |
+| env-build-lock | one build at a time under an operating-system lock; concurrent starts collapse | scripts/claude_plugin/claude_plugin_venv_test.py::test_ten_concurrent_syncs_install_once |
+| env-build-lock-dead | a dead old lock never blocks or delays; a live one gets a bounded wait | scripts/claude_plugin/claude_plugin_venv_test.py::test_old_pid_lock_dead_never_delays_live_is_bounded |
+| env-release-lock | the release lock is taken on the data directory, with ship.lock only naming the holder | src/clacoto/deploy_/deploy_ship_release_test.py::test_release_lock_survives_a_deleted_lock_file |
+| env-current-owner | the release is the only writer of current; a session never switches while a list is active or a release holds the lock | deploy_lint:current_moved_only_by_release |
+| hook-never-builds | a hook neither builds nor waits, ever | scripts/claude_plugin/claude_plugin_venv_test.py::test_ensure_never_probes_never_waits_never_locks |
+| hook-stale-line | a stale working environment is used at once, with one line once per version naming the command | scripts/claude_plugin/claude_plugin_venv_test.py::test_stale_working_venv_is_used_at_once_and_speaks_once |
+| env-first-background | the one background build is the first installation; concurrent starts collapse and the log is written | scripts/claude_plugin/claude_plugin_venv_test.py::test_first_install_refresh_starts_one_detached_build |
+| env-failed-build-line | a failed build leaves the old environment current and stamped old, with one line naming the repair and log | scripts/claude_plugin/claude_plugin_venv_test.py::test_probe_failure_leaves_old_venv_and_names_the_fix |
+| env-check-before-current | a build becomes current only after its check passed | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_switch_refuses_missing_unfinished_and_red_probe |
+| env-only-release-list | a build contains only the release list; nothing is copied from the previous or legacy venv | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_build_installs_only_the_release_list_and_copies_it |
+| env-same-version | a checkout of the same version but another commit never installs or rewrites the stamp from a session | scripts/claude_plugin/claude_plugin_venv_test.py::test_two_checkouts_same_version_different_digest_never_build |
+| env-older-copy | an older plugin copy never replaces a newer environment | scripts/claude_plugin/claude_plugin_venv_test.py::test_old_root_never_replaces_newer_venv |
+| env-keep-current-previous | the active and previous environments are never cleaned; a live process stays, and another old generation only after a day | scripts/claude_plugin/claude_plugin_venv_test.py::test_cleanup_keeps_previous_and_live_generations |
+| env-legacy-readonly | the legacy in-place venv is only a discovery source and fallback, never a source of packages for a versioned build | by hand: no test puts a legacy venv beside a versioned build and watches for copies |
+| env-plugin-copy-boundary | the plugin copy holds the manifest, hooks, launcher, skills and commands; the runtime holds all Python code the launcher starts | by hand: gap § 4 is open — the launcher still puts the plugin copy's src, hooks and scripts first |
+| env-plugin-copy-last | plugin copies are updated last, after the switch, restart and live check are green | deploy_ship:publish |
+| env-launcher-both | a launcher works with the environment before and after the switch; step 5 checks each installed copy before the switch | deploy_ship:check |
+| env-user-answer | the user's explicit python answer outranks the runtime environment | tests/hook_venv_test.py::test_explicit_env_interpreter_wins_over_the_data_venv |
+| env-hook-search | after the explicit answers, the hook tries the project .venv, current, the legacy wrapper and then python3 | by hand: gap § 4 is open — hooks/hook.sh still tries the project .venv first |
+| env-probe | every candidate is probed with import clacoto_tools before use | tests/clacoto_tools_split_test.py::test_launcher_probe_passes_the_plugin_root |
+| env-current-complete | the active generation has its matching release list and is complete | deploy_lint:current_generation_complete |
+| env-installed-equal-list | installed versions in the active generation equal the release list | deploy_lint:installed_versions_match_list |
+| env-previous-list | the current release list records a complete previous generation | deploy_lint:previous_generation_complete |
+| env-lists-no-orphans | no release list is left planned, built or checked without a living release process | deploy_lint:release_lists_not_orphaned |
+| env-copies-match-list | installed plugin copies equal the current release list | deploy_lint:plugin_copies_match_list |
+| env-no-bak-units | no backup unit file sits beside ours | deploy_lint:no_bak_units |
+| env-copies-within-keep | old plugin copies stay within the documented keep | deploy_lint:plugin_copies_within_keep |
+| env-registry-folder | every plugin registry row's install folder exists | deploy_lint:registry_rows_have_folder |
+| env-no-dropin-execstart | no drop-in for our unit changes ExecStart | deploy_lint:no_dropin_changes_execstart |
+| env-no-masked-unit | no unit of ours is masked | deploy_lint:no_masked_unit |
+| env-one-core-folder | one core data folder holds the environments | deploy_lint:one_core_data_folder |
+| env-copies-not-newer | installed plugin copies are not newer than the release list | deploy_lint:installed_copies_not_newer_than_list |
+| env-services-current | declared services and their processes run from the current generation | deploy_lint:services_run_current |
+| dev-checkout-venv | each checkout has its own .venv and it is never the runtime environment | by hand: no repository check sees which interpreter a person chooses |
+| dev-pythonpath | code runs from the source tree with PYTHONPATH=src:. | by hand: no repository check sees how a person runs the source tree |
+| dev-landing-base | the landing tests an extension against the current default branch of the base | src/clacoto/deploy_/deploy_integrate_test.py::test_extension_test_step_sees_current_base_master_and_journals_its_sha |
+| dev-editable | an editable install is allowed only in development and project environments | by hand: no check knows where an editable install was made |
+| dev-spare-port | an unreleased change is seen in a separate environment on a spare port | by hand: no check sees a person starting a service by hand |
+
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          07901b4c
+page          2f0dac0d
 -->
