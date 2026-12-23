@@ -141,11 +141,17 @@ The body, the required parts for each folder, the text rules and the length tabl
 | `link` | stop | lint | relative links point to existing files | a reader follows a link instead of searching; a dead one ends the way |
 | `anchor` | stop | lint | an anchor names a heading that exists | the browser opens the top of the page and the reader does not see the miss |
 | `section_ref` | stop | lint | a `§` reference names a section that exists | numbers move when a page is edited, and an old number sends the reader to another rule |
+| `sibling_link` | stop | lint | a link into a configured sibling repository names a page that exists in its local checkout | another repository's page drifts without this repository noticing; the check is offline and reads only the configured checkout |
+| `sibling_anchor` | stop | lint | the anchor or `§` section in such a link exists in that page | a heading there is renumbered or renamed without this repository noticing |
+| `sibling_unchecked` | look | lint | a configured sibling with no local checkout, or an ambiguous or unresolved bare page, is reported as not checked | an unchecked link is not a working link, but a missing checkout is not proof of a dead page |
 | `allow` | stop | lint | an exception names a rule and a non-empty reason, and silences a finding | a false alarm is silenced in the page with a reason; a marker that silences nothing is a hole |
 | `command` | stop | lint | a command names an existing module and a known long option | readers and agents copy commands as they stand |
 | `outside_docs` | stop | lint | a tracked `.md` stands in `docs/`, except the files listed in § 2 | a page outside `docs/` is found by no search and checked by nobody |
 | `contents` | stop | lint | `docs/readme.md` exists, carries the `docs-toc` block, the block is current and the section numbers run 1, 2, 3… | one generated contents page answers where a page lives; a hand-maintained table drifts |
 | `search_rank` | stop | lint | a page is among the first three `cct find --docs` results for each of its own `Search:` phrases | a phrase that does not lead back to its page is a search promise the page breaks |
+
+Known sibling repositories come from the linted repository's `pyproject.toml`, never from a list
+in the linter; the configuration and the offline checkout rule are in [`docs_lint`](../tool/docs_lint.md).
 
 ## 6. Exceptions
 

@@ -19,7 +19,9 @@ the `unverified` mark keeps the difference honest.
 
 One tie is one tool and one page in the same package's `docs/tool/` folder.
 
-- `Documentation: <page>` stands once, in the module docstring, right after `Search:`. The value is
+- `Documentation: <page>` stands once, in the module docstring, right after `Search:`. The page
+  travels in the wheel (`clacoto/docs/...` or `clacoto_tools/docs/...`), so the line resolves to the
+  installed file even without a checkout. The value is
   a page name without folder and extension; the page is `docs/tool/<page>.md` of the same package
   — or of the same project for a tool in `.clacoto/tools/`. The line carries the tie, not the file
   name: one page can serve a group, and renaming a module does not force renaming its page.
@@ -64,8 +66,10 @@ every tool page with at least one tool, prints one line per page and totals, mar
 `unverified` and keeps every existing pair whose hash did not change. A page with a syntax
 error in a tool is reported and skipped, and the command exits 1. General pages (`guide/`,
 `rule/`, `reference/`) have no tie; only their links, commands and search phrases are checked.
-The reader sees the tie as a line `📄 docs/tool/<page>.md` in `cct find` results, at the end of
-`--help` and next to a command error.
+The reader sees the tie as a line `📄 <path>` in `cct find` results, at the end of
+`--help` and next to a command error. The path is the page that exists: relative to the checkout
+when it lives there, absolute inside an installed package; when no page is found the old
+`docs/tool/<page>.md` name is printed as the fallback.
 
 ## 4. The shape
 

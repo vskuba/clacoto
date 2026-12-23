@@ -544,16 +544,23 @@ def tool_catalog_documentation(doc: str) -> str:
 
 
 def tool_catalog_doc_line(documentation: str) -> str:
-    """The «📄 docs/tool/<page>.md» line of a found tool; empty without a page.
+    """The «📄 <path>» line of a found tool; empty without a page.
 
     Search: documentation line of a tool, where the tool docs page lives, page link.
+
+    The page is resolved to the file that exists: relative to the current directory in a
+    checkout, absolute when the page lives inside an installed package. When no page is
+    found, the historical `docs/tool/<page>.md` name is returned unchanged.
     """
     stem = str(documentation or '').strip().strip('`').replace('\\', '/')
     if stem.startswith('docs/tool/'):
         stem = stem[len('docs/tool/'):]
     if stem.endswith('.md'):
         stem = stem[:-3]
-    return f'📄 docs/tool/{stem}.md' if stem else ''
+    if not stem:
+        return ''
+    page = _tool_catalog_doc_page_path(stem)
+    return f'📄 {page}' if page else f'📄 docs/tool/{stem}.md'
 
 
 def tool_catalog_file_documentation(path: str | Path) -> str:
@@ -583,6 +590,39 @@ def tool_catalog_module_documentation(module: str) -> str:
         loaded = sys.modules.get(str(module))
         origin = getattr(loaded, '__file__', '') or ''
     return tool_catalog_file_documentation(origin) if origin else ''
+
+
+def _tool_catalog_doc_page_path(stem: str) -> str:
+    """The existing docs/tool file for a page stem: relative under the current directory,
+    absolute elsewhere, so the printed path opens from where it was printed."""
+    name = f'{stem}.md'
+    cwd = Path.cwd().resolve()
+    package = Path(__file__).resolve().parents[1]
+    roots = [cwd, cwd / 'clacoto-tools']
+    try:
+        from clacoto_tools.config_.config_root import config_root_project_root
+        project = Path(config_root_project_root()).resolve()
+        roots += [project, project / 'clacoto-tools']
+    except Exception:                                   # noqa: BLE001 — no project root
+        pass
+    roots.append(package)
+    if package.parent.name == 'src':
+        roots.append(package.parents[1])
+    try:
+        origin = getattr(importlib.util.find_spec('clacoto_tools'), 'origin', '') or ''
+    except (ImportError, ValueError):
+        origin = ''
+    if origin:
+        tools = Path(origin).resolve().parent
+        roots.append(tools)
+        if (tools.parent / 'pyproject.toml').is_file():
+            roots.append(tools.parent)
+    for root in roots:
+        page = root / 'docs' / 'tool' / name
+        if page.is_file():
+            page = page.resolve()
+            return (page.relative_to(cwd) if page.is_relative_to(cwd) else page).as_posix()
+    return ''
 
 
 @lru_cache(maxsize=1)

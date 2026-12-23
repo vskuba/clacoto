@@ -107,7 +107,7 @@ CLACOTO_API_LEVEL = 21
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
-# parameters, never rename/reorder/delete. The list is rendered into `docs/rule/ecosystem_versioning.md` §1.1
+# parameters, never rename/reorder/delete. The list is rendered into `docs/reference/api_names.md` §1
 # by the `api-names` docs block; a change here without a level bump is a precheck stop.
 CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_alias:CLACOTO_ALIAS_KINDS',

@@ -71,9 +71,9 @@ project finding sorts above a shared one. A missing or empty root is skipped wit
 ## 3. Inventory and cache
 
 The inventory has two halves: public module-level functions (from docstrings) and documentation
-topics (the contents table of `docs/readme.md`). Documentation topics are read from a checkout
-carrying `docs/readme.md`; installed wheels ship code only, so their topic index is absent.
-`tool_catalog` parses syntax trees without importing, so class methods and functions without
+topics (the contents table of `docs/readme.md`). Both wheels ship their docs including that index,
+so the topic index is present in an installed package too; the `Documentation:` page line resolves
+to the existing installed file. `tool_catalog` parses syntax trees without importing, so class methods and functions without
 docstrings are invisible. The module's first docstring line is the reason for the call; the
 `Search:` line is the strongest indexed field. The `[CLI]` mark is set per function, not by the
 presence of `__main__` in the file: the module's command reaches the function if it is called from
@@ -203,8 +203,8 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          df938641
-tool_catalog  41a641cc
+page          aa14bb23
+tool_catalog  1e955392
 tool_collections 178485f6
 tool_find     27fb298e
 tool_find_docs 5a75f4a7

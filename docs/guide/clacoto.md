@@ -103,8 +103,10 @@ pip install "clacoto-tools @ git+https://github.com/vskuba/clacoto@<sha>#subdire
 `site-packages/clacoto/` holds the 8 core packages plus `cct.py`;
 `site-packages/clacoto_tools/` holds the 84 universal packages plus `path.py` and `api.py`;
 `<venv>/bin/cct` is the console twin. Each wheel is a **plain package**: no `clacoto.pth`, no
-`sitecustomize.py`, no floors, no shared PEP 420 namespace; the hook/plugin floors, docs and
-config stay in the checkout. Under pip the project root comes from cwd — `CLACOTO_PROJECT_ROOT`,
+`sitecustomize.py`, no floors, no shared PEP 420 namespace; the hook/plugin floors and config stay
+in the checkout, while each wheel ships its docs under `clacoto/docs/` and `clacoto_tools/docs/`.
+`cct find --docs` and the `Documentation:` page line resolve those installed pages, so a pip user
+can open them without a checkout. Under pip the project root comes from cwd — `CLACOTO_PROJECT_ROOT`,
 then the `.clacoto/` and `.git` markers, never a directory inside site-packages.
 
 The tests are excluded: the distribution is built sdist-first (`setup.py sdist`, then `pip wheel <sdist>`), and `MANIFEST.in`'s `global-exclude *_test.py` drops them from the sdist.

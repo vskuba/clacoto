@@ -555,7 +555,7 @@ def demo_tool_run():
     doc = tool_catalog_documentation('Demo.\n\nDocumentation: `docs/tool/demo_page.md`\n')
     assert doc == 'demo_page'
     assert tool_catalog_documentation('A tool without a page.') == ''
-    assert tool_catalog_doc_line('docs_lint') == '📄 docs/tool/docs_lint.md'
+    assert tool_catalog_doc_line('docs_lint').endswith('docs/tool/docs_lint.md')
     assert tool_catalog_doc_line('docs/tool/acme_page.md') == '📄 docs/tool/acme_page.md'
     assert tool_catalog_doc_line('') == ''
     path = base / 'demo_' / 'demo_tool.py'
@@ -583,6 +583,33 @@ def test_topics_read_both_docs_indexes(tmp_path):
     (tools / 'readme.md').write_text('| File | Contents |\n|---|---|\n| `tool_page.md` | Tool page |\n', encoding='utf-8')
     got = {one['name']: one['where'] for one in _topics(tmp_path)}
     assert got == {'core_page': 'docs/core_page.md', 'tool_page': 'clacoto-tools/docs/tool_page.md'}
+
+
+def test_doc_line_resolves_a_page_in_the_tools_checkout(tmp_path, monkeypatch):
+    """The page line names the existing tools member page, not a nonexistent root page."""
+    from clacoto.tool_.tool_catalog import tool_catalog_doc_line
+    page = tmp_path / 'clacoto-tools' / 'docs' / 'tool' / 'acme_page.md'
+    _write(page, '# Acme page — fixture\n')
+    monkeypatch.chdir(tmp_path)
+
+    assert tool_catalog_doc_line('acme_page') == '📄 clacoto-tools/docs/tool/acme_page.md'
+
+
+def test_doc_line_resolves_a_page_inside_an_installed_package(tmp_path, monkeypatch):
+    """The page line is absolute when the page lives inside an installed package."""
+    import clacoto.tool_.tool_catalog as catalog
+    import clacoto_tools.config_.config_root as config_root
+    from clacoto.tool_.tool_catalog import tool_catalog_doc_line
+    package = tmp_path / 'site-packages' / 'clacoto'
+    page = package / 'docs' / 'tool' / 'acme_page.md'
+    _write(page, '# Acme page — fixture\n')
+    work = tmp_path / 'work'
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(catalog, '__file__', str(package / 'tool_' / 'tool_catalog.py'))
+    monkeypatch.setattr(config_root, 'config_root_project_root', lambda: work)
+
+    assert tool_catalog_doc_line('acme_page') == f'📄 {page.resolve().as_posix()}'
 
 
 def _by_name(root):

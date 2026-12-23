@@ -26,7 +26,8 @@ cct docs_.docs_lint --sync <folder|repo-root>
 python -m clacoto.docs_.docs_blocks --docs --root <repo>
 ```
 
-`--full` lists look findings too; `--json` prints the same rows as JSON. `--sync <page>`
+`--full` lists look findings too; `--json` prints the same rows as JSON. The summary counts
+`unchecked` sibling links; without a local checkout they are looks, never passes. `--sync <page>`
 writes or updates the fingerprint block at the end of a tool page; with a folder or repository
 root it updates every tool page that names a tool, reports one line per page and totals,
 marks new pairs `unverified`, leaves unchanged existing pairs alone and skips a page whose
@@ -41,8 +42,8 @@ rows. `--new <folder> <name>` creates a page from the folder template and create
 A run finds the repository root and the `docs/` roots, parses every page with `docs_page`
 once and calls `docs_tie` for the tool tie. Page rules cover the head, numbered sections,
 required parts, length, links, anchors, section references, English text, history traces,
-commands, duplicate or rare text, `contents` and `search_rank`; the search rank check uses
-only the checked repository's own docs roots. Exceptions are `pattern_lint: allow <rule> —
+commands, duplicate or rare text, `contents`, `search_rank` and sibling links; the search rank
+check uses only the checked repository's own docs roots. Exceptions are `pattern_lint: allow <rule> —
 <why>` markers in the page; the older `docs_lint:` spelling is accepted too. The tool tie
 requires every tool that names a page to be named in the page body, scans `.js`, `.mjs` and
 `.css`, strips layout floors before the namespace, and uses a dotted module path in fingerprint
@@ -52,6 +53,24 @@ unless it is one of `CLAUDE.MD`, `README.MD`, `SKILL.MD`, `CHANGELOG.MD`, `VENDO
 licence, copying, copyright or notice file, lives under `node_modules`, `vendor`, `vendors`,
 `third_party`, `third-party`, `bower_components` or `plans`, or lives in a package's own `docs/`
 folder with a `pyproject.toml`.
+
+Sibling links are configured in the linted repository's `pyproject.toml`; the linter itself names
+no repository. The check is offline and uses only the checkout named by `path` (relative to the
+repository root):
+
+```toml
+[[tool.clacoto.docs.siblings]]
+name = "clacoto"
+path = "../clacoto"
+prefixes = ["clacoto", "clacoto-tools"]
+url = "https://github.com/vskuba/clacoto"
+```
+
+`name` matches the repository in a GitHub URL and is stripped from a path with that prefix;
+`prefixes` adds other path prefixes inside the same checkout; `url` pins the GitHub owner and
+repository. A dead page, anchor or `§` section is a stop; malformed configuration is a look on
+`pyproject.toml`. A missing checkout, an ambiguous or unresolved bare `docs/...` page is
+`sibling_unchecked`, a look, never a pass; the check never uses the network.
 
 ## 4. Known problems
 
@@ -64,7 +83,7 @@ folder with a `pyproject.toml`.
   that loses its rank is a `search_rank` stop.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d4e26294
+page          c90d4073
 docs_lint     07f1d2a2
 docs_page     6c716ea2
 docs_tie      ead38415

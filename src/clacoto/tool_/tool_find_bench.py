@@ -1,4 +1,4 @@
-"""`tool_find` regression bench: docs/tool/tool_find_ranking.md §6, second measurement (06.12.2026).
+"""`tool_find` regression bench: docs/tool/tool_find_chain.md §4, second measurement (06.12.2026).
 
 Search: tool find regression bench, measure search quality against expected, the find benchmark tables
 Documentation: tool_find_chain

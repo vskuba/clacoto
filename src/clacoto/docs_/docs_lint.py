@@ -31,6 +31,7 @@ import os
 import re
 import shlex
 import sys
+import tomllib
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -61,6 +62,14 @@ DOCS_LINT_SEARCH_NORMAL_RE = re.compile(r'\s+')
 DOCS_LINT_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?")
 DOCS_LINT_RARE_RE = re.compile(r'[A-Za-z][A-Za-z0-9_]{3,}')
 DOCS_LINT_LONG_OPTION_RE = re.compile(r'^--[A-Za-z][A-Za-z0-9_-]*$')
+DOCS_LINT_SIBLING_PATH_RE = re.compile(
+    r'(?<![\w/.-])((?:[A-Za-z0-9_.-]+/)?docs/(?:guide|rule|tool|reference)/[A-Za-z0-9_.-]+\.md)')
+DOCS_LINT_SIBLING_URL_RE = re.compile(
+    r'https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/(?:blob|tree)/'
+    r'[^\s)#?]+?/((?:[A-Za-z0-9_.-]+/)*docs/(?:guide|rule|tool|reference)/'
+    r'[A-Za-z0-9_.-]+\.md)')
+DOCS_LINT_SIBLING_SECTION_RE = re.compile(
+    r'§\s*(\d+(?:\.\d+)*)(?:\s*[–—-]\s*(\d+))?')
 DOCS_LINT_FILE_SECTION_RE = re.compile(
     r'([A-Za-z0-9_./-]+\.md)(?:`|\)|\]|,|;|:)*\s*§\s*(\d+(?:\.\d+)*)'
     r'((?:\s*,\s*§\s*\d+(?:\.\d+)*)*)')
@@ -93,6 +102,9 @@ DOCS_LINT_HINTS = {
     'link': 'relative links point to existing files',
     'anchor': 'an anchor names a heading that exists',
     'section_ref': 'a § reference names a section that exists',
+    'sibling_link': 'a sibling page link names a page that exists in its local checkout',
+    'sibling_anchor': 'a sibling anchor or § reference names a heading that exists',
+    'sibling_unchecked': 'a sibling link without a local checkout is reported as not checked',
     'cyrillic': 'Clacoto pages are English only',
     'history': 'history lives in git, not in the page',
     'allow': 'an exception names a rule and a non-empty reason, and silences a finding',
@@ -109,7 +121,8 @@ DOCS_LINT_ALLOW_ALIASES = {
     'search': ('search', 'search_duplicate'),
     'duplicates': ('duplicate_text', 'rare_words'),
     'duplication': ('duplicate_text', 'rare_words'),
-    'links': ('link', 'anchor', 'section_ref'),
+    'links': ('link', 'anchor', 'section_ref', 'sibling_link', 'sibling_anchor',
+              'sibling_unchecked'),
     'commands': ('command',),
     'sections': ('sections', 'required'),
     'length': ('length',),
@@ -135,6 +148,7 @@ def docs_lint_report(path) -> dict:
     resolved = spot.resolve()
     repo_root = _docs_lint_find_repo_root(resolved)
     docs_roots = _docs_lint_docs_roots(repo_root)
+    sibling_entries, sibling_errors = _docs_lint_sibling_entries(repo_root)
     if not docs_roots:
         if resolved.is_file():
             docs_roots = [resolved.parent]
@@ -163,7 +177,12 @@ def docs_lint_report(path) -> dict:
             })
     if not all_records:
         outside = _docs_lint_outside_for_target(repo_root, resolved)
-        return {'findings': outside, 'pages': 0, 'exceptions': 0, 'unverified': 0}
+        errors = [_docs_lint_row(repo_root / 'pyproject.toml', 1, 'sibling_unchecked',
+                                 DOCS_LINT_LOOK, one,
+                                 'fix the sibling configuration in pyproject.toml')
+                  for one in sibling_errors]
+        return {'findings': outside + errors, 'pages': 0, 'exceptions': 0, 'unverified': 0,
+                'unchecked': len(errors)}
     all_paths = {record['path'] for record in all_records}
     if resolved.is_file():
         target_paths = {resolved} if resolved in all_paths else set()
@@ -198,9 +217,15 @@ def docs_lint_report(path) -> dict:
                                    if one['number'])
     page_rows = []
     anchors_cache = {}
+    sibling_caches = {}
     for record in target_records:
         page_rows.extend(_docs_lint_page_findings(record, repo_root, tools, command_index,
-                                                  all_section_numbers, anchors_cache))
+                                                  all_section_numbers, anchors_cache,
+                                                  sibling_entries, sibling_caches))
+    for one in sibling_errors:
+        page_rows.append(_docs_lint_row(
+            repo_root / 'pyproject.toml', 1, 'sibling_unchecked', DOCS_LINT_LOOK, one,
+            'fix the sibling configuration in pyproject.toml'))
     page_rows.extend(_docs_lint_search_rank_rows(target_records, repo_root))
 
     global_rows = []
@@ -226,8 +251,9 @@ def docs_lint_report(path) -> dict:
     for row in rows:
         row.pop('_related_page', None)
     rows.sort(key=lambda one: (one['file'], one['line'], one['kind'], one['what']))
+    unchecked = sum(1 for one in rows if one['kind'] == 'sibling_unchecked')
     return {'findings': rows, 'pages': len(target_records),
-            'exceptions': exceptions, 'unverified': unverified}
+            'exceptions': exceptions, 'unverified': unverified, 'unchecked': unchecked}
 
 
 def docs_lint_format(found: list, full: bool = False, meta: dict = None) -> str:
@@ -243,7 +269,7 @@ def docs_lint_format(found: list, full: bool = False, meta: dict = None) -> str:
             lines.append(f"    {one['hint']}")
     if meta is not None:
         lines.append(f"pages: {meta['pages']}, exceptions: {meta['exceptions']}, "
-                     f"unverified: {meta['unverified']}")
+                     f"unverified: {meta['unverified']}, unchecked: {meta.get('unchecked', 0)}")
     stops = sum(1 for one in found if one['level'] == DOCS_LINT_STOP)
     looks = sum(1 for one in found if one['level'] == DOCS_LINT_LOOK)
     if not shown:
@@ -594,7 +620,8 @@ def _docs_lint_search_line(record: dict) -> int:
 
 def _docs_lint_page_findings(record: dict, repo_root: Path, tools: list,
                              command_index, all_section_numbers=None,
-                             anchors_cache=None) -> list:
+                             anchors_cache=None, siblings=None,
+                             sibling_caches=None) -> list:
     out = []
     page = record['page']
     path = record['path']
@@ -679,6 +706,9 @@ def _docs_lint_page_findings(record: dict, repo_root: Path, tools: list,
                                       f'page is {page_lines} lines; the soft limit is 200',
                                       'consider splitting the page'))
     out.extend(_docs_lint_link_findings(record, all_section_numbers, anchors_cache))
+    if siblings:
+        out.extend(_docs_lint_sibling_findings(
+            record, repo_root, siblings, sibling_caches if sibling_caches is not None else {}))
     if _docs_lint_is_clacoto_package(repo_root):
         out.extend(_docs_lint_cyrillic_findings(record))
     out.extend(_docs_lint_history_findings(record))
@@ -1130,6 +1160,262 @@ def _docs_lint_section_ref_findings(record: dict, all_section_numbers=None) -> l
                     record['path'], line_at(match.start()), 'section_ref', DOCS_LINT_STOP,
                     f'section § {section} does not exist on this page',
                     'point at a section number on this page or name the target file'))
+    return out
+
+
+
+def _docs_lint_sibling_entries(repo_root: Path) -> tuple:
+    """Configured sibling repositories and their local checkouts, read from pyproject.toml.
+
+    Search: sibling repository configuration, docs links between repositories, local sibling
+    checkout configuration.
+    """
+    config = Path(repo_root) / 'pyproject.toml'
+    if not config.is_file():
+        return [], []
+    try:
+        data = tomllib.loads(config.read_text(encoding='utf-8'))
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as err:
+        return [], [f'cannot read sibling configuration in pyproject.toml: {err}']
+    raw = data.get('tool', {}).get('clacoto', {}).get('docs', {}).get('siblings', [])
+    if raw in (None, []):
+        return [], []
+    if not isinstance(raw, list):
+        return [], ['tool.clacoto.docs.siblings must be a list of tables']
+    entries = []
+    errors = []
+    for index, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            errors.append(f'sibling entry {index} must be a table')
+            continue
+        name = str(item.get('name') or '').strip()
+        if not name or '/' in name or name.startswith('.'):
+            errors.append(f'sibling entry {index} has no valid name')
+            continue
+        path_value = str(item.get('path') or '').strip()
+        checkout = None
+        checkout_path = ''
+        if path_value:
+            candidate = Path(path_value).expanduser()
+            if not candidate.is_absolute():
+                candidate = Path(repo_root) / candidate
+            checkout_path = str(candidate.resolve())
+            if candidate.is_dir():
+                checkout = candidate.resolve()
+        raw_prefixes = item.get('prefixes') or [name]
+        if isinstance(raw_prefixes, str):
+            raw_prefixes = [raw_prefixes]
+        if not isinstance(raw_prefixes, list) or not all(
+                isinstance(one, str) and one.strip() for one in raw_prefixes):
+            errors.append(f'sibling entry {index} has invalid prefixes')
+            continue
+        prefixes = tuple(dict.fromkeys(one.strip() for one in raw_prefixes))
+        url_value = str(item.get('url') or '').strip()
+        github = None
+        if url_value:
+            cleaned = url_value.rstrip('/')
+            if cleaned.endswith('.git'):
+                cleaned = cleaned[:-4]
+            found = re.match(r'^https?://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$',
+                             cleaned)
+            if found:
+                github = (found.group(1), found.group(2))
+            else:
+                errors.append(f'sibling entry {index} has invalid url')
+                continue
+        entries.append({
+            'name': name, 'path': checkout_path, 'checkout': checkout,
+            'prefixes': prefixes, 'github': github, 'url_given': bool(url_value),
+        })
+    return entries, errors
+
+
+def _docs_lint_sibling_match_url(entries: list, owner: str, repo: str) -> list:
+    """Sibling entries whose configured name or GitHub URL names this repository."""
+    out = []
+    for entry in entries:
+        if entry['url_given']:
+            if entry['github'] and tuple(one.lower() for one in entry['github']) == (
+                    owner.lower(), repo.lower()):
+                out.append(entry)
+        elif entry['name'].lower() == repo.lower():
+            out.append(entry)
+    return out
+
+
+def _docs_lint_sibling_match_prefix(entries: list, prefix: str) -> list:
+    """Sibling entries that declare this path prefix."""
+    return [entry for entry in entries
+            if prefix == entry['name'] or prefix in entry['prefixes']]
+
+
+def _docs_lint_sibling_target(entry: dict, prefix: str, ref: str) -> str:
+    """The checkout-relative page path for an explicit repository-prefixed reference."""
+    if prefix and prefix == entry['name'] and ref.startswith(prefix + '/'):
+        return ref[len(prefix) + 1:]
+    return ref
+
+
+def _docs_lint_sibling_anchor_from(tail: str) -> str:
+    """The anchor in the text directly after a sibling page reference, empty when absent."""
+    text = tail.lstrip('`)]>,;: ')
+    if text.startswith('#'):
+        found = re.match(r'#([A-Za-z0-9_-]+)', text)
+        return found.group(1) if found else ''
+    if text.startswith('?'):
+        query = text.split(')', 1)[0].split(']', 1)[0]
+        if '#' in query:
+            found = re.match(r'#([A-Za-z0-9_-]+)', query.split('#', 1)[1])
+            return found.group(1) if found else ''
+    return ''
+
+
+def _docs_lint_sibling_sections(tail: str) -> list:
+    """The § section numbers in the text after a sibling page reference, range expanded."""
+    out = []
+    for found in DOCS_LINT_SIBLING_SECTION_RE.finditer(tail):
+        first = found.group(1)
+        out.append(first)
+        last = found.group(2)
+        if last and '.' not in first and last.isdigit():
+            low, high = int(first), int(last)
+            if 0 < low < high and high - low <= 50:
+                out.extend(str(number) for number in range(low + 1, high + 1))
+    return out
+
+
+def _docs_lint_sibling_findings(record: dict, repo_root: Path, siblings: list,
+                                caches: dict) -> list:
+    """Check page links into configured sibling repositories against their local checkouts."""
+    out = []
+    path = record['path']
+    entries = [entry for entry in siblings
+               if not (entry['checkout']
+                       and entry['checkout'].resolve() == repo_root.resolve())]
+    if not entries:
+        return out
+    anchors_cache = caches.setdefault('anchors', {})
+    sections_cache = caches.setdefault('sections', {})
+    for number, line in _docs_lint_prose_lines(record['page']['body']):
+        refs = []
+        for found in DOCS_LINT_SIBLING_URL_RE.finditer(line):
+            refs.append({
+                'start': found.start(), 'end': found.end(), 'type': 'url',
+                'owner': found.group(1), 'repo': found.group(2), 'rel': found.group(3),
+                'token': found.group(0),
+            })
+        masked = DOCS_LINT_SIBLING_URL_RE.sub(
+            lambda one: ' ' * len(one.group(0)), line)
+        for found in DOCS_LINT_SIBLING_PATH_RE.finditer(masked):
+            ref = found.group(1)
+            prefix = ''
+            if not ref.startswith('docs/'):
+                prefix = ref.split('/', 1)[0]
+                if not _docs_lint_sibling_match_prefix(entries, prefix):
+                    continue
+            elif (repo_root / ref).is_file():
+                continue
+            refs.append({
+                'start': found.start(), 'end': found.end(), 'type': 'path',
+                'ref': ref, 'prefix': prefix, 'rel': ref, 'token': ref,
+            })
+        refs.sort(key=lambda one: one['start'])
+        for index, ref in enumerate(refs):
+            limit = refs[index + 1]['start'] if index + 1 < len(refs) else len(line)
+            tail = line[ref['end']:limit]
+            anchor = _docs_lint_sibling_anchor_from(tail)
+            sections = _docs_lint_sibling_sections(tail)
+            if ref['type'] == 'url':
+                matches = _docs_lint_sibling_match_url(entries, ref['owner'], ref['repo'])
+                if not matches:
+                    continue
+                prefix = ''
+            elif ref['prefix']:
+                matches = _docs_lint_sibling_match_prefix(entries, ref['prefix'])
+                if not matches:
+                    continue
+                prefix = ref['prefix']
+            else:
+                matches = [entry for entry in entries
+                           if entry['checkout'] and (entry['checkout'] / ref['rel']).is_file()]
+                if len(matches) > 1:
+                    out.append(_docs_lint_row(
+                        path, number, 'sibling_unchecked', DOCS_LINT_LOOK,
+                        f'not checked: page `{ref["rel"]}` exists in more than one '
+                        f'configured sibling checkout',
+                        'use a repository prefix for this link or configure one owner'))
+                    continue
+                if not matches:
+                    missing = [entry for entry in entries if not entry['checkout']]
+                    for entry in missing:
+                        out.append(_docs_lint_row(
+                            path, number, 'sibling_unchecked', DOCS_LINT_LOOK,
+                            f'not checked: no local checkout of `{entry["name"]}` '
+                            f'for `{ref["rel"]}`',
+                            'configure `path` under [[tool.clacoto.docs.siblings]] in '
+                            'pyproject.toml; the check never uses the network'))
+                    if not missing:
+                        out.append(_docs_lint_row(
+                            path, number, 'sibling_unchecked', DOCS_LINT_LOOK,
+                            f'not checked: bare page `{ref["rel"]}` is neither local nor '
+                            f'in a configured sibling checkout',
+                            'use a repository prefix or fix the local page path'))
+                    continue
+                prefix = ''
+            if len(matches) > 1:
+                out.append(_docs_lint_row(
+                    path, number, 'sibling_unchecked', DOCS_LINT_LOOK,
+                    f'not checked: `{ref["token"]}` matches more than one configured '
+                    f'sibling repository',
+                    'name one repository with its unique prefix or URL'))
+                continue
+            entry = matches[0]
+            if entry['checkout'] is None:
+                where = f' at {entry["path"]}' if entry['path'] else ''
+                out.append(_docs_lint_row(
+                    path, number, 'sibling_unchecked', DOCS_LINT_LOOK,
+                    f'not checked: no local checkout of `{entry["name"]}`{where} '
+                    f'for `{ref["token"]}`',
+                    'configure `path` under [[tool.clacoto.docs.siblings]] in '
+                    'pyproject.toml; the check never uses the network'))
+                continue
+            target_rel = ref['rel'] if ref['type'] == 'url' else _docs_lint_sibling_target(
+                entry, prefix, ref['rel'])
+            target = entry['checkout'] / target_rel
+            if not target.is_file():
+                out.append(_docs_lint_row(
+                    path, number, 'sibling_link', DOCS_LINT_STOP,
+                    f'sibling page `{target_rel}` does not exist in the '
+                    f'`{entry["name"]}` checkout ({entry["path"]})',
+                    'fix the link or the sibling checkout configuration in pyproject.toml'))
+                continue
+            target_anchors = anchors_cache.get(target)
+            target_sections = sections_cache.get(target)
+            if target_anchors is None or target_sections is None:
+                try:
+                    target_text = target.read_text(encoding='utf-8')
+                except OSError as err:
+                    out.append(_docs_lint_row(
+                        path, number, 'sibling_link', DOCS_LINT_STOP,
+                        f'cannot read sibling page `{target_rel}`: {err}',
+                        'fix the permissions or the sibling checkout configuration'))
+                    continue
+                target_anchors = _docs_lint_anchors(target_text)
+                target_sections = {one['number'] for one in docs_page_parse(
+                    target_text)['sections'] if one['number']}
+                anchors_cache[target] = target_anchors
+                sections_cache[target] = target_sections
+            if anchor and anchor not in target_anchors:
+                out.append(_docs_lint_row(
+                    path, number, 'sibling_anchor', DOCS_LINT_STOP,
+                    f'anchor `#{anchor}` is not a heading in sibling page `{target_rel}`',
+                    'point the anchor at a heading that exists in the sibling page'))
+            for section in sections:
+                if section not in target_sections:
+                    out.append(_docs_lint_row(
+                        path, number, 'sibling_anchor', DOCS_LINT_STOP,
+                        f'section § {section} does not exist in sibling page `{target_rel}`',
+                        'point the § reference at a section that exists in the sibling page'))
     return out
 
 

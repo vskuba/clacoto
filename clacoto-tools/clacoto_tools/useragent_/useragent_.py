@@ -150,7 +150,7 @@ USERAGENT_PROFILES = (
 # Chromium will not send a subrequest with a hand-set `Sec-Fetch-*` at all. The
 # browser pool filters the set itself (`browser_pool._pool_headers`) — calling
 # it the same way as before stays correct; the breakdown is in
-# `clacoto-tools/docs/tool/browser_control.md`, §2.1.
+# `clacoto-tools/docs/tool/browser_control.md`, §3.
 #
 # ⚠⚠ `Accept-Encoding` is deliberately NOT here, and it is not forgetfulness.
 # The client sets it itself — with what it can actually decompress. If we

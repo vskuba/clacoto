@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checkpoint for review after an edit: the code is cut into three files — compare it with the rules.
 
-The code rules it guards start at `clacoto/docs/rule/code.md`: the same functionality does not live in two files,
+The code rules it guards start at `docs/rule/code.md`: the same functionality does not live in two files,
 DDD / SOLID / GRASP and names by the prefix rule, latin in names, privates below publics, dead code removed,
 no wrapping that outlived its reason (overengineering, `code_structure.md` §6), documentation is up to date. While an edit lies in one file,
 it is seen by the eyes together with the edit; at three files the change stops reading as a whole — and exactly at

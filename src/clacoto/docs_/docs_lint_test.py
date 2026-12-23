@@ -591,6 +591,124 @@ def test_sync_folder_skips_a_page_with_a_syntax_error_and_exits_one(tmp_path, ca
     assert '<!-- docs_lint:synced' not in (root / 'docs' / 'tool' / 'bad_page.md').read_text(encoding='utf-8')
 
 
+
+def test_sibling_links_check_local_checkout_page_anchor_and_section(tmp_path):
+    """A configured sibling page, anchor and § reference are checked offline; dead ones stop."""
+    root = tmp_path / 'repo'
+    base = tmp_path / 'base'
+    _write(root, 'pyproject.toml',
+           '[[tool.clacoto.docs.siblings]]\n'
+           'name = "clacoto"\n'
+           'path = "../base"\n'
+           'prefixes = ["clacoto", "clacoto-tools"]\n'
+           'url = "https://github.com/vskuba/clacoto"\n')
+    _write(base, 'docs/rule/target.md', _rule('target'))
+    _write(base, 'clacoto-tools/docs/rule/tools_target.md', _rule('tools_target'))
+    page = _write(root, 'docs/rule/source.md', _rule('source', extra='''
+See `clacoto/docs/rule/target.md § 2`, `clacoto-tools/docs/rule/tools_target.md § 2`,
+`docs/rule/target.md § 2` and
+https://github.com/vskuba/clacoto/blob/master/docs/rule/target.md#2-why.
+'''))
+
+    found = [one for one in docs_lint(page) if one['kind'].startswith('sibling_')]
+    assert found == []
+
+    broken = _write(root, 'docs/rule/broken.md', _rule('broken', extra='''
+See `clacoto/docs/rule/gone.md`, `clacoto/docs/rule/target.md#nope` and
+`clacoto/docs/rule/target.md § 9`.
+'''))
+    rows = [one for one in docs_lint(broken) if one['kind'].startswith('sibling_')]
+    kinds = {one['kind'] for one in rows}
+    assert kinds == {'sibling_link', 'sibling_anchor'}
+    assert sum(1 for one in rows if one['kind'] == 'sibling_link') == 1
+    assert sum(1 for one in rows if one['kind'] == 'sibling_anchor') == 2
+    assert all(one['level'] == 'stop' for one in rows)
+
+
+def test_sibling_links_without_checkout_are_reported_not_checked(tmp_path):
+    """A configured sibling with no local checkout is a visible look, never a silent pass."""
+    root = tmp_path / 'repo'
+    _write(root, 'pyproject.toml',
+           '[[tool.clacoto.docs.siblings]]\n'
+           'name = "clacoto"\n'
+           'path = "../absent"\n'
+           'url = "https://github.com/vskuba/clacoto"\n')
+    page = _write(root, 'docs/rule/source.md', _rule('source', extra='''
+See `clacoto/docs/rule/target.md` and
+https://github.com/vskuba/clacoto/blob/master/docs/rule/target.md.
+'''))
+
+    report = docs_lint_report(page)
+    rows = [one for one in report['findings'] if one['kind'] == 'sibling_unchecked']
+
+    assert len(rows) == 2
+    assert all(one['level'] == 'look' for one in rows)
+    assert all('not checked' in one['what'] for one in rows)
+    assert report['unchecked'] == 2
+    text = docs_lint_format(report['findings'], full=False, meta=report)
+    assert 'unchecked: 2' in text
+
+
+def test_sibling_links_need_repository_configuration(tmp_path):
+    """Without configuration a GitHub link to a known checkout is not treated as a sibling."""
+    root = tmp_path / 'repo'
+    page = _write(root, 'docs/rule/source.md', _rule('source', extra='''
+See [target](https://github.com/vskuba/clacoto/blob/master/docs/rule/target.md).
+'''))
+
+    assert not [one for one in docs_lint(page) if one['kind'].startswith('sibling_')]
+
+
+def test_sibling_links_accept_the_links_allow_alias(tmp_path):
+    """`allow links` silences a dead sibling page like the other link rules."""
+    root = tmp_path / 'repo'
+    base = tmp_path / 'base'
+    _write(root, 'pyproject.toml',
+           '[[tool.clacoto.docs.siblings]]\n'
+           'name = "clacoto"\n'
+           'path = "../base"\n')
+    _write(base, 'docs/rule/target.md', _rule('target'))
+    page = _write(root, 'docs/rule/source.md', _rule('source', extra='''
+See `clacoto/docs/rule/gone.md`.
+<!-- pattern_lint: allow links — sample page checks the allow alias -->
+'''))
+
+    assert not [one for one in docs_lint(page) if one['kind'] == 'sibling_link']
+
+
+def test_sibling_configuration_errors_are_not_silent(tmp_path):
+    """A malformed sibling configuration is a look finding in pyproject.toml."""
+    root = tmp_path / 'repo'
+    _write(root, 'pyproject.toml',
+           '[tool.clacoto.docs]\nsiblings = "not a list"\n')
+    page = _write(root, 'docs/rule/source.md', _rule('source'))
+
+    rows = [one for one in docs_lint(page) if one['kind'] == 'sibling_unchecked']
+
+    assert rows and all(one['level'] == 'look' for one in rows)
+    assert rows[0]['file'].endswith('pyproject.toml')
+
+
+def test_sibling_unresolved_bare_page_is_not_green(tmp_path):
+    """A bare docs path absent locally and in every checkout is a visible look."""
+    root = tmp_path / 'repo'
+    base = tmp_path / 'base'
+    _write(root, 'pyproject.toml',
+           '[[tool.clacoto.docs.siblings]]\n'
+           'name = "clacoto"\n'
+           'path = "../base"\n')
+    _write(base, 'docs/rule/target.md', _rule('target'))
+    page = _write(root, 'docs/rule/source.md', _rule('source', extra='''
+See `docs/rule/gone.md`.
+'''))
+
+    rows = [one for one in docs_lint(page) if one['kind'] == 'sibling_unchecked']
+
+    assert len(rows) == 1
+    assert rows[0]['level'] == 'look'
+    assert 'neither local' in rows[0]['what']
+
+
 def _pattern_rule(name: str) -> str:
     title = name.replace('_', ' ').title()
     return f"""# Pattern {title} — a pattern page

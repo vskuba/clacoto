@@ -94,5 +94,5 @@ commands such as `code_.code_impact`, `code_.code_import`, `code_.code_dead`,
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          91f60a50
-claude_hook_gate_code_review dd76dd1b
+claude_hook_gate_code_review aaafd33c
 -->

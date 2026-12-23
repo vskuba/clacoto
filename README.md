@@ -77,7 +77,7 @@ descriptions.
 - [`docs/tool/tool_find.md`](docs/tool/tool_find.md) — how the search itself works: roots, layers, labels.
 - <https://vskuba.github.io/clacoto-slides/> — slides and a post about the layer (a separate slides repository).
 - [`docs/readme.md`](docs/readme.md) — table of contents of all documentation.
-- [`CLAUDE.md`](CLAUDE.md) — rules for those who edit the layer itself.
+- [`.claude/CLAUDE.md`](.claude/CLAUDE.md) — rules for those who edit the layer itself.
 
 ## How the repository is laid out
 
@@ -155,7 +155,7 @@ just a pointer line.
 An edit here is an edit of all projects at once: public function signatures must not break,
 knowledge of any specific project does not come here. Universal tool changes belong to the
 `clacoto-tools/` member and run their own suite; core and plugin changes belong to the rest of
-the tree — a landing bumps and tags only the packages it touched. Rules — `CLAUDE.md` and
+the tree — a landing bumps and tags only the packages it touched. Rules — `.claude/CLAUDE.md` and
 `docs/`; the suite: `pytest -q -n 8` — a bare suite run lands in the test sandbox and is planned
 by `tests_budget`: the change's own tests by default, the whole suite under a machine-wide slot
 (`CLACOTO_TESTS_FULL=1` forces it; `--full` on the wrapper CLI, see `clacoto-tools/docs/tool/tests_sandbox.md`);

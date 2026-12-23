@@ -76,7 +76,7 @@ def test_docs_journal_has_its_own_kind(tmp_path, monkeypatch, capsys):
     docs = [event for event in events if event.get('kind') == TOOL_FIND_DOCS_KIND]
     assert docs and docs[0]['query'] == 'rolling back deploy'
     assert docs[0]['hits'] and docs[0]['cwd']
-    assert tool_find_docs_page_line('docs_lint') == '📄 docs/tool/docs_lint.md'
+    assert tool_find_docs_page_line('docs_lint').endswith('docs/tool/docs_lint.md')
 
 
 def test_docs_cache_refreshes_when_a_page_changes(tmp_path, monkeypatch):
