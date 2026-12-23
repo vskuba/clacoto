@@ -833,6 +833,19 @@ def test_saved_recipe_keeps_agent_work_and_liveness(tmp_path, monkeypatch):
     assert any('edit the report — agent work' in line for line in lines)
 
 
+def test_repeated_wording_is_searched_once_in_a_chain():
+    """The same wording in two steps costs one probe at the vote limit, not two."""
+    calls = []
+
+    def counting(query, limit=12, **_):
+        calls.append((query, limit))
+        return [_rec('ns_hit', coverage=0.9)][:limit]
+
+    tool_find_steps_from_items(['open the file', 'open the file'],
+                               search=counting, affinity=_table())
+    assert calls.count(('open the file', 5)) == 1
+
+
 # ————— the lazy semantic top-up on steps —————
 
 

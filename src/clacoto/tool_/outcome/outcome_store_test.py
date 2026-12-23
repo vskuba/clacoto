@@ -8,6 +8,7 @@ import threading
 
 import pytest
 
+from clacoto.tool_.outcome import outcome_base
 from clacoto.tool_.outcome import outcome_store as S
 from clacoto.tool_.outcome.outcome import OutcomeRecord, outcome_intent_id
 
@@ -139,6 +140,32 @@ def test_migrate_reads_old_recipes(repo):
     assert migrated[intent]['do'] == ['cct provider_.provider_callback resend']
     assert (recipe_dir / 'r.jsonl').is_file()              # the recipe itself is untouched
     assert S.outcome_store_trusted_load(repo) == {}        # migrate-read writes no trusted record
+
+
+def test_trusted_load_re_reads_when_a_record_file_changes(repo):
+    """The cached trusted load answers while the file stamps hold, and re-reads after a save."""
+    import clacoto.tool_.outcome.outcome_base as base_module
+
+    base_module._TRUSTED_LOAD_CACHE.clear()
+    assert S.outcome_store_trusted_load(repo) == {}
+    intent = outcome_intent_id('send the widget')
+    S.outcome_store_trusted_save(repo, intent, OutcomeRecord.from_dict(
+        {'outcome': 'Send the widget', 'kind': 'tool',
+         'do': ['cct acme_.acme_widget "<query>"'], 'look': [], 'avoid': '', 'guard': '',
+         'queries': ['send the widget']}))
+    loaded = S.outcome_store_trusted_load(repo)
+    assert intent in loaded
+    assert S.outcome_store_trusted_load(repo) is loaded      # the same cached dict, no re-read
+    S.outcome_store_trusted_drop(repo, intent)
+    assert S.outcome_store_trusted_load(repo) == {}          # the drop moved a stamp: fresh read
+
+
+def test_catalog_modules_never_answer_for_another_list():
+    """A freed list may leave its address to the next one: each inventory gets its own modules."""
+    for number in range(50):
+        records = [{'kind': 'module', 'where': f'ns_/ns_{number}.py', 'name': f'ns_{number}'}]
+        modules = outcome_base._outcome_catalog_modules([{'base': '/fake', 'records': records}])
+        assert any(f'ns_{number}' in one for one in modules), (number, modules)
 
 
 def _git(repo, *args):

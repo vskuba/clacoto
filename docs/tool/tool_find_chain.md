@@ -56,7 +56,12 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_find_affinity --limit 20
 ```
 
 `--no-journal` leaves only imports; an empty journal is not an error. Affinity tells areas apart,
-not tools inside one area; an affinity tie is not a recommendation.
+not tools inside one area; an affinity tie is not a recommendation. The imports counter is
+stored as a pickle beside the catalog cache, guarded by the stamp of every directory and
+`.py` file under the roots, the layer-directory set and the affinity module's bytes: a new
+or edited file moves a stamp and the walk runs again, so the first chain of a process does
+not re-parse every file. Within one chain a wording is searched once per limit — the
+soft-cut probe and the vote share one memoised probe.
 
 ## 3. Atomic actions
 
@@ -146,7 +151,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_semantic_test.py src/
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e0084f9f
+page          9713243a
 tool_find_affinity a6836a3a
 tool_find_bench 60241d50
 tool_find_steps 112d7e78

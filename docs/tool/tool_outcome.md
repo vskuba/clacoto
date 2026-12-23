@@ -109,7 +109,10 @@ or a checkout that only rewrites mtimes leaves cached answers whole. `TOOL_FIND_
 the LRU (default 500), `TOOL_FIND_CACHE_DIR` moves it, and `TOOL_FIND_MEMORY=0` turns the read
 side off. The store is written atomically (temp sibling + `os.replace`) and failure-soft.
 `--probe` and benches bypass the cache, read and write (`tool_usage_is_probe`). A cache fault
-changes speed, never the answer.
+changes speed, never the answer. Below the result cache, the store reads themselves repeat
+in-process while their stamps hold: the store dirs on the `.clacoto/` stamp, the trusted
+load on each memory file's mtime+size, and the stale-tools module set on the scanned
+record lists — so a second query in one process re-reads nothing.
 
 `find.show` carries `cache: hit|miss` and `memory: trusted|similar|draft|none`; a chain's cache is
 a hit only when every step hit, and its memory is the strongest step read (`similar` outranks
@@ -220,7 +223,7 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_outcome_draft_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f898915e
+page          bb7f5775
 outcome       26792a8e
 outcome_base  62cd9f1e
 outcome_draft 1c7074d5

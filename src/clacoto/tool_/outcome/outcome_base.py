@@ -525,11 +525,30 @@ def outcome_base_store_dirs(start=None):
     No `.clacoto/` at the main root — None (the design's no-op: a directory that is not a
     clacoto project learns nothing). The local dir is not created here — only the writer creates.
     """
+    start_key = str(Path(start).resolve()) if start is not None else str(Path.cwd().resolve())
+    cached = _STORE_DIRS_CACHE.get(start_key)
+    if cached is not None:
+        root, mark, result = cached
+        try:
+            current = (root / CLACOTO_DIR).stat().st_mtime_ns
+        except OSError:
+            current = None
+        if current == mark:
+            return result
     root = outcome_base_store_root(start)
-    if not (root / CLACOTO_DIR).is_dir():
-        return None
-    memory = root / CLACOTO_DIR / OUTCOME_STORE_FOLDER
-    return root, memory, memory / OUTCOME_STORE_LOCAL
+    try:
+        mark = (root / CLACOTO_DIR).stat().st_mtime_ns if (root / CLACOTO_DIR).is_dir() else None
+    except OSError:
+        mark = None
+    if mark is None:
+        result = None
+    else:
+        memory = root / CLACOTO_DIR / OUTCOME_STORE_FOLDER
+        result = root, memory, memory / OUTCOME_STORE_LOCAL
+    _STORE_DIRS_CACHE[start_key] = (root, mark, result)
+    while len(_STORE_DIRS_CACHE) > 8:
+        _STORE_DIRS_CACHE.pop(next(iter(_STORE_DIRS_CACHE)))
+    return result
 
 def outcome_base_store_trusted_load(root) -> dict:
     """Every trusted record of a project: `{intent-id: record dict}`; a broken file is skipped.
@@ -537,11 +556,23 @@ def outcome_base_store_trusted_load(root) -> dict:
     Search: load trusted outcomes, read the memory records, trusted outcome store load.
     """
     memory = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER
-    out = {}
     try:
         files = sorted(memory.glob('*.json'))
     except OSError:
-        return out
+        return {}
+    marks = []
+    for path in files:
+        try:
+            stat = path.stat()
+        except OSError:
+            marks = None
+            break
+        marks.append((path.name, stat.st_mtime_ns, stat.st_size))
+    if marks is not None:
+        cached = _TRUSTED_LOAD_CACHE.get(str(memory))
+        if cached is not None and cached[0] == tuple(marks):
+            return cached[1]
+    out = {}
     for path in files:
         try:
             data = json.loads(path.read_text(encoding='utf-8'))
@@ -549,6 +580,10 @@ def outcome_base_store_trusted_load(root) -> dict:
             continue
         if isinstance(data, dict) and data.get('outcome'):
             out[path.stem] = data
+    if marks is not None:
+        _TRUSTED_LOAD_CACHE[str(memory)] = (tuple(marks), out)
+        while len(_TRUSTED_LOAD_CACHE) > 8:
+            _TRUSTED_LOAD_CACHE.pop(next(iter(_TRUSTED_LOAD_CACHE)))
     return out
 
 def outcome_base_store_trusted_one(root, intent: str):
@@ -900,18 +935,36 @@ def _outcome_field_lines(label: str, steps: list) -> list:
     return [f'{label} {steps[0]}'] + [f'{pad} {step}' for step in steps[1:]]
 
 def _outcome_catalog_modules(roots) -> set:
-    """The catalog module addresses of the given bases (default: tool_find's own roots + layer)."""
+    """The catalog module addresses of the given bases (default: tool_find's own roots + layer).
+
+    A base that already carries its scanned `records` answers from them — the
+    stale-tools check no longer re-calls `tool_catalog` for every query of one
+    process. The module set is cached on the identity and length of those
+    record lists; a fresh scan list is a new identity and rebuilds.
+    """
     from clacoto.tool_.tool_catalog import tool_catalog, tool_catalog_module_name
     from clacoto.tool_.tool_find_roots import tool_find_roots as _roots
 
     if roots is None:
-        entries = [(one['base'], one.get('package', '')) for one in _roots(None)[0]]
+        roots = _roots(None)[0]
+    if all(isinstance(one, dict) and isinstance(one.get('records'), list) for one in roots):
+        key = tuple((str(one.get('base', '')), id(one['records']), len(one['records']),
+                     one.get('package', '')) for one in roots)
+        cached = _CATALOG_MODULES_CACHE.get(key)
+        if cached is not None:
+            return set(cached[0])
+        pairs = [(one['records'], one.get('package', '')) for one in roots]
     else:
-        entries = [(one.get('base', ''), one.get('package', ''))
-                   if isinstance(one, dict) else (one, '') for one in roots]
+        pairs = []
+        for one in roots:
+            if isinstance(one, dict):
+                pairs.append((tool_catalog(one.get('base', ''), one.get('package', '')),
+                              one.get('package', '')))
+            else:
+                pairs.append((tool_catalog(one, ''), ''))
     modules = set()
-    for base, package in entries:
-        for record in tool_catalog(base, package):
+    for records, package in pairs:
+        for record in records:
             where = record.get('where') or ''
             if not where.endswith('.py'):
                 continue
@@ -920,7 +973,12 @@ def _outcome_catalog_modules(roots) -> set:
             for prefix in ('clacoto.', 'clacoto_tools.'):
                 if name.startswith(prefix):
                     modules.add(name[len(prefix):])
-    return modules
+    if all(isinstance(one, dict) and isinstance(one.get('records'), list) for one in roots):
+        # The lists are kept: an address of a freed list could come back as another one's.
+        _CATALOG_MODULES_CACHE[key] = (set(modules), [one['records'] for one in roots])
+        while len(_CATALOG_MODULES_CACHE) > 4:
+            _CATALOG_MODULES_CACHE.pop(next(iter(_CATALOG_MODULES_CACHE)))
+    return set(modules)
 
 def _outcome_module_known(token: str, modules: set) -> bool:
     """Whether a Do step's module token names a catalog module (the clacoto. prefix folds)."""
@@ -1096,3 +1154,13 @@ def _outcome_draft_journal(kind: str, intent: str, query: str, record: dict, roo
                                   'outcome_kind': record.get('kind', ''),
                                   'outcome': record.get('outcome', '')},
                            project=project, cwd=cwd)
+
+
+# In-process repeats of the store reads, guarded by content stamps (mtime+size
+# of the files, the stamp of `.clacoto/` itself) — a query re-uses the last
+# read while nothing under it changed; a write moves the stamps and re-reads.
+# Kept at the end of the file so the caches add no line shift to the records
+# above them (a record's `line` is part of a search answer).
+_STORE_DIRS_CACHE: dict[str, tuple] = {}
+_TRUSTED_LOAD_CACHE: dict[str, tuple] = {}
+_CATALOG_MODULES_CACHE: dict[tuple, tuple] = {}

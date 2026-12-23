@@ -382,11 +382,15 @@ def _clacoto_tests_seam_main_root(cwd) -> Path:
 # under the basetemp — a test's own tree — go out. An entry without a scope is cleared whole.
 _CLACOTO_TESTS_SEAM_DICT_CACHES = (
     ('clacoto.tool_.tool_find', '_ROOTS_SCAN'),
+    ('clacoto.tool_.tool_find', '_PREPARED_CACHE'),
     ('clacoto.tool_.tool_find_semantic', '_SEMANTIC_INDEXES'),
     ('clacoto.tool_.recipe.tool_recipe_live', '_LIVE_FILE_NAMES'),
     ('clacoto.tool_.tool_stats_base', '_tool_stats_cwd_project_cache'),
     ('clacoto.tool_.tool_stats_base', '_tool_stats_session_cache'),
     ('clacoto.tool_.tool_find_memory', '_FP_MEMO'),
+    ('clacoto.tool_.outcome.outcome_base', '_STORE_DIRS_CACHE'),
+    ('clacoto.tool_.outcome.outcome_base', '_TRUSTED_LOAD_CACHE'),
+    ('clacoto.tool_.outcome.outcome_base', '_CATALOG_MODULES_CACHE'),
     ('clacoto.tool_.recipe.tool_recipe_store', '_VIEW_MODMAP_CACHE'),
     ('clacoto.tool_.recipe.tool_recipe_candidates', '_CANDIDATE_RESOLVER_CACHE'),
     ('clacoto.tool_.tool_usage_decisions', '_DOC_DECL_CACHE'),
@@ -397,7 +401,7 @@ _CLACOTO_TESTS_SEAM_DICT_CACHES = (
 )
 _CLACOTO_TESTS_SEAM_LRU_CACHES = (
     ('clacoto.tool_.tool_find', ('_stem', '_synonym_groups', '_ru_en_map', '_bin_runner',
-                                 '_bin_runner_cached')),
+                                 '_bin_runner_cached', '_expand_cached', '_kinship')),
     ('clacoto.tool_.tool_catalog', ('_module_name_helper',)),
     ('clacoto.tool_.tool_find_affinity', ('_imports', '_wraps')),
     ('clacoto.project.project_tools', ('_project_tools_scan',)),

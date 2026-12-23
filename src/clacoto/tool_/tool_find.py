@@ -48,8 +48,10 @@ and the run line (`python3 -m <ns>.<module>`, or `<bin> <module>` when an entry 
 next to the root). A missing or empty **given** root is not an error: it is skipped with
 one warning line; auto-search stays silent when git or namespaces are absent.
 """
+import hashlib
 import math
 import os
+import pickle
 import re
 import sys
 
@@ -595,6 +597,141 @@ def tool_find_cyrillic_lines(paths) -> list[str]:
     return hits
 
 
+# The prepared corpus (vocabulary, kinship indexes, record copies) is a pure
+# function of the record contents, the root marks and the ranking code — so it
+# is built once per that content, not once per query. In-process it rides the
+# dict below (at most a few corpora); on disk it is a pickle beside the
+# catalog cache, keyed by the same content fingerprint, so the first query
+# of a fresh process does not re-tokenise the whole inventory either.
+# A changed record changes the fingerprint and the copy is refused — the
+# same law as the catalog's file stamps, one level up.
+TOOL_FIND_PREPARED_MAX = 4          # corpora kept in the process
+TOOL_FIND_PREPARED_DISK_MAX = 16    # prepared pickles kept beside the catalog cache
+_PREPARED_CACHE: dict[str, dict] = {}
+_PREPARED_CODE_VERSION = ''
+
+
+def _prepared_code_version() -> str:
+    """A hash of the search's own files: an edit of any of them retires every stored corpus."""
+    global _PREPARED_CODE_VERSION
+    if not _PREPARED_CODE_VERSION:
+        digest = hashlib.sha256()
+        for path in sorted(one for one in Path(__file__).parent.glob('tool_find*.py')
+                           if not one.name.endswith('_test.py')):
+            try:
+                digest.update(path.read_bytes())
+            except OSError:
+                digest.update(str(path).encode())
+        _PREPARED_CODE_VERSION = digest.hexdigest()
+    return _PREPARED_CODE_VERSION
+
+
+def _prepared_key(bases: list, tests: bool, extra=()) -> str:
+    """The fingerprint of all a corpus is made of: roots, run lines, records, retired names, code."""
+    digest = hashlib.sha256()
+    digest.update(_prepared_code_version().encode())
+    digest.update(b'tests=1' if tests else b'tests=0')
+    digest.update(repr([sorted(one.items()) for one in _tool_find_deprecated_index()]).encode())
+    for base in bases or ():
+        digest.update(repr((str(base.get('base', '')), bool(base.get('default')),
+                            base.get('tag', ''), repr(base.get('layer')),
+                            _bin_runner(base['base']) if base.get('base') else '')).encode())
+        digest.update(b'\x1e')
+        for record in base.get('records') or ():
+            digest.update(repr(sorted(record.items())).encode())
+            digest.update(b'\x1f')
+    digest.update(b'extra')
+    for record in extra or ():
+        digest.update(repr(sorted(record.items())).encode())
+        digest.update(b'\x1f')
+    return digest.hexdigest()
+
+
+def _prepared_disk_path(key: str) -> Path | None:
+    """The prepared pickle beside the catalog cache; None — no disk copy this run.
+
+    `TOOL_CATALOG_CACHE` as a file path puts it next to that file, as a
+    directory it puts it in that directory; under pytest without an explicit
+    path there is no home write (the same rule as the catalog cache).
+    """
+    raw = os.environ.get('TOOL_CATALOG_CACHE')
+    if raw is not None:
+        raw = raw.strip()
+        if raw in ('', '0'):
+            return None
+        if raw:
+            return Path(raw).parent / f'tool_find_prepared.{key[:16]}.pickle'
+    directory = str(os.environ.get('TOOL_CATALOG_CACHE_DIR') or '').strip()
+    if directory:
+        return Path(directory) / f'tool_find_prepared.{key[:16]}.pickle'
+    if 'PYTEST_CURRENT_TEST' in os.environ:
+        return None
+    return Path.home() / '.cache' / 'clacoto' / f'tool_find_prepared.{key[:16]}.pickle'
+
+
+def _prepared_disk_load(path: Path, key: str) -> dict | None:
+    """The stored corpus, or None when the file is absent, broken or for another fingerprint."""
+    try:
+        with open(path, 'rb') as handle:
+            data = pickle.load(handle)
+    except (OSError, ValueError, EOFError, AttributeError, ImportError, IndexError,
+            pickle.UnpicklingError, MemoryError, TypeError):
+        return None
+    if not isinstance(data, dict) or data.get('key') != key or not isinstance(data.get('prepared'), dict):
+        return None
+    return data['prepared']
+
+
+def _prepared_disk_store(path: Path, key: str, prepared: dict) -> None:
+    """Write the corpus atomically, beside the catalog cache; a failure is swallowed."""
+    tmp = path.with_name(f'{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp')
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'wb') as handle:
+            pickle.dump({'key': key, 'prepared': prepared}, handle)
+        os.replace(tmp, path)
+    except (OSError, TypeError, pickle.PicklingError):
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+    try:
+        slots = sorted((f.stat().st_mtime_ns, f) for f in path.parent.iterdir()
+                       if f.is_file() and f.name.startswith('tool_find_prepared.')
+                       and f.name.endswith('.pickle'))
+    except OSError:
+        return
+    for _, stale in slots[:-TOOL_FIND_PREPARED_DISK_MAX]:
+        try:
+            stale.unlink()
+        except OSError:
+            pass
+
+
+def _tool_find_prepare_cached(bases: list, tests: bool, extra=()) -> dict:
+    """The corpus for these roots, built once per content: in-process, then on disk, then fresh."""
+    key = _prepared_key(bases, tests, extra)
+    cached = _PREPARED_CACHE.get(key)
+    if cached is not None:
+        return cached
+    path = _prepared_disk_path(key)
+    if path is not None:
+        prepared = _prepared_disk_load(path, key)
+        if prepared is not None:
+            _PREPARED_CACHE[key] = prepared
+            while len(_PREPARED_CACHE) > TOOL_FIND_PREPARED_MAX:
+                _PREPARED_CACHE.pop(next(iter(_PREPARED_CACHE)))
+            return prepared
+    prepared = _tool_find_prepare(bases, tests, extra)
+    _PREPARED_CACHE[key] = prepared
+    while len(_PREPARED_CACHE) > TOOL_FIND_PREPARED_MAX:
+        _PREPARED_CACHE.pop(next(iter(_PREPARED_CACHE)))
+    if path is not None:
+        _prepared_disk_store(path, key, prepared)
+    return prepared
+
+
 def _tool_find_prepare(bases: list, tests: bool, extra=()) -> dict:
     """Build the shared corpus once for several queries over the same roots."""
     records: list[dict] = []
@@ -692,7 +829,7 @@ def _tool_find_rank(query: str, bases: list, limit: int, tests: bool, extra=(), 
         return []
     groups = tool_find_query_groups(query) or [tuple([w]) for w in wanted]
     if prepared is None:
-        prepared = _tool_find_prepare(bases, tests, extra)
+        prepared = _tool_find_prepare_cached(bases, tests, extra)
     records = prepared['records']
     rank_of = prepared['rank_of']
     run_of = prepared['run_of']
@@ -1219,20 +1356,29 @@ def _synonym_groups() -> tuple[tuple[str, ...], ...]:
     return tuple(groups)
 
 
-def _expand(word: str) -> list[str]:
+def _expand(word: str, groups=None) -> tuple[str, ...]:
     """Other words of the group of the given word: its own form, a translation, a subject nickname.
 
     A word belongs to a group if it equals it or equals it after stripping the ending —
-    so "зависшую" drags "отвечает" along, and `chrome` drags `browser`.
+    so "зависшую" drags "отвечает" along, and `chrome` drags `browser`. The cache is
+    keyed by the groups tuple itself: a swapped synonym table (`tool_find_grow` measures
+    a proposal through a temporary copy) gives a new tuple and the old entries do not
+    answer for it.
     """
+    return _expand_cached(word, _synonym_groups() if groups is None else groups)
+
+
+@lru_cache(maxsize=4096)
+def _expand_cached(word: str, groups) -> tuple[str, ...]:
+    """The `_expand` lookup itself, once per word and per synonym table."""
     stem = _stem(word)
     out = []
-    for group in _synonym_groups():
+    for group in groups:
         if any(other == word or _stem(other) == stem for other in group):
             out += [other for other in group
                     if other != word and other not in out and _stem(other) != stem]
 
-    return out
+    return tuple(out)
 
 
 def _drop_tests(records: list[dict], score: dict[int, float],
@@ -1304,6 +1450,7 @@ def _idf(df: int, total: int) -> float:
     return min(TOOL_FIND_RARE, math.log(1 + total / (1 + df)) / math.log(1 + total ** 0.5))
 
 
+@lru_cache(maxsize=16384)
 def _kinship(want: str, token: str, stem_token: str = '') -> float:
     """The kinship of two words: the same wordform, one start, or only a shared piece.
 

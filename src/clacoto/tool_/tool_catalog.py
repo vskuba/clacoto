@@ -1225,9 +1225,14 @@ def _cli_map(tree: ast.Module) -> tuple:
     guard = False
     seeds: set[str] = set()
     imports: set[str] = set()
-    spare: set[int] = set()                       # spare import nodes: id()
 
-    for node in ast.walk(tree):
+    # One traversal, carrying the spare flag down: an import inside a `try:`
+    # body or an `if TYPE_CHECKING:` block is spare, the rest is a dependency.
+    # The flag replaces the old second walk of every such block, which re-visited
+    # the same subtree for every enclosing block.
+    stack = [(tree, False)]
+    while stack:
+        node, spare = stack.pop()
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr == 'add_parser' and node.args
                 and isinstance(node.args[0], ast.Constant)
@@ -1236,19 +1241,21 @@ def _cli_map(tree: ast.Module) -> tuple:
         if isinstance(node, ast.If) and _main_guard(node.test):
             guard = True
             seeds |= _loads(node)
-        if isinstance(node, ast.Try):
-            spare |= {id(item) for stmt in node.body
-                      for item in ast.walk(stmt)
-                      if isinstance(item, (ast.Import, ast.ImportFrom))}
-        if isinstance(node, ast.If) and _type_checking(node.test):
-            spare |= {id(item) for item in ast.walk(node)
-                      if isinstance(item, (ast.Import, ast.ImportFrom))}
-        if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in spare \
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and not spare \
                 and getattr(node, 'level', 0) == 0:   # relative ones — own, neighbouring
             if isinstance(node, ast.Import):
                 imports |= {item.name.split('.')[0] for item in node.names}
             elif node.module:
                 imports.add(node.module.split('.')[0])
+        if isinstance(node, ast.Try):
+            for child in node.body:
+                stack.append((child, True))
+            for child in (*node.handlers, *node.orelse, *node.finalbody):
+                stack.append((child, spare))
+            continue
+        child_spare = spare or (isinstance(node, ast.If) and _type_checking(node.test))
+        for child in ast.iter_child_nodes(node):
+            stack.append((child, child_spare))
 
     called: set[str] = set()
     stack = [name for name in seeds if name in funcs]

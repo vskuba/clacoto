@@ -1273,6 +1273,69 @@ def test_cli_docs_hint_is_the_closing_line(tmp_path, monkeypatch, capsys):
     assert out.rstrip().splitlines()[-1] == '📄 Docs: 1 page - cct find --docs "cache hint"'
 
 
+def test_prepared_corpus_built_once_for_a_chain_of_queries(monkeypatch):
+    """Two queries over the same inventory build the corpus once: tokenising a row happens once."""
+    tf_module._PREPARED_CACHE.clear()
+    builds = []
+    original = tf_module._tool_find_prepare
+
+    def counting(bases, tests, extra=()):
+        builds.append(1)
+        return original(bases, tests, extra)
+
+    monkeypatch.setattr(tf_module, '_tool_find_prepare', counting)
+    bases = _fake_base(_fake_record())
+    tf_module._tool_find_rank('widget thing', bases, 5, False)
+    tf_module._tool_find_rank('widget', bases, 5, False)
+    assert len(builds) == 1
+
+
+def test_prepared_corpus_refuses_a_changed_record():
+    """A changed record text changes the fingerprint: the next ranking sees the new word at once."""
+    tf_module._PREPARED_CACHE.clear()
+    record = _fake_record()
+    bases = _fake_base(record)
+    assert not tf_module._tool_find_rank('quokka', bases, 5, False)
+    record['text'] = 'Do the quokka thing.'
+    assert tf_module._tool_find_rank('quokka', bases, 5, False)
+
+
+def test_prepared_corpus_follows_a_retired_name(monkeypatch):
+    """A tool that got a new name is shown so at once: the stored corpus of before is refused."""
+    bases = _fake_base(_fake_record())
+    before = tf_module._prepared_key(bases, False)
+    monkeypatch.setattr(tf_module, '_tool_find_deprecated_index', lambda: ({'ns_thing': ('ns_new', '')}, {}))
+    assert tf_module._prepared_key(bases, False) != before
+
+
+def test_prepared_disk_copy_loads_without_rebuild(tmp_path, monkeypatch):
+    """The stored prepared copy answers a fresh in-process cache: the corpus is not rebuilt."""
+    monkeypatch.setenv('TOOL_CATALOG_CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.delenv('TOOL_CATALOG_CACHE', raising=False)
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    tf_module._PREPARED_CACHE.clear()
+    builds = []
+    original = tf_module._tool_find_prepare
+
+    def counting(bases, tests, extra=()):
+        builds.append(1)
+        return original(bases, tests, extra)
+
+    monkeypatch.setattr(tf_module, '_tool_find_prepare', counting)
+    bases = _fake_base(_fake_record())
+    tf_module._tool_find_rank('widget thing', bases, 5, False)
+    tf_module._PREPARED_CACHE.clear()
+    tf_module._tool_find_rank('widget thing', bases, 5, False)
+    assert len(builds) == 1
+
+
+def test_expand_uses_the_current_synonym_table():
+    """A swapped synonym table answers for itself: the _expand cache is keyed by the groups tuple."""
+    assert tf_module._expand('bureaucratic') == ()
+    assert tf_module._expand('bureaucratic', groups=(('bureaucratic', 'plain'),)) == ('plain',)
+    assert tf_module._expand('bureaucratic') == ()       # the shipped table again, not the probe
+
+
 @pytest.fixture(autouse=True)
 def _synthetic_layer_has_no_installed_tools(request, monkeypatch):
     """A synthetic corpus is the whole world; only the licensed tests see installed tools."""
@@ -1348,3 +1411,23 @@ def _tools_site(tmp_path, version='1.2.3'):
             """The probe picture of the installed tools half."""
     ''')
     return site
+
+
+# ————— prepared corpus: built once per content, not per query —————
+
+
+def _fake_base(record):
+    """A search base holding one hand-made record, for the prepared-corpus tests."""
+    return [{'base': Path('/fake'), 'tag': 'fake', 'default': True, 'records': [record],
+             'layer': None}]
+
+
+def _fake_record(**overrides):
+    """A minimal catalog record for the prepared-corpus tests."""
+    record = {'kind': 'func', 'where': 'ns_/ns_thing.py', 'name': 'ns_thing',
+              'summary': 'Do the widget thing.', 'text': 'Do the widget thing.',
+              'search': '', 'docs_page': False, 'line': 1, 'cli': False,
+              'subs': (), 'imports': (), 'exit': {}, 'rare': False,
+              'documentation': ''}
+    record.update(overrides)
+    return record

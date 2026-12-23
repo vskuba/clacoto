@@ -33,7 +33,9 @@ judge — they share the same neighbours. That is the word search and voting's j
 """
 import argparse
 import ast
+import hashlib
 import os
+import pickle
 import sys
 from collections import Counter
 from functools import lru_cache
@@ -56,6 +58,7 @@ TOOL_FIND_AFFINITY_MAX = 10
 TOOL_FIND_AFFINITY_IMPORT_FULL = 5     # this many import lines between areas — a full tie
 TOOL_FIND_AFFINITY_JOURNAL_FULL = 5    # this many A↔B moves in sessions — a full tie
 TOOL_FIND_AFFINITY_WINDOW_S = 600      # a move counts if the runs are no more than 10 minutes apart
+TOOL_FIND_AFFINITY_IMPORTS_VERSION = 1  # stored affinity imports format; editing the walk — +1
 
 
 def tool_find_affinity(roots=None, journal=None) -> dict:
@@ -196,11 +199,153 @@ def _catalog_layer_dirs(base) -> list:
     return _pip_layer_dirs(base)
 
 
+_AFFINITY_FILE_HASH = ''
+
+
+def _affinity_file_hash() -> str:
+    """A hash of this module's bytes: a walk edit retires every stored imports counter."""
+    global _AFFINITY_FILE_HASH
+    if not _AFFINITY_FILE_HASH:
+        try:
+            _AFFINITY_FILE_HASH = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        except OSError:
+            _AFFINITY_FILE_HASH = 'unknown'
+    return _AFFINITY_FILE_HASH
+
+
+def _affinity_disk_path(bases: tuple, known: set) -> Path | None:
+    """The stored imports counter beside the catalog cache; None — no disk copy this run."""
+    raw = os.environ.get('TOOL_CATALOG_CACHE')
+    if raw is not None:
+        raw = raw.strip()
+        if raw in ('', '0'):
+            return None
+        if raw:
+            directory = Path(raw).parent
+        else:
+            directory = None
+    else:
+        directory = None
+    if directory is None:
+        directory_text = str(os.environ.get('TOOL_CATALOG_CACHE_DIR') or '').strip()
+        if directory_text:
+            directory = Path(directory_text)
+    if directory is None:
+        if 'PYTEST_CURRENT_TEST' in os.environ:
+            return None
+        directory = Path.home() / '.cache' / 'clacoto'
+    address = repr((bases, sorted(known))).encode()
+    return directory / f'tool_find_affinity.{hashlib.sha256(address).hexdigest()[:12]}.pickle'
+
+
+def _affinity_stamps(base: Path) -> tuple[dict, dict]:
+    """Directory mtimes and `.py` file stamps under a root (a superset of the walk's set)."""
+    dirs: dict[str, int] = {}
+    files: dict[str, tuple] = {}
+    for folder, subdirs, names in os.walk(base):
+        try:
+            dirs[Path(folder).relative_to(base).as_posix()] = Path(folder).stat().st_mtime_ns
+        except OSError:
+            pass
+        for name in names:
+            if not name.endswith('.py'):
+                continue
+            path = Path(folder) / name
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            files[path.relative_to(base).as_posix()] = (stat.st_mtime_ns, stat.st_size)
+    return dirs, files
+
+
+def _affinity_stamps_hold(base: Path, saved: dict) -> bool:
+    """Every recorded stamp still holds: a new or deleted file moves its folder's stamp."""
+    for rel, mtime in (saved.get('dirs') or {}).items():
+        try:
+            if (base / rel).stat().st_mtime_ns != mtime:
+                return False
+        except OSError:
+            return False
+    for rel, mark in (saved.get('files') or {}).items():
+        try:
+            stat = (base / rel).stat()
+        except OSError:
+            return False
+        if (stat.st_mtime_ns, stat.st_size) != tuple(mark):
+            return False
+    return True
+
+
+def _imports_disk_load(bases: tuple, known: set) -> Counter | None:
+    """The stored imports counter, or None when absent, broken or any source changed."""
+    path = _affinity_disk_path(bases, known)
+    if path is None:
+        return None
+    try:
+        with open(path, 'rb') as handle:
+            saved = pickle.load(handle)
+    except (OSError, ValueError, EOFError, AttributeError, ImportError, IndexError,
+            pickle.UnpicklingError, MemoryError, TypeError):
+        return None
+    if not isinstance(saved, dict) or saved.get('version') != TOOL_FIND_AFFINITY_IMPORTS_VERSION \
+            or saved.get('file') != _affinity_file_hash() \
+            or saved.get('known') != sorted(known) \
+            or not isinstance(saved.get('counts'), dict):
+        return None
+    stamps = saved.get('stamps') or {}
+    for base in bases:
+        if not _affinity_stamps_hold(Path(base), stamps.get(base, {})):
+            return None
+    return Counter({frozenset(pair): count for pair, count in saved['counts'].items()})
+
+
+def _imports_disk_store(bases: tuple, known: set, found: Counter) -> None:
+    """Write the imports counter atomically, beside the catalog cache; a failure is swallowed."""
+    path = _affinity_disk_path(bases, known)
+    if path is None:
+        return
+    stamps = {base: _affinity_stamps(Path(base)) for base in bases}
+    payload = {'version': TOOL_FIND_AFFINITY_IMPORTS_VERSION,
+               'file': _affinity_file_hash(), 'known': sorted(known),
+               'stamps': {base: {'dirs': dirs, 'files': files}
+                          for base, (dirs, files) in stamps.items()},
+               'counts': {tuple(sorted(pair)): count for pair, count in found.items()}}
+    tmp = path.with_name(f'{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp')
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'wb') as handle:
+            pickle.dump(payload, handle)
+        os.replace(tmp, path)
+    except (OSError, TypeError, pickle.PicklingError):
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
 @lru_cache(maxsize=8)
 def _imports(bases: tuple) -> Counter:
-    """Import lines between different areas of all roots, per pair."""
-    from clacoto_tools.file_.file_walk import file_walk
+    """Import lines between different areas of all roots, per pair.
+
+    The walk parses every file once per process; the counter is also stored
+    beside the catalog cache, guarded by the stamps of every directory and
+    `.py` file under the roots and by the layer-directory set — a new or
+    edited file moves a stamp and the walk runs again.
+    """
     known = {p.name for base in bases for p in _catalog_layer_dirs(base)}
+    cached = _imports_disk_load(bases, known)
+    if cached is not None:
+        return cached
+    found = _imports_walk(bases, known)
+    _imports_disk_store(bases, known, found)
+    return found
+
+
+def _imports_walk(bases: tuple, known: set) -> Counter:
+    """The imports walk itself: every `.py` file parsed once, import nodes only."""
+    from clacoto_tools.file_.file_walk import file_walk
     found = Counter()
     for base in bases:
         for path in file_walk(base, suffixes=('.py',)):
@@ -212,6 +357,8 @@ def _imports(bases: tuple) -> Counter:
             except SyntaxError:
                 continue
             for node in ast.walk(tree):
+                if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                    continue
                 for other in _imported(node):
                     if other in known and other != own:
                         found[frozenset((_norm(own), _norm(other)))] += 1

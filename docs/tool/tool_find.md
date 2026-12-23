@@ -112,6 +112,16 @@ not move the stamps, so the inventory updates at the first file edit; cure with
 `TOOL_CATALOG_CACHE=0`. Tool collections are discovered through the `clacoto.collections`
 entry-point group; `search.collections_order` sets their order.
 
+On top of the inventory sits the prepared corpus: the vocabulary and kinship indexes the
+ranker builds from the records. It is a pure function of the record contents, the root
+marks, the `tests` flag and the ranking code, so it is built once per that content and
+kept in-process; a copy is also stored as a pickle beside the catalog cache under the
+same content fingerprint, so the first query of a fresh process loads it instead of
+re-tokenising the whole inventory. A changed record changes the fingerprint and the
+stored copy is refused — the same law as the catalog stamps, one level up. The memory
+reads behind a query (store dirs, trusted records, the stale-tools module set) repeat
+in the same way, guarded by file stamps and the identity of the scanned record lists.
+
 ## 4. Project search
 
 A project's own module intent lives in the module docstring, which the shared layer does not index:
@@ -203,7 +213,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          aa14bb23
+page          21b6f668
 tool_catalog  1e955392
 tool_collections 178485f6
 tool_find     27fb298e

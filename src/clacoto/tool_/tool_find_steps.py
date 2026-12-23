@@ -249,7 +249,7 @@ def tool_find_steps_split(query: str, search=None) -> list[str]:
     "otherwise" (`do A | otherwise B`) is the second step of a fallback branch, not a synonym:
     the hard "otherwise" cut reaches it before the `|` is read.
     """
-    probe = search or tool_find
+    probe = _memoised_probe(search or tool_find)
 
     hard = [item for item in (_tidy(p) for p in TOOL_FIND_STEPS_HARD.split(query)) if item]
     steps: list[str] = []
@@ -302,7 +302,7 @@ def tool_find_steps(query: str, per_step: int = TOOL_FIND_STEPS_PER_STEP, root=N
     six steps that is 729 combinations — instant; towards dozens of steps the brute force does
     not scale.
     """
-    probe = search or (lambda text, limit: tool_find(text, limit=limit, root=root, roots=roots))
+    probe = _memoised_probe(search or (lambda text, limit: tool_find(text, limit=limit, root=root, roots=roots)))
 
     # Search memory M3, per step: the cache status of the step's search and the memory its intent
     # holds. The bases feed the staleness check and the "new since last time" fingerprint.
@@ -381,7 +381,7 @@ def tool_find_steps_from_items(items: list, per_step: int = TOOL_FIND_STEPS_PER_
     from clacoto.tool_.tool_find import _roots
     from clacoto.tool_.tool_find_memory import tool_find_memory_cache_status, tool_find_memory_read
 
-    probe = search or (lambda text, limit: tool_find(text, limit=limit, root=root, roots=roots))
+    probe = _memoised_probe(search or (lambda text, limit: tool_find(text, limit=limit, root=root, roots=roots)))
     bases = _roots(roots, root)[0]
     steps = []
     for item in items or []:
@@ -623,6 +623,27 @@ def _tidy(text: str) -> str:
     text = text.strip().strip(TOOL_FIND_STEPS_PUNCT).strip()
     text = _TIDY_CONJUNCTION.sub('', text).strip()
     return text.strip(TOOL_FIND_STEPS_PUNCT).strip()
+
+
+def _memoised_probe(probe, memo: dict | None = None):
+    """The same wording at the same limit, searched once per chain: split and vote share it.
+
+    A soft part probed for the cut and the same wording voted for a step, or
+    one wording repeated in two steps, cost one search, not two — the
+    prepared corpus behind `tool_find` already makes the repeat cheap, but
+    a fake or a slow search in tests still pays once. Each call gets its own
+    list; the record dicts are shared, as a second `tool_find` would return
+    the same inventory rows.
+    """
+    memo = {} if memo is None else memo
+
+    def call(text, limit=None, **kw):
+        key = (text, limit, tuple(sorted(kw.items())))
+        if key not in memo:
+            memo[key] = list(probe(text, limit=limit, **kw)) if limit is not None else list(probe(text, **kw))
+        return list(memo[key])
+
+    return call
 
 
 def _piece_best(piece: str, probe) -> float:

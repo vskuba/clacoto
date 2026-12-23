@@ -75,6 +75,31 @@ def test_pip_layer_dirs_of_a_src_checkout(tmp_path):
     assert names == ['claude_hook', 'claude_plugin', 'docs', 'mysql_']
 
 
+def test_imports_disk_copy_rebuilds_when_a_file_changes(tmp_path, monkeypatch):
+    """The stored imports counter answers until a source file changes, then the walk runs again."""
+    monkeypatch.setenv('TOOL_CATALOG_CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.delenv('TOOL_CATALOG_CACHE', raising=False)
+    monkeypatch.delenv('PYTEST_CURRENT_TEST', raising=False)
+    import clacoto.tool_.tool_find_affinity as affinity_module
+
+    tree = _tree(tmp_path)
+    walks = []
+    original = affinity_module._imports_walk
+
+    def counting(bases, known):
+        walks.append(1)
+        return original(bases, known)
+
+    monkeypatch.setattr(affinity_module, '_imports_walk', counting)
+    first = _imports((str(tree),))
+    affinity_module._imports.cache_clear()
+    assert _imports((str(tree),)) == first and len(walks) == 1      # the disk copy, no walk
+    (tree / 'image_' / 'image_diff.py').write_text(
+        'import adb_.adb_shot\ndef image_diff(): pass\n', encoding='utf-8')
+    affinity_module._imports.cache_clear()
+    assert _imports((str(tree),))[frozenset(('image_', 'adb_'))] == first[frozenset(('image_', 'adb_'))] + 1 and len(walks) == 2
+
+
 # ── stand-ins ──
 
 
