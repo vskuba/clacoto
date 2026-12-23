@@ -1,10 +1,12 @@
 # tests_proof — does the change's tests notice the change?
 
 > One command answers, for a git change and its test command, whether every
-> changed executable line runs and whether putting a changed function back
-> to its old body makes a test fall. Counts, never scores.
+> changed executable line runs, whether putting a changed function back to
+> its old body makes a test fall, whether the changed tests stay strong,
+> whether a fix is proven, and whether test stubs match the real signatures.
+> Counts, never scores.
 
-Search: changed lines run by tests, revert a function and see a test fall, weak test check, tests_proof
+Search: changed lines run by tests, revert a function and see a test fall, weak test check, weakened test check, tests that cannot fail, fix proof, stub signature check, tests_proof
 
 ## 1. Purpose
 
@@ -17,20 +19,23 @@ percentage.
 ## 2. Commands
 
 ```bash
-python -m clacoto_tools.tests_.tests_proof [repo] [--base REF] [--command CMD] [--only lines,revert]
+python -m clacoto_tools.tests_.tests_proof [repo] [--base REF] [--head REF] \
+    [--command CMD] [--only lines,revert,weakened,cannot_fail,fix,stub] [--fix]
 ```
 
 - `repo` defaults to the current directory; `--head` defaults to `HEAD`.
 - `--base` defaults to the merge base with the default branch (`master`,
   then `main`, then `origin/HEAD`).
 - `--command` defaults to `python -m pytest -q -p no:cacheprovider`.
+- `--fix` runs the fix check even when the commit does not say it repairs a
+  fault.
 - Exit code is 0 with no findings, 1 with findings, 2 on a usage error.
   `--json` prints the same result as JSON.
 
 The tool imports no `clacoto` and no project code: it works in any project
 with a git history and a test command.
 
-## 3. The two checks
+## 3. The six checks
 
 ### 3.1 Changed lines run (`tests_proof_lines`)
 
@@ -62,34 +67,122 @@ signature is tried first: a fall only with the full old definition is
 reported apart as `signature_only` — it proves the call sites, not the
 logic. A function no test executes is reported as `no_test_executes`.
 
+A `weak` function is controlled once: the copy of that function is
+replaced with `raise AssertionError` and the same tests run again. If they
+still pass, they load another copy (an editable install or an absolute
+path), and the finding becomes `not_from_copy` naming the file the trace
+really executed. If the control also cannot tell which file was loaded, the
+finding is `cannot_tell` instead of green.
+
+### 3.3 Weakened tests (`tests_proof_weakened`)
+
+For changed test files, the base and head test functions are compared as
+syntax trees, not as text: a moved or reformatted test gives no finding.
+The findings are:
+
+- `assertion_removed` — an assertion was removed from an existing test;
+- `test_removed` — a test was removed while the function it ran still
+  exists (the base trace is used when cheap, otherwise `cannot_tell`);
+- `skip_added` — a skip/xfail decorator, `pytest.skip` or
+  `pytest.importorskip` was added;
+- `expected_changed` — the expected value changed in an assertion whose
+  tested function did not change;
+- `loosened` — an exact comparison became looser (`==` to `in`, `>=`, a
+  bare truth check, or `pytest.raises(X)` to a base class of `X`).
+
+A written confirmation in `tests_proof_confirms.json` can suppress a
+finding, bound to the test function's content hash:
+
+```json
+{"confirms": [{"check": "weakened", "file": "tests/test_calc.py",
+               "hash": "<sha256 of the test function source>",
+               "reason": "the old value is documented elsewhere"}]}
+```
+
+The hash is `tests_proof_weakened_hash` over the test source from its first
+decorator to its last line. Changing the test content expires the
+confirmation.
+
+### 3.4 Tests that cannot fail (`tests_proof_cannot_fail`)
+
+For changed test files, a test is reported when it has no assertion at all
+(no `assert`, `pytest.raises`/`warns`, `mock.assert_*`, or a call to a
+helper that asserts and is defined in the test file or `conftest.py`), when
+its assertion is constant (`assert True`, a string, a tuple, or the same
+expression on both sides), when an assertion follows an unconditional
+`return`, or when its only assertion sits in an `if`/`except` branch that
+did not run in the trace. The last case reports `conditional_assertion`
+when the trace proves the line did not run and `cannot_tell` when the trace
+cannot settle it. Confirmations use the same `tests_proof_confirms.json`
+with `"check": "cannot_fail"` and the hash from
+`tests_proof_cannot_fail_hash`.
+
+### 3.5 A fix with a failing old test (`tests_proof_fix`)
+
+The check is named `fix`; its module is `tests_proof_repair`. It runs only
+when a commit subject between base and head starts with the word `fix`
+(case-insensitive) or the current branch name starts with `fix`, or when
+`--fix` is given. Head tests are run over the head
+sources and over a copy of the base sources: at least one test must fail on
+old code and pass on new code. A failure that happens only because a name
+does not exist on the old code is named `new_name_only` and does not prove
+the fix. With no confirming test the finding is `not_proven`; there is no
+confirmation file for this check.
+
+### 3.6 Stubs match the real signature (`tests_proof_stub`)
+
+In changed test files, a function given to `monkeypatch.setattr`,
+`mock.patch(..., new=)`, `side_effect`, or assigned over a module
+attribute is compared with the real function read from the syntax tree of
+the real module:
+
+- `extra_parameter` — a stub parameter the real function does not have;
+- `missing_parameter` — a required real parameter the stub does not take;
+- `default_mismatch` — a different default for the same parameter name;
+- `async_mismatch` — an async stub for a normal function or the reverse;
+- `missing_target` — the target does not exist in the real module;
+- `cannot_tell` — the stub uses `*args`/`**kwargs`, or the real module
+  cannot be resolved; it is counted but is not a fault.
+
+### 3.7 Confirmations
+
+`tests_proof_weakened` and `tests_proof_cannot_fail` share
+`tests_proof_confirms.json` at the repository root with the existing line
+confirmations. A row carries `check` (`weakened` or `cannot_fail`), `file`,
+`hash` and `reason`; a changed test expires it. Line rows keep their old
+shape and are unaffected by the new `check` field.
+
 ## 4. The frame and later checks
 
 The frame (`tests_proof`) runs the registered checks in order; check 1's
 coverage map feeds check 2, so the suite is traced once. A later check is
 one file with the same shape: it takes a `ctx` of
-`{'repo', 'base', 'head', 'command'}` and returns findings of
-`{'check', 'kind', 'file', 'line', 'message'}`. Planned, not built:
-weakened tests, tests that cannot fail, a fix with a test failing on old
-code, stubs equal to the real signature, order, leftovers, error branches,
-counters, old-versus-new answers, parameter pairs, invariants.
+`{'repo', 'base', 'head', 'command'}` (plus `'fix'` for the opt-in fix
+flag) and returns findings of
+`{'check', 'kind', 'file', 'line', 'message'}`. Planned, not built: order,
+leftovers, error branches, counters, old-versus-new answers, parameter
+pairs, invariants.
 
 ## 5. Languages
 
-Language lives behind an adapter answering four questions: which added
+Language lives behind an adapter answering the questions: which added
 lines are executable, which tests run which lines, which functions changed
-body, and what a revert splice looks like. `tests_proof_lang_python`
-answers them with `git diff`, the `ast` module, a `sys.settrace` pytest
-plugin and a source-range splice. A PHP/PHPUnit adapter answers the same
-four with `git diff`, a token pass over the PHP source, a PHPUnit coverage
-driver and a function-range splice; the two checks do not change.
+body, what a revert splice looks like, which test files changed, which
+files a run really loaded, and the coverage of selected test nodes.
+`tests_proof_lang_python` answers them with `git diff`, the `ast` module, a
+`sys.settrace` pytest plugin and a source-range splice. A PHP/PHPUnit
+adapter answers the same with `git diff`, a token pass over the PHP source,
+a PHPUnit coverage driver and a function-range splice; the checks do not
+change.
 
 ## 6. Samples
 
 `clacoto_tools/tests_/tests_proof_samples/` holds a good and a broken
 project per check, each as a base and a head commit with a recorded
-expected answer. `tests_proof_samples_test.py` builds the repos and runs
-the command in a clean environment (`env -i`, no `clacoto` installed) and
-gets the same answer.
+expected answer (`lines`, `revert`, `weakened`, `cannot_fail`, `fix`,
+`stub`, plus the not-from-copy revert control). `tests_proof_samples_test.py`
+builds the repos and runs the command in a clean environment (`env -i`, no
+`clacoto` installed) and gets the same answer.
 
 ## 7. Known problems
 
@@ -101,9 +194,28 @@ gets the same answer.
   that reason; read the finding before trusting it.
 - A test that fails on the new code makes the function `baseline_red`:
   fix the test first, then judge the revert.
+- `weakened` and `cannot_fail` read Python syntax trees and the trace of
+  changed test files: dynamically generated tests or assertions inside
+  helpers from another package may be reported as `cannot_tell`, not
+  guessed.
+- `fix` runs the changed tests twice and can be slow on a large change;
+  it is opt-in by the commit subject or `--fix`.
+- `stub` reads the real module from the checkout: an installed third-party
+  or dynamically built function has no syntax tree and becomes
+  `cannot_tell`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          55ed9644
+page          4dfba3d0
+clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.base.calc 567f44d4  unverified
+clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.head.calc 567f44d4  unverified
+clacoto_tools.tests_.tests_proof_samples.cannot_fail_good.base.calc 567f44d4  unverified
+clacoto_tools.tests_.tests_proof_samples.cannot_fail_good.head.calc 567f44d4  unverified
+clacoto_tools.tests_.tests_proof_samples.fix_good.base.calc 58afbf1b  unverified
+clacoto_tools.tests_.tests_proof_samples.fix_good.head.calc 58afbf1b  unverified
+clacoto_tools.tests_.tests_proof_samples.fix_new_name_bad.base.calc 4656b75f  unverified
+clacoto_tools.tests_.tests_proof_samples.fix_new_name_bad.head.calc 57920b19  unverified
+clacoto_tools.tests_.tests_proof_samples.fix_unproven_bad.base.calc 58afbf1b  unverified
+clacoto_tools.tests_.tests_proof_samples.fix_unproven_bad.head.calc 58afbf1b  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_bad.base.calc 5a9e757a  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_bad.head.calc dac80563  unverified
 clacoto_tools.tests_.tests_proof_samples.lines_good.base.calc 5a9e757a  unverified
@@ -112,8 +224,22 @@ clacoto_tools.tests_.tests_proof_samples.revert_bad.base.calc 8f3a7598  unverifi
 clacoto_tools.tests_.tests_proof_samples.revert_bad.head.calc 8f3a7598  unverified
 clacoto_tools.tests_.tests_proof_samples.revert_good.base.calc 8f3a7598  unverified
 clacoto_tools.tests_.tests_proof_samples.revert_good.head.calc 8f3a7598  unverified
-tests_proof   448601fe  unverified
-tests_proof_lang_python 45809697  unverified
+clacoto_tools.tests_.tests_proof_samples.revert_not_from_copy_bad.base.calc 58afbf1b  unverified
+clacoto_tools.tests_.tests_proof_samples.revert_not_from_copy_bad.head.calc 58afbf1b  unverified
+clacoto_tools.tests_.tests_proof_samples.stub_bad.base.calc 7e023944  unverified
+clacoto_tools.tests_.tests_proof_samples.stub_bad.head.calc 7e023944  unverified
+clacoto_tools.tests_.tests_proof_samples.stub_good.base.calc 7e023944  unverified
+clacoto_tools.tests_.tests_proof_samples.stub_good.head.calc 7e023944  unverified
+clacoto_tools.tests_.tests_proof_samples.weakened_bad.base.calc 567f44d4  unverified
+clacoto_tools.tests_.tests_proof_samples.weakened_bad.head.calc 567f44d4  unverified
+clacoto_tools.tests_.tests_proof_samples.weakened_good.base.calc 5cb1ff36  unverified
+clacoto_tools.tests_.tests_proof_samples.weakened_good.head.calc 567f44d4  unverified
+tests_proof   5501d375  unverified
+tests_proof_cannot_fail 87ec2e71  unverified
+tests_proof_lang_python 37e0e49f  unverified
 tests_proof_lines 3dc53a1e  unverified
+tests_proof_repair 1cc64d2b  unverified
 tests_proof_revert 228777b2  unverified
+tests_proof_stub fb0bb6d0  unverified
+tests_proof_weakened cec13e96  unverified
 -->
