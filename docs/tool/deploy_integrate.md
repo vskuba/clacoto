@@ -38,7 +38,7 @@ worktree, runs the steps (§ 4–7) and merges the result; nothing of it touches
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run (§ 5) |
 | `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant; for the workspace member also its `__version__` and the floors in the core's `requirements*.txt`) and the generated docs regenerate; the bump commits with the profile identity (`release: <tag list>`) and tags **locally** — in the monorepo only the packages the landed commits touched, each under its own prefixed tag (`clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z`), so a tools-only landing spends no core version; `--no-bump` opts out of the bump, not of the tag — a declared version with no tag yet gets one on the landed commit, bump or not; a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
-| `gc` | after a successful `--land`: drop this repo's check logs beyond the newest `tests.log_keep` (default 5) under the log directory, and plugin cache copies nobody uses (§ 7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
+| `gc` | after a successful `--land`: drop this repo's check logs beyond the newest `tests.log_keep` (default 5) under the log directory, and report the plugin cache copies nobody uses without removing any (§ 7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
 
 The answer is a short table — step, result, time — and the new HEAD on success. The header
 always names the commits the integration branch has **ahead of the default branch**, with
@@ -232,8 +232,14 @@ excerpts before the abort, so the report survives the cleanup.
 The loop cleans after itself. A successful `--land` ends with a `gc` row: this repo's check
 logs beyond `tests.log_keep` (default 5, `CLACOTO_TESTS_LOG_KEEP`) under `/tmp/<user>` are dropped —
 only files named `<repo>-integrate-*.log`, never the worktree, never another repo's logs.
-The same row sweeps old copies in the Claude Code plugin cache (`deploy_plugin_cache`) and
-reports them as `plugin cache: …`. The scratch that crashed runs left under `<repo>-land` goes too,
+The same row reports old copies in the Claude Code plugin cache (`deploy_plugin_cache`) and
+names the by-hand command that moves them, as
+`plugin cache: <N> old versions, <MiB> MiB; to move them to the trash: cct deploy_.deploy_plugin_cache --apply`.
+Nothing old is removed by itself any more: a landing and `--gc` only report. The one way
+out is that command, started by a person — it moves the copies to the desktop trash
+(`gio trash`, else the freedesktop trash folder on the same disk), never empties it, and
+keeps the installed copy, the versions a process stands in, fresh versions, and the
+newest two others. The scratch that crashed runs left under `<repo>-land` goes too,
 and of the land-owned base directories there (§ 2) the newest 2 stay.
 
 `cct deploy_.deploy_integrate <repo> --gc` does the same without integrating anything, and
@@ -265,11 +271,11 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          884d8de8
+page          c8db94e1
 deploy_baseland e440ac00
 deploy_dependent 58a07ebc
-deploy_integrate ac14d279
-deploy_plugin_cache 82edb14b
+deploy_integrate fdd0e57d
+deploy_plugin_cache 59a71567
 deploy_profile 70aed0b6
 deploy_regen  d66ad1c7
 deploy_report d898878e

@@ -1375,7 +1375,8 @@ def _ship_publish_step(res, log, main, head, claude_home, dry_run, profile=None)
             'plugin_verify_failed')
     report = deploy_plugin_cache_sweep(claude_home=after['home'], apply=False)
     if report.get('dropped'):
-        detail += f'; plugin cache has {len(report["dropped"])} old version(s) for the next gc'
+        detail += (f'; plugin cache has {len(report["dropped"])} old version(s) — '
+                   'move them to the trash by hand: cct deploy_.deploy_plugin_cache --apply')
     return deploy_integrate_shared_row(res, 'publish', started, 'ok', detail, reason='')
 
 

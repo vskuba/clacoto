@@ -1779,6 +1779,44 @@ def test_main_gc_cleans_from_the_command_line(tmp_path, capsys, monkeypatch):
         shutil.rmtree(base, ignore_errors=True)
 
 
+def test_gc_reports_ten_old_plugin_copies_and_removes_none(tmp_path):
+    """`--gc` only reports the old plugin copies: all ten stay, and the row names the by-hand
+    command that would move them to the trash."""
+    repo = _repo(tmp_path)
+    home = tmp_path / 'fake-claude'
+    copies = _old_plugin_copies(home, 10)
+    assert len(copies) == 10
+
+    res = di.deploy_integrate_gc(repo, worktree_root=str(tmp_path / 'base'),
+                                 claude_home=str(home))
+
+    assert res['ok'], res['error']
+    assert len(res['cache']['dropped']) == 8       # the newest two are kept, the rest reported
+    assert all(one.is_dir() for one in copies)     # the report alone touched nothing
+    text = di._gc_format(res)
+    assert 'plugin cache: 8 old versions' in text
+    assert 'to move them to the trash: cct deploy_.deploy_plugin_cache --apply' in text
+
+
+def test_a_land_reports_old_plugin_copies_and_removes_none(tmp_path, monkeypatch):
+    """A landing ends with the same dry plugin-cache report: all ten copies stay in place."""
+    repo = _repo(tmp_path)
+    _git(repo, 'branch', 'flat')
+    _profile(repo)
+    home = tmp_path / 'fake-claude'
+    copies = _old_plugin_copies(home, 10)
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(home))
+
+    res = _run(repo, ['flat'], tmp_path, land=True)
+
+    assert res['ok'], res['error']
+    assert all(one.is_dir() for one in copies)
+    row = next(one for one in res['steps'] if one['step'] == 'gc')
+    assert row['result'] == 'ok'
+    assert 'plugin cache: 8 old versions' in row['detail']
+    assert 'cct deploy_.deploy_plugin_cache --apply' in row['detail']
+
+
 # ————— batch landing: one cycle, bisect, conflict skips —————
 
 def test_batch_lands_all_branches_with_one_check_cycle(tmp_path):
@@ -2120,6 +2158,21 @@ def _git_identity(monkeypatch):
     """Every commit and cherry-pick of a test carries the test identity from the environment."""
     for key, value in _IDENTITY.items():
         monkeypatch.setenv(key, value)
+
+
+def _old_plugin_copies(home: Path, count: int) -> list:
+    """`count` stale plugin-cache version directories under `home`, each touched 50 h ago."""
+    now = time.time()
+    copies = []
+    for index in range(count):
+        one = home / 'plugins' / 'cache' / 'acme' / 'widget' / f'old{index}'
+        one.mkdir(parents=True)
+        (one / 'plugin.json').write_text('{}', encoding='utf-8')
+        stamp = now - 50 * 3600
+        os.utime(one / 'plugin.json', (stamp, stamp))
+        os.utime(one, (stamp, stamp))
+        copies.append(one)
+    return copies
 
 
 def _repo(tmp_path, name='demo') -> Path:

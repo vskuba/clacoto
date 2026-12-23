@@ -558,6 +558,9 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('USER', 'the current user name the desktop tools answer with', owner='x11/x11.py'),
     ConfigEnvVar('SHELL', 'the login shell the session switch invokes', owner='claude_/session.py'),
     ConfigEnvVar('HOME', 'the home directory (the OS variable expanduser resolves)', owner='(os)'),
+    ConfigEnvVar('XDG_DATA_HOME', 'the freedesktop data home; the plugin cache trash lives '
+                 'under its Trash folder', default='~/.local/share',
+                 owner='deploy_/deploy_plugin_cache.py'),
     ConfigEnvVar('PATH', 'the executable search path (the OS variable)', owner='(os)'),
     ConfigEnvVar('TMPDIR', 'the temporary directory the stray-file gate blesses', owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('ANDROID_HOME', 'the Android SDK home the emulator search reads', owner='adb_/adb_emu.py'),

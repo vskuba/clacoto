@@ -45,7 +45,7 @@ fast test step on by default (`--full` forces the suite).
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
 | bump       | after a landing that brought commits: the patch version bumps in every declared place of each package the landing touched (`deploy_version`), the bump is committed with the profile identity and tagged `clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z` locally (plain `vX.Y.Z` in a one-package repo); `--no-bump` opts out of the bump, not of the tag — a declared version with no tag yet gets one on the landed commit |
-| gc         | after a successful `--land`: drop this repo's check logs beyond `tests.log_keep` under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
+| gc         | after a successful `--land`: drop this repo's check logs beyond `tests.log_keep` under the log directory and report the plugin cache’s old copies without removing any; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
 
 The report header always names the commits the integration branch has AHEAD of the default
 branch, with their subjects, and the land step repeats them: what was kept or picked, whatever
@@ -537,34 +537,36 @@ def deploy_integrate_format(res: dict) -> str:
     return '\n'.join(lines)
 
 
-def deploy_integrate_gc(repo, worktree_root='') -> dict:
+def deploy_integrate_gc(repo, worktree_root='', claude_home='') -> dict:
     """The loop's own tidiness: this repo's check logs beyond the kept count, stale worktrees.
 
     Search: prune integrate check logs, clean /tmp integrate leftovers, prune stale integration
     worktree registrations, deploy integrate gc, temp cleanup after a successful land, plugin
-    cache housekeeping once a day from gc, clean land base dirs, report temp dir sizes.
+    cache report from gc, clean land base dirs, report temp dir sizes.
 
     Removes every `<repo>-integrate-*.log` under the log directory except the newest
     `tests.log_keep` (by modification time), and runs `git worktree prune` when a
     registration of THIS loop's integration worktree went stale (its directory removed by
-    hand). The third half folds in here is the once-a-day plugin cache sweep
-    (`deploy_plugin_cache_housekeep`) — the machine's own tidiness, failure-soft: cleaning the
-    cache never breaks or fails the gc. The fourth half is the temp tree of the land tools:
-    `deploy_workdirs_gc` sweeps the scratch of crashed runs under `<repo>-land` and drops the
-    base dirs beyond the newest few per key level, reporting the bytes it freed. ⚠ Nothing
-    else is touched: never another file, another directory, another repo's logs, a live
-    worktree or any ref.
+    hand). The third half folds in here is the plugin cache sweep, dry: `deploy_plugin_cache`
+    counts the old copies and the gc row names the by-hand command that moves them to the
+    trash — the gc itself removes none, failure-soft like the rest. The fourth half is the
+    temp tree of the land tools: `deploy_workdirs_gc` sweeps the scratch of crashed runs
+    under `<repo>-land` and drops the base dirs beyond the newest few per key level,
+    reporting the bytes it freed. ⚠ Nothing else is touched: never another file, another
+    directory, another repo's logs, a live worktree or any ref.
 
     Args:
         repo: the repository whose outputs are cleaned (any checkout of it).
         worktree_root: override for the log/worktree base; empty — `/tmp/<user>`.
+        claude_home: the Claude home for the plugin cache report; empty — the sweep's
+            default (`CLAUDE_CONFIG_DIR`, else `~/.claude`).
 
     Returns:
         dict: `{'ok', 'repo', 'main', 'base', 'dropped', 'kept', 'worktrees', 'cache',
         'workdirs', 'error'}` — `dropped`/`kept` are the log paths, `worktrees` the stale
-        registrations pruned, `cache` the plugin cache housekeeping outcome (`{'ran', 'reason',
-        ...}`), `workdirs` the temp sweep report (`{'dropped', 'kept', 'freed'}`, None when the
-        gc raised before reaching it).
+        registrations pruned, `cache` the dry plugin cache report (`{'dropped', 'bytes',
+        ...}`), `workdirs` the temp sweep report (`{'dropped', 'kept', 'freed'}`, None when
+        the gc raised before reaching it).
     """
     main = config_root_main_root(Path(repo).resolve())
     name = main.name
@@ -584,7 +586,7 @@ def deploy_integrate_gc(repo, worktree_root='') -> dict:
         res['ok'] = True
     except (RuntimeError, OSError) as err:
         res['error'] = str(err)
-    res['cache'] = _gc_cache()
+    res['cache'] = _gc_cache(claude_home or None)
     return res
 
 
@@ -998,8 +1000,9 @@ def _main(argv: list) -> int:
                     help='clean instead of integrating: drop this repo’s check logs beyond the '
                          'newest tests.log_keep under /tmp/<user>, prune stale git worktree registrations of '
                          'its integration worktree, sweep the <repo>-land scratch of crashed '
-                         'runs and its base dirs beyond the newest 2, run the plugin cache sweep '
-                         'if a day passed; touches nothing else')
+                         'runs and its base dirs beyond the newest 2, report the plugin cache’s '
+                         'old copies without removing any (move them by hand: '
+                         'cct deploy_.deploy_plugin_cache --apply); touches nothing else')
     ap.add_argument('--batch', action='store_true',
                     help='batch mode even for one ref (two or more branch refs run it '
                          'anyway): pick all, run the checks once, on red bisect the set and '
@@ -1998,9 +2001,10 @@ def _landed_packages(main, ahead) -> tuple:
     return tuple(name for name in DEPLOY_VERSION_PACKAGES if hit[name]) or ('core',)
 
 
-def _gc_logs(res: dict, base: Path) -> None:
-    """The gc row of a run: drop this repo's check logs beyond `tests.log_keep`, fold in the plugin
-    cache sweep of the day; a refusal is a row, not a failed run — the work already landed."""
+def _gc_logs(res: dict, base: Path, claude_home=None) -> None:
+    """The gc row of a run: drop this repo's check logs beyond `tests.log_keep`, report the
+    plugin cache's old copies without removing any; a refusal is a row, not a failed run —
+    the work already landed."""
     started = time.monotonic()
     try:
         dropped, kept = _gc_logs_files(base, res['repo'])
@@ -2010,7 +2014,8 @@ def _gc_logs(res: dict, base: Path) -> None:
     detail = (f'dropped {len(dropped)} old check log(s), kept the newest {len(kept)}'
               if dropped else f'nothing to drop, {len(kept)} log(s) in the newest '
               f'{_deploy_integrate_log_keep()}')
-    _row(res, 'gc', started, 'ok', detail + '; plugin cache: ' + _gc_cache_summary(_gc_cache()))
+    _row(res, 'gc', started, 'ok', detail + '; plugin cache: '
+         + _gc_cache_summary(_gc_cache(claude_home)))
 
 
 def _gc_logs_files(base: Path, name: str) -> tuple:
@@ -2039,24 +2044,24 @@ def _gc_worktrees(main: Path, base: Path, name: str) -> list:
     return stale
 
 
-def _gc_cache() -> dict:
-    """The plugin-cache half of the gc: the once-a-day sweep, failure-soft — cleaning the machine's
+def _gc_cache(claude_home=None) -> dict:
+    """The plugin-cache half of the gc: the sweep, dry, failure-soft — reporting the machine's
     cache must never break or fail the integration that happened to call it."""
     try:
-        from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_housekeep
-        return deploy_plugin_cache_housekeep()
+        from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_sweep
+        return deploy_plugin_cache_sweep(claude_home=claude_home, apply=False)
     except Exception as err:                    # the failure-soft contract is the whole point here
-        return {'ran': False, 'reason': f'{type(err).__name__}: {err}', 'report': None}
+        return {'dropped': [], 'bytes': 0, 'notes': [f'{type(err).__name__}: {err}']}
 
 
 def _gc_cache_summary(out: dict) -> str:
-    """One line for a gc row: what the cache sweep removed, or why it stayed quiet."""
-    if out.get('ran') and out.get('report') is not None:
-        report = out['report']
-        return (f'removed {len(report["dropped"])} old version(s), '
-                f'{report["bytes"] / 1048576:.0f} MiB'
-                if report['dropped'] else 'nothing beyond the kept versions')
-    return f'skipped ({out.get("reason", "unknown")})'
+    """One line for a gc row: how many old plugin copies wait, and the by-hand command for them."""
+    if out.get('dropped'):
+        count = len(out['dropped'])
+        return (f'{count} old version{"s" if count != 1 else ""}, '
+                f'{out["bytes"] / 1048576:.0f} MiB; '
+                'to move them to the trash: cct deploy_.deploy_plugin_cache --apply')
+    return 'nothing beyond the kept versions'
 
 
 def _gc_format(res: dict) -> str:
