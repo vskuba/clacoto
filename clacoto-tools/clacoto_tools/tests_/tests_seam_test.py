@@ -40,6 +40,20 @@ def test_discovery_finds_the_core_subscription_in_a_checkout(seam_state):
     assert any(isinstance(s.get('caches'), (tuple, list)) for s in subs)
 
 
+def test_checkout_points_are_found_in_the_repository_around_the_tools(monkeypatch, tmp_path):
+    """The tools lie in a folder of the core's repository: its manifest answers, not only their own.
+
+    Search: tests seam monorepo, entry points one folder above the tools.
+    """
+    tools = tmp_path / 'clacoto-tools'
+    tools.mkdir()
+    (tools / 'pyproject.toml').write_text('[project]\nname = "tools"\n', encoding='utf-8')
+    (tmp_path / 'pyproject.toml').write_text(
+        '[project.entry-points."clacoto.tests_seam"]\ncore = "core.seam:subscription"\n', encoding='utf-8')
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout', lambda path: tools)
+    assert [point.value for point in tests_seam._tests_seam_checkout_points()] == ['core.seam:subscription']
+
+
 def test_configure_hands_the_launch_context_to_the_subscriber(seam_state):
     """configure passes the context dict to every subscriber's configure hook.
 

@@ -269,18 +269,20 @@ def _tests_seam_checkout_points() -> list:
     root = config_root_layer_checkout(__file__)
     if root is None:
         return []
-    manifest = root / 'pyproject.toml'
-    if not manifest.is_file():
-        return []
     try:
         import tomllib
     except ImportError:                      # Python 3.10: no tomllib — degrade softly
         return []
-    try:
-        data = tomllib.loads(manifest.read_text(encoding='utf-8'))
-        table = data.get('project', {}).get('entry-points', {}).get(TESTS_SEAM_GROUP, {})
-    except Exception:                        # noqa: BLE001 — a broken manifest names no subscriber
-        return []
+    table = {}
+    # In the monorepo the tools are a package of their own inside the repository of the core.
+    for manifest in (root / 'pyproject.toml', root.parent / 'pyproject.toml'):
+        try:
+            data = tomllib.loads(manifest.read_text(encoding='utf-8'))
+            table = data.get('project', {}).get('entry-points', {}).get(TESTS_SEAM_GROUP, {})
+        except Exception:                    # noqa: BLE001 — a missing or broken manifest names no subscriber
+            continue
+        if table:
+            break
     points = []
     for name, value in table.items():
         if isinstance(value, str) and ':' in value:
