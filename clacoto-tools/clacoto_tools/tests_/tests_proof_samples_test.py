@@ -35,8 +35,13 @@ def test_sample_lines_child(tmp_path):
 
 
 def test_sample_lines_child_env_drop(tmp_path):
-    """A line run by a child whose env dropped the trace is cannot_tell."""
+    """A line run by a child whose env dropped the trace is settled as run."""
     _check_sample('lines_child_env_drop', tmp_path)
+
+
+def test_sample_lines_child_env_drop_not_run(tmp_path):
+    """A line no child reaches when the env drops the trace stays not_run."""
+    _check_sample('lines_child_env_drop_not_run', tmp_path)
 
 
 def test_sample_revert_good(tmp_path):
@@ -152,3 +157,4 @@ def _check_sample(name: str, tmp_path: Path) -> None:
     # fixed except the path, so compare from the findings onward.
     assert got[2:] == expected, f'{name}:\n{proc.stdout}\nSTDERR:\n{proc.stderr}'
     assert proc.returncode == (0 if expected[-1].startswith('findings: 0') else 1)
+

@@ -48,9 +48,12 @@ The trace starts at module level, before the first conftest and the first
 import of the product code, and child processes started by tests report
 too (the plugin is also loaded as `sitecustomize` in the child). When a
 test hands a child an environment without the trace markers, the child's
-lines cannot be seen, and an uncovered line becomes `cannot_tell` instead
-of `not_run`. A trace that hits its time limit reports `not_finished`
-instead of a silent 0.
+lines cannot be seen; an uncovered line is then settled by planting an
+exit with a marker file before its statement in a copy of the repository
+and running the same test command again there (all tests of the run, not
+only the traced ones): marker present means run, absent means `not_run`.
+A trace that hits its time limit reports `not_finished` instead of a
+silent 0.
 
 A line that genuinely cannot run in tests gets a written confirmation with
 a reason in `tests_proof_confirms.json` at the repository root:
@@ -203,9 +206,10 @@ change.
 `clacoto_tools/tests_/tests_proof_samples/` holds a good and a broken
 project per check, each as a base and a head commit with a recorded
 expected answer (`lines`, `revert`, `weakened`, `cannot_fail`, `fix`,
-`stub`, plus the not-from-copy revert control). `tests_proof_samples_test.py`
-builds the repos and runs the command in a clean environment (`env -i`, no
-`clacoto` installed) and gets the same answer.
+`stub`, plus the not-from-copy revert control and the dropped-environment
+line cases). `tests_proof_samples_test.py` builds the repos and runs the
+command in a clean environment (`env -i`, no `clacoto` installed) and gets
+the same answer.
 
 ## 7. Known problems
 

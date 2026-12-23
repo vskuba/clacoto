@@ -353,15 +353,18 @@ def tests_proof_lang_python_coverage_nodes(repo, command, files, nodeids,
             'returncode': proc.returncode, 'dropped_env': dropped_env}
 
 
-def tests_proof_lang_python_tests_run(repo, command, nodeids, timeout: int = 300,
+def tests_proof_lang_python_tests_run(repo, command, nodeids=None, timeout: int = 300,
                                       stop_at_first: bool = False) -> tuple:
-    """Run only the given test nodes in a copy; return exit code and failed names.
+    """Run the given test nodes, or the whole command when nodeids is None.
 
     Search: run selected tests only, rerun the tests that execute a function
     """
-    if not nodeids:
+    if nodeids == []:
         return 0, []
-    argv = _strip_positionals(_prepare_command(command)) + list(nodeids)
+    if nodeids is None:
+        argv = _prepare_command(command)
+    else:
+        argv = _strip_positionals(_prepare_command(command)) + list(nodeids)
     if '-n' in argv and 'xdist' not in argv:
         argv += ['-p', 'xdist']
     if '-rf' not in argv:
