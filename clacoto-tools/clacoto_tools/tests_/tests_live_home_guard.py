@@ -54,7 +54,7 @@ _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 _BYTECODE_DIR = '__pycache__'
 _PYC_TEMP_SUFFIX = re.compile(r'\.pyc\.\d+$')
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _state = {'roots': (), 'real_home': '', 'allow': False, 'installed': False,
           'test_allow': False, 'current': '(suite setup)', 'violations': []}
 

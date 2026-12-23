@@ -265,6 +265,8 @@ def tests_proof_lang_python_coverage(repo, command, files, timeout: int = 900) -
     with tempfile.TemporaryDirectory(prefix='tests_proof_trace_') as tmp:
         plugin = Path(tmp) / '_tests_proof_trace.py'
         plugin.write_text(_TRACE_PLUGIN, encoding='utf-8')
+        (Path(tmp) / 'sitecustomize.py').write_text(
+            _TRACE_PLUGIN, encoding='utf-8')
         out_base = str(Path(tmp) / 'trace')
         env = dict(os.environ)
         env['PYTHONPATH'] = tmp + os.pathsep + env.get('PYTHONPATH', '')
@@ -285,16 +287,22 @@ def tests_proof_lang_python_coverage(repo, command, files, timeout: int = 900) -
             timeout=timeout)
         per_test = {}
         session = set()
+        dropped_env = False
         for out_file in sorted(Path(tmp).glob('trace-*.json')):
             data = json.loads(out_file.read_text(encoding='utf-8'))
+            dropped_env = dropped_env or bool(data.get('dropped_env'))
             for nodeid, lines in data.get('per_test', {}).items():
+                # The trace records absolute paths so a nodeid resolves
+                # from any cwd; make it repo-relative again so a later
+                # run in a copy of the repo uses the copy's files.
+                nodeid = _repo_relative_nodeid(nodeid, repo)
                 per_test.setdefault(nodeid, set()).update(
                     (str((repo / f).resolve()), int(line)) for f, line in lines)
             session.update(
                 (str((repo / f).resolve()), int(line))
                 for f, line in data.get('session', []))
     return {'per_test': per_test, 'session': session,
-            'returncode': proc.returncode}
+            'returncode': proc.returncode, 'dropped_env': dropped_env}
 
 
 def tests_proof_lang_python_coverage_nodes(repo, command, files, nodeids,
@@ -310,6 +318,8 @@ def tests_proof_lang_python_coverage_nodes(repo, command, files, nodeids,
     with tempfile.TemporaryDirectory(prefix='tests_proof_trace_') as tmp:
         plugin = Path(tmp) / '_tests_proof_trace.py'
         plugin.write_text(_TRACE_PLUGIN, encoding='utf-8')
+        (Path(tmp) / 'sitecustomize.py').write_text(
+            _TRACE_PLUGIN, encoding='utf-8')
         out_base = str(Path(tmp) / 'trace')
         env = dict(os.environ)
         env['PYTHONPATH'] = tmp + os.pathsep + env.get('PYTHONPATH', '')
@@ -328,33 +338,45 @@ def tests_proof_lang_python_coverage_nodes(repo, command, files, nodeids,
             timeout=timeout)
         per_test = {}
         session = set()
+        dropped_env = False
         for out_file in sorted(Path(tmp).glob('trace-*.json')):
             data = json.loads(out_file.read_text(encoding='utf-8'))
+            dropped_env = dropped_env or bool(data.get('dropped_env'))
             for nodeid, lines in data.get('per_test', {}).items():
+                nodeid = _repo_relative_nodeid(nodeid, repo)
                 per_test.setdefault(nodeid, set()).update(
                     (str((repo / f).resolve()), int(line)) for f, line in lines)
             session.update(
                 (str((repo / f).resolve()), int(line))
                 for f, line in data.get('session', []))
     return {'per_test': per_test, 'session': session,
-            'returncode': proc.returncode}
+            'returncode': proc.returncode, 'dropped_env': dropped_env}
 
 
-def tests_proof_lang_python_tests_run(repo, command, nodeids, timeout: int = 300) -> int:
-    """Run only the given test nodes in a copy; return the exit code.
+def tests_proof_lang_python_tests_run(repo, command, nodeids, timeout: int = 300,
+                                      stop_at_first: bool = False) -> tuple:
+    """Run only the given test nodes in a copy; return exit code and failed names.
 
     Search: run selected tests only, rerun the tests that execute a function
     """
     if not nodeids:
-        return 0
+        return 0, []
     argv = _strip_positionals(_prepare_command(command)) + list(nodeids)
     if '-n' in argv and 'xdist' not in argv:
         argv += ['-p', 'xdist']
+    if '-rf' not in argv:
+        argv += ['-rf']
+    if stop_at_first and '-x' not in argv:
+        argv += ['-x']
     env = dict(os.environ)
     env.setdefault('PYTEST_DISABLE_PLUGIN_AUTOLOAD', '1')
     proc = subprocess.run(
         argv, cwd=str(repo), env=env, capture_output=True, text=True, timeout=timeout)
-    return proc.returncode
+    failed = []
+    for line in proc.stdout.splitlines():
+        if line.startswith('FAILED '):
+            failed.append(line[len('FAILED '):].split(' - ', 1)[0].strip())
+    return proc.returncode, failed
 
 
 
@@ -388,6 +410,22 @@ def tests_proof_lang_python_loaded_files(repo, command, nodeids, qualified,
         if not out.exists():
             return []
         return sorted(set(json.loads(out.read_text(encoding='utf-8'))))
+
+
+def _repo_relative_nodeid(nodeid: str, repo) -> str:
+    """Nodeid with its path made relative to the repo, when it sits inside it.
+
+    Search: nodeid relative to repo root, absolute trace nodeid to relative
+    """
+    parts = nodeid.split('::')
+    if len(parts) < 2:
+        return nodeid
+    try:
+        relative = Path(parts[0]).resolve().relative_to(
+            Path(repo).resolve()).as_posix()
+    except ValueError:
+        return nodeid
+    return relative + '::' + '::'.join(parts[1:])
 
 
 def _strip_positionals(argv: list) -> list:
@@ -452,55 +490,142 @@ def _function_map(source: str) -> dict:
     return mapping
 
 
-# The pytest plugin is a string on purpose: it is written into a temp folder
-# and loaded with `-p`, so the project's own tree stays untouched.
+# The tracer is a string on purpose: it is written into a temp folder and
+# loaded from there, so the project's own tree stays untouched. The same
+# file is written as `_tests_proof_trace.py` (loaded with `-p`, before
+# conftests and the product itself) and as `sitecustomize.py` (imported by
+# `site` at interpreter startup in child processes, which inherit
+# PYTHONPATH plus the TESTS_PROOF_TRACE_* environment). The trace installs
+# at module level, so import-time lines and lines of threads started by
+# tests are traced too; each process reports through its own
+# trace-<pid>-<id>.json at exit.
 _TRACE_PLUGIN = '''\
 """Trace changed files per test node for tests_proof (generated, temp only)."""
+import atexit
 import json
 import os
 import sys
+import threading
 
-_TARGETS = set(json.loads(os.environ["TESTS_PROOF_TRACE_FILES"]))
-_RESULTS = {}
-_SESSION = set()
-_CURRENT = None
+_FILES = json.loads(os.environ.get("TESTS_PROOF_TRACE_FILES", "[]"))
+_OUT = os.environ.get("TESTS_PROOF_TRACE_OUT", "")
+_NODE = os.environ.get("TESTS_PROOF_TRACE_NODE", "")
 
+if _FILES and _OUT:
+    _TARGETS = set(_FILES)
+    _RESULTS = {}
+    _SESSION = set()
+    # A child process knows only its own node id: every line it traces
+    # belongs to the test that spawned it.
+    _CURRENT = set() if _NODE else None
+    _CURRENT_NODE = _NODE
+    _DROPPED_ENV = False
 
-def _tracer(frame, event, arg):
-    global _CURRENT
-    # Only target files get a local trace: tracing every frame of the
-    # whole run would cost more than the tests themselves.
-    if frame.f_code.co_filename not in _TARGETS:
-        return None
-    if event == "line":
-        hit = (frame.f_code.co_filename, frame.f_lineno)
-        _SESSION.add(hit)
-        if _CURRENT is not None:
-            _CURRENT.add(hit)
-    return _tracer
+    # Cache code object id to filename: `frame.f_code` access fires an
+    # audit event, and an audit hook taking a lock the caller holds would
+    # deadlock on the first access of every new code object. The flag
+    # keeps a nested tracer call (the audit hook calls back into here)
+    # from re-entering before the first access lands.
+    _FILENAMES = {}
+    _IN_TRACER = False
 
+    def _tracer(frame, event, arg):
+        # Only target files get a local trace: tracing every frame of the
+        # whole run would cost more than the tests themselves.
+        global _IN_TRACER
+        if _IN_TRACER:
+            return None
+        _IN_TRACER = True
+        try:
+            code_id = id(frame.f_code)
+            filename = _FILENAMES.get(code_id)
+            if filename is None:
+                filename = frame.f_code.co_filename
+                _FILENAMES[code_id] = filename
+            if filename not in _TARGETS:
+                return None
+            if event == "line":
+                hit = (filename, frame.f_lineno)
+                _SESSION.add(hit)
+                if _CURRENT is not None:
+                    _CURRENT.add(hit)
+        finally:
+            _IN_TRACER = False
+        return _tracer
 
-def pytest_configure(config):
     sys.settrace(_tracer)
+    threading.settrace(_tracer)
 
+    def _resolvable(item):
+        # Nodeids are relative to the common ancestor of the initial args,
+        # which a later run from the repo root may not resolve; an absolute
+        # path always does.
+        try:
+            path = str(item.path)
+        except Exception:
+            return item.nodeid
+        parts = item.nodeid.split("::")
+        if len(parts) < 2:
+            return item.nodeid
+        return path + "::" + "::".join(parts[1:])
 
-def pytest_runtest_setup(item):
-    global _CURRENT
-    _CURRENT = set()
-    sys.settrace(_tracer)
+    def _write():
+        if _NODE and _CURRENT is not None:
+            _RESULTS[_NODE] = sorted(_CURRENT)
+        data = {"per_test": _RESULTS, "session": sorted(_SESSION),
+                "dropped_env": _DROPPED_ENV}
+        try:
+            with open(f"{_OUT}-{os.getpid()}-{id(_RESULTS)}.json",
+                      "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+        except OSError:
+            pass
 
+    atexit.register(_write)
 
-def pytest_runtest_teardown(item):
-    global _CURRENT
-    _RESULTS[item.nodeid] = sorted(_CURRENT or set())
-    _CURRENT = None
-    sys.settrace(_tracer)
+    # Children started by tests: carry the current node id so their lines
+    # land on the test, and notice when a test hands a child an environment
+    # without the trace markers (then its lines are not seen at all).
+    import subprocess
 
+    _orig_popen = subprocess.Popen
 
-def pytest_sessionfinish(session, exitstatus):
-    base = os.environ["TESTS_PROOF_TRACE_OUT"]
-    with open(f"{base}-{os.getpid()}.json", "w", encoding="utf-8") as fh:
-        json.dump({"per_test": _RESULTS, "session": sorted(_SESSION)}, fh)
+    class _Popen(_orig_popen):
+        def __init__(self, *args, **kwargs):
+            global _DROPPED_ENV
+            env = kwargs.get("env")
+            if env is None:
+                if _CURRENT_NODE:
+                    env = dict(os.environ)
+                    env["TESTS_PROOF_TRACE_NODE"] = _CURRENT_NODE
+                    kwargs["env"] = env
+            elif isinstance(env, dict):
+                if "TESTS_PROOF_TRACE_FILES" in env and "TESTS_PROOF_TRACE_OUT" in env:
+                    if _CURRENT_NODE:
+                        env = dict(env)
+                        env["TESTS_PROOF_TRACE_NODE"] = _CURRENT_NODE
+                        kwargs["env"] = env
+                else:
+                    _DROPPED_ENV = True
+            super().__init__(*args, **kwargs)
+
+    subprocess.Popen = _Popen
+
+    def pytest_runtest_setup(item):
+        global _CURRENT, _CURRENT_NODE
+        _CURRENT = set()
+        _CURRENT_NODE = _resolvable(item)
+        sys.settrace(_tracer)
+        threading.settrace(_tracer)
+
+    def pytest_runtest_teardown(item):
+        global _CURRENT
+        _RESULTS[_resolvable(item)] = sorted(_CURRENT or set())
+        _CURRENT = None
+        sys.settrace(_tracer)
+
+    def pytest_sessionfinish(session, exitstatus):
+        _write()
 '''
 
 

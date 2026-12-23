@@ -1,0 +1,2 @@
+calc.py:12 [cannot_tell] changed line not run in the traced process; a child process dropped the trace environment: return x * 2
+findings: 1 (lines: 1, revert: 0, weakened: 0, cannot_fail: 0, fix: 0, stub: 0)

@@ -17,6 +17,7 @@ the line is reported again until a human re-confirms it.
 """
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import clacoto_tools.tests_.tests_proof_lang_python as lang_python
@@ -57,7 +58,16 @@ def tests_proof_lines_run(ctx: dict) -> dict:
     if not changed:
         return {'findings': [], 'coverage': None}
     files = sorted({item['file'] for item in changed})
-    coverage = lang_python.tests_proof_lang_python_coverage(repo, command, files)
+    try:
+        coverage = lang_python.tests_proof_lang_python_coverage(repo, command, files)
+    except subprocess.TimeoutExpired:
+        return {'findings': [{
+                    'check': 'lines',
+                    'kind': 'not_finished',
+                    'file': '',
+                    'line': 0,
+                    'message': 'not finished: coverage run timed out after 900 s',
+                }], 'coverage': None}
     covered = set(coverage['session'])
     for lines in coverage['per_test'].values():
         covered.update(lines)
@@ -77,11 +87,23 @@ def tests_proof_lines_run(ctx: dict) -> dict:
             continue
         if (item['file'], tests_proof_lines_confirm_hash(item['text'])) in confirms:
             continue
-        findings.append({
-            'check': 'lines',
-            'kind': 'not_run',
-            'file': item['file'],
-            'line': item['line'],
-            'message': f"changed line not run by any test: {item['text'].strip()}",
-        })
+        # A child process whose environment dropped the trace markers may
+        # have run the line unseen: the answer is not run, but not sure.
+        if coverage.get('dropped_env'):
+            findings.append({
+                'check': 'lines',
+                'kind': 'cannot_tell',
+                'file': item['file'],
+                'line': item['line'],
+                'message': 'changed line not run in the traced process; a child '
+                           f"process dropped the trace environment: {item['text'].strip()}",
+            })
+        else:
+            findings.append({
+                'check': 'lines',
+                'kind': 'not_run',
+                'file': item['file'],
+                'line': item['line'],
+                'message': f"changed line not run by any test: {item['text'].strip()}",
+            })
     return {'findings': findings, 'coverage': coverage}

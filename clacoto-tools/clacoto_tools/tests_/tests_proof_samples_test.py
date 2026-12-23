@@ -24,6 +24,21 @@ def test_sample_lines_bad(tmp_path):
     _check_sample('lines_bad', tmp_path)
 
 
+def test_sample_lines_import(tmp_path):
+    """A module-level line imported via conftest counts as run."""
+    _check_sample('lines_import', tmp_path)
+
+
+def test_sample_lines_child(tmp_path):
+    """A line that runs only in a child process counts as run."""
+    _check_sample('lines_child', tmp_path)
+
+
+def test_sample_lines_child_env_drop(tmp_path):
+    """A line run by a child whose env dropped the trace is cannot_tell."""
+    _check_sample('lines_child_env_drop', tmp_path)
+
+
 def test_sample_revert_good(tmp_path):
     """A threshold change with a proving test: the revert falls, zero findings."""
     _check_sample('revert_good', tmp_path)
@@ -80,7 +95,7 @@ def test_sample_stub_good(tmp_path):
 
 
 def test_sample_stub_bad(tmp_path):
-    """Every stub signature mismatch kind is found."""
+    """Calls the stub accepts and the real refuses, plus async and missing."""
     _check_sample('stub_bad', tmp_path)
 
 
