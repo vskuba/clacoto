@@ -148,14 +148,85 @@ def test_stub_follows_guarded_import(monkeypatch, tmp_path):
 
 
 def test_stub_external_import_is_cannot_tell(monkeypatch, tmp_path):
-    """An imported external module has no syntax tree to compare."""
-    (tmp_path / 'facade.py').write_text('import httpx\n', encoding='utf-8')
+    """A module this environment cannot import stays cannot_tell."""
+    (tmp_path / 'facade.py').write_text('import no_such_pkg_xyz\n', encoding='utf-8')
     source = (
         'import facade\n'
         'def test_ext(monkeypatch):\n'
-        "    monkeypatch.setattr(facade, 'httpx', lambda: None)\n")
+        "    monkeypatch.setattr(facade.no_such_pkg_xyz, 'thing', lambda: None)\n")
     found = _run(monkeypatch, tmp_path, source)
     assert [item['kind'] for item in found] == ['cannot_tell']
+    assert 'facade.no_such_pkg_xyz.thing' in found[0]['message']
+
+
+def test_stub_resolves_a_standard_library_signature(monkeypatch, tmp_path):
+    """A stubbed standard-library name is read by importing it in a child."""
+    (tmp_path / 'clock.py').write_text(
+        'import time\n\n\ndef now():\n    return time.time()\n', encoding='utf-8')
+    source = (
+        'import clock\n'
+        'def test_now(monkeypatch):\n'
+        "    monkeypatch.setattr(clock.time, 'time', lambda: 1.0)\n")
+    assert _run(monkeypatch, tmp_path, source) == []
+
+
+def test_stub_external_module_call_site_is_bound(monkeypatch, tmp_path):
+    """A product call to a standard-library name the real signature refuses falls."""
+    (tmp_path / 'clock.py').write_text(
+        'import time\n\n\ndef now():\n    return time.monotonic(1, 2)\n', encoding='utf-8')
+    source = (
+        'import clock\n'
+        'def test_now(monkeypatch):\n'
+        "    monkeypatch.setattr(clock.time, 'monotonic', lambda *args: 0.0)\n")
+    found = _run(monkeypatch, tmp_path, source)
+    assert [item['kind'] for item in found] == ['call_refused']
+    assert 'clock.py:5' in found[0]['message']
+    assert 'too many positional arguments' in found[0]['message']
+
+
+def test_stub_class_real_signature_is_its_init(monkeypatch, tmp_path):
+    """A class target is compared by its __init__ signature."""
+    (tmp_path / 'flags.py').write_text(
+        'import threading\n\n\ndef make():\n    return threading.Event("x")\n',
+        encoding='utf-8')
+    source = (
+        'import flags\n'
+        'def test_make(monkeypatch):\n'
+        "    monkeypatch.setattr(flags.threading, 'Event', lambda *args: None)\n")
+    found = _run(monkeypatch, tmp_path, source)
+    assert [item['kind'] for item in found] == ['call_refused']
+    assert 'too many positional arguments' in found[0]['message']
+
+
+def test_stub_class_stub_is_read_by_its_init(monkeypatch, tmp_path):
+    """A stub class takes the signature of its __init__ with self dropped."""
+    (tmp_path / 'pool.py').write_text(
+        'class Pool:\n    def __init__(self, size):\n        self.size = size\n\n\n'
+        'def make():\n    return Pool(1, 2)\n', encoding='utf-8')
+    source = (
+        'import pool\n'
+        'class Fake:\n'
+        '    def __init__(self, *args):\n'
+        '        pass\n'
+        'def test_make(monkeypatch):\n'
+        "    monkeypatch.setattr(pool, 'Pool', Fake)\n")
+    found = _run(monkeypatch, tmp_path, source)
+    assert [item['kind'] for item in found] == ['call_refused']
+    assert 'pool.py:7' in found[0]['message']
+
+
+def test_stub_builtin_without_signature_is_one_line_per_name(monkeypatch, tmp_path):
+    """A builtin that inspect cannot sign stays cannot_tell once per name."""
+    source = (
+        'import builtins\n'
+        'def test_one(monkeypatch):\n'
+        "    monkeypatch.setattr(builtins, 'getattr', lambda obj, name, *a: None)\n"
+        'def test_two(monkeypatch):\n'
+        "    monkeypatch.setattr(builtins, 'getattr', lambda obj, name, *a: None)\n")
+    found = _run(monkeypatch, tmp_path, source)
+    assert [item['kind'] for item in found] == ['cannot_tell']
+    assert found[0]['file'] == '' and found[0]['line'] == 0
+    assert 'builtins.getattr' in found[0]['message']
 
 
 def _run(monkeypatch, tmp_path, source):

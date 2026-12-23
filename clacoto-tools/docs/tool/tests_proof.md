@@ -150,7 +150,10 @@ In changed test files, a function given to `monkeypatch.setattr`,
 `mock.patch(..., new=)`, `side_effect`, or assigned over a module
 attribute is judged at the call sites of the patched name in the module
 where it is patched: each call is bound to both the stub signature and the
-real signature read from the syntax tree of the real module. A call the
+real signature read from the syntax tree of the real module. A name the
+checkout does not contain — a standard library or an installed package —
+is read in a child process: the module is imported and `inspect.signature`
+answers; a class is read by its `__init__` (a class stub too). A call the
 stub accepts and the real function refuses is the fault — a call with
 `*args`/`**kwargs` that cannot be bound is no finding at all and is
 counted only in one closing line:
@@ -159,7 +162,8 @@ counted only in one closing line:
   not to the real function;
 - `async_mismatch` — an async stub for a normal function or the reverse;
 - `missing_target` — the target does not exist in the real module;
-- `cannot_tell` — the real module cannot be resolved;
+- `cannot_tell` — the real module cannot be resolved, or a builtin has
+  no signature (one line per name, not per place);
 - `unbound_calls` — one closing line counting the `*args`/`**kwargs`
   call sites that could not be bound.
 
@@ -224,7 +228,7 @@ builds the repos and runs the command in a clean environment (`env -i`, no
   `cannot_tell`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6ae813f9
+page          cc944d3f
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.base.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_bad.head.calc 567f44d4  unverified
 clacoto_tools.tests_.tests_proof_samples.cannot_fail_good.base.calc 567f44d4  unverified

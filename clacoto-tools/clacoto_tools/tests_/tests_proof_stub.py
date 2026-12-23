@@ -15,6 +15,9 @@ each, just one closing count. An async stub for a normal function or the
 reverse is a fault.
 """
 import ast
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import clacoto_tools.tests_.tests_proof_lang_python as lang_python
@@ -54,12 +57,37 @@ def tests_proof_stub_run(ctx: dict) -> list:
     if not sites:
         return []
     index = _module_index(repo)
+    names = set()
+    external_needs_calls = False
+    for site in sites:
+        name, module, _ = _external_of(site, repo, index)
+        if not name:
+            continue
+        names.add(name)
+        if module is None:
+            external_needs_calls = True
+    external = _resolve_external(sorted(names), repo)
+    external_calls = _external_call_index(repo, index) if external_needs_calls else {}
     findings = []
     unbound = 0
     for site in sites:
-        site_findings, site_unbound = _check_site(site, repo, index)
+        site_findings, site_unbound = _check_site(
+            site, repo, index, external, external_calls)
         findings.extend(site_findings)
         unbound += site_unbound
+    for name in sorted(names):
+        # A builtin without a signature stays cannot_tell, but one line
+        # per name, not one per place that stubs it.
+        result = external.get(name, {})
+        if result.get('status') == 'cannot_tell':
+            findings.append({
+                'check': 'stub',
+                'kind': 'cannot_tell',
+                'file': '',
+                'line': 0,
+                'message': f"cannot tell the signature of {name}: "
+                           f"{result.get('reason', '')}",
+            })
     if unbound:
         # Calls with *args/**kwargs cannot be bound: not a finding each,
         # one closing line for the whole run.
@@ -329,7 +357,8 @@ def _resolve_module_target(dotted: str, index: dict):
     return None, []
 
 
-def _check_site(site: dict, repo, index: dict) -> tuple:
+def _check_site(site: dict, repo, index: dict, external: dict = None,
+                external_calls: dict = None) -> tuple:
     """Compare one stub with the real function and return findings and unbound.
 
     Search: check one stub, stub signature versus real function
@@ -338,6 +367,11 @@ def _check_site(site: dict, repo, index: dict) -> tuple:
     target_string = _target_parts(site['target'], site['imports'])
     if not target_string:
         return [], 0
+    name, external_module, external_attrs = _external_of(site, repo, index)
+    if name:
+        return _check_external_site(
+            site, repo, index, label, name, external_module, external_attrs,
+            external or {}, external_calls or {})
     module, attrs = _resolve_module_target(target_string, index)
     if module is None:
         return [_finding(site, 'cannot_tell',
@@ -353,47 +387,134 @@ def _check_site(site: dict, repo, index: dict) -> tuple:
     if status == 'missing' or node is None:
         return [_finding(site, 'missing_target',
                          f'stub target does not exist in the real module: {label}')], 0
-    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    if isinstance(node, ast.ClassDef):
+        init = _class_init(node)
+        if init is None:
+            return [], 0
+        real_sig = _signature(init, drop_first=True)
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        real_sig = _signature(node)
+    else:
         return [], 0
-    stub = _stub_function(site['stub'], site, repo, index)
+    calls = _module_calls(repo, index, module, attrs)
+    return _compare_site(site, repo, index, real_sig, calls)
+
+
+def _external_of(site: dict, repo, index: dict) -> tuple:
+    """External dotted name a site targets, with repo module and attrs when known.
+
+    Search: external target of a stub, standard library or installed module
+    """
+    target_string = _target_parts(site['target'], site['imports'])
+    if not target_string:
+        return '', None, []
+    module, attrs = _resolve_module_target(target_string, index)
+    if module is None:
+        return target_string, None, []
+    if not attrs:
+        return '', None, []
+    node, status = _resolve_target(repo, index, module, attrs, set())
+    if status == 'external':
+        return node, module, attrs
+    return '', None, []
+
+
+def _check_external_site(site: dict, repo, index: dict, label: str, name: str,
+                         module, attrs: list, external: dict,
+                         external_calls: dict) -> tuple:
+    """Compare a stub with a real function resolved in a child process.
+
+    Search: check stub against standard library signature, installed package signature
+    """
+    result = external.get(name)
+    if not result or result.get('status') == 'unimportable':
+        return [_finding(site, 'cannot_tell',
+                         f'cannot resolve the real function of {label}')], 0
+    if result.get('status') == 'missing':
+        return [_finding(site, 'missing_target',
+                         f'stub target does not exist in the real module: {label}')], 0
+    if result.get('status') in ('module', 'cannot_tell'):
+        return [], 0
+    real_sig = dict(result.get('signature', {}))
+    real_sig['async'] = bool(result.get('async'))
+    if module is None:
+        calls = external_calls.get(name, [])
+    else:
+        calls = _module_calls(repo, index, module, attrs)
+    return _compare_site(site, repo, index, real_sig, calls)
+
+
+def _compare_site(site: dict, repo, index: dict, real_sig: dict, calls: list) -> tuple:
+    """Async and call-site findings for a stub against a resolved signature.
+
+    Search: compare stub signature with resolved real signature
+    """
+    stub, drop_first = _stub_function(site['stub'], site, repo, index)
     if stub is None:
         return [], 0
     if not isinstance(stub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         return [], 0
+    stub_sig = _signature(stub, drop_first=drop_first)
     findings = []
-    stub_async = _signature(stub)['async']
-    real_async = _signature(node)['async']
-    if stub_async != real_async:
+    if stub_sig['async'] != real_sig['async']:
         findings.append(_finding(
             site, 'async_mismatch',
-            f'{label}: {"async" if stub_async else "normal"} stub for '
-            f'{"async" if real_async else "normal"} function'))
-    bound, unbound = _call_bindings(site, repo, index, module, attrs, node, stub)
+            f'{site["label"]}: {"async" if stub_sig["async"] else "normal"} stub for '
+            f'{"async" if real_sig["async"] else "normal"} function'))
+    bound, unbound = _call_bindings(site, calls, real_sig, stub_sig)
     findings.extend(bound)
     return findings, unbound
 
 
-def _call_bindings(site: dict, repo, index: dict, module: str, attrs: list,
-                   real, stub) -> tuple:
-    """Findings for call sites of the patched name in the target module.
+def _module_calls(repo, index: dict, module: str, attrs: list) -> list:
+    """Call sites of the patched name in the module that holds it.
 
-    Search: bind call sites to stub and real signatures, call the stub accepts and real refuses
+    Search: call sites in the patched module, calls of the patched name
     """
     name = attrs[-1]
     source = _read_module(repo, index[module])
     if source is None:
-        return [], 0
+        return []
     try:
         tree = ast.parse(source)
     except SyntaxError:
-        return [], 0
-    real_sig = _signature(real)
-    stub_sig = _signature(stub)
+        return []
+    return [(index[module], call) for call in ast.walk(tree)
+            if isinstance(call, ast.Call) and _is_name_call(call.func, name)]
+
+
+def _external_call_index(repo, index: dict) -> dict:
+    """Calls in the repository keyed by the expanded dotted function name.
+
+    Search: calls of an external module, find call sites by dotted name
+    """
+    calls = {}
+    for path in sorted(set(index.values())):
+        source = _read_module(repo, path)
+        if source is None:
+            continue
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+        imports = _import_map(tree, path)
+        for call in ast.walk(tree):
+            if not isinstance(call, ast.Call):
+                continue
+            dotted = _expand_dotted(call.func, imports)
+            if dotted:
+                calls.setdefault(dotted, []).append((path, call))
+    return calls
+
+
+def _call_bindings(site: dict, calls: list, real_sig: dict, stub_sig: dict) -> tuple:
+    """Findings for call sites of the patched name, bound to both signatures.
+
+    Search: bind call sites to stub and real signatures, call the stub accepts and real refuses
+    """
     findings = []
     unbound = 0
-    for call in ast.walk(tree):
-        if not isinstance(call, ast.Call) or not _is_name_call(call.func, name):
-            continue
+    for path, call in calls:
         stub_result = _bind(stub_sig, call)
         real_result = _bind(real_sig, call)
         if stub_result == 'unbound' or real_result == 'unbound':
@@ -402,7 +523,7 @@ def _call_bindings(site: dict, repo, index: dict, module: str, attrs: list,
         if stub_result is True and real_result is not True:
             findings.append(_finding(
                 site, 'call_refused',
-                f'{site["label"]}: call at {index[module]}:{call.lineno} binds to the '
+                f'{site["label"]}: call at {path}:{call.lineno} binds to the '
                 f'stub but not to the real function ({real_result[1]})'))
     return findings, unbound
 
@@ -437,7 +558,11 @@ def _resolve_target(repo, index, module: str, attrs: list, seen: set):
     """
     if not attrs:
         return None, 'module'
-    if not module or module not in index or module in seen:
+    if not module:
+        return None, 'unknown'
+    if module not in index:
+        return '.'.join([module] + list(attrs)), 'external'
+    if module in seen:
         return None, 'unknown'
     seen = set(seen)
     seen.add(module)
@@ -449,6 +574,23 @@ def _resolve_target(repo, index, module: str, attrs: list, seen: set):
     except SyntaxError:
         return None, 'unknown'
     return _resolve_attrs(repo, index, module, tree.body, attrs, seen)
+
+
+def _resolve_external(names: list, repo) -> dict:
+    """Signatures of standard-library or installed names, read in a child process.
+
+    Search: inspect.signature of an imported name, resolve stdlib function signature
+    """
+    if not names:
+        return {}
+    try:
+        proc = subprocess.run(
+            [sys.executable, '-c', _EXTERNAL_SCRIPT, json.dumps(names)],
+            cwd=str(repo), capture_output=True, text=True, timeout=120)
+        data = json.loads(proc.stdout) if proc.returncode == 0 else {}
+    except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError):
+        data = {}
+    return {name: data.get(name, {'status': 'unimportable'}) for name in names}
 
 
 def _resolve_attrs(repo, index, module: str, body: list, attrs: list, seen: set):
@@ -496,7 +638,7 @@ def _resolve_attrs(repo, index, module: str, body: list, attrs: list, seen: set)
                 if local != attr:
                     continue
                 target_module, remaining = _import_binding(alias, rest)
-                if not target_module or target_module not in index:
+                if not target_module:
                     return None, 'unknown'
                 if not remaining:
                     return None, 'module'
@@ -570,47 +712,65 @@ def _import_module_name(module: str, index: dict, node):
 
 
 def _stub_function(expr, site, repo, index):
-    """Resolve a stub expression to its function or lambda syntax node.
+    """Resolve a stub expression to its function node and whether to drop a self.
 
     Search: resolve stub function node, lambda or named function stub
     """
     if isinstance(expr, (ast.Lambda, ast.FunctionDef, ast.AsyncFunctionDef)):
-        return expr
+        return expr, False
     if isinstance(expr, ast.Name):
         for node in ast.walk(site['tree']):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
                     and node.name == expr.id:
-                return node
+                return node, False
+            if isinstance(node, ast.ClassDef) and node.name == expr.id:
+                return _class_init(node), True
             if isinstance(node, (ast.Assign, ast.AnnAssign)):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 if any(isinstance(t, ast.Name) and t.id == expr.id for t in targets) \
                         and isinstance(node.value, ast.Lambda):
-                    return node.value
+                    return node.value, False
         if expr.id in site['imports']['symbols']:
             module, symbol = site['imports']['symbols'][expr.id]
             return _imported_function(module, [symbol], repo, index)
-        return None
+        return None, False
     if isinstance(expr, ast.Attribute):
         dotted = _expand_dotted(expr, site['imports'])
         if not dotted:
-            return None
+            return None, False
         module, attrs = _resolve_module_target(dotted, index)
         if module is None:
-            return None
+            return None, False
         return _imported_function(module, attrs, repo, index)
+    return None, False
+
+
+def _class_init(node):
+    """The `__init__` body of a class stub, or None when it has none.
+
+    Search: class stub signature, __init__ of a stub class
+    """
+    for child in node.body:
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and child.name == '__init__':
+            return child
     return None
 
 
 def _imported_function(module: str, attrs: list, repo, index: dict):
-    """Function node imported from another module.
+    """Function node imported from another module, a class by its `__init__`.
 
     Search: imported function signature, function from another module
     """
     node, status = _resolve_target(repo, index, module, attrs, set())
-    return node if status == 'ok' else None
+    if status != 'ok':
+        return None, False
+    if isinstance(node, ast.ClassDef):
+        return _class_init(node), True
+    return node, False
 
 
-def _signature(node) -> dict:
+def _signature(node, drop_first: bool = False) -> dict:
     """Bindable signature of a function node: positional and keyword params.
 
     Search: signature from a syntax tree, bindable parameters of a function
@@ -618,11 +778,15 @@ def _signature(node) -> dict:
     args = node.args
     positional = list(getattr(args, 'posonlyargs', [])) + list(args.args)
     defaults = [None] * (len(positional) - len(args.defaults)) + list(args.defaults)
+    posonly = {argument.arg for argument in getattr(args, 'posonlyargs', [])}
+    if drop_first and positional:
+        posonly.discard(positional[0].arg)
+        positional = positional[1:]
+        defaults = defaults[1:]
     return {
         'positional': [(argument.arg, default is None)
                        for argument, default in zip(positional, defaults)],
-        'posonly': {argument.arg
-                    for argument in getattr(args, 'posonlyargs', [])},
+        'posonly': posonly,
         'kwonly': [(argument.arg, default is None)
                    for argument, default in zip(args.kwonlyargs, args.kw_defaults)],
         'vararg': args.vararg is not None,
@@ -688,3 +852,84 @@ def _dotted(node) -> str:
         base = _dotted(node.value)
         return f'{base}.{node.attr}' if base else node.attr
     return ''
+
+
+# Read the signature of a name the repository does not contain: a standard
+# library or installed module is imported in this child interpreter and
+# `inspect.signature` answers. A class is read by its `__init__` (the first
+# parameter dropped). A builtin without a signature answers `cannot_tell`.
+_EXTERNAL_SCRIPT = '''\
+import importlib
+import inspect
+import json
+import sys
+
+
+def _parameters(sig):
+    positional = []
+    posonly = []
+    kwonly = []
+    for parameter in sig.parameters.values():
+        required = parameter.default is inspect.Parameter.empty
+        if parameter.kind == inspect.Parameter.POSITIONAL_ONLY:
+            positional.append([parameter.name, required])
+            posonly.append(parameter.name)
+        elif parameter.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD:
+            positional.append([parameter.name, required])
+        elif parameter.kind == inspect.Parameter.KEYWORD_ONLY:
+            kwonly.append([parameter.name, required])
+    return {
+        'positional': positional,
+        'posonly': posonly,
+        'kwonly': kwonly,
+        'vararg': any(p.kind == inspect.Parameter.VAR_POSITIONAL
+                      for p in sig.parameters.values()),
+        'kwarg': any(p.kind == inspect.Parameter.VAR_KEYWORD
+                     for p in sig.parameters.values()),
+    }
+
+
+def _one(name):
+    parts = name.split('.')
+    module = None
+    rest = []
+    for split in range(len(parts), 0, -1):
+        try:
+            module = importlib.import_module('.'.join(parts[:split]))
+        except Exception:
+            continue
+        rest = parts[split:]
+        break
+    if module is None:
+        return {'status': 'unimportable'}
+    obj = module
+    for attribute in rest:
+        if not hasattr(obj, attribute):
+            return {'status': 'missing'}
+        obj = getattr(obj, attribute)
+    if inspect.ismodule(obj):
+        return {'status': 'module'}
+    try:
+        if inspect.isclass(obj):
+            sig = inspect.signature(obj.__init__)
+            parameters = list(sig.parameters.values())
+            if parameters and parameters[0].kind in (
+                    inspect.Parameter.POSITIONAL_ONLY,
+                    inspect.Parameter.POSITIONAL_OR_KEYWORD):
+                sig = sig.replace(parameters=parameters[1:])
+            target = obj.__init__
+            kind = 'class'
+        else:
+            sig = inspect.signature(obj)
+            target = obj
+            kind = 'function'
+    except (TypeError, ValueError) as exc:
+        return {'status': 'cannot_tell', 'reason': str(exc)}
+    return {'status': 'ok', 'kind': kind,
+            'async': inspect.iscoroutinefunction(target),
+            'signature': _parameters(sig)}
+
+
+names = json.loads(sys.argv[1])
+json.dump({name: _one(name) for name in names}, sys.stdout)
+'''
