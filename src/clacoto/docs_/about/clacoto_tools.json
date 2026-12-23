@@ -9,6 +9,7 @@
     "async_",
     "auth_",
     "browser",
+    "check_",
     "circleci_",
     "cli_",
     "cloudflare_",

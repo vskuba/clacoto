@@ -64,6 +64,7 @@ from clacoto_tools.systemd_.systemd_service_record import (
     systemd_service_record_install,
     systemd_service_record_timer,
 )
+from clacoto.deploy_.deploy_package_checks import deploy_package_checks_step
 from clacoto.deploy_.deploy_ship_release import (
     DEPLOY_SHIP_CURRENT_LINK,
     DEPLOY_SHIP_RELEASE_DIR,
@@ -775,12 +776,23 @@ def _ship_installed_launcher_check(env_python, claude_home, profile, log=None):
                 f'next: fix the copy and re-run the release')
 
 
-def _ship_check_detail(env_python, records):
+def _ship_check_detail(env_python, records, package_result=None):
     bits = []
     if env_python:
         bits.append(f'python {env_python}')
     if records:
         bits.append('services: ' + ', '.join(record.name for record in records))
+    if package_result:
+        passed = package_result.get('checks') or []
+        proved = package_result.get('data') or []
+        if passed:
+            bits.append('package checks: ' + ', '.join(passed))
+        if proved:
+            bits.append('data: ' + ', '.join(proved))
+        missing = package_result.get('no_baseline') or []
+        if missing:
+            bits.append('no baseline yet: ' + ', '.join(missing))
+        bits.append(f'package check {float(package_result.get("sec") or 0):.2f} s')
     return '; '.join(bits) or 'environment checked'
 
 
@@ -1614,6 +1626,14 @@ def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
         error = _ship_installed_launcher_check(env_python, claude_home, profile, log)
     if not error:
         error = _ship_dropin_check(records)
+    package_result = {'error': '', 'checks': [], 'data': [], 'no_baseline': [], 'sec': 0.0}
+    if not error:
+        old_python = _ship_current_python(data_dir)
+        if not Path(old_python).is_file():
+            old_python = ''
+        package_result = deploy_package_checks_step(
+            env_python, old_python, main, _ship_timeout(profile, 'check'), log)
+        error = package_result.get('error') or ''
     if error:
         _ship_release_mark(data_dir, payload, 'failed', error)
         deploy_integrate_shared_row(res, 'check', started, 'failed', error,
@@ -1660,7 +1680,7 @@ def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
     }
     _ship_release_mark(data_dir, payload, 'checked', '')
     deploy_integrate_shared_row(res, 'check', started, 'ok',
-                                _ship_check_detail(env_python, records), reason='')
+                                _ship_check_detail(env_python, records, package_result), reason='')
     return True
 
 

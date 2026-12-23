@@ -73,6 +73,12 @@ rerank = [
 [project.entry-points."clacoto.collections"]
 clacoto-tools = "clacoto_tools"
 
+[project.entry-points."clacoto.checks"]
+clacoto-tools = "clacoto_tools.check_.checks:CHECKS"
+
+[project.entry-points."clacoto.data"]
+clacoto-tools = "clacoto_tools.data_.data:DATA"
+
 [project.entry-points.pytest11]
 "clacoto_tools.tests_.tests_isolation" = "clacoto_tools.tests_.tests_isolation"
 

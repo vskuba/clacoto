@@ -184,6 +184,42 @@ def _lint_rule_services_declare_cleanly(context):
     return found
 
 
+def _lint_rule_packages_declare_checks_and_data(context):
+    root = Path(context['repo'])
+    found = []
+    for pyproject in _lint_package_pyprojects(root):
+        relative = _lint_relative(root, pyproject)
+        try:
+            data = tomllib.loads(pyproject.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        project = data.get('project') if isinstance(data, dict) else None
+        if not isinstance(project, dict):
+            continue
+        name = str(project.get('name') or '').strip()
+        if not name:
+            continue
+        points = project.get('entry-points')
+        points = points if isinstance(points, dict) else {}
+        has_check = _lint_package_records(points.get('clacoto.checks'),
+                                          '.check_.checks', 'CHECKS')
+        has_data = _lint_package_records(points.get('clacoto.data'),
+                                         '.data_.data', 'DATA')
+        if _lint_package_commands(project) and not has_check:
+            found.append(_lint_finding(
+                relative,
+                f'package {name!r} has commands but declares no check',
+                'declare clacoto.checks -> <package>.check_.checks:CHECKS with at least '
+                'one CheckRecord naming a command, a time limit and a good answer'))
+        if _lint_package_writes_data(pyproject.parent, name) and not has_data:
+            found.append(_lint_finding(
+                relative,
+                f'package {name!r} writes data but declares no data record',
+                'declare clacoto.data -> <package>.data_.data:DATA with the kept files '
+                'or folders, the new write command and the previous read command'))
+    return found
+
+
 def _lint_rule_runtime_paths_only_current(context):
     root = context['repo']
     found = []
@@ -524,6 +560,60 @@ def _lint_url_rev(text):
 def _lint_prune_source(path):
     name = Path(path).name
     return name in ('docs', 'tests') or name.endswith('.egg-info')
+
+
+def _lint_package_pyprojects(root):
+    paths = [root / 'pyproject.toml', root / 'clacoto-tools' / 'pyproject.toml']
+    try:
+        for child in root.iterdir():
+            if child.is_dir() and not child.name.startswith('.') \
+                    and child.name not in ('clacoto-tools', 'docs', 'tests'):
+                paths.append(child / 'pyproject.toml')
+    except OSError:
+        pass
+    return sorted({path for path in paths if path.is_file()})
+
+
+def _lint_package_records(points, suffix, attr):
+    if not isinstance(points, dict):
+        return False
+    for value in points.values():
+        if not isinstance(value, str):
+            continue
+        module, sep, name = value.partition(':')
+        if sep and name == attr and module.endswith(suffix) \
+                and len(module.split('.')) >= 3:
+            return True
+    return False
+
+
+def _lint_package_commands(project):
+    scripts = project.get('scripts')
+    gui_scripts = project.get('gui-scripts')
+    return bool(scripts) or bool(gui_scripts)
+
+
+def _lint_package_writes_data(package_dir, name):
+    package = deploy_integrate_shared_normalize_name(name)
+    candidates = [package_dir / 'src' / package, package_dir / package]
+    roots = [one for one in candidates if one.is_dir()]
+    if not roots:
+        return False
+    for package_root in roots:
+        for path in file_walk(package_root, suffixes=('.py',), prune=_lint_prune_source):
+            if path.parent.name == 'settings_' and path.name == 'settings.py':
+                return True
+            try:
+                text = path.read_text(encoding='utf-8')
+            except OSError:
+                continue
+            if any(token in text for token in (
+                    'config_setting_set', 'clacoto_journal_append',
+                    'outcome_store_trusted_save', 'tool_usage_log',
+                    'outcome_draft_note', '.clacoto/memory',
+                    '.cache/clacoto/journal')):
+                return True
+    return False
 
 
 def _lint_service_files(root):

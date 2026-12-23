@@ -27,8 +27,9 @@ prepares consumer pin-bump worktree branches after the release, never lands or p
 
 The command is split by job: `deploy_ship` owns the order, report and exit codes;
 `deploy_ship_release` discovers packages, versions, stamp and states; `deploy_ship_switch` builds,
-checks, switches, applies service records and rolls back; `deploy_ship_pins` prepares consumer
-pins; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
+checks, switches, applies service records and rolls back; `deploy_package_checks` runs the
+package-declared working checks and the old-reads-new data proof in temporary homes;
+`deploy_ship_pins` prepares consumer pins; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
 `deploy_lint --machine`.
 The shared command, git, timeout,
 log and profile-token mechanics live once in `deploy_integrate`, the shared helper module used by the landing loop and
@@ -151,7 +152,10 @@ previous environment always stays, also one older than release lists; it is the 
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          01d6467e
+page          8adc559c
+checks        45e3e3b5  unverified
+data          ca7e9248  unverified
+deploy_package_checks be4ae629  unverified
 deploy_ship   f227eacb  unverified
 deploy_ship_audit 21b5c1a8  unverified
 deploy_ship_pins b1f9916d  unverified

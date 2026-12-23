@@ -70,6 +70,7 @@ BREAKING = {
     'min_api_level_agrees': 'test_min_api_level_agree_breaks',
     'services_declare_cleanly': 'test_services_declare_cleanly_breaks',
     'runtime_paths_only_current': 'test_runtime_paths_only_current_breaks',
+    'packages_declare_checks_and_data': 'test_packages_declare_checks_and_data_breaks',
     'unreleased_version_has_entry': 'test_unreleased_version_has_entry_breaks_without_entry',
     'rule_holders_exist': 'test_rule_holders_exist_breaks',
     'current_generation_complete': 'test_current_generation_complete_breaks',
@@ -828,11 +829,18 @@ def test_declared_version_has_tag_breaks(tmp_path):
 def test_script_names_unique_good(tmp_path):
     """Different script names in the two packages are fine."""
     root = _make_repo(tmp_path)
+    _write(root / 'src' / 'clacoto' / 'check_' / 'checks.py', 'CHECKS = []\n')
+    _write(root / 'clacoto-tools' / 'clacoto_tools' / 'check_' / 'checks.py',
+           'CHECKS = []\n')
     _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
-           '\n[project.scripts]\ncore-tool = "clacoto:main"\n')
+           '\n[project.scripts]\ncore-tool = "clacoto:main"\n'
+           '\n[project.entry-points."clacoto.checks"]\n'
+           'clacoto = "clacoto.check_.checks:CHECKS"\n')
     _write(root / 'clacoto-tools' / 'pyproject.toml',
            '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n\n'
-           '[project.scripts]\ntools-tool = "clacoto_tools:main"\n')
+           '[project.scripts]\ntools-tool = "clacoto_tools:main"\n\n'
+           '[project.entry-points."clacoto.checks"]\n'
+           'clacoto-tools = "clacoto_tools.check_.checks:CHECKS"\n')
     _assert_ok(deploy_lint(str(root)))
 
 
@@ -845,6 +853,44 @@ def test_script_names_unique_breaks(tmp_path):
            '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n\n'
            '[project.scripts]\nshared-tool = "clacoto_tools:main"\n')
     _assert_stop(deploy_lint(str(root)), 'script_names_unique')
+
+
+def test_packages_declare_checks_and_data_good(tmp_path):
+    """A package with commands declares a check, and a writer declares its data."""
+    root = _make_repo(tmp_path)
+    _write(root / 'src' / 'clacoto' / 'cct.py', 'def cct_main():\n    return 0\n')
+    _write(root / 'src' / 'clacoto' / 'check_' / 'checks.py', 'CHECKS = []\n')
+    _write(root / 'src' / 'clacoto' / 'settings_' / 'settings.py',
+           "def save():\n    return 'config_setting_set'\n")
+    _write(root / 'src' / 'clacoto' / 'data_' / 'data.py', 'DATA = []\n')
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.scripts]\ncct = "clacoto.cct:cct_main"\n'
+           '\n[project.entry-points."clacoto.checks"]\n'
+           'clacoto = "clacoto.check_.checks:CHECKS"\n'
+           '\n[project.entry-points."clacoto.data"]\n'
+           'clacoto = "clacoto.data_.data:DATA"\n')
+    _write(root / 'clacoto-tools' / 'clacoto_tools' / 'settings_' / 'settings.py',
+           "def save():\n    return 'config_setting_set'\n")
+    _write(root / 'clacoto-tools' / 'clacoto_tools' / 'data_' / 'data.py', 'DATA = []\n')
+    _write(root / 'clacoto-tools' / 'pyproject.toml',
+           (root / 'clacoto-tools' / 'pyproject.toml').read_text() +
+           '\n[project.entry-points."clacoto.data"]\n'
+           'clacoto-tools = "clacoto_tools.data_.data:DATA"\n')
+    _assert_ok(deploy_lint(str(root)))
+
+
+@pytest.mark.parametrize('case', ['commands_no_check', 'data_no_declaration'])
+def test_packages_declare_checks_and_data_breaks(tmp_path, case):
+    """Commands without a check, or a writer without a data record, stops."""
+    root = _make_repo(tmp_path)
+    if case == 'commands_no_check':
+        _write(root / 'src' / 'clacoto' / 'cct.py', 'def cct_main():\n    return 0\n')
+        _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+               '\n[project.scripts]\ncct = "clacoto.cct:cct_main"\n')
+    else:
+        _write(root / 'src' / 'clacoto' / 'settings_' / 'settings.py',
+               "def save():\n    return 'config_setting_set'\n")
+    _assert_stop(deploy_lint(str(root)), 'packages_declare_checks_and_data')
 
 
 def test_entry_points_exist_good(tmp_path):

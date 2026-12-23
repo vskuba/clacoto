@@ -102,6 +102,7 @@ version.
 | repo-release-tree | the release tree is clean and pushed | deploy_lint:release_tree_clean |
 | repo-min-api | the declared minimum API level agrees with the API used | deploy_lint:min_api_level_agrees |
 | repo-services-declare | service declarations are clean and unique | deploy_lint:services_declare_cleanly |
+| repo-packages-declare | a package with commands declares a working check, a package that writes data declares it | deploy_lint:packages_declare_checks_and_data |
 | repo-runtime-paths | runtime files name only the current environment, never another path | deploy_lint:runtime_paths_only_current |
 | repo-unreleased-entry | an unreleased version has its changelog entry | deploy_lint:unreleased_version_has_entry |
 | docs-rule-holders | every deploy rule and checklist line names an existing holder | deploy_lint:rule_holders_exist |

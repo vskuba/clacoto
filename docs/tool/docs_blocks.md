@@ -113,7 +113,7 @@ not loaded in a production process.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          b34e401a
-clacoto_settings_source_plugin 06b248cd
+clacoto_settings_source_plugin 925efa86
 docs_about    a5262948
 docs_blocks   a81e9fa8
 docs_paths    dcd2a7b8

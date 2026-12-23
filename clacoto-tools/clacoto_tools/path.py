@@ -125,23 +125,6 @@ def clacoto_path_fold_renamed(name: str) -> str:
     return _fold_renamed_in(str(name), CLACOTO_PATH_RENAMED)
 
 
-def _fold_renamed_in(name: str, rows: dict) -> str:
-    parts = name.split('.')
-    while True:
-        best, best_len = '', 0
-        for old in rows:
-            old_parts = old.split('.')
-            if len(old_parts) > best_len and parts[:len(old_parts)] == old_parts:
-                best, best_len = old, len(old_parts)
-        if not best:
-            return '.'.join(parts)
-        new_parts = rows[best].split('.')
-        if '.' not in best and len(parts) > 1 and parts[1] == best:
-            parts = new_parts + new_parts + parts[2:]
-        else:
-            parts = new_parts + parts[best_len:]
-
-
 def clacoto_path_root(root=None) -> str:
     """The layer root this process lays out: explicit argument, `CLACOTO_PATH_ROOT`, or this package's parent.
 
@@ -157,77 +140,6 @@ def clacoto_path_root(root=None) -> str:
     if env:
         return os.path.abspath(env)
     return CLACOTO_PATH_CORE
-
-
-def _clacoto_path_package_dir(root: str) -> str:
-    """The directory whose children are the packages: `clacoto_tools` in this layout."""
-    tools = os.path.join(root, CLACOTO_PATH_PACKAGE)
-    if os.path.isdir(tools):
-        return tools
-    # Base checkout compatibility: the core packages live under `src/clacoto`; a base wheel uses
-    # `clacoto`. The tools package still lives in `clacoto_tools` beside it when present.
-    src = os.path.join(root, CLACOTO_PATH_SRC, CLACOTO_PATH_CORE_PACKAGE)
-    if os.path.isdir(src):
-        return src
-    if os.path.isdir(os.path.join(root, CLACOTO_PATH_CORE_PACKAGE)):
-        return os.path.join(root, CLACOTO_PATH_CORE_PACKAGE)
-    return tools
-
-
-def _clacoto_path_is_checkout(base: str) -> bool:
-    """Whether `base` is a source checkout rather than an installed wheel's site-packages."""
-    base = os.path.abspath(str(base))
-    if (os.path.isfile(os.path.join(base, 'pyproject.toml'))
-            and os.path.isfile(os.path.join(base, CLACOTO_PATH_PACKAGE, 'path.py'))):
-        return True
-    if os.path.isdir(os.path.join(base, CLACOTO_PATH_SRC, CLACOTO_PATH_CORE_PACKAGE)):
-        return True
-    if all(os.path.exists(os.path.join(base, part)) for part in ('requirements.txt', 'project_/project_.py')):
-        return True
-    if os.path.isfile(os.path.join(base, 'tools', 'dev', 'project_', 'project_.py')):
-        return True
-    return False
-
-
-def _clacoto_path_self_is_tools() -> bool:
-    """Whether this module's own install is the standalone tools package."""
-    return os.path.isdir(CLACOTO_PATH_PACKAGE_DIR)
-
-
-def _clacoto_path_package_dirs(root=None, include_self=True) -> list:
-    """Package directories for `root` (and optionally this module's own install)."""
-    out = []
-    seen = set()
-    explicit = clacoto_path_root(root)
-    candidates = [explicit]
-    same_tree = os.path.realpath(explicit) == os.path.realpath(CLACOTO_PATH_CORE)
-    if include_self and (same_tree or _clacoto_path_self_is_tools()):
-        candidates.append(CLACOTO_PATH_CORE)
-    for candidate in candidates:
-        package = _clacoto_path_package_dir(candidate)
-        real = os.path.realpath(package)
-        if real not in seen and os.path.isdir(package):
-            seen.add(real)
-            out.append(package)
-    return out
-
-
-def _clacoto_path_package_names(root=None, include_self=False) -> set:
-    """Top-level package names under the package directories of `root`."""
-    names = set()
-    for base in _clacoto_path_package_dirs(root, include_self=include_self):
-        try:
-            with os.scandir(base) as it:
-                for entry in it:
-                    if entry.name.startswith(('__', '.')):
-                        continue
-                    if entry.is_dir():
-                        names.add(entry.name)
-                    elif entry.name.endswith('.py'):
-                        names.add(entry.name[:-3])
-        except OSError:
-            pass
-    return names
 
 
 def clacoto_path_expand(core=None) -> list:
@@ -249,7 +161,10 @@ def clacoto_path_expand(core=None) -> list:
 
 
 def clacoto_path_package_guard(core=None) -> list:
-    """Keep the package directory itself off `sys.path`; return the entries removed."""
+    """Keep the package directory itself off `sys.path`; return the entries removed.
+
+    Search: package directory off sys.path, remove package roots from sys.path.
+    """
     root = clacoto_path_root(core)
     packages = [os.path.realpath(one) for one in _clacoto_path_package_dirs(root, include_self=True)]
     removed, kept = [], []
@@ -572,6 +487,94 @@ def clacoto_path_demote(near_file, script_dir: str = ''):
     for one in [item for item in sys.path if os.path.realpath(item or os.getcwd()) == script_dir]:
         sys.path.remove(one)
     sys.path.append(script_dir)
+
+
+def _fold_renamed_in(name: str, rows: dict) -> str:
+    parts = name.split('.')
+    while True:
+        best, best_len = '', 0
+        for old in rows:
+            old_parts = old.split('.')
+            if len(old_parts) > best_len and parts[:len(old_parts)] == old_parts:
+                best, best_len = old, len(old_parts)
+        if not best:
+            return '.'.join(parts)
+        new_parts = rows[best].split('.')
+        if '.' not in best and len(parts) > 1 and parts[1] == best:
+            parts = new_parts + new_parts + parts[2:]
+        else:
+            parts = new_parts + parts[best_len:]
+
+
+def _clacoto_path_package_dir(root: str) -> str:
+    """The directory whose children are the packages: `clacoto_tools` in this layout."""
+    tools = os.path.join(root, CLACOTO_PATH_PACKAGE)
+    if os.path.isdir(tools):
+        return tools
+    # Base checkout compatibility: the core packages live under `src/clacoto`; a base wheel uses
+    # `clacoto`. The tools package still lives in `clacoto_tools` beside it when present.
+    src = os.path.join(root, CLACOTO_PATH_SRC, CLACOTO_PATH_CORE_PACKAGE)
+    if os.path.isdir(src):
+        return src
+    if os.path.isdir(os.path.join(root, CLACOTO_PATH_CORE_PACKAGE)):
+        return os.path.join(root, CLACOTO_PATH_CORE_PACKAGE)
+    return tools
+
+
+def _clacoto_path_is_checkout(base: str) -> bool:
+    """Whether `base` is a source checkout rather than an installed wheel's site-packages."""
+    base = os.path.abspath(str(base))
+    if (os.path.isfile(os.path.join(base, 'pyproject.toml'))
+            and os.path.isfile(os.path.join(base, CLACOTO_PATH_PACKAGE, 'path.py'))):
+        return True
+    if os.path.isdir(os.path.join(base, CLACOTO_PATH_SRC, CLACOTO_PATH_CORE_PACKAGE)):
+        return True
+    if all(os.path.exists(os.path.join(base, part)) for part in ('requirements.txt', 'project_/project_.py')):
+        return True
+    if os.path.isfile(os.path.join(base, 'tools', 'dev', 'project_', 'project_.py')):
+        return True
+    return False
+
+
+def _clacoto_path_self_is_tools() -> bool:
+    """Whether this module's own install is the standalone tools package."""
+    return os.path.isdir(CLACOTO_PATH_PACKAGE_DIR)
+
+
+def _clacoto_path_package_dirs(root=None, include_self=True) -> list:
+    """Package directories for `root` (and optionally this module's own install)."""
+    out = []
+    seen = set()
+    explicit = clacoto_path_root(root)
+    candidates = [explicit]
+    same_tree = os.path.realpath(explicit) == os.path.realpath(CLACOTO_PATH_CORE)
+    if include_self and (same_tree or _clacoto_path_self_is_tools()):
+        candidates.append(CLACOTO_PATH_CORE)
+    for candidate in candidates:
+        package = _clacoto_path_package_dir(candidate)
+        real = os.path.realpath(package)
+        if real not in seen and os.path.isdir(package):
+            seen.add(real)
+            out.append(package)
+    return out
+
+
+def _clacoto_path_package_names(root=None, include_self=False) -> set:
+    """Top-level package names under the package directories of `root`."""
+    names = set()
+    for base in _clacoto_path_package_dirs(root, include_self=include_self):
+        try:
+            with os.scandir(base) as it:
+                for entry in it:
+                    if entry.name.startswith(('__', '.')):
+                        continue
+                    if entry.is_dir():
+                        names.add(entry.name)
+                    elif entry.name.endswith('.py'):
+                        names.add(entry.name[:-3])
+        except OSError:
+            pass
+    return names
 
 
 class _ClacotoAliasLoader:

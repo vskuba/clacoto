@@ -1,0 +1,184 @@
+"""Tests for package working checks and the old-reads-new data proof.
+
+Search: package check tests, old version reads new data test, temporary home data copy test,
+broken check timeout test, package checks parallel test.
+"""
+import tempfile
+import time
+from pathlib import Path
+
+from clacoto.deploy_.deploy_package_checks import (
+    deploy_package_checks_run,
+)
+from clacoto_tools.check_.checks_record import CheckRecord, DataRecord
+
+
+def test_broken_check_stops_and_names_package_and_check(tmp_path):
+    """A red check stops with its package and check name, not its output."""
+    new_python, _ = _env(tmp_path, 'new', {'bad': 'printf "private-output\\n"\nexit 3\n'})
+    out = deploy_package_checks_run(
+        [CheckRecord(name='red', command='bad', timeout=1.0, package='demo')],
+        [], new_python, '', str(tmp_path))
+    assert out['error']
+    assert 'package demo check red failed' in out['error']
+    assert 'exit code 3' in out['error']
+    assert 'private-output' not in out['error']
+
+
+def test_hanging_check_times_out_and_is_killed(tmp_path):
+    """A check over its limit times out and is stopped, not left hanging."""
+    new_python, _ = _env(tmp_path, 'new', {'hang': 'sleep 30\n'})
+    started = time.monotonic()
+    out = deploy_package_checks_run(
+        [CheckRecord(name='slow', command='hang', timeout=0.25, package='demo')],
+        [], new_python, '', str(tmp_path))
+    elapsed = time.monotonic() - started
+    assert 'package demo check slow failed' in out['error']
+    assert 'timed out after 0.25 s' in out['error']
+    assert elapsed < 3.0
+
+
+def test_previous_environment_cannot_read_new_data_stops_with_two_releases(tmp_path):
+    """The previous read command failing stops the release and says two releases."""
+    project = tmp_path / 'project'
+    source = project / 'data' / 'store' / 'token.txt'
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b'old-marker-secret\n')
+    new_python, _ = _env(tmp_path, 'new', {
+        'write-data': ('file="$CLACOTO_PROJECT_ROOT/data/store/token.txt"\n'
+                       '[ "$(cat "$file")" = "old-marker-secret" ] || exit 4\n'
+                       'printf "new-format\\n" > "$file"\n'),
+    })
+    old_python, _ = _env(tmp_path, 'old', {
+        'read-old': ('file="$CLACOTO_PROJECT_ROOT/data/store/token.txt"\n'
+                     '[ "$(cat "$file")" = "old-format" ] || exit 1\n'
+                     'printf "read ok\\n"\n'),
+    })
+    record = DataRecord(
+        name='store', paths=('data/store/token.txt',), root='project',
+        write='write-data', read='read-new', package='demo')
+    old_record = DataRecord(
+        name='store', paths=('data/store/token.txt',), root='project',
+        write='write-data', read='read-old', package='demo')
+    out = deploy_package_checks_run(
+        [], [record], new_python, old_python, str(project), [old_record])
+    assert out['error']
+    assert 'package demo data store' in out['error']
+    assert 'the change must go in two releases' in out['error']
+    assert 'old-marker-secret' not in out['error']
+    assert 'new-format' not in out['error']
+
+
+def test_real_file_stays_byte_for_byte_and_temp_copy_is_removed(tmp_path, monkeypatch):
+    """The declared real file is only read: the same bytes remain and no temp folder stays."""
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, 'tempdir', str(scratch))
+    project = tmp_path / 'project'
+    source = project / 'data' / 'store' / 'token.bin'
+    source.parent.mkdir(parents=True)
+    before = b'old-marker-secret\x00\xff\n'
+    source.write_bytes(before)
+    new_python, _ = _env(tmp_path, 'new', {
+        'write-data': ('file="$CLACOTO_PROJECT_ROOT/data/store/token.bin"\n'
+                       'printf "new-format\\n" > "$file"\n'),
+    })
+    old_python, _ = _env(tmp_path, 'old', {
+        'read-old': ('file="$CLACOTO_PROJECT_ROOT/data/store/token.bin"\n'
+                     '[ "$(cat "$file")" = "new-format" ] || exit 1\n'
+                     'printf "read ok\\n"\n'),
+    })
+    record = DataRecord(
+        name='store', paths=('data/store/token.bin',), root='project',
+        write='write-data', read='read-old', package='demo')
+    out = deploy_package_checks_run(
+        [], [record], new_python, old_python, str(project), [record])
+    assert out['error'] == ''
+    assert out['data'] == ['demo store']
+    assert source.read_bytes() == before
+    assert list(scratch.iterdir()) == []
+
+
+def test_no_previous_declaration_reports_no_baseline_by_name_once(tmp_path):
+    """Without a previous env and read command the data is reported as no baseline, not green."""
+    project = tmp_path / 'project'
+    source = project / 'data' / 'store' / 'token.txt'
+    source.parent.mkdir(parents=True)
+    source.write_text('old\n', encoding='utf-8')
+    new_python, _ = _env(tmp_path, 'new', {'write-data': 'exit 0\n'})
+    record = DataRecord(
+        name='store', paths=('data/store/token.txt',), root='project',
+        write='write-data', read='read-new', package='demo')
+    out = deploy_package_checks_run([], [record], new_python, '', str(project))
+    assert out['error'] == ''
+    assert out['data'] == []
+    assert out['no_baseline'] == ['demo store']
+
+
+def test_data_that_cannot_be_copied_stops_and_is_not_proved_on_an_empty_folder(tmp_path):
+    """An unreadable store is a stop: a proof on nothing would be a false green."""
+    source = tmp_path / 'project' / 'data' / 'store.txt'
+    source.parent.mkdir(parents=True)
+    source.write_text('old\n', encoding='utf-8')
+    source.chmod(0)
+    new_python, _ = _env(tmp_path, 'new', {'write-data': 'exit 0\n', 'read-new': 'exit 0\n'})
+    record = DataRecord(
+        name='store', paths=('data/store.txt',), root='project',
+        write='write-data', read='read-new', package='demo')
+    out = deploy_package_checks_run([], [record], new_python, new_python,
+                                    str(tmp_path / 'project'))
+    assert out['data'] == []
+    assert 'demo data store: data/store.txt cannot be copied' in out['error']
+
+
+def test_no_previous_declaration_uses_new_read_command_in_old_environment(tmp_path):
+    """An old env without a data declaration still reads with the new read command if installed."""
+    project = tmp_path / 'project'
+    source = project / 'data' / 'store' / 'token.txt'
+    source.parent.mkdir(parents=True)
+    source.write_text('old\n', encoding='utf-8')
+    new_python, _ = _env(tmp_path, 'new', {
+        'write-data': ('file="$CLACOTO_PROJECT_ROOT/data/store/token.txt"\n'
+                       'printf "new-format\\n" > "$file"\n'),
+    })
+    old_python, _ = _env(tmp_path, 'old', {
+        'read-new': ('file="$CLACOTO_PROJECT_ROOT/data/store/token.txt"\n'
+                     '[ "$(cat "$file")" = "new-format" ] || exit 1\n'
+                     'printf "read by the new command in the old env\\n"\n'),
+    })
+    record = DataRecord(
+        name='store', paths=('data/store/token.txt',), root='project',
+        write='write-data', read='read-new', package='demo')
+    out = deploy_package_checks_run(
+        [], [record], new_python, old_python, str(project), [])
+    assert out['error'] == ''
+    assert out['data'] == ['demo store']
+
+
+def test_checks_run_in_parallel(tmp_path):
+    """Two waiting checks overlap instead of adding their time together."""
+    new_python, _ = _env(tmp_path, 'new', {
+        'slow-one': 'sleep 0.4\nprintf "one\\n"\n',
+        'slow-two': 'sleep 0.4\nprintf "two\\n"\n',
+    })
+    started = time.monotonic()
+    out = deploy_package_checks_run([
+        CheckRecord(name='one', command='slow-one', timeout=2.0, expect='one', package='demo'),
+        CheckRecord(name='two', command='slow-two', timeout=2.0, expect='two', package='demo'),
+    ], [], new_python, '', str(tmp_path))
+    elapsed = time.monotonic() - started
+    assert out['error'] == ''
+    assert sorted(out['checks']) == ['demo one', 'demo two']
+    assert elapsed < 0.75
+
+
+def _env(tmp_path, name, scripts):
+    bin_dir = tmp_path / name / 'bin'
+    bin_dir.mkdir(parents=True)
+    (bin_dir / 'python').write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+    (bin_dir / 'python').chmod(0o755)
+    for script_name, body in scripts.items():
+        script = bin_dir / script_name
+        script.write_text('#!/bin/sh\n' + body, encoding='utf-8')
+        script.chmod(0o755)
+    return str(bin_dir / 'python'), bin_dir

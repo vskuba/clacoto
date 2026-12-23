@@ -127,7 +127,9 @@ dw.claude_plugin_venv_release_build = fake_build
 dw.claude_plugin_venv_release_switch = fake_switch
 dw.claude_plugin_venv_probe = fake_probe
 dw.claude_plugin_venv_python_path = lambda data: Path(data) / 'venvs' / 'current' / 'bin' / 'python'
-dw._ship_timeout = lambda profile, kind: 0.05
+# Only the step whose lateness is the case gets the short limit: the check step starts a real
+# process, and a loaded machine must not turn another case into a timeout.
+dw._ship_timeout = lambda profile, kind: 0.05 if KIND == 'timeout' and kind == STEP else 60
 
 if STEP == 'release_list':
     real_ranges = dw._ship_check_ranges

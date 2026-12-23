@@ -25,6 +25,12 @@ clacoto = "clacoto.clacoto.clacoto_tests_seam:clacoto_tests_seam_subscription"
 [project.entry-points."clacoto.settings"]
 clacoto = "clacoto.settings_.settings:settings_registration"
 
+[project.entry-points."clacoto.checks"]
+clacoto = "clacoto.check_.checks:CHECKS"
+
+[project.entry-points."clacoto.data"]
+clacoto = "clacoto.data_.data:DATA"
+
 # This section also pins pytest's rootdir and confcutdir to this checkout. A card worktree lives
 # inside the main checkout (`.claude/worktrees/<card>`); without an ini section here the rootdir
 # walk climbs into the parent, the parent conftest loads first, and the parent clacoto_path wins —

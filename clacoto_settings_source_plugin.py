@@ -15,6 +15,16 @@ from clacoto_tools.config_.config_setting import (config_setting_register,
                                                    config_setting_source_rows)
 
 
+@pytest.fixture(autouse=True)
+def clacoto_settings_source_registration():
+    """The core settings rows an installed base would expose through entry-point metadata.
+
+    Search: source checkout settings rows fixture, register settings rows for tests.
+    """
+    config_setting_register(_settings_rows())
+    yield
+
+
 def _settings_rows():
     return config_setting_source_rows(Path(__file__).resolve().parent)
 
@@ -22,10 +32,3 @@ def _settings_rows():
 # The test sandbox sweep runs in `pytest_cmdline_main`, before the per-test fixture, and asks the
 # store for its keep knobs; register the source rows at import so that early read sees them.
 config_setting_register(_settings_rows())
-
-
-@pytest.fixture(autouse=True)
-def clacoto_settings_source_registration():
-    """The core settings rows an installed base would expose through entry-point metadata."""
-    config_setting_register(_settings_rows())
-    yield

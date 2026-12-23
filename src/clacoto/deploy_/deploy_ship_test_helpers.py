@@ -55,6 +55,8 @@ def _fake_release_env(tmp_path, monkeypatch):
                             '    code = sys.argv[2]\n'
                             '    if "systemd_service_record_discover" in code:\n'
                             '        print(\'{"records": [], "errors": []}\')\n'
+                            '    elif "checks_record_package_discover" in code:\n'
+                            '        print(\'{"checks": [], "data": [], "errors": []}\')\n'
                             '    else:\n'
                             '        sys.argv = ["-c"] + sys.argv[3:]\n'
                             '        exec(compile(code, "<ship>", "exec"), {"__name__": "__main__"})\n'
