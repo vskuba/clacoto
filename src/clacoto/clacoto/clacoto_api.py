@@ -106,7 +106,9 @@ import sys
 # Level 22 froze the installed plugin copy reader (`clacoto_plugin_registry_records`): the
 # session plugin reads WHICH installation is newest through the public face, never by reading
 # the registry file or private helpers itself.
-CLACOTO_API_LEVEL = 22
+# Level 23 froze `clacoto_journal_register`: an extension that writes the journal declares its
+# kinds beside its writer (`event_/event.py`).
+CLACOTO_API_LEVEL = 23
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -212,6 +214,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
+    'clacoto.clacoto.clacoto_journal:clacoto_journal_register',
     'clacoto.commit_.commit_pr:commit_pr_retry',
     'clacoto.commit_.commit_pr:commit_pr_gh',
     'clacoto_tools.systemd_.systemd_service:systemd_service_install',

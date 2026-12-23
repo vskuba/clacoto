@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **22**.
+API level: **23**.
 
 | Name | Address |
 |---|---|
@@ -111,6 +111,7 @@ API level: **22**.
 | `clacoto_hook_main` | `clacoto.clacoto.clacoto_hook` |
 | `clacoto_hook_widgets_stage` | `clacoto.clacoto.clacoto_hook_widgets` |
 | `clacoto_journal_append` | `clacoto.clacoto.clacoto_journal` |
+| `clacoto_journal_register` | `clacoto.clacoto.clacoto_journal` |
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |
 | `commit_pr_gh` | `clacoto.commit_.commit_pr` |
 | `systemd_service_install` | `clacoto_tools.systemd_.systemd_service` |
@@ -171,3 +172,7 @@ API level: **22**.
 * **Moved helper.** `claude_session_switch_short(text, limit)` moved with the session plugin;
   `agent_tip` imports it from there. The old private `_claude_session_switch_short` stays as an alias there, not in the base
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          d336c0db
+-->

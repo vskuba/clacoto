@@ -69,6 +69,11 @@ def test_the_retro_signal_reader_is_a_frozen_name():
     assert 'clacoto.tool_.tool_retro_signal:tool_retro_signal_records' in ca.CLACOTO_API_NAMES
 
 
+def test_the_journal_register_is_a_frozen_name():
+    """An extension registers its journal kinds only through this frozen address."""
+    assert 'clacoto.clacoto.clacoto_journal:clacoto_journal_register' in ca.CLACOTO_API_NAMES
+
+
 def test_the_registry_records_reader_is_a_frozen_name():
     """The session plugin reads installed plugin copies only through this frozen address."""
     assert 'clacoto.clacoto.clacoto_extensions:clacoto_plugin_registry_records' in ca.CLACOTO_API_NAMES

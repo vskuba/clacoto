@@ -25,6 +25,19 @@ def test_broken_check_stops_and_names_package_and_check(tmp_path):
     assert 'private-output' not in out['error']
 
 
+def test_a_check_never_reaches_the_persons_tmux_server(tmp_path, monkeypatch):
+    """The tmux session variables are dropped and the server folder is the temporary home's."""
+    monkeypatch.setenv('TMUX', '/tmp/tmux-1/default,1,0')
+    monkeypatch.setenv('TMUX_PANE', '%1')
+    monkeypatch.setenv('TMUX_TMPDIR', '/tmp/live')
+    new_python, _ = _env(tmp_path, 'new', {
+        'show': 'if [ "$TMUX_TMPDIR" = "$HOME/tmp" ]; then echo "own [$TMUX$TMUX_PANE]"; fi\n'})
+    out = deploy_package_checks_run(
+        [CheckRecord(name='tmux', command='show', timeout=5.0, package='demo', expect='own []')],
+        [], new_python, '', str(tmp_path))
+    assert out['error'] == ''
+
+
 def test_hanging_check_times_out_and_is_killed(tmp_path):
     """A check over its limit times out and is stopped, not left hanging."""
     new_python, _ = _env(tmp_path, 'new', {'hang': 'sleep 30\n'})

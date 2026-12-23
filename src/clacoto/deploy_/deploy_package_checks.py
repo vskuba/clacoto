@@ -57,7 +57,7 @@ _ENV_DROP_NAMES = frozenset((
     'TOOL_FIND_MEMORY', 'CLACOTO_SETTINGS_FILE', 'CLACOTO_JOURNAL_DIR',
     'CLACOTO_JOURNAL_FILE', 'CLACOTO_MEMORY_POOL_DIR', 'CLACOTO_PROJECT_ROOT',
     'CLACOTO_PATH_ROOT', 'CLACOTO_ROOT', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME',
-    'XDG_DATA_HOME', 'TMPDIR', 'TMP', 'TEMP',
+    'XDG_DATA_HOME', 'TMPDIR', 'TMP', 'TEMP', 'TMUX', 'TMUX_PANE',
 ))
 _ENV_DROP_PREFIXES = ('CLACOTO_', 'TOOL_USAGE_', 'TOOL_FIND_', 'CLAUDE_PLUGIN_', 'PYTEST_',
                       'PYTHON')
@@ -330,6 +330,8 @@ def _check_env(python_path, home: Path) -> dict:
         'TMPDIR': str(home / 'tmp'),
         'TMP': str(home / 'tmp'),
         'TEMP': str(home / 'tmp'),
+        # tmux finds its server by this folder: a check never talks to the person's own one.
+        'TMUX_TMPDIR': str(home / 'tmp'),
     })
     return env
 
