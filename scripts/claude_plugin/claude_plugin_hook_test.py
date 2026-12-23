@@ -150,13 +150,13 @@ def test_hook_behind_venv_degrades_with_one_line(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(claude_plugin_hook, 'claude_plugin_venv_ensure',
                         lambda *a, **kw: {'ok': False, 'action': 'failed', 'stamp': 'x',
                                           'line': 'clacoto layer: the plugin venv is behind '
-                                                  '— fix: /data/venv/bin/python -m pip install -r '
-                                                  '/root/requirements-pinned.txt', 'error': 'x'})
+                                                  '— fix: run `cct deploy_.deploy_ship <repo> '
+                                                  '--update`', 'error': 'x'})
     calls = _spawner(monkeypatch)
     assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0
     assert calls == []
     err = capsys.readouterr().err
-    assert 'fix:' in err and 'pip install -r' in err
+    assert '--update' in err and 'pip install' not in err
     assert 'Traceback' not in err
 
 
@@ -178,7 +178,7 @@ def test_hook_child_import_traceback_becomes_one_line(tmp_path, monkeypatch, cap
                         SimpleNamespace(run=fake, DEVNULL=None, PIPE=None, STDOUT=None))
     assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0
     err = capsys.readouterr().err
-    assert 'fix:' in err and 'pip install -r' in err
+    assert '--update' in err and 'pip install' not in err
     assert 'Traceback' not in err
     assert calls
     assert claude_plugin_hook.claude_plugin_hook_main(PRE_WRITE, stdin=_payload(root)) == 0

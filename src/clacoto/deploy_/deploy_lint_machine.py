@@ -6,7 +6,6 @@ Documentation: deploy_lint
 Each rule is a small function returning findings; every finding names the file, the fact and the
 fix. The rule table lives in `deploy_lint`.
 """
-import fcntl
 import json
 import os
 import re
@@ -32,6 +31,7 @@ from clacoto.deploy_.deploy_lint_repo import (
 )
 from clacoto_tools.config_.config_root import config_root_layer_checkout
 try:
+    from claude_plugin.claude_plugin_release_lock import claude_plugin_release_lock_held
     from claude_plugin.claude_plugin_venv import _venv_process_generation
 except ImportError:                                  # a checkout without the scripts floor on sys.path
     import sys
@@ -39,6 +39,7 @@ except ImportError:                                  # a checkout without the sc
     _scripts = _checkout / 'scripts' if _checkout else None
     if _scripts is not None and _scripts.is_dir() and str(_scripts) not in sys.path:
         sys.path.insert(0, str(_scripts))
+    from claude_plugin.claude_plugin_release_lock import claude_plugin_release_lock_held
     from claude_plugin.claude_plugin_venv import _venv_process_generation
 from clacoto_tools.proc_.proc_ps import proc_ps_list
 from clacoto_tools.systemd_.systemd_service_record import (
@@ -51,6 +52,7 @@ from clacoto_tools.systemd_.systemd_status import systemd_status_get
 DEPLOY_LINT_UNIT_DIR_ENV = 'CLACOTO_SERVICE_UNIT_DIR'
 DEPLOY_LINT_RELEASE_LOCK = 'ship.lock'
 DEPLOY_LINT_INTERMEDIATE = ('planned', 'built', 'checked')
+DEPLOY_LINT_BOOTSTRAP_PACKAGES = ('pip', 'setuptools')
 
 
 # ── machine rules ──
@@ -125,6 +127,15 @@ def _lint_rule_installed_versions_match_list(context):
                 str(python),
                 f'{name} is installed at {have}, while the release list names {version}',
                 'rebuild the generation from the release list and switch to it'))
+    for name, version in sorted(installed.items()):
+        if name in expected or name in DEPLOY_LINT_BOOTSTRAP_PACKAGES:
+            continue
+        found.append(_lint_finding(
+            str(python),
+            f'{name} {version} is installed in the active generation but the release '
+            f'list does not name it (only {", ".join(DEPLOY_LINT_BOOTSTRAP_PACKAGES)} are '
+            'bootstrap exceptions)',
+            'rebuild the generation from the release list and switch to it'))
     return found
 
 
@@ -454,19 +465,11 @@ def _lint_running_service(name, data):
             f'{unit} process runs generation {generation or "an older one"}, not the '
             f'current {current_stamp or "?"}: {cmdline[:120]}',
             'restart the service from the current runtime environment')]
-    if not _lint_text_uses_current_generation(cmdline, data):
-        return [_lint_finding(
-            f'/proc/{pid}/cmdline', f'{unit} process does not use the current generation: '
-            f'{cmdline[:120]}',
-            'restart the service from the current runtime environment')]
-    found = []
-    for env in _lint_env_references(cmdline):
-        if _lint_env_is_current_generation(_lint_env_value(env), data):
-            continue
-        found.append(_lint_finding(
-            f'/proc/{pid}/cmdline', f'{unit} process names another environment: {env}',
-            'restart the service from the current runtime environment'))
-    return found
+    why = ': the process is gone' if not Path(f'/proc/{pid}').is_dir() else ''
+    return [_lint_finding(
+        f'/proc/{pid}/cmdline',
+        f'cannot tell which generation {unit} (pid {pid}) runs{why}: {cmdline[:120]}',
+        'let the service run in a readable /proc so its generation can be checked')]
 
 
 def _lint_process_generation(pid, data, cmdline):
@@ -476,8 +479,9 @@ def _lint_process_generation(pid, data, cmdline):
     that way before the switch still runs the old one. The same function the cleanup
     uses resolves it from `/proc/<pid>` (command line, environment, mapped files, and
     the start time against the link's change); a concrete generation named in the
-    command line answers even when `/proc/<pid>` is not there. `''` means the process
-    started before the last switch and runs an older generation that cannot be named.
+    command line answers even when `/proc/<pid>` is not there; a bare `venvs/current`
+    does not. `''` means the process started before the last switch and runs an older
+    generation that cannot be named.
     """
     for name in re.findall(r'venvs/([A-Za-z0-9_.@+-]+)', str(cmdline or '')):
         if name != DEPLOY_SHIP_CURRENT_LINK:
@@ -538,15 +542,6 @@ def _lint_env_is_current_generation(value, data):
         return True
     bases = {str(data).rstrip('/'), str(Path(data).resolve()).rstrip('/')}
     return prefix in bases
-
-
-def _lint_text_uses_current_generation(text, data):
-    if _lint_text_uses_current(text, data):
-        return True
-    for match in DEPLOY_LINT_ENV_REF.finditer(str(text or '')):
-        if _lint_env_is_current_generation(_lint_env_value(match.group('env')), data):
-            return True
-    return False
 
 
 def _lint_declared_unit_names(raw):
@@ -639,27 +634,8 @@ def _lint_file_outside_refs(path, kind, data, text=None):
 
 
 def _lint_release_lock_held(data):
-    """True while a release holds the lock on the data directory itself.
-
-    `ship.lock` only names the holder; the release locks the directory, so that file's
-    flock says nothing about a live release.
-    """
-    directory = Path(data)
-    try:
-        fd = os.open(str(directory), os.O_RDONLY)
-    except OSError:
-        return False
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return True
-        except OSError:
-            return False
-        fcntl.flock(fd, fcntl.LOCK_UN)
-        return False
-    finally:
-        os.close(fd)
+    """True while a release holds the lock on the data directory itself."""
+    return claude_plugin_release_lock_held(data)
 
 
 # The one table: name, scope and small rule function. A finding is a stop; no findings is ok.
@@ -674,14 +650,18 @@ def _lint_rule_no_bak_units(context):
         entries = sorted(unit_dir.iterdir())
     except OSError:
         return []
+    declared = _lint_declared_units(context)
     found = []
     for path in entries:
-        if path.is_file() and '.bak' in path.name:
-            base = path.name.split('.bak', 1)[0]
-            found.append(_lint_finding(
-                str(path),
-                f'backup file {path.name} beside unit {base or "?"!r}',
-                'remove the backup: the release renders the unit from its record'))
+        if not (path.is_file() and '.bak' in path.name):
+            continue
+        base = path.name.split('.bak', 1)[0]
+        if base not in declared:
+            continue
+        found.append(_lint_finding(
+            str(path),
+            f'backup file {path.name} beside unit {base or "?"!r}',
+            'remove the backup: the release renders the unit from its record'))
     return found
 
 
@@ -839,14 +819,21 @@ def _lint_rule_current_moved_only_by_release(context):
             str(path), f'no release list for the current generation {stamp!r}',
             'the link was moved by hand, or by an old hook: release once so the list '
             'carries the generation')]
-    if str(payload.get('result') or '') not in ('live', 'checked'):
+    result = str(payload.get('result') or '')
+    if result == 'live' or (result == 'checked' and _lint_release_lock_held(data)):
+        return []
+    if result == 'checked':
         return [_lint_finding(
             str(path),
-            f'current generation {stamp!r} has release result '
-            f'{payload.get("result")!r}, not live — a finished release does not leave '
-            'current on itself',
+            f'current generation {stamp!r} has release result "checked" without a living '
+            'release process — a finished release does not leave current on itself',
             'release again, so current returns to a live generation')]
-    return []
+    return [_lint_finding(
+        str(path),
+        f'current generation {stamp!r} has release result '
+        f'{payload.get("result")!r}, not live — a finished release does not leave '
+        'current on itself',
+        'release again, so current returns to a live generation')]
 
 
 def _lint_rule_installed_copies_not_newer_than_list(context):

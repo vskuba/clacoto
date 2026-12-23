@@ -13,6 +13,7 @@ are `deploy_lint --machine`.
 """
 import argparse
 import os
+import re
 import shlex
 import sys
 import time
@@ -74,6 +75,7 @@ from clacoto_tools.git_.git_ref import (
 )
 
 DEPLOY_SHIP_RELEASE_LOCK = 'ship.lock'
+DEPLOY_SHIP_RELEASE_TAG = re.compile(r'^(?:clacoto(?:-tools)?-)?v\d+\.\d+\.\d+$')
 
 
 def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=False,
@@ -427,6 +429,59 @@ def _ship_push_fail(res, started, message, reason, tail=''):
     return False
 
 
+def _ship_local_release_tags(main, head):
+    """The local release tags on `head`, sorted; empty when git names none."""
+    text = git_command_ask(main, 'tag', '--points-at', head)
+    return sorted(one for one in str(text or '').splitlines()
+                  if DEPLOY_SHIP_RELEASE_TAG.fullmatch(one))
+
+
+def _ship_remote_tag_targets(main, remote_name, log):
+    """`(name -> target commit, error)` for the remote's tags."""
+    done = deploy_integrate_shared_run(
+        ['git', '-C', str(main), 'ls-remote', '--tags', remote_name],
+        cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+    if done['rc'] != 0:
+        return {}, (deploy_integrate_shared_tail(done['out'], 1)
+                    or f'ls-remote rc {done["rc"]}')
+    direct, peeled = {}, {}
+    for line in done['out'].splitlines():
+        parts = line.split()
+        if len(parts) < 2 or not parts[1].startswith('refs/tags/'):
+            continue
+        sha, name = parts[0], parts[1][len('refs/tags/'):]
+        if name.endswith('^{}'):
+            peeled[name[:-3]] = sha
+        else:
+            direct[name] = sha
+    targets = {name: peeled.get(name, sha) for name, sha in direct.items()}
+    for name, sha in peeled.items():
+        targets.setdefault(name, sha)
+    return targets, ''
+
+
+def _ship_tags_to_push(main, remote_name, local_tags, head, log):
+    """`(tags to push, reason, message)`; a remote tag at another commit is a conflict."""
+    if not local_tags:
+        return [], '', ''
+    targets, error = _ship_remote_tag_targets(main, remote_name, log)
+    if error:
+        return [], 'tag_check_failed', f'cannot read remote tags: {error}'
+    missing, conflict = [], []
+    for tag in local_tags:
+        if tag not in targets:
+            missing.append(tag)
+        elif targets[tag] != head:
+            conflict.append((tag, targets[tag]))
+    if conflict:
+        tag, sha = conflict[0]
+        more = f' (+{len(conflict) - 1} more)' if len(conflict) > 1 else ''
+        return [], 'tag_conflict', (
+            f'remote tag {tag} already exists at {sha[:12]}, not {head[:12]} '
+            f'— refusing to move or overwrite it{more}')
+    return missing, '', ''
+
+
 def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins):
     if res.get('update'):
         deploy_integrate_shared_row(
@@ -445,7 +500,8 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
         reason = 'no_remote' if remote_error == 'no remote configured' else 'remote_unreadable'
         return _ship_push_fail(
             res, started, f'cannot read the remote: {remote_error}', reason)
-    if remote_sha and remote_sha == head:
+    same_remote = bool(remote_sha and remote_sha == head)
+    if same_remote and not push:
         deploy_integrate_shared_row(
             res, 'push', started, 'skipped',
             f'{remote_name}/{default} already at {head[:12]}', reason='already_pushed')
@@ -458,15 +514,26 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
     if not remote_name or not deploy_integrate_shared_remote_url(main, remote_name):
         return _ship_push_fail(
             res, started, 'no remote configured — cannot push the default branch', 'no_remote')
+    local_tags = _ship_local_release_tags(main, head)
+    tags_to_push, tag_reason, tag_message = _ship_tags_to_push(
+        main, remote_name, local_tags, head, log)
+    if tag_reason:
+        return _ship_push_fail(res, started, tag_message, tag_reason)
+    if same_remote and not tags_to_push:
+        deploy_integrate_shared_row(
+            res, 'push', started, 'skipped',
+            f'{remote_name}/{default} already at {head[:12]}', reason='already_pushed')
+        res['remote'] = remote_sha
+        return True
     push_ref = f'{head}:refs/heads/{default}'
+    tag_refs = [f'refs/tags/{tag}:refs/tags/{tag}' for tag in tags_to_push]
+    push_argv = ['git', '-C', str(main), 'push', '--atomic', remote_name, push_ref, *tag_refs]
     if dry_run:
         if remote_sha:
             res['commands'].append(
                 f'git -C {shlex.quote(str(main))} fetch '
                 f'{shlex.quote(remote_name)} {shlex.quote(default)}')
-        res['commands'].append(
-            f'git -C {shlex.quote(str(main))} push '
-            f'{shlex.quote(remote_name)} {shlex.quote(push_ref)}')
+        res['commands'].append(' '.join(shlex.quote(one) for one in push_argv))
         _ship_gate_commands(res, main, profile, remote_sha, head)
         deploy_integrate_shared_row(
             res, 'push', started, 'skipped',
@@ -496,10 +563,9 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
         return _ship_push_fail(
             res, started, f'push gate refused: {gate_reason}',
             'push_gate_failed', gate_tail)
-    log.write(f'# push {remote_name} {push_ref}: {head[:12]}')
+    log.write(f'# push {remote_name} {push_ref} {", ".join(tag_refs)}: {head[:12]}')
     done = deploy_integrate_shared_run(
-        ['git', '-C', str(main), 'push', remote_name, push_ref],
-        cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+        push_argv, cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
     if done['rc'] != 0:
         return _ship_push_fail(
             res, started,
@@ -517,9 +583,11 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
             f'remote sha {after[:12] or "(missing)"} differs from local '
             f'{head[:12]} after the push',
             'push_sha_mismatch')
+    tags_note = f' with tag {", ".join(tags_to_push)}' if tags_to_push else ''
     deploy_integrate_shared_row(
         res, 'push', started, 'ok',
-        f'pushed {head[:12]} to {remote_name}/{default} (remote verified)', reason='')
+        f'pushed {head[:12]} to {remote_name}/{default}{tags_note} (remote verified)',
+        reason='')
     res['remote'] = after
     return True
 

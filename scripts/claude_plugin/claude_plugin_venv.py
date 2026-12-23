@@ -51,12 +51,15 @@ import threading
 import time
 from pathlib import Path
 
+from claude_plugin.claude_plugin_release_lock import claude_plugin_release_lock_held
+
 # The plugin root (the cache directory), from this file: scripts/claude_plugin/<this file>.
 CLAUDE_PLUGIN_VENV_ROOT = Path(__file__).resolve().parents[2]
 
 # The pinned requirements the plugin venv is built from: the committed `uv export` of the lock
 # (docs/rule/ecosystem.md, pinned dependencies).
 CLAUDE_PLUGIN_VENV_PINNED = 'requirements-pinned.txt'
+CLAUDE_PLUGIN_VENV_UPDATE_COMMAND = 'cct deploy_.deploy_ship <repo> --update'
 
 # The unpinned floors remain only as a fallback for an older plugin cache without the export.
 CLAUDE_PLUGIN_VENV_FLOORS = ('requirements-tools.txt', 'requirements-doc.txt')
@@ -74,6 +77,7 @@ CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE = '.clacoto-plugin-stamp'
 
 # The release list a release generation was built from: a copy lives inside the generation.
 CLAUDE_PLUGIN_VENV_RELEASE_FILE = '.clacoto-release.json'
+CLAUDE_PLUGIN_VENV_RELEASES_DIR = 'releases'
 
 # The versioned venvs and the stable link that selects the active one.
 CLAUDE_PLUGIN_VENV_VENVS_DIR = 'venvs'
@@ -493,16 +497,13 @@ def claude_plugin_venv_failure_line(data=None, root=None, detail='') -> str:
     """
     data = claude_plugin_venv_data_dir(data)
     root = claude_plugin_venv_root(root)
-    venv_python = claude_plugin_venv_python_path(data)
-    pinned = root / CLAUDE_PLUGIN_VENV_PINNED
-    requirements = pinned if pinned.is_file() else root / CLAUDE_PLUGIN_VENV_FLOORS[0]
     reason = str(detail or '').replace('\n', ' ').strip()
     if len(reason) > 140:
         reason = reason[:137] + '...'
     why = f' ({reason})' if reason else ''
     return (f'clacoto layer: the plugin venv is behind{why} — '
-            f'`import clacoto_tools` / `import clacoto.text_` fails; fix: '
-            f'{venv_python} -m pip install -r {requirements} '
+            f'`import clacoto_tools` / `import clacoto.text_` fails; fix: run '
+            f'`{CLAUDE_PLUGIN_VENV_UPDATE_COMMAND}` '
             f'(log: {data / CLAUDE_PLUGIN_VENV_LOG_FILE})')
 
 
@@ -543,7 +544,9 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
     It builds `venvs/<stamp>` aside, probes it, and only then atomically switches `venvs/current`.
     A missing venv is created only when `create_missing` (SessionStart's first build); hooks pass
     False. A failure never switches the current link and leaves the old stamp in place. An older
-    root never replaces a newer venv: it keeps the newer one and reports the reload line.
+    root never replaces a newer venv: it keeps the newer one and reports the reload line. When
+    the data directory has any release list or a release holds its lock, the release owns the
+    environment and this session sync refuses without building or carrying packages.
 
     Args:
         root: the plugin root (`${CLAUDE_PLUGIN_ROOT}` or a checkout).
@@ -583,9 +586,6 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
         installed = claude_plugin_venv_stamp_read(data)
         present_python = claude_plugin_venv_python_path(data)
         present = present_python.is_file() or (data / 'venv').is_dir() or current_python.is_file()
-        if not present and not create_missing:
-            report['action'] = 'absent'
-            return report
         stamp_lied = False
         release_stamp = _venv_release_active_stamp(data)
         release_current = bool(
@@ -604,13 +604,17 @@ def claude_plugin_venv_sync(root=None, data=None, create_missing=True, probe_cur
             _venv_repair_legacy(data, python)
             claude_plugin_venv_degraded_clear(data)
             return report
-        if _venv_release_active_stamp(data) or _venv_ship_lock_held(data):
-            # One owner of `current`: once a release list is active, or a release holds
-            # its lock, the hook never switches. It only says which command moves it.
+        if _venv_release_list_exists(data) or _venv_ship_lock_held(data):
+            # One owner of `current`: once any release list exists, or a release holds
+            # its lock, the hook never switches or carries packages. It only says which
+            # command moves the environment.
             report['action'] = 'release'
             report['ok'] = True
             report['line'] = ('clacoto layer: a release owns the current environment — '
-                              'run `cct deploy_.deploy_ship <repo> --update` to move it.')
+                              f'run `{CLAUDE_PLUGIN_VENV_UPDATE_COMMAND}` to move it.')
+            return report
+        if not present and not create_missing:
+            report['action'] = 'absent'
             return report
         if current_python.is_file() and installed == stamp:
             if not probe_current:
@@ -1023,7 +1027,7 @@ def claude_plugin_venv_refresh_start(root=None, data=None, python=None) -> bool:
     starts. The builder is the explicit sync in a detached child; its flock makes concurrent
     starts collapse to one install and its versioned target is switched in atomically only after
     the probe and the carry-over verification pass. A working venv needs no build; a root that
-    may not write the data directory starts none.
+    may not write the data directory starts none; a machine with any release list starts none.
 
     Search: refresh plugin venv start.
     """
@@ -1031,6 +1035,8 @@ def claude_plugin_venv_refresh_start(root=None, data=None, python=None) -> bool:
     data = claude_plugin_venv_data_dir(data)
     stamp = claude_plugin_venv_stamp(root)
     if not stamp or not _venv_write_allowed(root, data):
+        return False
+    if _venv_release_list_exists(data) or _venv_ship_lock_held(data):
         return False
     if _venv_current_python(data).is_file() or \
             claude_plugin_venv_python_path(data).is_file():
@@ -1133,9 +1139,9 @@ def _venv_write_allowed(root=None, data=None) -> bool:
 
 def _venv_read_only_line(data=None, root=None) -> str:
     """The one line a read-only checkout says instead of touching the shared venv."""
-    command = claude_plugin_venv_command_install(data, root, which=shutil.which)
     return (f'clacoto layer: this plugin copy does not update the shared plugin venv '
-            f'(a checkout, not the installed plugin) — update it with: {command}')
+            f'(a checkout, not the installed plugin) — update it with: '
+            f'`{CLAUDE_PLUGIN_VENV_UPDATE_COMMAND}`')
 
 
 def _venv_fast_report(data: Path, root: Path, stamp: str, installed: str, present_python: Path,
@@ -1206,10 +1212,9 @@ def _venv_behind_line(data: Path, root: Path, stamp: str, stored: str, now=None)
                        {'stamp': str(stamp),
                         'ts': float(now if now is not None else time.time()),
                         'installed': str(stored)})
-    command = claude_plugin_venv_command_install(data, root, which=shutil.which)
     version = claude_plugin_venv_stamp_version(stamp) or 'this plugin copy'
     return (f'clacoto layer: the plugin venv is behind {version} — it stays in use; '
-            f'update it with: {command}')
+            f'update it with: `{CLAUDE_PLUGIN_VENV_UPDATE_COMMAND}`')
 
 
 # ------------------------------------------------------------------ internals
@@ -1314,24 +1319,16 @@ def _venv_lock_file(data: Path) -> Path:
 
 
 def _venv_ship_lock_held(data: Path) -> bool:
-    """Whether a release holds its lock on the data directory (`ship.lock` only names it)."""
+    """Whether a release holds its lock on the data directory."""
+    return claude_plugin_release_lock_held(data)
+
+
+def _venv_release_list_exists(data: Path) -> bool:
+    """Whether the data directory has any release list, so the release owns its environments."""
     try:
-        dir_fd = os.open(str(Path(data)), os.O_RDONLY)
+        return any((data / CLAUDE_PLUGIN_VENV_RELEASES_DIR).glob('*.json'))
     except OSError:
         return False
-    try:
-        try:
-            fcntl.flock(dir_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return True
-        except OSError:
-            return False
-        return False
-    finally:
-        try:
-            os.close(dir_fd)
-        except OSError:
-            pass
 
 
 def _venv_is_current_target(data: Path, name: str) -> bool:

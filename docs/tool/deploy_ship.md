@@ -82,28 +82,34 @@ interpreter; `{repo}`, `{worktree}` and `{layer_src}` keep their profile meaning
 | `identity_name` | name string | when set with `identity_email`, the author and committer name must match too |
 
 There are no profile keys for delivery commands, live checks or service declarations. A package
-that owns a service declares it as a record in its `service_/service.py` module, exported through
-the package entry point and read by `systemd_service_record_discover`
-(`clacoto_tools/systemd_/systemd_service_record.py`). A record names the unit, the command that
-starts it on a port, the health check, how long to wait, whether `may_restart` permits a restart,
-its schedule and environment.
+that owns a service declares it as a record in its `service_/service.py` module, registered as
+entry point group `clacoto.services` with value `<package>.service_.service:SERVICES`, and read by
+`systemd_service_record_discover` (`clacoto_tools/systemd_/systemd_service_record.py`). A record
+names the unit, the command that starts it on a port, the health check, how long to wait, whether
+`may_restart` permits a restart, its schedule and environment. A `service_/service.py` without
+that entry point is not discovered by the release.
 
-Before the switch, the release runs the launcher of each installed plugin copy from the new environment and requires it to answer, then starts each record's command from the NEW environment on a spare
-port, asks `/health` and compares the returned version with the version in the release list,
-retrying until the release deadline; a wrong name or version may still turn right before the
-deadline, so the last answer is reported only when time is over. It snapshots every unit it may write, stop or
-remove into the release list. A package whose records cannot be read stops the release before
-the switch. After the switch it stops, disables and removes `replaces` units and records that
-disappeared from the package, installs changed units, restarts a changed timer with
-`restart <name>.timer` (never starting the scheduled job), and restarts running services with
-`may_restart` while comparing systemd `MainPID` and `ExecMainStartTimestampMonotonic`; an
-unchanged process is an error. The live check asks `/health` on the live port, checks timers and
-the runtime `ExecStart`, or checks the same main PID over two reads one second apart for a
-service without port and schedule. A red answer rolls back to the stored snapshot, restoring old
-unit text or absence, enabled and active state without asking the old environment for records. The guide's step 8 publishes the copies at the end; a publish failure is finished by `--resume` alone, with no rollback. A
-repeated release after a red one takes a new snapshot; only an interrupted one keeps its own. A
-service with `may_restart` false that still answers from the old version is reported `still old`,
-not red. `after_release` text is printed as `next:` and never executed.
+Before the switch, the release runs the launcher of each installed plugin copy from the new environment and requires it to answer, starts each service with a nonzero `port` from the NEW
+environment on a spare port, asks `/health` and compares the returned version with the version
+in the release list, retrying until the release deadline; a wrong name or version may still turn
+right before the deadline, so the last answer is reported only when time is over. It snapshots
+every unit it may write, stop or remove into the release list. A package whose records cannot be
+read stops the release before the switch. After the switch it removes obsolete and `replaces`
+units with their records, installs whatever unit text changed, and for a modified timer runs
+`restart <name>.timer` without starting the scheduled job. Every non-scheduled `may_restart`
+service is restarted whether running or stopped, comparing systemd `MainPID` and
+`ExecMainStartTimestampMonotonic`; an unchanged process is an error. The live check asks `/health` only for a service with a nonzero `port` and no schedule,
+checks that the active unit has a real main PID and its listening socket belongs to that
+process tree when `/proc` and the owner list are readable, checks scheduled services by timer
+and `ExecStart`, or checks the same main PID over two reads one second apart for a service
+without port and schedule. A red answer rolls back to the stored snapshot, restoring old unit
+text or absence, enabled and active state without asking the old environment for records. The
+guide's step 8 publishes the copies at the end; a publish failure is finished by `--resume`
+alone, with no rollback. A repeated release after a red one takes a new snapshot; only an
+interrupted one keeps its own. A service with `may_restart` false and a health port that still
+answers from the old version is reported `still old`, not red; a service without a port is
+checked only for activity and PID. `after_release` text is printed as `next:` and never
+executed.
 
 ## 4. Exit codes
 
@@ -152,7 +158,7 @@ previous environment always stays, also one older than release lists; it is the 
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8adc559c
+page          da86918e
 checks        45e3e3b5  unverified
 data          ca7e9248  unverified
 deploy_package_checks be4ae629  unverified

@@ -69,6 +69,11 @@ def test_the_retro_signal_reader_is_a_frozen_name():
     assert 'clacoto.tool_.tool_retro_signal:tool_retro_signal_records' in ca.CLACOTO_API_NAMES
 
 
+def test_the_registry_records_reader_is_a_frozen_name():
+    """The session plugin reads installed plugin copies only through this frozen address."""
+    assert 'clacoto.clacoto.clacoto_extensions:clacoto_plugin_registry_records' in ca.CLACOTO_API_NAMES
+
+
 def test_cli_prints_the_level_and_names(capsys):
     """The CLI prints the level and every frozen name."""
     assert ca._main([]) == 0

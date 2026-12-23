@@ -53,14 +53,14 @@ cct deploy_.deploy_ship <repo> --update [--dry-run]
 | # | Step row | What happens | What stops it |
 |---|---|---|---|
 | 1 | `integrate` | `deploy_integrate … --land` (`tool/deploy_integrate.md`): checks, tests, merge, version, local tag | a red check, a conflict |
-| 2 | `push` | fast-forward-only push of the default branch and the tag with `--push` | the identity or privacy gates, or the remote |
+| 2 | `push` | fast-forward-only atomic push of the default branch and the release tag with `--push`; a remote tag naming another commit stops before anything is pushed | the identity or privacy gates, the remote, or a conflicting remote tag |
 | 2a | `deploy_lint` | all repository release rules: versions, floors, pins, tags, clean tree, services, runtime paths, API level and rule holders | any repository rule stop; the release does not start |
 | 2b | `machine_lint` | machine `before` rules: no stray release lists, no backup or masked units, no drop-in that changes `ExecStart`, registry folders present, plugin copies within keep, one core data folder | any `before` machine rule stop; the release does not start |
 | 3 | `release_list` | discovers the installed ecosystem packages and their git libraries, resolves one third-party `locked` map, writes the list beside the environments | a range that excludes a listed version (the error names which repository to release first when its floor is higher), or two incompatible exact demands |
-| 4 | `build` | builds `venvs/<stamp>` from the list beside the active environment, with no carry-over | a failed install, `pip check` or probe |
-| 5 | `check` | checks the new environment before the switch: versions equal the list, `pip check`, imports and probe, the launcher of each installed plugin copy answering from it (an exit code 0 with no answer is a stop, not a pass), every package-declared working check run from the new environment and every declared data copy written by the new environment and read by the previous one (`rule/pattern_package_check.md`), and each declared service started on a spare port from the new environment with `/health` and version compared; before the switch it snapshots every unit the release may write, stop or remove (file text, link and its target, or absence, enabled, active) into the release list, and stops on a masked unit of ours or a drop-in that sets `ExecStart` | any mismatch or red service check, an unreadable unit snapshot, a masked unit, or a drop-in |
-| 6 | `switch`, `restart` | writes `previous` before the link moves (never the own stamp), switches `current` atomically (`rule/deploy_env.md` § 2) under a lock on the data directory itself — `ship.lock` only carries the holder, so deleting it cannot free a second release — and re-checks the lock before the switch; a switch that moved the link but took too long rolls back like any other after-switch failure; then stops/disables/removes `replaces` units and records that disappeared, installs changed units, restarts a changed timer with `restart <name>.timer` (never starts the scheduled job), and restarts running services whose record says `may_restart`, checking `MainPID` and `ExecMainStartTimestampMonotonic` before and after, and the effective `ExecStart` after the restart against the unit file | a unit/restart failure, a restart that leaves the same process, or a drop-in that changed `ExecStart` |
-| 7 | `live_check` | asks `/health` on the live port for each declared service until the release deadline (30 s, profile key `ship_service_timeout`), compares the version, checks that the unit is active with a real main PID and that the listening socket belongs to its process tree (a foreign process answering on the port is not enough), checks timers and service `ExecStart`, or for a service without port and schedule checks that the unit is active with the same main PID over two reads one second apart | anything red — the command rolls back (§ 11) |
+| 4 | `build` | builds `venvs/<stamp>` from the list beside the active environment, with no carry-over; installs exactly the list, runs `pip check` and the isolated import probe | a failed install, `pip check` or probe |
+| 5 | `check` | re-runs the isolated import probe before the switch, discovers the service records, starts each service with a nonzero `port` on a spare port from the new environment with `/health` and version compared, checks the launcher of each installed plugin copy answering from it (an exit code 0 with no answer is a stop, not a pass), runs every package-declared working check from the new environment and every declared data copy written by the new environment and read by the previous one (`rule/pattern_package_check.md`), checks drop-ins, and snapshots every unit the release may write, stop or remove (file text, link and its target, or absence, enabled, active) into the release list; it stops on a masked unit of ours or a drop-in that sets `ExecStart` | any red probe or service check, an unreadable unit snapshot, a masked unit, or a drop-in |
+| 6 | `switch`, `restart` | writes `previous` before the link moves (never the own stamp), switches `current` atomically (`rule/deploy_env.md` § 2) under a lock on the data directory itself — `ship.lock` only carries the holder, so deleting it cannot free a second release — and re-checks the lock before the switch; a switch that moved the link but took too long rolls back like any other after-switch failure; then stops/disables/removes `replaces` units and records that disappeared, installs changed units, restarts a changed timer with `restart <name>.timer` (never starts the scheduled job), and restarts every non-scheduled service whose record says `may_restart`, whether it is running or stopped (systemd starts a stopped one), checking `MainPID` and `ExecMainStartTimestampMonotonic` before and after, and the effective `ExecStart` after the restart against the unit file | a unit/restart failure, a restart that leaves the same process, or a drop-in that changed `ExecStart` |
+| 7 | `live_check` | asks `/health` only for a service with a nonzero `port` and no schedule, each until its own `ship_service_timeout` (default 30 s), compares the version, checks that the unit is active with a real main PID and that the listening socket belongs to its process tree when `/proc` and the owner list are readable and MainPID is a process from this environment (otherwise the active unit and health answer are the evidence); scheduled services are checked by timer and `ExecStart`, and a service without port and schedule by the same main PID over two reads one second apart | anything red — the command rolls back (§ 11) |
 | 8 | `publish` | updates the plugin copies (its § 2.1) last, after restart and live check are green; a failed publish leaves the machine running the new release with one copy still old, the list not `live`, and `--resume` finishes only that publish — no rollback | a copy that does not update |
 | 8a | `machine_lint_after` | machine `after` rules: the new generation, installed versions, services on it, previous generation, copies and current list | a stop is reported by rule name in the result; the release is already live and does not roll back |
 
@@ -71,7 +71,7 @@ Until the switch the machine has not changed, so a failure there costs nothing; 
 * **An interrupted release is run again.** Before the switch the half-built environment is removed and built anew, and every such run takes a fresh unit snapshot — a unit edited by hand while the release was interrupted is rolled back as edited, not as it was. After the switch the command sees `current` on a list that is not `live` yet and continues with restart, live check and publish (`--resume`); each finished step is recorded on the list, so a resume after a green live check finishes only the publish. What is done is read from git, the list and the link, never from a remembered step number.
 * **"Landed" is not "released".** A landing changes a branch. Work is reported as visible only after step 8.
 
-**How the command knows the services.** The core names no extension. A package that has services ships a `service_/service.py` module whose `SERVICES` records are read by `systemd_service_record_discover`: name, command, port, health, wait, `may_restart`, schedule, environment, `replaces` and `after_release` (`rule/pattern_service.md` § 4). The release reads those records; a package whose records cannot be read stops the release, and a service nobody declared is neither restarted nor checked. A wrong health name or version is not final before the deadline: the release keeps asking and reports the last answer when time is over. The version in `/health` is the version the process started with; metadata read later may already name the new version from an old process. `wait_s` is only systemd's `RestartSec`, never the health deadline. A `may_restart=False` service that still answers from the old version is reported as `still old`, not red, provided the answer names the old or the new version. `after_release` is printed as `next:` after a live release and is never run by the release.
+**How the command knows the services.** The core names no extension. A package that has services ships a `service_/service.py` module whose `SERVICES` records are read by `systemd_service_record_discover`: name, command, port, health, wait, `may_restart`, schedule, environment, `replaces` and `after_release` (`rule/pattern_service.md` § 4). The package registers entry point group `clacoto.services` with value `<package>.service_.service:SERVICES`; a `service_/service.py` without that entry point is not discovered by the release. A dry run reads `service_/service.py` from package sources directly, so it may name units the real release will not discover. The release reads those records; a package whose records cannot be read stops the release, and a service nobody declared is neither restarted nor checked. A wrong health name or version is not final before the deadline: the release keeps asking and reports the last answer when time is over. The version in `/health` is the version the process started with; metadata read later may already name the new version from an old process. `wait_s` is only systemd's `RestartSec`, never the health deadline. A `may_restart=False` service that still answers from the old version is reported as `still old`, not red, provided the answer names the old or the new version. `after_release` is printed as `next:` after a live release and is never run by the release.
 
 **How the command knows package checks and data.** Each package declares working checks in `check_/checks.py` and its data in `data_/data.py`, registered with the one entry-point spelling per group (`rule/pattern_package_check.md`). The release check reads both from the new environment, runs the checks in parallel in temporary homes, and proves each declared data copy by writing it with the new environment and reading the same copy with `venvs/current` before the switch. A failed answer, a timeout, an unreadable record or a red old read names the package and check and stops; an old-read failure says the change must go in two releases. Where the previous version has no declaration, the new read command is used if installed, else the row says `no baseline yet` once by data name. Copied values stay in the temporary folder and never enter a log, message or release list.
 
@@ -121,12 +121,11 @@ These files are also the journal of releases: failed and rolled-back ones stay i
 | Part | When | Who |
 |---|---|---|
 | PATCH | every landing that brought commits | the landing, by itself |
-| none | only documentation changed: landed with `--no-bump`, pushed, no release follows | whoever lands |
+| none | only documentation changed: land with `cct deploy_.deploy_integrate <repo> <branch> --land --no-bump`, then push the default branch by hand; `deploy_ship` has no `--no-bump` and always releases | whoever lands |
 | MINOR | a new feature an extension or a user can rely on | by hand, in the branch, landed with `--no-bump` |
 | MAJOR | something public is removed or changes its meaning | by hand, only with the owner's approval |
 
-The tag `vX.Y.Z` is made by the landing and pushed with the branch. The API level is a separate
-number with its own rule (`rule/ecosystem.md` § 4).
+The tag `vX.Y.Z` (or `clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z` in the monorepo) is made by the landing locally, and `deploy_ship --push` sends the branch and the release tag in one atomic push; a remote tag at another commit stops before anything is pushed. The API level is a separate number with its own rule (`rule/ecosystem.md` § 4).
 
 ### 4.3 What holds it
 
@@ -158,37 +157,29 @@ Different repositories may land at the same time.
 
 | What | What it does |
 |---|---|
-| hooks, `cct` | the next call uses the new environment |
+| hooks, `cct` | the next call uses the new environment; a hook in a project with its own `.venv` may still use that project's interpreter (`rule/deploy_env.md` § 3) |
 | services | restarted by the release command (step 6) |
 | an open session | keeps the hooks list and skills of the old plugin copy until `/reload-plugins` or a new session; the hooks say so once |
 | a running board command or agent card | finishes on the old environment, which is why that stays on disk (`rule/deploy_env.md` § 2) |
-| a service the command may not restart (§ 1) | the report names it as still old; the release is not complete until it is restarted |
+| a service the command may not restart (§ 1) | the still-old report exists only for a service with a health port; a no-port service is checked only for activity and PID, and the release is not complete until the service is restarted |
 
 ## 7. The first installation
 
 1. Requirements: Claude Code, `uv`, Python of the version named in `pyproject.toml`.
 2. Install the core plugin, then the extensions (`guide/plugin.md`); this builds nothing.
-3. The first session starts one detached builder and prints the update command; until an
-   environment works, hooks let everything through and `cct` answers with the command.
+3. The first session starts one detached builder and prints the background-build/log line (or the already-building line); until an environment works, hooks let everything through and `cct` exits 2 with the install hint.
 4. Run `cct deploy_.deploy_ship <repo> --update`: it makes the first release list, builds, checks and switches (steps 3–8).
 5. Check with § 13.
 
 ## 8. An ordinary update
 
-A machine that only uses Clacoto has no steps 1–2: after `claude plugin update` (or an
-extension's own update command) brings the new copies, run the update path of the same tool:
+A machine that only uses Clacoto has no steps 1–2: after `claude plugin update` (or an extension's own update command) brings the new copies, run the update path of the same tool:
 
 ```bash
 cct deploy_.deploy_ship <repo> --update
 ```
 
-It reads the installed plugin copies, builds the release list, builds and checks the new
-environment, switches `current`, restarts declared services, runs the live check and only then
-updates the plugin copies. `--dry-run` prints the commands without writing; it reads `service_/service.py`
-from the release package sources and names the units it would write, replace, remove and restart,
-or says that a record is unreadable. Until it is run the old
-environment keeps working, stamped old, and its sessions build nothing — they print the command
-once (§ 7). The release command does the same after a landing; there is one implementation.
+It reads the installed plugin copies, builds the release list, builds and checks the new environment, switches `current`, restarts declared services, runs the live check and only then updates the plugin copies. `--dry-run` prints the commands without writing; it reads `service_/service.py` from the release package sources and names the units it would write, replace, remove and restart, or says that a record is unreadable. A dry run reads those sources directly, so it may name units the real release will not discover (the release uses the `clacoto.services` entry point). Until it is run the old environment keeps working, stamped old, and its sessions build nothing — they print the command once (§ 7). The release command does the same after a landing; there is one implementation.
 
 ## 9. Adding and removing a package
 
@@ -216,8 +207,10 @@ service unit and the bridge hook files behind. Two base functions (API level 2) 
 * `clacoto_machine_refresh(plugin_root, stamp_path, refresh=…, command=…, name=…)` — compares
   the stamp with the stored one and, when they differ, writes the new stamp first and runs the
   extension's own `refresh` (or starts a detached `command`). It copies files outside the
-  environment and never installs packages (rule 3, `rule/deploy.md` § 1). One attempt per
-  version: a failure is recorded and told in one line, never raised.
+  environment and never installs packages (rule 3, `rule/deploy.md` § 1). A synchronous
+  refresh is attempted once per version; a failed background refresh is retried after a
+  60-second cooldown while the version stays the same. A failure is recorded and told in one
+  line, never raised.
 
 The base owns this mechanism and names no extension; what to refresh is the extension's side.
 Its SessionStart hook calls `clacoto_api_check(min_api_level, name)` first: a base that is too
@@ -255,7 +248,7 @@ Rollback is steps 6–7 backwards and the release command performs it: `current`
 | checklist-review | reviewed by somebody other than the author | by hand: no check knows who reviewed the change |
 | checklist-dependency-order | repositories landed from the dependency upwards, pins moved together with the locks | by hand: no automated check sees the order across repositories |
 | checklist-green-ahead | landed with green checks, ahead lists only the expected commits | by hand: integrate runs the green checks; the reviewer reads the ahead list |
-| checklist-push-tag | pushed with the tag; for a public repository the private-words check ran | by hand: the push step sends the branch and runs the private-words gate; tags are pushed by hand |
+| checklist-push-tag | pushed with the tag in one atomic push; for a public repository the private-words check ran | deploy_ship:push |
 | checklist-release-list | the release list names the new version, all ranges accept it | deploy_ship:release_list |
 | checklist-new-env | the new environment is built beside the active one and equals the list | deploy_ship:build |
 | checklist-old-data | the previous version can read what the new one writes, or the change is split in two releases | by hand: gap § 4 is open — nothing tests an old version against new data |

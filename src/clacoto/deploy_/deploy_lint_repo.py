@@ -1420,14 +1420,51 @@ def _lint_core_pin(root):
     return ''
 
 
+def _lint_module_candidates(base, module):
+    """Candidate module paths from the defaults, package-dir and packages.find.where."""
+    base = Path(base)
+    parts = [one for one in str(module or '').split('.') if one]
+    if not parts:
+        return []
+    roots = [base / 'src', base]
+    data = _lint_pyproject(base, 'pyproject.toml')
+    tool = data.get('tool') if isinstance(data.get('tool'), dict) else {}
+    setuptools = tool.get('setuptools') if isinstance(tool.get('setuptools'), dict) else {}
+    candidates = []
+    package_dir = setuptools.get('package-dir')
+    if isinstance(package_dir, dict):
+        for key, value in package_dir.items():
+            if not isinstance(value, str) or not value:
+                continue
+            key_text = str(key or '').strip('.')
+            key_parts = key_text.split('.') if key_text else []
+            if key_parts and parts[:len(key_parts)] != key_parts:
+                continue
+            rest = parts[len(key_parts):]
+            if rest:
+                candidates.append(base / value / Path(*rest))
+            elif key_parts:
+                candidates.append(base / value)
+    packages = setuptools.get('packages')
+    find = packages.get('find') if isinstance(packages, dict) else None
+    where = find.get('where') if isinstance(find, dict) else None
+    if isinstance(where, str):
+        where = [where]
+    for one in where or []:
+        if isinstance(one, str) and one:
+            roots.append(base / one)
+    for root in roots:
+        candidates.append(root.joinpath(*parts))
+    return candidates
+
+
 def _lint_module_file(base, module):
-    """The file a dotted module name lives at under `src/` or the package root, or None."""
-    parts = module.split('.')
-    for root in (Path(base) / 'src', Path(base)):
-        module_file = root.joinpath(*parts).with_suffix('.py')
+    """The file a dotted module name lives at under the declared package roots, or None."""
+    for candidate in _lint_module_candidates(base, module):
+        module_file = candidate.with_suffix('.py')
         if module_file.is_file():
             return module_file
-        package_file = root.joinpath(*parts, '__init__.py')
+        package_file = candidate / '__init__.py'
         if package_file.is_file():
             return package_file
     return None

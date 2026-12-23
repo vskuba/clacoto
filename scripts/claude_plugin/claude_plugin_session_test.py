@@ -49,6 +49,8 @@ def test_changed_requirements_reinstall(tmp_path, monkeypatch):
     run_calls = _sync_runner(monkeypatch)
     line = claude_plugin_session._ensure_venv()
     assert 'update it with:' in line and '\n' not in line     # one line, names the command
+    assert 'deploy_ship' in line and '--update' in line
+    assert 'pip install' not in line
     assert run_calls == []                                     # a start never installs anything
     assert calls == []                                         # and starts no background build
 

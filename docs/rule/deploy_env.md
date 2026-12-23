@@ -20,7 +20,7 @@ Search: environments on the machine and who writes each, project venv versus plu
 
 | Environment | What for | Who writes to it |
 |---|---|---|
-| **runtime** — the plugin data directory, `~/.claude/plugins/data/clacoto*/` | everything that runs on the machine: the core, all extensions, services | the release command (`guide/deploy_ship.md` § 3) and the update command (its § 8), nobody else |
+| **runtime** — the plugin data directory, `~/.claude/plugins/data/clacoto*/` | everything that runs on the machine: the core, all extensions, services | the release command (`guide/deploy_ship.md` § 3) and the update command (its § 8); the first-install session builder also creates the first environment when no working environment and no release list exists — nobody else |
 | **project** — `<project>/.venv` | the tools and tests of that project, at the versions it pins | the project's owner |
 | **development** — `.venv` of a checkout or of its worktree | writing and testing one repository | whoever works there |
 | **landing** — created by `deploy_integrate` (`tool/deploy_integrate.md` § 2) | the test step of one landing | `deploy_integrate` |
@@ -46,35 +46,53 @@ Search: environments on the machine and who writes each, project venv versus plu
   bounded moment, after which the current environment simply keeps serving. The release lock
   is taken on the data directory itself (`ship.lock` only carries the holder): deleting the
   file mid-release cannot free a second release.
-* **One owner of `current`.** The release command is the only writer of the link: once a
-  release list is active, or a release holds its lock, a session hook never switches —
-  it says the update command and leaves the link alone. Cleanup keeps the generation a
-  running process started with, found from its command line, environment or mapped
-  files (a start before the last switch makes it unknown, and unknown keeps every
-  generation), not from the text `venvs/current` in its command line.
+* **One owner of `current`.** The release command is the only writer of the link: once
+  any release list exists, or a release holds its lock, a session hook never builds,
+  carries packages or switches — it says the update command and leaves the link alone.
+  Only a first installation with no release list at all may let the session builder create
+  the first environment. Cleanup keeps the generation a running process started with,
+  found from its command line, environment or mapped files (a start before the last switch
+  makes it unknown, and unknown keeps every generation), not from the text `venvs/current`
+  in its command line.
 * **A hook neither builds nor waits, ever.** It runs on the environment in front of it; a build
   belongs to the release or update command. A working environment whose stamp is behind is used
-  at once — no wait, no probe, no background build — and one line, said once per version, names
-  the command that updates it (`guide/deploy_ship.md` § 8).
+  at once — no wait, no probe, no background build — and one line, said once per stamp, names
+  the update command that updates it (`guide/deploy_ship.md` § 8).
 * **The one background build left is the first installation**: on a machine that has no
-  working environment yet, the session start spawns a single detached builder, and concurrent
-  starts collapse to it; the builder writes `venv-install.log`. After a build fails the old environment stays
-  current and stamped old, and one line names the repair command and the log.
-* **A build becomes `current` only after its check passed.** A failed build changes nothing
-  except the log and one line with the command that repairs it.
-* **A build contains only the release list.** Distributions absent from the list are absent from
-  the new environment; nothing is copied from the previous or legacy venv. The copy of the list
-  lives inside the environment and the active stamp names its generation.
+  working environment yet and no release list, the session start spawns a single detached
+  builder, and concurrent starts collapse to it; the builder writes `venv-install.log`.
+  After a failed first-install build the old environment stays current and stamped old, and
+  one line names the update command and the log.
+* **First installation carries the user's own packages.** Session sync (the first-install
+  path) copies non-pinned distributions from the previous generation and the legacy `venv/`
+  into the new generation, verifies their imports and only then switches. This is the one
+  place a package outside the release list survives: before the first release list exists,
+  those user-installed packages have no other home. Once any release list exists, even a
+  failed or rolled-back one, the release owns the environment: session sync refuses without
+  building, copying or switching, and the release build installs only the list. A release
+  build never carries packages from a previous or legacy venv.
+* **A build becomes `current` only after its check passed.** A failed release build leaves
+  its release list marked `failed` and removes its unfinished generation; the active link,
+  services and plugin copies stay untouched. A failed first-install/session build changes
+  only the log and one line with the command that repairs it.
+* **A release build contains only the release list.** Distributions absent from the list are
+  absent from the new environment; nothing is copied from the previous or legacy venv. The
+  first-install session sync is the one exception described above; once any release list
+  exists it refuses to run. The copy of the list lives inside the environment and the active
+  stamp names its generation.
 * **A checkout of the same version but another commit never installs and never rewrites the
   stamp** from a session; the release or update command is what settles the digest.
 * **An older plugin copy never replaces a newer environment.** Sessions opened before an update
   keep the old copy in memory; they say once that plugins should be reloaded.
 * **The active and the previous environment are never cleaned**, whatever their age: the previous
-  one is the way back (`guide/deploy_ship.md` § 11). Any generation a live process uses stays
-  (checked through `/proc`); a finished one is removed only when unused and older than a day.
+  one is the way back (`guide/deploy_ship.md` § 11). Release cleanup keeps the current, the
+  previous and the two newest older listed generations, and removes every other unused
+  generation immediately; only the session build cleanup removes unused finished generations
+  older than a day. Any generation a live process uses stays (checked through `/proc`).
 
-The legacy in-place `venv/` is read only as a discovery source and fallback address; the
-versioned builder does not copy its packages.
+The legacy in-place `venv/` is kept as a discovery source and fallback address. A release
+build never copies its packages; the first-install session sync may carry its non-pinned
+packages into the first versioned generation while no release list exists.
 
 ### 2.1 The plugin copy is not the environment
 
@@ -95,23 +113,25 @@ cannot be switched back by the release command. So the two have separate duties:
 
 ## 3. Which interpreter runs what
 
-Hooks, services, the board and the status line run on `venvs/current/bin/python` of the runtime
-environment, also when the session is open inside a project with its own `.venv`. The user's
-own answer (`python` in the plugin settings, `CLAUDE_PLUGIN_OPTION_PYTHON`, or the legacy
-`CLACOTO_PLUGIN_PYTHON` / `CLACOTO_PYTHON`) outranks it: the first executable one wins. After
-those answers `hooks/hook.sh` tries the project's `.venv`, then `venvs/current/bin/python` in the
-plugin's data directory (the legacy `venv/bin/python` wrapper after it), and only then bare
-`python3` — the standard-library-only launcher is the last resort while there is no
-environment yet. That is the one deliberate exception to rule 4, for repairs: the release does
-not manage such an interpreter, so the check after the switch names it when it leads anywhere
-else. The wrappers in `venv/bin` — `python`, `python3`, `python3.X`, whichever of them the link
-layout carried — dispatch to whichever generation is `current`; what each one really was moves
-aside under `python-legacy` / `python3-legacy` and stays a real interpreter there. So during a
-build, and in any link layout, a wrapper never calls itself in a circle.
+Services, the board and the status line run on `venvs/current/bin/python` of the runtime
+environment. A hook started in a project with its own `.venv` tries that project's interpreter
+first (see the search order below), so it may run on the project's interpreter instead of the
+switched one. The release does not manage the project's `.venv` and no release check validates
+it. The user's own answer (`python` in the plugin settings, `CLAUDE_PLUGIN_OPTION_PYTHON`, or
+the legacy `CLACOTO_PLUGIN_PYTHON` / `CLACOTO_PYTHON`) outranks everything: the first executable
+one wins. After those answers `hooks/hook.sh` tries the project's `.venv`, then
+`venvs/current/bin/python` in the plugin's data directory (the legacy `venv/bin/python` wrapper
+after it), and only then bare `python3` — the standard-library-only launcher is the last resort
+while there is no environment yet. That is the one deliberate exception to rule 4: the release
+does not manage such an interpreter, and no release check validates it. The wrappers in
+`venv/bin`: only `python-legacy` is materialized as the real interpreter; every existing
+`python*` name — `python`, `python3`, `python3.X` — becomes a dispatcher pointing to it, so
+there is no `python3-legacy` sibling and a wrapper never calls itself in a circle.
 
-`cct` inside a project runs the project's tools, so there the project's `.venv` is right.
-Every candidate is probed with `import clacoto_tools` before use; none passes — exit code 2 and
-one install line instead of a traceback. The full search order is in the header of `bin/cct`.
+`cct` prefers the selected answer and the plugin data venv, then the layer's own `.venv`; the
+project's `.venv` is a fallback before bare `python3`. Every candidate is probed with
+`import clacoto_tools` before use; none passes — exit code 2 and one install line instead of a
+traceback. The full search order is in the header of `bin/cct`.
 
 ## 4. Development and tests
 
@@ -153,17 +173,19 @@ switched; the previous one stays until you are sure.
 | env-build-lock | one build at a time under an operating-system lock; concurrent starts collapse | scripts/claude_plugin/claude_plugin_venv_test.py::test_ten_concurrent_syncs_install_once |
 | env-build-lock-dead | a dead old lock never blocks or delays; a live one gets a bounded wait | scripts/claude_plugin/claude_plugin_venv_test.py::test_old_pid_lock_dead_never_delays_live_is_bounded |
 | env-release-lock | the release lock is taken on the data directory, with ship.lock only naming the holder | src/clacoto/deploy_/deploy_ship_release_test.py::test_release_lock_survives_a_deleted_lock_file |
-| env-current-owner | the release is the only writer of current; a session never switches while a list is active or a release holds the lock | deploy_lint:current_moved_only_by_release |
+| env-current-owner | the release is the only writer of current; a session never switches while any release list exists or a release holds the lock; first install may create the first environment only with no release list | deploy_lint:current_moved_only_by_release |
 | hook-never-builds | a hook neither builds nor waits, ever | scripts/claude_plugin/claude_plugin_venv_test.py::test_ensure_never_probes_never_waits_never_locks |
-| hook-stale-line | a stale working environment is used at once, with one line once per version naming the command | scripts/claude_plugin/claude_plugin_venv_test.py::test_stale_working_venv_is_used_at_once_and_speaks_once |
-| env-first-background | the one background build is the first installation; concurrent starts collapse and the log is written | scripts/claude_plugin/claude_plugin_venv_test.py::test_first_install_refresh_starts_one_detached_build |
+| hook-stale-line | a stale working environment is used at once, with one line once per stamp naming the update command | scripts/claude_plugin/claude_plugin_venv_test.py::test_stale_working_venv_is_used_at_once_and_speaks_once |
+| env-first-background | the one background build is the first installation, only with no release list; concurrent starts collapse and the log is written | scripts/claude_plugin/claude_plugin_venv_test.py::test_first_install_refresh_starts_one_detached_build |
 | env-failed-build-line | a failed build leaves the old environment current and stamped old, with one line naming the repair and log | scripts/claude_plugin/claude_plugin_venv_test.py::test_probe_failure_leaves_old_venv_and_names_the_fix |
 | env-check-before-current | a build becomes current only after its check passed | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_switch_refuses_missing_unfinished_and_red_probe |
-| env-only-release-list | a build contains only the release list; nothing is copied from the previous or legacy venv | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_build_installs_only_the_release_list_and_copies_it |
+| env-only-release-list | a release build contains only the release list; nothing is copied from the previous or legacy venv | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_build_installs_only_the_release_list_and_copies_it |
+| env-release-list-guard | once any release list exists, session sync refuses to build, carry packages or switch | scripts/claude_plugin/claude_plugin_venv_test.py::test_session_sync_and_refresh_stop_when_any_release_list_exists |
 | env-same-version | a checkout of the same version but another commit never installs or rewrites the stamp from a session | scripts/claude_plugin/claude_plugin_venv_test.py::test_two_checkouts_same_version_different_digest_never_build |
 | env-older-copy | an older plugin copy never replaces a newer environment | scripts/claude_plugin/claude_plugin_venv_test.py::test_old_root_never_replaces_newer_venv |
-| env-keep-current-previous | the active and previous environments are never cleaned; a live process stays, and another old generation only after a day | scripts/claude_plugin/claude_plugin_venv_test.py::test_cleanup_keeps_previous_and_live_generations |
-| env-legacy-readonly | the legacy in-place venv is only a discovery source and fallback, never a source of packages for a versioned build | by hand: no test puts a legacy venv beside a versioned build and watches for copies |
+| env-keep-current-previous | release cleanup keeps current, the previous and the two newest older listed generations; a live process stays | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_cleanup_keeps_current_two_newest_and_live |
+| env-session-cleanup-day | only session build cleanup removes an unused finished generation after a day | scripts/claude_plugin/claude_plugin_venv_test.py::test_cleanup_keeps_previous_and_live_generations |
+| env-legacy-readonly | the legacy in-place venv is only a discovery source and fallback; only first-install session sync carries its non-pinned packages while no release list exists | scripts/claude_plugin/claude_plugin_venv_test.py::test_first_migration_carries_legacy_distribution_and_console_script |
 | env-plugin-copy-boundary | the plugin copy holds the manifest, hooks, launcher, skills and commands; the runtime holds all Python code the launcher starts | by hand: gap § 4 is open — the launcher still puts the plugin copy's src, hooks and scripts first |
 | env-plugin-copy-last | plugin copies are updated last, after the switch, restart and live check are green | deploy_ship:publish |
 | env-launcher-both | a launcher works with the environment before and after the switch; step 5 checks each installed copy before the switch | deploy_ship:check |
@@ -171,11 +193,11 @@ switched; the previous one stays until you are sure.
 | env-hook-search | after the explicit answers, the hook tries the project .venv, current, the legacy wrapper and then python3 | by hand: gap § 4 is open — hooks/hook.sh still tries the project .venv first |
 | env-probe | every candidate is probed with import clacoto_tools before use | tests/clacoto_tools_split_test.py::test_launcher_probe_passes_the_plugin_root |
 | env-current-complete | the active generation has its matching release list and is complete | deploy_lint:current_generation_complete |
-| env-installed-equal-list | installed versions in the active generation equal the release list | deploy_lint:installed_versions_match_list |
+| env-installed-equal-list | installed versions in the active generation equal the release list; extra packages stop except bootstrap pip and setuptools | deploy_lint:installed_versions_match_list |
 | env-previous-list | the current release list records a complete previous generation | deploy_lint:previous_generation_complete |
 | env-lists-no-orphans | no release list is left planned, built or checked without a living release process | deploy_lint:release_lists_not_orphaned |
 | env-copies-match-list | installed plugin copies equal the current release list | deploy_lint:plugin_copies_match_list |
-| env-no-bak-units | no backup unit file sits beside ours | deploy_lint:no_bak_units |
+| env-no-bak-units | no backup unit file of a declared or replaced unit sits in the unit directory | deploy_lint:no_bak_units |
 | env-copies-within-keep | old plugin copies stay within the documented keep | deploy_lint:plugin_copies_within_keep |
 | env-registry-folder | every plugin registry row's install folder exists | deploy_lint:registry_rows_have_folder |
 | env-no-dropin-execstart | no drop-in for our unit changes ExecStart | deploy_lint:no_dropin_changes_execstart |

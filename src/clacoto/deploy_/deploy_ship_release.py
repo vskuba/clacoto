@@ -4,7 +4,6 @@ Search: build the release list, discover installed packages for a release, relea
 digest, read and write release states, release lock.
 Documentation: deploy_ship
 """
-import fcntl
 import hashlib
 import json
 import os
@@ -26,8 +25,26 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_shared_project,
     deploy_integrate_shared_pyprojects,
 )
+from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto_tools.git_.git_command import git_command_ask
+try:
+    from claude_plugin.claude_plugin_release_lock import (
+        claude_plugin_release_lock_acquire,
+        claude_plugin_release_lock_release,
+        claude_plugin_release_lock_still,
+    )
+except ImportError:                                  # a checkout without the scripts floor on sys.path
+    import sys
+    _checkout = config_root_layer_checkout(__file__)
+    _scripts = _checkout / 'scripts' if _checkout else None
+    if _scripts is not None and _scripts.is_dir() and str(_scripts) not in sys.path:
+        sys.path.insert(0, str(_scripts))
+    from claude_plugin.claude_plugin_release_lock import (
+        claude_plugin_release_lock_acquire,
+        claude_plugin_release_lock_release,
+        claude_plugin_release_lock_still,
+    )
 
 DEPLOY_SHIP_RELEASE_DIR = 'releases'
 DEPLOY_SHIP_VENVS_DIR = 'venvs'
@@ -727,78 +744,16 @@ def _ship_release_lock_acquire(data_dir, main, res):
     directory cannot be deleted by accident, so its flock survives any edit of the file.
     Returns `(handle, path)`: handle is `(directory_fd, lock_file)` while held.
     """
-    data = Path(data_dir)
-    data.mkdir(parents=True, exist_ok=True)
-    path = data / DEPLOY_SHIP_RELEASE_LOCK
-    try:
-        dir_fd = os.open(str(data), os.O_RDONLY)
-    except OSError as bad:
-        return None, f'cannot lock the data directory {data}: {bad}'
-    try:
-        fcntl.flock(dir_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        os.close(dir_fd)
-        try:
-            handle = open(path, 'r', encoding='utf-8')
-        except OSError:
-            return None, 'unknown holder'
-        with handle:
-            handle.seek(0)
-            return None, handle.read().strip() or 'unknown holder'
-    except OSError as bad:
-        os.close(dir_fd)
-        return None, f'cannot lock the data directory {data}: {bad}'
-    handle = open(path, 'a+', encoding='utf-8')
-    handle.seek(0)
-    handle.truncate()
-    handle.write(json.dumps({'pid': os.getpid(), 'user': os.environ.get('USER', ''),
-                             'started': int(time.time()), 'repo': str(main or ''),
-                             'argv': ' '.join(sys.argv)}))
-    handle.flush()
-    return (dir_fd, handle), path
+    return claude_plugin_release_lock_acquire(data_dir, {
+        'pid': os.getpid(), 'user': os.environ.get('USER', ''),
+        'started': int(time.time()), 'repo': str(main or ''),
+        'argv': ' '.join(sys.argv)})
 
 
 def _ship_release_lock_still(handle, path):
     """'' while the directory flock is still held; a reason when another release took it."""
-    if handle is None:
-        return ''
-    if isinstance(handle, tuple):
-        dir_fd = handle[0]
-        try:
-            fcntl.flock(dir_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return f'lock of {path} was taken by another release'
-        except OSError as bad:
-            return f'lock file {path} cannot be checked: {bad}'
-        return ''
-    try:
-        if os.stat(path).st_ino != os.fstat(handle.fileno()).st_ino:
-            return f'lock file {path} was replaced during the release'
-    except OSError as bad:
-        return f'lock file {path} cannot be checked: {bad}'
-    return ''
+    return claude_plugin_release_lock_still(handle, path)
 
 
 def _ship_lock_release(handle):
-    if handle is None:
-        return
-    if isinstance(handle, tuple):
-        dir_fd, handle = handle
-    else:
-        dir_fd = None
-    if handle is not None:
-        for action in (lambda: (handle.seek(0), handle.truncate(), handle.flush()),
-                       lambda: fcntl.flock(handle.fileno(), fcntl.LOCK_UN), handle.close):
-            try:
-                action()
-            except OSError:
-                pass
-    if dir_fd is not None:
-        try:
-            fcntl.flock(dir_fd, fcntl.LOCK_UN)
-        except OSError:
-            pass
-        try:
-            os.close(dir_fd)
-        except OSError:
-            pass
+    claude_plugin_release_lock_release(handle)

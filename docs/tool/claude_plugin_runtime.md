@@ -1,8 +1,9 @@
 # Plugin runtime — the hook entry, launcher, plugin hooks.json build and session start
 
-> Four small modules run the plugin outside the core: `claude_plugin_hook.py` decides
+> Five small modules run the plugin outside the core: `claude_plugin_hook.py` decides
 > whether a hook should run, `claude_plugin_launcher.py` finds the project, the settings
-> and an interpreter, `claude_plugin_hooks.py` generates `hooks/hooks.json`, and
+> and an interpreter, `claude_plugin_hooks.py` generates `hooks/hooks.json`,
+> `claude_plugin_release_lock.py` answers whether a release owns the data directory, and
 > `claude_plugin_session.py` prints the SessionStart context.
 
 Search: plugin runtime, plugin hook entry point, plugin launcher interpreter, plugin hooks.json build, session start context
@@ -112,6 +113,17 @@ build through `claude_plugin_venv_refresh_start`, reporting the data-dir log. A 
 that is not the installed plugin and has no explicit `CLAUDE_PLUGIN_DATA` never writes the
 data directory; with no working venv it names the update command instead.
 
+### 3.5 `claude_plugin_release_lock.py`
+
+The release takes its flock on the data directory itself; `ship.lock` only carries the holder
+description. `claude_plugin_release_lock_held(data)` probes that lock with a nonblocking try,
+`claude_plugin_release_lock_acquire(data_dir, holder=None)` returns `(handle, path_or_reason)`,
+`claude_plugin_release_lock_still(handle, path)` returns `''` while this release still holds
+it and the reason otherwise, and `claude_plugin_release_lock_release(handle)` clears the holder
+and closes the flock. The release, deploy lint and the SessionStart hook all ask this one
+helper, so a stale holder file never looks like a live release and deleting `ship.lock` never
+frees a second release.
+
 ## 4. Known problems
 
 - A failed stdin parse, a missing interpreter and a broken venv all look like a silent pass
@@ -126,9 +138,10 @@ data directory; with no working venv it names the update command instead.
   [`claude_plugin_venv.md`](claude_plugin_venv.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          34f755cd
+page          8998c295
 claude_plugin_hook 923fc9fb
 claude_plugin_hooks 23b99389
 claude_plugin_launcher fea25b6b
+claude_plugin_release_lock cde513f0  unverified
 claude_plugin_session 01af0222
 -->

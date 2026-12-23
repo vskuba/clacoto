@@ -45,6 +45,50 @@ def test_no_push_without_flag_stops_after_land_and_resume_pushes(tmp_path):
     assert 'pushed' in _row(resumed, 'push')['detail']
     assert '$ git -C' in Path(resumed['log']).read_text(encoding='utf-8')
 
+def test_push_sends_the_release_tag_atomically_with_the_default_branch(tmp_path, monkeypatch):
+    """A landed release pushes its tag together with the default branch under one atomic push."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+
+    res = ds.deploy_ship(repo, ['feature'], push=True,
+                         worktree_root=tmp_path / 'base', claude_home=tmp_path / 'claude')
+
+    assert res['ok'], res['error']
+    tag = _git(repo, 'describe', '--tags', '--exact-match', res['head'])
+    assert _git(remote, 'rev-parse', 'master') == res['head']
+    assert _git(remote, 'rev-parse', f'refs/tags/{tag}^{{commit}}') == res['head']
+    log = Path(res['log']).read_text(encoding='utf-8')
+    assert 'push --atomic' in log and f'refs/tags/{tag}' in log
+
+
+def test_remote_tag_at_another_commit_stops_before_the_release_switches(tmp_path, monkeypatch):
+    """An existing remote tag on a foreign commit refuses the push before any release step."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    landed = ds.deploy_ship(repo, ['feature'], worktree_root=tmp_path / 'base',
+                            claude_home=tmp_path / 'claude')
+    assert landed['ok'], landed['error']
+    head = _git(repo, 'rev-parse', 'master')
+    tag = _git(repo, 'describe', '--tags', '--exact-match', head)
+    old = _git(remote, 'rev-parse', 'master')
+    _git(remote, 'tag', '-a', tag, '-m', 'foreign release', old)
+
+    res = ds.deploy_ship(repo, None, push=True, resume=True,
+                         worktree_root=tmp_path / 'base', claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    push = _row(res, 'push')
+    assert push['result'] == 'failed' and push['reason'] == 'tag_conflict'
+    assert tag in push['detail']
+    assert not any(one['step'] in ('release_list', 'build', 'check', 'switch',
+                                   'restart') for one in res['steps'])
+    assert _git(remote, 'rev-parse', 'master') == old
+    assert not (Path(res['data_dir']) / 'releases').exists() or not any(
+        (Path(res['data_dir']) / 'releases').glob('*.json'))
+
+
 def test_integrate_failure_is_nonzero_and_a_fixed_profile_resumes(tmp_path, monkeypatch):
     """A red integrate row stops the ship with a non-zero exit; fixing the check lets it land."""
     repo, remote = _make_repo(tmp_path, profile={'test': 'test "$CHECK_OK" = 1'})

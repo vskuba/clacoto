@@ -106,10 +106,20 @@ def test_probe_failure_leaves_old_venv_and_names_the_fix(tmp_path):
     report = claude_plugin_venv.claude_plugin_venv_sync(
         ROOT, data, create_missing=False, run=fake)
     assert not report['ok'] and report['action'] == 'failed', report
-    assert 'fix:' in report['line'] and 'pip install -r' in report['line']
+    assert 'fix:' in report['line'] and 'deploy_ship' in report['line']
+    assert '--update' in report['line'] and 'pip install' not in report['line']
     assert 'Traceback' not in report['line'] and '\n' not in report['line']
     assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == old
     assert not (data / 'venvs' / 'current').exists()           # the old venv stays in charge
+
+
+def test_read_only_checkout_line_names_the_update_command(tmp_path):
+    """A checkout that may not write the shared venv points at the update command, not pip."""
+    line = claude_plugin_venv._venv_read_only_line(tmp_path / 'data', ROOT)
+
+    assert 'update it with:' in line and '\n' not in line
+    assert 'deploy_ship' in line and '--update' in line
+    assert 'pip install' not in line
 
 
 def test_degraded_hint_is_one_line_and_keyed_by_stamp(tmp_path):
@@ -192,6 +202,8 @@ def test_stale_working_venv_is_used_at_once_and_speaks_once(tmp_path, monkeypatc
     first = claude_plugin_venv.claude_plugin_venv_ensure(ROOT, data, now=1000.0)
     assert first['ok'] and first['action'] == 'stale', first
     assert 'update it with:' in first['line'] and '\n' not in first['line']
+    assert 'deploy_ship' in first['line'] and '--update' in first['line']
+    assert 'pip install' not in first['line']
     second = claude_plugin_venv.claude_plugin_venv_ensure(ROOT, data, now=1001.0)
     assert second['ok'] and second['line'] == ''            # already spoken for this stamp
     assert claude_plugin_venv.claude_plugin_venv_stamp_read(data) == stored
@@ -1411,6 +1423,7 @@ def test_process_generation_from_virtual_env(tmp_path):
     for name in ('gen1', 'gen2'):
         (venvs / name / 'bin').mkdir(parents=True)
     (venvs / 'current').symlink_to('gen1')
+    os.utime(venvs / 'current', (time.time() - 1, time.time() - 1), follow_symlinks=False)
     named = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
                              env={**os.environ, 'VIRTUAL_ENV': str(venvs / 'gen1')})
     via_link = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],
@@ -1430,6 +1443,33 @@ def test_process_generation_from_virtual_env(tmp_path):
         named.wait(timeout=5)
         via_link.kill()
         via_link.wait(timeout=5)
+
+
+def test_session_sync_and_refresh_stop_when_any_release_list_exists(tmp_path, monkeypatch):
+    """A failed or rolled-back release list still owns the environment: no build, no carry."""
+    data = _versioned_current(tmp_path, '1.0.0@old')
+    releases = data / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASES_DIR
+    releases.mkdir(parents=True)
+    (releases / '1.0.1@failed.json').write_text(
+        json.dumps({'stamp': '1.0.1@failed', 'result': 'failed'}), encoding='utf-8')
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(ROOT, data, run=run)
+
+    assert report['ok'] and report['action'] == 'release', report
+    assert 'deploy_ship' in report['line'] and '--update' in report['line']
+    assert calls == []
+    assert os.readlink(data / 'venvs' / 'current') == '1.0.0@old'
+
+    started = []
+    monkeypatch.setattr(claude_plugin_venv, '_venv_spawn_build',
+                        lambda *args, **kwargs: started.append(args) or True)
+    assert claude_plugin_venv.claude_plugin_venv_refresh_start(ROOT, data) is False
+    assert started == []
 
 
 def test_sync_honours_the_ship_lock_without_a_release_list(tmp_path, monkeypatch):

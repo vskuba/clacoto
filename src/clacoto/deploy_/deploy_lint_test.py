@@ -464,6 +464,34 @@ def test_installed_versions_match_list_breaks(tmp_path, case):
     _assert_stop(res, 'installed_versions_match_list')
 
 
+def test_installed_versions_match_list_breaks_on_an_extra_package(tmp_path):
+    """An installed distribution the release list does not name breaks the equality."""
+    fix = _make_machine(tmp_path)
+    generation = fix['data'] / 'venvs' / fix['stamp']
+    _write(generation / 'lib' / 'python3.11' / 'site-packages' / 'extra-9.9.dist-info' /
+           'METADATA', 'Name: extra\nVersion: 9.9\n')
+
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+
+    _assert_stop(res, 'installed_versions_match_list')
+    assert any('extra' in one['fact'] for one in _rule(
+        res, 'installed_versions_match_list')['findings'])
+
+
+def test_installed_versions_match_list_ignores_the_bootstrap_packages(tmp_path):
+    """pip and setuptools are the venv's own bootstrap, not release-list extras."""
+    fix = _make_machine(tmp_path)
+    generation = fix['data'] / 'venvs' / fix['stamp']
+    for name, version in (('pip', '25.1.1'), ('setuptools', '68.0.0')):
+        _write(generation / 'lib' / 'python3.11' / 'site-packages' /
+               f'{name}-{version}.dist-info' / 'METADATA',
+               f'Name: {name}\nVersion: {version}\n')
+
+    _assert_ok(deploy_lint(machine=True, data_dir=str(fix['data']),
+                           claude_home=str(fix['claude'])))
+
+
 def test_services_run_current_good(tmp_path, monkeypatch):
     """A console-script shebang in the active generation is current, not another environment."""
     fix = _service_machine(tmp_path)
@@ -537,11 +565,25 @@ def test_services_run_current_breaks(tmp_path, monkeypatch, case):
     _assert_stop(res, 'services_run_current')
 
 
+def test_services_run_current_stops_when_the_process_generation_cannot_be_told(
+        tmp_path, monkeypatch):
+    """A command line saying venvs/current is not evidence when /proc cannot name the generation."""
+    fix = _service_machine(tmp_path)
+    monkeypatch.setenv('CLACOTO_SERVICE_UNIT_DIR', str(fix['units']))
+    _patch_service(monkeypatch, [f'{fix["data"]}/venvs/current/bin/python', '-m', 'svc'])
+    monkeypatch.setattr(dm, '_lint_process_generation', lambda pid, data, cmdline: None)
+
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+
+    _assert_stop(res, 'services_run_current')
+
+
 def test_services_run_current_ignores_foreign_unit_settings_and_commands(tmp_path, monkeypatch):
     """Checks files outside the declared or data-directory scope vanish from the report."""
     fix = _service_machine(tmp_path)
     monkeypatch.setenv('CLACOTO_SERVICE_UNIT_DIR', str(fix['units']))
-    _patch_service(monkeypatch, [f'{fix["data"]}/venvs/current/bin/python', '-m', 'svc'])
+    _patch_service(monkeypatch, [f'{fix["data"]}/venvs/{fix["stamp"]}/bin/python', '-m', 'svc'])
     foreign = '/home/other-product/.venv/bin/python'
     _write(fix['units'] / 'foreign.service', f'[Service]\nExecStart={foreign} -m foreign\n')
     _write(fix['claude'] / 'settings.json',
@@ -918,6 +960,39 @@ def test_entry_points_exist_breaks(tmp_path, case):
     _assert_stop(deploy_lint(str(root)), 'entry_points_exist')
 
 
+def test_entry_points_exist_finds_modules_through_setuptools_package_dir(tmp_path):
+    """A package whose modules live under the pyproject package-dir folder is found."""
+    root = _make_repo(tmp_path)
+    _write(root / 'scripts' / 'my_pkg' / '__init__.py', 'def thing():\n    return 1\n')
+    _write(root / 'scripts' / 'top_mod.py', 'value = 1\n')
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.entry-points."demo.group"]\n'
+           'thing = "my_pkg:thing"\ntop = "top_mod:value"\n'
+           '\n[tool.setuptools]\npackage-dir = { "" = "scripts" }\n'
+           'packages = ["my_pkg"]\npy-modules = ["top_mod"]\n')
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_entry_points_exist_finds_modules_through_setuptools_find_where(tmp_path):
+    """A package under the pyproject packages.find.where folder is found."""
+    root = _make_repo(tmp_path)
+    _write(root / 'lib' / 'my_pkg' / '__init__.py', 'def thing():\n    return 1\n')
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.entry-points."demo.group"]\nthing = "my_pkg:thing"\n'
+           '\n[tool.setuptools.packages.find]\nwhere = ["lib"]\n')
+    _assert_ok(deploy_lint(str(root)))
+
+
+def test_entry_points_exist_finds_a_mapped_package_directory(tmp_path):
+    """A named package-dir mapping locates that package's module tree."""
+    root = _make_repo(tmp_path)
+    _write(root / 'lib' / 'my_pkg' / '__init__.py', 'def thing():\n    return 1\n')
+    _write(root / 'pyproject.toml', (root / 'pyproject.toml').read_text() +
+           '\n[project.entry-points."demo.group"]\nthing = "my_pkg:thing"\n'
+           '\n[tool.setuptools.package-dir]\nmy_pkg = "lib/my_pkg"\n')
+    _assert_ok(deploy_lint(str(root)))
+
+
 def test_top_modules_unique_good(tmp_path):
     """A top module in one package only is fine."""
     root = _make_repo(tmp_path)
@@ -1015,6 +1090,32 @@ def test_no_bak_units_breaks(tmp_path, monkeypatch):
                              claude_home=str(fix['claude'])), 'no_bak_units')
 
 
+def test_no_bak_units_ignores_backups_of_foreign_units(tmp_path, monkeypatch):
+    """A backup beside a unit we do not declare or replace is not our finding."""
+    fix = _service_machine(tmp_path)
+    _unit_env(monkeypatch, fix)
+    _patch_service(monkeypatch, [f'{fix["data"]}/venvs/{fix["stamp"]}/bin/python', '-m', 'svc'])
+    _write(fix['units'] / 'other-product.service.bak.20260101-120000', 'old\n')
+
+    _assert_ok(deploy_lint(machine=True, data_dir=str(fix['data']),
+                           claude_home=str(fix['claude'])))
+
+
+def test_no_bak_units_stops_for_a_replaced_unit_backup(tmp_path, monkeypatch):
+    """A backup of a unit named in `replaces` is still a backup beside our units."""
+    fix = _service_machine(tmp_path)
+    _unit_env(monkeypatch, fix)
+    payload = dict(fix['payload'])
+    payload['services'] = {'records': [{
+        'name': 'svc', 'command': 'svc-cli', 'schedule': '',
+        'replaces': ['legacy.service']}]}
+    _rewrite_release(fix, payload)
+    _write(fix['units'] / 'legacy.service.bak', 'old\n')
+
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'no_bak_units')
+
+
 def test_plugin_copies_within_keep_breaks(tmp_path):
     """More than the documented two old copies stops, reporting only."""
     fix = _make_machine(tmp_path)
@@ -1072,6 +1173,21 @@ def test_current_moved_only_by_release_breaks(tmp_path):
     fix = _make_machine(tmp_path, result='rolled_back')
     _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
                              claude_home=str(fix['claude'])), 'current_moved_only_by_release')
+
+
+def test_current_moved_only_by_release_accepts_checked_only_with_the_lock(
+        tmp_path, monkeypatch):
+    """A checked list is in flight only while the release lock is really held."""
+    fix = _make_machine(tmp_path, result='checked')
+    monkeypatch.setattr(dm, '_lint_release_lock_held', lambda data: False)
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']), release_live=True)
+    _assert_stop(res, 'current_moved_only_by_release')
+
+    monkeypatch.setattr(dm, '_lint_release_lock_held', lambda data: True)
+    res = deploy_lint(machine=True, data_dir=str(fix['data']),
+                      claude_home=str(fix['claude']))
+    assert _rule(res, 'current_moved_only_by_release')['status'] == 'ok'
 
 
 def test_installed_copies_not_newer_than_list_breaks(tmp_path):

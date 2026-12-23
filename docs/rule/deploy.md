@@ -15,8 +15,9 @@ why one environment not one per extension, what is not built yet in deploy
 2. **Every release is installed into a new directory.** After its check passes, the `current`
    pointer switches to it; the previous one stays for the rollback
    (`rule/deploy_env.md` § 2, `guide/deploy_ship.md` § 11).
-3. **Only the release or update command changes it.** Hooks, services and agent cards only use
-   it (§ 2).
+3. **Only the release or update command changes an existing one.** Hooks, services and agent
+   cards only use it (§ 2); before any release list exists, the first-install session builder
+   may create the first environment (`rule/deploy_env.md` § 2).
 4. **Hooks and services run from it and from nothing else.** They never look into a project's
    `.venv` (`rule/deploy_env.md` § 3).
 5. **Development is separate.** Cards and tests work in their own environments and never touch
@@ -30,7 +31,7 @@ why one environment not one per extension, what is not built yet in deploy
   `CLAUDE_PLUGIN_DATA`, may write the data directory; any other root opens it read-only and
   answers with at most one line.
 * **A hook, a service or an agent card.** They use the environment; when it is missing or stale
-  they say so and name the command.
+  they say so and name the update command.
 * **Tests.** They get a temporary home (`rule/testing.md`).
 * **A hand-typed `pip install`.** It changes one package and none of its pins, and no record
   remembers it.
@@ -82,7 +83,7 @@ version.
 | release-new-dir | every release is installed into a new directory | src/clacoto/deploy_/deploy_ship_switch_test.py::test_real_release_one_package_changes_others_keep_versions |
 | release-check-before-switch | after its check passes, current switches to the new directory | src/clacoto/deploy_/deploy_ship_switch_test.py::test_real_release_red_check_before_switch_keeps_current |
 | release-previous-stays | the previous generation stays for the way back | src/clacoto/deploy_/deploy_ship_switch_test.py::test_red_live_check_switches_back_to_the_previous_release |
-| release-only-writer | only the release or update command changes the runtime environment | deploy_lint:current_moved_only_by_release |
+| release-only-writer | only the release or update command changes an existing runtime environment; first installation is the exception before any release list exists | deploy_lint:current_moved_only_by_release |
 | runtime-hooks | hooks run from the runtime environment, never a project .venv | by hand: gap § 4 is open — hook launcher order is not exercised by a test |
 | runtime-services | services run from the runtime environment | deploy_lint:services_run_current |
 | dev-separate | development and tests never touch the runtime environment | by hand: no repository check observes which interpreter a person starts |
@@ -97,7 +98,7 @@ version.
 | repo-core-pins | core pins agree across repositories that depend on it | deploy_lint:core_pins_agree |
 | repo-version-tag | the declared version has its tag | deploy_lint:declared_version_has_tag |
 | repo-script-names | console script names are unique | deploy_lint:script_names_unique |
-| repo-entry-points | every declared entry point module exists | deploy_lint:entry_points_exist |
+| repo-entry-points | every declared entry point module and named attribute exists | deploy_lint:entry_points_exist |
 | repo-top-modules | top-level module names are unique | deploy_lint:top_modules_unique |
 | repo-release-tree | the release tree is clean and pushed | deploy_lint:release_tree_clean |
 | repo-min-api | the declared minimum API level agrees with the API used | deploy_lint:min_api_level_agrees |

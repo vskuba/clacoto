@@ -210,7 +210,10 @@ with `--base` does not exist. The deploy gate runs the same module
 * `reference/deploy_checks.md` — every check, its tool and its severity
 * `deploy_.deploy_conflict`, `deploy_.deploy_lock`, `deploy_.deploy_plugin` — three of the
   universal checks answer for themselves: merge markers, lock drift, plugin wiring. The lock
-  check follows the same selected base ref as the rest of the precheck. The plugin half has one
+  check follows the same selected base ref as the rest of the precheck. A git-sourced package
+  may move only its version floor without a lock change — the lock records source and commit,
+  not the floor; a changed source or commit still stops. A lock that moved while the export
+  stayed is fine when it still exports to the same rows. The plugin half has one
   rule worth knowing before a release: on a versioned plugin, changed files under
   `hooks/`, `skills/` or `scripts/` with `version` left at the upstream value are a `look`, and
   two different versions in `plugin.json` and `pyproject.toml` are a `stop` (one semver per repo).
@@ -219,10 +222,10 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d94ae459
+page          bbe1620a
 deploy_conflict ef51b863
 deploy_hooks  cdfe317e
-deploy_lock   1025042c
+deploy_lock   02e5b93e
 deploy_plugin 52bdd5e3
 deploy_precheck 5b78230c
 deploy_smoke  72040e55

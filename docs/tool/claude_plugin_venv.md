@@ -25,7 +25,8 @@ PYTHONPATH=src:scripts:. python3 -c 'from claude_plugin.claude_plugin_venv impor
 ```
 
 The second command is the explicit sync: it may create a missing venv and wait for another
-build. Hooks and interpreter starts call `claude_plugin_venv_ensure`, which never builds
+build, except that once any release list exists it refuses because the release owns the
+environment. Hooks and interpreter starts call `claude_plugin_venv_ensure`, which never builds
 and never waits.
 
 ## 3. How it works
@@ -71,9 +72,21 @@ or in the working directory, neither hide a broken environment nor break a good 
 refresh. It may wait up to `CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS` (120 s) for another
 build's lock and up to `CLAUDE_PLUGIN_VENV_INSTALL_TIMEOUT` (900 s) for an install. Its
 report is `{action, ok, stamp, line, error, log}` with action `current`, `synced`,
-`created`, `failed`, `running`, `newer`, `absent` or `skipped`. An older plugin root never
-replaces a newer installed venv; it keeps the newer one and reports the reload line (ensure
-speaks it at most once).
+`created`, `failed`, `running`, `newer`, `absent`, `release` or `skipped`. An older plugin
+root never replaces a newer installed venv; it keeps the newer one and reports the reload
+line (ensure speaks it at most once).
+
+**First installation versus release ownership.** Session sync is the first-install path:
+nothing in the data directory can work yet and no release list exists. It copies non-pinned
+distributions from the current generation (if any) and the legacy `venv/` into the new
+generation and verifies their imports before switching; that is the only place packages
+outside the release list survive. The reason is that those packages predate any release list
+and nowhere else keeps them. As soon as a release list appears — failed or rolled back counts
+too — the release owns the environment: `claude_plugin_venv_sync` returns
+`action='release'` without building, copying or switching, and
+`claude_plugin_venv_refresh_start` returns False. The release builder
+(`claude_plugin_venv_release_build`) installs only the release list and never copies
+packages from a previous or legacy venv.
 
 `claude_plugin_venv_ensure` never builds, waits or spawns; it may take the build lock without
 waiting when a current venv needs legacy-dispatcher repair. A working venv is used at once
@@ -84,20 +97,23 @@ write the data directory is `skipped`. A root may write only when it is the inst
 named by `.claude/plugins/installed_plugins.json` or when `CLAUDE_PLUGIN_DATA` is set
 explicitly; otherwise the data directory stays untouched.
 
-`claude_plugin_venv_failure_line` names the fix command
-`<venv_python> -m pip install -r <requirements>` and the log
-`venv-install.log`. `claude_plugin_venv_degrade_say` speaks that line once per stamp through
+`claude_plugin_venv_failure_line` names the update command
+`cct deploy_.deploy_ship <repo> --update` and the log `venv-install.log`; the stale,
+read-only and failure lines never offer a `pip install` into the runtime environment. `claude_plugin_venv_degrade_say` speaks that line once per stamp through
 the `venv-degraded.stamp` marker (a root that may not write the marker speaks it every time)
 and clears the marker after a successful sync.
 `claude_plugin_venv_refresh_start` starts one detached background builder for a brand-new
-machine; the `venv-install.spawn` lock keeps concurrent starts to one. Other marker and
-lock files are `venv-install.lock`, `venv-install.flock`, `venv-reload.stamp` and
-`venv-behind.stamp`. Stale-lock age is 4 hours and the legacy pid grace is 5 seconds.
+machine, only when no release list exists and no release lock is held; the
+`venv-install.spawn` lock keeps concurrent starts to one. Other marker and lock files are
+`venv-install.lock`, `venv-install.flock`, `venv-reload.stamp` and `venv-behind.stamp`.
+Stale-lock age is 4 hours and the legacy pid grace is 5 seconds. The one-time stale line is
+keyed by stamp, not by version.
 
 ## 4. Known problems
 
-- A distribution carried over from the previous venv that cannot be imported blocks the
-  switch; the old working venv stays in charge and the fix line names the command.
+- A distribution carried over from the previous or legacy venv during first-install session
+  sync that cannot be imported blocks the switch; the old working venv stays in charge and
+  the fix line names the update command. Release builds never carry such packages.
 - An older plugin copy keeps a newer venv and asks for a plugin reload; it does not
   downgrade the environment.
 - `ensure` reports `stale` for a working venv behind the current root; it does not repair it
@@ -106,6 +122,6 @@ lock files are `venv-install.lock`, `venv-install.flock`, `venv-reload.stamp` an
   writes the data directory, so its first build cannot start there.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9372f29c
-claude_plugin_venv d1ddae78
+page          b64ec8cb
+claude_plugin_venv fc0252e9
 -->

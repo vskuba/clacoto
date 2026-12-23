@@ -103,7 +103,10 @@ import sys
 # Level 21 froze two seams the hooks and services of several extensions call and have no other
 # way to: the hook answer's renderer input (`clacoto_hook_widgets_stage`) and the append to the
 # one journal (`clacoto_journal_append`).
-CLACOTO_API_LEVEL = 21
+# Level 22 froze the installed plugin copy reader (`clacoto_plugin_registry_records`): the
+# session plugin reads WHICH installation is newest through the public face, never by reading
+# the registry file or private helpers itself.
+CLACOTO_API_LEVEL = 22
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -121,6 +124,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_extensions:clacoto_extensions',
     'clacoto.clacoto.clacoto_extensions:clacoto_extensions_tool_roots',
     'clacoto.clacoto.clacoto_extensions:clacoto_extensions_report',
+    'clacoto.clacoto.clacoto_extensions:clacoto_plugin_registry_records',
     'clacoto.clacoto.clacoto_machine:clacoto_machine_stamp',
     'clacoto.clacoto.clacoto_machine:clacoto_machine_refresh',
     'clacoto.clacoto.clacoto_report:CLACOTO_REPORT_ACTIONS',
