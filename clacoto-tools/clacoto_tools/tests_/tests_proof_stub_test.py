@@ -1,4 +1,4 @@
-"""Tests for tests_proof_stub: signature comparison from syntax trees."""
+"""Tests for tests_proof_stub: call sites bound to stub and real signatures."""
 
 import clacoto_tools.tests_.tests_proof_lang_python as adapter
 import clacoto_tools.tests_.tests_proof_stub as stub
@@ -13,11 +13,17 @@ def run(x):
 
 async def fetch(x):
     return x
+
+
+def caller():
+    add(1, 2, 3)
+    run(1, 2)
+    return None
 '''
 
 
-def test_stub_reports_all_signature_mismatch_kinds(monkeypatch, tmp_path):
-    """Every mismatch kind is reported with its target and parameter."""
+def test_stub_binds_call_sites_to_both_signatures(monkeypatch, tmp_path):
+    """Stub accepts a call the real refuses; defaults and missing stubs do not."""
     source = (
         'import calc\n'
         'def test_extra(monkeypatch):\n'
@@ -34,8 +40,27 @@ def test_stub_reports_all_signature_mismatch_kinds(monkeypatch, tmp_path):
         "    monkeypatch.setattr(calc, 'add', lambda *args: None)\n")
     found = _run(monkeypatch, tmp_path, source)
     assert [item['kind'] for item in found] == [
-        'extra_parameter', 'missing_parameter', 'default_mismatch',
-        'async_mismatch', 'missing_target', 'cannot_tell']
+        'call_refused', 'async_mismatch', 'missing_target', 'call_refused']
+    assert 'too many positional arguments' in found[0]['message']
+    assert 'calc.py:14' in found[0]['message']
+
+
+def test_stub_renamed_parameters_called_by_position_are_clean(monkeypatch, tmp_path):
+    """A stub lambda p, **k for read(path, mode) is no lie called by position."""
+    (tmp_path / 'reader.py').write_text(
+        'def read(path, mode):\n    return path\n\n\n'
+        'def caller():\n    return read("x", "r")\n', encoding='utf-8')
+    source = (
+        'import reader\n'
+        'def test_renamed(monkeypatch):\n'
+        "    monkeypatch.setattr(reader, 'read', lambda p, **k: None)\n")
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_file_text',
+                        lambda repo, ref, path: source if path == 'test_reader.py' else '')
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_changed_files',
+                        lambda repo, base, head: ['test_reader.py'])
+    assert stub.tests_proof_stub_run(
+        {'repo': str(tmp_path), 'base': 'base', 'head': 'head',
+         'command': 'pytest'}) == []
 
 
 def test_stub_accepts_matching_stubs_and_patch(monkeypatch, tmp_path):
@@ -57,26 +82,47 @@ def test_stub_accepts_matching_stubs_and_patch(monkeypatch, tmp_path):
 
 
 def test_stub_side_effect_mismatch_is_reported(monkeypatch, tmp_path):
-    """A side_effect stub missing a required parameter is a finding."""
+    """A side_effect stub accepting a call the real refuses is a finding."""
     source = (
         'from unittest import mock\n'
         'def test_side_effect():\n'
-        "    with mock.patch('calc.run', side_effect=lambda y: None):\n"
+        "    with mock.patch('calc.run', side_effect=lambda y, z: None):\n"
         '        pass\n')
     found = _run(monkeypatch, tmp_path, source)
-    kinds = sorted(item['kind'] for item in found)
-    assert kinds == ['extra_parameter', 'missing_parameter']
+    assert [item['kind'] for item in found] == ['call_refused']
+
+
+def test_stub_starred_call_is_counted_once(monkeypatch, tmp_path):
+    """A call with *args is no finding, just one closing count."""
+    (tmp_path / 'star.py').write_text(
+        'def go(x):\n    return x\n\n\n'
+        'def caller():\n    return go(*[1])\n', encoding='utf-8')
+    source = (
+        'import star\n'
+        'def test_star(monkeypatch):\n'
+        "    monkeypatch.setattr(star, 'go', lambda *args: None)\n")
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_file_text',
+                        lambda repo, ref, path: source if path == 'test_star.py' else '')
+    monkeypatch.setattr(adapter, 'tests_proof_lang_python_tests_changed_files',
+                        lambda repo, base, head: ['test_star.py'])
+    found = stub.tests_proof_stub_run(
+        {'repo': str(tmp_path), 'base': 'base', 'head': 'head',
+         'command': 'pytest'})
+    assert [item['kind'] for item in found] == ['unbound_calls']
+    assert found[0]['message'] == '1 stub call(s) with *args/**kwargs could not be bound'
 
 
 def test_stub_follows_reexported_function(monkeypatch, tmp_path):
     """A function imported into the patch target module is resolved."""
-    (tmp_path / 'facade.py').write_text('from calc import add\n', encoding='utf-8')
+    (tmp_path / 'facade.py').write_text(
+        'from calc import add\n\n\n'
+        'def caller():\n    return add(1, 2, 3)\n', encoding='utf-8')
     source = (
         'import facade\n'
         'def test_bad(monkeypatch):\n'
-        "    monkeypatch.setattr(facade, 'add', lambda a, b=2: None)\n")
+        "    monkeypatch.setattr(facade, 'add', lambda a, b=1, c=2: None)\n")
     found = _run(monkeypatch, tmp_path, source)
-    assert [item['kind'] for item in found] == ['default_mismatch']
+    assert [item['kind'] for item in found] == ['call_refused']
 
 
 def test_stub_ignores_instance_attribute_assignment(monkeypatch, tmp_path):
@@ -91,14 +137,14 @@ def test_stub_ignores_instance_attribute_assignment(monkeypatch, tmp_path):
 def test_stub_follows_guarded_import(monkeypatch, tmp_path):
     """A re-export imported inside try/except still resolves to the real function."""
     (tmp_path / 'facade.py').write_text(
-        'try:\n    from calc import add\nexcept ImportError:\n    add = None\n',
-        encoding='utf-8')
+        'try:\n    from calc import add\nexcept ImportError:\n    add = None\n\n\n'
+        'def caller():\n    return add(1, 2, 3)\n', encoding='utf-8')
     source = (
         'import facade\n'
         'def test_bad(monkeypatch):\n'
-        "    monkeypatch.setattr(facade, 'add', lambda a, b=2: None)\n")
+        "    monkeypatch.setattr(facade, 'add', lambda a, b=1, c=2: None)\n")
     found = _run(monkeypatch, tmp_path, source)
-    assert [item['kind'] for item in found] == ['default_mismatch']
+    assert [item['kind'] for item in found] == ['call_refused']
 
 
 def test_stub_external_import_is_cannot_tell(monkeypatch, tmp_path):

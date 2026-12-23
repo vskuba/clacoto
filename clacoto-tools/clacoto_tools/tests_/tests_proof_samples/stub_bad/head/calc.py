@@ -15,3 +15,11 @@ def calc_run(x):
 async def calc_fetch(x):
     """Search: sample calc fixture for tests_proof."""
     return x
+
+
+def caller():
+    """Search: sample calc fixture for tests_proof."""
+    calc_add(1, 2, 3)
+    calc_run(1, 2)
+    calc_add(*[1, 2])
+    return None

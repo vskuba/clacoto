@@ -5,17 +5,17 @@ from unittest import mock
 
 
 def test_extra(monkeypatch):
-    """The stub has an extra parameter. no-assert"""
+    """The stub accepts a call the real signature refuses. no-assert"""
     monkeypatch.setattr(calc, 'calc_add', lambda a, b=1, c=2: None)
 
 
 def test_missing(monkeypatch):
-    """The stub misses a required parameter. no-assert"""
+    """The stub refuses a call like the real one. no-assert"""
     monkeypatch.setattr(calc, 'calc_run', lambda: None)
 
 
 def test_default(monkeypatch):
-    """The stub changes a default. no-assert"""
+    """The stub changes a default, which is no lie. no-assert"""
     monkeypatch.setattr(calc, 'calc_add', lambda a, b=2: None)
 
 
@@ -35,13 +35,13 @@ def test_missing_target(monkeypatch):
 
 
 def test_varargs(monkeypatch):
-    """The stub hides its parameters behind varargs. no-assert"""
+    """A varargs stub accepts a call the real signature refuses. no-assert"""
     monkeypatch.setattr(calc, 'calc_add', lambda *args, **kwargs: None)
 
 
 def test_patch_side_effect():
-    """A side_effect stub misses a required parameter. no-assert"""
-    with mock.patch('calc.calc_run', side_effect=lambda y: None):
+    """A side_effect stub accepts a call the real signature refuses. no-assert"""
+    with mock.patch('calc.calc_run', side_effect=lambda y, z: None):
         pass
 
 

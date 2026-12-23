@@ -1,10 +1,8 @@
-calc_test.py:9 [extra_parameter] calc.calc_add: stub parameter c is not in the real function
-calc_test.py:14 [missing_parameter] calc.calc_run: stub misses required parameter x
-calc_test.py:19 [default_mismatch] calc.calc_add: default of b differs from the real function
+ [unbound_calls] 3 stub call(s) with *args/**kwargs could not be bound
+calc_test.py:9 [call_refused] calc.calc_add: call at calc.py:22 binds to the stub but not to the real function (too many positional arguments)
 calc_test.py:24 [async_mismatch] calc.calc_fetch: normal stub for async function
 calc_test.py:29 [async_mismatch] calc.calc_run: async stub for normal function
 calc_test.py:34 [missing_target] stub target does not exist in the real module: calc.missing
-calc_test.py:39 [cannot_tell] calc.calc_add: stub uses *args/**kwargs, cannot tell its parameters
-calc_test.py:44 [extra_parameter] calc.calc_run: stub parameter y is not in the real function
-calc_test.py:44 [missing_parameter] calc.calc_run: stub misses required parameter x
-findings: 9 (lines: 0, revert: 0, weakened: 0, cannot_fail: 0, fix: 0, stub: 9)
+calc_test.py:39 [call_refused] calc.calc_add: call at calc.py:22 binds to the stub but not to the real function (too many positional arguments)
+calc_test.py:44 [call_refused] calc.calc_run: call at calc.py:23 binds to the stub but not to the real function (too many positional arguments)
+findings: 7 (lines: 0, revert: 0, weakened: 0, cannot_fail: 0, fix: 0, stub: 7)

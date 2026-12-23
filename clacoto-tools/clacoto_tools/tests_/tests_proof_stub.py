@@ -5,12 +5,14 @@ Documentation: tests_proof
 
 In the changed test files a function given to `monkeypatch.setattr`,
 `mock.patch(..., new=)`, `side_effect` or assigned over a module attribute is
-compared with the real function read from the syntax tree of the real
-module: a parameter the real function does not have, a required one the stub
-does not take, a different default for the same name, and an async stub for
-a normal function or the reverse. `*args` or `**kwargs` in the stub is
-`cannot_tell` and no fault. A target that does not exist in the real module
-is a fault.
+checked against the real function read from the syntax tree of the real
+module. The fault is a call the code under test makes in the patched module
+that the stub accepts and the real signature refuses, or a stub of a name
+that does not exist. Parameter names and defaults alone are no fault: a stub
+`lambda p, **k` for `def read(path, mode)` is no lie when it is called by
+position. A call with `*args`/`**kwargs` that cannot be bound is no finding
+each, just one closing count. An async stub for a normal function or the
+reverse is a fault.
 """
 import ast
 from pathlib import Path
@@ -53,8 +55,21 @@ def tests_proof_stub_run(ctx: dict) -> list:
         return []
     index = _module_index(repo)
     findings = []
+    unbound = 0
     for site in sites:
-        findings.extend(_check_site(site, repo, index))
+        site_findings, site_unbound = _check_site(site, repo, index)
+        findings.extend(site_findings)
+        unbound += site_unbound
+    if unbound:
+        # Calls with *args/**kwargs cannot be bound: not a finding each,
+        # one closing line for the whole run.
+        findings.append({
+            'check': 'stub',
+            'kind': 'unbound_calls',
+            'file': '',
+            'line': 0,
+            'message': f'{unbound} stub call(s) with *args/**kwargs could not be bound',
+        })
     findings.sort(key=lambda item: (item['file'], item['line'] or 0, item['kind'],
                                     item['message']))
     return findings
@@ -314,38 +329,94 @@ def _resolve_module_target(dotted: str, index: dict):
     return None, []
 
 
-def _check_site(site: dict, repo, index: dict) -> list:
-    """Compare one stub with the real function and return findings.
+def _check_site(site: dict, repo, index: dict) -> tuple:
+    """Compare one stub with the real function and return findings and unbound.
 
     Search: check one stub, stub signature versus real function
     """
     label = site['label']
     target_string = _target_parts(site['target'], site['imports'])
     if not target_string:
-        return []
+        return [], 0
     module, attrs = _resolve_module_target(target_string, index)
     if module is None:
         return [_finding(site, 'cannot_tell',
-                         f'cannot resolve the real module of {label}')]
+                         f'cannot resolve the real module of {label}')], 0
     if not attrs:
-        return []
+        return [], 0
     node, status = _resolve_target(repo, index, module, attrs, set())
     if status == 'unknown':
         return [_finding(site, 'cannot_tell',
-                         f'cannot resolve the real function of {label}')]
+                         f'cannot resolve the real function of {label}')], 0
     if status == 'module':
-        return []
+        return [], 0
     if status == 'missing' or node is None:
         return [_finding(site, 'missing_target',
-                         f'stub target does not exist in the real module: {label}')]
+                         f'stub target does not exist in the real module: {label}')], 0
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return []
+        return [], 0
     stub = _stub_function(site['stub'], site, repo, index)
     if stub is None:
-        return []
+        return [], 0
     if not isinstance(stub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-        return []
-    return _compare_signatures(site, label, node, stub)
+        return [], 0
+    findings = []
+    stub_async = _signature(stub)['async']
+    real_async = _signature(node)['async']
+    if stub_async != real_async:
+        findings.append(_finding(
+            site, 'async_mismatch',
+            f'{label}: {"async" if stub_async else "normal"} stub for '
+            f'{"async" if real_async else "normal"} function'))
+    bound, unbound = _call_bindings(site, repo, index, module, attrs, node, stub)
+    findings.extend(bound)
+    return findings, unbound
+
+
+def _call_bindings(site: dict, repo, index: dict, module: str, attrs: list,
+                   real, stub) -> tuple:
+    """Findings for call sites of the patched name in the target module.
+
+    Search: bind call sites to stub and real signatures, call the stub accepts and real refuses
+    """
+    name = attrs[-1]
+    source = _read_module(repo, index[module])
+    if source is None:
+        return [], 0
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return [], 0
+    real_sig = _signature(real)
+    stub_sig = _signature(stub)
+    findings = []
+    unbound = 0
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or not _is_name_call(call.func, name):
+            continue
+        stub_result = _bind(stub_sig, call)
+        real_result = _bind(real_sig, call)
+        if stub_result == 'unbound' or real_result == 'unbound':
+            unbound += 1
+            continue
+        if stub_result is True and real_result is not True:
+            findings.append(_finding(
+                site, 'call_refused',
+                f'{site["label"]}: call at {index[module]}:{call.lineno} binds to the '
+                f'stub but not to the real function ({real_result[1]})'))
+    return findings, unbound
+
+
+def _is_name_call(func, name: str) -> bool:
+    """Whether a call expression calls the patched name by name or attribute.
+
+    Search: call site of patched name, Name or Attribute call match
+    """
+    if isinstance(func, ast.Name):
+        return func.id == name
+    if isinstance(func, ast.Attribute):
+        return func.attr == name
+    return False
 
 
 def _read_module(repo, path: str):
@@ -539,74 +610,57 @@ def _imported_function(module: str, attrs: list, repo, index: dict):
     return node if status == 'ok' else None
 
 
-def _compare_signatures(site, label, real, stub) -> list:
-    """Compare two syntax-tree signatures and return language findings.
-
-    Search: compare stub and real signatures, signature mismatch findings
-    """
-    real_sig = _signature(real)
-    stub_sig = _signature(stub)
-    findings = []
-    if stub_sig['vararg'] or stub_sig['kwarg']:
-        findings.append(_finding(
-            site, 'cannot_tell',
-            f'{label}: stub uses *args/**kwargs, cannot tell its parameters'))
-        return findings
-    if stub_sig['async'] != real_sig['async']:
-        findings.append(_finding(
-            site, 'async_mismatch',
-            f'{label}: {"async" if stub_sig["async"] else "normal"} stub for '
-            f'{"async" if real_sig["async"] else "normal"} function'))
-    real_names = list(real_sig['params'])
-    stub_names = list(stub_sig['params'])
-    for name in stub_names:
-        if name not in real_sig['params']:
-            findings.append(_finding(
-                site, 'extra_parameter',
-                f'{label}: stub parameter {name} is not in the real function'))
-    for name in real_names:
-        if name not in stub_sig['params'] and real_sig['params'][name] is None:
-            findings.append(_finding(
-                site, 'missing_parameter',
-                f'{label}: stub misses required parameter {name}'))
-    for name in real_names:
-        if name in stub_sig['params']:
-            if real_sig['params'][name] != stub_sig['params'][name]:
-                findings.append(_finding(
-                    site, 'default_mismatch',
-                    f'{label}: default of {name} differs from the real function'))
-    return findings
-
-
 def _signature(node) -> dict:
-    """Parameters, defaults, vararg/kwarg and async flag of a function node.
+    """Bindable signature of a function node: positional and keyword params.
 
-    Search: signature from a syntax tree, parameters and defaults of a function
+    Search: signature from a syntax tree, bindable parameters of a function
     """
     args = node.args
-    arguments = list(getattr(args, 'posonlyargs', [])) + list(args.args)
-    defaults = [None] * (len(arguments) - len(args.defaults)) + list(args.defaults)
-    params = {}
-    for argument, default in zip(arguments, defaults):
-        params[argument.arg] = _default_key(default)
-    for argument, default in zip(args.kwonlyargs, args.kw_defaults):
-        params[argument.arg] = _default_key(default)
+    positional = list(getattr(args, 'posonlyargs', [])) + list(args.args)
+    defaults = [None] * (len(positional) - len(args.defaults)) + list(args.defaults)
     return {
-        'params': params,
+        'positional': [(argument.arg, default is None)
+                       for argument, default in zip(positional, defaults)],
+        'posonly': {argument.arg
+                    for argument in getattr(args, 'posonlyargs', [])},
+        'kwonly': [(argument.arg, default is None)
+                   for argument, default in zip(args.kwonlyargs, args.kw_defaults)],
         'vararg': args.vararg is not None,
         'kwarg': args.kwarg is not None,
         'async': isinstance(node, ast.AsyncFunctionDef),
     }
 
 
-def _default_key(default):
-    """Normalized default expression, or None for a required parameter.
+def _bind(sig: dict, call):
+    """Bind one call to one signature: True, (False, reason) or 'unbound'.
 
-    Search: default value key, compare parameter defaults by syntax tree
+    Search: bind call arguments to signature, call binds to signature
     """
-    if default is None:
-        return None
-    return ast.dump(default)
+    bound = set()
+    positional = sig['positional']
+    for index, argument in enumerate(call.args):
+        if isinstance(argument, ast.Starred):
+            return 'unbound'
+        if index < len(positional):
+            bound.add(positional[index][0])
+        elif not sig['vararg']:
+            return False, 'too many positional arguments'
+    for keyword in call.keywords:
+        if keyword.arg is None:
+            return 'unbound'
+        if keyword.arg in sig['posonly']:
+            return False, f"positional-only parameter {keyword.arg} given by keyword"
+        if keyword.arg in bound:
+            return False, f'multiple values for parameter {keyword.arg}'
+        names = {name for name, _ in sig['positional'] + sig['kwonly']}
+        if keyword.arg in names:
+            bound.add(keyword.arg)
+        elif not sig['kwarg']:
+            return False, f"unexpected keyword argument {keyword.arg}"
+    for name, required in sig['positional'] + sig['kwonly']:
+        if required and name not in bound:
+            return False, f'missing required parameter {name}'
+    return True
 
 
 def _finding(site, kind, message) -> dict:
