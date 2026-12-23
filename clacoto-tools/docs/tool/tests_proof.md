@@ -209,7 +209,9 @@ expected answer (`lines`, `revert`, `weakened`, `cannot_fail`, `fix`,
 `stub`, plus the not-from-copy revert control and the dropped-environment
 line cases). `tests_proof_samples_test.py` builds the repos and runs the
 command in a clean environment (`env -i`, no `clacoto` installed) and gets
-the same answer.
+the same answer. The same test plants every changed line of the line
+samples: a `not_run` line planted leaves the tests green and a line called
+run planted makes them fall.
 
 ## 7. Known problems
 

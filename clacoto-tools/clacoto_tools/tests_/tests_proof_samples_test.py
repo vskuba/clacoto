@@ -5,11 +5,16 @@ Each sample is a base commit and a head commit. The command runs with
 PYTHONPATH. The answer must match the recorded `expected.txt` exactly,
 line for line after the header.
 """
+import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import clacoto_tools.tests_.tests_proof_lang_python as adapter
+import clacoto_tools.tests_.tests_proof_lines as lines
 
 SAMPLES = Path(__file__).parent / 'tests_proof_samples'
 
@@ -42,6 +47,13 @@ def test_sample_lines_child_env_drop(tmp_path):
 def test_sample_lines_child_env_drop_not_run(tmp_path):
     """A line no child reaches when the env drops the trace stays not_run."""
     _check_sample('lines_child_env_drop_not_run', tmp_path)
+
+
+def test_planting_agrees_with_the_line_verdict(tmp_path):
+    """Every not_run line planted leaves tests green, every run line falls."""
+    for name in ('lines_good', 'lines_bad', 'lines_import', 'lines_child',
+                 'lines_child_env_drop', 'lines_child_env_drop_not_run'):
+        _check_planting(name, tmp_path / name)
 
 
 def test_sample_revert_good(tmp_path):
@@ -158,3 +170,53 @@ def _check_sample(name: str, tmp_path: Path) -> None:
     assert got[2:] == expected, f'{name}:\n{proc.stdout}\nSTDERR:\n{proc.stderr}'
     assert proc.returncode == (0 if expected[-1].startswith('findings: 0') else 1)
 
+
+
+def _check_planting(name: str, tmp_path: Path) -> None:
+    """Plant every changed line of a sample and compare with the line verdict."""
+    sample = SAMPLES / name
+    env = {
+        'PATH': os.environ['PATH'], 'HOME': str(tmp_path / 'home'),
+        'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t',
+        'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t',
+    }
+    (tmp_path / 'home').mkdir(parents=True)
+    repo = tmp_path / 'repo'
+    _build_repo(sample, repo, env)
+    clean_env = {
+        'PATH': os.environ['PATH'], 'HOME': str(tmp_path / 'home'),
+        'PYTHONPATH': str(Path(__file__).resolve().parents[2]),
+        'CLACOTO_TESTS_SANDBOX_OFF': '1',
+        'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
+    }
+    command = f'{sys.executable} -m pytest -q -p no:cacheprovider'
+    tool = subprocess.run(
+        [sys.executable, '-m', 'clacoto_tools.tests_.tests_proof', str(repo),
+         '--base', 'HEAD~1', '--command', command, '--only', 'lines', '--json'],
+        capture_output=True, text=True, env=clean_env, timeout=120)
+    assert tool.returncode in (0, 1), f'{name}: {tool.stdout}\n{tool.stderr}'
+    result = json.loads(tool.stdout)
+    not_run = {(item['file'], item['line'])
+               for item in result['findings'] if item['kind'] == 'not_run'}
+    marker = tmp_path / 'marker'
+    for item in adapter.tests_proof_lang_python_changed_lines(repo, 'HEAD~1', 'HEAD'):
+        target = repo / item['file']
+        source = target.read_text(encoding='utf-8')
+        target.write_text(
+            lines.tests_proof_lines_plant(source, item['line'], str(marker)),
+            encoding='utf-8')
+        if marker.exists():
+            marker.unlink()
+        try:
+            proc = subprocess.run(
+                shlex.split(command), cwd=str(repo), env=clean_env,
+                capture_output=True, text=True, timeout=120)
+        finally:
+            target.write_text(source, encoding='utf-8')
+        where = f'{name}: {item["file"]}:{item["line"]}'
+        if (item['file'], item['line']) in not_run:
+            assert not marker.exists() and proc.returncode == 0, (
+                f'{where} was called not_run yet the planted test fell')
+        else:
+            assert marker.exists() and proc.returncode != 0, (
+                f'{where} was called run yet was not reached')
