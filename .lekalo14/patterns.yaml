@@ -124,9 +124,14 @@ widget:
     - "hooks/claude_hook/widgets/*"
     - "hooks/claude_hook/hook_widgets.json"
 
+memory:
+  description: One remembered search and its answer, written by the search itself
+  files: ".clacoto/memory/{id}.json"
+
 other:
   description: A file that is none of the entities above
   files:
+    - ".clacoto/.gitignore"
     - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/**"
     - "clacoto-tools/clacoto_tools/**/*.txt"
     - "clacoto-tools/clacoto_tools/**/*.json"
