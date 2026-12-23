@@ -612,6 +612,31 @@ def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', r
     }
 
 
+def tool_stats_event_checks_count(journal: list) -> dict:
+    """How many journal events the write-time record check marked ok, mismatch or undeclared.
+
+    Search: event check counts, journal record mismatches stats, undeclared kinds stats.
+
+    `cct stats --json` carries the counts under `meta.event_checks` (`by_kind` names the
+    kinds with a mismatch or an undeclared write); `unmarked` counts rows written before
+    the record check existed.
+    """
+    counts = {'ok': 0, 'mismatch': 0, 'undeclared': 0, 'unmarked': 0, 'by_kind': {}}
+    for event in journal or []:
+        if not isinstance(event, dict):
+            continue
+        status = event.get('check')
+        if status in ('ok', 'mismatch', 'undeclared'):
+            counts[status] += 1
+            if status != 'ok':
+                kind = str(event.get('kind') or '')
+                if kind:
+                    counts['by_kind'][kind] = counts['by_kind'].get(kind, 0) + 1
+        else:
+            counts['unmarked'] += 1
+    return counts
+
+
 def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root: str = '',
                      now: float = 0.0, usage_path: str = '', recipes_path: str = '',
                      missing_path: str = '', catalog: list | None = None,
@@ -1027,6 +1052,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # terminal summary and the base collectors use. The page reads these keys instead of
             # re-deriving a window from the day list.
             'windows': windows,
+            'event_checks': tool_stats_event_checks_count(journal_all),
             'custom_since': since, 'custom_until': until,
             'show_queries': bool(show_queries),
             # The universal tools row (model 33, contract.md): where the tools live, their version,

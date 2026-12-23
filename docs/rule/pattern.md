@@ -56,6 +56,7 @@ pattern itself comes first: it is checked by the same command as the others.
 |---|---|---|---|
 | `pattern` | [pattern.md](pattern.md) | A pattern is one kind of thing we make many times, described once: a page that says what is right and why, and a check that holds it. A rule that stands in… | `pattern_lint` |
 | `docs` | [pattern_docs.md](pattern_docs.md) | A page lives next to the code it describes, in one of four folders, answers one question and is found by its keywords. What breaks this shape fails the tests. | `docs_lint` |
+| `event` | [pattern_event.md](pattern_event.md) | A journal kind is one frozen `EventRecord` in the package's `event_/event.py`: its meaning, its payload field table (name, type, required, allowed values when… | `pattern_lint` |
 | `hook` | [pattern_hook.md](pattern_hook.md) | A hook is one function of the event, named as its file, with a `HOOK` card saying where it hangs. One dispatcher process per event imports every hook and… | `code_lint` |
 | `outcome` | [pattern_outcome.md](pattern_outcome.md) | One outcome is one learned answer to a search intent: `Outcome / Kind / Do / Look / Avoid / Guard`. The record is English, values are `<snake_case>`… | `code_lint` |
 | `plugin` | [pattern_plugin.md](pattern_plugin.md) | A plugin is a repository with a `.claude-plugin/plugin.json` manifest, a Python package folder named after the plugin, and matching names and versions in the… | `pattern_lint` |
@@ -70,7 +71,6 @@ Planned, in this order. The row leaves this table when the page appears:
 
 | Entity | What it will describe |
 |--------|-----------------------|
-| `event` | one kind of journal record: its name, its required fields, who writes it and who reads it |
 | `widget` | a block of the terminal: what it shows and how wide it is |
 
 A kind that belongs to one plugin or library is listed in the `docs/readme.md` of its own repository.

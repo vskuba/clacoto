@@ -9,7 +9,8 @@ Search: run pattern lint, check files against PATTERN cards, pattern lint report
 The contract is [`docs/rule/pattern.md`](../rule/pattern.md). The cards have their own pages:
 [`pattern_plugin.md`](../rule/pattern_plugin.md), [`pattern_skill.md`](../rule/pattern_skill.md),
 [`pattern_service.md`](../rule/pattern_service.md),
-[`pattern_setting.md`](../rule/pattern_setting.md) and
+[`pattern_setting.md`](../rule/pattern_setting.md),
+[`pattern_event.md`](../rule/pattern_event.md) and
 [`pattern_pattern.md`](../rule/pattern.md) (the pattern pattern itself, in § 7). This page is
 the command, the file kinds and the accounting around the findings.
 
@@ -56,6 +57,7 @@ The tools are:
 | `pattern_skill` | the skill kind: `skills/<name>/SKILL.md` |
 | `pattern_service` | the service kind: `service_/service.py` records and their units |
 | `pattern_setting` | the setting kind: package-root `settings_/settings.py` records |
+| `pattern_event` | the event kind: `event_/event.py` records and their journal write sites |
 | `pattern_pattern` | the pattern kind: a pattern page and its check module |
 
 A rule is `lint`, `live` or `reader`. `lint` reads the file and always runs; `live` runs the thing
@@ -90,7 +92,8 @@ run does not include it. Run the command by hand or enable the lint when its deb
   sample cannot test a live rule and cannot recurse into itself.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4ecc88d9
+page          7d1bba24
+pattern_event 17993a7c  unverified
 pattern_lint  7055d441
 pattern_pattern 15ee2898
 pattern_plugin 1bc0b93d

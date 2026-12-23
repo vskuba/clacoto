@@ -63,11 +63,13 @@ tests as a `tests.memory` event.
   `CLACOTO_TESTS_ALLOW_REAL_HOME=1` is a whole-run escape hatch; prefer the marker.
 - The model guard is loud, not a skip. A direct real model construction fails the test; the
   semantic top-up may degrade to lexical search.
+- The grammar pack would download its parsers into every temporary home, and a stalled download
+  hangs the suite. Tests read the parsers the account already has; without them they download.
 - A missing core seam subscriber is soft: journal events and core cache reset are skipped, but
   the isolation itself still works.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a562a007
+page          6993a29a
 tests_isolation 3a5f0e4a
 tests_isolation_adopt 4973b4aa
 tests_live_home_guard d60b95ad

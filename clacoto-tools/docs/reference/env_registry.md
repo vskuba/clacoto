@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 187 exact variables and 14 open families.
+The layer declares 189 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -161,6 +161,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLACOTO_JOURNAL_MAX_BYTES` | the live segment size that triggers rotation | `8388608` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_DAYS` | the age cap in days for rotated event journal segments | `90` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_JOURNAL_READ` | the cut-over readers read the unified journal; 0 — legacy files only | `1` | no | clacoto/clacoto_journal.py | no | — |
+| `CLACOTO_JOURNAL_STRICT` | a record mismatch raises after the append; 1 — strict (tests) | `0` | no | clacoto/clacoto_journal.py | no | — |
 | `CLACOTO_SETTINGS_FILE` | redirect the settings store file (a test points it at a scratch file); empty — ~/.config/clacoto/settings.json | `~/.config/clacoto/settings.json` | no | config_/config_setting.py | no | — |
 | `CLACOTO_TESTS_TRIGGER` | who launched the pytest session for the tests.run event: integrate / precheck / manual; unset — manual | `manual` | no | tests_/tests_isolation.py | no | — |
 | `CLACOTO_TESTS_BENCH` | run the bench-level tests inside a full run (1 — on); unset — they skip out of the default run unless `-m clacoto_bench` asks | `(empty)` | no | tests_/tests_isolation.py | no | — |
@@ -213,6 +214,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `HF_HOME` | the huggingface home; the test guard redirects it into the temporary home | `(empty)` | no | tests_/tests_model_guard.py | no | — |
 | `HF_HUB_CACHE` | the huggingface hub model cache; the test guard redirects it into the temporary home | `(empty)` | no | tests_/tests_model_guard.py | no | — |
 | `TRANSFORMERS_CACHE` | the transformers model cache; the test guard redirects it into the temporary home | `(empty)` | no | tests_/tests_model_guard.py | no | — |
+| `TREE_SITTER_LANGUAGE_PACK_CACHE_DIR` | where the grammar pack keeps its parsers; tests read the ones already on the machine instead of downloading | `(empty)` | no | tests_/tests_isolation.py | no | — |
 | `PYTEST_CURRENT_TEST` | the running pytest node id — the tools detect a test run by it | `(empty)` | no | tool_/tool_catalog.py | no | — |
 | `CLACOTO_TESTS_NO_REAL_MODEL` | the test-session switch forbidding a real model load (1 — on); set by the isolation plugin, inherited by subprocesses, lifted by the clacoto_real_encoder marker | `(empty)` | no | tests_/tests_model_guard.py | no | — |
 | `CLACOTO_TESTS_ALLOW_REAL_HOME` | the whole-run escape hatch of the live-HOME guard (1 — the audit hook records nothing, for a deliberate machine-facing run); the per-test allowance is the clacoto_real_env mark instead | `(empty)` | no | tests_/tests_live_home_guard.py | no | — |

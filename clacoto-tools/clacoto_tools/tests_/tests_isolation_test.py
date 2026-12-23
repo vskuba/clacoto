@@ -122,7 +122,9 @@ def test_real_session_writes_one_tests_run_to_the_named_journal(tmp_path):
     (foreign / 'conftest.py').write_text("pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n",
                                          encoding='utf-8')
     (foreign / 'test_x.py').write_text('def test_a():\n    assert True\n', encoding='utf-8')
-    env = {**os.environ, 'HOME': str(iso._REAL_HOME), 'PYTHONPATH': str(SRC),
+    # the child finds the subscriber where this run found it: the same import paths, made absolute
+    paths = os.pathsep.join([str(SRC), *(os.path.abspath(one) for one in sys.path if one)])
+    env = {**os.environ, 'HOME': str(iso._REAL_HOME), 'PYTHONPATH': paths,
            'PYTHONDONTWRITEBYTECODE': '1', 'CLACOTO_JOURNAL_FILE': str(journal),
            'CLACOTO_TESTS_TRIGGER': 'integrate', 'CLACOTO_TESTS_FAST': '1',
            'CLACOTO_TESTS_SLOT_WAIT': '42.3'}
@@ -523,6 +525,17 @@ def test_scoped_dict_cache_clears_whole_without_basetemp(monkeypatch):
     cleared = tests_isolation.tests_isolation_cache_reset()
     assert not _CacheHost.scoped
     assert cleared == ['fake.scoped.caches.scoped']
+
+
+def test_grammar_cache_is_the_accounts_own_and_only_when_it_exists(monkeypatch, tmp_path):
+    """No download per test: the parsers of the machine are read in place, HOME is not asked."""
+    import pwd
+    from types import SimpleNamespace
+    from clacoto_tools.tests_ import tests_isolation
+    monkeypatch.setattr(pwd, 'getpwuid', lambda uid: SimpleNamespace(pw_dir=str(tmp_path)))
+    assert tests_isolation._tests_isolation_grammar_cache() == ''
+    (tmp_path / '.cache' / 'tree-sitter-language-pack').mkdir(parents=True)
+    assert tests_isolation._tests_isolation_grammar_cache() == str(tmp_path / '.cache')
 
 
 def test_contextvar_caches_reset_to_the_declared_value(monkeypatch):

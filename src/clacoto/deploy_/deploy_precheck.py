@@ -182,7 +182,7 @@ from clacoto_tools.config_.config_root import config_root_git, config_root_main_
 from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_of,
                                            clacoto_alias_page_drift, clacoto_alias_rows,
                                            clacoto_alias_sites)
-from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_journal_load
+from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_journal_events
 from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
                                        docs_blocks_page_home_drift,
                                        docs_blocks_prose_numbers)
@@ -2338,7 +2338,7 @@ def _check_memory(base: Path, going) -> list[dict]:
     limit_mib = _memory_limit_mib(command)
     if not limit_mib:
         return [_note(check, 'the test command names no MemoryMax — no headroom to measure')]
-    events = [one for one in clacoto_journal_load(kind='tests.memory')
+    events = [one for one in clacoto_journal_events('tests.memory')
               if str((one.get('payload') or {}).get('repo') or '') == main.name
               or str(one.get('project') or '') == main.name
               or str(one.get('cwd') or '') == str(main)]

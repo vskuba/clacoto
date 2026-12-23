@@ -25,13 +25,26 @@ from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
                                _tool_stats_tool_label, _tool_stats_top_words, _tool_stats_words,
                                tool_stats_collect, tool_stats_base_day_key, tool_stats_base_hour_key,
                                tool_stats_base_hour_slots, tool_stats_base_is_hour_key,
-                               tool_stats_base_window, tool_stats_kpi_value,
+                               tool_stats_base_window, tool_stats_event_checks_count,
+                               tool_stats_kpi_value,
                                tool_stats_model, tool_stats_report, tool_stats_reports_dir,
                                tool_stats_summary, tool_stats_refresh)
 
 # The tests' "now": the shared stable clock (local noon of the run day), so report dates do not
 # depend on the minute of the run and the day buckets never straddle midnight.
 NOW = tool_stable_test_clock_now()
+
+
+def test_event_check_counts_tally_marks_and_kinds():
+    """The counts tally ok, mismatch, undeclared and pre-check rows, naming bad kinds."""
+    counts = tool_stats_event_checks_count([
+        {'kind': 'tool.run', 'check': 'ok'},
+        {'kind': 'tool.run', 'check': 'mismatch'},
+        {'kind': 'future.kind', 'check': 'undeclared'},
+        {'kind': 'tool.find'}])
+    assert counts == {'ok': 1, 'mismatch': 1, 'undeclared': 1, 'unmarked': 1,
+                      'by_kind': {'tool.run': 1, 'future.kind': 1}}
+
 
 CATALOG = [
     {'kind': 'func', 'where': 'src/clacoto/tool_/tool_stats.py', 'name': 'tool_stats_collect', 'summary': 'collect'},

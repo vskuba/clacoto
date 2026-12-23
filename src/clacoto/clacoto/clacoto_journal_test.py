@@ -8,10 +8,82 @@ import pytest
 
 from clacoto.clacoto import clacoto_journal
 from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_LINE_BYTES, CLACOTO_JOURNAL_VERSION,
-                                             clacoto_journal_append, clacoto_journal_kinds,
+                                             clacoto_journal_append, clacoto_journal_check,
+                                             clacoto_journal_events, clacoto_journal_kinds,
                                              clacoto_journal_legacy, clacoto_journal_load,
-                                             clacoto_journal_merge, clacoto_journal_rotate,
-                                             clacoto_journal_tail)
+                                             clacoto_journal_merge, clacoto_journal_register,
+                                             clacoto_journal_rotate, clacoto_journal_tail)
+from clacoto_tools.event_.event import EventField, EventRecord
+
+
+# ── implementation details ──
+
+def test_check_ok_for_a_payload_matching_the_record():
+    """A payload with the required fields, right types and allowed values checks ok."""
+    assert clacoto_journal_check('tool.run', {'name': 'x_.x_y', 'rc': 0, 'sec': 1.2}) == ('ok', [])
+    assert clacoto_journal_check('loop.answer', {'id': 'd1', 'choice': 'later',
+                                                 'action': 'snooze', 'kind': 'k', 'key': 'k',
+                                                 'name': 'n', 'days': 7})[0] == 'ok'
+
+
+def test_check_mismatch_names_missing_wrong_type_and_bad_value():
+    """Missing required, wrong type and outside-allowed each name the field."""
+    status, issues = clacoto_journal_check('tool.run', {'rc': '0'})
+    assert status == 'mismatch'
+    assert any('missing' in one and 'name' in one for one in issues)
+    assert any('rc' in one and 'number' in one for one in issues)
+    status, issues = clacoto_journal_check('loop.answer', {'id': 'd1', 'choice': 'maybe',
+                                                           'action': 'accept', 'kind': 'k',
+                                                           'key': 'k', 'name': 'n', 'days': 1})
+    assert status == 'mismatch' and any('choice' in one for one in issues)
+
+
+def test_check_undeclared_kind_and_unknown_fields_are_not_issues():
+    """An undeclared kind is marked; a field the record does not list is not an issue."""
+    status, _issues = clacoto_journal_check('future.kind', {'anything': 1})
+    assert status == 'undeclared'
+    assert clacoto_journal_check('tool.run', {'name': 'x', 'future_field': 1}) == ('ok', [])
+
+
+def test_append_marks_check_and_strict_raises(tmp_path, monkeypatch):
+    """An append is marked ok/mismatch/undeclared; strict raises after writing."""
+    _live(monkeypatch)
+    path = tmp_path / 'events.jsonl'
+    assert clacoto_journal_append('tool.run', {'name': 'x', 'rc': 0}, path=str(path))
+    assert clacoto_journal_append('tool.run', {'rc': 0}, path=str(path))
+    assert clacoto_journal_append('future.kind', {}, path=str(path))
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [row['check'] for row in rows] == ['ok', 'mismatch', 'undeclared']
+    assert 'name' in rows[1]['check_issues'][0]
+    monkeypatch.setenv('CLACOTO_JOURNAL_STRICT', '1')
+    with pytest.raises(ValueError):
+        clacoto_journal_append('tool.run', {}, path=str(path))
+    assert len(path.read_text().splitlines()) == 4       # strict still wrote the row
+
+
+def test_register_adds_an_add_on_kind():
+    """A registered record checks its kind; an unregistered one stays undeclared."""
+    record = EventRecord(kind='sample.test', meaning='One sample test fact.',
+                         fields=(EventField('name', 'str', required=True),))
+    assert clacoto_journal_register(record) is True
+    assert clacoto_journal_check('sample.test', {'name': 'x'}) == ('ok', [])
+    assert clacoto_journal_check('sample.test', {})[0] == 'mismatch'
+
+
+def test_events_reader_yields_one_kind_for_a_period(tmp_path, monkeypatch):
+    """The kind reader yields only that kind, inside since/until, tolerating old rows."""
+    _live(monkeypatch)
+    path = tmp_path / 'events.jsonl'
+    clacoto_journal_append('tool.run', {'name': 'old'}, path=str(path), ts=1000.0)
+    clacoto_journal_append('tool.find', {'query': 'q'}, path=str(path), ts=2000.0)
+    clacoto_journal_append('tool.run', {'name': 'new'}, path=str(path), ts=3000.0)
+    assert [e['t'] for e in clacoto_journal_events('tool.run', path=str(path))] == [1000.0, 3000.0]
+    assert [e['t'] for e in clacoto_journal_events('tool.run', path=str(path),
+                                                   since=1500.0)] == [3000.0]
+    assert [e['t'] for e in clacoto_journal_events('tool.run', path=str(path),
+                                                   until=2500.0)] == [1000.0]
+    assert list(clacoto_journal_events('tool.run', path=str(path), project='other')) == []
+
 
 
 def test_append_writes_the_v1_envelope_private_file(tmp_path, monkeypatch):
@@ -536,8 +608,15 @@ def test_merge_dedupes_cross_source_and_keeps_within_source_duplicates():
     assert len(exact) == 1                             # float families dedupe on the exact time
 
 
-# ── implementation details ──
+def test_append_never_raises_on_text_that_cannot_be_encoded(tmp_path, monkeypatch):
+    """A lone surrogate is a ValueError inside the write; the caller only sees False."""
+    monkeypatch.delenv('CLACOTO_JOURNAL_STRICT', raising=False)
+    assert clacoto_journal_append('tool.run', {'name': 'x\ud800'},
+                                  path=str(tmp_path / 'j.jsonl')) is False
 
+
+
+# ── implementation details ──
 def _live(monkeypatch):
     """Clear the kill switch and the markers a test controls itself; the suite is a probe by default."""
     monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)

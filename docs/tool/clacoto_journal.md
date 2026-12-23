@@ -2,7 +2,8 @@
 
 > Every tool run, search, recipe and decision lands in one JSONL journal under
 > `~/.cache/clacoto/journal/`. It is bounded by rotation, read by windows without parsing the
-> whole file, and failure-soft: a journal that cannot be written never breaks the caller.
+> whole file, and failure-soft: a journal that cannot be written never breaks the caller
+> (only `CLACOTO_JOURNAL_STRICT=1`, meant for tests, raises on a record mismatch).
 
 Search: unified event journal, append event to journal, read journal by session, rotate journal segments, journal envelope and kinds
 
@@ -67,6 +68,7 @@ alone. Unknown kinds are appendable; registration is policy, not permission.
    time order. Do not rename segments by hand.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c8225df2
-clacoto_journal 0704069a
+page          c57d220f
+clacoto_journal 93698750
+event         fe13625e  unverified
 -->

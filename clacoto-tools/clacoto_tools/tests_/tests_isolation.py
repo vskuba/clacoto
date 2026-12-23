@@ -711,6 +711,11 @@ def _clacoto_tmp_home(tmp_path_factory, monkeypatch, request):
     # one. Per test through monkeypatch, so the redirect is restored afterwards (one owner: the guard).
     for name, value in clacoto_model_guard_hf_env(home).items():
         monkeypatch.setenv(name, value)
+    # The grammar pack downloads its parsers into an empty cache: one download per test, and a
+    # stalled one hangs the suite. The parsers already on the machine are read from where they are.
+    grammars = _tests_isolation_grammar_cache()
+    if grammars and 'TREE_SITTER_LANGUAGE_PACK_CACHE_DIR' not in os.environ:
+        monkeypatch.setenv('TREE_SITTER_LANGUAGE_PACK_CACHE_DIR', grammars)
     # `Path.home()` reads the environment itself — the redirect has to carry it too.
     monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path(os.environ.get('HOME') or home)))
     return home
@@ -1241,3 +1246,16 @@ def _clacoto_tests_memory_guard(request):
     tests_isolation_cache_reset(basetemp=tests_isolation_basetemp(request))
     _tests_isolation_malloc_trim()
     _tests_isolation_mem_record(request.node.nodeid, _tests_isolation_rss_mib() - rss0)
+
+
+def _tests_isolation_grammar_cache() -> str:
+    """The account's own cache folder when it already holds tree-sitter grammars, else empty.
+
+    The account's home comes from the password database: `HOME` is a temporary folder here.
+    """
+    try:
+        import pwd
+        cache = Path(pwd.getpwuid(os.getuid()).pw_dir) / '.cache'
+    except (ImportError, KeyError):
+        return ''
+    return str(cache) if (cache / 'tree-sitter-language-pack').is_dir() else ''

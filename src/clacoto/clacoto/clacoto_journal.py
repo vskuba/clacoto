@@ -135,6 +135,8 @@ CLACOTO_JOURNAL_OFF_ENV = 'TOOL_USAGE_OFF'
 # The reader valve: '0' makes the four cut-over readers answer from the legacy files alone
 # (the rollback of the reader cutover; the writers keep dual-writing regardless).
 CLACOTO_JOURNAL_READ_ENV = 'CLACOTO_JOURNAL_READ'
+# '1' makes a record mismatch an error: the append still writes (marked), then raises.
+CLACOTO_JOURNAL_STRICT_ENV = 'CLACOTO_JOURNAL_STRICT'
 # The base-owned kinds and their policy: `text_fields` are prose-bearing fields (redaction
 # and report-quoting rules), `human_fields` are people's words — a report must not quote them
 # outside the project (`docs/reference/project_usage_contract.md` §1 and `docs/guide/project_usage.md` §4). `*` walks a list of dicts.
@@ -203,6 +205,93 @@ CLACOTO_JOURNAL_KINDS = {
     # writes `setting.set`.
     'tests.slots.set': {'text_fields': ('repo', 'who', 'source', 'env_raw'), 'human_fields': ()},
 }
+
+def clacoto_journal_register(record) -> bool:
+    """Register one `EventRecord` (an add-on's kind) with the write-time check.
+
+    Search: register journal event record, add-on event kind, clacoto_journal_register.
+
+    The core and universal packages' records are loaded once at import (static imports,
+    no entry-point discovery on the hot path); an add-on imports its `event_/event.py`
+    and registers its `EVENTS` once — a kind never registered still writes, marked
+    `undeclared`. Returns True when the record was stored (a second registration of the
+    same kind replaces the first).
+    """
+    try:
+        from clacoto_tools.event_.event import EventRecord
+        if not isinstance(record, EventRecord):
+            return False
+        _EVENT_RECORDS[record.kind] = record
+        return True
+    except Exception:                    # noqa: BLE001 — registration must not break an import
+        return False
+
+
+def clacoto_journal_record(kind: str):
+    """The declared `EventRecord` for one kind, or None when the kind is undeclared.
+
+    Search: journal event record for kind, declared event record lookup.
+    """
+    return _EVENT_RECORDS.get(str(kind or ''))
+
+
+def clacoto_journal_check(kind: str, payload: dict) -> tuple:
+    """Check one payload against its record; returns `(status, issues)`.
+
+    Search: check journal payload against record, event record mismatch, validate journal event.
+
+    Status is `ok` for a declared kind whose payload satisfies the record, `mismatch`
+    when a required field is missing, a value has the wrong type or sits outside its
+    allowed set, and `undeclared` when no record declares the kind. Fields the record
+    does not list are not issues — the record may grow a field before the writer does.
+    """
+    record = _EVENT_RECORDS.get(str(kind or ''))
+    if record is None:
+        return 'undeclared', [f'no EventRecord declares {kind!r}']
+    if not isinstance(payload, dict):
+        return 'mismatch', ['payload must be a dict']
+    issues = []
+    for field in record.fields:
+        if field.name not in payload:
+            if field.required:
+                issues.append(f'missing required field {field.name!r}')
+            continue
+        value = payload[field.name]
+        if not _event_field_type_ok(field, value):
+            issues.append(f'field {field.name!r} must be {field.type}, found {type(value).__name__}')
+        elif field.allowed and value not in field.allowed:
+            issues.append(f'field {field.name!r} must be one of {list(field.allowed)}, '
+                          f'found {value!r}')
+    return ('mismatch' if issues else 'ok'), issues
+
+
+def clacoto_journal_events(kind: str, *, path: str = '', days: int = 0, since: float = 0.0,
+                           until: float = 0.0, session: str = '', project: str = ''):
+    """Yield the envelope dicts of one kind for a period, oldest first.
+
+    Search: read journal events of one kind, journal events by period, kind journal reader.
+
+    The one public reader for one kind: a period is `days` (from now) and/or absolute
+    `since`/`until` epoch bounds; `path`, `session` and `project` filter as in
+    `clacoto_journal_load`. Old rows are tolerated as written — a row predating a field
+    is yielded without an error, and a row with no `check` mark (written before the
+    record check) yields as-is. Needs no hook and no running service: it reads files.
+    """
+    if since:
+        window_days = max(1, int((time.time() - since) // 86400) + 1)
+    elif days:
+        window_days = int(days)
+    else:
+        window_days = 0
+    for event in clacoto_journal_load(path, days=window_days, kind=str(kind or ''),
+                                      session=session, project=project):
+        stamp = event.get('t', 0)
+        if since and stamp < since:
+            continue
+        if until and stamp > until:
+            continue
+        yield event
+
 
 # The session / synthetic envelope rules.
 # These decide the envelope's `session` and `synthetic`/`origin` fields, so the journal owns
@@ -276,7 +365,7 @@ def clacoto_journal_synthetic_origin(session: str = '', cwd: str = '') -> str:
 
 def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', project: str = '',
                            cwd: str = '', ts: float | None = None, path: str = '') -> bool:
-    """Append one event to the unified journal; never throws.
+    """Append one event to the unified journal; never throws, unless strict checking is on.
 
     Search: append a journal event, log a fact to the event journal, write the unified journal.
 
@@ -323,9 +412,13 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         origin = (_clacoto_journal_synthetic_origin_env()
                   or clacoto_journal_synthetic_origin(session, cwd))
         clean, refused = _payload_clean(payload)
+        status, issues = clacoto_journal_check(kind, clean)
         event = {'v': CLACOTO_JOURNAL_VERSION, 't': float(time.time() if ts is None else ts),
                  'kind': kind, 'session': session, 'project': str(project or '')[:CLACOTO_JOURNAL_PROJECT_CHARS],
-                 'cwd': cwd[:CLACOTO_JOURNAL_CWD_CHARS], 'payload': clean}
+                 'cwd': cwd[:CLACOTO_JOURNAL_CWD_CHARS], 'payload': clean,
+                 'check': status}
+        if issues:
+            event['check_issues'] = issues
         if origin:
             event['synthetic'] = True    # a bench / probe / card run, not a person's live work
             event['origin'] = origin
@@ -344,9 +437,11 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         with os.fdopen(fd, 'a', encoding='utf-8') as out:
             out.write(line + '\n')
         _maybe_rotate(target)
-        return True
     except Exception:                    # noqa: BLE001 — a journal write must not break the tool
         return False
+    if status != 'ok' and os.environ.get(CLACOTO_JOURNAL_STRICT_ENV) == '1':
+        raise ValueError(f'{kind}: {status} — ' + '; '.join(issues))
+    return True
 
 
 def clacoto_journal_line_is_out(line: str, since: float = 0, prefix: str = '') -> bool:
@@ -837,6 +932,50 @@ def _clacoto_journal_synthetic_origin_env() -> str:
             and not os.environ.get(TOOL_USAGE_SESSION_ENV[0])):
         return 'dsh-subagent'
     return ''
+
+
+def _event_field_type_ok(field, value) -> bool:
+    """Whether one payload value has the record field's declared type."""
+    kind = field.type
+    if kind == 'any':
+        return True
+    if kind == 'str':
+        return isinstance(value, str)
+    if kind == 'int':
+        return isinstance(value, int) and not isinstance(value, bool)
+    if kind == 'number':
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind == 'bool':
+        return isinstance(value, bool)
+    if kind == 'list':
+        return isinstance(value, list)
+    if kind == 'list[dict]':
+        return isinstance(value, list) and all(isinstance(one, dict) for one in value)
+    if kind == 'dict':
+        return isinstance(value, dict)
+    return False
+
+
+_EVENT_RECORDS = {}
+
+
+def _load_event_records():
+    """Load the static event records once: core and universal, no discovery, no I/O."""
+    try:
+        from clacoto.event_.event import EVENTS as _core_events
+        for record in _core_events:
+            _EVENT_RECORDS[record.kind] = record
+    except Exception:                    # noqa: BLE001 — a missing declaration file never gates writes
+        pass
+    try:
+        from clacoto_tools.event_.event import EVENTS as _tools_events
+        for record in _tools_events:
+            _EVENT_RECORDS.setdefault(record.kind, record)
+    except Exception:                    # noqa: BLE001 — same: the journal stays appendable
+        pass
+
+
+_load_event_records()
 
 
 def _main(argv=None) -> int:

@@ -208,9 +208,9 @@ def tool_find_journal_load(path=None, session: str = '', since: float = 0.0) -> 
     records = _find_journal_legacy_load(target, session, since)
     if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
         return records
-    from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
+    from clacoto.clacoto.clacoto_journal import (clacoto_journal_events, clacoto_journal_legacy,
                                                  clacoto_journal_merge)
-    envelopes = clacoto_journal_load(kind='find.show', session=session)
+    envelopes = list(clacoto_journal_events('find.show', session=session, since=since))
     rows = []
     for envelope in envelopes:
         try:

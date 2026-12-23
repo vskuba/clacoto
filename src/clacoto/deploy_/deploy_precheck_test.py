@@ -1138,7 +1138,7 @@ def test_memory_look_when_the_peak_eats_the_cap(tmp_path, monkeypatch):
                         lambda root: {'test': 'systemd-run -p MemoryMax=3G python -m pytest'})
     events = [{'kind': 'tests.memory', 't': 1.0, 'cwd': str(main),
                'payload': {'repo': 'repo', 'suite': 'full', 'total_mib': 2700.0}}]
-    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: events)
+    monkeypatch.setattr(pc, 'clacoto_journal_events', lambda kind: events)
     events[0]['payload']['total_mib'] = 2700.0             # 88 % of 3072 MiB — the wall is close
     found = pc._check_memory(tmp_path, [])
     assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_LOOK and '88%' in found[0]['what']
@@ -1161,13 +1161,13 @@ def test_memory_note_when_the_journal_has_nothing_to_say(tmp_path, monkeypatch):
     monkeypatch.setattr(pc, 'config_root_main_root', lambda path: main)
     monkeypatch.setattr(pc, 'deploy_integrate_profile',
                         lambda root: {'test': 'systemd-run -p MemoryMax=3G python -m pytest'})
-    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: [
+    monkeypatch.setattr(pc, 'clacoto_journal_events', lambda kind: [
         {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'suite': 'partial',
                                                        'total_mib': 3000.0}}])
     found = pc._check_memory(tmp_path, [])
     assert len(found) == 1 and found[0]['level'] == '' and 'no full-suite memory record' in found[0]['what']
 
-    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: [
+    monkeypatch.setattr(pc, 'clacoto_journal_events', lambda kind: [
         {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'suite': 'full',
                                                        'total_mib': 2700.0}},
         {'kind': 'tests.memory', 't': 2.0, 'payload': {'repo': 'other', 'suite': 'full',
@@ -1177,7 +1177,7 @@ def test_memory_note_when_the_journal_has_nothing_to_say(tmp_path, monkeypatch):
     found = pc._check_memory(tmp_path, [])                     # the foreign repo and the partial skip out
     assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_LOOK
 
-    monkeypatch.setattr(pc, 'clacoto_journal_load', lambda **kw: [
+    monkeypatch.setattr(pc, 'clacoto_journal_events', lambda kind: [
         {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'peak': 2700.0}}])
     found = pc._check_memory(tmp_path, [])                     # older era: one worker's peak, with a note
     assert len(found) == 2 and found[0]['level'] == '' and found[1]['level'] == DEPLOY_PRECHECK_LOOK

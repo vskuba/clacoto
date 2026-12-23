@@ -462,6 +462,8 @@ CONFIG_ENV_VARS = (
                  owner='clacoto/clacoto_journal.py'),
     ConfigEnvVar('CLACOTO_JOURNAL_READ', 'the cut-over readers read the unified journal; 0 — legacy files only',
                  default='1', owner='clacoto/clacoto_journal.py'),
+    ConfigEnvVar('CLACOTO_JOURNAL_STRICT', 'a record mismatch raises after the append; 1 — strict (tests)',
+                 default='0', owner='clacoto/clacoto_journal.py'),
 
     # --- the one settings store (config_/config_setting.py) ---
     ConfigEnvVar('CLACOTO_SETTINGS_FILE', 'redirect the settings store file (a test points it at '
@@ -545,6 +547,8 @@ CONFIG_ENV_VARS = (
                  owner='tests_/tests_model_guard.py'),
     ConfigEnvVar('TRANSFORMERS_CACHE', 'the transformers model cache; the test guard redirects it into the temporary home',
                  owner='tests_/tests_model_guard.py'),
+    ConfigEnvVar('TREE_SITTER_LANGUAGE_PACK_CACHE_DIR', 'where the grammar pack keeps its parsers; tests read the '
+                 'ones already on the machine instead of downloading', owner='tests_/tests_isolation.py'),
     ConfigEnvVar('PYTEST_CURRENT_TEST', 'the running pytest node id — the tools detect a test run by it',
                  owner='tool_/tool_catalog.py'),
     ConfigEnvVar('CLACOTO_TESTS_NO_REAL_MODEL', 'the test-session switch forbidding a real model load (1 — on); '

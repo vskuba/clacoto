@@ -182,9 +182,10 @@ def tool_missing_load(days=None, project=None, path=None) -> list:
     out = _missing_legacy_load(target, days, project)
     if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
         return _missing_without_glued(out)
-    from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy, clacoto_journal_load,
+    from clacoto.clacoto.clacoto_journal import (clacoto_journal_events, clacoto_journal_legacy,
                                                  clacoto_journal_merge)
-    envelopes = clacoto_journal_load(days=int(days or 0), kind='find.miss', project=project or '')
+    envelopes = list(clacoto_journal_events('find.miss', days=int(days or 0),
+                                            project=project or ''))
     rows = [row for row in (clacoto_journal_legacy(e) for e in envelopes) if row is not None]
     return _missing_without_glued(clacoto_journal_merge(rows, out, _missing_merge_key))
 
