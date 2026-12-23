@@ -762,6 +762,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-xdist" },
+]
 doc = [
     { name = "clacoto-tools", extra = ["doc"] },
 ]
@@ -784,8 +788,10 @@ requires-dist = [
     { name = "clacoto-tools", extras = ["vision"], marker = "extra == 'vision'", editable = "clacoto-tools" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "packaging", specifier = ">=23" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
+    { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
 ]
-provides-extras = ["tools", "doc", "vision", "rerank"]
+provides-extras = ["tools", "doc", "vision", "rerank", "dev"]
 
 [[package]]
 name = "clacoto-tools"
@@ -802,6 +808,10 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-xdist" },
+]
 doc = [
     { name = "fonttools", version = "4.65.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "fonttools", version = "4.69.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -899,7 +909,9 @@ requires-dist = [
     { name = "pypdf", marker = "extra == 'tools'", specifier = ">=6.17" },
     { name = "pypdfium2", marker = "extra == 'doc'", specifier = ">=5.13" },
     { name = "pypdfium2", marker = "extra == 'tools'", specifier = ">=5.13" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
     { name = "pytest", marker = "extra == 'tools'", specifier = ">=8.3" },
+    { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
     { name = "pytest-xdist", marker = "extra == 'tools'", specifier = ">=3.6" },
     { name = "python-dotenv", marker = "extra == 'rerank'", specifier = ">=1.0" },
     { name = "python-dotenv", marker = "extra == 'tools'", specifier = ">=1.0" },
@@ -919,7 +931,7 @@ requires-dist = [
     { name = "websockets", marker = "extra == 'tools'", specifier = ">=14" },
     { name = "yoyo-migrations", marker = "extra == 'tools'", specifier = ">=9.0" },
 ]
-provides-extras = ["tools", "doc", "vision", "rerank"]
+provides-extras = ["tools", "dev", "doc", "vision", "rerank"]
 
 [[package]]
 name = "click"

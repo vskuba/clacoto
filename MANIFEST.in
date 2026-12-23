@@ -5,7 +5,7 @@
 # `tests/` — neither is grafted, and `global-exclude` below drops them from the wheel too.
 graft src
 include pyproject.toml setup.py MANIFEST.in
-include requirements.txt requirements-tools.txt requirements-doc.txt requirements-vision.txt requirements-rerank.txt
+include requirements.txt requirements-tools.txt requirements-doc.txt requirements-vision.txt requirements-rerank.txt requirements-dev.txt
 include LICENSE README.md
 include docs/readme.md
 recursive-include docs/guide *.md

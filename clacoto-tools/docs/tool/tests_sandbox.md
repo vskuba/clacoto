@@ -131,20 +131,27 @@ tiny pytest file through plain `python -m pytest` against a **fake** real-home d
 `$REAL_HOME/x` and asserts the write is refused, and a pre-seeded `~/.claude/settings.json` is left
 unchanged.
 
-## 10. The price of a run: selection, slots, workers
+## 10. The price of a run: selection, slots, workers, memory
 
-Before the sandbox wraps a command, both entrances hand it to `tests_budget` — the plan is what
-makes a card's run cost what the change touches, not what the suite weighs (measured 19.12: four
-cards ran the whole clacoto suite at once, 32 xdist workers on 32 cores, load 71):
+Before the sandbox wraps a command, both entrances hand it to `tests_budget`. A bare run without
+the fast lane runs the whole suite; the plan is what makes an opted-in fast run cost what the
+change touches, not what the suite weighs (measured 19.12: four cards ran the whole clacoto suite
+at once, 32 xdist workers on 32 cores, load 71):
 
-* **the selection instead of the suite** — a pytest command with no explicit paths and no filters
-  (`-k`, `-m`, `--lf`) is the profile's whole-suite command: the wrapper asks the seam
-  (`tests_seam_select`) for the `code_deps_tests` decision against the repo's default branch and
-  appends the selected test files. The decision line prints before the run starts:
-  `tests-budget: 12 of 512 test files selected vs master (4 changed file(s)) — no full-suite slot taken`.
-* **the FULL case** — the selector forces a full run (a conftest, pytest config, dependencies,
-  the isolation plugin, a hub module, an unmappable change) or the caller chooses it with `--full`
-  / `CLACOTO_TESTS_FULL=1` — the run takes one of the machine's **full-suite slots**:
+* **whole by default** — a pytest command with no explicit paths and no filters (`-k`, `-m`,
+  `--lf`) runs the whole suite unless the caller asks for the fast lane with `--fast`,
+  `CLACOTO_TESTS_FAST=1`, or the `tests.fast` setting (env `CLACOTO_TESTS_FAST_DEFAULT`). The
+  dry plan prints `tests-budget: FULL — ...`; a test run without the flag or setting runs
+  everything and takes a full-suite slot.
+* **the opt-in selection** — when asked, the wrapper asks the seam (`tests_seam_select`) for the
+  `code_deps_tests` decision against the repo's default branch and appends the selected test
+  files. One plain summary line prints before the child starts:
+  `tests-budget: fast selection 12 of 512 test files selected vs master — 4 changed file(s): a.py,
+  b.py; run all with CLACOTO_TESTS_FULL=1 (or --full); no full-suite slot taken`. It names how
+  many of how many test files, why, and how to run all.
+* **the FULL case** — the default run, a selector FULL answer (a conftest, pytest config,
+  dependencies, the isolation plugin, a hub module, an unmappable change), or the caller's
+  `--full` / `CLACOTO_TESTS_FULL=1` takes one of the machine's **full-suite slots**:
   `CLACOTO_TESTS_SLOTS` (default 2), or the stored `tests.slots` setting (the env outranks it),
   lock files under the base run dir (`~/.cache/clacoto/runs/full-suite`, override
   `CLACOTO_TESTS_SLOT_DIR`). One pool for the whole machine: clacoto, plugins and every repo
@@ -152,15 +159,27 @@ cards ran the whole clacoto suite at once, 32 xdist workers on 32 cores, load 71
   and for whom (`waiting for a full-suite slot — 2 of 2 held: clacoto (pid 4242, 41 min),
   shop-api (pid 871, 12 min)`); a slot of a dead pid is taken over, as is one older than four
   hours. A selected run takes no slot.
-* **the workers** — a full run's `-n`/`--numprocesses` is bounded by cores over active full runs,
-  so two concurrent suites never ask for 64 workers on 32 cores. The plan cuts, it never widens:
-  a profile number already smaller (the suite's own memory-tuned `-n 8` — 2.5 GiB inside the
-  3G systemd scope) stands; `auto` takes the derived width; a run without xdist stays serial.
+* **the workers** — `tests.workers` (default 8, env `CLACOTO_TESTS_WORKERS`) names the width a
+  full run without `-n` gets; the plan bounds any `-n`/`--numprocesses` by cores over active
+  full runs, so two concurrent suites never ask for 64 workers on 32 cores. The plan cuts, it
+  never widens: a profile number already smaller stands; `auto` takes the derived width; a run
+  without xdist stays serial. `tests.dist` (default `worksteal`, env `CLACOTO_TESTS_DIST`) picks
+  the xdist mode.
+* **the memory cap** — the env `CLACOTO_TESTS_MEMORY_LIMIT_MB` over the stored
+  `tests.memory_limit_mb` setting over the repository's own
+  `[tool.clacoto.tests] memory_mib` in `pyproject.toml` over the shared default 3072 MiB. The
+  dry plan prints `tests-budget: memory cap 4096 MiB (repository pyproject.toml
+  [tool.clacoto.tests])` (or env/setting/default), so the winning source is visible; the
+  systemd scope gets that value and `MemorySwapMax=0` unless the command already names its own
+  `MemoryMax=`.
 * **untouched** — commands with explicit paths, filtered runs, non-pytest commands, runs already
-  inside a sandbox (the outer run owns the budget) and trees with no git or no seam subscriber
-  pass byte for byte; `CLACOTO_TESTS_BUDGET_OFF=1` switches the plan off entirely.
+  inside a sandbox (the outer run owns the budget), trees with no git and trees with no seam
+  subscriber when the fast lane is off pass byte for byte; `CLACOTO_TESTS_BUDGET_OFF=1` switches
+  the plan off entirely.
 * **the honest mark** — a selected run sets `CLACOTO_TESTS_FAST=1` in the child, so its
-  `tests.run` event lands on the Tests page as a fast run, like under `deploy_integrate --fast`.
+  `tests.run` event lands on the Tests page as a fast run; a full run records `fast: false`.
+* **the other test settings** — `tests.check_timeout_s` (default 3600) and `tests.log_keep`
+  (default 5) drive `deploy_integrate`'s check ceiling and log retention, not the sandbox.
 
 Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_budget`.
 
@@ -187,7 +206,7 @@ The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/d
   through unchanged.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d15ad41d
-tests_budget  e9868c7e
-tests_sandbox 1be90ce1
+page          39855707
+tests_budget  2a624376
+tests_sandbox 795045a9
 -->

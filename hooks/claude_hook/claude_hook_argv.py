@@ -34,7 +34,7 @@ Documentation: claude_hook_plumbing
 import re
 
 # Translucent launchers: the program they run stands after them, with its own options and settings
-# between — `systemd-run -q -p MemoryMax=3G python -m pytest` has `python` as its program.
+# between — `systemd-run -q python -m pytest` has `python` as its program.
 CLAUDE_HOOK_ARGV_LAUNCHERS = frozenset({
     'command', 'doas', 'env', 'exec', 'nice', 'nohup', 'pkexec', 'sudo', 'stdbuf', 'systemd-run',
     'time', 'timeout', 'watch', 'xargs'})

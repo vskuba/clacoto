@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 189 exact variables and 14 open families.
+The layer declares 195 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -115,6 +115,12 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS` | the age in hours past which the retention sweep removes a failed test-sandbox tree even inside the keep cap — outranks the stored tests.sandbox_keep_max_age_hours | `24` | no | tests_/tests_sandbox.py | no | — |
 | `CLACOTO_TESTS_FULL` | choose the whole suite over the tests_budget selection — the wrapper's --full as an env switch; a FULL run takes a full-suite slot and derives its -n | `(empty)` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_BUDGET_OFF` | switch the test-run budget plan off entirely (no selection, no slots, no worker rewrite) — the escape hatch for measuring the machine | `(empty)` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_WORKERS` | workers of one full test run — outranks the stored tests.workers; named when the command asks no -n and the ceiling when it does, still bounded by cores and active full runs | `8` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_MEMORY_LIMIT_MB` | the MemoryMax of one full test run, MiB — outranks the stored tests.memory_limit_mb and a repository pyproject [tool.clacoto.tests] memory_mib; the integrate default, the precheck headroom and the test sandbox read it | `3072` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_DIST` | the xdist --dist mode a full run gets when the command names none — outranks the stored tests.dist | `worksteal` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_FAST_DEFAULT` | whether an ordinary whole-suite pytest run takes the fast test lane (1 — on; unset — the whole suite unless --fast is passed) — outranks the stored tests.fast; --full still forces the whole suite | `0` | no | tests_/tests_budget.py | no | — |
+| `CLACOTO_TESTS_CHECK_TIMEOUT_S` | seconds one integration check command may run before it is stopped as a timeout — outranks the stored tests.check_timeout_s | `3600` | no | deploy_/deploy_integrate.py | no | — |
+| `CLACOTO_TESTS_LOG_KEEP` | how many newest integration check logs one repository keeps — outranks the stored tests.log_keep | `5` | no | deploy_/deploy_integrate.py | no | — |
 | `CLACOTO_TESTS_SLOTS` | how many concurrent FULL-suite test runs one machine allows (the slot cap) — outranks the stored setting beside the slot locks; the Tests page shows and changes the setting, this variable shadows it while it stands | `2` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_SLOT_DIR` | where the full-suite slot locks live — one machine-wide pool the base sandbox contends for, under the base run dir; the slots setting file lives beside them | `~/.cache/clacoto/runs/full-suite` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_SLOT_WAIT` | the seconds a full-suite run spent waiting for a slot — the budget wrapper marks the child, the isolation plugin reads it into the tests.run event | `(empty)` | no | tests_/tests_budget.py, tests_/tests_isolation.py | no | — |

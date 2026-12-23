@@ -327,6 +327,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto_tools.tests_.tests_budget:TESTS_BUDGET_SLOTS_ENV',
     'clacoto_tools.tests_.tests_budget:TESTS_BUDGET_SLOT_DIR_ENV',
     'clacoto_tools.tests_.tests_budget:tests_budget_holders',
+    'clacoto_tools.tests_.tests_budget:tests_budget_memory_mib',
     'clacoto_tools.tests_.tests_budget:tests_budget_slot_count',
     'clacoto_tools.tests_.tests_budget:tests_budget_slots_set',
     'clacoto_tools.tests_.tests_budget:tests_budget_slots_state',

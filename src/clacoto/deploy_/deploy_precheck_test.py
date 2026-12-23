@@ -1127,8 +1127,7 @@ def test_check_plugin_on_a_plain_repo_is_a_note(tmp_path):
 
 
 def test_memory_look_when_the_peak_eats_the_cap(tmp_path, monkeypatch):
-    """Below 85 % of the profile's `MemoryMax` the line is clean; above it — one `look`, never a
-    stop; a command without the setting is an honest note.
+    """Below 85 % of the configured cap the line is clean; above it — one `look`, never a stop.
 
     Search: suite memory precheck look, headroom 85 percent of cap, memory max parse.
     """
@@ -1147,8 +1146,12 @@ def test_memory_look_when_the_peak_eats_the_cap(tmp_path, monkeypatch):
     assert pc._check_memory(tmp_path, []) == []
 
     monkeypatch.setattr(pc, 'deploy_integrate_profile', lambda root: {'test': 'python -m pytest'})
+    assert pc._check_memory(tmp_path, []) == []            # 65 % of the shared 3072 MiB cap
+    monkeypatch.setenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', '1024')
+    events[0]['payload']['total_mib'] = 900.0
     found = pc._check_memory(tmp_path, [])
-    assert len(found) == 1 and found[0]['level'] == '' and 'no MemoryMax' in found[0]['what']
+    assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_LOOK
+    assert '1024 MiB cap' in found[0]['what']
 
 
 def test_memory_note_when_the_journal_has_nothing_to_say(tmp_path, monkeypatch):
@@ -1181,6 +1184,27 @@ def test_memory_note_when_the_journal_has_nothing_to_say(tmp_path, monkeypatch):
         {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'peak': 2700.0}}])
     found = pc._check_memory(tmp_path, [])                     # older era: one worker's peak, with a note
     assert len(found) == 2 and found[0]['level'] == '' and found[1]['level'] == DEPLOY_PRECHECK_LOOK
+
+
+def test_memory_cap_reads_the_repository_need_when_the_command_has_none(tmp_path, monkeypatch):
+    """A repo's [tool.clacoto.tests] memory_mib sets the headroom when neither env nor setting beats it."""
+    main = tmp_path / 'repo'
+    main.mkdir()
+    (main / 'pyproject.toml').write_text('[tool.clacoto.tests]\nmemory_mib = 4096\n',
+                                         encoding='utf-8')
+    monkeypatch.setattr(pc, 'config_root_main_root', lambda path: main)
+    monkeypatch.setattr(pc, 'deploy_integrate_profile', lambda root: {'test': 'python -m pytest'})
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    monkeypatch.delenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', raising=False)
+    monkeypatch.setattr(pc, 'clacoto_journal_events', lambda kind: [
+        {'kind': 'tests.memory', 't': 1.0, 'payload': {'repo': 'repo', 'suite': 'full',
+                                                       'total_mib': 3000.0}}])
+
+    assert pc._check_memory(main, []) == []                 # 73% of the repo's 4096 MiB
+    monkeypatch.setenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', '3072')
+    found = pc._check_memory(main, [])
+    assert len(found) == 1 and found[0]['level'] == DEPLOY_PRECHECK_LOOK
+    assert '3072 MiB cap' in found[0]['what']
 
 
 def test_memory_limit_parsed_from_the_test_command():

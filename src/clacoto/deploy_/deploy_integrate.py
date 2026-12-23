@@ -45,7 +45,7 @@ fast test step on by default (`--full` forces the suite).
 | identity   | every new commit's author and committer e-mail matches the profile's `identity_email` |
 | land       | with `--land`: `merge --ff-only` into the default branch of the MAIN checkout, and only when it has no tracked changes, is on the default branch, and the branch did not move meanwhile |
 | bump       | after a landing that brought commits: the patch version bumps in every declared place of each package the landing touched (`deploy_version`), the bump is committed with the profile identity and tagged `clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z` locally (plain `vX.Y.Z` in a one-package repo); `--no-bump` opts out of the bump, not of the tag — a declared version with no tag yet gets one on the landed commit |
-| gc         | after a successful `--land`: drop this repo's check logs beyond the newest 5 under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
+| gc         | after a successful `--land`: drop this repo's check logs beyond `tests.log_keep` under the log directory; `--gc` also prunes stale `git worktree` registrations of the integration worktree |
 
 The report header always names the commits the integration branch has AHEAD of the default
 branch, with their subjects, and the land step repeats them: what was kept or picked, whatever
@@ -115,8 +115,9 @@ sanitized environment: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*` 
 from the inherited environment — a `PYTHONPATH` pointing at another checkout makes the suite
 collect the wrong modules. A command that needs one of them sets it explicitly itself (the
 layer defaults do: `PYTHONPATH=src:.`). The suite command carries its own memory scope
-(`systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0`), and the DBus session
-address is supplied when the environment lacks it.
+from the `tests.memory_limit_mb` setting (the layer default builds
+`systemd-run --user --scope -p MemoryMax=<setting>M -p MemorySwapMax=0`), and the DBus
+session address is supplied when the environment lacks it.
 ⚠ On a conflict the mechanical hunks are tried first (`git_.git_conflict`: identical sides,
 one-sided changes, additive unions — registry tails, table rows, imports). A fully resolved
 pick is staged and continued — the author stays the original's, the committer is the profile
@@ -143,7 +144,7 @@ default branch, or the integration branch ahead of it (a kept pick); re-running 
 after `--land` is a green no-op, not a failure. On a failing check the tail of its output is
 printed and the full output saved under `/tmp` (the base directory of the worktrees).
 ⚠ The loop cleans after itself: a successful `--land` drops this repo's check logs beyond the
-newest 5 under `/tmp/<user>/<repo>-integrate-*.log`, and `--gc` does the same for a repo without
+newest `tests.log_keep` under `/tmp/<user>/<repo>-integrate-*.log`, and `--gc` does the same for a repo without
 integrating anything plus `git worktree prune` when a registration of the integration worktree
 went stale (its directory removed by hand). It touches nothing else — never another file, another
 directory, another repo's logs, a live worktree or any ref.
@@ -205,6 +206,7 @@ from clacoto.deploy_.deploy_version import (DEPLOY_VERSION_PACKAGES, deploy_vers
                                             deploy_version_tag_declared)
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_gc, deploy_workdirs_guard,
                                              deploy_workdirs_root, deploy_workdirs_start)
+from clacoto_tools.config_.config_setting import config_setting_get
 from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
 from clacoto_tools.git_.git_commit import git_commit_ahead, git_commit_patch_id, git_commit_patch_ids
 from clacoto_tools.git_.git_pick import git_pick_apply
@@ -214,7 +216,8 @@ from clacoto_tools.git_.git_ref import (git_ref_ahead, git_ref_ahead_shas, git_r
 from clacoto_tools.git_.git_worktree import (git_worktree_create, git_worktree_list, git_worktree_prune,
                                        git_worktree_reuse)
 from clacoto.project.project_setup import project_setup_python
-from clacoto_tools.tests_.tests_budget import TESTS_BUDGET_FULL_ENV
+from clacoto_tools.tests_.tests_budget import (TESTS_BUDGET_FULL_ENV,
+                                               tests_budget_memory_mib)
 from clacoto_tools.tests_.tests_lint import TESTS_LINT_FILE, tests_lint_declared
 
 # The per-repo check profile: commands and the identity the new commits must carry.
@@ -225,6 +228,7 @@ DEPLOY_INTEGRATE_CHECKS = ('precheck', 'lint', 'test', 'smoke')
 
 # One check's ceiling, seconds: the suite of a live repo takes minutes, a hang must not hold
 # the loop forever. Git questions get their own, shorter ceiling.
+
 
 # How many tail lines of a failing output are printed; the whole output goes to the log file.
 # The machine reason codes a failed step journals (owner 20.12, the guard-rail review bug 6:
@@ -239,21 +243,18 @@ DEPLOY_INTEGRATE_REASONS = ('ref_expand', 'pick_conflict', 'bisect_red', 'rebuil
 DEPLOY_INTEGRATE_ERROR_CHARS = 200
 
 
-# How many of the repo's check logs stay in the log directory; the rest are dropped by the gc.
-DEPLOY_INTEGRATE_LOG_KEEP = 5
 
 # The default commands for a clacoto-layer checkout without a profile. `{python}` is the main
 # checkout's interpreter; `{layer_src}` is the directory holding the `clacoto` package that runs
 # this integration (a checkout's src/ or site-packages), so the defaults also work for a plugin
 # repository with a partial profile, whose own src/ carries no clacoto. `lint` has no default:
-# the precheck already carries the lint lane. The test default names `--dist worksteal`: a full
-# suite hands files to workers as they free up instead of pinning each file to one worker
-# (measured −26% wall time over `--dist loadfile` at -n 8, memory peak inside the same 3G scope);
-# the base conftest keeps `loadfile` as the fallback for runs that name no dist of their own.
+# the precheck already carries the lint lane. The test default names `{memory_max}`: the memory
+# scope comes from the `tests.memory_limit_mb` setting, and the full run's workers and dist mode
+# come from `tests.workers` / `tests.dist` through the test sandbox's budget plan.
 DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
     'precheck': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_precheck .',
-    'test': ('systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 '
-             '{python} -m pytest -q -p no:cacheprovider -n 8 --dist worksteal'),
+    'test': ('systemd-run --user --scope -q -p MemoryMax={memory_max} -p MemorySwapMax=0 '
+             '{python} -m pytest -q -p no:cacheprovider'),
     'smoke': 'PYTHONPATH=src:.:{layer_src} {python} -m clacoto.deploy_.deploy_smoke .',
 }
 
@@ -537,14 +538,14 @@ def deploy_integrate_format(res: dict) -> str:
 
 
 def deploy_integrate_gc(repo, worktree_root='') -> dict:
-    """The loop's own tidiness: this repo's check logs beyond the newest 5, stale worktrees.
+    """The loop's own tidiness: this repo's check logs beyond the kept count, stale worktrees.
 
     Search: prune integrate check logs, clean /tmp integrate leftovers, prune stale integration
     worktree registrations, deploy integrate gc, temp cleanup after a successful land, plugin
     cache housekeeping once a day from gc, clean land base dirs, report temp dir sizes.
 
     Removes every `<repo>-integrate-*.log` under the log directory except the newest
-    `DEPLOY_INTEGRATE_LOG_KEEP` (by modification time), and runs `git worktree prune` when a
+    `tests.log_keep` (by modification time), and runs `git worktree prune` when a
     registration of THIS loop's integration worktree went stale (its directory removed by
     hand). The third half folds in here is the once-a-day plugin cache sweep
     (`deploy_plugin_cache_housekeep`) — the machine's own tidiness, failure-soft: cleaning the
@@ -995,7 +996,7 @@ def _main(argv: list) -> int:
                          'fast selection; a batch runs the full suite anyway')
     ap.add_argument('--gc', action='store_true',
                     help='clean instead of integrating: drop this repo’s check logs beyond the '
-                         'newest 5 under /tmp/<user>, prune stale git worktree registrations of '
+                         'newest tests.log_keep under /tmp/<user>, prune stale git worktree registrations of '
                          'its integration worktree, sweep the <repo>-land scratch of crashed '
                          'runs and its base dirs beyond the newest 2, run the plugin cache sweep '
                          'if a day passed; touches nothing else')
@@ -1407,7 +1408,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     # The layer's src for `{layer_src}` in the profile commands: the holder of the
     # running `clacoto` package (see `_deploy_integrate_layer_src`).
     fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
-            'layer_src': _deploy_integrate_layer_src()}
+            'layer_src': _deploy_integrate_layer_src(),
+            'memory_max': f'{_deploy_integrate_memory_mib(str(wt))}M'}
     base_dep = deploy_baseland_depends(main, profile)
     for name in DEPLOY_INTEGRATE_CHECKS:
         started = time.monotonic()
@@ -1487,7 +1489,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                     base_sha=(res.get('base_sha')
                               or _git(main, 'rev-parse', res['default'])),
                     land_root=Path(wt).parent / f'{res["repo"]}-land',
-                    fallback_python=python, timeout=DEPLOY_SHARED_COMMAND_TIMEOUT)
+                    fallback_python=python, timeout=_deploy_integrate_check_timeout())
             except (RuntimeError, OSError) as err:
                 if name == 'test' and full_run:
                     env.pop(TESTS_BUDGET_FULL_ENV, None)
@@ -1563,7 +1565,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
 
 def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
     """One check command: (return code, whole output); a timeout is a failure with its partial output."""
-    done = deploy_integrate_shared_run(argv, cwd, env=env, timeout=DEPLOY_SHARED_COMMAND_TIMEOUT)
+    done = deploy_integrate_shared_run(argv, cwd, env=env, timeout=_deploy_integrate_check_timeout())
     if done['rc'] is None and not done['timeout']:
         return 127, done['out']
     return done['rc'], done['out']
@@ -1694,7 +1696,7 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
             candidate_ref=_git(wt, 'rev-parse', 'HEAD'),
             land_root=Path(wt).parent / f'{res["repo"]}-land',
             fallback_python=project_setup_python(str(main)),
-            timeout=DEPLOY_SHARED_COMMAND_TIMEOUT)
+            timeout=_deploy_integrate_check_timeout())
     except (RuntimeError, OSError) as err:
         message = str(err)
         _row(res, 'downstream', started, 'fail', message, reason='downstream',
@@ -1720,6 +1722,21 @@ def _deploy_integrate_layer_src() -> str:
     Search: layer src for PYTHONPATH, the package holder of the running layer.
     """
     return deploy_integrate_shared_layer_src()
+
+
+def _deploy_integrate_check_timeout() -> float:
+    """The check command ceiling in seconds, from the `tests.check_timeout_s` setting."""
+    return max(1.0, float(config_setting_get('tests.check_timeout_s')))
+
+
+def _deploy_integrate_log_keep() -> int:
+    """How many newest check logs one repository keeps, from the `tests.log_keep` setting."""
+    return max(1, int(config_setting_get('tests.log_keep')))
+
+
+def _deploy_integrate_memory_mib(cwd='') -> int:
+    """The full-run memory limit in MiB: env > setting > repo pyproject > default."""
+    return max(1, int(tests_budget_memory_mib(cwd=cwd)))
 
 
 def _fast_select_reason(out: str) -> str:
@@ -1982,7 +1999,7 @@ def _landed_packages(main, ahead) -> tuple:
 
 
 def _gc_logs(res: dict, base: Path) -> None:
-    """The gc row of a run: drop this repo's check logs beyond the newest 5, fold in the plugin
+    """The gc row of a run: drop this repo's check logs beyond `tests.log_keep`, fold in the plugin
     cache sweep of the day; a refusal is a row, not a failed run — the work already landed."""
     started = time.monotonic()
     try:
@@ -1991,7 +2008,8 @@ def _gc_logs(res: dict, base: Path) -> None:
         _row(res, 'gc', started, 'fail', str(err), reason='gc', error=_first_line(str(err)))
         return
     detail = (f'dropped {len(dropped)} old check log(s), kept the newest {len(kept)}'
-              if dropped else f'nothing to drop, {len(kept)} log(s) in the newest 5')
+              if dropped else f'nothing to drop, {len(kept)} log(s) in the newest '
+              f'{_deploy_integrate_log_keep()}')
     _row(res, 'gc', started, 'ok', detail + '; plugin cache: ' + _gc_cache_summary(_gc_cache()))
 
 
@@ -2003,7 +2021,7 @@ def _gc_logs_files(base: Path, name: str) -> tuple:
     """
     files = sorted((one for one in base.glob(f'{name}-integrate-*.log') if one.is_file()),
                    key=lambda one: (one.stat().st_mtime, one.name))
-    keep = max(1, DEPLOY_INTEGRATE_LOG_KEEP)
+    keep = _deploy_integrate_log_keep()
     gone, rest = files[:-keep] if len(files) > keep else [], files[-keep:]
     for one in gone:
         one.unlink(missing_ok=True)

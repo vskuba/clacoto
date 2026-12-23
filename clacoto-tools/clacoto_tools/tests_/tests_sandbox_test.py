@@ -84,12 +84,13 @@ def test_user_site_binds_skips_a_user_site_outside_the_home(monkeypatch, tmp_pat
 
 
 def test_argv_split_takes_the_flag_before_the_dash():
-    """`--no-sandbox` and `--full` before the `--` are the wrapper's own; after it, data."""
-    assert sandbox.tests_sandbox_argv(['--no-sandbox', '--', 'pytest', '-q']) == (['pytest', '-q'], True, False)
-    assert sandbox.tests_sandbox_argv(['pytest', '--no-sandbox']) == (['pytest'], True, False)
-    assert sandbox.tests_sandbox_argv(['--full', '--', 'pytest', '-q']) == (['pytest', '-q'], False, True)
-    assert sandbox.tests_sandbox_argv(['--', 'sh', '-c', 'pytest']) == (['sh', '-c', 'pytest'], False, False)
-    assert sandbox.tests_sandbox_argv([]) == ([], False, False)
+    """`--no-sandbox`, `--full` and `--fast` before the `--` are the wrapper's own; after it, data."""
+    assert sandbox.tests_sandbox_argv(['--no-sandbox', '--', 'pytest', '-q']) == (['pytest', '-q'], True, False, False)
+    assert sandbox.tests_sandbox_argv(['pytest', '--no-sandbox']) == (['pytest'], True, False, False)
+    assert sandbox.tests_sandbox_argv(['--full', '--', 'pytest', '-q']) == (['pytest', '-q'], False, True, False)
+    assert sandbox.tests_sandbox_argv(['--fast', '--', 'pytest', '-q']) == (['pytest', '-q'], False, False, True)
+    assert sandbox.tests_sandbox_argv(['--', 'sh', '-c', 'pytest']) == (['sh', '-c', 'pytest'], False, False, False)
+    assert sandbox.tests_sandbox_argv([]) == ([], False, False, False)
 
 
 def test_autorun_plans_the_command_before_re_running_it(monkeypatch):

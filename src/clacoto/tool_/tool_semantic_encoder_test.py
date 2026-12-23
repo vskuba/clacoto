@@ -188,11 +188,20 @@ def _short_sock(request) -> Path:
 
 
 def _wait_socket(sock_path: Path, timeout: float = 5.0) -> bool:
-    """Wait until the socket file exists — the fake server binds it asynchronously."""
+    """Wait until a client can connect — the socket file appears at bind, before listen."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if Path(sock_path).exists():
-            return True
+            probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            probe.settimeout(0.2)
+            try:
+                probe.connect(str(sock_path))
+            except OSError:
+                pass
+            else:
+                return True
+            finally:
+                probe.close()
         time.sleep(0.01)
     return False
 
@@ -234,7 +243,10 @@ class _FakeServer(threading.Thread):
                     self.requests.append(payload)
                     reply = self._reply(payload)
                     if reply is not None:
-                        conn.sendall((json.dumps(reply) + '\n').encode('utf-8'))
+                        try:
+                            conn.sendall((json.dumps(reply) + '\n').encode('utf-8'))
+                        except OSError:
+                            pass
                     if payload.get('stop'):
                         break
         finally:

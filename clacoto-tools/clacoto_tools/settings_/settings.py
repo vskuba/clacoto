@@ -11,6 +11,32 @@ tools know their own rows without metadata and without a checkout around them. E
 from clacoto_tools.config_.config_setting import ConfigSetting
 
 SETTINGS = (
+    ConfigSetting(key='tests.workers', label='Workers per full test run', kind='int', default=8,
+                  help='Workers of one full test run: named when the command asks no -n, and the '
+                       'ceiling when it does; still bounded by the cores and active full runs.',
+                  bounds=(1, 64), step=1, tab='tests', order=1,
+                  env='CLACOTO_TESTS_WORKERS', owner='tests_/tests_budget.py'),
+    ConfigSetting(key='tests.memory_limit_mb', label='Full-run memory limit, MiB', kind='int',
+                  default=3072,
+                  help='The MemoryMax of one full test run in MiB: the layer test default, the '
+                       'precheck headroom and the test sandbox read it. A repository may state '
+                       'its own need as [tool.clacoto.tests] memory_mib in pyproject.toml; an '
+                       'explicit setting or its env override still wins.',
+                  bounds=(256, 65536), step=256, unit='MiB', tab='tests', order=2,
+                  env='CLACOTO_TESTS_MEMORY_LIMIT_MB', owner='tests_/tests_budget.py'),
+    ConfigSetting(key='tests.dist', label='Full-run worker distribution', kind='enum',
+                  default='worksteal',
+                  help='The xdist --dist mode a full run gets when it names none; a command '
+                       'that names its own --dist keeps it.',
+                  choices=('worksteal', 'loadfile', 'loadgroup', 'loadscope'),
+                  tab='tests', order=3,
+                  env='CLACOTO_TESTS_DIST', owner='tests_/tests_budget.py'),
+    ConfigSetting(key='tests.fast', label='Fast test lane by default', kind='bool', default=False,
+                  help='Whether an ordinary whole-suite pytest run is narrowed to the tests '
+                       'the change touches; off (the default) means the whole suite unless '
+                       '--fast is passed. A single-branch land is fast by its own default.',
+                  tab='tests', order=4,
+                  env='CLACOTO_TESTS_FAST_DEFAULT', owner='tests_/tests_budget.py'),
     ConfigSetting(key='tests.slots', label='Parallel full-suite runs', kind='int', default=2,
                   help='How many FULL-suite runs one machine allows at once; further runs wait '
                        'their turn, and the number never exceeds the core count.',

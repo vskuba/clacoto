@@ -23,7 +23,7 @@ substrings. The command is cut into segments on the shell separators (`;`, `&&`,
 newlines), each segment is tokenized with quotes honoured, and the first word that is neither an
 option, an assignment, a redirection, nor a launcher is the program. pytest is a run when it is
 that program word — `pytest src/`, `FOO=1 pytest`, `cd repo && pytest -q`,
-`systemd-run -q -p MemoryMax=3G python -m pytest` (launchers are translucent, their options and
+`systemd-run -q python -m pytest` (launchers are translucent, their options and
 `NAME=value` settings skipped) — or when an interpreter (`python`, `python3.12`, `pypy3`, …)
 carries `-m pytest`, or a shell's `-c` text does.
 

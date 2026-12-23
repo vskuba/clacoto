@@ -1,0 +1,4 @@
+# The development/test extra: the suite runs with pytest, and xdist gives it the configured
+# `tests.workers` width (the shared test sandbox plans the run).
+pytest>=8.3
+pytest-xdist>=3.6

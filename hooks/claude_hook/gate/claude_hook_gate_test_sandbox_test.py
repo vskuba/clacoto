@@ -32,7 +32,7 @@ class TestWhatCountsAsARun:
     @pytest.mark.parametrize('command', [
         'pytest src/',
         'pytest',
-        'pytest -q -n 8',
+        'pytest -q -n 6',
         'python -m pytest src/',
         'python -m pytest -q',
         'py.test tests/',
@@ -40,8 +40,8 @@ class TestWhatCountsAsARun:
         'pytest tests/ && pytest src/',
         'cd repo && pytest -q',
         'FOO=1 pytest src/',
-        'systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 '
-        'python -m pytest -q -n 8 --dist worksteal',
+        'systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 '
+        'python -m pytest -q -n 6 --dist worksteal',
         'sh -c "pytest src/"',
         'bash -lc "pytest -q"',
         'cd repo && pytest -q\nls',
@@ -119,8 +119,8 @@ class TestTheCheck:
     def test_a_real_pytest_call_outside_the_sandbox_is_still_held(self):
         """The other side of the argv-word contract: a full systemd-run pytest call is a run, held."""
         got = claude_hook_gate_test_sandbox_check(
-            'systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 '
-            'python -m pytest -q -n 8 --dist worksteal')
+            'systemd-run --user --scope -q -p MemoryMax=2G -p MemorySwapMax=0 '
+            'python -m pytest -q -n 6 --dist worksteal')
 
         assert got['block'] is True
         assert 'outside the sandbox' in got['why']

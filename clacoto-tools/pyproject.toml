@@ -54,6 +54,10 @@ tools = [
     "tree-sitter>=0.25",
     "tree-sitter-language-pack>=1.0",
 ]
+dev = [
+    "pytest>=8.3",
+    "pytest-xdist>=3.6",
+]
 doc = [
     "pypdf>=6.17",
     "pypdfium2>=5.13",

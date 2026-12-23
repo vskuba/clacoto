@@ -157,12 +157,18 @@ workers and subprocesses. It is a wrapper command and a pytest hook, not a test-
 convention. See [`tool/tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
 The same entrances **plan the run's price** (`tests_budget`,
-[`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md) §10): a bare whole-suite
-`pytest -q -n 8` runs the `code_deps_tests` selection against the default branch instead of
-the suite; a FULL run — forced by the selector or chosen with `--full` /
-`CLACOTO_TESTS_FULL=1` — waits for one of the machine's full-suite slots (default 2) and
-gets its `-n` from cores over active runs. Runs with explicit paths and filtered runs pass
-untouched.
+[`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md) §10): a bare
+`pytest -q -n 8` runs the whole suite by default — no flag or setting, no silent selection.
+The fast lane is opt-in: `--fast`, `CLACOTO_TESTS_FAST=1`, or the `tests.fast` setting makes
+the plan ask `code_deps_tests` for the selection against the default branch, and its one
+summary line names the selected and total test files, the reason, and the
+run-all switch (`CLACOTO_TESTS_FULL=1` / `--full`). A whole-suite run — the default, or a selector FULL
+answer — waits for one of the machine's full-suite slots (default 2); its `-n` is
+`tests.workers` (default 8), cut by cores over the active runs and never widened. The memory
+scope is the env `CLACOTO_TESTS_MEMORY_LIMIT_MB` over the `tests.memory_limit_mb` setting
+over the repository's `[tool.clacoto.tests] memory_mib` in `pyproject.toml` over the shared
+default 3072 MiB; the dry plan prints the value that won and its source. Runs with explicit
+paths and filtered runs pass untouched.
 
 **The plugin is a universal tool ([ecosystem](../rule/ecosystem.md) §1.1, rule 8): it
 imports no core module.** Its core-side jobs — writing the suite's `tests.run` /

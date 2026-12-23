@@ -8,7 +8,7 @@ Protection does not depend on the test code, on conftest loading, or on the plug
 
 Two ways in:
 
-* the wrapper CLI — `python -m clacoto_tools.tests_.tests_sandbox [--no-sandbox] [--full] --
+* the wrapper CLI — `python -m clacoto_tools.tests_.tests_sandbox [--no-sandbox] [--full] [--fast] --
   <command...>` — runs any test command in the sandbox; the profile test commands of the
   ecosystem repos use it;
 * the automatic re-exec — a plain `pytest` / `python -m pytest` also lands in the sandbox: the
@@ -17,14 +17,15 @@ Two ways in:
   marker, so it does not re-exec.
 
 Both entrances first ask `tests_budget` to plan the run (the wrapper owns the OS shape, the
-budget owns the cost): a bare whole-suite pytest command gets the `code_deps_tests` selection
-against the default branch instead of the suite — unless the selector says FULL (conftest,
-config, a hub module) or the caller chose `--full` / `CLACOTO_TESTS_FULL=1`, in which case the
-run waits for one of the machine's full-suite slots and its `-n` is bounded by the cores and
-the active runs (the plan cuts, it never widens). The decision line prints before the child
-starts. Runs the plan must not touch
-(explicit paths, filters, non-pytest commands, runs already inside a sandbox) go straight
-through to the shape below.
+budget owns the cost): a bare whole-suite pytest command runs the whole suite by default and
+waits for one of the machine's full-suite slots; only when the caller asks for the fast lane
+(`--fast`, `CLACOTO_TESTS_FAST=1` or the `tests.fast` setting) does it get the
+`code_deps_tests` selection against the default branch — unless the selector says FULL
+(conftest, config, a hub module) or the caller chose `--full` / `CLACOTO_TESTS_FULL=1`, in which
+case the run waits for a slot and its `-n` is bounded by the cores and the active runs (the plan
+cuts, it never widens). The decision line prints before the child starts. Runs the plan must
+not touch (explicit paths, filters, non-pytest commands, runs already inside a sandbox) go
+straight through to the shape below.
 
 The sandbox shape (bubblewrap, unprivileged user namespaces): the whole root stays writable
 (`--bind / /` — the repo under test and `/tmp` are the host's, a child process inherits all of
@@ -114,7 +115,7 @@ TESTS_SANDBOX_CRASH = 70
 
 # The usage line of the wrapper CLI, printed when no command is given.
 TESTS_SANDBOX_USAGE = ('usage: python -m clacoto_tools.tests_.tests_sandbox '
-                       '[--no-sandbox] [--full] -- <command...>')
+                       '[--no-sandbox] [--full] [--fast] -- <command...>')
 
 # The XDG dirs a fresh home carries, under their standard names.
 TESTS_SANDBOX_XDG_DIRS = (('XDG_CACHE_HOME', '.cache'), ('XDG_CONFIG_HOME', '.config'),
@@ -364,8 +365,11 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
     _tests_sandbox_write_pid(fresh)
     code = TESTS_SANDBOX_CRASH
     try:
-        if opt_out or os.environ.get(TESTS_SANDBOX_MARKER_ENV):
-            code = _tests_sandbox_spawn(command, child, cwd)
+        nested = bool(os.environ.get(TESTS_SANDBOX_MARKER_ENV))
+        if opt_out or nested:
+            spawn = command if nested else tests_budget.tests_budget_memory_argv(
+                command, env=child, cwd=cwd or os.getcwd())
+            code = _tests_sandbox_spawn(spawn, child, cwd)
         elif not tests_sandbox_available(real):
             print(_tests_sandbox_unavailable(real), file=sys.stderr)
             code = TESTS_SANDBOX_CRASH
@@ -382,8 +386,10 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
             # The real user site-packages stay readable under the fresh home: a child python whose HOME
             # is the fresh temp dir still finds the third-party packages the user installed there.
             extra += _tests_sandbox_user_site_binds(real, fresh)
-            code = _tests_sandbox_spawn(
-                tests_sandbox_bwrap(real, command, extra), child, cwd)
+            spawn = tests_sandbox_bwrap(real, command, extra)
+            spawn = tests_budget.tests_budget_memory_argv(
+                spawn, env=child, cwd=cwd or os.getcwd())
+            code = _tests_sandbox_spawn(spawn, child, cwd)
         return code
     finally:
         # The suite events the child wrote into its ephemeral home journal must survive the
@@ -402,23 +408,23 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
                 pass
 
 
-def tests_sandbox_argv(argv: Sequence) -> Tuple[list, bool, bool]:
+def tests_sandbox_argv(argv: Sequence) -> Tuple[list, bool, bool, bool]:
     """Split the wrapper's CLI argv: the opt-out flag, the full-suite flag and the command to run.
 
-    Search: parse sandbox wrapper CLI argv, no-sandbox flag and command split, --full flag.
+    Search: parse sandbox wrapper CLI argv, no-sandbox flag and command split, --full and --fast flags.
 
     `--no-sandbox` before the `--` opts the run out of the sandbox; `--full` before it chooses the
     whole suite over the `tests_budget` selection (the same choice as `CLACOTO_TESTS_FULL=1`);
-    everything after `--` is the command, flags included. A command may be empty — the caller
-    answers with the usage.
+    `--fast` asks for the fast lane even when the setting is off. Everything after `--` is the
+    command, flags included. A command may be empty — the caller answers with the usage.
 
     Args:
         argv: the arguments after the tool name.
 
     Returns:
-        tuple: (command argv list, opt-out flag, full-suite flag).
+        tuple: (command argv list, opt-out flag, full-suite flag, fast-lane flag).
     """
-    command, opt_out, full, seen = [], False, False, False
+    command, opt_out, full, fast, seen = [], False, False, False, False
     for arg in argv:
         if not seen and arg == '--':
             seen = True
@@ -429,8 +435,11 @@ def tests_sandbox_argv(argv: Sequence) -> Tuple[list, bool, bool]:
         if not seen and arg == tests_budget.TESTS_BUDGET_FULL_FLAG:
             full = True
             continue
+        if not seen and arg == tests_budget.TESTS_BUDGET_FAST_FLAG:
+            fast = True
+            continue
         command.append(arg)
-    return command, opt_out, full
+    return command, opt_out, full, fast
 
 
 def tests_sandbox_autorun(config) -> Optional[int]:
@@ -846,7 +855,7 @@ def _tests_sandbox_unavailable(real_home: Union[str, Path]) -> str:
 
 
 if __name__ == '__main__':
-    command, opt_out, full = tests_sandbox_argv(sys.argv[1:])
+    command, opt_out, full, fast = tests_sandbox_argv(sys.argv[1:])
     if not command:
         print(TESTS_SANDBOX_USAGE, file=sys.stderr)
         raise SystemExit(2)

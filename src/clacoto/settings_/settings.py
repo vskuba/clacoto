@@ -124,7 +124,19 @@ SETTINGS = (
                   help='How many days a human `later` answer hides the decision before the nudge may '
                        'offer it again. `never` stays suppressed for good; `yes` proceeds at once.',
                   tab='retro', group='creation', order=126,
-                  owner='tool_/tool_loop_answer.py')
+                  owner='tool_/tool_loop_answer.py'),
+    ConfigSetting(key='tests.check_timeout_s', label='Check command timeout, seconds', kind='int',
+                  default=3600,
+                  help='Seconds one integration check command (the suite included) may run '
+                       'before deploy_integrate stops it as a timeout.',
+                  bounds=(1, 86400), step=60, unit='s', tab='tests', order=5,
+                  env='CLACOTO_TESTS_CHECK_TIMEOUT_S', owner='deploy_/deploy_integrate.py'),
+    ConfigSetting(key='tests.log_keep', label='Check logs kept per repository', kind='int',
+                  default=5,
+                  help='How many newest deploy_integrate check logs one repository keeps; gc '
+                       'drops the older ones.',
+                  bounds=(1, 100), step=1, tab='tests', order=6,
+                  env='CLACOTO_TESTS_LOG_KEEP', owner='deploy_/deploy_integrate.py'),
 )
 
 

@@ -6,38 +6,42 @@ runs, full-suite slot lock under the run dir, xdist workers from free cores per 
 CLACOTO_TESTS_FULL force the whole suite, tests-budget decision line, set the number of
 full-suite slots, where the slots setting lives, slot wait seconds of a suite run.
 
-A card's command `python -m pytest -q -n 8` runs the WHOLE suite while the change touches a
-dozen files; four such runs at once starve the machine (measured 19.12: 32 xdist workers on 32
-cores, load 71, the host itself left with nothing). The base already answers "which tests
-does this change touch" (the core's `code_.code_deps_tests`, reached through the seam) and
-`deploy_integrate --fast` already runs it — what was missing was the DEFAULT. Both entrances of
-the test sandbox (`tests_sandbox`: the wrapper CLI and the isolation plugin's re-exec of a bare
-pytest) ask this module to plan the run before it spawns:
+A card's command `python -m pytest -q` runs the WHOLE suite unless the fast lane is asked for:
+a bare run with no `--fast`, `CLACOTO_TESTS_FAST=1` or stored `tests.fast` never silently turns
+into a selection. When the fast lane is on, both entrances of the test sandbox (`tests_sandbox`:
+the wrapper CLI and the isolation plugin's re-exec of a bare pytest) ask this module to plan the
+run before it spawns:
 
 * a pytest command with NO explicit paths and no person's filter (`-k`, `-m`, `--lf`, …) is the
   profile's whole-suite command: the plan asks the seam (`tests_seam.tests_seam_select`) for the
   selection against the repo's default branch and APPENDS the selected test files — the decision
-  line reads `N of M test files selected vs <base>` or `FULL — <reasons>`;
-* a FULL run — forced by the selector (conftest, pytest config, dependencies, the isolation
-  plugin, a hub module, a docs-only nothing-affected answer) or CHOSEN (`--full`,
-  `CLACOTO_TESTS_FULL=1`, or a whole-suite intent the caller states) — takes one of
-  `CLACOTO_TESTS_SLOTS` (default 2) slot locks under the base's run dir
-  (`~/.cache/clacoto/runs/full-suite`): ONE machine-wide pool, because clacoto, the plugins and
-  the shop all run through this sandbox; a waiting run prints that it waits and for whom,
-  and hands the waited seconds to the child (`CLACOTO_TESTS_SLOT_WAIT`) so its `tests.run`
+  line states `N of M test files selected`, why, and how to run all (`CLACOTO_TESTS_FULL=1`), or
+  `FULL — <reasons>`;
+* the default FULL run — no fast lane requested — and a FULL run forced by the selector
+  (conftest, pytest config, dependencies, the isolation plugin, a hub module, a docs-only
+  nothing-affected answer) or CHOSEN (`--full`, `CLACOTO_TESTS_FULL=1`, or a whole-suite intent
+  the caller states) takes one of `CLACOTO_TESTS_SLOTS` (default 2) slot locks under the base's
+  run dir (`~/.cache/clacoto/runs/full-suite`): ONE machine-wide pool, because clacoto, the
+  plugins and the shop all run through this sandbox; a waiting run prints that it waits and for
+  whom, and hands the waited seconds to the child (`CLACOTO_TESTS_SLOT_WAIT`) so its `tests.run`
   event carries `slot_wait_s`;
-* the slot also bounds the xdist width: the command's `-n`/`--numprocesses` is narrowed to at
-  most cores / active full runs, so two concurrent suites never ask for 64 workers on 32 cores;
-  a profile number already smaller (the repo's memory-tuned `-n 8`) stands — the plan cuts,
-  it never widens;
-* a FULL run that names no `--dist` of its own gets `--dist worksteal`: files hand over to
-  workers as they free up instead of pinning each file to one worker (measured −26% wall time
-  of the base suite at -n 8, peak inside the same 3G scope). A command that names its own
-  `--dist` keeps it, and a run that names nothing outside the plan falls to the base conftest's
-  `loadfile` — the fallback stands.
+* the slot also bounds the xdist width: a full run that names no `-n` gets `tests.workers`
+  (default 8), and an explicit `-n`/`--numprocesses` is capped by that setting and by cores /
+  active full runs, so two concurrent suites never ask for 64 workers on 32 cores; a smaller
+  explicit number stands — the plan cuts, it never widens;
+* a FULL run that names no `--dist` of its own gets `tests.dist` (default `worksteal`): files
+  hand over to workers as they free up instead of pinning each file to one worker. A command
+  that names its own `--dist` keeps it, and a run that names nothing outside the plan falls to
+  the base conftest's `loadfile` — the fallback stands.
+* when pytest-xdist is missing, the worker and dist flags are stripped and one line says the run
+  is serial; the memory scope wraps a pytest argv with the resolved memory limit — env >
+  `tests.memory_limit_mb` setting > repository `[tool.clacoto.tests] memory_mib` in
+  pyproject.toml > shared default 3072 MiB — unless a cgroup cap or the command's own
+  `MemoryMax=` already holds it. The dry plan prints the winning memory value and its source.
 
-A selected (fast) run takes no slot, keeps its `-n` as given, and marks the child with
-`CLACOTO_TESTS_FAST=1` so the suite's `tests.run` event says honestly it was a selected run.
+A selected (fast) run takes no slot, stays serial unless the command names `-n` (then the same
+cap applies), and marks the child with `CLACOTO_TESTS_FAST=1` so the suite's `tests.run` event
+says honestly it was a selected run.
 Commands with explicit paths, filtered runs, non-pytest commands, runs already inside a sandbox
 (the `CLACOTO_TESTS_SANDBOX` marker — the outer run owns the budget) and trees with no git or no
 seam subscriber pass UNTOUCHED: the wrapper stays an OS sandbox, not a trap.
@@ -63,22 +67,25 @@ lands (`_tests_budget_slots_mirror`).
     python -m clacoto_tools.tests_.tests_budget            # who holds the full-suite slots now
     python -m clacoto_tools.tests_.tests_budget slots      # the cap, where it comes from, the holders
     python -m clacoto_tools.tests_.tests_budget slots 3    # set the cap (clamped to 1..cores)
-    python -m clacoto_tools.tests_.tests_sandbox --full -- pytest -q -n 8   # a chosen full run
+    python -m clacoto_tools.tests_.tests_sandbox --full -- pytest -q   # a chosen full run
 
 Search: which tests this change touches before running them, cap the machine's suite runs.
 """
 import argparse
+import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
 
 from clacoto_tools.config_.config_env import TESTS_SANDBOX_MARKER_ENV
-from clacoto_tools.config_.config_setting import (config_setting_legacy_import, config_setting_migrated,
-                                            config_setting_path, config_setting_set,
-                                            config_setting_state)
+from clacoto_tools.config_.config_setting import (config_setting_get,
+                                            config_setting_legacy_import,
+                                            config_setting_migrated, config_setting_path,
+                                            config_setting_set, config_setting_state)
 from clacoto_tools.git_.git_ref import git_ref_branch, git_ref_default_branch
 from clacoto_tools.tests_ import tests_seam
 
@@ -100,10 +107,21 @@ TESTS_BUDGET_ON_VALUE = '1'
 
 # The wrapper's CLI flag equivalent to the full-env switch.
 TESTS_BUDGET_FULL_FLAG = '--full'
+# The wrapper's CLI flag asking for the fast selection even when the setting is off.
+TESTS_BUDGET_FAST_FLAG = '--fast'
 
-# The xdist dist mode a FULL run gets when it names none: files hand over to workers as they
-# free up (measured −26% wall time over `loadfile` at -n 8, peak inside the same 3G scope).
-TESTS_BUDGET_FULL_DIST = 'worksteal'
+# The setting keys the budget reads through the one settings store (env > setting > default).
+TESTS_BUDGET_WORKERS_SETTING = 'tests.workers'
+TESTS_BUDGET_MEMORY_SETTING = 'tests.memory_limit_mb'
+TESTS_BUDGET_DIST_SETTING = 'tests.dist'
+TESTS_BUDGET_FAST_SETTING = 'tests.fast'
+
+# The per-repository memory need: `[tool.clacoto.tests] memory_mib = 4096` in pyproject.toml.
+# The explicit owner setting (env or stored) still wins, the shared default stays 3072.
+TESTS_BUDGET_MEMORY_REPO_TABLE = 'tool.clacoto.tests'
+TESTS_BUDGET_MEMORY_REPO_KEY = 'memory_mib'
+TESTS_BUDGET_MEMORY_REPO_KEYS = ('memory_mib', 'memory_limit_mb')
+TESTS_BUDGET_MEMORY_ENV = 'CLACOTO_TESTS_MEMORY_LIMIT_MB'
 
 # How many concurrent FULL-suite runs one machine allows when nothing says otherwise.
 TESTS_BUDGET_SLOTS = 2
@@ -232,7 +250,7 @@ def tests_budget_bare_suite(command, span) -> bool:
     return not expect_value                    # a dangling value-taking option is not our shape
 
 
-def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
+def tests_budget_plan(command, cwd='', env=None, full=False, fast=False) -> dict:
     """Decide what this command costs: the plan (kind, new command, lines, fast marker).
 
     Search: plan a sandbox test run, fast selection vs full suite decision, budget off switch.
@@ -247,15 +265,17 @@ def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
         cwd: the tree under test; empty — the process's current directory.
         env: the environment to read; empty — `os.environ`.
         full: the CLI `--full` flag (choosing the suite even when a selection exists).
+        fast: the CLI `--fast` flag (choosing the selection even when the setting is off).
 
     Returns:
-        dict: `{'kind', 'command', 'lines', 'fast', 'reason'}` — `kind` is `plain` (untouched),
-        `full` (the whole suite: slot and worker rewrite apply) or `selected` (paths appended);
-        `lines` are the decision lines to print before the run; `fast` marks a selected run.
+        dict: `{'kind', 'command', 'lines', 'fast', 'reason', 'memory'}` — `kind` is `plain`
+        (untouched), `full` (the whole suite: slot and worker rewrite apply) or `selected`
+        (paths appended); `lines` are the decision lines to print before the run; `fast` marks
+        a selected run; `memory` is the resolved memory state (`mib`, `source`, `path`).
     """
     env = os.environ if env is None else env
     out = {'kind': TESTS_BUDGET_PLAIN, 'command': [str(one) for one in command],
-           'lines': [], 'fast': False, 'reason': ''}
+           'lines': [], 'fast': False, 'reason': '', 'memory': None}
     if env.get(TESTS_BUDGET_OFF_ENV) == TESTS_BUDGET_ON_VALUE:
         return out
     if env.get(TESTS_SANDBOX_MARKER_ENV):
@@ -263,11 +283,21 @@ def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
     span = tests_budget_pytest_span(command)
     if span < 0 or not tests_budget_bare_suite(command, span):
         return out
+    out['memory'] = tests_budget_memory_state(cwd=cwd or os.getcwd(), env=env)
+    memory_line = _tests_budget_memory_line(out['memory'])
     if full or env.get(TESTS_BUDGET_FULL_ENV) == TESTS_BUDGET_ON_VALUE:
         why = TESTS_BUDGET_FULL_FLAG if full else f'{TESTS_BUDGET_FULL_ENV}=1'
         out.update(kind=TESTS_BUDGET_FULL, reason=f'full suite chosen ({why})')
         out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL — {out["reason"]}')
         _tests_budget_e2e_quarantine(out, env)
+        out['lines'].append(memory_line)
+        return out
+    if not _tests_budget_fast_requested(env=env, fast=fast):
+        out.update(kind=TESTS_BUDGET_FULL,
+                   reason='whole suite chosen — the fast lane was not requested')
+        out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL — {out["reason"]}')
+        _tests_budget_e2e_quarantine(out, env)
+        out['lines'].append(memory_line)
         return out
     decision = _tests_budget_select(cwd or os.getcwd())
     if not decision:
@@ -278,6 +308,7 @@ def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
         out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL ({len(reasons)} reason(s)) — '
                             + '; '.join(reasons))
         _tests_budget_e2e_quarantine(out, env)
+        out['lines'].append(memory_line)
         return out
     tests = [str(one) for one in decision.get('tests') or []]
     if not tests:
@@ -285,20 +316,27 @@ def tests_budget_plan(command, cwd='', env=None, full=False) -> dict:
                    reason='the selection found no affected test files — the suite runs as asked')
         out['lines'].append(f'{TESTS_BUDGET_MARK}: FULL — {out["reason"]}')
         _tests_budget_e2e_quarantine(out, env)
+        out['lines'].append(memory_line)
         return out
     total = int(decision.get('test_files') or 0)
-    changed = len(decision.get('changed') or [])
+    changed_paths = [str(one) for one in decision.get('changed') or []]
     base = str(decision.get('base') or '')
     out.update(kind=TESTS_BUDGET_SELECTED, fast=True,
                command=[str(one) for one in command] + tests)
-    of = f' of {total}' if total else ''
-    out['lines'].append(f'{TESTS_BUDGET_MARK}: {len(tests)}{of} test files selected vs '
-                        f'{base or "the working tree"} ({changed} changed file(s)) — '
-                        f'no full-suite slot taken')
+    changed_why = f'{len(changed_paths)} changed file(s)'
+    if changed_paths:
+        shown = ', '.join(changed_paths[:3])
+        changed_why += f': {shown}' + ('…' if len(changed_paths) > 3 else '')
+    out['lines'].append(
+        f'{TESTS_BUDGET_MARK}: fast selection {len(tests)} of {total} test files selected vs '
+        f'{base or "the working tree"} — {changed_why}; '
+        f'run all with {TESTS_BUDGET_FULL_ENV}=1 (or {TESTS_BUDGET_FULL_FLAG}); '
+        f'no full-suite slot taken')
+    out['lines'].append(memory_line)
     return out
 
 
-def tests_budget_execute(command, run, cwd='', env=None, full=False, out=None) -> int:
+def tests_budget_execute(command, run, cwd='', env=None, full=False, fast=False, out=None) -> int:
     """Plan the command, hold the slot across `run(argv, env)`, release after; the wrapper's body.
 
     Search: run the test command with its budget applied, slot around the sandboxed run.
@@ -315,13 +353,14 @@ def tests_budget_execute(command, run, cwd='', env=None, full=False, out=None) -
         cwd: the tree under test.
         env: the environment to read and extend; empty — `os.environ`.
         full: the CLI `--full` flag.
+        fast: the CLI `--fast` flag.
         out: the stream for the plan's lines; empty — stdout.
 
     Returns:
         int: the command's exit code.
     """
     env_map = dict(os.environ if env is None else env)
-    plan = tests_budget_plan(command, cwd=cwd, env=env_map, full=full)
+    plan = tests_budget_plan(command, cwd=cwd, env=env_map, full=full, fast=fast)
     stream = out if out is not None else sys.stdout
     for line in plan['lines']:
         print(line, file=stream, flush=True)
@@ -329,24 +368,34 @@ def tests_budget_execute(command, run, cwd='', env=None, full=False, out=None) -
     if plan['fast']:
         child[TESTS_BUDGET_FAST_ENV] = TESTS_BUDGET_ON_VALUE
     argv = plan['command']
+    xdist_ok = True
+    if tests_budget_pytest_span(argv) >= 0 and not tests_budget_xdist_available():
+        xdist_ok = False
+        argv = tests_budget_workers_strip(argv)
+        print(f'{TESTS_BUDGET_MARK}: pytest-xdist is not installed — running serially '
+              f'(no worker count)', file=stream, flush=True)
     slot = None
     if plan['kind'] == TESTS_BUDGET_FULL:
-        # The dist shape of a full run stands on its own, slot or no slot: worksteal unless the
-        # command already names a dist of its own.
-        argv = tests_budget_dist_apply(argv)
         slot = tests_budget_acquire(cwd=cwd, env=env_map, out=stream)
+        active = max(1, int(slot.get('active') or 1)) if slot else 1
+        width = tests_budget_workers(active, env=env_map)
+        if xdist_ok:
+            argv = tests_budget_workers_apply(argv, width, add=True)
+            argv = tests_budget_dist_apply(argv, env=env_map)
         if slot:
-            active = max(1, int(slot.get('active') or 1))
-            width = tests_budget_workers(active)
-            argv = tests_budget_workers_apply(argv, width)
             waited = float(slot.get('waited') or 0)
             if waited > 0:
                 child[TESTS_BUDGET_SLOT_WAIT_ENV] = f'{waited:.1f}'
+            workers_line = (f'-n ≤ {width} ({tests_budget_cores()} cores / {active} run(s))'
+                            if xdist_ok else 'serial (pytest-xdist missing)')
             print(f'{TESTS_BUDGET_MARK}: full-suite slot {slot["index"]} of {slot["count"]} — '
-                  f'{active} run(s) active, -n ≤ {width} ({tests_budget_cores()} cores '
-                  f'/ {active} run(s))'
+                  f'{active} run(s) active, {workers_line}'
                   + (f', waited {waited:.0f} s for the slot' if waited > 0 else ''),
                   file=stream, flush=True)
+    elif plan['kind'] == TESTS_BUDGET_SELECTED and xdist_ok:
+        # A small targeted run stays serial: the plan adds no worker count to a selection, and
+        # an explicit one is capped by the setting and the cores like any other ask.
+        argv = tests_budget_workers_apply(argv, tests_budget_workers(1, env=env_map))
     try:
         return run(argv, child)
     finally:
@@ -622,32 +671,90 @@ def tests_budget_cores() -> int:
         return max(1, os.cpu_count() or 1)
 
 
-def tests_budget_workers(active: int) -> int:
-    """The xdist width for a full run: cores divided by the full runs active now (at least 1).
+def tests_budget_workers_setting(env=None) -> int:
+    """The persisted `tests.workers` value (env > setting > default), at least one.
 
-    Search: derive pytest xdist workers from free cores and running slots.
+    Search: workers of one full test run setting, tests.workers read.
+    """
+    return max(1, int(config_setting_get(TESTS_BUDGET_WORKERS_SETTING, env=env)))
+
+
+def tests_budget_memory_state(cwd='', env=None) -> dict:
+    """The full-run memory limit and where it came from: env, setting, repo or default.
+
+    Search: memory limit source, per-repository test memory, tests.memory_limit_mb precedence.
+
+    A repository states its own need in `pyproject.toml` under `[tool.clacoto.tests]`
+    (`memory_mib`); an explicit owner value — the env override or a stored setting — still wins
+    over it. The shared default stays 3072 MiB.
+
+    Returns:
+        dict: `{'mib', 'source', 'path'}` — `source` is `env`, `setting`, `repo` or `default`;
+        `path` names the pyproject.toml when the repository's value won, else empty.
+    """
+    env_map = os.environ if env is None else env
+    row = config_setting_state(env=env_map)['rows'].get(TESTS_BUDGET_MEMORY_SETTING)
+    if row is not None and row.get('source') in ('env', 'setting'):
+        return {'mib': max(1, int(row['value'])), 'source': row['source'], 'path': ''}
+    repo = _tests_budget_repo_memory(cwd)
+    if repo is not None:
+        return {'mib': repo['mib'], 'source': 'repo', 'path': str(repo['path'])}
+    value = row['value'] if row is not None else config_setting_get(
+        TESTS_BUDGET_MEMORY_SETTING, env=env_map)
+    return {'mib': max(1, int(value)), 'source': 'default', 'path': ''}
+
+
+def tests_budget_memory_mib(env=None, cwd='') -> int:
+    """The effective full-run memory limit in MiB (env > setting > repo > default).
+
+    Search: memory limit of one full test run setting, tests.memory_limit_mb read.
+    """
+    return tests_budget_memory_state(cwd=cwd, env=env)['mib']
+
+
+def tests_budget_dist_mode(env=None) -> str:
+    """The persisted `tests.dist` xdist mode (env > setting > default).
+
+    Search: full-run xdist dist mode setting, tests.dist read.
+    """
+    return str(config_setting_get(TESTS_BUDGET_DIST_SETTING, env=env))
+
+
+def tests_budget_xdist_available() -> bool:
+    """Whether pytest-xdist is importable in this interpreter.
+
+    Search: pytest-xdist present check, xdist missing fall back serial.
+    """
+    try:
+        return importlib.util.find_spec('xdist') is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def tests_budget_workers(active: int, env=None) -> int:
+    """The xdist width for a full run: the setting, bounded by cores over active runs.
+
+    Search: derive pytest xdist workers from free cores and running slots, tests.workers cap.
 
     Args:
         active: how many FULL-suite runs hold a slot right now (this one included).
+        env: the environment to read the env override from; None — `os.environ`.
 
     Returns:
-        int: workers for one run, so N runs together never exceed the cores.
+        int: workers for one run, never above the setting and never above its share of cores.
     """
-    return max(1, tests_budget_cores() // max(1, int(active or 1)))
+    capacity = max(1, tests_budget_cores() // max(1, int(active or 1)))
+    return max(1, min(tests_budget_workers_setting(env), capacity))
 
 
-def tests_budget_dist_apply(command) -> list:
-    """Name `--dist worksteal` on a full run that does not name a dist of its own.
+def tests_budget_dist_apply(command, env=None) -> list:
+    """Name the configured dist mode on a full run that does not name a dist of its own.
 
-    Search: full-suite xdist dist mode, worksteal for whole-suite runs.
+    Search: full-suite xdist dist mode, worksteal for whole-suite runs, tests.dist setting.
 
-    A full suite hands files to workers as they free up (`worksteal`) instead of pinning each
-    file to one worker (`loadfile`, xdist's default and the base conftest's forcing): the
-    measured wall time of the base suite at -n 8 fell by a quarter, the memory peak stayed
-    inside the same 3G scope. A command that names its own `--dist` keeps it — the repository's
-    own choice stands, `loadfile` among them. The naming stands only when a worker count is
-    asked: a serial full run has no workers to distribute, and a bare pytest without xdist
-    would not know the flag at all.
+    A command that names its own `--dist` keeps it — the repository's own choice stands. The
+    naming stands only when a worker count is asked: a serial full run has no workers to
+    distribute, and a bare pytest without xdist would not know the flag at all.
     """
     argv = [str(one) for one in command]
     span = tests_budget_pytest_span(argv)
@@ -665,21 +772,21 @@ def tests_budget_dist_apply(command) -> list:
     if not workers_named:
         return argv
     argv.insert(span + 1, '--dist')
-    argv.insert(span + 2, TESTS_BUDGET_FULL_DIST)
+    argv.insert(span + 2, tests_budget_dist_mode(env))
     return argv
 
 
-def tests_budget_workers_apply(command, workers: int) -> list:
-    """Narrow the pytest span's `-n`/`--numprocesses` to `workers`; a smaller asked number stands.
+def tests_budget_workers_apply(command, workers: int, add: bool = False) -> list:
+    """Cap the pytest span's `-n`/`--numprocesses` to `workers`; optionally name one.
 
-    Search: rewrite xdist -n value in argv, numprocesses attached or separate form, cap auto.
+    Search: rewrite xdist -n value in argv, numprocesses attached or separate form, cap auto,
+    add the configured worker count to a run that names none.
 
-    The plan caps the parallel, it does not invent or widen it: a run without `-n` stays serial,
-    and a profile number already below the derived one stays — it is the repository's own
-    memory-tuned ceiling (the clacoto suite fits its 3G scope at `-n 8`; doubling workers would
-    not). An `auto`-like request carries no number to respect and takes the derived width.
-    All four spellings (`-n 8`, `-n8`, `--numprocesses 8`, `--numprocesses=auto`) fold in; only
-    the first occurrence is the worker count.
+    A smaller asked number stands; a bigger one falls to `workers`. With `add`, a run without a
+    worker count gets `-n <workers>` (the setting's value is the default of a full run); without
+    it, a run that names none stays serial. An `auto`-like request takes `workers`. All four
+    spellings (`-n N`, `-nN`, `--numprocesses N`, `--numprocesses=auto`) fold in; only the
+    first occurrence is the worker count.
     """
     argv = [str(one) for one in command]
     span = tests_budget_pytest_span(argv)
@@ -696,7 +803,97 @@ def tests_budget_workers_apply(command, workers: int) -> list:
         if tok.startswith('--numprocesses='):
             argv[i] = '--numprocesses=' + _tests_budget_narrow(tok.split('=', 1)[1], workers)
             return argv
+    if add:
+        argv.insert(span + 1, '-n')
+        argv.insert(span + 2, str(max(1, int(workers))))
     return argv
+
+
+def tests_budget_workers_strip(command) -> list:
+    """Drop the xdist worker flags from a pytest argv so a missing xdist runs serially.
+
+    Search: remove -n and --dist when pytest-xdist is missing, serial fallback argv.
+
+    The worker value forms (`-n N`, `-nN`, `--numprocesses N`, `--numprocesses=N`) and the dist
+    forms (`--dist MODE`, `--dist=MODE`) are removed together; a non-pytest command is returned
+    as it stands.
+    """
+    argv = [str(one) for one in command]
+    span = tests_budget_pytest_span(argv)
+    if span < 0:
+        return argv
+    out = argv[:span + 1]
+    i = span + 1
+    while i < len(argv):
+        tok = argv[i]
+        if tok in ('-n', '--numprocesses', '--dist'):
+            i += 2
+            continue
+        if ((tok.startswith('-n') and len(tok) > 2 and not tok.startswith('--'))
+                or tok.startswith('--numprocesses=') or tok.startswith('--dist=')):
+            i += 1
+            continue
+        out.append(tok)
+        i += 1
+    return out
+
+
+def tests_budget_memory_cap_mib(proc='/proc/self/cgroup', base='/sys/fs/cgroup') -> float:
+    """The memory ceiling this process already runs under, MiB; 0 — no ceiling.
+
+    Search: current cgroup memory limit, already inside a systemd memory scope.
+
+    Reads this process's own cgroup2 `memory.max`; an unrestricted cgroup, a foreign hierarchy or
+    a denied read answers 0 (no cap known). A cap already in force means the launch that started
+    us owns the memory limit, so the test mechanism does not wrap a second scope around it.
+    """
+    try:
+        rel = ''
+        with open(proc, encoding='utf-8') as handle:
+            for line in handle:
+                parts = line.rstrip('\n').split(':', 2)
+                if len(parts) == 3 and parts[0] == '0' and parts[2].startswith('/'):
+                    rel = parts[2]
+        if not rel:
+            return 0.0
+        raw = (Path(base) / rel.lstrip('/') / 'memory.max').read_text(encoding='utf-8').strip()
+    except (OSError, ValueError):
+        return 0.0
+    if raw in ('', 'max'):
+        return 0.0
+    try:
+        return round(int(raw) / 1048576.0, 1)
+    except ValueError:
+        return 0.0
+
+
+def tests_budget_memory_argv(command, env=None, cwd='') -> list:
+    """Run a pytest argv under the configured memory scope unless one is already in force.
+
+    Search: apply tests.memory_limit_mb to a test run, systemd-run MemoryMax wrapper.
+
+    The command's own `MemoryMax=` wins; a process already inside a memory-limited cgroup does
+    not get a second scope; no `systemd-run`, no user bus or a non-pytest command — the argv is
+    returned unchanged. The scope names the resolved MiB value (env > setting > repository
+    pyproject > default) and forbids swap, the shape the layer's test command carried as a
+    literal before the settings took it over.
+    """
+    argv = [str(one) for one in command]
+    if tests_budget_pytest_span(argv) < 0:
+        return argv
+    if any('MemoryMax=' in tok for tok in argv):
+        return argv
+    if tests_budget_memory_cap_mib() > 0:
+        return argv
+    env_map = os.environ if env is None else env
+    if not shutil.which('systemd-run', path=env_map.get('PATH')):
+        return argv
+    if not (env_map.get('DBUS_SESSION_BUS_ADDRESS')
+            or Path(f'/run/user/{os.getuid()}/bus').exists()):
+        return argv
+    mib = tests_budget_memory_state(cwd=cwd, env=env_map)['mib']
+    return ['systemd-run', '--user', '--scope', '-q', '-p', f'MemoryMax={mib}M',
+            '-p', 'MemorySwapMax=0', *argv]
 
 
 def tests_budget_summary(env=None) -> str:
@@ -713,6 +910,65 @@ def tests_budget_summary(env=None) -> str:
         return f'{TESTS_BUDGET_MARK}: the machine is quiet — {pool}'
     return f'{TESTS_BUDGET_MARK}: {pool} — ' + _tests_budget_holders_line(
         [(one['index'], one['record']) for one in holders])
+
+
+def _tests_budget_fast_requested(env: dict, fast: bool = False) -> bool:
+    """Whether this run asked for the fast lane: the flag, the env or the tests.fast setting."""
+    if bool(fast) or env.get(TESTS_BUDGET_FAST_ENV) == TESTS_BUDGET_ON_VALUE:
+        return True
+    return bool(config_setting_get(TESTS_BUDGET_FAST_SETTING, env=env))
+
+
+def _tests_budget_repo_memory(cwd=''):
+    """The repository's declared memory need: `{'mib', 'path'}` or None.
+
+    Reads the nearest `pyproject.toml` that carries `[tool.clacoto.tests] memory_mib`; a
+    malformed or out-of-range value is ignored so a typo never breaks a test run.
+    """
+    start = Path(cwd or os.getcwd()).resolve()
+    if start.is_file():
+        start = start.parent
+    for root in (start, *start.parents):
+        manifest = root / 'pyproject.toml'
+        if not manifest.is_file():
+            continue
+        try:
+            text = manifest.read_text(encoding='utf-8')
+        except OSError:
+            continue
+        if '[tool.clacoto.tests]' not in text:
+            continue
+        try:
+            import tomllib                       # noqa: PLC0415 — stdlib from 3.11
+            table = tomllib.loads(text).get('tool', {}).get('clacoto', {}).get('tests', {})
+        except (ImportError, ValueError, AttributeError):
+            continue
+        if not isinstance(table, dict):
+            continue
+        for key in TESTS_BUDGET_MEMORY_REPO_KEYS:
+            value = table.get(key)
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, int):
+                break
+            if 256 <= value <= 65536:
+                return {'mib': value, 'path': manifest}
+            break
+    return None
+
+
+def _tests_budget_memory_line(state: dict) -> str:
+    """One dry-plan line: the memory cap and the source that won."""
+    source = state.get('source')
+    if source == 'env':
+        why = f'env {TESTS_BUDGET_MEMORY_ENV}'
+    elif source == 'setting':
+        why = f'setting {TESTS_BUDGET_MEMORY_SETTING}'
+    elif source == 'repo':
+        why = f'repository pyproject.toml [{TESTS_BUDGET_MEMORY_REPO_TABLE}]'
+    else:
+        why = 'default'
+    return f'{TESTS_BUDGET_MARK}: memory cap {state.get("mib")} MiB ({why})'
 
 
 def _tests_budget_select(cwd):

@@ -15,7 +15,7 @@ import pytest
 import clacoto_tools.tests_.tests_budget as tb
 
 # The profile-shape command of the clacoto layer: the thing cards run bare.
-FULL_CMD = ['python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-n', '8']
+FULL_CMD = ['python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-n', '6']
 
 
 # ————— the pytest span and the bare-suite shape —————
@@ -24,7 +24,7 @@ def test_pytest_span_finds_the_invocation_behind_launchers():
     """The span is the pytest command word: bare, after an interpreter's -m, after systemd-run."""
     assert tb.tests_budget_pytest_span(['pytest', '-q']) == 0
     assert tb.tests_budget_pytest_span(FULL_CMD) == 2
-    cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=3G', '-p',
+    cmd = ['systemd-run', '--user', '--scope', '-q', '-p', 'MemoryMax=2G', '-p',
            'MemorySwapMax=0', '/venv/bin/python', '-m', 'pytest', '-q']
     assert tb.tests_budget_pytest_span(cmd) == 10
 
@@ -56,10 +56,10 @@ def test_dist_apply_names_worksteal_when_workers_are_asked():
     pytest word: files hand over to workers as they free up instead of pinning each file to
     one. Attached (`-n8`) spellings count as a worker count too."""
     assert tb.tests_budget_dist_apply(FULL_CMD) == \
-        ['python', '-m', 'pytest', '--dist', tb.TESTS_BUDGET_FULL_DIST, '-q', '-p',
-         'no:cacheprovider', '-n', '8']
+        ['python', '-m', 'pytest', '--dist', 'worksteal', '-q', '-p',
+         'no:cacheprovider', '-n', '6']
     assert tb.tests_budget_dist_apply(['python', '-m', 'pytest', '-n8', '-q']) == \
-        ['python', '-m', 'pytest', '--dist', tb.TESTS_BUDGET_FULL_DIST, '-n8', '-q']
+        ['python', '-m', 'pytest', '--dist', 'worksteal', '-n8', '-q']
 
 
 def test_dist_apply_leaves_a_serial_full_run_alone():
@@ -130,11 +130,14 @@ def test_plan_selected_appends_the_paths_and_reports_the_counts(monkeypatch):
     monkeypatch.setattr(tb, '_tests_budget_select',
                         lambda cwd: _dec(tests=['a_test.py', 'dir/b_test.py']))
 
-    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo', fast=True)
 
     assert plan['kind'] == tb.TESTS_BUDGET_SELECTED and plan['fast'] is True
     assert plan['command'] == FULL_CMD + ['a_test.py', 'dir/b_test.py']
-    assert '2 of 40 test files selected vs master' in plan['lines'][0]
+    line = plan['lines'][0]
+    assert 'fast selection 2 of 40 test files selected vs master' in line
+    assert 'run all with CLACOTO_TESTS_FULL=1' in line
+    assert 'changed file(s)' in line and 'no full-suite slot taken' in line
 
 
 def test_plan_full_decision_carries_the_reasons_and_takes_the_suite(monkeypatch):
@@ -145,7 +148,7 @@ def test_plan_full_decision_carries_the_reasons_and_takes_the_suite(monkeypatch)
     monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec(
         full=True, reasons=['conftest.py: conftest fixtures apply to the whole suite']))
 
-    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo', fast=True)
 
     assert plan['kind'] == tb.TESTS_BUDGET_FULL and plan['command'] == FULL_CMD
     assert 'FULL' in plan['lines'][0] and 'conftest fixtures' in plan['lines'][0]
@@ -158,7 +161,7 @@ def test_plan_empty_selection_still_runs_the_suite(monkeypatch):
     monkeypatch.delenv('CLACOTO_TESTS_TRIGGER', raising=False)
     monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec())
 
-    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo', fast=True)
 
     assert plan['kind'] == tb.TESTS_BUDGET_FULL
     assert 'no affected test files' in plan['lines'][0]
@@ -188,7 +191,7 @@ def test_plan_land_full_adds_the_e2e_filter(monkeypatch):
     monkeypatch.setattr(tb, '_tests_budget_select',
                         lambda cwd: _dec(full=True, reasons=['conftest.py changed']))
 
-    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo')
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo', fast=True)
 
     assert plan['kind'] == tb.TESTS_BUDGET_FULL
     assert plan['command'] == FULL_CMD + ['-m', 'not e2e']
@@ -204,7 +207,7 @@ def test_plan_full_without_the_land_trigger_keeps_e2e(monkeypatch):
     monkeypatch.delenv('CLACOTO_TESTS_TRIGGER', raising=False)
     monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec(full=True, reasons=['x']))
 
-    assert tb.tests_budget_plan(FULL_CMD, cwd='/repo')['command'] == FULL_CMD
+    assert tb.tests_budget_plan(FULL_CMD, cwd='/repo', fast=True)['command'] == FULL_CMD
 
 
 def test_plan_without_a_selector_answer_leaves_the_run_as_asked(monkeypatch):
@@ -213,7 +216,106 @@ def test_plan_without_a_selector_answer_leaves_the_run_as_asked(monkeypatch):
     monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
     monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: None)
 
-    assert tb.tests_budget_plan(FULL_CMD, cwd='/repo')['kind'] == tb.TESTS_BUDGET_PLAIN
+    assert tb.tests_budget_plan(FULL_CMD, cwd='/repo', fast=True)['kind'] == tb.TESTS_BUDGET_PLAIN
+
+
+def test_plan_defaults_to_the_whole_suite_without_a_fast_request(monkeypatch, tmp_path):
+    """No flag or setting: a bare suite is FULL and the selector is never asked."""
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    for name in ('CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_FAST', 'CLACOTO_TESTS_FAST_DEFAULT',
+                 'CLACOTO_TESTS_SANDBOX'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: (_ for _ in ()).throw(AssertionError('not asked')))
+
+    plan = tb.tests_budget_plan(FULL_CMD, cwd=str(tmp_path), env={})
+
+    assert plan['kind'] == tb.TESTS_BUDGET_FULL and plan['fast'] is False
+    assert plan['command'] == FULL_CMD
+    assert 'whole suite chosen' in plan['lines'][0]
+    assert plan['memory']['source'] == 'default'
+
+
+def test_plan_reads_the_tests_fast_setting(monkeypatch, tmp_path):
+    """tests.fast on makes a bare run select; an explicit full run still wins."""
+    from clacoto_tools.config_ import config_setting as cs
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    for name in ('CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_FAST', 'CLACOTO_TESTS_FAST_DEFAULT',
+                 'CLACOTO_TESTS_SANDBOX'):
+        monkeypatch.delenv(name, raising=False)
+    cs.config_setting_set({'tests.fast': True}, env={})
+    monkeypatch.setattr(tb, '_tests_budget_select', lambda cwd: _dec(tests=['a_test.py']))
+
+    plan = tb.tests_budget_plan(FULL_CMD, cwd='/repo', env={})
+    assert plan['kind'] == tb.TESTS_BUDGET_SELECTED and plan['fast'] is True
+    assert 'a_test.py' in plan['command']
+    assert tb.tests_budget_plan(FULL_CMD, cwd='/repo', full=True, env={})['kind'] \
+        == tb.TESTS_BUDGET_FULL
+
+
+def test_memory_repo_need_wins_over_the_shared_default_and_shows_in_the_plan(
+        monkeypatch, tmp_path):
+    """A repo's [tool.clacoto.tests] memory_mib outranks 3072 and the dry plan names its source."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'pyproject.toml').write_text(
+        '[tool.clacoto.tests]\nlints = ["docs"]\nmemory_mib = 4096\n', encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    monkeypatch.delenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_FULL', raising=False)
+
+    state = tb.tests_budget_memory_state(cwd=str(repo), env={})
+    assert state['mib'] == 4096 and state['source'] == 'repo'
+    plan = tb.tests_budget_plan(FULL_CMD, cwd=str(repo), env={})
+    assert plan['kind'] == tb.TESTS_BUDGET_FULL and plan['memory']['source'] == 'repo'
+    assert any('memory cap 4096 MiB' in line and 'pyproject.toml' in line
+               for line in plan['lines'])
+
+
+def test_memory_precedence_is_env_then_setting_then_repo_then_default(monkeypatch, tmp_path):
+    """The owner's explicit value (env or stored) beats the repo need; otherwise repo then 3072."""
+    from clacoto_tools.config_ import config_setting as cs
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'pyproject.toml').write_text('[tool.clacoto.tests]\nmemory_mib = 4096\n',
+                                         encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    monkeypatch.delenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', raising=False)
+
+    assert tb.tests_budget_memory_state(cwd=str(repo), env={})['source'] == 'repo'
+    cs.config_setting_set({'tests.memory_limit_mb': 2560}, env={})
+    state = tb.tests_budget_memory_state(cwd=str(repo), env={})
+    assert state['mib'] == 2560 and state['source'] == 'setting'
+    monkeypatch.setenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', '2048')
+    state = tb.tests_budget_memory_state(cwd=str(repo), env=os.environ)
+    assert state['mib'] == 2048 and state['source'] == 'env'
+    monkeypatch.delenv('CLACOTO_TESTS_MEMORY_LIMIT_MB')
+    cs.config_setting_set({'tests.memory_limit_mb': None}, env={})
+    plain = tmp_path / 'plain'
+    plain.mkdir()
+    assert tb.tests_budget_memory_state(cwd=str(plain), env={})['source'] == 'default'
+    assert tb.tests_budget_memory_state(cwd=str(plain), env={})['mib'] == 3072
+
+
+def test_memory_argv_reads_the_repository_need(monkeypatch, tmp_path):
+    """A repo need reaches the systemd-run scope; an explicit MemoryMax still wins."""
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'pyproject.toml').write_text('[tool.clacoto.tests]\nmemory_mib = 4096\n',
+                                         encoding='utf-8')
+    monkeypatch.setenv('CLACOTO_SETTINGS_FILE', str(tmp_path / 'settings.json'))
+    monkeypatch.delenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', raising=False)
+    monkeypatch.setattr(tb, 'tests_budget_memory_cap_mib', lambda: 0.0)
+    monkeypatch.setattr(tb.shutil, 'which', lambda *a, **k: '/usr/bin/systemd-run')
+    monkeypatch.setenv('DBUS_SESSION_BUS_ADDRESS', 'unix:path=/run/user/1/bus')
+
+    got = tb.tests_budget_memory_argv(['python', '-m', 'pytest', '-q'], env=os.environ,
+                                      cwd=str(repo))
+    assert 'MemoryMax=4096M' in got and 'MemorySwapMax=0' in got
+    assert tb.tests_budget_memory_argv(
+        ['python', '-m', 'pytest', '-p', 'MemoryMax=2G'], env=os.environ,
+        cwd=str(repo)) == ['python', '-m', 'pytest', '-p', 'MemoryMax=2G']
 
 
 # ————— the slot pool —————
@@ -290,25 +392,74 @@ def test_slot_dir_unwritable_runs_unscheduled(monkeypatch, tmp_path):
 # ————— the workers —————
 
 def test_workers_derive_from_cores_over_active_runs(monkeypatch):
-    """32 cores, two active full runs: 16 workers each — never 64 asks on 32 cores."""
+    """32 cores, two active full runs: 16 workers each — the setting can lower that, not raise it."""
     monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 32)
+    monkeypatch.setenv('CLACOTO_TESTS_WORKERS', '32')
 
     assert tb.tests_budget_workers(2) == 16
     assert tb.tests_budget_workers(1) == 32
     assert tb.tests_budget_workers(64) == 1          # a tiny machine still runs one worker
 
 
-def test_workers_apply_narrows_never_widens():
-    """A profile `-n 8` stands when the machine allows more and falls when it allows fewer;
-    `auto` takes the derived width; a run without xdist is left serial — the plan cuts, never widens."""
+def test_workers_default_and_setting_bounds(monkeypatch):
+    """The full run asks for the setting's workers (8 default), and the machine's cores / active
+    runs can still lower it; the env override outranks a stored value."""
+    from clacoto_tools.config_ import config_setting as cs
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 32)
+    monkeypatch.delenv('CLACOTO_TESTS_WORKERS', raising=False)
+    assert tb.tests_budget_workers_setting() == 8
+    assert tb.tests_budget_workers(1) == 8
+    cs.config_setting_set({'tests.workers': 4}, env={})
+    assert tb.tests_budget_workers_setting() == 4
+    assert tb.tests_budget_workers(1) == 4
+    monkeypatch.setenv('CLACOTO_TESTS_WORKERS', '6')
+    assert tb.tests_budget_workers_setting() == 6
+    assert tb.tests_budget_workers(2) == 6
+    monkeypatch.setenv('CLACOTO_TESTS_WORKERS', '64')
+    assert tb.tests_budget_workers(2) == 16          # cores / active runs still caps it
+    cs.config_setting_set({'tests.workers': 8}, env={})  # leave the stored default for later tests
+
+
+def test_workers_apply_caps_and_names_the_width(monkeypatch):
+    """An explicit smaller number stands, a larger one falls; `auto` takes the width; a run
+    without `-n` stays serial unless `add` names the configured value; xdist flags can be
+    stripped for a missing xdist."""
     assert tb.tests_budget_workers_apply(FULL_CMD, 16) == FULL_CMD   # asked 8, allowed 16: 8
     assert tb.tests_budget_workers_apply(FULL_CMD, 4)[-1] == '4'     # allowed 4: the ask falls
+    assert tb.tests_budget_workers_apply(['python', '-m', 'pytest', '-n', '3'], 8)[-1] == '3'
     assert tb.tests_budget_workers_apply(['python', '-m', 'pytest', '-n8'], 4)[-1] == '-n4'
     assert tb.tests_budget_workers_apply(['pytest', '--numprocesses=auto'], 6) == \
         ['pytest', '--numprocesses=6']
     assert tb.tests_budget_workers_apply(['pytest', '--numprocesses', 'auto'], 6) == \
         ['pytest', '--numprocesses', '6']
     assert tb.tests_budget_workers_apply(['python', '-m', 'pytest', '-q'], 16) == \
+        ['python', '-m', 'pytest', '-q']
+    assert tb.tests_budget_workers_apply(['python', '-m', 'pytest', '-q'], 6, add=True) == \
+        ['python', '-m', 'pytest', '-n', '6', '-q']
+    assert tb.tests_budget_workers_strip(['python', '-m', 'pytest', '-n', '6', '--dist',
+                                          'worksteal', '-q']) == \
+        ['python', '-m', 'pytest', '-q']
+
+
+def test_memory_setting_and_scope_prefix(monkeypatch):
+    """The memory limit comes from `tests.memory_limit_mb` (env over setting over default);
+    the scope wrapper names it and stands down for an explicit MemoryMax or a live cgroup cap."""
+    from clacoto_tools.config_ import config_setting as cs
+    monkeypatch.setenv('CLACOTO_TESTS_MEMORY_LIMIT_MB', '2048')
+    assert tb.tests_budget_memory_mib() == 2048
+    monkeypatch.delenv('CLACOTO_TESTS_MEMORY_LIMIT_MB')
+    cs.config_setting_set({'tests.memory_limit_mb': 4096}, env={})
+    assert tb.tests_budget_memory_mib() == 4096
+    monkeypatch.setattr(tb, 'tests_budget_memory_cap_mib', lambda: 0.0)
+    monkeypatch.setattr(tb.shutil, 'which', lambda *a, **k: '/usr/bin/systemd-run')
+    monkeypatch.setenv('DBUS_SESSION_BUS_ADDRESS', 'unix:path=/run/user/1/bus')
+    prefixed = tb.tests_budget_memory_argv(['python', '-m', 'pytest', '-q'])
+    assert prefixed[:4] == ['systemd-run', '--user', '--scope', '-q']
+    assert 'MemoryMax=4096M' in prefixed and 'MemorySwapMax=0' in prefixed
+    assert tb.tests_budget_memory_argv(['python', '-m', 'pytest', '-p', 'MemoryMax=2G']) == \
+        ['python', '-m', 'pytest', '-p', 'MemoryMax=2G']
+    monkeypatch.setattr(tb, 'tests_budget_memory_cap_mib', lambda: 3072.0)
+    assert tb.tests_budget_memory_argv(['python', '-m', 'pytest', '-q']) == \
         ['python', '-m', 'pytest', '-q']
 
 
@@ -333,7 +484,8 @@ def test_execute_selected_marks_the_child_and_skips_the_pool(monkeypatch, tmp_pa
         seen['env'] = env
         return 0
 
-    assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo', out=io.StringIO()) == 0
+    assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo', fast=True,
+                                   out=io.StringIO()) == 0
     assert seen['argv'][-1] == 'a_test.py'
     assert seen['env']['CLACOTO_TESTS_FAST'] == '1'
     assert tb.tests_budget_holders() == []
@@ -347,7 +499,7 @@ def test_execute_full_holds_a_slot_and_bounds_n(monkeypatch, tmp_path):
     monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
     monkeypatch.setattr(tb, '_tests_budget_select',
                         lambda cwd: _dec(full=True, reasons=['hub module']))
-    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 8)   # 8 cores / 1 run = 8: `-n 8` stands
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 8)   # 8 cores / 1 run = 8: the profile's `-n 6` stands
     inside = {}
 
     def run(argv, env):
@@ -357,11 +509,12 @@ def test_execute_full_holds_a_slot_and_bounds_n(monkeypatch, tmp_path):
         return 3
 
     out = io.StringIO()
-    assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', out=out) == 3
+    assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', fast=True,
+                                   out=out) == 3
 
     assert inside['holders'] == ['clacoto']
-    # the FULL run names the dist of its own; `-n 8` stands (8 cores / 1 run, not widened)
-    assert inside['argv'] == ['python', '-m', 'pytest', '--dist', tb.TESTS_BUDGET_FULL_DIST,
+    # the FULL run names the dist of its own; `-n 6` stands (8 cores / 1 run, not widened)
+    assert inside['argv'] == ['python', '-m', 'pytest', '--dist', 'worksteal',
                               *FULL_CMD[3:]]
     assert 'FULL (1 reason' in out.getvalue()
     assert 'full-suite slot 1 of 2' in out.getvalue()
@@ -369,7 +522,7 @@ def test_execute_full_holds_a_slot_and_bounds_n(monkeypatch, tmp_path):
 
 
 def test_execute_full_narrows_the_profile_number_under_contention(monkeypatch, tmp_path):
-    """Two active runs on 8 cores allow 4 each: the profile's `-n 8` is cut to `-n 4`."""
+    """Two active runs on 8 cores allow 4 each: the profile's `-n 6` is cut to `-n 4`."""
     _slot_env(monkeypatch, tmp_path)
     monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
     monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
@@ -383,10 +536,61 @@ def test_execute_full_narrows_the_profile_number_under_contention(monkeypatch, t
         seen['argv'] = argv
         return 0
 
-    tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', out=io.StringIO())
+    tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', fast=True,
+                            out=io.StringIO())
     tb.tests_budget_release(taken)
 
     assert seen['argv'][-1] == '4'                            # 8 cores / 2 runs = 4
+
+
+def test_execute_full_defaults_workers_from_the_setting(monkeypatch, tmp_path):
+    """A full run that names no `-n` gets the setting's workers; the dist mode comes from the
+    setting too, and the env override outranks the stored value."""
+    _slot_env(monkeypatch, tmp_path)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_WORKERS', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(full=True, reasons=['hub module']))
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 32)
+    monkeypatch.setenv('CLACOTO_TESTS_DIST', 'loadfile')
+    from clacoto_tools.config_ import config_setting as cs
+    cs.config_setting_set({'tests.workers': 5}, env={})
+    seen = {}
+
+    def run(argv, env):
+        seen['argv'] = argv
+        return 0
+
+    assert tb.tests_budget_execute(['python', '-m', 'pytest', '-q'], run,
+                                   cwd='/repo/clacoto', fast=True, out=io.StringIO()) == 0
+    argv = seen['argv']
+    assert argv[argv.index('-n') + 1] == '5'
+    assert argv[argv.index('--dist') + 1] == 'loadfile'
+    cs.config_setting_set({'tests.workers': 8}, env={})  # leave the stored default for later tests
+
+
+def test_execute_missing_xdist_runs_serially_with_one_line(monkeypatch, tmp_path):
+    """No pytest-xdist: the worker flags are dropped and one line says why, still under a slot."""
+    _slot_env(monkeypatch, tmp_path)
+    monkeypatch.delenv(tb.TESTS_BUDGET_FULL_ENV, raising=False)
+    monkeypatch.delenv('CLACOTO_TESTS_SANDBOX', raising=False)
+    monkeypatch.setattr(tb, '_tests_budget_select',
+                        lambda cwd: _dec(full=True, reasons=['hub module']))
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 8)
+    monkeypatch.setattr(tb, 'tests_budget_xdist_available', lambda: False)
+    seen = {}
+
+    def run(argv, env):
+        seen['argv'] = argv
+        return 0
+
+    out = io.StringIO()
+    assert tb.tests_budget_execute(FULL_CMD, run, cwd='/repo/clacoto', fast=True,
+                                   out=out) == 0
+    assert '-n' not in seen['argv'] and not any(one.startswith('-n') for one in seen['argv'])
+    assert '--dist' not in seen['argv']
+    assert out.getvalue().count('pytest-xdist is not installed') == 1
 
 
 # ————— the machine setting of the cap (persisted, bounded, journaled) —————
@@ -535,7 +739,7 @@ def test_execute_marks_the_child_with_the_slot_wait(monkeypatch, tmp_path):
         return 0
 
     out = io.StringIO()
-    tb.tests_budget_execute(FULL_CMD, run, cwd='/repo', out=out)
+    tb.tests_budget_execute(FULL_CMD, run, cwd='/repo', fast=True, out=out)
     assert seen['env']['CLACOTO_TESTS_SLOT_WAIT'] == '42.3'
     assert 'waited 42 s' in out.getvalue()
 

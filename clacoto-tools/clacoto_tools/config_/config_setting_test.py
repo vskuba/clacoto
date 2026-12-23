@@ -307,6 +307,7 @@ def test_the_tools_package_rows_are_the_seams_the_card_named():
     """The tools rows: test-run knobs, retro channels and the loop knobs tools read."""
     rows = cs.config_setting_registry()['rows']
     tools_keys = {
+        'tests.workers', 'tests.memory_limit_mb', 'tests.dist', 'tests.fast',
         'tests.slots', 'tests.sandbox_keep_failed', 'tests.sandbox_keep_max_age_hours',
         'retro.channels', 'loop.quiet_hours', 'loop.create_min_occurrences',
         'loop.create_min_sessions', 'loop.create_min_days', 'loop.improve_min_occurrences',
@@ -322,6 +323,10 @@ def test_the_tools_package_rows_are_the_seams_the_card_named():
     assert rows['tests.sandbox_keep_max_age_hours'].env == 'CLACOTO_TESTS_SANDBOX_MAX_AGE_HOURS'
     assert rows['tests.sandbox_keep_max_age_hours'].default == 24.0
     assert rows['tests.sandbox_keep_max_age_hours'].tab == 'tests'
+    assert rows['tests.workers'].default == 8 and rows['tests.workers'].tab == 'tests'
+    assert rows['tests.memory_limit_mb'].default == 3072
+    assert rows['tests.dist'].default == 'worksteal'
+    assert rows['tests.fast'].default is False
     assert rows['retro.channels'].kind == 'json'
     assert rows['retro.channels'].default == [{'name': 'native', 'tool': 'Agent', 'out': '',
                                                'in': '', 'out_field': 'prompt'}]
@@ -334,9 +339,12 @@ def test_the_tools_package_rows_are_the_seams_the_card_named():
     assert rows['loop.universal_min_occurrences'].default == 0
     assert rows['loop.universal_min_sessions'].default == 0
     assert rows['loop.universal_min_days'].default == 0
-    for key in tools_keys - {'tests.slots', 'tests.sandbox_keep_failed',
-                             'tests.sandbox_keep_max_age_hours'}:
+    for key in tools_keys - {
+            'tests.workers', 'tests.memory_limit_mb', 'tests.dist', 'tests.fast',
+            'tests.slots', 'tests.sandbox_keep_failed', 'tests.sandbox_keep_max_age_hours'}:
         assert rows[key].owner == 'config_/config_retro.py'
+    for key in ('tests.memory_limit_mb', 'tests.dist', 'tests.workers', 'tests.fast'):
+        assert rows[key].owner == 'tests_/tests_budget.py'
 
 
 def test_tools_rows_need_no_extension_discovery(monkeypatch):

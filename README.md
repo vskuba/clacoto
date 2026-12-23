@@ -156,7 +156,7 @@ An edit here is an edit of all projects at once: public function signatures must
 knowledge of any specific project does not come here. Universal tool changes belong to the
 `clacoto-tools/` member and run their own suite; core and plugin changes belong to the rest of
 the tree — a landing bumps and tags only the packages it touched. Rules — `.claude/CLAUDE.md` and
-`docs/`; the suite: `pytest -q -n 8` — a bare suite run lands in the test sandbox and is planned
-by `tests_budget`: the change's own tests by default, the whole suite under a machine-wide slot
-(`CLACOTO_TESTS_FULL=1` forces it; `--full` on the wrapper CLI, see `clacoto-tools/docs/tool/tests_sandbox.md`);
-in a project — via `clacoto.project.project_worktree test`.
+`docs/`; the suite: `pytest -q` — a bare suite run lands in the test sandbox and runs the whole
+suite by default; the fast selection of the change's own tests is opt-in (`--fast` or `tests.fast`),
+and a full run takes a machine-wide slot (`--full` on the wrapper CLI, see
+`clacoto-tools/docs/tool/tests_sandbox.md`); in a project — via `clacoto.project.project_worktree test`.

@@ -1164,16 +1164,33 @@ def test_land_refuses_a_default_branch_that_moved(tmp_path):
 
 # ————— profile, report, CLI —————
 
-def test_layer_defaults_carry_the_layer_src_and_the_worksteal_dist():
+def test_layer_defaults_carry_the_layer_src_and_read_the_settings():
     """The defaults work for a plugin repo and name the full-run shape: precheck/smoke carry
-    `{layer_src}` (a plugin's own src has no clacoto); the test default names the 3G memory
-    scope, `-n 8` and `--dist worksteal` — files hand over to workers as they free up."""
+    `{layer_src}` (a plugin's own src has no clacoto); the test default names no literal
+    worker count or memory limit — `{memory_max}` is filled from `tests.memory_limit_mb`,
+    and the workers and dist mode come from `tests.workers` / `tests.dist` in the sandbox."""
     defaults = di.DEPLOY_INTEGRATE_LAYER_DEFAULTS
     for name in ('precheck', 'smoke'):
         assert '{layer_src}' in defaults[name] and '{python}' in defaults[name]
     test = defaults['test']
-    assert 'MemoryMax=3G' in test and 'MemorySwapMax=0' in test
-    assert '-n 8' in test and '--dist worksteal' in test and '{python}' in test
+    assert 'MemoryMax={memory_max}' in test and 'MemorySwapMax=0' in test
+    assert '-n' not in test and '--dist' not in test and '{python}' in test
+
+
+def test_test_settings_are_read_through_the_registry(monkeypatch):
+    """Check timeout and kept logs read `tests.*` settings (env > setting)."""
+    from clacoto_tools.config_ import config_setting as cs
+    monkeypatch.setenv('CLACOTO_TESTS_CHECK_TIMEOUT_S', '17')
+    monkeypatch.setenv('CLACOTO_TESTS_LOG_KEEP', '2')
+    rows = cs.config_setting_registry()['rows']
+    assert (rows['tests.check_timeout_s'].default, rows['tests.log_keep'].default) == (3600, 5)
+    assert di._deploy_integrate_check_timeout() == 17.0
+    assert di._deploy_integrate_log_keep() == 2
+    monkeypatch.delenv('CLACOTO_TESTS_CHECK_TIMEOUT_S')
+    monkeypatch.delenv('CLACOTO_TESTS_LOG_KEEP')
+    cs.config_setting_set({'tests.check_timeout_s': 23, 'tests.log_keep': 3}, env={})
+    assert di._deploy_integrate_check_timeout() == 23.0
+    assert di._deploy_integrate_log_keep() == 3
 
 
 def test_profile_reads_json_and_missing_or_broken_is_empty(tmp_path):

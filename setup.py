@@ -15,7 +15,7 @@ from setuptools import setup
 # The directory holding this file and the requirements files.
 SOURCE_ROOT = os.path.dirname(os.path.abspath(__file__))
 # The extras halves — the requirements files beyond the core, one extra per file.
-EXTRA_HALVES = ('tools', 'doc', 'vision', 'rerank')
+EXTRA_HALVES = ('tools', 'doc', 'vision', 'rerank', 'dev')
 
 
 def _requirements_lines(name, core=()):

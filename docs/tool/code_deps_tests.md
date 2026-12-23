@@ -56,7 +56,8 @@ stays a real change and is judged as any other data file.
 ## 4. Known problems
 
 - **Nothing here runs the tests.** The runners are `deploy_integrate` (its test step is
-  fast by default) and the test-sandbox plan.
+  fast by default for a single branch; a bare sandbox run opts in with `--fast`,
+  `CLACOTO_TESTS_FAST=1`, or `tests.fast`) and the test-sandbox plan.
 - **A modified or removed hub definition stays a full run**, as does a change to a hub
   that a conftest imports. Only a purely additive hub edit is narrowed.
 - **A soft string reference is not an import** and forces nothing — do not rely on it to
@@ -68,6 +69,6 @@ stays a real change and is judged as any other data file.
   `cct code_deps_tests` is not a module name.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1996bce2
+page          8c71f599
 code_deps_tests a8412d55
 -->

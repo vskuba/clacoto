@@ -343,6 +343,34 @@ CONFIG_ENV_VARS = (
                  'switch the test-run budget plan off entirely (no selection, no slots, no worker '
                  'rewrite) — the escape hatch for measuring the machine',
                  owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_WORKERS',
+                 'workers of one full test run — outranks the stored tests.workers; named when '
+                 'the command asks no -n and the ceiling when it does, still bounded by cores '
+                 'and active full runs',
+                 default='8', owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_MEMORY_LIMIT_MB',
+                 'the MemoryMax of one full test run, MiB — outranks the stored '
+                 'tests.memory_limit_mb and a repository pyproject [tool.clacoto.tests] '
+                 'memory_mib; the integrate default, the precheck headroom and the test '
+                 'sandbox read it',
+                 default='3072', owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_DIST',
+                 'the xdist --dist mode a full run gets when the command names none — outranks '
+                 'the stored tests.dist',
+                 default='worksteal', owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_FAST_DEFAULT',
+                 'whether an ordinary whole-suite pytest run takes the fast test lane (1 — '
+                 'on; unset — the whole suite unless --fast is passed) — outranks the stored '
+                 'tests.fast; --full still forces the whole suite',
+                 default='0', owner='tests_/tests_budget.py'),
+    ConfigEnvVar('CLACOTO_TESTS_CHECK_TIMEOUT_S',
+                 'seconds one integration check command may run before it is stopped as a '
+                 'timeout — outranks the stored tests.check_timeout_s',
+                 default='3600', owner='deploy_/deploy_integrate.py'),
+    ConfigEnvVar('CLACOTO_TESTS_LOG_KEEP',
+                 'how many newest integration check logs one repository keeps — outranks the '
+                 'stored tests.log_keep',
+                 default='5', owner='deploy_/deploy_integrate.py'),
     ConfigEnvVar('CLACOTO_TESTS_SLOTS',
                  'how many concurrent FULL-suite test runs one machine allows (the slot cap) — '
                  'outranks the stored setting beside the slot locks; the Tests page shows and '
@@ -618,6 +646,8 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'CLAUDE_GATE_TEST_SANDBOX_PASS', 'CLAUDE_GATE_SHARED_TMP_PASS',
     'CLACOTO_TESTS_SANDBOX', 'CLACOTO_TESTS_SANDBOX_OFF', 'CLACOTO_TESTS_SANDBOX_REAL_HOME',
     'CLACOTO_TESTS_FULL', 'CLACOTO_TESTS_BUDGET_OFF', 'CLACOTO_TESTS_SLOTS',
+    'CLACOTO_TESTS_WORKERS', 'CLACOTO_TESTS_MEMORY_LIMIT_MB', 'CLACOTO_TESTS_DIST',
+    'CLACOTO_TESTS_FAST_DEFAULT', 'CLACOTO_TESTS_CHECK_TIMEOUT_S', 'CLACOTO_TESTS_LOG_KEEP',
     'CLACOTO_TESTS_SLOT_DIR', 'CLACOTO_TESTS_ALLOW_REAL_HOME',
     'TOOL_USAGE_FILE', 'TOOL_USAGE_OFF', 'TOOL_USAGE_SYNTHETIC', 'TOOL_USAGE_DECISIONS_PENDING',
     'TOOL_USAGE_DECISIONS_STATE', 'TOOL_CATALOG_CACHE', 'TOOL_CATALOG_CACHE_DIR',

@@ -61,6 +61,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.docs_.docs_about import DOCS_ABOUT_PAGE, docs_about_packaged
+from clacoto_tools.config_.config_setting import config_setting_get
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog, tool_catalog_module_name
@@ -2260,6 +2261,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     # A goal tile answers in five lines — label + state, value, counts, delta, the page link —
     # so it asks the renderer to grow with its content instead of a fixed pane.
     _TILE_PLACE = {'fit': True}
+    memory_fallback_mib = max(1, int(config_setting_get('tests.memory_limit_mb')))
     sections = [
         {'id': 'overview', 'title': 'Overview', 'group': 'General', 'order': 1,
          'description': 'Verdict, health tiles, flags, the daily load, projects',
@@ -3322,7 +3324,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'goal': goals['suite_p95']},
             {'type': 'kpi', 'id': 'mem_vs_cap', 'label': 'Memory vs cap', 'place': _TILE_PLACE,
              'format': 'pct', 'invert': True, 'anchor': 'mem_gauge',
-             'cap': {'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib', 'fallback': 3072,
+             'cap': {'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib', 'fallback': memory_fallback_mib,
                      'look_ratio': TESTS_MEM_LOOK_RATIO},
              'goal': goals['mem_vs_cap']},
             {'type': 'kpi', 'id': 'coverage', 'label': 'Modules with a test', 'place': _TILE_PLACE,
@@ -3340,7 +3342,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                  'projects': {'num': 'full_fail', 'den': 'runs_full'}},
                 {'id': 'memory', 'tile': 'mem_vs_cap', 'page': 'clacoto', 'short': 'memory',
                  'check': 'cap_share', 'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib',
-                 'fallback': 3072, 'look_ratio': TESTS_MEM_LOOK_RATIO,
+                 'fallback': memory_fallback_mib, 'look_ratio': TESTS_MEM_LOOK_RATIO,
                  'text': '{name} peaked at {t} MiB — {p} % of its {d} MiB cap',
                  'clear': 'No suite run crossed its memory cap'},
                 {'id': 'slowing', 'page': 'clacoto', 'short': 'the suite slows',
@@ -3392,11 +3394,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # One bar per repo against the cap the run actually got — the memory wall in one
             # glance; the tick is the look ratio the deploy precheck memory check warns at.
             {'type': 'gauge', 'id': 'mem_gauge', 'title': 'Suite memory: run peak vs its cap, MiB',
-             'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib', 'fallback': 3072,
+             'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib', 'fallback': memory_fallback_mib,
              'look_ratio': TESTS_MEM_LOOK_RATIO, 'unit': 'MiB', 'top': 8,
              'note': 'the tallest run of the window per repo, against the MemoryMax that run ran '
-                     'under; a repo whose runs recorded no cap is drawn against 3,072 MiB and '
-                     'the bar says so'},
+                     f'under; a repo whose runs recorded no cap is drawn against '
+                     f'{memory_fallback_mib:,} MiB and the bar says so'},
             {'type': 'bar', 'id': 'slow_bars', 'title': 'Slowest tests, median sec',
              'items': 'slowest', 'stat': 'median', 'top': 6},
             {'type': 'table', 'id': 'repos_table', 'title': 'Repos', 'items': 'projects',
@@ -3419,20 +3421,30 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'top': 8, 'newest': True},
             {'type': 'slots', 'id': 'slots', 'title': 'Full-suite slots', 'state': {},
              'wait_born': TOOL_STATS_SLOT_WAIT_BORN},
-            {'type': 'list', 'id': 'tests_goals', 'title': 'Current thresholds', 'lines': [
-                f"Full runs OK: goal ≥ {goals['tests_full_ok']['good']} %, red under "
-                f"{goals['tests_full_ok']['bad']} %; suite p95: ≤ "
-                f"{goals['suite_p95']['good']} s, red over {goals['suite_p95']['bad']} s — both "
-                'proposed, marked NEW until the owner sets them',
-                f"Memory: the look line sits at {int(TESTS_MEM_LOOK_RATIO * 100)} % of the run's "
-                'own cap (the deploy precheck ratio), red at the cap itself; runs that recorded '
-                'no cap read against 3,072 MiB',
-                f"Coverage: goal ≥ {goals['coverage']['good']} %, red under "
-                f"{goals['coverage']['bad']} % — co-located `*_test.py` files only, no line claim",
-                'Slot wait: amber when any run queued, red past '
-                f"{goals['slot_wait']['bad']} s of summed queue time",
-                'Goals live in one file: `.clacoto/report_goals.json` — every tile on every '
-                'guard-rail page reads the same thresholds']},
+            {'type': 'knobs', 'id': 'tests_goals', 'title': 'Current thresholds', 'items': [
+                {'label': 'Full runs OK',
+                 'value': f"goal ≥ {goals['tests_full_ok']['good']} %, red under "
+                          f"{goals['tests_full_ok']['bad']} %",
+                 'title': 'proposed, marked NEW until the owner sets it'},
+                {'label': 'Suite p95',
+                 'value': f"≤ {goals['suite_p95']['good']} s, red over "
+                          f"{goals['suite_p95']['bad']} s",
+                 'title': 'proposed, marked NEW until the owner sets it'},
+                {'label': 'Memory look line',
+                 'value': f"{int(TESTS_MEM_LOOK_RATIO * 100)} % of the run's own cap",
+                 'title': 'the deploy precheck ratio; red at the cap itself; a run that recorded '
+                          f'no cap reads against {memory_fallback_mib:,} MiB'},
+                {'label': 'Coverage',
+                 'value': f"goal ≥ {goals['coverage']['good']} %, red under "
+                          f"{goals['coverage']['bad']} %",
+                 'title': 'co-located *_test.py files only, no line claim'},
+                {'label': 'Slot wait',
+                 'value': f"red past {goals['slot_wait']['bad']} s summed queue time",
+                 'title': 'amber when any run queued'},
+                {'label': 'Goals file', 'value': '.clacoto/report_goals.json',
+                 'title': 'every tile on every guard-rail page reads the same thresholds'},
+             ],
+             'settings': {'href': '#settings|tests', 'label': 'Settings →'}},
         ]},
         # The lint-debt trail lives in its own "Core" group (guard-rail redesign, owner 21.12):
         # debt is a STATE, not a daily rate — every day carries each repo's last measurement

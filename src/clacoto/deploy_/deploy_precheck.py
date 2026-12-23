@@ -54,7 +54,7 @@ every deploy, and it is needed exactly every time.
 | `private`     | `code_private`    | traces of the private machine — public repositories only; private repos skip the words; routable IPv4, real-domain e-mail still run |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
 | `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |
-| `memory`      | journal `tests.memory` | the last full suite's peak RSS took more than 85 % of the check profile's `MemoryMax` — the next run risks the OOM wall (`look`, never a stop) |
+| `memory`      | journal `tests.memory` | the last full suite's peak RSS took more than 85 % of `tests.memory_limit_mb` — the next run risks the OOM wall (`look`, never a stop) |
 
 ## ⚠⚠ Two scopes, and the split is not cosmetic
 
@@ -2323,19 +2323,22 @@ def _check_hooks(base: Path, going) -> list[dict]:
 
 
 def _check_memory(base: Path, going) -> list[dict]:
-    """Suite memory headroom: the last full run's peak against the check profile's `MemoryMax` —
+    """Suite memory headroom: the last full run's peak against the configured memory cap —
     a `look` past 85 %, never a stop.
 
-    ⚠ Like `smoke`, a fact of the machine and the profile rather than the change: the number is
-    the `tests.memory` journal event the isolation plugin writes (worker peaks summed), the cap
-    the profile's test command names (the layer default elsewhere). No cap in the command or no
+    ⚠ Like `smoke`, a fact of the machine and the settings rather than the change: the number
+    is the `tests.memory` journal event the isolation plugin writes (worker peaks summed); the
+    cap is a `MemoryMax` named by the profile's test command when it has one, otherwise the
+    `tests.memory_limit_mb` setting (env > setting > repo pyproject > default). No cap and no
     full-suite record yet — an honest note, not a verdict.
     """
+    from clacoto_tools.tests_.tests_budget import tests_budget_memory_mib
+
     check = 'memory'
     main = config_root_main_root(Path(base).resolve())
     profile = deploy_integrate_profile(main)
     command = str(profile.get('test') or DEPLOY_INTEGRATE_LAYER_DEFAULTS.get('test', ''))
-    limit_mib = _memory_limit_mib(command)
+    limit_mib = _memory_limit_mib(command) or float(tests_budget_memory_mib(cwd=str(base)))
     if not limit_mib:
         return [_note(check, 'the test command names no MemoryMax — no headroom to measure')]
     events = [one for one in clacoto_journal_events('tests.memory')

@@ -56,7 +56,7 @@ class TestTheProgram:
         ('/usr/local/bin/python -m pytest', '/usr/local/bin/python'),
         ('2>err ls', 'ls'),
         ('-x flag first', 'flag'),
-        ('systemd-run -q -p MemoryMax=3G python -m pytest', 'python'),
+        ('systemd-run -q python -m pytest', 'python'),
         ('', ''),
     ])
     def test_the_program_word(self, segment, expected):

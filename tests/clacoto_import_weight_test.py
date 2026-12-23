@@ -2,7 +2,7 @@
 
 Every xdist worker collects every test file, so anything a package or a test module
 imports at module top lands in all workers at once. The full suite must fit a small
-container (peak RSS well under 3 GB with `-n 8`), so the heavy optional stacks stay
+container (peak RSS well under the configured memory limit), so the heavy optional stacks stay
 behind run-time imports. These tests pin the rule:
 
 * importing every `clacoto` package (and the browser pool) loads no forbidden heavy
