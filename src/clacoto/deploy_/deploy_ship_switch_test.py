@@ -1088,6 +1088,9 @@ def test_slow_switch_rolls_back_to_the_previous_release(tmp_path, monkeypatch):
     _attack_slow_switch(monkeypatch)
     second = go()
     assert not second['ok']
+    row = _row(second, 'switch')
+    assert row['result'] == 'failed' and row['reason'] == 'switch_timeout'
+    assert 'switch timed out after' in row['detail']
     assert ds._ship_current_stamp(Path(first['data_dir'])) == previous, second['error']
 
 

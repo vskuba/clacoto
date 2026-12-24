@@ -151,6 +151,8 @@ def test_previous_generation_deleted_says_so_before_the_switch(tmp_path, monkeyp
     assert row['result'] == 'failed' and row['reason'] == 'previous_missing'
     assert old_stamp in row['detail'] and 'still on' in row['detail'] and 'next:' in row['detail']
     assert not any(one['step'] == 'publish' for one in res['steps'])
+    payload = json.loads(Path(res['release']['path']).read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed' and 'previous generation' in payload['reason']
 
 
 def test_no_space_on_disk_during_the_real_build(tmp_path, monkeypatch):
