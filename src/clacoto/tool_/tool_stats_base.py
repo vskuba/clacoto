@@ -142,8 +142,8 @@ def tool_stats_base_window(days: list, hours: list, now: float, interval: str = 
 
     One answer for every consumer — the terminal summary, the report meta the page reads, and
     every section. `24h` selects the last 24 hour slots (falling back to the current day only for
-    an old model that ships no hour keys); `Nd` selects every day bucket touched by the rolling
-    epoch span `[now - n * 86400, now]`, including a partial first and last day; `all` selects
+    an old model that ships no hour keys); `Nd` selects exactly N calendar
+    days, today among them, and the N days before them, so no day stands in both; `all` selects
     every day bucket with no previous span; `custom` is the exact chosen local-day range
     (inclusive) and the same number of calendar days immediately before it. `since`/`until` are
     the custom local-day strings. The return is `{family: 'hour'|'day', current: [...],
@@ -1246,21 +1246,19 @@ def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '
 
 
 def _tool_stats_base_window_nd(days: list, hours: list, now: float, n: int) -> dict:
-    """The rolling N-day window and the immediately preceding equal-length window.
+    """The last N calendar days, today among them, and the N calendar days before them.
 
-    The window is `[now - n * 86400, now]`, not the last N calendar-day rows: the first and the
-    last bucket may both be partial and both belong to the answer. The previous window is
-    `[now - 2n * 86400, now - n * 86400]`; its first and last partial buckets are included the
-    same way, so it is the immediately preceding equal-length span even when the two spans share
-    the boundary day as one bucket.
+    The data stand in whole-day buckets, so a day belongs to one window only: a boundary day in
+    both would be counted twice, and `7d` would hold eight dates.
     """
     if n <= 0:
         return {'family': 'day', 'current': list(days), 'previous': []}
     if not float(now or 0):
         return {'family': 'day', 'current': list(days[-n:]), 'previous': list(days[-2 * n:-n])}
     end_day = tool_stats_base_day_key(now)
-    cur_start = tool_stats_base_day_key(now - n * 86400)
-    prev_start = tool_stats_base_day_key(now - 2 * n * 86400)
+    today = date.fromisoformat(end_day)
+    cur_start = (today - timedelta(days=n - 1)).isoformat()
+    prev_start = (today - timedelta(days=2 * n - 1)).isoformat()
     current = [d for d in days if cur_start <= d <= end_day]
-    previous = [d for d in days if prev_start <= d <= cur_start]
+    previous = [d for d in days if prev_start <= d < cur_start]
     return {'family': 'day', 'current': current, 'previous': previous}

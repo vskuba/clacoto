@@ -878,44 +878,44 @@ def test_model_summary_deltas(tmp_path):
 
 
 def test_model_interval_and_previous_days(tmp_path):
-    """Interval selection picks 24h (rolling, the hour family)/Nd/all through the shared rolling
-    window helper: an Nd span includes the partial first and last day buckets it touches, and its
-    previous span is the immediately preceding equal-length epoch interval."""
+    """Interval selection picks 24h (rolling, the hour family)/Nd/all through the shared window
+    helper: an Nd span is N dates with today, its previous span the N dates before them."""
     model = _model(tmp_path)
     days = model['days']
     hours = model['hours']
     assert _tool_stats_interval_days(model, 'all') == days
     assert _tool_stats_interval_days(model, '24h') == hours[-24:]
     assert _tool_stats_interval_days(model, 'today') == hours[-24:]   # the legacy name rides 24h
-    assert _tool_stats_interval_days(model, '1d') == days[-2:]
+    assert _tool_stats_interval_days(model, '1d') == days[-1:]
     last2 = _tool_stats_interval_days(model, '2d')
-    assert last2 == days[-3:]
+    assert last2 == days[-2:]
     prev = _tool_stats_previous_days(model, last2, '2d')
-    assert prev == days[-5:-2]                  # the equal-length rolling span before it
+    assert prev == days[-4:-2]                  # the same number of days right before it
     assert _tool_stats_previous_days(model, days, 'all') == []  # "all" has no previous
     sel = _tool_stats_interval_days(model, '24h')
     assert _tool_stats_previous_days(model, sel, '24h') == hours[-48:-24]
     # the same window answer is published for the page, without a second window formula
     wins = model['meta']['windows']
     assert wins['24h']['current'] == hours[-24:]
-    assert wins['7d']['current'][0] == days[-8] and wins['7d']['current'][-1] == days[-1]
+    assert wins['7d']['current'][0] == days[-7] and wins['7d']['current'][-1] == days[-1]
 
 
 def test_shared_rolling_window_helper_boundaries():
-    """The shared helper's rolling spans at 00:30 local: 7d/1d include both partial edge days, the
-    previous span is the immediately preceding equal-length epoch interval, 24h is the hour
-    family, custom is the exact chosen range and all has no previous interval."""
+    """The shared helper's spans at 00:30 local: 7d/1d hold exactly that many dates with today,
+    the previous span is the same number of dates right before them, 24h is the hour family,
+    custom is the exact chosen range and all has no previous interval."""
     now = datetime(2026, 12, 21, 0, 30, 0).timestamp()
     days = [tool_stats_base_day_key(now - i * 86400) for i in range(40, -1, -1)]
     hours = tool_stats_base_hour_slots(now)
     week = tool_stats_base_window(days, hours, now, '7d')
     assert week['family'] == 'day'
-    assert week['current'][0] == '2026-12-14' and week['current'][-1] == '2026-12-21'
-    assert len(week['current']) == 8            # not the old days.slice(-7)
-    assert week['previous'][0] == '2026-12-07' and week['previous'][-1] == '2026-12-14'
+    assert week['current'][0] == '2026-12-15' and week['current'][-1] == '2026-12-21'
+    assert len(week['current']) == len(week['previous']) == 7
+    assert not set(week['current']) & set(week['previous'])     # no day is counted twice
+    assert week['previous'][0] == '2026-12-08' and week['previous'][-1] == '2026-12-14'
     one = tool_stats_base_window(days, hours, now, '1d')
-    assert one['current'] == ['2026-12-20', '2026-12-21']
-    assert one['previous'] == ['2026-12-19', '2026-12-20']
+    assert one['current'] == ['2026-12-21']
+    assert one['previous'] == ['2026-12-20']
     day = tool_stats_base_window(days, hours, now, '24h')
     assert day['family'] == 'hour'
     assert day['current'] == hours[-24:] and day['previous'] == hours[-48:-24]

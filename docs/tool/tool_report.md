@@ -28,7 +28,8 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_stats 7d --project clacoto
 ```
 
 The positional interval is `24h`, `7d`, `30d`, `90d` or `all` (default `30d`); the HTML switches
-the interval client-side. The legacy name `today` maps to the rolling `24h` wherever an interval
+the interval client-side. `7d` is exactly seven dates, today among them, and it is compared with
+the seven dates before. The legacy name `today` maps to the rolling `24h` wherever an interval
 is read. `--days N` is the legacy exact-N-days collection. `--since` and `--until` take
 `YYYY-MM-DD`; `--project` takes a name or a folder, `--root` the project root. `--json` prints the
 model and writes no HTML. `--hide-queries` reduces query texts to top words for a shareable page;
@@ -223,7 +224,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4270e65d
+page          7f69bbb4
 tool_stable_test_clock 48b296a7
 tool_stats    83de736f
 tool_stats_changes bec162a6

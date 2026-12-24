@@ -48,7 +48,8 @@ The About page renders its fact lists from the code (`docs_blocks`), not from th
 The model is `{version, meta, days, hours, sections}`. `meta` carries title/project/root/stamp,
 `mode` (`live` or `static`), the initial `interval` and the `projects` filter options; `days` are
 the ordered day labels; `hours` are the ordered local hour slots (`YYYY-MM-DDTHH`,
-`TOOL_STATS_HOUR_BUCKETS` = 48 of them). A rolling `24h` selection reads the last 24; inside a
+`TOOL_STATS_HOUR_BUCKETS` = 48 of them). An `Nd` selection is N dates with today, its
+previous one the N dates before. A rolling `24h` selection reads the last 24; inside a
 section's `data` an hour bucket is a sibling key of the day keys with the same shape, and `'T' in
 key` tells them apart (`tool_stats_base_is_hour_key`). A selection is always one family; a source
 without hour buckets reads the calendar days the window touches (`_tool_stats_family_days`). A
@@ -119,6 +120,6 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          33b403ad
-tool_stats_base 129762be
+page          82b44caf
+tool_stats_base 6a250016
 -->
