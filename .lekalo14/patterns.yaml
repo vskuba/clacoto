@@ -19,6 +19,7 @@ tool:
     contain: ["Search: *", "Documentation: *"]
   code:
     not_contain: ["*ConfigSetting(key*", "*EventRecord(kind*", "*ServiceRecord(name*"]
+  validators: [headless_chrome]
 
 test:
   description: The tests of one module
@@ -28,6 +29,7 @@ test:
     - "**/project_test.py"
   code:
     contain: "def test_*(*"
+  validators: [headless_chrome]
 
 test_helper:
   description: The helpers of the tests of one module
