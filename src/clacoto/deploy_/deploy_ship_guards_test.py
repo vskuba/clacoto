@@ -961,3 +961,59 @@ def test_status_service_record_errors_are_reported(tmp_path, monkeypatch):
 
     assert got['ok'], got['error']
     assert 'service records cannot be read: ext: bad record' in got['running']['error']
+
+
+def test_publish_not_installed_after_update_is_named(tmp_path, monkeypatch):
+    """When the entry vanishes after the update, publish says it was not installed."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    real_info = dw.deploy_plugin_installed_info
+    calls = []
+
+    def info(main, claude_home=None):
+        got = real_info(main, claude_home)
+        calls.append(got)
+        if len(calls) == 2:
+            return {**got, 'installed': False, 'commit': '', 'version': ''}
+        return got
+
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    row = _row(res, 'publish')
+    assert row['result'] == 'failed' and row['reason'] == 'plugin_verify_failed'
+    assert 'is not installed after the update' in row['detail']
+    assert res['release']['result'] == 'checked'
+
+
+def test_publish_version_stale_after_update_is_named(tmp_path, monkeypatch):
+    """An installed version different from the manifest fails publish."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    real_info = dw.deploy_plugin_installed_info
+    calls = []
+
+    def info(main, claude_home=None):
+        got = real_info(main, claude_home)
+        calls.append(got)
+        if len(calls) == 2:
+            return {**got, 'installed': True, 'commit': '', 'version': '9.9.9'}
+        return got
+
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    row = _row(res, 'publish')
+    assert row['result'] == 'failed' and row['reason'] == 'plugin_stale'
+    assert 'installed version 9.9.9 != manifest' in row['detail']
+    assert res['release']['result'] == 'checked'
