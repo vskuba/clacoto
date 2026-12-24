@@ -197,6 +197,32 @@ def _ship_release_prepare(data_dir, main, head, claude_home, update):
             'dropped': dropped}
 
 
+def _ship_current_list_stamp(data_dir):
+    """The stamp inside the current generation, not merely its directory name.
+
+    A session sibling keeps its own stamp in the metadata and its directory carries `~<ns>`.
+    That suffix names no release list; the stamp inside it does. A generation without metadata
+    falls back to its directory name, as before.
+    """
+    folder = _ship_current_stamp(data_dir)
+    if not folder:
+        return ''
+    target = Path(data_dir) / DEPLOY_SHIP_VENVS_DIR / folder
+    try:
+        payload = json.loads((target / '.clacoto-release.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        payload = None
+    if isinstance(payload, dict):
+        stamp = str(payload.get('stamp') or '').strip()
+        if stamp:
+            return stamp
+    try:
+        marked = (target / '.clacoto-plugin-stamp').read_text(encoding='utf-8').strip()
+    except OSError:
+        marked = ''
+    return marked or folder
+
+
 def _ship_release_base(data_dir):
     data = Path(data_dir)
     link = data / DEPLOY_SHIP_VENVS_DIR / DEPLOY_SHIP_CURRENT_LINK
@@ -205,7 +231,7 @@ def _ship_release_base(data_dir):
     except OSError as bad:
         raise RuntimeError(f'cannot inspect current release link {link}: {bad}') from bad
     if has_link:
-        stamp = _ship_current_stamp(data)
+        stamp = _ship_current_list_stamp(data)
         current = _ship_read_release(data / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json') if stamp else None
         # A generation before release lists has no base: packages come from discovery.
         return current or {'packages': [], 'locked': {}}

@@ -103,8 +103,12 @@ Search: environments on the machine and who writes each, project venv versus plu
   command in its log and in the release row. Session start removes an unfinished directory
   without metadata and a stale `.current-*` temporary link as before, but no finished
   generation, not even after a day. A session build that finds a finished generation under its
-  target name takes a fresh sibling name, and so does a release build. A named environment moves even when it is
-  one of the two newest; current, previous and a live one never move.
+  target name takes a fresh sibling name. A release build never gives its stamp a sibling name:
+  a finished `venvs/<stamp>` is reused only when its stored list, every installed distribution,
+  every file hash in each `RECORD`, `pip check` and the probe all agree; any difference refuses
+  and names `cct deploy_.deploy_env --apply <stamp>`, leaving it in place and never building
+  over it. When a person names a generation, even one of the two newest, it moves; current,
+  previous and a live one never move.
 
 The legacy in-place `venv/` is kept as a discovery source and fallback address. A release
 build never copies its packages; the first-install session sync may carry its non-pinned

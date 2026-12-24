@@ -564,7 +564,7 @@ def test_real_release_incompatible_demands_stop_before_build(tmp_path, monkeypat
 
 
 def test_real_release_going_back_builds_the_earlier_list_again(tmp_path, monkeypatch):
-    """Returning to an earlier list builds that generation again; it is not reused."""
+    """Returning to an earlier list takes its checked generation, not a rebuild."""
     repo, _remote = _make_release_repo(tmp_path)
     claude = tmp_path / 'claude'
     _use_real_release_env(monkeypatch)
@@ -589,12 +589,52 @@ def test_real_release_going_back_builds_the_earlier_list_again(tmp_path, monkeyp
     assert again['ok'], again['error']
     assert again['release']['stamp'] == old_stamp
     assert ds._ship_current_stamp(data) == old_stamp
-    assert _row(again, 'build')['result'] == 'ok'
+    row = _row(again, 'build')
+    assert row['result'] == 'ok'
+    assert row['detail'].startswith(f'took the finished environment {old_stamp}: ')
+    assert not list((data / 'venvs').glob(old_stamp + '~*'))
     done = subprocess.run([str(data / 'venvs' / 'current' / 'bin' / 'python'), '-c',
                            'import importlib.metadata as m; print(m.version("clacoto"))'],
                           capture_output=True, text=True, timeout=60,
                           env={**os.environ, 'PYTHONPATH': ''})
     assert done.returncode == 0 and done.stdout.strip() == '0.1.0', done.stderr
+
+
+def test_real_release_rolls_back_to_a_session_sibling_current(tmp_path, monkeypatch):
+    """A failed release returns current to the exact session sibling folder it found."""
+    repo, _remote = _make_release_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _use_real_release_env(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    data = Path(first['data_dir'])
+    old_stamp = first['release']['stamp']
+    venvs = data / 'venvs'
+    sibling = old_stamp + '~session'
+    old = venvs / old_stamp
+    os.rename(old, venvs / sibling)
+    (venvs / sibling / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).unlink()
+    current = venvs / 'current'
+    current.unlink()
+    current.symlink_to(sibling)
+    assert ds._ship_current_stamp(data) == sibling
+    assert ds._ship_release_base(data).get('stamp') == old_stamp
+
+    pyproject = repo / 'pyproject.toml'
+    _bump_core_version(repo)
+    _commit(repo, 'pyproject.toml', pyproject.read_text(encoding='utf-8'), 'next version')
+    _git(repo, 'push', '-q', 'origin', 'master')
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    failed = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                            claude_home=claude)
+
+    assert not failed['ok']
+    assert failed['release']['stamp'] != old_stamp
+    assert _row(failed, 'rollback')['result'] == 'ok'
+    assert os.readlink(current) == sibling
+    assert ds._ship_current_stamp(data) == sibling
+    assert (venvs / sibling).is_dir()
 
 
 def test_real_release_never_removes_planted_finished_old_environments(tmp_path, monkeypatch):

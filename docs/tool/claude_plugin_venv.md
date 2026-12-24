@@ -43,10 +43,12 @@ Each stamp gets a real directory under `venvs/<stamp>`; `venvs/current` is the s
 switched atomically after a successful probe. A finished generation is never removed by a
 release or a session build: the release cleanup only reports old ones with the command that
 moves them to the trash, and a session build clears only its own unfinished directory and
-stale `.current-*` temporary links. When a release rebuilds a stamp whose directory is still
-there, that old completed generation goes to the trash first; a session build instead gives
-the new generation a sibling name. If more than four generations remain, one warning line is
-written to the install log. The old `data/venv` path stays valid: its `bin/python*` names are
+stale `.current-*` temporary links. A release never gives its stamp a sibling name: it takes a
+finished `venvs/<stamp>` when the checks in `rule/deploy_env.md` § 2 all pass (the report says
+`reused` and how many packages were checked), or refuses with what differs and
+`cct deploy_.deploy_env --apply <stamp>`, leaving the generation exactly where it is. When a
+session build meets a finished generation at its target name, the new one gets a sibling
+name. If more than four generations remain, one warning line is written to the install log. The old `data/venv` path stays valid: its `bin/python*` names are
 dispatchers to the active versioned interpreter, and `bin/python-legacy` is the real base
 interpreter for old `CLACOTO_PLUGIN_VENV_SYNCING` install/probe commands.
 
@@ -127,6 +129,6 @@ keyed by stamp, not by version.
   writes the data directory, so its first build cannot start there.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          08993dc7
-claude_plugin_venv 362b3bde
+page          ebe4eb9a
+claude_plugin_venv 753239eb
 -->

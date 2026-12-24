@@ -37,6 +37,7 @@ all: it reads the working venv and leaves the directory byte-for-byte intact.
 The module is stdlib-only: the plugin launcher runs on bare python3, and
 `claude_plugin_session` / `claude_plugin_hook` import it before any layer dependency is available.
 """
+import base64
 import csv
 import fcntl
 import hashlib
@@ -745,6 +746,10 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
     build removes only this generation's unfinished directory; `current` and other generations
     stay untouched.
 
+    A finished `venvs/<stamp>` is never built over: when its stored list, every installed
+    distribution, every RECORD hash, `pip check` and the probe all agree, it is reused and
+    `reused` is true; any difference refuses and names the command that moves it by hand.
+
     Args:
         data_dir: the plugin data directory holding `venvs/`.
         release: the release list dict (`stamp`, `packages`, `locked`, ...).
@@ -761,7 +766,8 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
     packages = payload.get('packages')
     locked = payload.get('locked')
     report = {'ok': False, 'stamp': stamp, 'path': '', 'python': '',
-              'log': str(data / CLAUDE_PLUGIN_VENV_LOG_FILE), 'error': None, 'detail': ''}
+              'log': str(data / CLAUDE_PLUGIN_VENV_LOG_FILE), 'error': None,
+              'detail': '', 'reused': False}
     if not stamp or not isinstance(packages, list) or not packages:
         report['error'] = 'release list has no stamp or no packages'
         return report
@@ -777,13 +783,28 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
     if not _venv_lock_acquire(lock, CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS):
         report['error'] = 'another plugin venv build holds the build lock'
         return report
+    target = None
     try:
         venvs = _venv_venvs_dir(data)
         venvs.mkdir(parents=True, exist_ok=True)
-        # A finished environment of the same stamp is a way back: the new one stands beside it.
-        target = _venv_build_target(data, stamp)
-        if target.exists():
-            shutil.rmtree(target)
+        target = venvs / _venv_dir_name(stamp)
+        if target.exists() or target.is_symlink():
+            if _venv_is_finished(target):
+                differences, installed = _venv_release_finished_differences(
+                    target, payload, stamp, seconds, run)
+                if differences:
+                    report['error'] = _venv_release_refusal(stamp, differences)
+                    return report
+                report.update({
+                    'ok': True, 'path': str(target),
+                    'python': str(target / 'bin' / 'python'), 'reused': True,
+                    'detail': f'took the finished environment {stamp}: '
+                              f'{installed} packages checked'})
+                return report
+            if target.is_symlink() or target.is_file():
+                target.unlink()
+            else:
+                shutil.rmtree(target)
         log = data / CLAUDE_PLUGIN_VENV_LOG_FILE
         _venv_run([str(python or sys.executable), '-m', 'venv', str(target)], log, run, seconds)
         venv_python = target / 'bin' / 'python'
@@ -811,8 +832,13 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
         return report
     except Exception as exc:                            # noqa: BLE001 — build failure is a report
         report['error'] = str(exc) or type(exc).__name__
-        if target.exists() and not _venv_is_current_target(data, target.name):
-            shutil.rmtree(target, ignore_errors=True)
+        if target is not None and (target.exists() or target.is_symlink()) \
+                and not _venv_is_current_target(data, target.name) \
+                and not _venv_is_finished(target):
+            if target.is_symlink() or target.is_file():
+                target.unlink(missing_ok=True)
+            else:
+                shutil.rmtree(target, ignore_errors=True)
         return report
     finally:
         _venv_lock_release(lock)
@@ -828,27 +854,28 @@ def claude_plugin_venv_release_switch(data_dir, stamp, run=None) -> dict:
     probe. A missing, unfinished or failed generation leaves `current` exactly as it was. The
     previous generation is kept beside the new one; cleanup never removes it.
 
+    Rollback names a directory, not a release stamp: a session generation built under a sibling
+    name is accepted when its own stamp and directory name agree, and the exact directory wins
+    over any same-stamp sibling.
+
     Args:
         data_dir: the plugin data directory holding `venvs/`.
-        stamp: the release stamp naming `venvs/<stamp>`.
+        stamp: the release stamp or the directory name naming `venvs/<stamp>`.
         run: a subprocess.run replacement (tests record the commands).
 
     Returns:
         dict: `{ok, stamp, previous, path, error}`.
     """
     data = Path(data_dir)
-    stamp = str(stamp or '')
-    report = {'ok': False, 'stamp': stamp, 'previous': '', 'path': '', 'error': None}
-    if not stamp:
+    requested = str(stamp or '')
+    report = {'ok': False, 'stamp': requested, 'previous': '', 'path': '', 'error': None}
+    if not requested:
         report['error'] = 'release switch needs a stamp'
         return report
-    target = _venv_release_target(data, stamp)
-    if target.name == _venv_dir_name(stamp):
-        # `previous` is a directory name; a sibling's carries a suffix its own stamp has not.
-        stamp = _venv_release_stamp(target) or stamp
+    target = _venv_release_target(data, requested)
     report['path'] = str(target)
     if not target.is_dir() or target.is_symlink():
-        report['error'] = f'release environment {stamp} is missing'
+        report['error'] = f'release environment {requested} is missing'
         return report
     try:
         stored = json.loads((target / CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(encoding='utf-8'))
@@ -859,18 +886,17 @@ def claude_plugin_venv_release_switch(data_dir, stamp, run=None) -> dict:
         marked = marker.read_text(encoding='utf-8').strip()
     except OSError:
         marked = ''
-    listed = isinstance(stored, dict) and str(stored.get('stamp') or '') == stamp
-    if not listed:
-        # A generation from before release lists has only its active stamp. Rollback to it is
-        # allowed when the stamp names this generation and its interpreter is present; an
-        # unfinished release build has neither matching marker nor interpreter.
-        if marked != stamp or not (target / 'bin' / 'python').is_file():
-            report['error'] = (f'release environment {stamp} is unfinished '
+    stamp = _venv_release_switch_stamp(target, requested, stored, marked)
+    if not stamp:
+        stored_stamp = str(stored.get('stamp') or '') if isinstance(stored, dict) else ''
+        if stored_stamp and stored_stamp != marked:
+            report['error'] = (f'release environment {requested} is unfinished '
+                               '(stamp marker missing or different)')
+        else:
+            report['error'] = (f'release environment {requested} is unfinished '
                                '(no matching release list)')
-            return report
-    elif marked != stamp:
-        report['error'] = f'release environment {stamp} is unfinished (stamp marker missing or different)'
         return report
+    report['stamp'] = stamp
     lock = _venv_lock_file(data)
     if not _venv_lock_acquire(lock, CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS):
         report['error'] = 'another plugin venv build holds the build lock'
@@ -1358,12 +1384,13 @@ def _venv_is_finished(entry: Path) -> bool:
 
 
 def _venv_build_target(data: Path, stamp: str) -> Path:
-    """The directory to build: `venvs/<stamp>`, or a fresh sibling when that is taken.
+    """The directory a session build uses: `venvs/<stamp>`, or a fresh sibling when taken.
 
     A lying stamp on the active venv needs a rebuild beside it, and an older finished generation
     with the same name is the way back and is never built over. Both get a fresh sibling: the
     current generation stays intact and the old one is not touched until the new probe passes.
     Only an unfinished directory is reused (and cleared by the builder as its own failed build).
+    A release build never calls this; it reuses or refuses the exact stamp instead.
     """
     base = _venv_dir_name(stamp)
     venvs = _venv_venvs_dir(data)
@@ -1400,9 +1427,17 @@ def _venv_release_stamp(entry: Path) -> str:
 
 
 def _venv_release_target(data: Path, stamp: str) -> Path:
-    """The newest complete generation for a stamp, exact or a fresh sibling built beside an old one."""
+    """The exact generation named by a stamp or directory, else its newest listed sibling."""
     venvs = _venv_venvs_dir(data)
-    base = _venv_dir_name(stamp)
+    text = str(stamp or '')
+    if text and text not in ('.', '..') and Path(text).name == text:
+        exact = venvs / text
+        try:
+            if exact.exists() or exact.is_symlink():
+                return exact
+        except OSError:
+            pass
+    base = _venv_dir_name(text)
     entries = []
     try:
         entries = list(venvs.iterdir())
@@ -1425,6 +1460,282 @@ def _venv_release_target(data: Path, stamp: str) -> Path:
         return venvs / base
     candidates.sort(key=lambda one: one[0], reverse=True)
     return candidates[0][1]
+
+
+_VENV_RELEASE_BOOTSTRAP = ('pip', 'setuptools')
+_VENV_RELEASE_DISTRIBUTIONS = (
+    "import importlib.metadata as metadata, json\n"
+    "rows = []\n"
+    "for dist in metadata.distributions():\n"
+    "    try:\n"
+    "        direct = dist.read_text('direct_url.json') or ''\n"
+    "    except Exception:\n"
+    "        direct = ''\n"
+    "    path = getattr(dist, '_path', '')\n"
+    "    rows.append({'name': str(dist.metadata.get('Name') or ''),\n"
+    "                 'version': str(dist.version or ''),\n"
+    "                 'direct_url': direct, 'path': str(path or '')})\n"
+    "print(json.dumps(rows))\n"
+)
+
+
+def _venv_release_switch_stamp(target: Path, requested: str, stored, marked: str) -> str:
+    """The stamp a switch target carries, or '' when it is not a complete generation."""
+    listed = _venv_release_stamp(target)
+    if listed:
+        return listed
+    if isinstance(stored, dict) and str(stored.get('stamp') or ''):
+        return ''
+    base = _venv_dir_name(marked)
+    if not marked or not (target / 'bin' / 'python').is_file():
+        return ''
+    if target.name != base and not target.name.startswith(base + '~'):
+        return ''
+    return marked
+
+
+def _venv_release_running_env() -> dict:
+    """Environment for a check that must see the generation and never caller sources."""
+    env = {**os.environ, CLAUDE_PLUGIN_VENV_SYNCING_ENV: '1'}
+    env.pop('PYTHONPATH', None)
+    env.pop('PYTHONHOME', None)
+    return env
+
+
+def _venv_release_distributions(python: Path, timeout, run=None):
+    """Ask the generation's own interpreter for every distribution it sees."""
+    runner = run if run is not None else subprocess.run
+    try:
+        done = runner([str(python), '-I', '-c', _VENV_RELEASE_DISTRIBUTIONS],
+                      capture_output=True, text=True, env=_venv_release_running_env(),
+                      stdin=subprocess.DEVNULL, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, str(exc)
+    if getattr(done, 'returncode', 1) != 0:
+        detail = str(getattr(done, 'stderr', '') or getattr(done, 'stdout', '') or '').strip()
+        return None, detail.splitlines()[-1] if detail else \
+            f'exit status {getattr(done, "returncode", 1)}'
+    try:
+        rows = json.loads(str(getattr(done, 'stdout', '') or '') or '[]')
+    except ValueError as exc:
+        return None, f'could not read the distribution list: {exc}'
+    if not isinstance(rows, list):
+        return None, 'distribution list is not a JSON list'
+    return rows, ''
+
+
+def _venv_release_pip_check(python: Path, timeout, run=None):
+    """Run `pip check` inside the generation; `(ok, detail)`."""
+    runner = run if run is not None else subprocess.run
+    try:
+        done = runner(_venv_pip_check_argv(python), capture_output=True, text=True,
+                      env=_venv_release_running_env(), stdin=subprocess.DEVNULL,
+                      timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+    if getattr(done, 'returncode', 1) == 0:
+        return True, ''
+    detail = str(getattr(done, 'stderr', '') or getattr(done, 'stdout', '') or '').strip()
+    return False, detail.splitlines()[-1] if detail else \
+        f'exit status {getattr(done, "returncode", 1)}'
+
+
+def _venv_release_field_rows(packages):
+    """Sorted `(name, version, source, commit)` rows, or None for an unreadable list."""
+    if not isinstance(packages, list):
+        return None
+    rows = []
+    for one in packages:
+        if not isinstance(one, dict):
+            return None
+        rows.append(tuple(str(one.get(key) or '') for key in
+                          ('name', 'version', 'source', 'commit')))
+    return sorted(rows)
+
+
+def _venv_release_installed_differences(target: Path, rows, packages, locked):
+    """Differences between what the interpreter lists and the release list plus its files."""
+    differences = []
+    expected = {}
+    for one in packages or []:
+        if not isinstance(one, dict):
+            continue
+        name = _venv_normalize_name(one.get('name'))
+        if name:
+            expected[name] = {'version': str(one.get('version') or ''),
+                              'commit': str(one.get('commit') or '')}
+    if isinstance(locked, dict):
+        for raw_name, raw_version in locked.items():
+            name = _venv_normalize_name(raw_name)
+            if not name:
+                continue
+            version = str(raw_version or '')
+            if name in expected:
+                if expected[name]['version'] != version:
+                    differences.append(
+                        f'{name}: release list names {expected[name]["version"]} as a package '
+                        f'and {version} as locked')
+                continue
+            expected[name] = {'version': version, 'commit': None}
+    installed = {}
+    for one in rows:
+        if not isinstance(one, dict):
+            differences.append('an installed distribution entry is not an object')
+            continue
+        raw_name = str(one.get('name') or '')
+        name = _venv_normalize_name(raw_name)
+        if not name:
+            differences.append('an installed distribution has no name')
+            continue
+        if name in installed:
+            differences.append(f'{name}: installed more than once')
+            continue
+        installed[name] = one
+    for name, want in sorted(expected.items()):
+        one = installed.get(name)
+        if one is None:
+            differences.append(f'missing installed package {name} {want["version"]}')
+            continue
+        version = str(one.get('version') or '')
+        if version != want['version']:
+            differences.append(
+                f'{name}: installed version {version}, release list names {want["version"]}')
+        if want['commit'] is None:
+            continue
+        direct_text = str(one.get('direct_url') or '')
+        commit = ''
+        if not direct_text.strip():
+            differences.append(f'{name}: direct_url.json names no commit')
+        else:
+            try:
+                direct = json.loads(direct_text)
+            except ValueError:
+                differences.append(f'{name}: direct_url.json is not readable JSON')
+            else:
+                info = direct.get('vcs_info') if isinstance(direct, dict) else None
+                commit = str(info.get('commit_id') or '') if isinstance(info, dict) else ''
+                if not commit:
+                    differences.append(f'{name}: direct_url.json names no commit')
+                elif commit.lower() != want['commit'].lower():
+                    differences.append(
+                        f'{name}: installed commit {commit}, release list names {want["commit"]}')
+    for name, one in sorted(installed.items()):
+        if name in expected or name in _VENV_RELEASE_BOOTSTRAP:
+            continue
+        differences.append(
+            f'extra installed package {name} {str(one.get("version") or "")}'.rstrip())
+    for name, one in sorted(installed.items()):
+        item = dict(one, name=name)
+        differences.extend(_venv_release_record_differences(target, item))
+    return differences
+
+
+def _venv_release_record_differences(target: Path, one):
+    """Differences between one distribution's files and the hashes of its RECORD."""
+    name = str(one.get('name') or '?')
+    raw_path = str(one.get('path') or '')
+    dist_path = Path(raw_path) if raw_path else None
+    if dist_path is None or not dist_path.is_dir():
+        return [f'{name}: no distribution metadata folder']
+    record = dist_path / 'RECORD'
+    try:
+        with open(record, 'r', encoding='utf-8', errors='replace', newline='') as handle:
+            entries = list(csv.reader(handle))
+    except (OSError, csv.Error) as exc:
+        return [f'{name}: RECORD cannot be read: {exc}']
+    differences = []
+    for entry in entries:
+        if not entry or not entry[0].strip():
+            continue
+        record_path = entry[0].strip()
+        if len(entry) < 2 or not entry[1].strip():
+            continue
+        algorithm, separator, expected = entry[1].strip().partition('=')
+        if not separator or not algorithm or not expected:
+            differences.append(f'{name}: RECORD hash is malformed for {record_path}')
+            continue
+        try:
+            digest = hashlib.new(algorithm)
+        except ValueError:
+            differences.append(f'{name}: RECORD uses unknown hash {algorithm} for {record_path}')
+            continue
+        path = _venv_record_path(dist_path.parent, target, record_path)
+        if path is None:
+            differences.append(f'{name}: RECORD entry escapes the environment: {record_path}')
+            continue
+        if not path.is_file():
+            differences.append(f'{name}: file named in RECORD is missing: {record_path}')
+            continue
+        try:
+            with open(path, 'rb') as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+                    digest.update(chunk)
+            actual = base64.urlsafe_b64encode(digest.digest()).rstrip(b'=').decode('ascii')
+        except (OSError, ValueError) as exc:
+            differences.append(f'{name}: cannot hash {record_path}: {exc}')
+            continue
+        if actual != expected.rstrip('='):
+            differences.append(f'{name}: hash differs for {record_path}')
+        if len(differences) >= 20:
+            differences.append(f'{name}: further RECORD differences omitted')
+            break
+    return differences
+
+
+def _venv_release_finished_differences(target: Path, release, stamp: str, timeout,
+                                       run=None):
+    """Differences keeping a finished generation from being reused and its distribution count."""
+    packages = release.get('packages') if isinstance(release, dict) else None
+    locked = release.get('locked') if isinstance(release, dict) else None
+    differences = []
+    try:
+        stored = json.loads((target / CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(
+            encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        stored = None
+        differences.append(f'no readable release list inside the environment: {exc}')
+    if isinstance(stored, dict):
+        if str(stored.get('stamp') or '') != stamp:
+            differences.append(
+                f'the stored release list names stamp {stored.get("stamp")!r}, not {stamp!r}')
+        if _venv_release_field_rows(stored.get('packages')) != \
+                _venv_release_field_rows(packages):
+            differences.append(
+                'the stored package rows differ in name, version, source or commit')
+        if stored.get('locked') != locked:
+            differences.append('the stored locked table differs from the release list')
+    elif stored is not None:
+        differences.append('the stored release list is not an object')
+    try:
+        marker = (target / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).read_text(
+            encoding='utf-8').strip()
+    except OSError as exc:
+        marker = ''
+        differences.append(f'the active stamp marker cannot be read: {exc}')
+    if marker != stamp:
+        differences.append(f'the active stamp marker names {marker!r}, not {stamp!r}')
+    rows, error = _venv_release_distributions(target / 'bin' / 'python', timeout, run)
+    if error:
+        differences.append(f'installed distributions cannot be listed: {error}')
+        return differences, 0
+    differences.extend(_venv_release_installed_differences(target, rows, packages, locked))
+    if differences:
+        return differences, len(rows)
+    ok, detail = _venv_release_pip_check(target / 'bin' / 'python', timeout, run)
+    if not ok:
+        return [f'pip check failed: {detail}'], len(rows)
+    ok, detail = claude_plugin_venv_probe(target / 'bin' / 'python', run=run, isolated=True)
+    if not ok:
+        return [f'the import probe failed: {detail or "import failed"}'], len(rows)
+    return [], len(rows)
+
+
+def _venv_release_refusal(stamp: str, differences) -> str:
+    """The refusal line for a finished generation that did not pass the reuse check."""
+    bits = '; '.join(str(one) for one in differences if one)
+    return (f'finished environment {stamp} cannot be reused: {bits}; '
+            f'move it by hand with `{CLAUDE_PLUGIN_VENV_OLD_COMMAND} {stamp}` '
+            'and run the release again')
 
 
 def _venv_directory_size(path: Path) -> int:

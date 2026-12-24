@@ -1366,44 +1366,138 @@ def test_session_start_accepts_a_release_generation_as_current(tmp_path):
     assert (data / 'venvs' / release_stamp).is_dir()
 
 
-def test_release_build_stands_beside_a_finished_generation_and_the_way_back_holds(
+def test_release_build_takes_a_finished_same_stamp_generation_checked(
         tmp_path, monkeypatch):
-    """The same stamp is built beside the finished one; switching forth and back finds both."""
+    """A finished same-stamp environment is reused after list, file, pip-check and probe checks."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
     data = tmp_path / 'data'
-    stamp = '1.0.0@same'
-    old = data / 'venvs' / stamp
-    _make_generation(old, stamp)
-    (old / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
-        json.dumps(_release(stamp, [])), encoding='utf-8')
-    before = sorted((str(one), one.is_file() and one.read_bytes()) for one in old.rglob('*'))
+    stamp = '0.1.0@same'
+    release = _release(stamp, [_core_row(core, core_commit)])
+    first = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+    assert first['ok'] and first['reused'] is False, first
+    target = data / 'venvs' / stamp
+    before = {str(one): one.read_bytes() for one in target.rglob('*') if one.is_file()}
 
-    def fake_run(argv, log, run=None, timeout=None):
-        if '-m' in argv and 'venv' in argv:
-            (Path(argv[-1]) / 'bin').mkdir(parents=True)
-            (Path(argv[-1]) / 'bin' / 'python').write_text('#!/bin/sh\n', encoding='utf-8')
+    def no_build(cmd, **kw):
+        raise AssertionError(f'nothing should be built: {cmd}')
 
-    monkeypatch.setattr(claude_plugin_venv, '_venv_run', fake_run)
+    monkeypatch.setattr(claude_plugin_venv, '_venv_run', no_build)
+    again = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+
+    assert again['ok'] and again['reused'] is True, again
+    assert Path(again['path']) == target
+    assert again['detail'].startswith(f'took the finished environment {stamp}: ')
+    assert again['detail'].endswith(' packages checked')
+    assert all(one.read_bytes() == before[str(one)] for one in target.rglob('*') if one.is_file())
+    assert not list((data / 'venvs').glob(stamp + '~*'))
+
+
+def test_release_build_refuses_a_finished_generation_with_an_edited_file(tmp_path):
+    """A hand-edited file in a finished environment refuses reuse and names the move command."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    stamp = '0.1.0@edited'
+    release = _release(stamp, [_core_row(core, core_commit)])
+    first = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+    assert first['ok'], first
+    target = data / 'venvs' / stamp
+    site = next(target.glob('lib/python*/site-packages'))
+    edited = site / 'clacoto' / '__init__.py'
+    edited.write_text(edited.read_text(encoding='utf-8') + '# edited by hand\n', encoding='utf-8')
+
+    again = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+
+    assert not again['ok'] and again['reused'] is False
+    assert 'cannot be reused' in again['error']
+    assert 'hash differs' in again['error'] and 'clacoto/__init__.py' in again['error']
+    assert f'cct deploy_.deploy_env --apply {stamp}' in again['error']
+    assert '# edited by hand' in edited.read_text(encoding='utf-8')
+    assert target.is_dir() and not list((data / 'venvs').glob(stamp + '~*'))
+
+
+def test_release_build_refuses_a_finished_generation_with_an_extra_package(tmp_path):
+    """An installed distribution outside the release list refuses reuse and names the move command."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    stamp = '0.1.0@extra'
+    release = _release(stamp, [_core_row(core, core_commit)])
+    first = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+    assert first['ok'], first
+    target = data / 'venvs' / stamp
+    _make_dist_info(next(target.glob('lib/python*/site-packages')),
+                    'extra', '1.2.3', 'extra_module')
+
+    again = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+
+    assert not again['ok'] and again['reused'] is False
+    assert 'extra installed package extra 1.2.3' in again['error']
+    assert f'cct deploy_.deploy_env --apply {stamp}' in again['error']
+    assert target.is_dir() and not list((data / 'venvs').glob(stamp + '~*'))
+
+
+def test_release_build_refuses_a_finished_stamp_with_another_release_list(tmp_path):
+    """A same-stamp directory whose stored package row changed refuses reuse without rebuilding."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    stamp = '0.1.0@stored'
+    release = _release(stamp, [_core_row(core, core_commit)])
+    first = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+    assert first['ok'], first
+    target = data / 'venvs' / stamp
+    changed = _release(stamp, [_core_row(core, 'f' * 40)])
+
+    again = claude_plugin_venv.claude_plugin_venv_release_build(data, changed, timeout=120)
+
+    assert not again['ok'] and again['reused'] is False
+    assert 'stored package rows differ' in again['error']
+    assert target.is_dir()
+    stored = json.loads((target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(
+        encoding='utf-8'))
+    assert stored['packages'][0]['commit'] == core_commit
+
+
+def test_release_build_refuses_a_finished_generation_with_a_red_probe(tmp_path, monkeypatch):
+    """A finished generation whose probe is red refuses reuse and is left on disk."""
+    _root_dir, core, core_commit = _tiny_repo(
+        tmp_path / 'core', 'clacoto', '0.1.0',
+        {'clacoto/__init__.py': '__version__ = "0.1.0"\n',
+         'clacoto/text_/__init__.py': '',
+         'clacoto/text_/text_short.py': 'def text_short(value=""):\n    return value\n',
+         'clacoto_tools/__init__.py': 'VALUE = "ok"\n'})
+    data = tmp_path / 'data'
+    stamp = '0.1.0@red-probe'
+    release = _release(stamp, [_core_row(core, core_commit)])
+    first = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
+    assert first['ok'], first
     monkeypatch.setattr(claude_plugin_venv, 'claude_plugin_venv_probe',
-                        lambda *args, **kwargs: (True, ''))
-    release = _release(stamp, [{'name': 'clacoto', 'version': '1.0.0',
-                                'source': str(tmp_path / 'core'), 'commit': '0' * 40}])
-    built = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=60)
+                        lambda *args, **kwargs: (False, 'probe red'))
 
-    assert built['ok'], built
-    fresh = Path(built['path'])
-    assert fresh != old and fresh.name.startswith(stamp + '~')
-    assert sorted((str(one), one.is_file() and one.read_bytes()) for one in old.rglob('*')) == before
-    current = data / 'venvs' / 'current'
-    assert claude_plugin_venv.claude_plugin_venv_release_switch(data, stamp)['ok']
-    assert os.readlink(current) == fresh.name
-    other = data / 'venvs' / '1.0.1@next'
-    _make_generation(other, '1.0.1@next')
-    forth = claude_plugin_venv.claude_plugin_venv_release_switch(data, '1.0.1@next')
-    assert forth['ok'] and forth['previous'] == fresh.name
-    back = claude_plugin_venv.claude_plugin_venv_release_switch(data, forth['previous'])
-    assert back['ok'], back
-    assert os.readlink(current) == fresh.name
+    again = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=120)
 
+    assert not again['ok'] and again['reused'] is False
+    assert 'probe red' in again['error']
+    assert f'cct deploy_.deploy_env --apply {stamp}' in again['error']
+    assert (data / 'venvs' / stamp).is_dir()
 
 def test_session_build_leaves_every_finished_old_generation(tmp_path):
     """A session build plants finished old generations and removes none, even the same-stamp one."""
