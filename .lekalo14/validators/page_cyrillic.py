@@ -3,7 +3,6 @@
 Search: page_cyrillic validator, check page_cyrillic, page_cyrillic helper
 """
 import re
-from pathlib import Path
 
 _CYRILLIC = re.compile('[\u0430-\u044f\u0451\u0410-\u042f\u0401]')
 _INLINE = re.compile(r'`[^`]*`')
@@ -20,10 +19,6 @@ def page_cyrillic(file):
 
     Search: page_cyrillic validator, check page_cyrillic, page_cyrillic helper
     """
-    root = Path(file.root)
-    if not any((root / one).is_dir() for one in (
-            'src/clacoto', 'clacoto-tools/clacoto_tools', '.clacoto/core/src/clacoto')):
-        return True
     text = file.anywhere
     text = _SYNCED.sub('\n', text).rstrip() + '\n'
     out = []
