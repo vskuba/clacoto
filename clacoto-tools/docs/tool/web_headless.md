@@ -29,7 +29,7 @@ done = web_headless_run(['google-chrome', '--headless=new', '--dump-dom', url], 
 
 The launcher creates the owned folder before Chrome starts and puts `--user-data-dir=<folder>/profile` right after `argv[0]`; an argv that already carries `--user-data-dir=` is rejected, because a second profile would escape the owned folder. The child runs in a new session and process group (`start_new_session=True`), with `TMPDIR`, `TEMP` and `TMP` pointing at `<folder>/tmp`. Right after the start it writes `<folder>/chrome.pid` with Chrome's pid (its group id) and `/proc` start time. Stopping sends SIGTERM to the whole group, waits, sends SIGKILL if any process is still alive, waits again, and removes the folder in a `finally`. A `SIGTERM` or `SIGHUP` of the owner runs the same cleanup for every live session and then re-raises the previous handler; `SIGINT` stays with Python's `KeyboardInterrupt`.
 
-Chrome's Unix socket path has a 107-byte limit and Chrome appends `/com.google.Chrome.XXXXXX/SingletonSocket` to TMPDIR. The folder name is deliberately short and the launcher falls back from the caller's temp root to `/tmp` when the resulting path would be too long. The next start in the same root sweeps only `webh_<pid>_<starttime>_<4hex>` folders whose owner PID and `/proc/<pid>/stat` start time no longer match. Before removing such a folder it stops the recorded group only when the owner is dead, the recorded Chrome pid still has the recorded start time, and its command line names exactly that owned folder as `/profile`; any other live process is left alone.
+Chrome's Unix socket path has a 107-byte limit and Chrome appends `/com.google.Chrome.XXXXXX/SingletonSocket` to TMPDIR. The folder name is deliberately short and the launcher falls back from the caller's temp root to `/tmp` when the resulting path would be too long. The next start in the same root sweeps only `webh_<pid>_<starttime>_<4hex>` folders whose owner PID or `/proc/<pid>/stat` start time does not match. Before removing such a folder it stops the recorded group only when the owner is dead, the recorded Chrome pid still has the recorded start time, and its command line names exactly that owned folder as `/profile`; any other live process is left alone.
 
 ## 4. Known problems
 
@@ -40,6 +40,6 @@ Chrome's Unix socket path has a 107-byte limit and Chrome appends `/com.google.C
 - **The launcher does not choose Chrome flags or the page.** The caller supplies `--headless=new`, the page URL and its timeout; the launcher owns the folder and process lifecycle.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a64a257e
+page          d717b6ab
 web_headless  d64016b4  unverified
 -->
