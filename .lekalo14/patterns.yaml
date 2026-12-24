@@ -195,30 +195,51 @@ launcher:
   anywhere:
     contain: ["#!*"]
 
+python_template:
+  description: Python project template
+  files: "src/clacoto/project/template/*.py.tmpl"
+  except:
+    - "src/clacoto/project/template/conftest.py.tmpl"
+  anywhere:
+    contain: ['"""*']
+
+comment_template:
+  description: Comment-headed non-Python template
+  files:
+    - "src/clacoto/project/template/conftest.py.tmpl"
+    - "src/clacoto/project/template/env.example.tmpl"
+    - "src/clacoto/project/template/bin.sh.tmpl"
+  anywhere:
+    contain: ["# *"]
+
 other:
   description: A file that is none of the entities above
   files:
-    - ".clacoto/.gitignore"
     - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/**"
-    - "clacoto-tools/clacoto_tools/**/*.txt"
-    - "clacoto-tools/clacoto_tools/**/*.json"
-    - "clacoto-tools/clacoto_tools/whatsapp/bridge/*.mjs"
-    - "src/clacoto/**/*.txt"
-    - "src/clacoto/project/template/*.tmpl"
-    - "src/clacoto/project/bin/*"
-    - "src/clacoto/docs_/about/*"
+    - "clacoto-tools/clacoto_tools/opensearch_/logwatch_known.example.txt"
+    - "clacoto-tools/clacoto_tools/tests_/tests_face_baseline.txt"
+    - "clacoto-tools/clacoto_tools/config_/layout.json"
+    - "clacoto-tools/clacoto_tools/translate_/translate_falsefriend_ru_uk.json"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/bridge.mjs"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/core.mjs"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/listen.mjs"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/package.json"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/package-lock.json"
+    - "src/clacoto/clacoto/code_/code_deps_allow.txt"
+    - "src/clacoto/clacoto/code_/code_eco_allow.txt"
+    - "src/clacoto/code_/code_private_allow.txt"
+    - "src/clacoto/tool_/tool_find_cyrillic_allow.txt"
+    - "src/clacoto/tool_/tool_find_ru_en.txt"
+    - "src/clacoto/tool_/tool_find_synonyms.txt"
+    - "src/clacoto/project/template/claude_section.md.tmpl"
+    - "src/clacoto/docs_/about/clacoto.html"
+    - "src/clacoto/docs_/about/clacoto_tools.json"
     - "src/clacoto/code_/code_overengineering_php_dump.php"
-    - "bin/*"
     - "src/clacoto/project/project_test.py"
-    - "hooks/hook.sh"
-    - "hooks/hooks.json"
     - "clacoto-tools/LICENSE"
     - "clacoto-tools/MANIFEST.in"
-    - "clacoto-tools/pyproject.toml"
     - "clacoto-tools/setup.py"
     - "docs/reference/clacoto_about.html"
-    - ".clacoto/env.json"
-    - ".claude-plugin/marketplace.json"
     - "MANIFEST.in"
     - "setup.py"
     - "sitecustomize.py"
