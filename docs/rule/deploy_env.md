@@ -103,9 +103,8 @@ Search: environments on the machine and who writes each, project venv versus plu
   command in its log and in the release row. Session start removes an unfinished directory
   without metadata and a stale `.current-*` temporary link as before, but no finished
   generation, not even after a day. A session build that finds a finished generation under its
-  target name takes a fresh sibling name; a release build that must rebuild the same stamp
-  moves the old finished generation with that name to the trash before building the new one
-  (the previous one is the way back, `guide/deploy_ship.md` § 11).
+  target name takes a fresh sibling name, and so does a release build. A named environment moves even when it is
+  one of the two newest; current, previous and a live one never move.
 
 The legacy in-place `venv/` is kept as a discovery source and fallback address. A release
 build never copies its packages; the first-install session sync may carry its non-pinned

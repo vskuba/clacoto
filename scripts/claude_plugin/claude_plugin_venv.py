@@ -110,10 +110,8 @@ CLAUDE_PLUGIN_VENV_LEGACY_LOCK_GRACE = 5.0
 CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS = 120.0
 CLAUDE_PLUGIN_VENV_LEGACY_LOCK_WAIT = 5.0
 
-# A finished generation is kept for a day after its last write, and is never removed while a
-# live process can still import from it. Abandoned half-built generations are removed only under
-# the build lock. If more than four generations remain, the log gets one warning line.
-CLAUDE_PLUGIN_VENV_KEEP_SECONDS = 24 * 3600
+# A finished generation leaves only by a person's command. Abandoned half-built generations are
+# removed under the build lock. If more than four generations remain, the log gets one warning line.
 CLAUDE_PLUGIN_VENV_MAX_GENERATIONS = 4
 CLAUDE_PLUGIN_VENV_PROC = '/proc'
 
@@ -782,20 +780,10 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
     try:
         venvs = _venv_venvs_dir(data)
         venvs.mkdir(parents=True, exist_ok=True)
-        target = venvs / _venv_dir_name(stamp)
-        if target.exists() or target.is_symlink():
-            if _venv_is_current_target(data, target.name):
-                report['error'] = f'release environment {stamp} is current; refusing to replace it'
-                return report
-            if _venv_is_finished(target):
-                if not _venv_trash_finished_target(target):
-                    report['error'] = (
-                        f'old finished release environment {target.name} could not be moved to '
-                        'the trash; refusing to build over it')
-                    return report
-                report['trashed'] = str(target)
-            else:
-                shutil.rmtree(target)
+        # A finished environment of the same stamp is a way back: the new one stands beside it.
+        target = _venv_build_target(data, stamp)
+        if target.exists():
+            shutil.rmtree(target)
         log = data / CLAUDE_PLUGIN_VENV_LOG_FILE
         _venv_run([str(python or sys.executable), '-m', 'venv', str(target)], log, run, seconds)
         venv_python = target / 'bin' / 'python'
@@ -818,8 +806,6 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
         _venv_write_atomic(target / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE, stamp)
         detail = (f'built {stamp} from {len(packages)} package(s), '
                   f'{len(locked)} locked package(s)')
-        if report.get('trashed'):
-            detail += f'; moved old generation to the trash: {Path(report["trashed"]).name}'
         report.update({'ok': True, 'path': str(target), 'python': str(venv_python),
                        'detail': detail})
         return report
@@ -857,6 +843,9 @@ def claude_plugin_venv_release_switch(data_dir, stamp, run=None) -> dict:
         report['error'] = 'release switch needs a stamp'
         return report
     target = _venv_release_target(data, stamp)
+    if target.name == _venv_dir_name(stamp):
+        # `previous` is a directory name; a sibling's carries a suffix its own stamp has not.
+        stamp = _venv_release_stamp(target) or stamp
     report['path'] = str(target)
     if not target.is_dir() or target.is_symlink():
         report['error'] = f'release environment {stamp} is missing'
@@ -1448,19 +1437,6 @@ def _venv_directory_size(path: Path) -> int:
             except OSError:
                 pass
     return total
-
-
-def _venv_trash_finished_target(path: Path) -> bool:
-    """Move a finished generation to the trash through the shared move; False when it cannot."""
-    try:
-        from clacoto.deploy_.deploy_trash import deploy_trash_move, deploy_trash_prepare
-    except ImportError:
-        return False
-    try:
-        trash, use_gio = deploy_trash_prepare(None, path)
-        return deploy_trash_move(path, trash, use_gio, time.time())
-    except OSError:
-        return False
 
 
 def _venv_lock_busy(lock: Path) -> bool:

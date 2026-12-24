@@ -1366,49 +1366,43 @@ def test_session_start_accepts_a_release_generation_as_current(tmp_path):
     assert (data / 'venvs' / release_stamp).is_dir()
 
 
-def test_release_build_over_a_finished_old_generation_moves_it_to_trash(
+def test_release_build_stands_beside_a_finished_generation_and_the_way_back_holds(
         tmp_path, monkeypatch):
-    """Building the same stamp over an old finished generation trashes it; the new one keeps the name."""
+    """The same stamp is built beside the finished one; switching forth and back finds both."""
     data = tmp_path / 'data'
     stamp = '1.0.0@same'
     old = data / 'venvs' / stamp
     _make_generation(old, stamp)
     (old / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
         json.dumps(_release(stamp, [])), encoding='utf-8')
-    original = (old / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(
-        encoding='utf-8')
-    trash_parent = tmp_path / 'trash-home'
-    monkeypatch.setenv('XDG_DATA_HOME', str(trash_parent))
+    before = sorted((str(one), one.is_file() and one.read_bytes()) for one in old.rglob('*'))
 
     def fake_run(argv, log, run=None, timeout=None):
         if '-m' in argv and 'venv' in argv:
-            target = Path(argv[-1])
-            (target / 'bin').mkdir(parents=True, exist_ok=True)
-            python = target / 'bin' / 'python'
-            python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
-            python.chmod(0o755)
+            (Path(argv[-1]) / 'bin').mkdir(parents=True)
+            (Path(argv[-1]) / 'bin' / 'python').write_text('#!/bin/sh\n', encoding='utf-8')
 
     monkeypatch.setattr(claude_plugin_venv, '_venv_run', fake_run)
     monkeypatch.setattr(claude_plugin_venv, 'claude_plugin_venv_probe',
                         lambda *args, **kwargs: (True, ''))
     release = _release(stamp, [{'name': 'clacoto', 'version': '1.0.0',
                                 'source': str(tmp_path / 'core'), 'commit': '0' * 40}])
-    built = claude_plugin_venv.claude_plugin_venv_release_build(
-        data, release, timeout=60)
+    built = claude_plugin_venv.claude_plugin_venv_release_build(data, release, timeout=60)
 
     assert built['ok'], built
-    assert Path(built['path']) == old and old.is_dir()
-    assert built.get('trashed') == str(old)
-    trashed = trash_parent / 'Trash' / 'files' / old.name
-    if not trashed.is_dir():
-        trashed = next(one for one in (trash_parent / 'Trash' / 'files').iterdir()
-                       if one.name.startswith(old.name))
-    assert (trashed / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(
-        encoding='utf-8') == original
-    assert (old / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).is_file()
-    switched = claude_plugin_venv.claude_plugin_venv_release_switch(data, stamp)
-    assert switched['ok'], switched
-    assert Path(os.readlink(data / 'venvs' / 'current')).name == stamp
+    fresh = Path(built['path'])
+    assert fresh != old and fresh.name.startswith(stamp + '~')
+    assert sorted((str(one), one.is_file() and one.read_bytes()) for one in old.rglob('*')) == before
+    current = data / 'venvs' / 'current'
+    assert claude_plugin_venv.claude_plugin_venv_release_switch(data, stamp)['ok']
+    assert os.readlink(current) == fresh.name
+    other = data / 'venvs' / '1.0.1@next'
+    _make_generation(other, '1.0.1@next')
+    forth = claude_plugin_venv.claude_plugin_venv_release_switch(data, '1.0.1@next')
+    assert forth['ok'] and forth['previous'] == fresh.name
+    back = claude_plugin_venv.claude_plugin_venv_release_switch(data, forth['previous'])
+    assert back['ok'], back
+    assert os.readlink(current) == fresh.name
 
 
 def test_session_build_leaves_every_finished_old_generation(tmp_path):

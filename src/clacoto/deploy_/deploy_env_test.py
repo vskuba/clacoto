@@ -88,8 +88,8 @@ def test_unknown_moves_only_when_named(tmp_path):
     assert not unknown.exists()
 
 
-def test_named_current_previous_live_and_newest_old_never_move(tmp_path, monkeypatch):
-    """Even named, the protected states and the two newest older listed environments stay."""
+def test_named_current_previous_and_live_never_move_a_named_newest_does(tmp_path, monkeypatch):
+    """Even named, the protected states stay; one of the two newest leaves when a person names it."""
     data = _data(tmp_path)
     _generation(data, '1.0.0@current', 100)
     _generation(data, '1.0.0@previous', 1)
@@ -105,8 +105,8 @@ def test_named_current_previous_live_and_newest_old_never_move(tmp_path, monkeyp
     report = de.deploy_env_sweep(data_dir=str(data), apply=True, names=names,
                                  trash_dir=str(tmp_path / 'Trash'))
 
-    assert report['moved'] == []
-    assert all((data / 'venvs' / name).is_dir() for name in names)
+    assert sorted(report['moved']) == ['1.0.0@newest', '1.0.0@second']
+    assert [name for name in names if (data / 'venvs' / name).is_dir()] == names[:3]
 
 
 def test_build_lock_held_moves_nothing(tmp_path):

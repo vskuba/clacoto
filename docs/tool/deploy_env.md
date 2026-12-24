@@ -51,7 +51,8 @@ interpreter still works.
   the trash. A venv moved to another path is not usable because its scripts keep the old path.
 - A held build lock or unavailable process table moves nothing; a release reports the old names
   and sizes but does not call this command itself.
-- The two newest older listed generations are still shown as `old`; they are simply not moved
+- A named environment moves even when it is one of the two newest older listed ones.
+- The two newest older listed generations are still shown as `old`; without a name they are not moved
   until newer old generations push them past the protected pair.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit

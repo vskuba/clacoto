@@ -122,7 +122,7 @@ def deploy_env_sweep(data_dir='', claude_home=None, apply=False, names=(), now=N
         else:
             row['state'] = 'old'
         row['protected'] = (row['state'] in ('current', 'previous', 'used by a process')
-                            or name in newest_old)
+                            or (name in newest_old and not want_names))
         if row['state'] == 'old':
             report['old'].append(name)
     if want_names:
