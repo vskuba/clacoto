@@ -1296,3 +1296,10 @@ def _tests_isolation_grammar_cache() -> str:
     except (ImportError, KeyError):
         return ''
     return str(cache) if (cache / 'tree-sitter-language-pack').is_dir() else ''
+
+
+@pytest.fixture(autouse=True)
+def _clacoto_tests_gio_no_session_bus(monkeypatch):
+    """Tests give `gio` no session bus and the local VFS, never the desktop trash daemon."""
+    monkeypatch.delenv('DBUS_SESSION_BUS_ADDRESS', raising=False)
+    monkeypatch.setenv('GIO_USE_VFS', 'local')

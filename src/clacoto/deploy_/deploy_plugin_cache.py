@@ -32,13 +32,12 @@ Documentation: deploy_integrate
 """
 import json
 import os
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
 
 from clacoto.deploy_.deploy_plugin import deploy_plugin_registry_file
+from clacoto.deploy_.deploy_trash import deploy_trash_move, deploy_trash_prepare
 
 # How many versions beyond the installed one stay by default: the newest of the rest.
 DEPLOY_PLUGIN_CACHE_KEEP_OTHERS = 2
@@ -123,7 +122,7 @@ def deploy_plugin_cache_sweep(claude_home=None, apply=False, keep=DEPLOY_PLUGIN_
             report['rows'].append(row)
         return report
     try:
-        trash, use_gio = _deploy_plugin_cache_prepare_trash(trash_dir, doomed_all[0])
+        trash, use_gio = deploy_trash_prepare(trash_dir, doomed_all[0])
     except OSError as err:
         report['error'] = str(err)         # no trash: nothing moves, every version stays
         report['notes'].append(f'no trash available: {err}')
@@ -136,7 +135,7 @@ def deploy_plugin_cache_sweep(claude_home=None, apply=False, keep=DEPLOY_PLUGIN_
         gone = []
         for one in doomed:
             size = _deploy_plugin_cache_size(one)  # measured before a possible move
-            if not _deploy_plugin_cache_move_to_trash(one, trash, use_gio, now):
+            if not deploy_trash_move(one, trash, use_gio, now):
                 continue                    # a move that failed stays put, uncounted
             gone.append(one)
             row['dropped'] += 1
@@ -180,96 +179,6 @@ def deploy_plugin_cache_installed_paths(home):
 def _deploy_plugin_cache_home():
     """The Claude home: `CLAUDE_CONFIG_DIR` when set, else `~/.claude` — the reader's own rule."""
     return Path(os.environ.get('CLAUDE_CONFIG_DIR') or (Path.home() / '.claude'))
-
-
-def _deploy_plugin_cache_device(path: Path):
-    """The `st_dev` of `path` or of its nearest existing ancestor; None when none answers."""
-    one = path
-    while True:
-        try:
-            return one.stat().st_dev
-        except OSError:
-            if one.parent == one:
-                return None
-            one = one.parent
-
-
-def _deploy_plugin_cache_volume_trash(source: Path) -> Path:
-    """The freedesktop trash at the root of `source`'s filesystem: `.Trash-<uid>` there."""
-    root = source
-    while True:
-        try:
-            if root.parent.stat().st_dev != root.stat().st_dev:
-                break
-        except OSError:
-            break
-        if root.parent == root:
-            break
-        root = root.parent
-    return root / f'.Trash-{os.getuid()}'
-
-
-def _deploy_plugin_cache_prepare_trash(trash_dir, source: Path):
-    """Resolve the Trash directory for `source` and make `files`/`info`; `(trash, use_gio)`.
-
-    An explicit `trash_dir` stands as named. Otherwise the desktop trash
-    (`$XDG_DATA_HOME/Trash`, else `~/.local/share/Trash`) is used when `gio` carries the
-    move, and — without `gio` — only when it sits on the source's disk, else the
-    `.Trash-<uid>` at the root of that disk. A manual trash on another disk than the
-    source, or a directory that will not open, is an OSError: the caller moves nothing.
-    """
-    explicit = trash_dir is not None
-    trash = Path(trash_dir) if explicit else \
-        Path(os.environ.get('XDG_DATA_HOME') or (Path.home() / '.local' / 'share')) / 'Trash'
-    use_gio = shutil.which('gio') is not None
-    if not use_gio and not explicit and _deploy_plugin_cache_device(trash) != \
-            _deploy_plugin_cache_device(source):
-        trash = _deploy_plugin_cache_volume_trash(source)
-    if not use_gio and _deploy_plugin_cache_device(trash) != _deploy_plugin_cache_device(source):
-        raise OSError(f'trash {trash} is on another disk than {source}')
-    (trash / 'files').mkdir(parents=True, exist_ok=True)
-    (trash / 'info').mkdir(parents=True, exist_ok=True)
-    return trash, use_gio
-
-
-def _deploy_plugin_cache_move_to_trash(path: Path, trash: Path, use_gio: bool, now: float) -> bool:
-    """Move one version into `trash`; True when it left its place, False when it stayed.
-
-    `gio trash` first (its `XDG_DATA_HOME` points at `trash`'s parent, so a sandbox
-    trash stays a sandbox trash); a `gio` that fails — an internal mount like the
-    tmpfs `/tmp` — falls back to the freedesktop folder itself: `files/<name>` (a
-    `.1`, `.2` … suffix when the name is taken) plus a `.trashinfo` naming the
-    original path and the deletion time. Never an `rmtree`: the copy stays put-able.
-    """
-    if use_gio:
-        env = dict(os.environ)
-        env['XDG_DATA_HOME'] = str(trash.parent)
-        try:
-            done = subprocess.run(['gio', 'trash', str(path)], capture_output=True, text=True,
-                                  check=False, env=env)
-        except OSError:
-            done = None
-        if done is not None and done.returncode == 0 and not path.exists():
-            return True
-    try:
-        files, info = trash / 'files', trash / 'info'
-        files.mkdir(parents=True, exist_ok=True)
-        info.mkdir(parents=True, exist_ok=True)
-        target, suffix = files / path.name, 0
-        while target.exists():
-            suffix += 1
-            target = files / f'{path.name}.{suffix}'
-        shutil.move(str(path), str(target))
-        if path.exists():
-            return False                       # a move that copied and left the source is no move
-        (info / f'{target.name}.trashinfo').write_text(
-            '[Trash Info]\n'
-            f'Path={path}\n'
-            f'DeletionDate={time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now))}\n',
-            encoding='utf-8')
-        return True
-    except OSError:
-        return False
 
 
 def _deploy_plugin_cache_mtime(path: Path) -> float:

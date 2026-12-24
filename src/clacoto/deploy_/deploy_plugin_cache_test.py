@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from clacoto.deploy_ import deploy_plugin_cache as pc
+from clacoto.deploy_ import deploy_trash as dt
 
 NOW = 1_700_000_000.0                       # a fixed clock for every age arithmetic below
 
@@ -171,7 +172,7 @@ def test_apply_moves_ten_old_copies_to_the_trash_and_they_come_back(tmp_path):
 def test_apply_without_gio_uses_the_freedesktop_folder(tmp_path, monkeypatch):
     """With no `gio` on the path the move is the freedesktop folder itself, `.trashinfo` and all."""
     installed, others = _tree(tmp_path)
-    monkeypatch.setattr(pc.shutil, 'which', lambda _name: None)
+    monkeypatch.setattr(dt.shutil, 'which', lambda _name: None)
     trash = tmp_path / 'Trash'
     report = pc.deploy_plugin_cache_sweep(claude_home=tmp_path, apply=True, now=NOW,
                                           trash_dir=trash)
