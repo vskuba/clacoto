@@ -226,7 +226,7 @@ with `--base` does not exist. The deploy gate runs the same module
 page          03e4feda
 deploy_conflict ef51b863
 deploy_hooks  cdfe317e
-deploy_lock   02e5b93e
+deploy_lock   45723047
 deploy_plugin 52bdd5e3
 deploy_precheck 86486dd5
 deploy_smoke  72040e55

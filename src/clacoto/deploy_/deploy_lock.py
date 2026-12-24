@@ -81,11 +81,10 @@ def deploy_lock_regenerate(root='.', extras=None, no_emit=None, export=DEPLOY_LO
     header = _lock_export_header(export_path)
     extras = header['extra'] if extras is None else tuple(extras)
     no_emit = header['no_emit'] if no_emit is None else tuple(no_emit)
-    lock_cmd = ['uv', 'lock']
-    export_cmd = [*_lock_export_command(extras, no_emit), '--output-file', export]
+    commands = _lock_command_argv(extras, no_emit, export)
     report = {'lock': str(base / DEPLOY_LOCK_FILE), 'export': str(export_path),
-              'commands': [' '.join(lock_cmd), ' '.join(export_cmd)], 'error': None}
-    for cmd in (lock_cmd, export_cmd):
+              'commands': [' '.join(one) for one in commands], 'error': None}
+    for cmd in commands:
         got = run(cmd, cwd=str(base), capture_output=True, text=True, check=False)
         if getattr(got, 'returncode', 1) != 0:
             report['error'] = (f'`{" ".join(cmd)}` failed (exit {getattr(got, "returncode", "?")}): '
@@ -149,14 +148,46 @@ def deploy_lock_drift(base, changed=None, base_ref=None, runner=None) -> list:
     return out
 
 
+def deploy_lock_commands(root='.', extras=None, no_emit=None, export=DEPLOY_LOCK_EXPORT,
+                         header=None) -> list:
+    """The `uv lock` then `uv export` command lines regeneration would run, without running.
+
+    Search: dry-run uv lock export commands, planned lock regeneration command lines.
+
+    The commands run in `root` (their working directory); the export's `--output-file` is the
+    repo-relative `export` name. `extras` and `no_emit` — None keeps the values from the export
+    header at `root/export`; `header` supplies that header text instead of reading the file (a
+    dry run whose worktree does not exist yet reads the default-branch copy).
+    """
+    base = Path(root).resolve()
+    flags = _lock_export_header_text(
+        header if header is not None else _lock_read(base / export))
+    extras = flags['extra'] if extras is None else tuple(extras)
+    no_emit = flags['no_emit'] if no_emit is None else tuple(no_emit)
+    return [' '.join(one) for one in _lock_command_argv(extras, no_emit, export)]
+
+
+def _lock_command_argv(extras, no_emit, export) -> list:
+    """The two regeneration argv lists: `uv lock`, then the export into the relative name."""
+    return [
+        ['uv', 'lock'],
+        [*_lock_export_command(extras, no_emit), '--output-file', export],
+    ]
+
+
 def _lock_export_header(path: Path) -> dict:
     """The `--extra` and `--no-emit-package` values named in an existing uv export header."""
-    flags = {'extra': [], 'no_emit': []}
     try:
-        lines = Path(path).read_text(encoding='utf-8', errors='replace').splitlines()
+        text = Path(path).read_text(encoding='utf-8', errors='replace')
     except OSError:
-        return flags
-    for line in lines:
+        text = ''
+    return _lock_export_header_text(text)
+
+
+def _lock_export_header_text(text: str) -> dict:
+    """The `--extra` and `--no-emit-package` values named in export header text."""
+    flags = {'extra': [], 'no_emit': []}
+    for line in str(text or '').splitlines():
         stripped = line.strip()
         if not stripped:
             continue

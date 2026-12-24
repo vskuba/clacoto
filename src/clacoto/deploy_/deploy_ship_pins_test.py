@@ -111,3 +111,43 @@ def test_pins_failure_leaves_the_worktree_and_resume_finishes_it(tmp_path, monke
     assert _row(resumed, 'pins')['result'] == 'ok'
     assert 'regenerated.txt' in _git(consumer, 'ls-tree', '-r', '--name-only', branch)
 
+def test_dry_run_uv_commands_match_the_real_run(tmp_path, monkeypatch):
+    """The pins dry run prints the exact uv lines the real run executes, header flags included."""
+    base, _remote = _make_repo(tmp_path, name='base')
+    old = _git(base, 'rev-parse', 'master')
+    _git(base, 'remote', 'add', 'github', 'https://github.com/example/base')
+    _feature(base)
+    head = _git(base, 'rev-parse', 'master')
+    consumer, _consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
+    export = consumer / 'requirements-pinned.txt'
+    export.write_text(
+        '#    uv export --extra tools --output-file requirements-pinned.txt '
+        '--no-emit-package clacoto\n' + export.read_text(encoding='utf-8'),
+        encoding='utf-8')
+    _git(consumer, 'add', '-A')
+    _git(consumer, 'commit', '-qm', 'export header')
+    log_path = tmp_path / 'fake-tools.log'
+    monkeypatch.setenv('FAKE_TOOL_LOG', str(log_path))
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
+    worktree_root = tmp_path / 'pins-base-scratch'
+
+    dry = dp.deploy_ship_pins(str(base), worktree_root=worktree_root, dry_run=True)
+
+    assert dry['ok'], dry['error']
+    assert not worktree_root.exists()
+    assert not log_path.exists()
+    dry_uv = [one.split(' && ', 1)[1] for one in dry['rows'][0]['commands']
+              if one.startswith('cd ') and ' && uv ' in one]
+    assert len(dry_uv) == 2
+
+    real = dp.deploy_ship_pins(str(base), worktree_root=worktree_root, dry_run=False)
+
+    assert real['ok'], real['error']
+    real_uv = [one for one in log_path.read_text(encoding='utf-8').splitlines()
+               if one.startswith('uv ')]
+    assert dry_uv == real_uv
+    assert '--extra tools' in dry_uv[1]
+    assert '--no-emit-package clacoto' in dry_uv[1]
+    assert str(worktree_root) not in dry_uv[1]
+

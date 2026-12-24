@@ -55,6 +55,20 @@ def test_regenerate_explicit_omissions_and_extras_replace_the_header(tmp_path):
     assert 'other' in export_cmd and 'clacoto' not in export_cmd
 
 
+def test_planned_commands_match_the_regenerated_report(tmp_path):
+    """The dry-run command lines are the report's commands, header flags included."""
+    (tmp_path / dl.DEPLOY_LOCK_EXPORT).write_text(
+        '#    uv export --extra tools --output-file requirements-pinned.txt '
+        '--no-emit-package clacoto\n', encoding='utf-8')
+    run = _Run()
+    report = dl.deploy_lock_regenerate(tmp_path, runner=run)
+    planned = dl.deploy_lock_commands(tmp_path)
+    assert planned == report['commands']
+    assert planned == [' '.join(one[0]) for one in run.calls]
+    assert '--extra tools' in planned[1] and '--no-emit-package clacoto' in planned[1]
+    assert str(tmp_path) not in planned[1]
+
+
 def test_drift_git_floor_change_alone_is_not_a_dep_change(tmp_path, monkeypatch):
     """A git-sourced package floor is not in uv.lock, so raising it demands no lock change."""
     base = _repo(tmp_path)

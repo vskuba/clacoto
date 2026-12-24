@@ -26,7 +26,11 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_shared_url_matches,
 )
 from clacoto.deploy_.deploy_integrate import deploy_integrate_profile
-from clacoto.deploy_.deploy_lock import deploy_lock_regenerate
+from clacoto.deploy_.deploy_lock import (
+    DEPLOY_LOCK_EXPORT,
+    deploy_lock_commands,
+    deploy_lock_regenerate,
+)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
@@ -150,12 +154,11 @@ def _ship_pin_plans(main, new_rev, base):
             f'{shlex.quote(str(worktree))} {shlex.quote(branch)}'
         ]
         if (consumer / 'pyproject.toml').is_file() or (consumer / 'uv.lock').is_file():
-            commands.extend([
-                f'cd {shlex.quote(str(worktree))} && uv lock',
-                f'cd {shlex.quote(str(worktree))} && uv export --no-emit-project '
-                '--no-emit-workspace --no-hashes --format requirements-txt --output-file '
-                f'{shlex.quote(str(worktree / "requirements-pinned.txt"))}',
-            ])
+            default = git_ref_default_branch(consumer)
+            header = git_command_ask(consumer, 'show', f'{default}:{DEPLOY_LOCK_EXPORT}')
+            commands.extend(
+                f'cd {shlex.quote(str(worktree))} && {one}'
+                for one in deploy_lock_commands(worktree, header=header))
         goldens = deploy_integrate_profile(consumer).get('regen_goldens')
         if goldens:
             argv = deploy_profile_command(goldens, deploy_integrate_shared_fill(consumer, worktree))
