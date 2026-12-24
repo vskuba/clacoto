@@ -114,7 +114,7 @@ def claude_plugin_launcher_project(cwd=None) -> Path:
     Returns:
         Path|None: the root where one of the `CLAUDE_PLUGIN_LAUNCHER_MARKS` is present.
 
-    ⚠ A different question than `project_.project.project_is_clacoto`, and the two must not be
+    ⚠ A different question than `clacoto.project.project.project_is_clacoto`, and the two must not be
     merged: this one asks whether the layer is **reachable from here** — should a checkpoint
     wake at all — from folder names alone, because the launcher runs on bare python3 per hook
     and must not import the core to answer. The other asks whether a repository **owes the

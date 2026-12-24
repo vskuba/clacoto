@@ -2,7 +2,7 @@
 
 The project is a stand-in, as in `project_tools_test`: a temporary root with `.clacoto/` and a
 symlink `clacoto` to this repository; the bash entry point is checked by a separate subprocess on
-a real git-submodule (file://) — only there does `project_/bin/cct_setup` see the project root the
+a real git-submodule (file://) — only there does `src/clacoto/project/bin/cct_setup` see the project root the
 way a bare project sees it. The run journal is off: checks must not print searches into the
 machine's home directory. The git repositories the cases need come from session-scoped templates
 prepared once per worker — a case copies a prepared repo instead of running `git init`. The two

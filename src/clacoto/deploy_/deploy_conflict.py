@@ -22,7 +22,7 @@ Two questions, both answered from the repository alone, offline and in milliseco
 
 The gate's convention checks (`lint`, `isolation`, the registries, the boundaries) judge a
 repository against the house rules of the shared layer and are skipped where the layer is
-absent — see `project_.project.project_is_clacoto`. This one judges a repository against **its
+absent — see `clacoto.project.project.project_is_clacoto`. This one judges a repository against **its
 own** correctness: a marker is not somebody else's style rule, it is a file that does not work.
 Secrets, private names, the author's identity, and a half-merged file are what every repository
 owes before it deploys, whoever its conventions belong to.

@@ -31,7 +31,7 @@ about the move).
   form works for Clacoto too); for an unknown name the `clacoto_resolve` hook from
   `.clacoto/tools/clacoto_/clacoto_resolve.py` is asked first (renamed tools), and
   only then — `did you mean` over close names instead of a python traceback;
-* `init` — scaffold the layout from scratch (templates in `project_/template/`):
+* `init` — scaffold the layout from scratch (templates in `src/clacoto/project/template/`):
   `tools/clacoto_/` with the search class, one example tool with a test,
   `.env.example`, the `CLAUDE.md` section, `conftest.py` for `pytest`. It creates no
   entry point — the plugin provides it. Idempotent: existing files are not
@@ -52,8 +52,8 @@ such commands so that nothing is counted twice.
 
     cct find "one-off database query"
     cct <short-name> [args…]                  # the entry point is the plugin's `cct`
-    python3 -m project_.project_tools init [--root .]
-    python3 -m project_.project_tools --root <root> <command|module> [args…]
+    python3 -m clacoto.project.project_tools init [--root .]
+    python3 -m clacoto.project.project_tools --root <root> <command|module> [args…]
 
 Search: the cct tool dispatcher, run a project tool, the project and layer tools.
 Documentation: project_setup
@@ -70,8 +70,8 @@ import time
 from pathlib import Path
 
 # The file is also run by path (`python3 .clacoto/core/src/clacoto/project/project_tools.py`).
-# Then the file's own directory comes first on the path, and a bare `import project_` would find
-# a neighbouring module instead of the package.
+# Then the file's own directory comes first on the path, and the neighbouring
+# `project.py` would shadow the package.
 if __package__ in (None, ''):
     _here = str(Path(__file__).resolve().parent)
     sys.path[:] = [item for item in sys.path if item not in ('', '.', _here)]
@@ -105,7 +105,7 @@ PROJECT_TOOLS_ENTRY = CLACOTO_ENTRY
 # `tool_find_project`/`tool_find_steps` read the inventory, and this dispatcher runs the tools —
 # all of them read the same facts, and the hub no longer stands between them. The historical
 # `project_tools_*` addresses keep answering from here (an import rebind), so no consumer
-# changes an import; `import project_.project_tools` by path still works the same.
+# changes an import; `import clacoto.project.project_tools` by path still works the same.
 from clacoto.project.project_files import (  # noqa: F401
     PROJECT_FILES_TEMPLATES as _MIGRATE_TEMPLATES,
     PROJECT_TOOLS_CLAUDE_BEGIN,
@@ -2262,7 +2262,7 @@ def _project_tools_migrate_rm(file, cwd: str) -> None:
 
 
 def _project_tools_setup_cmd(root: Path, rest: list) -> int:
-    """`setup`: the scaffold plus a readiness checklist; the mechanics live in `project_.project_setup`."""
+    """`setup`: the scaffold plus a readiness checklist; the mechanics live in `clacoto.project.project_setup`."""
     try:
         from clacoto.project.project_setup import project_setup_main
     except ImportError as exc:  # without dotenv the doctor will not start — say so, do not dump a traceback

@@ -6,7 +6,7 @@ Documentation: browser_login
 
 Born on the task "attach dashboard screenshots to the ticket": login, a context
 switcher (brand, project, tenant), and three or four pages. By hand this is a
-`browser_` scenario plus combing through the tape every time, and the tape is not it: JPEGs
+`clacoto_tools.browser` scenario plus combing through the tape every time, and the tape is not it: JPEGs
 window-sized, and identical consecutive frames do not make it in. Here the frame is taken straight
 from the session page, PNG, at full height if wanted.
 
@@ -57,7 +57,7 @@ settles into the shell history and into `ps` output.
 
 CLI:
 
-    python -m browser_.browser_login_shots --base https://stage.example.com \\
+    python -m clacoto_tools.browser.browser_login_shots --base https://stage.example.com \\
         --root /path/to/project \\
         --field 'input[name=email]=UI_EMAIL' --field 'input[name=password]=UI_PASSWORD' \\
         --click 'header [role=combobox] >> nth=0' --click 'li[role=option]:text-is("WC1")' \\

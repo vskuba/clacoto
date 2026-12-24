@@ -12,8 +12,8 @@ the report holds key names, hosts and refusal reasons.
 The project declares its own list in `.clacoto/clacoto_/clacoto_doctor.py`; if it has none, the
 shared checks derived from the registries run:
 
-    cct project_.project_doctor          # everything the project can see
-    cct project_.project_doctor --env stage --only db
+    cct project.project_doctor          # everything the project can see
+    cct project.project_doctor --env stage --only db
 
 Return codes: 0 — everything that is alive is alive, 1 — there is a ❌ (fix it, do not repeat it),
 2 — there is nothing to check (neither declared checks nor an environment registry).
@@ -38,7 +38,7 @@ from clacoto.project.project_tools import (PROJECT_TOOLS_DOCTOR_FILE, PROJECT_TO
 PROJECT_DOCTOR_LOADS = 'clacoto_doctor_checks'
 # The database probe: the server must answer, the data is not read.
 PROJECT_DOCTOR_DB_SQL = 'select 1'
-# The mysql credential fields by the `project_.project_db` convention — the shared check asks exactly those.
+# The mysql credential fields by the `clacoto.project.project_db` convention — the shared check asks exactly those.
 PROJECT_DOCTOR_MYSQL_FIELDS = ('mysql_user', 'mysql_password')
 
 
@@ -190,7 +190,7 @@ def project_doctor_host(env_reg, env: str, role: str, port: int = 0,
 def project_doctor_database(env_reg, services=None, env: str = '', service: str = '',
                             sql: str = PROJECT_DOCTOR_DB_SQL, root: str = '') -> DoctorCheck:
     """
-    Whether the database of a service answers: `select 1` through `project_.project_db` (the address and the credentials come from there too).
+    Whether the database of a service answers: `select 1` through `clacoto.project.project_db` (the address and the credentials come from there too).
 
     Search: does the service database answer, select one through the project db, is this service db alive
 
@@ -434,7 +434,7 @@ def _project_doctor_call(check: DoctorCheck):
 def _main(argv=None) -> int:
     """CLI: load the checks of the project (or the shared ones from the registry), run, print, rc."""
     parser = argparse.ArgumentParser(
-        prog=f'{project_entry_shown()} project_.project_doctor',
+        prog=f'{project_entry_shown()} project.project_doctor',
         description='the project doctor: whether every access is alive — a key, a host, a database, a command')
     parser.add_argument('--env', default='', help='the environment (a filter of the shared checks and a declaration argument)')
     parser.add_argument('--only', default='', help='a substring: run only the checks that matched')

@@ -1,4 +1,4 @@
-"""`symfony__test`: root finding, docker command assembly and compose-file parsing — offline.
+"""`clacoto_tools.symfony.symfony_test`: root finding, docker command assembly and compose-file parsing — offline.
 
 Offline strategy: docker is the module's own `subprocess.run` and `shutil.which`, both
 replaced (`_docker`); on disk only a `tmp_path` with `bin/console` and `docker-compose.yml`.
@@ -421,7 +421,7 @@ def _docker(monkeypatch, *, docker=True, v2=True, returncode=0, stdout='', stder
 
 
 def _cli(*args):
-    """The same CLI as by hand: `-m symfony_.symfony_` in an isolated directory, without docker."""
+    """The same CLI as by hand: `-m clacoto_tools.symfony.symfony` in an isolated directory, without docker."""
     return subprocess.run([sys.executable, '-m', 'clacoto_tools.symfony.symfony', *args],
                           cwd=str(REPO), env={'HOME': os.environ['HOME'], 'PYTHONPATH': str(REPO)},
                           capture_output=True, text=True, timeout=60)

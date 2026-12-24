@@ -116,5 +116,5 @@ The environment form is silent. A clean deploy returns `{}`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          3f4f9072
-claude_hook_gate_deploy 50dd116e
+claude_hook_gate_deploy d8115d79
 -->

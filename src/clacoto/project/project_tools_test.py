@@ -35,7 +35,7 @@ REPO = Path(__file__).resolve().parents[3]
 TEMPLATE_ENTRY = (REPO / 'src' / 'clacoto' / 'project' / 'template' / 'bin.sh.tmpl').read_text(encoding='utf-8')
 
 NOTICE = ('⚠ stale layout: src/ and bin/project_ai → .clacoto/tools/ — '
-          'project_.project_tools migrate --layout --from-src')
+          'cct project.project_tools migrate --layout --from-src')
 
 
 def test_project_name_is_the_root_dir_by_default(tmp_path):

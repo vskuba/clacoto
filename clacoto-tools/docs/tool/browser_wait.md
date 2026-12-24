@@ -13,7 +13,7 @@ Use it instead of `wait_ms` in a scenario or a script, and before a capture when
 ## 2. Commands
 
 ```python
-from browser_.browser_wait import (
+from clacoto_tools.browser.browser_wait import (
     browser_wait_dom_stable, browser_wait_network_idle, browser_wait_text,
 )
 
@@ -40,6 +40,6 @@ The same pattern is used on the phone (`adb_state_settle`): wait for a window of
 - **The DOM wait counts every mutation.** A page with hover effects or a live clock may never be stable; narrow the scope in the caller.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f7cc473c
+page          8d925b16
 browser_wait  57a69cae
 -->

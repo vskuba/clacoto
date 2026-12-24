@@ -78,7 +78,7 @@ the docs switch, the deploy rule pages and the matched pattern files decide, wit
 These judge the repository by its own artifacts, and most of them already skip themselves with a
 note where the files are absent.
 
-`project_.project.project_is_clacoto(root)` decides, and the repository's own
+`clacoto.project.project.project_is_clacoto(root)` decides, and the repository's own
 `.clacoto/dsh.json` may overrule it with `"clacoto_conventions": false` or `true`. On a skipped
 run the report carries one `conventions` line — `not a Clacoto project — conventions skipped` —
 so the missing sections read as a decision, not as a broken set.
@@ -208,7 +208,7 @@ DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 # ⚠⚠ Which checks are the layer's HOUSE RULES, and which are facts about any repository.
 #
 # A check named here is skipped whole on a repository that does not belong to the Clacoto
-# ecosystem (`project_.project.project_is_clacoto` says so, and the repository's own
+# ecosystem (`clacoto.project.project.project_is_clacoto` says so, and the repository's own
 # `.clacoto/dsh.json` may override): it cannot be asked to adopt the base isolation, name its
 # folders by the tool pattern, keep the env and alias registries, freeze the API, or hold its
 # docs blocks in sync — it never asked for the layer, and a gate that demands the layer's

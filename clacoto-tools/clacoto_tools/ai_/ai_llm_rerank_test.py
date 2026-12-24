@@ -1,6 +1,6 @@
 """`ai_llm_rerank_test`: the llama.cpp reranking client — offline, HTTP stubbed.
 
-The strategy is the same as in `qdrant_/qdrant_rerank_test` and `qdrant_/qdrant__test`:
+The strategy is the same as in `clacoto_tools.qdrant.qdrant_test`:
 the live server is unreachable, so we substitute `httpx` in the module with a stub and check
 our rules: sorting by score and the `top_n` ceiling, dropping broken indices,
 silent `None` with the service disabled, a down marker on a network error with

@@ -1,4 +1,4 @@
-"""Tests for the one-off CLI `browser_`: command parsing, exit codes, frame writing — offline.
+"""Tests for the one-off CLI `clacoto_tools.browser.browser`: command parsing, exit codes, frame writing — offline.
 
 No pool and no browser: start/stop, the session and the commands themselves are stubbed.
 What is checked is what the CLI decides itself: which code to return, what to put on

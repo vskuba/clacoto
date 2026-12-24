@@ -24,7 +24,7 @@ reason is visible only in the network — `cloudflare_watch` collects it,
 `cloudflare_challenge_diagnose` parses it.
 
 The module starts no page and no proxy: it is handed a ready `page` from
-`browser_` or from its own CLI.
+`clacoto_tools.browser` or from its own CLI.
 """
 import asyncio
 

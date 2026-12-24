@@ -10,7 +10,7 @@ ways: the wrong directory (the project import is not found), the system interpre
 share one symptom — `ModuleNotFoundError` on the first line, and a whole model round goes into
 reading it.
 
-Here it is one call that takes the directory, the interpreter and the paths from `project_` — that
+Here it is one call that takes the directory, the interpreter and the paths from `clacoto.project` — that
 is, from where the module itself lies, not from where the agent happened to stand.
 
 Separately about `--async`: half of the library is asynchronous, and the `asyncio.run(_main())`
@@ -23,7 +23,7 @@ import os
 import sys
 from pathlib import Path
 
-# The file is run by path (`python3 .clacoto/core/tools/dev/project_/project_run.py`) — then the paths
+# The file is run by path (`python3 .clacoto/core/src/clacoto/project/project_run.py`) — then the paths
 # hold the directory of the file, not `clacoto`, and the neighbouring module is not visible. The own
 # directory also gets in the way: a plain module in it beats the same-named package without
 # `__init__.py` from `clacoto`. So it is removed, not merely appended to. An imported module (with

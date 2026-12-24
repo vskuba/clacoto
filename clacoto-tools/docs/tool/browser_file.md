@@ -13,7 +13,7 @@ Use it when a scenario must attach a photo or a document, or when a click export
 ## 2. Commands
 
 ```python
-from browser_.browser_file import browser_file_upload, browser_file_download
+from clacoto_tools.browser.browser_file import browser_file_upload, browser_file_download
 
 uploaded = await browser_file_upload(page, 'input[type=file]', '/tmp/photo.jpg')
 downloaded = await browser_file_download(page, '#export', timeout_ms=60000,
@@ -38,6 +38,6 @@ The default download directory is `BROWSER_DOWNLOAD_DIR` (usually `/tmp/browser_
 - **The file chooser may be blocked by a dialog.** Close a cookie or consent dialog before uploading.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          42186667
+page          90248707
 browser_file  cb7e8409
 -->

@@ -13,9 +13,9 @@ where to publish is decided by `ReportPublisher`, which the project declares its
 `.clacoto/clacoto_/clacoto_report.py` (`clacoto_report_publisher()`; rules by report kind —
 `clacoto_report_rules()`).
 
-    cct project_.project_report check spec.json
-    cct project_.project_report render spec.json --out out/ --formats md,pdf
-    cct project_.project_report publish spec.json --out out/ --yes
+    cct project.project_report check spec.json
+    cct project.project_report render spec.json --out out/ --formats md,pdf
+    cct project.project_report publish spec.json --out out/ --yes
 
 There is deliberately no Jira/Confluence layer: every project has its own platform and its own
 mandatory steps; the layer only carries the portable `ReportFolderPublisher` — a copy into a local
@@ -382,7 +382,7 @@ def _project_report_module(root: str):
 # ----------------------------------------------------------------------------
 
 def _main(argv=None) -> int:
-    """CLI: python3 -m project_.project_report check|render|publish <spec.json> [--yes]."""
+    """CLI: python3 -m clacoto.project.project_report check|render|publish <spec.json> [--yes]."""
     parser = argparse.ArgumentParser(
         prog='project_report', description='A report on a task: check, render, publication')
     sub = parser.add_subparsers(dest='cmd', required=True)

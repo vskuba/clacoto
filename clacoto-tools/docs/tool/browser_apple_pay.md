@@ -40,5 +40,5 @@ The run checks the page host against the allowed list, installs the init script 
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          9dda0a71
-browser_apple_pay 212fee32
+browser_apple_pay 3cc28c32
 -->

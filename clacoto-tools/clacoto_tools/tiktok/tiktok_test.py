@@ -1,4 +1,4 @@
-"""Tests for `tiktok_`: TikTok numbers, oembed handle checks, search and profile page parsing — offline.
+"""Tests for `clacoto_tools.tiktok.tiktok`: TikTok numbers, oembed handle checks, search and profile page parsing — offline.
 
 Network and container browser are stand-ins: `urlopen` and `browser_http_*` are replaced, and the profile page
 arrives as a queue of snapshots where the second attempt passes the captcha. On live TikTok

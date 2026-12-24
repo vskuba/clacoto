@@ -15,8 +15,8 @@ Use the service when a page must outlive the request: a login kept for weeks, a 
 The container entry point starts Chromium and includes one router:
 
 ```python
-from browser_.browser_pool import browser_pool_start, browser_pool_stop
-from browser_.browser_router import router
+from clacoto_tools.browser.browser_pool import browser_pool_start, browser_pool_stop
+from clacoto_tools.browser.browser_router import router
 
 await browser_pool_start()   # called once from the container lifespan
 app.include_router(router)
@@ -25,7 +25,7 @@ app.include_router(router)
 From a shell or a synchronous script, the client is `browser_http`:
 
 ```python
-from browser_.browser_http import (
+from clacoto_tools.browser.browser_http import (
     browser_http_open, browser_http_goto, browser_http_wait,
     browser_http_read, browser_http_capture, browser_http_close,
 )
@@ -44,7 +44,7 @@ browser_http_close(sid)
 
 The pool opens a session as a `BrowserContext` with one page. A Chromium process costs about 150 MB, a context a few MB and an open page 15–150 MB; the limit sits on open pages, because pages are what you pay for. The registry is in process memory: a service restart removes every session. The limit counts live sessions, one context and one page each: `BROWSER_POOL_SESSION_LIMIT`, read from `BROWSER_SESSION_LIMIT`, defaults to 25. When the pool is full it evicts the session untouched longest, except one touched in the last minute; only if every session is busy does the call raise `RuntimeError`, and the victim's context closes after the new session has opened. An idle sweep closes sessions untouched for `BROWSER_SESSION_IDLE_MIN` minutes (default 60, 0 disables it), once a minute over the registry; a navigation, a scenario step, a live window or a session read refreshes `used_at`, and sessions with a live listener are not evicted. `browser_memory_stat` reports `container_mb` (the cgroup number that triggers OOM) and `chromium_pss_mb` (shared memory split fairly), next to `container_limit_mb`, `chromium_rss_mb` and `chromium_processes`; RSS overstates Chromium memory.
 
-The application and the browser have different rhythms: the application restarts on every edit, while a page waiting for a message must live for weeks. Editing `browser_` therefore requires a restart of the browser service and kills its sessions; an edit elsewhere does not touch it. The service has no database and never will: the scenario arrives in the request body and the trace leaves as the response, so a fallen database cannot drop live pages. The steps schema is shared by both sides, while tables, permissions and the journal live in the project. The port is published on loopback only for debugging; the service talks to the application over the internal network. One router serves the whole service, so adding a handle adds it to every project that includes the router; the project's entry point keeps exactly the service name, journal initialization and Chromium lifetime.
+The application and the browser have different rhythms: the application restarts on every edit, while a page waiting for a message must live for weeks. Editing `clacoto_tools.browser` therefore requires a restart of the browser service and kills its sessions; an edit elsewhere does not touch it. The service has no database and never will: the scenario arrives in the request body and the trace leaves as the response, so a fallen database cannot drop live pages. The steps schema is shared by both sides, while tables, permissions and the journal live in the project. The port is published on loopback only for debugging; the service talks to the application over the internal network. One router serves the whole service, so adding a handle adds it to every project that includes the router; the project's entry point keeps exactly the service name, journal initialization and Chromium lifetime.
 
 The session record is a shared notebook: the action record, inspector, DOM observer and console journal keep their state there, and the pool docstring lists the keys. They do not start a second registry that would have to be synchronized.
 
@@ -58,7 +58,7 @@ The synchronous `browser_http` client takes an optional `base` address when `.en
 
 ## 4. Known problems
 
-- **An edit in `browser_` requires a service restart and kills every session.** The container is a separate process; the application restart does not touch it.
+- **An edit in `clacoto_tools.browser` requires a service restart and kills every session.** The container is a separate process; the application restart does not touch it.
 - **An abandoned session is a Chromium tab.** Always pair `keep_session=True` with `browser_session_close`; otherwise the pool fills and new sessions fail with a limit error.
 - **The session registry is not durable.** Saving a login is a file (`browser_cookie_state_save`), not a database row; a restart loses the live context.
 - **A user agent without matching headers is worse than none.** Pass the whole profile (`useragent_headers`) with the user agent; a contradiction is visible to the site.
@@ -70,7 +70,7 @@ The synchronous `browser_http` client takes an optional `base` address when `.en
 - **`element.click()` and pixel coordinates are not human input.** Use the live window's real mouse and keyboard and its 0..1 fractions; a foreign Chromium's clipboard is empty, so text travels over the socket.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a6bfe574
+page          49716182
 browser_api   0bbd475e
 browser_api_page 74c28f36
 browser_http  8d4343cd

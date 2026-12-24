@@ -13,7 +13,7 @@ Use it to learn the request behind a UI action before replacing the scenario wit
 ## 2. Commands
 
 ```python
-from browser_.scenario.browser_scenario_net import (
+from clacoto_tools.browser.scenario.browser_scenario_net import (
     browser_scenario_net_new, browser_scenario_net_start,
     browser_scenario_net_stop, browser_scenario_net_dump,
 )
@@ -45,6 +45,6 @@ A record is `{method, url, kind, headers, body, status, answer}`: the URL cut to
 - **The capture does not replay.** It only records; the HTTP replacement is a separate client with the saved cookie header.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9e595890
+page          dd96399f
 browser_scenario_net cabb5371
 -->

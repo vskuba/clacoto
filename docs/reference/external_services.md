@@ -80,7 +80,7 @@ Search: external services universal tools, adb phone automation, browser service
 
 ## 4. The browser service and the boundary
 
-`browser_` is **a whole service, not a set of functions**: Chromium with sessions-as-contexts
+`clacoto_tools.browser` is **a whole service, not a set of functions**: Chromium with sessions-as-contexts
 (`browser_pool`), its HTTP handles in one router (`browser_router`), a live window, action
 recording and an inspector. Scenarios — `browser_scenario*` (editing a foreign scenario with
 point operations — `browser_scenario_edit`; parsing a run with one command —

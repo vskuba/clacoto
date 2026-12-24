@@ -72,7 +72,7 @@ The held note names which code judged (profile command / repo's own code / plugi
 the price must be visible, not guessed.
 
 ⚠⚠ **Which checks run at all is decided by the repository, not by the gate.** On a tree that is
-not a Clacoto project (`project_.project.project_is_clacoto` — the layer's checkout, a project
+not a Clacoto project (`clacoto.project.project.project_is_clacoto` — the layer's checkout, a project
 with tools on the layer, the layer among its dependencies; `.clacoto/dsh.json` may overrule),
 `deploy_precheck` returns the universal half only: secrets and private names, the author's
 identity, merge markers, parseable modules, migrations, locks, the repo's own wiring. A

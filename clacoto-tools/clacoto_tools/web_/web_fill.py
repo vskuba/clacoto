@@ -33,7 +33,7 @@ abandoned, and orders are better not sent there), `empty` — there were no slic
 ## Storage
 
 The `web_fill_*` family of tables — the project creates them in itself with a migration
-(the deal is like `browser_*`: the module knows the names, the project seeds the schema):
+(the deal is like `clacoto_tools.browser.*`: the module knows the names, the project seeds the schema):
 
 ```sql
 CREATE TABLE IF NOT EXISTS `web_fill_item` (

@@ -7,7 +7,7 @@ Documentation: tool_report
 The Claude Code transcript (`~/.claude/projects/<slug>/<sessionId>.jsonl`) carries `message.usage`
 on assistant rows: `input_tokens`, `output_tokens`, `cache_read_input_tokens`,
 `cache_creation_input_tokens`. This module counts those numbers and nothing else — it never reads
-or stores prompt or answer text (the counting pattern of `claude_session_tokens`: one reply is
+or stores prompt or answer text (one reply is
 several lines with an identical `usage`, so rows are deduplicated by `message.id`).
 
 The collection reuses `claude_session_transcript_index` (one scan of the projects tree) and keeps

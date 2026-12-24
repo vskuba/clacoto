@@ -87,5 +87,5 @@ python -m clacoto.project.project_report publish report/spec.json --out report/o
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          4c853a84
-project_report 2bc85d72
+project_report 70c6b38e
 -->

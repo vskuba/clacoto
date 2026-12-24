@@ -43,7 +43,7 @@ never fire ([web shot](../../clacoto-tools/docs/tool/web_shot.md), rake 5). Ther
 | markup and geometry at rest | `web_shot`, `web_probe` |
 | behavior: click, feeding a file, asynchronous extra loading, console | `web_drive` (CDP, `--shot` gives a frame after the run) |
 | an inline script's logic without a browser | `web_unit` (exit code 1 — there are failures) |
-| a page behind a login form, a long session | `browser_` — [browser page](../../clacoto-tools/docs/tool/browser_page.md) |
+| a page behind a login form, a long session | `clacoto_tools.browser` — [browser page](../../clacoto-tools/docs/tool/browser_page.md) |
 | a panel page that is not a separate file | `uvicorn_mirror` — [uvicorn mirror](../../clacoto-tools/docs/tool/uvicorn_mirror.md) |
 
 The console is always read: `web_drive` collects `console`, exceptions, and

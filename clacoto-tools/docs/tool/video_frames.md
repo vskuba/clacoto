@@ -1,4 +1,4 @@
-# video_ — a video as material: frames and faces
+# video — a video as material: frames and faces
 
 > A video is split into frames on a schedule, faces are found in them, and a sheet shows the result at a glance.
 
@@ -73,6 +73,6 @@ python3 -m clacoto_tools.video.video faces video.mp4 --top 12 --out faces/
   means exactly this.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cd9f7de6
+page          1665567a
 video         571e4ed4
 -->

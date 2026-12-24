@@ -9,7 +9,7 @@ repeats many times across snapshots while the phrase is being finished. `browser
 snapshots into a transcript: a growing block of the same speaker replaces the old one, a new one — gets appended.
 
 ⚠ **Meet's selectors are undocumented and change** — reconnaissance on a live meeting:
-`python -m browser_.browser_meet dump <url>` saves the captions region HTML, and by it
+`python -m clacoto_tools.browser.browser_meet dump <url>` saves the captions region HTML, and by it
 you fix `BROWSER_MEET_JS_ROWS` and the join buttons. Meet's captions get terms and
 accents wrong; more accurate is your own audio transcription (step 2, not done here).
 
@@ -18,8 +18,8 @@ knowledge. Covert recording may violate the platform's rules and the law.
 
 Launch (Chrome already up with `--remote-debugging-port=9223`, signed in to Google):
 
-    PYTHONPATH=. python3 -m browser_.browser_meet listen <url> --out meet.txt --minutes 30
-    PYTHONPATH=. python3 -m browser_.browser_meet say <url> "chat text"
+    PYTHONPATH=. python3 -m clacoto_tools.browser.browser_meet listen <url> --out meet.txt --minutes 30
+    PYTHONPATH=. python3 -m clacoto_tools.browser.browser_meet say <url> "chat text"
 """
 import argparse
 import sys

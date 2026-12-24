@@ -24,9 +24,9 @@ PYTHONPATH=clacoto-tools python3 -m clacoto_tools.browser.browser_profile --prof
 `browser_login_check` takes site names from its own dict (`upwork`, `linkedin`), not host names; `--profile` reads expiries from a Chrome profile without opening a browser, `--force` ignores the frequency lock (once an hour by default, `BROWSER_LOGIN_CHECK_MIN_SEC`), and `--cdp` points at live Chrome. In `browser_login_shots`, `--field SELECTOR=KEY` reads the value from `.env` of `--root`, `--page PATH=FILE.png` writes the shot under that file name inside `--out` (a name, not a path), `--login` and `--submit` name the form path and the button, `--pii NAME=REGEX` adds a scan pattern, and a key `.env` does not hold stops the run before the browser opens. In `browser_profile`, `--host` narrows only the `--extract` scan.
 
 ```python
-from browser_.browser_cookie import browser_cookie_header, browser_cookie_state_save
-from browser_.browser_secret import browser_secret_encrypt, browser_secret_decrypt
-from browser_.browser_site_variable import browser_site_variable_list
+from clacoto_tools.browser.browser_cookie import browser_cookie_header, browser_cookie_state_save
+from clacoto_tools.browser.browser_secret import browser_secret_encrypt, browser_secret_decrypt
+from clacoto_tools.browser.browser_site_variable import browser_site_variable_list
 
 header = browser_cookie_header(storage_state, 'https://example.com/')
 browser_cookie_state_save(storage_state, 'shop')
@@ -59,10 +59,10 @@ A login state is `storage_state` — cookies and `localStorage`. The pool can re
 - **A password is never printed by the scenario.** Journal records use the variable name, and masking covers error text.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b437404a
+page          1ef89e75
 browser_cookie 6bca8997
-browser_login_check 9d1f2af0
-browser_login_shots 73b287d9
+browser_login_check 9164b37f
+browser_login_shots ac7dffa7
 browser_profile 35850387
 browser_secret 9bda88a2
 browser_site_variable 93dda236

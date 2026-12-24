@@ -6,9 +6,9 @@ Real Apple Pay lives only in Safari with a card in Wallet: the payment page chec
 path (merchant validation → "finger presented" → token → `completePayment`), and you see what the
 page and the server will do. The token is invented, it carries no Apple signature.
 
-    python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --out /tmp/ap
-    python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --no-pay     # just: is there a button
-    python3 -m browser_.browser_apple_pay URL --host sandbox.example.com --finish Finish
+    python3 -m clacoto_tools.browser.browser_apple_pay URL --host sandbox.example.com --out /tmp/ap
+    python3 -m clacoto_tools.browser.browser_apple_pay URL --host sandbox.example.com --no-pay     # just: is there a button
+    python3 -m clacoto_tools.browser.browser_apple_pay URL --host sandbox.example.com --finish Finish
 
 ⚠ **Sandboxes only.** The page's host is named explicitly (`--host`); on a foreign one the run won't start.
 A production provider will reject an invented token, but will log the attempt.

@@ -410,7 +410,7 @@ def clacoto_src_leftovers(root=None) -> list:
     The layout leaves only `core/`, `tools/`, artifact folders and dot-files
     (`.gitignore`) in `.clacoto/`; everything else is a remnant of earlier layouts:
     the retired `bin/` entry point, the intermediate `src/`, topics one by one —
-    `project_.project_tools migrate` moves them.
+    `cct project.project_tools migrate` moves them.
 
     Args:
         root: the project root; empty — `config_root_project_root()`.
@@ -453,15 +453,15 @@ def project_layout_legacy_notice(root=None) -> str:
     if fresh:
         if clacoto_src_leftovers(base):
             return (f'⚠ stale layout: {CLACOTO_DIR}/<topic>_/ and former folders → '
-                    f'{CLACOTO_TOOLS_DIR}/ — project_.project_tools migrate')
+                    f'{CLACOTO_TOOLS_DIR}/ — cct project.project_tools migrate')
         return ''                                    # layer and topics in place — project is current
     if (base / CLACOTO_LEGACY_ENTRY).is_file() or (base / CLACOTO_LEGACY_DIR).is_dir():
         return (f'⚠ stale layout: {CLACOTO_LEGACY_DIR}/ → {CLACOTO_TOOLS_DIR}/ — '
-                'project_.project_tools migrate --layout')
+                'cct project.project_tools migrate --layout')
     if (base / PROJECT_LEGACY_TOOLS_DIR).is_dir() or (base / PROJECT_LEGACY_ENTRY).is_file():
         return (f'⚠ stale layout: {PROJECT_LEGACY_TOOLS_DIR}/ and {PROJECT_LEGACY_ENTRY}'
                 f' → {CLACOTO_TOOLS_DIR}/ — '
-                'project_.project_tools migrate --layout --from-src')
+                'cct project.project_tools migrate --layout --from-src')
     return ''
 
 

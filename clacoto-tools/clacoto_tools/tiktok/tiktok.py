@@ -132,7 +132,7 @@ def tiktok_profile(handle: str, proxy: str = '', browser: str = '') -> dict:
 
 
 def tiktok_main(argv: list[str] | None = None) -> int:
-    """CLI: python -m tiktok.tiktok_ exists|search|profile — handles and pages without login.
+    """CLI: python3 -m clacoto_tools.tiktok.tiktok exists|search|profile — handles and pages without login.
 
     Search: tiktok from the command line, check tiktok handles as cli, read a tiktok profile from the shell
     """

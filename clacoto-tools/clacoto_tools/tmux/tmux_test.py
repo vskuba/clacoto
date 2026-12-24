@@ -1,4 +1,4 @@
-"""`tmux_` tests: pane list parsing, client choice, tmux command arguments — offline.
+"""`clacoto_tools.tmux.tmux` tests: pane list parsing, client choice, tmux command arguments — offline.
 
 The `tmux` binary is never called: `_tmux_run`/`_tmux_ok` and `shutil.which` inside the module
 are replaced, `proc_ps_ancestors` is a double. The module's own logic is checked: how

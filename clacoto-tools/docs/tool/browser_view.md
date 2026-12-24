@@ -15,11 +15,11 @@ Use it when a person must see and touch the page, or when a walkthrough is easie
 The window is a service websocket; the handles are Python/ASGI:
 
 ```python
-from browser_.browser_view import browser_view_socket
-from browser_.browser_view_input import browser_view_input_apply, browser_view_input_url
-from browser_.browser_thumb import browser_thumb_get
-from browser_.browser_inspect import browser_inspect_set, browser_inspect_queue
-from browser_.browser_record import browser_record_start_post, browser_record_get
+from clacoto_tools.browser.browser_view import browser_view_socket
+from clacoto_tools.browser.browser_view_input import browser_view_input_apply, browser_view_input_url
+from clacoto_tools.browser.browser_thumb import browser_thumb_get
+from clacoto_tools.browser.browser_inspect import browser_inspect_set, browser_inspect_queue
+from clacoto_tools.browser.browser_record import browser_record_start_post, browser_record_get
 
 await browser_view_socket(websocket, session_id, token)
 thumb = await browser_thumb_get(session_id, fresh=True)
@@ -54,7 +54,7 @@ Frames come from a CDP screencast (`Page.startScreencast`): Chromium sends a JPE
 - **A thumbnail costs a full page render.** That is why it is never taken on the session-list refresh: only when a card is shown, and anew by the card's button (`fresh=True`).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          45bcfb13
+page          218d8cf5
 browser_inspect ee4d7f57
 browser_record cf779282
 browser_thumb 63d35b04

@@ -26,8 +26,8 @@ What living practice documented and is accounted for here:
     a person submits.
 
 ```bash
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab form upwork
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab fill upwork "Hourly rate=25" \
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab form upwork
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab fill upwork "Hourly rate=25" \
     --json '{"Client": {"type": "Acme", "pick": "Acme Inc"}}'
 ```
 """

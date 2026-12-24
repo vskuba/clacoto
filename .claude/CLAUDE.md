@@ -25,7 +25,7 @@ bottom), `docs/rule/code_structure.md` (file splitting), `docs/guide/clacoto.md`
 | `adb_` | `clacoto-tools/docs/tool/adb_hardware.md`, `clacoto-tools/docs/tool/adb_device.md`, `clacoto-tools/docs/tool/adb_rec.md`, `clacoto-tools/docs/tool/adb_control.md`, `clacoto-tools/docs/tool/adb_step.md`, `clacoto-tools/docs/tool/adb_emulator.md` |
 | `pdf_/`, `docx_/` | `clacoto-tools/docs/tool/pdf_tooling.md`, `clacoto-tools/docs/tool/pdf_report.md`, `clacoto-tools/docs/tool/docx_tooling.md` |
 | `web_/`, `mail_wait` | `clacoto-tools/docs/tool/web_shot.md`, `clacoto-tools/docs/tool/web_peek.md`, `clacoto-tools/docs/tool/web_signup_flow.md`, `clacoto-tools/docs/tool/web_gallery.md`, `clacoto-tools/docs/tool/web_grab.md` |
-| `image_/`, `insta_`, `tiktok_`, `video` | one `image_*.md` page per module, plus `clacoto-tools/docs/tool/insta_profile.md`, `clacoto-tools/docs/tool/tiktok_profile.md`, `clacoto-tools/docs/tool/video_frames.md` |
+| `image_/`, `insta_`, `tiktok`, `video` | one `image_*.md` page per module, plus `clacoto-tools/docs/tool/insta_profile.md`, `clacoto-tools/docs/tool/tiktok_profile.md`, `clacoto-tools/docs/tool/video_frames.md` |
 | `js_/` | `clacoto-tools/docs/tool/js_check.md`, `clacoto-tools/docs/tool/js_test_skip.md`, `clacoto-tools/docs/tool/js_mask.md` |
 | `browser/` | `clacoto-tools/docs/tool/browser_control.md`, `clacoto-tools/docs/tool/browser_page.md`, `clacoto-tools/docs/tool/browser_scenario.md` |
 | `cloudflare_`, `font_/` | `clacoto-tools/docs/tool/cloudflare.md`, `clacoto-tools/docs/tool/image_font_pick.md` |
@@ -37,7 +37,7 @@ bottom), `docs/rule/code_structure.md` (file splitting), `docs/guide/clacoto.md`
 | `git_/`, `journal_`, `round_`, `cli_`, `docker_`, `plugin` | `clacoto-tools/docs/tool/git_conflict.md`, `clacoto-tools/docs/tool/journal.md`, `clacoto-tools/docs/tool/round_runner.md`, `clacoto-tools/docs/tool/cli_argparse.md`, `docker.md`, `docs/guide/plugin.md` |
 | `deploy_/` | `docs/guide/deploy_ship.md`, `docs/rule/deploy.md`, `docs/rule/deploy_env.md`, `docs/tool/deploy_integrate.md`, `docs/tool/deploy_precheck.md`, `docs/tool/deploy_sha.md`, `docs/rule/deploy_blue_green.md` |
 | `sql_/`, `mysql_`, `qdrant/` | `docs/rule/database.md`, `docs/rule/api.md`, `docs/rule/auth.md`, `docs/guide/new_project.md` |
-| `project_/` | `docs/guide/new_project.md`, `docs/rule/deploy_blue_green.md`, `docs/tool/project_probe_ssh.md`, `docs/guide/project_runtime.md`, `docs/tool/project_submodule.md`, `docs/tool/project_test.md` |
+| `project/` | `docs/guide/new_project.md`, `docs/rule/deploy_blue_green.md`, `docs/tool/project_probe_ssh.md`, `docs/guide/project_runtime.md`, `docs/tool/project_submodule.md`, `docs/tool/project_test.md` |
 | `tool_/` | `docs/rule/llm_tool.md`, `docs/tool/tool_cost.md`, `docs/tool/tool_find.md`, `docs/tool/tool_report.md`, `docs/tool/tool_typo.md` |
 
 From the code rules, most often missed:

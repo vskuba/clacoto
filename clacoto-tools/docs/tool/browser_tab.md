@@ -46,7 +46,7 @@ The module connects to one tab's websocket instead of Playwright's `connect_over
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          a27c83de
 browser_cdp_unstick 47de5429
-browser_tab   58c70701
+browser_tab   c0dca5d9
 browser_tab_cdp c4259196
-browser_tab_form 3035e934
+browser_tab_form a3aa1eef
 -->

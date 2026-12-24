@@ -186,8 +186,7 @@ def project_submodule_bump(line: str = 'master', from_repo: str = '',
             f'checkout onto a commit, detaching HEAD — no branch would survive it. The line '
             f'here is moved by hand, with a merge: cd {sub} && '
             f'git merge {line}. If you need the project submodule checkout — name the '
-            f'project: cd <the project directory> && PYTHONPATH=.clacoto/core '
-            f'python3 -m project_.project_submodule bump --project <the project '
+            f'project: cd <the project directory> && cct project.project_submodule bump --project <the project '
             f'directory>')
     head = config_root_git(sub, 'rev-parse', 'HEAD')
     gitlink = _gitlink(root)          # the old pointer — for `files` in the answer
@@ -357,7 +356,7 @@ def _target(project: str) -> tuple[Path, Path]:
         f'there is no project with a clacoto pointer, and cwd is not such a project either; this '
         f'checkout itself is standalone, not a submodule. Here the line is edited '
         f'directly, not the pointer. Name the project: cd <the project directory> && '
-        f'PYTHONPATH=.clacoto/core python3 -m project_.project_submodule '
+        f'cct project.project_submodule '
         f'state|bump … or --project <the project directory>')
 
 

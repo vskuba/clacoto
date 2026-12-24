@@ -5,7 +5,7 @@ Deploy and check a project over clacoto with one command: the files plus readine
 own way — no `cct` at hand, a commented-out registry, a key missing from
 `.env.local`, a hook absent from `settings.json`. People used to find these one by one by hand;
 here it is `setup`: the same idempotent `init` (our own is untouched, everything created is
-listed) plus a readiness checklist on the `project_.project_doctor` machinery:
+listed) plus a readiness checklist on the `clacoto.project.project_doctor` machinery:
 
 * ✅ — it works;
 * ❌ — something is broken or a required thing is not done; below the line — the exact command
@@ -20,9 +20,9 @@ prints values. With the `--claude-hooks` flag it appends the Claude Code hooks (
 foreign keys and hooks stay byte for byte, a backup goes before the edit; commands are written
 with the project's python (`.venv`), not with whatever happened to be at hand. Dependencies are
 setup's business too: on bare python it creates `.venv` and installs `requirements-tools.txt`
-itself (`project_.project_venv` and carries on inside it; `--no-venv` turns this off.
+itself (`clacoto.project.project_venv` and carries on inside it; `--no-venv` turns this off.
 
-    python3 -m project_.project_tools setup [--root .] [--claude-hooks[=project|user]]
+    python3 -m clacoto.project.project_tools setup [--root .] [--claude-hooks[=project|user]]
                                            [--force-bin] [--with-rerank] [--no-venv] [--json]
     .clacoto/core/src/clacoto/project/bin/cct_setup --claude-hooks   # the same from a bare project (the bash entry)
 
@@ -693,7 +693,7 @@ def project_setup_main(root, argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     ns = ap.parse_args(args)
     # Dependencies are setup's business, not a person's: a run on bare system python
-    # first creates .venv (see project_.project_venv) and continues itself inside it —
+    # first creates .venv (see clacoto.project.project_venv) and continues itself inside it —
     # otherwise the checklist and the hooks would probe an interpreter that has nothing yet.
     venv = project_venv_ensure(ns.root, no_venv=ns.no_venv)
     if venv['reboot'] and not os.environ.get(PROJECT_SETUP_REBOOT_ENV):

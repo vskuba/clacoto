@@ -9,7 +9,7 @@ Search: cloudflare turnstile widget find, click turnstile checkbox, turnstile to
 The Cloudflare call is arranged so that its failure is not visible: the page does not fall, the
 console is silent, the spinner just returns to the checkbox. The module finds the widget through
 the shadow, presses it for real, and explains a failure from the network. The page, proxy, and
-fingerprint come from the caller: the functions take a ready `page` from `browser_` (a session
+fingerprint come from the caller: the functions take a ready `page` from `clacoto_tools.browser` (a session
 or scenario), or the CLI raises its own.
 
 ## 2. Commands
@@ -101,6 +101,6 @@ The verdict names whether the token arrived or the network rounds say why it did
 - The module does not bypass the challenge. It only finds, presses, and explains.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          66ffa40f
-cloudflare    8a111e18
+page          19a442a6
+cloudflare    aa0bf0ca
 -->

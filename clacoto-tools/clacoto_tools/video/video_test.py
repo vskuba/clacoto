@@ -1,4 +1,4 @@
-"""Tests for `video_`: frame cutting, crop geometry, turn duplicates, output — offline.
+"""Tests for `clacoto_tools.video.video`: frame cutting, crop geometry, turn duplicates, output — offline.
 
 ffmpeg/ffprobe are faked (`subprocess.run`, `shutil.which`), the YuNet model is a
 file in `tmp_path`, the detector is a double: what is checked is our own logic

@@ -11,10 +11,10 @@ has, how it looks, does the scenario run. Bringing up a service for that,
 opening a session over HTTP and remembering to kill it — costs more than the question itself.
 
 ```bash
-PYTHONPATH=. python3 -m browser_.browser_ read https://example.com
-PYTHONPATH=. python3 -m browser_.browser_ snapshot https://example.com --selector form
-PYTHONPATH=. python3 -m browser_.browser_ shot https://example.com page.jpg --full
-PYTHONPATH=. python3 -m browser_.browser_ run scenario.json --var login=demo
+PYTHONPATH=. python3 -m clacoto_tools.browser.browser read https://example.com
+PYTHONPATH=. python3 -m clacoto_tools.browser.browser snapshot https://example.com --selector form
+PYTHONPATH=. python3 -m clacoto_tools.browser.browser shot https://example.com page.jpg --full
+PYTHONPATH=. python3 -m clacoto_tools.browser.browser run scenario.json --var login=demo
 ```
 
 The session here is **temporary and own**: an own Chromium starts, and dies in `finally`.
@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 # Running by direct path puts the file's directory on the search path, not the repository
-# root — and `browser_.browser_pool` isn't found. Fixing this first, before our own imports.
+# root — and `clacoto_tools.browser.browser_pool` isn't found. Fixing this first, before our own imports.
 # As an installed package (`clacoto_tools.browser.browser`) the bootstrap is skipped: the wheel
 # ships no `clacoto_tools.path`, and the imports below resolve through the package itself.
 if __package__ in (None, ''):
@@ -73,7 +73,7 @@ def browser_main(argv: list[str] | None = None) -> int:
     Search: browser container cli entry point, run the browser service from the command line, start the browser container as cli
     """
     parser = ToolArgumentParser(
-        prog='browser_', description='One-off browser actions: text, shot, tree, scenario')
+        prog='clacoto_tools.browser.browser', description='One-off browser actions: text, shot, tree, scenario')
     commands = parser.add_subparsers(dest='command', required=True)
 
     read = commands.add_parser('read', help='readable page text')

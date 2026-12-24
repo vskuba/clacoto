@@ -3,7 +3,7 @@
 Search: project tool file names, inventory of the project tools, scaffold layout of clacoto files, declaration path of a tool file
 Documentation: project_setup
 
-A leaf of the project package: it imports `project_.project` (and the shared bootstrap or
+A leaf of the project package: it imports `clacoto.project.project` (and the shared bootstrap or
 config lazily, the same way the hub did) and nothing from the search floor. It exists so the
 ring `project_tools` ↔ `project_setup` / `tool_find_project` / `tool_find_steps` breaks: the
 setup checklist, the project search and the chain steps all read these file facts, while the
@@ -113,7 +113,7 @@ def project_files_legacy_notice(root) -> str:
 
     Search: reminder line about a stale layout, nothing to move when empty, old tools layout notice
 
-    The mechanics live in `project_.project_.project_layout_legacy_notice`; here it is
+    The mechanics live in `clacoto.project.project.project_layout_legacy_notice`; here it is
     only a shorter step for setup and the doctor: a project also lives the old way, but
     it must see the line exactly once per run.
     """
@@ -278,7 +278,7 @@ def project_files_class_find(root='.'):
     return PROJECT_FILES_CLASS_DEFAULT(root) if PROJECT_FILES_CLASS_DEFAULT is not None else None
 
 
-# Scaffold files: a path relative to the root → a template from `project_/template/`; `None` — an
+# Scaffold files: a path relative to the root → a template from `src/clacoto/project/template/`; `None` — an
 # empty package plumbing file. The paths are fixed: the infrastructure is the same in every
 # project. The project has no entry point — the plugin puts `cct` in PATH (it finds the project by `core/`).
 PROJECT_TOOLS_SCAFFOLD = {
@@ -642,7 +642,7 @@ def _project_files_tails(tail: str) -> tuple:
 
 
 def _project_files_template(name: str) -> Path:
-    """The template file from `project_/template/`."""
+    """The template file from `src/clacoto/project/template/`."""
     return Path(__file__).resolve().parent / 'template' / name
 
 

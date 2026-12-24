@@ -4,11 +4,11 @@ Search: tmux from the outside, which panes exist and which holds a process, brin
 Documentation: tmux_panes
 
 ```bash
-PYTHONPATH=. python -m tmux_.tmux_ panes            # all panes of all sessions
-PYTHONPATH=. python -m tmux_.tmux_ pane-of PID      # the process's pane (or empty)
-PYTHONPATH=. python -m tmux_.tmux_ focus TARGET     # show a pane: session:window.pane
-PYTHONPATH=. python -m tmux_.tmux_ window SESSION DIR COMMAND…   # new window with a program
-PYTHONPATH=. python -m tmux_.tmux_ enter BASE DIR COMMAND…    # launch in tmux right here
+python3 -m clacoto_tools.tmux.tmux panes            # all panes of all sessions
+python3 -m clacoto_tools.tmux.tmux pane-of PID      # the process's pane (or empty)
+python3 -m clacoto_tools.tmux.tmux focus TARGET     # show a pane: session:window.pane
+python3 -m clacoto_tools.tmux.tmux window SESSION DIR COMMAND…   # new window with a program
+python3 -m clacoto_tools.tmux.tmux enter BASE DIR COMMAND…    # launch in tmux right here
 ```
 
 ⚠ A process in a pane is not the pane itself: tmux only knows `pane_pid` (usually the shell),

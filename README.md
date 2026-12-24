@@ -102,12 +102,12 @@ clacoto/
 │   ├── tool_/         tool catalog, search, usage and stats
 │   └── cct.py         the pip console entry (clacoto.cct:cct_main)
 ├── clacoto-tools/     the universal side: the `clacoto_tools` package, own tests, own version
-│   └── clacoto_tools/ the 84 universal namespaces (browser_, mysql_, telegram_, …)
+│   └── clacoto_tools/ the 84 universal namespaces (browser, mysql_, telegram_, …)
 ├── docs/              documentation: one topic — one file, table of contents — docs/readme.md
 └── .claude-plugin/    plugin and marketplace manifest
 ```
 
-The universal packages (84 namespaces: `mysql_`, `sql_`, `json_`, `web_`, `browser_`, `image_`,
+The universal packages (84 namespaces: `mysql_`, `sql_`, `json_`, `web_`, `browser`, `image_`,
 `ai_`, `telegram_`, `github_`, `config_`, `state_`, `docker_`, `adb_` and the rest), plus the
 `clacoto_tools.path` and `clacoto_tools.api` modules, live in the `clacoto-tools/` member and
 ship as the separate `clacoto-tools` distribution. The base declares that dependency in

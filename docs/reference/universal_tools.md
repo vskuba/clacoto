@@ -19,7 +19,7 @@ Search: universal tools topics, clacoto_tools package map, storage ai wiring uti
   the container network and outside it differs; `mysql_remote` reads credentials on the target
   machine. See [project_database.md](../guide/project_database.md) and the tool pages `mysql_sync`,
   `mysql_remote`, `mysql_repository`.
-* `qdrant_` — vector storage (`qdrant_save`, `qdrant_search`, `qdrant_remove_by`); `redis_` —
+* `clacoto_tools.qdrant` — vector storage (`qdrant_save`, `qdrant_search`, `qdrant_remove_by`); `redis_` —
   Redis connection and an RQ task queue (`redis_queue.py`); `queue_` — in-process memory queue;
   `state` — shared process state (`state_get` / `state_set`).
 * `sqlite3_` — read-only opens of foreign apps' sqlite files: `sqlite3_connect_readonly`, the
@@ -103,7 +103,7 @@ Raise your own service with `llama-server -m qwen3-reranker-0.6b-q8_0.gguf --rer
 
 ## 4. Utilities
 
-* `project_` — the project environment: `project_root` / `project_main_root` (the second for
+* `clacoto.project` — the project environment: `project_root` / `project_main_root` (the second for
   everything the project remembers by directory), `project_python`, `project_env`;
   `project_run_python` runs code once without a compound command (see
   [project_runtime.md](../guide/project_runtime.md)); `project_probe_ssh` runs domain code inside the

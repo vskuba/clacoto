@@ -13,7 +13,7 @@ registry asks for care it makes no edit under any flag.
 It runs under its full name — the short one is not found, the dispatcher looks for a file only in
 the tool directories (`.clacoto/`, `src/` in non-migrated ones):
 
-    cct project_.project_db --env stage --service orders "select id from orders limit 5"
+    cct project.project_db --env stage --service orders "select id from orders limit 5"
 
 Return codes: 0 — there is an answer, 1 — a registry refused (an edit on prod, for instance), 2 —
 a wrong environment, service or a missing key, 70 — it crashed (a defect, fix it, do not repeat).
@@ -120,7 +120,7 @@ def project_db_save(result: dict, sql: str, env: str, service: str, cmd: str = '
 def _main(argv=None) -> int:
     """CLI: `project_db "select…" --env stage --service orders [--allow-write] [--save]`."""
     parser = argparse.ArgumentParser(
-        prog=f'{project_entry_shown()} project_.project_db',
+        prog=f'{project_entry_shown()} project.project_db',
         description='one query into the project database: the address and database come from the registries, the credentials from .env')
     parser.add_argument('sql', help='the query; the placeholders are %%s, the values go in --param')
     parser.add_argument('--env', required=True, help='an environment from EnvRegistry')

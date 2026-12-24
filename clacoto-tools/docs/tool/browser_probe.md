@@ -13,7 +13,7 @@ Use it before writing steps. The page text (`browser_read`) answers a different 
 ## 2. Commands
 
 ```python
-from browser_.browser_probe import browser_probe_page
+from clacoto_tools.browser.browser_probe import browser_probe_page
 
 got = await browser_probe_page(
     'https://shop.example/product/',
@@ -43,7 +43,7 @@ The accessibility tree sees `<div contenteditable>` as a textbox and an `<a>` wi
 - **A role name is not a tag.** A link that acts as a button is a button; use the role from the answer, not the HTML name.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          007c3f47
+page          efcd4bb7
 browser_probe 6efd58ce
 browser_selector fde63fa5
 -->

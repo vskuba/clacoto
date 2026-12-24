@@ -11,8 +11,8 @@ authorize, how to filter by service), and `project_logs_search` only asks it and
 shared backend: `opensearch_.opensearch_hits` for OpenSearch, reading a file for `kind='file'`. The
 layer starts no Dashboards clients or file parsers of its own.
 
-    cct project_.project_logs "order AND timeout" --env stage --service orders
-    cct project_.project_logs "5xx" --env prod --since 2h --limit 20
+    cct project.project_logs "order AND timeout" --env stage --service orders
+    cct project.project_logs "5xx" --env prod --since 2h --limit 20
 
 The cookie of a session behind SSO is not refreshed by hand: the browser "Copy as cURL" →
 `project_logs_curl_cookie(curl_text)` parses the text into url/headers/cookies; the module never
@@ -340,7 +340,7 @@ def _project_logs_unescape(text: str) -> str:
 def _main(argv=None) -> int:
     """CLI: find the query in the logs of an environment and print the hits; 0 — found, 1 — empty, 2 — an error."""
     parser = argparse.ArgumentParser(
-        prog=f'{project_entry_shown()} project_.project_logs',
+        prog=f'{project_entry_shown()} project.project_logs',
         description='the project log search: the source and environment come from LogSource, the backend is opensearch_/a file')
     parser.add_argument('query', nargs='?', default='all', help='a substring (file) or Lucene (opensearch)')
     parser.add_argument('--env', default='', help='the environment from the log source')

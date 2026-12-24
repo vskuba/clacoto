@@ -104,7 +104,7 @@ suite without the isolation refuses to start.
 
 ⚠ **Asked of the ecosystem only.** The line is owed by a repository that runs pytest
 **against the layer**; a standalone project — its own dependencies, the layer named nowhere
-— is not asked to import what it never chose. `project_.project.project_is_clacoto(root)`
+— is not asked to import what it never chose. `clacoto.project.project.project_is_clacoto(root)`
 answers that, and the repository's own `.clacoto/dsh.json` may state it outright as
 `"clacoto_conventions": false` or `true`. Where the answer is no, `deploy_precheck` prints
 one `conventions` line — "not a Clacoto project — conventions skipped" — instead of this

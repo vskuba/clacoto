@@ -24,7 +24,7 @@ that takes minutes stops being run before every deploy, and it is needed exactly
 ## 2. Two scopes: what any repository owes, and what only a Clacoto one does
 
 The checks are split in half by **whose rule they hold**, and the split is decided once, by
-`project_.project.project_is_clacoto(root)`:
+`clacoto.project.project.project_is_clacoto(root)`:
 
 | Scope | Checks | Asked of |
 |-------|--------|----------|
@@ -223,11 +223,11 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          03e4feda
-deploy_conflict ef51b863
+page          f3cf5e21
+deploy_conflict 423c44fe
 deploy_hooks  cdfe317e
 deploy_lock   45723047
 deploy_plugin 52bdd5e3
-deploy_precheck 86486dd5
+deploy_precheck 90dbb29f
 deploy_smoke  72040e55
 -->

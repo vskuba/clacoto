@@ -11,10 +11,10 @@ PRs, checks, tags — through `commit_`/`circleci_`/`config_root_git`), while on
 meaning of the `deploy` and `verify` steps: it declares the flow in
 `.clacoto/tools/clacoto_/clacoto_release.py` (`clacoto_release_flow()`).
 
-    cct project_.project_release plan SHOP-42
-    cct project_.project_release status SHOP-42 --env stage
-    cct project_.project_release run SHOP-42 --until merge --apply
-    cct project_.project_release run SHOP-42 --until deploy --env stage --apply
+    cct project.project_release plan SHOP-42
+    cct project.project_release status SHOP-42 --env stage
+    cct project.project_release run SHOP-42 --until merge --apply
+    cct project.project_release run SHOP-42 --until deploy --env stage --apply
 
 Safety is the essence of the module. A `run` without `--apply` changes nothing: it prints a plan
 (dry-run by default). Execution reaches exactly the `--until` step and no further. A step into an
@@ -461,7 +461,7 @@ def _project_release_pr_url(repo: str, number) -> str:
 # ----------------------------------------------------------------------------
 
 def _main(argv=None) -> int:
-    """CLI: python3 -m project_.project_release plan|status|run <task> [--until step] [--env X]."""
+    """CLI: python3 -m clacoto.project.project_release plan|status|run <task> [--until step] [--env X]."""
     parser = argparse.ArgumentParser(prog='project_release',
                                      description='A task release over services: plan, status, step')
     parser.add_argument('cmd', choices=('plan', 'status', 'run'))

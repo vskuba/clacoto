@@ -169,7 +169,7 @@ A section id the base already owns stays the base's page. The legacy alias table
 | `project/project_tools.py` dispatch | the `stats` built-in runs `clacoto.tool_.tool_stats` and logs the run; the help line lists `stats` |
 | `clacoto/clacoto_alias.py` | one `cct-command` row: `/tool-stats` -> `cct stats`; `docs/reference/alias_registry.md` is generated from the registry |
 | `PROJECT_SETUP_HOOKS` in `src/clacoto/project/project_setup.py` | the `UserPromptSubmit` target of the hook dispatcher `src/clacoto/clacoto/clacoto_hook.py`; optional |
-| `project_.project_setup setup --claude-hooks` | appends the hook to a project's `.claude/settings.local.json` or, with `--claude-hooks=user`, into `~/.claude/settings.json`; a merge without duplicates |
+| `cct project.project_setup --claude-hooks` | appends the hook to a project's `.claude/settings.local.json` or, with `--claude-hooks=user`, into `~/.claude/settings.json`; a merge without duplicates |
 | `~/.claude/settings.json` | a manual global registration: the command is an absolute path to the hook; outside the repository, move it only with the host |
 
 ## 6. Known problems
@@ -224,9 +224,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7f69bbb4
+page          5747b7c8
 tool_stable_test_clock 48b296a7
 tool_stats    83de736f
 tool_stats_changes bec162a6
-tool_stats_tokens 52bc4f6d
+tool_stats_tokens 02af7c97
 -->

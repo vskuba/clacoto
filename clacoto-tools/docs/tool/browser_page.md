@@ -15,11 +15,11 @@ Use it after a session exists and is logged in. A one-off page by URL belongs to
 The modules are plain Python and are called from a scenario, a script or an HTTP handle:
 
 ```python
-from browser_.browser_read import browser_read_page
-from browser_.browser_capture import browser_capture_shot, browser_capture_pdf
-from browser_.browser_snapshot import browser_snapshot_take
-from browser_.browser_watch import browser_watch_start, browser_watch_take, browser_watch_stop
-from browser_.browser_console import browser_console_session_start, browser_console_rows, browser_console_session_stop
+from clacoto_tools.browser.browser_read import browser_read_page
+from clacoto_tools.browser.browser_capture import browser_capture_shot, browser_capture_pdf
+from clacoto_tools.browser.browser_snapshot import browser_snapshot_take
+from clacoto_tools.browser.browser_watch import browser_watch_start, browser_watch_take, browser_watch_stop
+from clacoto_tools.browser.browser_console import browser_console_session_start, browser_console_rows, browser_console_session_stop
 
 text = await browser_read_page(page, selector='main', links=True, limit=8000)
 frame = await browser_capture_shot(page, selector='.card', full_page=False)
@@ -59,7 +59,7 @@ The HTTP handles live in `browser_api_page` (`/browser/session/{id}/read`, `/cap
 - **A still page does not stream frames.** The live window (`browser_view`) sends one frame and waits for a change; do not wait for a fixed frame count.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a528b5b2
+page          44f6a6ee
 browser_capture c553230a
 browser_console db126338
 browser_read  0d0eeca1

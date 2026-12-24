@@ -97,8 +97,8 @@ The `pythonpath` from `pyproject.toml` works **only inside the pytest process**:
 subprocess does not inherit it (verified live). A test that calls
 `python3 -m package.module` is obliged to pass the search paths itself, otherwise locally
 it is green, and in a fresh environment it falls on `ModuleNotFoundError`. The ready
-environment is assembled by `project_.project_env()` — do not glue `PYTHONPATH` by hand.
-If `project_` is not at hand, a short pattern:
+environment is assembled by `clacoto.project.project_env()` — do not glue `PYTHONPATH` by hand.
+If `clacoto.project` is not at hand, a short pattern:
 
 ```python
 root = os.path.dirname(os.path.dirname(os.path.abspath(__import__("pdf_").__file__)))

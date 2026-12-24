@@ -26,8 +26,8 @@ where `compose exec` habitually mounts it. The mechanics —
 `php_/php_worktree.py`.
 
 ```bash
-python3 -m project_.project_worktree test tests/test_x.py --worktree <copy>
-python3 -m project_.project_worktree test <repo> --worktree <copy> --suite phpunit --filter AcmePay
+python3 -m clacoto.project.project_worktree test tests/test_x.py --worktree <copy>
+python3 -m clacoto.project.project_worktree test <repo> --worktree <copy> --suite phpunit --filter AcmePay
 ```
 """
 import argparse

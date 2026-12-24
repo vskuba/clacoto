@@ -16,7 +16,7 @@ The service exposes `POST /browser/ws/capture`; the request model is `BrowserWsC
 
 ```python
 import asyncio
-from browser_.browser_ws import BrowserWsCapture, browser_ws_capture_post
+from clacoto_tools.browser.browser_ws import BrowserWsCapture, browser_ws_capture_post
 
 answer = asyncio.run(browser_ws_capture_post(BrowserWsCapture(
     url='https://chat.example/',
@@ -45,6 +45,6 @@ When the browser already stands on the target address — the hash and a trailin
 - **The result is a list, not one address.** Analytics and chat can both open sockets; choose by URL and purpose.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3abb9644
+page          e961d2c2
 browser_ws    dc1fd8b6
 -->

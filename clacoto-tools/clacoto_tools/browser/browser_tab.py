@@ -26,12 +26,12 @@ in `browser_tab_form` (read `form`, fill `fill`): one tab at a time, without
 Playwright and without pressing "Submit".
 
 ```bash
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab list
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab read payoneer --shot /tmp/p.png
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab chrome
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab form upwork
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab fill upwork "Hourly rate=25"
-PYTHONPATH=.clacoto/core python -m browser_.browser_tab open https://www.upwork.com
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab list
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab read payoneer --shot /tmp/p.png
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab chrome
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab form upwork
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab fill upwork "Hourly rate=25"
+PYTHONPATH=.clacoto/core python -m clacoto_tools.browser.browser_tab open https://www.upwork.com
 ```
 
 ⚠ Reading does not change the tab; `fill` changes fields but presses no buttons. ⚠ The text
