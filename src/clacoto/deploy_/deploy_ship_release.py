@@ -52,6 +52,17 @@ DEPLOY_SHIP_CURRENT_LINK = 'current'
 DEPLOY_SHIP_RELEASE_LOCK = 'ship.lock'
 
 
+def deploy_ship_release_roots(main) -> list:
+    """The repositories of the release: the main checkout and the discovered extensions.
+
+    Search: release repository list, same repositories for tests and release.
+
+    The one discovery function: the release's package roots and `deploy_tests` both ask
+    this function, so the tested release is the released list and no second list exists.
+    """
+    return _ship_package_roots(main)
+
+
 def _ship_core_data_folder(home):
     """The data-folder name the registry gives the core plugin, or '' when it names none.
 

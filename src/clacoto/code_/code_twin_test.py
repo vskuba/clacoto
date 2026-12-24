@@ -197,5 +197,15 @@ def test_format_names_candidates_and_counts_them():
 
 # ── implementation details ──
 
+def test_the_name_of_a_parent_folder_hides_nothing(tmp_path):
+    """A checkout inside a folder named `venv` is read."""
+    root = tmp_path / 'venv' / 'site'
+    root.mkdir(parents=True)
+    body = ''.join(f'    v{n} = one + {n} * two\n' for n in range(20))
+    for name in ('a', 'b'):
+        (root / f'{name}.py').write_text(f'def {name}(one, two):\n{body}    return v1\n')
+    assert code_twin(root)
+
+
 def _file(root, name: str, code: str) -> None:
     (root / name).write_text(textwrap.dedent(code).lstrip(), encoding='utf-8')

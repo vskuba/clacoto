@@ -87,17 +87,55 @@ _SCRATCH: set = set()
 _SIGNALS_INSTALLED = False
 
 
+def deploy_workdirs_is_tmpfs(path, mounts=None) -> bool:
+    """Whether `path` sits on a tmpfs mount (memory-backed, not disk).
+
+    Search: tmpfs detection, is the path on tmpfs, mount type of a path.
+
+    `mounts` is the `/proc/mounts` text; empty — read it now. The longest mountpoint that
+    is a prefix of the path wins; unknown mounts answer False.
+    """
+    if mounts is None:
+        try:
+            mounts = Path('/proc/mounts').read_text(encoding='utf-8', errors='replace')
+        except OSError:
+            return False
+    target = str(Path(path).resolve())
+    best = ''
+    fstype = ''
+    for line in mounts.splitlines():
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        mountpoint = parts[1]
+        if target == mountpoint or target.startswith(mountpoint.rstrip('/') + '/'):
+            if len(mountpoint) > len(best):
+                best = mountpoint
+                fstype = parts[2]
+    return fstype == 'tmpfs'
+
+
 def deploy_workdirs_root(worktree_root='') -> Path:
-    """The temp root of the deploy family: `worktree_root`, else `/tmp/<user>`.
+    """The temp root of the deploy family: `worktree_root`, else a disk-backed per-user root.
 
     Search: deploy temp root resolution, worktree root override, fake temp root for tests.
 
     One resolution for all three tools (and for the tests, which pass a `tmp_path` here to
-    keep every byte of the machinery off the real /tmp).
+    keep every byte of the machinery off the real /tmp). The default is `/tmp/<user>` when
+    `/tmp` is disk; when it is tmpfs the land root moves to `/var/tmp/<user>` — a memory
+    mount fills with shmem and a `MemoryMax` scope reads the retained trees as memory. Never a
+    folder under the home: the guard of the tests watches the home and stops a write there.
+    `CLACOTO_DEPLOY_ROOT` overrides both.
     """
     if worktree_root:
         return Path(worktree_root)
-    return Path('/tmp') / getpass.getuser()
+    override = os.environ.get('CLACOTO_DEPLOY_ROOT')
+    if override:
+        return Path(override)
+    tmp_root = Path('/tmp') / getpass.getuser()
+    if deploy_workdirs_is_tmpfs(tmp_root):
+        return Path('/var/tmp') / getpass.getuser()
+    return tmp_root
 
 
 def deploy_workdirs_land_roots(root) -> list:

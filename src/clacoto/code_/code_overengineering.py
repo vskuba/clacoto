@@ -117,7 +117,8 @@ def code_overengineering_files(paths, suffixes=('.py',)) -> list:
         if spot.is_dir():
             out.extend(p for p in sorted(spot.rglob('*'))
                        if p.suffix in suffixes and p.is_file()
-                       and not any(part in CODE_OVERENGINEERING_SKIP for part in p.parts))
+                       and not any(part in CODE_OVERENGINEERING_SKIP
+                                   for part in p.relative_to(spot).parts))
         elif spot.suffix in suffixes and spot.is_file():
             out.append(spot)
 

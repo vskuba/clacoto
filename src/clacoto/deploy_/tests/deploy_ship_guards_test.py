@@ -1227,10 +1227,10 @@ def test_unreadable_release_lists_directory_stops_the_release(tmp_path, monkeypa
     _allow_machine_lint(monkeypatch)
     real_glob = Path.glob
 
-    def glob(self, pattern):
+    def glob(self, pattern, *args, **kwargs):
         if self.name == 'releases' and pattern == '*.json':
             raise OSError('glob boom')
-        return real_glob(self, pattern)
+        return real_glob(self, pattern, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'glob', glob)
 
@@ -1382,12 +1382,12 @@ def test_dry_run_survives_previous_stamp_glob_error(tmp_path, monkeypatch):
     real_glob = Path.glob
     calls = {'n': 0}
 
-    def glob(self, pattern):
+    def glob(self, pattern, *args, **kwargs):
         if self.name == 'releases' and pattern == '*.json':
             calls['n'] += 1
             if calls['n'] >= 2:
                 raise OSError('stamp glob boom')
-        return real_glob(self, pattern)
+        return real_glob(self, pattern, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'glob', glob)
 

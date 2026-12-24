@@ -359,8 +359,12 @@ def _bump_core_version(repo, old='0.1.0', new='0.2.0'):
 
 
 def _profile(extra=None):
-    """The default synthetic check profile plus overrides."""
-    data = {'precheck': 'true', 'lint': 'true', 'test': 'true', 'smoke': 'true'}
+    """The default synthetic check profile plus overrides.
+
+    No check commands: one launcher starts every test, so the fixture profile carries
+    only the keys a test names explicitly.
+    """
+    data = {}
     data.update(extra or {})
     return data
 

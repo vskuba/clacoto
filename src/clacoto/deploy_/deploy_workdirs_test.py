@@ -17,10 +17,29 @@ from clacoto.deploy_ import deploy_workdirs as wd
 
 
 def test_root_is_the_worktree_override_or_the_user_tmp():
-    """`worktree_root` is the test seam; empty falls back to `/tmp/<user>`."""
+    """`worktree_root` is the test seam; empty falls back to `/tmp/<user>` on disk."""
     assert wd.deploy_workdirs_root('/somewhere/base') == Path('/somewhere/base')
     assert wd.deploy_workdirs_root() == wd.deploy_workdirs_root('')
-    assert str(wd.deploy_workdirs_root()).startswith('/tmp/')
+    assert str(wd.deploy_workdirs_root()).startswith(('/tmp/', '/var/tmp/'))
+
+
+def test_root_moves_off_a_tmpfs_tmp_to_disk_and_never_into_the_home(monkeypatch):
+    """A tmpfs `/tmp` puts the land root on disk; the watched home is never the place."""
+    monkeypatch.delenv('CLACOTO_DEPLOY_ROOT', raising=False)
+    monkeypatch.setattr(wd, 'deploy_workdirs_is_tmpfs', lambda path, mounts=None: True)
+    root = wd.deploy_workdirs_root()
+    assert root.parent == Path('/var/tmp')
+    assert Path.home() not in root.parents
+
+
+def test_is_tmpfs_reads_the_longest_mount_prefix():
+    """The longest matching mountpoint decides; tmpfs only when it names tmpfs."""
+    mounts = ('sysfs /sys sysfs rw 0 0\n'
+              'tmpfs /tmp tmpfs rw 0 0\n'
+              'ext4 / ext4 rw 0 0\n')
+    assert wd.deploy_workdirs_is_tmpfs('/tmp/user', mounts)
+    assert not wd.deploy_workdirs_is_tmpfs('/home/user', mounts)
+    assert not wd.deploy_workdirs_is_tmpfs('/nowhere', 'ext4 / ext4 rw 0 0\n')
 
 
 # ————— the scratch: created, owned, and gone whatever the exit looked like —————

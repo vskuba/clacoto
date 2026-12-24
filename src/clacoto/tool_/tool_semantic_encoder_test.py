@@ -192,6 +192,10 @@ def _short_sock(request) -> Path:
     pid, the 30-char test name — overflows them at the longest names. A short directory
     straight under the temp root keeps the length following TMPDIR, not the test depth."""
     holder = Path(tempfile.mkdtemp(prefix='sock-'))
+    if len(str(holder / 'service.sock')) > 100:
+        # A long TMPDIR eats the budget on its own: fall back to the short /tmp root.
+        shutil.rmtree(holder, ignore_errors=True)
+        holder = Path(tempfile.mkdtemp(prefix='sock-', dir='/tmp'))
     request.addfinalizer(lambda: shutil.rmtree(holder, ignore_errors=True))
     return holder
 

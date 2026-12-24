@@ -198,14 +198,18 @@ def test_prepare_keeps_the_fallback_interpreter_untouched(tmp_path):
     _, sha = bl.deploy_baseland_sha(base)
     fallback = Path(sys.executable)
     fallback_root = fallback.absolute().parent.parent
-    before = {str(one): one.stat().st_mtime_ns
-              for one in fallback_root.rglob('*') if one.is_file()}
+    def _snapshot():
+        # Bytecode files are not content: parallel workers import from the fallback venv
+        # and write __pycache__ entries between the two snapshots.
+        return {str(one): one.stat().st_mtime_ns
+                for one in fallback_root.rglob('*')
+                if one.is_file() and '__pycache__' not in one.parts}
+    before = _snapshot()
     prepared = bl.deploy_baseland_prepare(ext, base, sha, tmp_path / 'land',
                                           fallback_python=str(fallback))
     assert prepared['mode'] == 'venv', prepared['error']
     assert not Path(prepared['python']).resolve().is_relative_to(fallback_root.resolve())
-    after = {str(one): one.stat().st_mtime_ns
-             for one in fallback_root.rglob('*') if one.is_file()}
+    after = _snapshot()
     assert after == before
 
 

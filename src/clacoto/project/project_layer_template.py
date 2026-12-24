@@ -471,52 +471,24 @@ _RESOLVE_ENV = '    found=$(python3 "$probe/@@MODULE_PATH@@" "$probe" 2>/dev/nul
 
 # The suite bootstrap: floors first (the repository's own package wins over a stale install),
 # the one search of the plugin, and the fail-closed guard — never run on the real HOME.
-_CONFTEST_TEXT = '''"""pytest paths for the @@NAME@@ suite: the repository root is also the plugin root.
+_CONFTEST_TEXT = '''"""The test suite's shared isolation is loaded by the launcher with `-p`.
 
-The one search of this plugin is `@@MODULE_PATH@@` — the explicit `CLACOTO_ROOT` pointer, the
-dev checkout along this repository's ancestors and its main repository's for a `git worktree`
-copy, the install registry, an importable core `clacoto` package. The found root's floors are laid out
-for the hook tests; our own floor stands in front of all of them. The shared isolation (a
-temporary home, the clean console environment) is the base's `clacoto_tools.tests_.tests_isolation`,
-adopted below — and the file refuses the whole run when it did not load.
+The launcher puts the repository's floors and the base snapshot on `PYTHONPATH`; this file
+only keeps the fail-closed guard: a run without the isolation plugin must never reach the real
+HOME.
 """
-import os
-import sys
-from pathlib import Path
+import pytest
 
-_REPO = Path(__file__).resolve().parent
-
-# Our own floor first: `@@IMPORT@@` must resolve to this repository, not to a stale install.
-_OWN = str(_REPO / '@@FLOOR_BASE@@')
-if _OWN not in sys.path:
-    sys.path.insert(0, _OWN)
-from @@MODULE_DOTTED@@ import @@P@@_layer_setup  # noqa: E402
-
-@@SETUP@@
-if _OWN in sys.path:
-    sys.path.remove(_OWN)
-sys.path.insert(0, _OWN)
-try:
-    import clacoto  # noqa: F401 — an installed base answers for itself
-except ImportError:
-    if _base is not None and str(_base / 'src') not in sys.path:
-        sys.path.insert(1, str(_base / 'src'))
-
-# The shared isolation of the base: temp HOME/XDG, no agent session id, probe flag.
-# Declared UNCONDITIONALLY: whichever interpreter runs the suite, the isolation loads.
 pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
 
 
 def pytest_configure(config):
-    """Fail closed: refuse to run when the shared isolation did not load — never on the real HOME."""
+    """Fail closed when the shared isolation plugin did not load."""
     if not config.pluginmanager.has_plugin('clacoto_tools.tests_.tests_isolation'):
-        import pytest
         raise pytest.UsageError('@@NAME@@ tests need the clacoto isolation plugin '
-                                '(clacoto_tools.tests_.tests_isolation) — refusing to run on the real HOME')
+                                '(clacoto_tools.tests_.tests_isolation) — refusing to run on '
+                                'the real HOME')
 '''
-
-_SETUP_CALLER = ("_base = @@P@@_layer_setup(start=_REPO, env_root=os.environ.get('CLACOTO_ROOT', '').strip())")
-_SETUP_ENV = '_base = @@P@@_layer_setup(start=_REPO)'
 
 
 def project_layer_template_render(name, prefix, floor='', env_policy='caller', stamp_cache=False,
@@ -581,7 +553,7 @@ def project_layer_template_render(name, prefix, floor='', env_policy='caller', s
                .replace('@@CACHE_BODY@@', _CACHE_BODY if stamp_cache else '')
                .replace('@@CACHE_WRITE@@', _CACHE_WRITE if stamp_cache else '')
                .replace('@@RESOLVE@@', _RESOLVE_ENV if read_env else _RESOLVE_CALLER))
-    conftest = _CONFTEST_TEXT.replace('@@SETUP@@', _SETUP_CALLER if not read_env else _SETUP_ENV)
+    conftest = _project_layer_fill(_CONFTEST_TEXT, tokens)
     return {
         module_path: _project_layer_fill(_MODULE_TEXT, tokens),
         'hooks/hook.sh': _project_layer_fill(_HOOK_SH_TEXT, tokens),

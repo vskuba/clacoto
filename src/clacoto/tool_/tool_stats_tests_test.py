@@ -270,6 +270,7 @@ def test_coverage_records_once_per_day(tmp_path):
     tst.tool_stats_tests_coverage_record(pending, journal_path=str(journal_file))
     events = [json.loads(one) for one in journal_file.read_text(encoding='utf-8').splitlines()]
     assert len(events) == 1 and events[0]['kind'] == 'tests.coverage'
+    events[0]['t'] = NOW                               # the journal stamps the machine's clock
     assert events[0]['payload'] == {'repo': 'demo', 'tested': 1, 'total': 2, 'pct': 50.0}
     # today now stands in the journal: a second collection neither re-walks nor re-records
     data2, _ = {}, {}

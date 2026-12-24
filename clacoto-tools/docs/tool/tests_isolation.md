@@ -9,7 +9,9 @@ Search: pytest isolation plugin, temporary home for tests, drop session id in te
 `tests_isolation` is the shared pytest plugin. It gives each test a temporary `HOME` with XDG
 dirs, drops the launching project's env, sets `CLACOTO_USAGE_PROBE=1`, watches the real home,
 and blocks real model loading. `tests_isolation_adopt` statically checks that a suite adopts
-the plugin. `tests_live_home_guard` is the audit hook for writes under the real home.
+the plugin. `tests_live_home_guard` is the audit hook for writes under the real home. `tests_install_guard`
+is the audit hook for installs: an unmarked test that runs `uv pip install`, `uv sync` or
+`pip install` fails the run, naming the test.
 `tests_model_guard` refuses real model construction. `tests_seam` discovers core subscribers
 for journal events, cache reset, test selection, and repository lints. `tests_plugin_seams`
 provides reusable plugin-suite helpers.
@@ -69,8 +71,9 @@ tests as a `tests.memory` event.
   the isolation itself still works.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6993a29a
-tests_isolation 3a5f0e4a
+page          687836b5
+tests_install_guard e464fd86  unverified
+tests_isolation 90171ec8
 tests_isolation_adopt 4973b4aa
 tests_live_home_guard d60b95ad
 tests_model_guard ef87e0e1

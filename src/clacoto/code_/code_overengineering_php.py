@@ -99,11 +99,13 @@ def _php_files(root) -> list:
     """`.php` under the root without vendor and service ones — where to seek the implementations.
 
     ⚠ Own walk, not `code_overengineering_files`: that module imports this one, and the
-    reverse import would close the circle.
+    reverse import would close the circle. Only the folders under the root count: a project
+    in `/var/www` is not a service folder.
     """
     skip = ('vendor', 'node_modules', '.git', 'var', 'cache')
 
-    return [p for p in Path(root).rglob('*.php') if not any(part in skip for part in p.parts)]
+    return [p for p in Path(root).rglob('*.php')
+            if not any(part in skip for part in p.relative_to(root).parts)]
 
 
 def _vendor(files, root) -> Path | None:

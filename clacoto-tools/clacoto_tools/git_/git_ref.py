@@ -87,6 +87,15 @@ def git_ref_rev_parse(repo, ref) -> str:
     return git_command_need(repo, 'rev-parse', ref)
 
 
+def git_ref_current_branch(repo) -> str:
+    """The branch HEAD sits on, or '' for a detached HEAD.
+
+    Search: current branch name, HEAD branch, symbolic ref of HEAD.
+    """
+    rc, out, _ = git_command_run(repo, 'symbolic-ref', '--quiet', '--short', 'HEAD')
+    return out.strip() if rc == 0 else ''
+
+
 def git_ref_snapshot(repo) -> dict:
     """`{refname: objectname}` for every branch, remote branch and tag — the git-refs backstop.
 

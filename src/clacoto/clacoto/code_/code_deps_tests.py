@@ -293,15 +293,21 @@ def code_deps_tests_select(root='.', base='', changed=None,
         return _full(reasons, reason_scopes, changed, modules, test_files, base, has_member)
 
     normal = {p: label for p, label in seeds.items() if p not in additive}
-    for path in _walk_back(graph, normal, hard_only=True, member=member):
+    crossings = []
+    for path in _walk_back(graph, normal, hard_only=True, member=member,
+                           crossings=crossings):
         if Path(path).name == 'conftest.py':
             add_reason(f'{_relative(path, base_dir)} is affected through real imports — '
                        f'its fixtures load for every test, full run',
                        _scope_of(_relative(path, base_dir), has_member))
+    _add_crossing_reasons(crossings, base_dir, has_member, add_reason)
     if reasons:
         return _full(reasons, reason_scopes, changed, modules, test_files, base, has_member)
 
-    visited = _walk_back(graph, normal, member=member)
+    visited = _walk_back(graph, normal, member=member, crossings=crossings)
+    _add_crossing_reasons(crossings, base_dir, has_member, add_reason)
+    if reasons:
+        return _full(reasons, reason_scopes, changed, modules, test_files, base, has_member)
     for path, info in narrow.items():
         visited.setdefault(path, info)
 
@@ -774,17 +780,19 @@ def _reverse_closure(graph: dict, seed: str) -> set:
     return seen
 
 
-def _walk_back(graph: dict, seeds: dict, hard_only=False, member='') -> dict:
+def _walk_back(graph: dict, seeds: dict, hard_only=False, member='',
+               crossings=None) -> dict:
     """BFS over the reverse edges from every seed; each node keeps its shortest chain.
 
     `hard_only` follows real imports (module-level and lazy) alone: a conftest reached
     through a soft string reference (a cache-reset name) does not change its behaviour,
     a conftest reached through an import chain does — every test loads it.
 
-    `member` (the monorepo's tools dir, with a trailing separator) ends a chain that
-    started inside the member at the member border: the tools never import the core, so
-    a tools change reaching a core file means a core module merely reads the tools —
-    that run is the tools suite's own business, and core tests never run for it.
+    `member` (the monorepo's tools dir, with a trailing separator) marks a tools seed's
+    border. A tools change can be read by a core module (at module level or through an
+    import inside a function, or as registry data read at run time); the walk cannot
+    prove the core unaffected, so the crossing is recorded in `crossings` and the caller
+    forces the full run and says why. Without `crossings` the old border stop remains.
     """
     rev = {}
     for edge in graph['edges']:
@@ -799,11 +807,28 @@ def _walk_back(graph: dict, seeds: dict, hard_only=False, member='') -> dict:
         info = visited[node]
         inside = bool(member) and info['seed'].startswith(member)
         for parent in rev.get(node, []):
-            if parent not in visited and (not inside or parent.startswith(member)):
-                visited[parent] = {'seed': info['seed'], 'chain': info['chain'] + [parent],
-                                   'label': info['label']}
-                queue.append(parent)
+            if parent in visited:
+                continue
+            if inside and not parent.startswith(member):
+                if crossings is not None:
+                    crossings.append((node, parent))
+                continue
+            visited[parent] = {'seed': info['seed'], 'chain': info['chain'] + [parent],
+                               'label': info['label']}
+            queue.append(parent)
     return visited
+
+
+def _add_crossing_reasons(crossings, base: Path, has_member: bool, add_reason) -> None:
+    """One full-run reason per the first crossing of the tools border by a core reader."""
+    if not crossings:
+        return
+    node, parent = crossings[0]
+    add_reason(
+        f'{_relative(parent, base)} reads tools {_relative(node, base)} — the selection '
+        f'cannot follow a tools change into the core (an import or data read at run time); '
+        f'full run',
+        'both' if has_member else 'core')
 
 
 def _scope_of(rel: str, has_member: bool) -> str:

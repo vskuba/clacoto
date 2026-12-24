@@ -867,7 +867,7 @@ def tests_budget_memory_cap_mib(proc='/proc/self/cgroup', base='/sys/fs/cgroup')
         return 0.0
 
 
-def tests_budget_memory_argv(command, env=None, cwd='') -> list:
+def tests_budget_memory_argv(command, env=None, cwd='', unit='') -> list:
     """Run a pytest argv under the configured memory scope unless one is already in force.
 
     Search: apply tests.memory_limit_mb to a test run, systemd-run MemoryMax wrapper.
@@ -876,7 +876,8 @@ def tests_budget_memory_argv(command, env=None, cwd='') -> list:
     not get a second scope; no `systemd-run`, no user bus or a non-pytest command — the argv is
     returned unchanged. The scope names the resolved MiB value (env > setting > repository
     pyproject > default) and forbids swap, the shape the layer's test command carried as a
-    literal before the settings took it over.
+    literal before the settings took it over. A `unit` names the scope (`--unit`), so the caller
+    can ask systemd for its `Result` and `MemoryPeak` after the run.
     """
     argv = [str(one) for one in command]
     if tests_budget_pytest_span(argv) < 0:
@@ -892,7 +893,10 @@ def tests_budget_memory_argv(command, env=None, cwd='') -> list:
             or Path(f'/run/user/{os.getuid()}/bus').exists()):
         return argv
     mib = tests_budget_memory_state(cwd=cwd, env=env_map)['mib']
-    return ['systemd-run', '--user', '--scope', '-q', '-p', f'MemoryMax={mib}M',
+    prefix = ['systemd-run', '--user', '--scope']
+    if unit:
+        prefix.append(f'--unit={unit}')
+    return [*prefix, '-q', '-p', f'MemoryMax={mib}M',
             '-p', 'MemorySwapMax=0', *argv]
 
 

@@ -192,11 +192,11 @@ from clacoto.deploy_.deploy_batch import (deploy_batch_bisect, deploy_batch_docs
                                           deploy_batch_groups)
 from clacoto.deploy_.deploy_counters import (DEPLOY_COUNTERS_COMMIT_MARK, deploy_counters_merge,
                                             deploy_counters_repair)
-from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN,
-                                               deploy_baseland_depends, deploy_baseland_prepare,
-                                               deploy_baseland_repo, deploy_baseland_sha)
+from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN, deploy_baseland_depends,
+                                            deploy_baseland_launch, deploy_baseland_prepare,
+                                            deploy_baseland_repo, deploy_baseland_sha)
 from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
-                                              deploy_dependent_plans)
+                                              deploy_dependent_plans, deploy_dependent_roots)
 from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_deps_run,
                                              deploy_matrix_downstream,
                                              deploy_matrix_downstream_run)
@@ -319,6 +319,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         raise RuntimeError(f'{main} is not a git repository')
     if not refs:
         raise RuntimeError('name at least one commit or branch to integrate')
+    _merge_commit_guard(main, refs)
     name = main.name
     base = deploy_workdirs_root(worktree_root)
     res = {'ok': False, 'repo': name, 'run': _run_id(),
@@ -415,6 +416,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
         raise RuntimeError(f'{main} is not a git repository')
     if not refs:
         raise RuntimeError('name at least one branch to integrate')
+    _merge_commit_guard(main, refs)
     base = deploy_workdirs_root(worktree_root)
     res = {'ok': False, 'batch': True, 'repo': main.name, 'run': _run_id(), 'main': str(main),
            'worktree': str(base / f'{main.name}-integrate'), 'branch': f'{main.name}-integrate',
@@ -530,10 +532,22 @@ def deploy_integrate_format(res: dict) -> str:
     for one in res['steps']:
         lines.append(f'{one["step"]:<12} {one["result"]:<7} {one["sec"]:>6.2f}s'
                      + (f'  {one["detail"]}' if one['detail'] else ''))
+    for note in res.get('notes') or []:
+        lines.append(f'note: {note}')
     if res['ok']:
         lines.append(f'ok: HEAD {res["head"][:12]}')
     else:
         lines.append(f'FAILED: {res["error"]}')
+        try:
+            from clacoto.deploy_.deploy_tests import deploy_tests_faults  # noqa: PLC0415
+            bad = [one for one in res['steps'] if one.get('result') == 'fail']
+            faults = [{'repo': res['repo'], 'where': f"{one['step']}:1",
+                       'what': one.get('error') or one.get('detail') or 'failed'}
+                      for one in bad]
+            if faults:
+                lines.append(deploy_tests_faults(faults))
+        except Exception:  # noqa: BLE001 — the report keeps its own words when grouping fails
+            pass
     return '\n'.join(lines)
 
 
@@ -1037,6 +1051,34 @@ def _phase(res: dict, name: str, fn, *args) -> None:
         raise
 
 
+def _merge_commit_guard(main: Path, refs: list) -> None:
+    """Refuse a ref carrying a merge commit before any work, with the way out.
+
+    git cherry-pick cannot pick a merge commit (it answers `is a merge but no -m option was
+    given` only after the worktree and the picks started). The branch must be linearized
+    first; the way out is named at once, in the first second of the run.
+    """
+    default = git_ref_default_branch(main)
+    for ref in refs:
+        merges = []
+        if git_ref_exists(main, f'refs/heads/{ref}'):
+            merges = [one for one in (git_command_ask(
+                main, 'rev-list', '--merges', f'{default}..{ref}') or '').split() if one]
+        else:
+            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}') or ''
+            parents = (git_command_ask(main, 'rev-list', '--parents', '-n', '1', sha) or '').split()
+            if sha and len(parents) > 2:
+                merges = [sha]
+        if not merges:
+            continue
+        short = merges[0][:12]
+        raise RuntimeError(
+            f'{ref}: commit {short} is a merge commit — git cherry-pick cannot pick a merge '
+            f'commit. Linearize the branch first: git rebase --onto {default} '
+            f'$(git merge-base {default} {ref}) {ref}, or pass the non-merge commits '
+            f'(git log --no-merges --reverse --format=%H {default}..{ref})')
+
+
 def _expand_refs(main: Path, default: str, refs: list) -> tuple:
     """The refs as commits, oldest first: a local branch becomes its commits ahead of the default.
 
@@ -1380,6 +1422,58 @@ def _pick_env(wt: str, profile: dict) -> dict:
     return env
 
 
+def _integrate_json_findings(out: str):
+    """The last `CLACOTO_JSON:` payload a core check printed, else None."""
+    for line in reversed((out or '').splitlines()):
+        if line.startswith('CLACOTO_JSON:'):
+            try:
+                return json.loads(line[len('CLACOTO_JSON:'):])
+            except ValueError:
+                return None
+    return None
+
+
+def _integrate_core_root(wt: Path, main: Path, profile: dict):
+    """The core checkout whose dev environment runs the integration checks, or None."""
+    for candidate in (wt, main):
+        try:
+            if ((candidate / 'src' / 'clacoto' / 'deploy_').is_dir()
+                    or (candidate / 'hooks' / 'clacoto' / 'deploy_').is_dir()) and (
+                    candidate / 'pyproject.toml').is_file():
+                return candidate.resolve()
+        except OSError:
+            continue
+    try:
+        found = deploy_baseland_repo(main, profile)
+    except Exception:  # noqa: BLE001 — a broken profile falls back to the running layer
+        found = None
+    if found and ((Path(found) / 'src' / 'clacoto' / 'deploy_').is_dir()
+                  or (Path(found) / 'hooks' / 'clacoto' / 'deploy_').is_dir()):
+        return Path(found).resolve()
+    checkout = config_root_layer_checkout(Path(__file__))
+    if checkout and ((Path(checkout) / 'src' / 'clacoto' / 'deploy_').is_dir()
+                     or (Path(checkout) / 'hooks' / 'clacoto' / 'deploy_').is_dir()):
+        return Path(checkout).resolve()
+    return None
+
+
+def _integrate_checks_launch(core_root: Path, checks_land: Path) -> dict:
+    """The environment of the core checks: a clean copy of the core with its own packages."""
+    return deploy_baseland_launch(
+        core_root, kind='precheck', land_root=checks_land,
+        fallback_python=sys.executable, skip=('deploy_lint', 'smoke'))
+
+
+def _integrate_check_program(kind: str, skip=()) -> str:
+    """The `-c` program for one core check (precheck or smoke)."""
+    if kind == 'precheck':
+        call = f'deploy_precheck(".", skip={tuple(skip)!r})'
+        return ('import json; from clacoto.deploy_.deploy_precheck import deploy_precheck; '
+                f'print("CLACOTO_JSON:" + json.dumps({call}))')
+    return ('import json; from clacoto.deploy_.deploy_smoke import deploy_smoke; '
+            'print("CLACOTO_JSON:" + json.dumps(deploy_smoke(".")))')
+
+
 def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             fast: bool = False) -> None:
     """Run the profile's checks in the integration worktree; the first failure stops the run.
@@ -1392,7 +1486,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     """
     wt = Path(res['worktree'])
     layer = deploy_smoke_applies(wt)
-    if not profile and not layer:
+    if not (main / DEPLOY_INTEGRATE_PROFILE).is_file() and not layer:
         message = (f'no checks to run: {main / DEPLOY_INTEGRATE_PROFILE} is missing and '
                    f'{main.name} is not a clacoto-layer checkout — write the profile '
                    f'(keys: {", ".join(DEPLOY_INTEGRATE_CHECKS)})')
@@ -1408,23 +1502,38 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     # (the isolation plugin reads this marker; a bare `pytest` reads 'manual'). Set after the
     # sanitization so it reaches the test step — it is a launcher marker, not a project setting.
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
+    core_root = _integrate_core_root(wt, main, profile)
+    checks_launch = {}
+    checks_error = ''
+    checks_land = Path(wt).parent / f'{res["repo"]}-checks-land'
+    if core_root is not None:
+        try:
+            checks_launch = _integrate_checks_launch(core_root, checks_land)
+        except (RuntimeError, OSError) as err:
+            checks_error = f'core checks environment failed: {err}'
+    else:
+        checks_error = 'no core checkout found for the checks environment'
     # The layer's src for `{layer_src}` in the profile commands: the holder of the
     # running `clacoto` package (see `_deploy_integrate_layer_src`).
     fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
             'layer_src': _deploy_integrate_layer_src(),
             'memory_max': f'{_deploy_integrate_memory_mib(str(wt))}M'}
     base_dep = deploy_baseland_depends(main, profile)
+    ignored = [name for name in DEPLOY_INTEGRATE_CHECKS if profile.get(name)]
+    if ignored:
+        res['ignored_profile_commands'] = ignored
+        res.setdefault('notes', []).append(
+            'ignored profile commands (the launcher runs the checks): ' + ', '.join(ignored))
     for name in DEPLOY_INTEGRATE_CHECKS:
         started = time.monotonic()
         if name == 'smoke' and no_smoke:
             _row(res, name, started, 'skip', '--no-smoke')
             continue
-        cmd = profile.get(name) or (DEPLOY_INTEGRATE_LAYER_DEFAULTS.get(name, '') if layer else '')
-        if not cmd:
-            _row(res, name, started, 'skip', 'not in the profile')
-            continue
         note = ''
         fast_run = False
+        selection = None
+        scope = ''
+        full_run = name == 'test'
         if name == 'test' and fast:
             changed = _git(wt, 'diff', '--name-only', f'{res["default"]}..HEAD').splitlines()
             docs_only = deploy_batch_docs_only(changed)
@@ -1434,96 +1543,124 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 _row(res, name, started, 'skip',
                      'fast: docs/assets-only change — the suite adds nothing')
                 continue
-            cmd, note, fast_run = _fast_test_command(
-                cmd, {'tests': []} if docs_only else _fast_select(wt, res['default'], python), wt)
-            if cmd is None:
-                _row(res, name, started, 'skip', note)
-                continue
-        step_fill = fill
-        base_note = ''
-        prepared = None
-        matrix = name == 'test' and bool(deploy_matrix_deps(main, profile))
-        if name == 'test' and base_dep and cmd and not matrix:
-            try:
-                base_repo = deploy_baseland_repo(main, profile)
-                if base_repo is None:
-                    raise RuntimeError(
-                        f'{main.name} depends on the base but no base checkout is available — '
-                        f'set `base_repo` in {DEPLOY_INTEGRATE_PROFILE}')
-                base_branch, base_sha = deploy_baseland_sha(base_repo)
-                res['base_sha'] = base_sha
-                res['base_branch'] = base_branch
-                res['base_repo'] = str(base_repo)
-                land_root = Path(res['worktree']).parent / f'{res["repo"]}-land'
-                prepared = deploy_baseland_prepare(wt, base_repo, base_sha, land_root,
-                                                   fallback_python=python, profile=profile)
-                base_note = f'base {base_repo.name} @ {base_sha}'
-                if prepared.get('lock_sha'):
-                    res['base_lock'] = prepared['lock_sha']
-                    base_note += f' lock {prepared["lock_sha"][:12]}'
-                step_fill = {**fill, 'python': prepared['python'],
-                             DEPLOY_BASELAND_PYTHON_TOKEN: prepared['python'],
-                             'base': prepared['base_root']}
-            except (RuntimeError, OSError) as err:
-                message = str(err)
-                _row(res, name, started, 'fail', message, reason='base_dependency',
+            decision = {'tests': _declared_lints(wt)} if docs_only else _fast_select(
+                wt, res['default'], python)
+            reason = decision.get('unavailable')
+            if reason:
+                note = f'fast: selector unavailable in the worktree — {reason}; full suite'
+                full_run = True
+            elif decision.get('full'):
+                note = 'fast: full run — ' + '; '.join(decision.get('reasons') or [])
+                full_run = True
+                scope = str(decision.get('scope') or '')
+            else:
+                selection = [str(one) for one in decision.get('tests') or []]
+                if not selection:
+                    selection = [str(one) for one in _declared_lints(wt)]
+                if not selection:
+                    _row(res, name, started, 'skip', 'fast: no affected tests — step skipped')
+                    continue
+                note = f'fast: {len(selection)} selected test file(s)'
+                fast_run = True
+                full_run = False
+        # The launcher knows every repository: the interpreter/env/argv are built here from the
+        # landing environment and the settings, never from a profile command.
+        target_land = (checks_land if core_root is not None
+                       and core_root == wt.resolve()
+                       else Path(wt).parent / f'{res["repo"]}-land')
+        try:
+            launch = deploy_baseland_launch(
+                wt, selection=selection, full=full_run, kind=name, scope=scope,
+                land_root=target_land, fallback_python=python, profile=profile)
+        except (RuntimeError, OSError) as err:
+            message = str(err)
+            _row(res, name, started, 'fail', message, reason='launcher',
+                 error=_first_line(message))
+            raise RuntimeError(f'the {name} launcher failed: {message}') from err
+        argv = launch['argv']
+        if name != 'test':
+            if checks_error:
+                message = checks_error
+                _row(res, name, started, 'fail', message, reason='launcher',
                      error=_first_line(message))
-                raise RuntimeError(f'base overlay for the test step failed: {message}') from err
-        argv = deploy_profile_command(cmd, step_fill)
-        # The full-suite intent marker: a test step that runs the whole command (no `--fast`
-        # selection applied — a batch, a FULL decision, or the CLI `--full`) tells the sandbox
-        # budget plan (`tests_budget`, reached through the isolation plugin's re-exec) that the
-        # suite is wanted: it takes a full-suite slot and derives `-n` instead of re-selecting.
-        # Set per step and popped right after, like the fast marker below.
-        full_run = name == 'test' and not (fast and fast_run)
-        if full_run:
-            env[TESTS_BUDGET_FULL_ENV] = '1'
-        # The selected-run marker: the isolation plugin reads it into the run's `tests.run` /
-        # `tests.memory` events (`fast: true`), so the Tests page shows exactly the runs whose
-        # `--fast` selection reached the command — a FULL or fallback run stays unmarked. Set per
-        # step and popped right after: the marker belongs to the suite, never to the smoke.
+                raise RuntimeError(f'the {name} checks environment failed: {message}')
+            checks_python = str(checks_launch['python'])
+            if name == 'lint':
+                argv = [checks_python, '-m', 'clacoto.deploy_.deploy_lint', '.',
+                        '--stage', 'land']
+            else:
+                skip = ('deploy_lint', 'smoke') if name == 'precheck' else ()
+                argv = [checks_python, '-c', _integrate_check_program(name, skip)]
+            launch = {**launch, 'argv': argv, 'python': checks_python,
+                      'env': checks_launch.get('env') or launch['env']}
+        step_env = dict(launch['env'])
+        if name == 'test' and full_run:
+            step_env[TESTS_BUDGET_FULL_ENV] = '1'
         if name == 'test' and fast_run:
-            env['CLACOTO_TESTS_FAST'] = '1'
+            step_env['CLACOTO_TESTS_FAST'] = '1'
+            # The marker rides in from the launching full run's env; a fast run is not full.
+            step_env.pop(TESTS_BUDGET_FULL_ENV, None)
         matrix_result = None
-        if matrix and cmd:
-            try:
-                matrix_result = deploy_matrix_deps_run(
-                    wt, profile, cmd, fill=fill, env=env,
-                    base_sha=(res.get('base_sha')
-                              or _git(main, 'rev-parse', res['default'])),
-                    land_root=Path(wt).parent / f'{res["repo"]}-land',
-                    fallback_python=python, timeout=_deploy_integrate_check_timeout())
-            except (RuntimeError, OSError) as err:
-                if name == 'test' and full_run:
-                    env.pop(TESTS_BUDGET_FULL_ENV, None)
-                if name == 'test' and fast_run:
-                    env.pop('CLACOTO_TESTS_FAST', None)
-                message = str(err)
-                _row(res, name, started, 'fail', message, reason='matrix',
-                     error=_first_line(message))
-                raise RuntimeError(f'dependency matrix failed: {message}') from err
+        if name == 'test' and deploy_matrix_deps(wt, profile):
+            # A declared matrix dep runs the profile's test command at its floor and
+            # newest clean venvs instead of the single land run.
+            matrix_result = deploy_matrix_deps_run(
+                wt, profile, profile.get('test') or '{python} -m pytest -q',
+                fill=fill, env=step_env,
+                base_sha=res.get('base_sha') or _git(main, 'rev-parse', res['default']),
+                land_root=Path(wt).parent / f'{res["repo"]}-land',
+                fallback_python=launch['python'], timeout=_deploy_integrate_check_timeout())
             rc = 0 if matrix_result['ok'] else 1
             out = matrix_result.get('log') or ''
+        elif name == 'test' and profile.get('test') and not fast_run and not (fast and full_run):
+            # A named profile test command runs in the launch environment; the launcher
+            # pytest argv is for fast/full selections and profile-less repos.
+            rc, out = _check_run(deploy_profile_command(profile['test'], fill),
+                                 Path(launch['cwd']), step_env)
+        elif name == 'test':
+            out = ''
+            for suite in launch['suites']:
+                marks = {key: value for key, value in step_env.items()
+                         if launch['env'].get(key) != value}
+                env_one = {**suite['env'], **marks}
+                if fast_run:
+                    env_one.pop(TESTS_BUDGET_FULL_ENV, None)
+                rc, said = _check_run(suite['argv'], Path(suite['cwd']), env_one)
+                out += said
+                if rc != 0:
+                    break
         else:
-            step_env = env
-            if prepared:
-                step_env = dict(env)
-                paths = [prepared['base_src'], prepared['base_root']]
-                if env.get('PYTHONPATH'):
-                    paths.append(env['PYTHONPATH'])
-                step_env['PYTHONPATH'] = os.pathsep.join(paths)
-                # the tools package sits beside the core, not around it: this names the core to it
-                step_env['CLACOTO_PATH_ROOT'] = prepared['base_root']
-                if prepared['mode'] == 'venv':
-                    bin_dir = Path(prepared['python']).parent
-                    step_env['PATH'] = str(bin_dir) + os.pathsep + env.get('PATH', '')
-                    step_env['VIRTUAL_ENV'] = str(bin_dir.parent)
-            rc, out = _check_run(argv, wt, step_env)
-        if name == 'test' and full_run:
-            env.pop(TESTS_BUDGET_FULL_ENV, None)
-        if name == 'test' and fast_run:
-            env.pop('CLACOTO_TESTS_FAST', None)
-        last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
+            rc, out = _check_run(launch['argv'], Path(launch['cwd']), step_env)
+        check_note = ''
+        if name in ('precheck', 'smoke'):
+            findings = _integrate_json_findings(out)
+            if isinstance(findings, list):
+                stops = [one for one in findings if str(one.get('level') or '') == 'stop']
+                notes = [str(one.get('what') or '') for one in findings
+                         if one.get('what') and not one.get('level')]
+                if stops:
+                    rc = 1
+                    first_stop = stops[0]
+                    check_note = (f'{len(stops)} stop: '
+                                  f'{first_stop.get("where", "")} '
+                                  f'{first_stop.get("what", "")}').strip()
+                elif notes:
+                    check_note = '; '.join(notes)
+        base_note = ''
+        if name == 'test' and base_dep and launch.get('base_sha'):
+            base_repo = Path(launch['base_repo'])
+            base_branch = _git(base_repo, 'rev-parse', '--abbrev-ref', 'HEAD') or 'HEAD'
+            res['base_sha'] = launch['base_sha']
+            res['base_branch'] = base_branch
+            res['base_repo'] = str(base_repo)
+            base_note = f'base {base_repo.name} @ {launch["base_sha"]}'
+            if launch.get('lock_sha'):
+                res['base_lock'] = launch['lock_sha']
+                base_note += f' lock {launch["lock_sha"][:12]}'
+        argv = launch['argv']
+        from clacoto.deploy_.deploy_tests import deploy_tests_memory_stop  # noqa: PLC0415
+        memory_stop = deploy_tests_memory_stop(rc, out, launch.get('memory_mib', 3072))
+        last = check_note or next((line for line in reversed(out.splitlines()) if line.strip()), '')
         # The test step journals pytest's machine summary ('8204 passed … in 112 s') — counts and
         # duration only, the backfill source for suite-run history. The recognizer gates it: any
         # other output (people's test talk) stays out of the journal, only the log path is kept.
@@ -1541,11 +1678,12 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                              if matrix_result else '')
             _row(res, name, started, 'fail',
                  matrix_detail + (base_note + '; ' if base_note else '')
+                 + (memory_stop + '; ' if memory_stop else '')
                  + f'rc {rc}; full output: {log}',
                  reason=('timeout' if rc is None else
                          'matrix' if matrix_result else 'check_failed'),
                  error=(matrix_result.get('error') if matrix_result else '')
-                 or last or _first_line(tail))
+                 or memory_stop or last or _first_line(tail))
             if summary:
                 res['steps'][-1]['summary'] = summary
             if name == 'test' and fast_run:
@@ -1596,48 +1734,38 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
         # extension, a project) cannot break that contract, so the step stays out of its way.
         _row(res, 'dependent', time.monotonic(), 'skip', 'not the clacoto base: no dependent tests')
         return
-    plans = deploy_dependent_plans()
-    if not plans:
-        _row(res, 'dependent', time.monotonic(), 'skip', 'no extension declares dependent_tests')
+    from clacoto.deploy_.deploy_tests import deploy_tests_config  # noqa: PLC0415
+    roots = deploy_dependent_roots()
+    declared = [(root, deploy_tests_config(root).get('files') or []) for root in roots]
+    declared = [(root, files) for root, files in declared if files]
+    if not declared:
+        _row(res, 'dependent', time.monotonic(), 'skip',
+             'no extension names test files in [tool.clacoto.tests]')
         return
     wt = Path(res['worktree'])
+    base_sha = _git(wt, 'rev-parse', 'HEAD')
     env = deploy_profile_env()
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
-    layer_src = _deploy_integrate_layer_src()
     ran = 0
-    for plan in plans:
+    for root, files in declared:
         started = time.monotonic()
-        root = plan['root']
-        python = str(plan.get('python') or '')
-        land_token = '{' + DEPLOY_BASELAND_PYTHON_TOKEN + '}'
-        if python == land_token:
-            try:
-                _base_branch, base_sha = deploy_baseland_sha(main)
-                land_root = base / f'{root.name}-land'
-                prepared = deploy_baseland_prepare(root, main, base_sha, land_root,
-                                                   fallback_python=project_setup_python(str(main)),
-                                                   profile=None)
-                python = prepared['python']
-            except (RuntimeError, OSError) as err:
-                message = str(err)
-                _row(res, 'dependent', started, 'fail', f'{root.name}: {message}',
-                     reason='base_dependency', error=_first_line(message))
-                raise RuntimeError(f'land venv for dependent tests of {root.name} failed: '
-                                   f'{message}') from err
-        if not python:
-            _row(res, 'dependent', started, 'skip',
-                 f"{root.name}: skip: no interpreter with the extension's deps "
-                 f'(give it a .venv or declare {DEPLOY_DEPENDENT_PYTHON_KEY} in its profile)')
-            continue
+        try:
+            launch = deploy_baseland_launch(
+                root, selection=files, base_repo=wt, base_sha=base_sha,
+                land_root=base / f'{root.name}-land',
+                fallback_python=project_setup_python(str(main)), profile=None)
+        except (RuntimeError, OSError) as err:
+            message = str(err)
+            _row(res, 'dependent', started, 'fail', f'{root.name}: {message}',
+                 reason='base_dependency', error=_first_line(message))
+            raise RuntimeError(f'land environment for dependent tests of {root.name} failed: '
+                               f'{message}') from err
         ran += 1
-        fill = {'python': python, 'land_python': python, 'repo': str(main),
-                'worktree': str(wt), 'layer_src': layer_src, 'base': str(wt),
-                'extension': str(root)}
-        argv = deploy_profile_command(plan['command'], fill)
-        rc, out = _check_run(argv, root, env)
+        step_env = dict(launch['env'])
+        rc, out = _check_run(launch['argv'], Path(launch['cwd']), step_env)
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
         if rc != 0:
             log = base / f'{res["repo"]}-integrate-dependent-{root.name}-' \
@@ -1651,13 +1779,12 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
                  error=last or _first_line(tail))
             raise RuntimeError(f'dependent tests of {root.name} failed '
                                f'(rc {rc if rc is not None else "timeout"}), '
-                               f'command: {" ".join(argv)}\ntail:\n{tail}\nfull output: {log}')
+                               f'command: {" ".join(launch["argv"])}\ntail:\n{tail}\n'
+                               f'full output: {log}')
         _row(res, 'dependent', started, 'ok', f'{root.name}: {last[:100]}')
     if not ran:
-        # Every declaring extension lacked an interpreter with its deps — nothing was proven
-        # either way; the step says so instead of pretending a silent green.
         _row(res, 'dependent', time.monotonic(), 'skip',
-             'no extension provided an interpreter with its deps')
+             'no extension provided test files in [tool.clacoto.tests]')
 
 
 def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:

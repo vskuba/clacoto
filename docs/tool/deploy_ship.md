@@ -171,7 +171,7 @@ deploy_package_checks be4ae629
 deploy_ship   f227eacb
 deploy_ship_audit 21b5c1a8
 deploy_ship_pins b1f9916d
-deploy_ship_release afa7b196
+deploy_ship_release 5498fd7d
 deploy_ship_switch fd7032b3
 deploy_ship_test_helpers e07a78c3
 -->

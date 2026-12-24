@@ -11,9 +11,12 @@ from clacoto.commit_ import commit_scope as m
 
 
 @pytest.fixture
-def repo(tmp_path):
+def repo(tmp_path, monkeypatch):
     """Tree after shared history: a/one.py changed, c/ rename staged, b/new.py dropped
     and top.txt changed — the parallel shift is visible whole."""
+    # An inherited GIT_CONFIG_COUNT would outrank the repo config and author the commit
+    # under the launcher's identity; the fixture owns its author.
+    monkeypatch.delenv('GIT_CONFIG_COUNT', raising=False)
     work = tmp_path / 'work'
     _git(tmp_path, 'init', '-q', '-b', 'master', str(work))
     _git(work, 'config', 'user.email', 't@t')

@@ -75,7 +75,23 @@ new generation, checks it and moves `current` — every hook, service and card s
 version.
 
 
-## 6. Ids and holders
+## 6. How tests are started
+
+**One launcher runs every test.** A repository's `.clacoto/dsh.json` keeps data only — identity,
+`base_repo`, conventions; the keys `test`, `precheck`, `lint`, `smoke`, `dependent_tests` and
+`dependent_python` are stops in `deploy_lint` (`tests_started_uniformly`). The launcher takes the
+folder and a selection, builds the interpreter and environment of a landing
+(`deploy_baseland_prepare`, reused for the same base sha and lock), puts the clean copy of the
+commit first on `PYTHONPATH`, and reads workers, memory and distribution from the settings
+(`tests.workers`, `tests.memory_limit_mb` with a repository's `[tool.clacoto.tests] memory_mib`,
+`tests.dist`) — never from a command, a `conftest.py` or pytest options. It loads the isolation
+plugin with `-p`. The same launcher builds `precheck`, `lint` and `smoke` for the core and the
+landing; `deploy_tests` runs the checks and the suite of every repository of the release in one
+table and groups all faults by repository. A repository names only test files for the dependent
+check, a list in `[tool.clacoto.tests]`; the launcher runs them against the new base. The test
+pattern page links here and does not repeat the rules.
+
+## 7. Ids and holders
 
 | id | rule | holder |
 |---|---|---|
@@ -107,7 +123,8 @@ version.
 | repo-runtime-paths | runtime files name only the current environment, never another path | deploy_lint:runtime_paths_only_current |
 | repo-unreleased-entry | an unreleased version has its changelog entry | deploy_lint:unreleased_version_has_entry |
 | docs-rule-holders | every deploy rule and checklist line names an existing holder | deploy_lint:rule_holders_exist |
+| tests-started-uniformly | no test command in the profile and no worker or memory literal in a command, conftest or pytest options | deploy_lint:tests_started_uniformly |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f1366e77
+page          de00bb20
 -->

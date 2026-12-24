@@ -508,25 +508,24 @@ def test_main_full_run_prints_the_why(tmp_path, capsys):
     assert 'FULL RUN' in out and 'conftest' in out
 
 
-# The monorepo's two-package scoping: a tools change never runs a core test, a root shared
-# file runs both suites, and a tree without the member keeps the split-repo answer 'core'.
+# The monorepo's two-package scoping: a tools change the core reads cannot be followed across
+# the border, so the whole suite runs and says why; a root shared file runs both suites, and a
+# tree without the member keeps the split-repo answer 'core'.
 
-def test_tools_change_never_selects_core_tests(tmp_path):
-    """The scoping rule: a tools edit runs the member's tests alone — a core reader stays out."""
+def test_tools_change_read_by_core_forces_full(tmp_path):
+    """A core module reading the changed tools file makes the selection cross the border: full."""
     _tree(tmp_path)
     _member(tmp_path)
-    # The core is allowed to read the tools; that reading does not make a tools change a
-    # core event — the walk-back ends at the member border.
     _file(tmp_path, 'src/clacoto/reader_/reader_mod.py',
-          'from clacoto_tools.t_.t_mod import t_one\n')
+          'def one():\n    from clacoto_tools.t_.t_mod import t_one\n    return t_one\n')
     _file(tmp_path, 'src/clacoto/reader_/reader_mod_test.py',
           'from clacoto.reader_.reader_mod import one\n')
 
     res = ct.code_deps_tests_select(tmp_path, changed=['clacoto-tools/clacoto_tools/t_/t_mod.py'])
 
-    assert res['mode'] == ct.CODE_DEPS_TESTS_SELECTED
-    assert res['scope'] == 'tools'
-    assert res['tests'] == ['clacoto-tools/clacoto_tools/t_/t_mod_test.py']
+    assert res['mode'] == ct.CODE_DEPS_TESTS_FULL
+    assert res['scope'] == 'both'
+    assert any('cannot follow' in one for one in res['reasons'])
 
 
 def test_core_change_never_selects_tools_tests(tmp_path):

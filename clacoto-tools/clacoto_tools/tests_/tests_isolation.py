@@ -115,6 +115,7 @@ from clacoto_tools.config_.config_channel import CONFIG_CHANNEL_PATH, config_cha
 from clacoto_tools.config_.config_env import (  # the names come from the env registry, not copied here
     TOOL_USAGE_DSH_SHELL_ENV, TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SESSION_ENV,
     TOOL_USAGE_SYNTHETIC_ENV, config_env_injected)
+from clacoto_tools.tests_ import tests_install_guard  # the audit-hook install guard
 from clacoto_tools.tests_ import tests_lint           # the repository's lints as tests
 from clacoto_tools.tests_ import tests_live_home_guard  # the audit-hook live-HOME guard (rule 8)
 from clacoto_tools.tests_ import tests_sandbox  # the OS sandbox the plain pytest run re-execs into
@@ -129,6 +130,7 @@ ISOLATION_MARKER = 'clacoto_real_env'
 # The audit-hook watch starts with the plugin import: module imports of the suite are inside
 # the net too (the isolation plugin is imported from the root conftest before collection).
 tests_live_home_guard.tests_live_home_guard_install()
+tests_install_guard.tests_install_guard_install()
 # The bench level: the measured heavy benches, skipped by default and run on demand.
 CLACOTO_BENCH_MARKER = 'clacoto_bench'
 # The env switch running the bench level inside a full run; read at configure, before the drop.
@@ -161,6 +163,10 @@ CLACOTO_CONSOLE_PLUGIN_PREFIXES = ('CLAUDE_PLUGIN_OPTION_', 'CLACOTO_PLUGIN_')
 # declares the row, so the tripwire stands). The session finish legitimately appends the run's
 # `tests.run` event, so the journal sits in the per-test set only and the session-end sweep
 # watches the set without it.
+# The launcher's failure file: one nodeid per line, written as each test fails, so a run
+# killed before its summary still names the tests that had failed.
+CLACOTO_TESTS_FAILURES_FILE_ENV = 'CLACOTO_TESTS_FAILURES_FILE'
+_CLACOTO_FAILURES_FILE: list = []
 CLACOTO_HOME_JOURNAL_FILE = next(
     (one.name.removeprefix('~/') + '/events.jsonl' for one in config_channel_base()
      if one.kind == CONFIG_CHANNEL_PATH and one.owner == 'clacoto/clacoto_journal.py'), '')
@@ -396,8 +402,13 @@ def tests_isolation_sessionstart(session):
     `CLACOTO_TESTS_NO_REAL_MODEL=1` in the environment, inherited by every subprocess a test
     launches, so a live CLI smoke is covered too. The library-boundary catch-all is installed
     alongside it. The `clacoto_real_encoder` marker lifts the switch for one marked bench test.
+
+    The launcher's failure file is taken out of the environment: a pytest that a test starts
+    would write its own expected failures there. Only the controller keeps the name.
     """
     session.config._clacoto_tests_start = time.time()
+    name = os.environ.pop(CLACOTO_TESTS_FAILURES_FILE_ENV, '')
+    _CLACOTO_FAILURES_FILE[:] = [] if hasattr(session.config, 'workerinput') else [name]
     os.environ[CLACOTO_TESTS_NO_REAL_MODEL_ENV] = '1'
     clacoto_model_guard_install()
 
@@ -438,6 +449,20 @@ def tests_isolation_testnodedown(node, error):
     if peak:
         node.config._clacoto_mem_peaks[node.gateway.id] = peak
     _tests_isolation_mem_merge(node.config, output.get('clacoto_mem_top') or ())
+
+
+def tests_isolation_runtest_logreport(report):
+    """Append a failed test's nodeid to the launcher's failure file, as it fails.
+
+    Search: per-failure line file, failed tests before the kill, reporter line in shared plugin.
+    """
+    if not report.failed or not any(_CLACOTO_FAILURES_FILE):
+        return
+    try:
+        with open(_CLACOTO_FAILURES_FILE[0], 'a', encoding='utf-8') as handle:
+            handle.write(report.nodeid + '\n')
+    except OSError:
+        pass
 
 
 def tests_isolation_terminal_summary(terminalreporter):
@@ -487,6 +512,7 @@ pytest_configure = tests_isolation_configure
 pytest_collection_modifyitems = tests_isolation_collection_modifyitems
 pytest_collect_file = tests_lint.tests_lint_collect
 pytest_sessionstart = tests_isolation_sessionstart
+pytest_runtest_logreport = tests_isolation_runtest_logreport
 pytest_sessionfinish = tests_isolation_sessionfinish
 pytest_testnodedown = tests_isolation_testnodedown
 pytest_terminal_summary = tests_isolation_terminal_summary
@@ -829,6 +855,22 @@ def _clacoto_live_home_window(request):
 
 
 @pytest.fixture(autouse=True)
+def _clacoto_install_window(request):
+    """Attribute the test's installs to it; the allowance of a marked test never outlives it.
+
+    Search: install guard window per test, real_install marker allowance.
+
+    A `real_install` mark passes the test's `uv pip install` / `pip install` through — the
+    documented per-test opt-out; the whole-run escape hatch is `CLACOTO_TESTS_INSTALL_OK=1`.
+    """
+    tests_install_guard.tests_install_guard_window_open(
+        request.node.nodeid, request.node.get_closest_marker(tests_install_guard.TESTS_INSTALL_MARKER)
+        is not None)
+    yield
+    tests_install_guard.tests_install_guard_window_close()
+
+
+@pytest.fixture(autouse=True)
 def _clacoto_real_home_tripwire(request):
     """A write into the real home fails the test that made it, while the test runs.
 
@@ -859,6 +901,22 @@ def _clacoto_live_home_watch():
     violations = tests_live_home_guard.tests_live_home_guard_violations()
     if violations and not _clacoto_live_home_foreign_guard():
         raise RuntimeError('tests wrote outside the sandbox HOME (owner rule, incident 17.12):\n  '
+                           + '\n  '.join(violations))
+
+
+@pytest.fixture(autouse=True, scope='session')
+def _clacoto_install_watch():
+    """The session verdict: an unmarked test that installed a real package fails the run.
+
+    Search: install guard session verdict, test installed a real package.
+
+    The environment is a parameter or a stub; the one marked test with a tiny local wheel
+    carries the `real_install` mark. Every recorded install names the test that ran it.
+    """
+    yield
+    violations = tests_install_guard.tests_install_guard_violations()
+    if violations:
+        raise RuntimeError('tests installed real packages (mark the one test real_install):\n  '
                            + '\n  '.join(violations))
 
 

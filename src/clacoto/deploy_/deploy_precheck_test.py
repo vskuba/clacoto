@@ -872,12 +872,27 @@ def test_private_check_gh_unavailable_uses_file_presence_marker(tmp_path, monkey
     assert not any('private word' in one['what'] for one in found)
     assert asked == []
 
-    # gh present but unable to answer (failed call) — the same marker fallback.
+    # gh present but unable to answer — the visibility is unknown, never guessed public.
     monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(spot))
     monkeypatch.setattr(pc, 'shutil', types.SimpleNamespace(which=lambda name: '/usr/bin/gh'))
-    monkeypatch.setattr(pc, '_gh_visibility', lambda base: None)
+    asked = []
+    monkeypatch.setattr(pc, '_gh_visibility', lambda base: asked.append(base) or None)
     found = pc._check_private(repo, ['a.md'])
-    assert any('private word `AcmeCorp`' in one['what'] for one in found)
+    assert asked == [repo, repo, repo]  # the first ask plus two retries
+    assert any(one['level'] == pc.DEPLOY_PRECHECK_STOP
+               and one['what'] == 'the visibility of the repository is unknown: '
+                                   'GitHub did not answer' for one in found)
+    assert not any('private word' in one['what'] for one in found)
+
+    # Under the test command the same silence is a note, not a stop.
+    monkeypatch.setenv('CLACOTO_TESTS_TRIGGER', 'deploy_tests')
+    asked = []
+    monkeypatch.setattr(pc, '_gh_visibility', lambda base: asked.append(base) or None)
+    pc._VISIBILITY_CACHE.clear()
+    found = pc._check_private(repo, ['a.md'])
+    assert any(one['level'] == '' and one['what'] == 'not checked: GitHub did not answer'
+               for one in found)
+    assert not any(one['level'] == pc.DEPLOY_PRECHECK_STOP for one in found)
 
 
 def test_private_and_commits_share_one_gh_visibility_call(tmp_path, monkeypatch):

@@ -146,3 +146,15 @@ finding on changed code is `stop`. The documented exceptions are in the profile 
    explicit model bench.
 5. Run the test file and `cct code_.code_lint <file> --coverage`; the profile reports debt, not a wall,
    on untouched lines.
+
+## 8. How tests are started
+
+A test file is only half the pattern: the command that runs it is one launcher for every
+repository — the interpreter and environment of a landing, the settings-only workers, memory and
+distribution, the clean copy of the commit. The rule, the launcher and the one table of checks and
+faults live in [deploy rules § 6](deploy.md#6-how-tests-are-started); this page does not repeat
+them.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          516e34c1
+-->

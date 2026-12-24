@@ -75,7 +75,7 @@ def code_twin(root: str, min_nodes: int = CODE_TWIN_MIN_NODES) -> list:
 
     files = [path] if path.is_file() else sorted(
         one for one in path.rglob('*.py')
-        if not any(part in CODE_TWIN_SKIP for part in one.parts))
+        if not any(part in CODE_TWIN_SKIP for part in one.relative_to(path).parts))
 
     seen = collections.defaultdict(list)
 

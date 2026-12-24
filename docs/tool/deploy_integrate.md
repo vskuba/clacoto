@@ -23,16 +23,26 @@ The shared command, git, timeout, log and profile-token mechanics live in this m
 The tool is the landing itself: it cherry-picks the refs onto the default branch in a scratch
 worktree, runs the steps (§ 4–7) and merges the result; nothing of it touches your checkout.
 
+The checks and tests of every release repository are built by one launcher and reported in one
+table by `deploy_tests`; the landing prints its faults through the same formatter.
+
+A repository says in its own `pyproject.toml` what its suite needs, under `[tool.clacoto.tests]`:
+`workers` is the number of pytest workers (never more than a third of the processors) and
+`memory_mib` the memory limit. Repositories run side by side while their workers fit the processors
+and their limits the free memory; a small machine runs them one after another. The command itself
+knows no repository by name. The core has two suites, its own and the one of `clacoto-tools`; both
+run, and the table shows both counts.
+
 
 | Step | What happens | On failure |
 |------|--------------|------------|
 | `worktree` | reuse (or create) `/tmp/<user>/<repo>-integrate` on branch `<repo>-integrate`, align it to the repo's local default branch: commits ahead whose `git patch-id` matches a requested ref stay (the picks of a failed run, recognised as `already picked`), any OTHER commit ahead (an older unrelated run) resets the branch to the default with a note naming what was dropped (§ 4) | a dirty worktree or a foreign directory at the stable path stops the run |
 | `pick` | cherry-pick each ref; a local branch expands to its commits ahead of the default branch, oldest first; a kept pick (§ 4) is skipped with a note; a conflict goes through the automatic rules of § 6, and the row says `auto-resolved N hunk(s)`, `counters: …` or `regenerated: <files>` | anything unresolved (real code): the pick is aborted, the report shows every unresolved hunk (§ 6); in a batch (`tool/deploy_batch.md`) only that branch is skipped |
 | `counters` | after the picks, the drift rules of `tool/deploy_counters.md` run over the merged tree, and the profile's optional `regen_goldens` command runs; whatever moved is committed as one `chore: shared counters resolved for the integrated set` commit | a golden command that fails stops the run with its tail saved, like any check |
-| `precheck` | the profile's `precheck` command (layer default: `deploy_precheck`, see `tool/deploy_precheck.md`) | the tail is printed, the full output saved under `/tmp` |
-| `lint` | the profile's `lint` command, when set | the same |
-| `test` | the profile's `test` command (layer default: the suite under a systemd memory scope); a single-branch land runs **fast by default** — only the selected tests (§ 3); `--full` forces the suite, a batch always runs it. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§ 2). With `matrix_deps` in the profile it runs each suite cell at the declared dependency's floor and newest (`tool/deploy_matrix.md`) | the same |
-| `smoke` | the profile's `smoke` command (layer default: `deploy_smoke`); `--no-smoke` skips | the same |
+| `precheck` | the core's `deploy_precheck` in the core's own environment (`tool/deploy_precheck.md`); a profile `precheck` command is data, named once as ignored, never run | the tail is printed, the full output saved under `/tmp` |
+| `lint` | the core's `deploy_lint` in the core's own environment; a profile `lint` command is ignored the same way | the same |
+| `test` | one launcher runs the judged repository's suite in its own land environment; a single-branch land runs **fast by default** — only the selected tests (§ 3); `--full` forces the suite, a batch always runs it. A profile `test` command is data, named once as ignored, never run. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§ 2). With `matrix_deps` in the profile it runs each suite cell at the declared dependency's floor and newest (`tool/deploy_matrix.md`) | the same |
+| `smoke` | the core's `deploy_smoke` in the core's own environment; a profile `smoke` command is ignored the same way; `--no-smoke` skips | the same |
 | `dependent` | only when the integrated repo is the base: the `dependent_tests` commands of the discovered extensions (plugin mode + entry points, `deploy_.deploy_dependent`), run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path, an env-var name, or `{land_python}` for a land-owned venv carrying its pins), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
 | `downstream` | only with a `downstream` list in the profile: the suites of the named repositories run against the candidate build (`tool/deploy_matrix.md`); no list — a `skip` row | the first red suite stops the run, with its log saved and the repository named |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
@@ -97,8 +107,13 @@ neighbouring checkouts; a fresh clone of the core therefore lands on the default
   `base_repo` and `base_lock`. A dependency with no resolvable base checkout, or a pinned
   install that cannot complete, fails the test step with reason `base_dependency` instead of
   testing an old snapshot.
-* The checks run **in the integration worktree**, under the main checkout's interpreter,
-  with a **sanitized environment**: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*`
+* The checks (`precheck`, `lint`, `smoke`) run **against the integration worktree's clean
+  copy, in the core's own environment** (its pinned lock, including the dev extra the checks
+  need); only `test` enters the judged repository's environment. A profile's `precheck`,
+  `lint`, `test`, `smoke` and `dependent_tests` keys are kept as data for one transition:
+  the run names them once in its notes as ignored and does not stop on them; `deploy_tests`
+  runs all five checks in the core environment for every repository of the release.
+  Every check command has a **sanitized environment**: `PYTHONPATH`, `PYTHONHOME`, `VIRTUAL_ENV` and `PYTEST_*`
   are dropped from the inherited environment, together with the names of the project
   settings injected at launch (`config_env_injected`) — an inherited `PYTHONPATH` pointing
   at another checkout makes the suite collect the wrong modules. A command that needs one of
@@ -271,14 +286,15 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c8db94e1
-deploy_baseland e440ac00
+page          78fe9c1d
+deploy_baseland af9861e8
 deploy_dependent 58a07ebc
 deploy_integrate f80ae331
 deploy_plugin_cache 59a71567
 deploy_profile 70aed0b6
 deploy_regen  d66ad1c7
 deploy_report d898878e
+deploy_tests  14631c3f  unverified
 deploy_version 68f40906
-deploy_workdirs 4396bdad
+deploy_workdirs fc6b9605
 -->

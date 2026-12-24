@@ -479,6 +479,27 @@ def deploy_precheck_main() -> int:
     return 1 if deploy_precheck_stopped(found) else 0
 
 
+DEPLOY_PRECHECK_VISIBILITY_UNKNOWN = (
+    'the visibility of the repository is unknown: GitHub did not answer')
+DEPLOY_PRECHECK_VISIBILITY_NOT_CHECKED = 'not checked: GitHub did not answer'
+DEPLOY_PRECHECK_TEST_TRIGGER = 'deploy_tests'
+
+
+def _visibility_unknown_row(check: str) -> dict:
+    """The unknown-visibility row: a note under the test command, a stop at release.
+
+    Search: visibility unknown note, deploy_tests trigger, not checked GitHub.
+
+    Two retries leave the visibility unknown; the test command only names it (the row
+    carries no level, so no column fails), while a release keeps the stop.
+    """
+    if os.environ.get('CLACOTO_TESTS_TRIGGER') == DEPLOY_PRECHECK_TEST_TRIGGER:
+        return {'check': check, 'level': '', 'where': 'visibility:1',
+                'what': DEPLOY_PRECHECK_VISIBILITY_NOT_CHECKED}
+    return {'check': check, 'level': DEPLOY_PRECHECK_STOP, 'where': 'visibility:1',
+            'what': DEPLOY_PRECHECK_VISIBILITY_UNKNOWN}
+
+
 def _run_check(root_path: Path, name: str, going) -> list[dict]:
     """One check's rows: an exception becomes a `stop` entry, never a lost set.
 
@@ -669,7 +690,8 @@ def _check_lekalo14(base: Path, going) -> list[dict]:
     command = Path(sys.executable).parent / 'lekalo14'
     if not command.is_file():
         return [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': '.lekalo14:1',
-                 'what': f'{command} is not installed: install requirements-dev.txt of the core'}]
+                 'what': 'lekalo14 is not installed: run `uv pip install -r requirements-dev.txt` '
+                             'in the core checkout'}]
     env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
     done = subprocess.run([str(command), 'check', str(base)], cwd=str(base), env=env,
                           capture_output=True, text=True, check=False)
@@ -1956,7 +1978,10 @@ def _check_private(base: Path, going) -> list[dict]:
     """
     words = code_private_words()
     allow = code_private_allow()
-    public = _commits_public(base, words)
+    visibility = _commits_visibility(base, words)
+    if visibility == 'unknown':
+        return [_visibility_unknown_row('private')]
+    public = visibility == 'public'
     out = []
     if not public:
         out.append(_note('private', 'skipped: private repository — denylist words do not apply'))
@@ -2037,7 +2062,10 @@ def _check_commits(base: Path, going) -> list[dict]:
         return []
 
     words = code_private_words()
-    public = _commits_public(base, words)
+    visibility = _commits_visibility(base, words)
+    if visibility == 'unknown':
+        return [_visibility_unknown_row('commits')]
+    public = visibility == 'public'
     trailer = os.environ.get(DEPLOY_PRECHECK_TRAILER_ENV, '').strip()
 
     out = []
@@ -2081,37 +2109,49 @@ def _commit_shape(ref: str, message: str) -> list[dict]:
     return out
 
 
-def _commits_public(base: Path, words) -> bool:
-    """Whether the repository is public: gh on a github.com remote, else the denylist marker.
 
-    ⚠⚠ The fallback is the marker the `private` check already lives by: the owner's
-    denylist file (`code_private_words`) exists because the repo is public — that is
-    the module's own premise ("The repo is public; the machine that works on it is
-    not"). No gh answer and no file — the repository is not public.
 
-    ⚠ A gh that cannot answer (not authorized, offline, no such repo) falls back to
-    the marker too: the check must stay runnable without the network.
+def _commits_visibility(base: Path, words) -> str:
+    """`public`, `private` or `unknown` for one repository: gh first, the marker as fallback.
+
+    A github.com remote with `gh` installed asks GitHub; no answer after one retry is
+    `unknown` — never a silent guess that a private repository is public. Without a
+    github.com remote (or without gh) the denylist file's presence is the marker: its
+    presence means public, its absence means private.
     """
     url = _git(base, 'remote', 'get-url', 'origin') or ''
     if 'github.com' in url and shutil.which('gh'):
         visibility = _visibility_answer(base)
-        if visibility is not None:
-            return visibility == 'PUBLIC'
-    return bool(words['present'])
+        if visibility is None:
+            return 'unknown'
+        return 'public' if visibility == 'PUBLIC' else 'private'
+    return 'public' if words['present'] else 'private'
+
+
+def _commits_public(base: Path, words) -> bool:
+    """Whether the repository is public; `unknown` is not public (the caller reports it)."""
+    return _commits_visibility(base, words) == 'public'
 
 
 def _visibility_answer(base: Path):
-    """The gh visibility answer for one repository, asked at most once per precheck run.
+    """The gh visibility answer for one repository, with two retries, cached per run.
 
     Search: gh visibility once per run, share visibility between private and commits.
 
+    An unanswered call is retried twice (a dropped network or a stuck gh); still no
+    answer is None and the caller reports the unknown visibility instead of guessing.
     ⚠ The cache is cleared at the start and end of every `deploy_precheck` run, and
     keyed by the base path plus the current `_gh_visibility` object so a test's
     monkeypatched answer is never reused for another repository or fixture.
     """
     key = (str(base), _gh_visibility)
     if key not in _VISIBILITY_CACHE:
-        _VISIBILITY_CACHE[key] = _gh_visibility(base)
+        answer = None
+        for _attempt in range(3):  # the first ask plus two retries
+            answer = _gh_visibility(base)
+            if answer is not None:
+                break
+        _VISIBILITY_CACHE[key] = answer
     return _VISIBILITY_CACHE[key]
 
 

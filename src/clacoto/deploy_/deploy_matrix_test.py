@@ -264,20 +264,23 @@ def _matrix_repo(tmp_path, dep, seen=None) -> Path:
     (repo / 'pyproject.toml').write_text(
         '[project]\nname = "matrix-repo"\nversion = "0.1.0"\n'
         'dependencies = ["fakedep>=1.0.0,<2"]\n', encoding='utf-8')
-    (repo / 'check.py').write_text(
-        'import sys\nfrom pathlib import Path\nimport fakedep\n'
-        'if len(sys.argv) > 1:\n'
-        '    with Path(sys.argv[1]).open("a", encoding="utf-8") as handle:\n'
-        '        handle.write(fakedep.VERSION + "\\n")\n'
-        'if fakedep.BROKEN:\n'
-        '    print("fakedep is broken at " + fakedep.VERSION, file=sys.stderr)\n'
-        '    raise SystemExit(1)\n'
-        'print("ok " + fakedep.VERSION)\n', encoding='utf-8')
+    # The launcher starts every test with pytest, so the probe suite is a pytest test
+    # recording the imported version into the seen file baked in by the fixture.
+    seen_line = f"SEEN = {str(seen)!r}\n" if seen else "SEEN = ''\n"
+    (repo / 'test_check.py').write_text(
+        'from pathlib import Path\nimport fakedep\n'
+        + seen_line +
+        'def test_dependency_version():\n'
+        '    """The suite records the imported version and fails on a broken one."""\n'
+        '    if SEEN:\n'
+        '        with Path(SEEN).open("a", encoding="utf-8") as handle:\n'
+        '            handle.write(fakedep.VERSION + "\\n")\n'
+        '    assert not fakedep.BROKEN, "fakedep is broken at " + fakedep.VERSION\n',
+        encoding='utf-8')
     _matrix_git(repo, 'add', '-A')
     _matrix_git(repo, 'commit', '-qm', 'base files')
-    command = '{python} check.py' + (f' {seen}' if seen else '')
-    _matrix_profile(repo, test=command, matrix_deps=['fakedep'],
-             matrix_source={'fakedep': str(dep)})
+    _matrix_profile(repo, test='{python} -m pytest -q -p no:cacheprovider test_check.py',
+             matrix_deps=['fakedep'], matrix_source={'fakedep': str(dep)})
     _matrix_git(repo, 'checkout', '-qb', 'feature')
     _matrix_commit(repo, 'note.txt', 'feature change\n', 'feature change')
     _matrix_git(repo, 'checkout', '-q', 'master')

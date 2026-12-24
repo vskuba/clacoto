@@ -82,6 +82,17 @@ def test_the_tool_zone_is_shared_ground_inside_the_layer(tmp_path):
     assert found == []
 
 
+def test_a_new_config_env_row_forces_the_full_run_with_this_guard():
+    """A changed `config_env.py` row crosses into the core, so the fast way runs the full suite."""
+    from clacoto.clacoto.code_ import code_deps_tests  # noqa: PLC0415
+    root = Path(__file__).resolve().parents[4]
+    chosen = code_deps_tests.code_deps_tests_select(
+        str(root), changed=['clacoto-tools/clacoto_tools/config_/config_env.py'])
+    assert chosen['full'] and chosen['scope'] == 'both'
+    assert any('config_env' in one for one in chosen['reasons'])
+    assert str(Path(__file__).resolve()) in code_deps_tests.code_deps_tests_graph(str(root))['files']
+
+
 def test_a_tool_file_naming_a_core_folder_stops(tmp_path):
     """The non-import universal→core reach (rule 2): a tool repeating a core-owned path."""
     _chan_file(tmp_path, 'src/clacoto/clacoto/clacoto_machine.py', '"""; the layer marker."""\n')

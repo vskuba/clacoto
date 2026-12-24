@@ -160,6 +160,14 @@ def test_taken_checks_enclosing_function_scopes(tmp_path):
 
 # ── implementation details ──
 
+def test_the_name_of_a_parent_folder_hides_nothing(tmp_path):
+    """A checkout inside a folder named `build` is read."""
+    root = tmp_path / 'build' / 'site'
+    root.mkdir(parents=True)
+    (root / 'own.py').write_text('\u0438\u043c\u044f = 1\n', encoding='utf-8')
+    assert code_cyrillic(root)
+
+
 def _file(root, name: str, code: str):
     path = root / name
     path.write_text(textwrap.dedent(code).lstrip(), encoding='utf-8')

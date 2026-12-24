@@ -124,7 +124,7 @@ def code_cyrillic(root, skip: tuple = CODE_CYRILLIC_SKIP,
     where = Path(root)
     files = ([where] if where.is_file()
              else [p for p in sorted(where.rglob(CODE_CYRILLIC_GLOB))
-                   if not any(part in skip for part in p.parts)])
+                   if not any(part in skip for part in p.relative_to(where).parts)])
     out = []
     for path in files:
         try:

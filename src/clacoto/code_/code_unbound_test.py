@@ -318,6 +318,16 @@ def test_code_unbound_except_star_binder_not_flagged(tmp_path):
 
 # ————— details —————
 
+def test_the_name_of_a_parent_folder_hides_nothing(tmp_path):
+    """A checkout inside a folder named `build` is read; a `build` folder inside it is not."""
+    root = tmp_path / 'build' / 'site'
+    (root / 'build').mkdir(parents=True)
+    text = 'def broken():\n    print(late)\n    late = 1\n'
+    (root / 'own.py').write_text(text)
+    (root / 'build' / 'made.py').write_text(text)
+    assert [Path(one['file']).name for one in code_unbound(root)] == ['own.py']
+
+
 def _scan(tmp_path, code, name='mod.py'):
     """Put the code into a file and run the tool over it; return the findings."""
     path = tmp_path / name

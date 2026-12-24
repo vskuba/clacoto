@@ -67,6 +67,9 @@ testpaths = ["src", "tests", "hooks", "scripts"]
 
 # The repository lints a test run carries (clacoto-tools/docs/tool/tests_lint.md).
 [tool.clacoto.tests]
+# Ten workers need about 5 GB; the launcher never takes more than a third of the processors.
+workers = 10
+memory_mib = 8192
 lints = ["docs"]
 
 [tool.setuptools.packages.find]

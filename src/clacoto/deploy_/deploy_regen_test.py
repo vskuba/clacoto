@@ -303,13 +303,23 @@ def _alias_layer_repo(tmp_path) -> Path:
     repo = _repo(tmp_path)
     tools_path = Path(find_spec('clacoto_path').origin)
     tools_env = Path(find_spec('clacoto_tools.config_.config_env').origin)
+    # The repo carries its own clacoto_tools package (root first on PYTHONPATH), so the
+    # generator renders from this tree even when the running layer's venv is installed.
+    # Regular __init__.py files: a regular package found first on PYTHONPATH beats the
+    # running layer's installed one; namespace portions would lose to it.
+    for pkg in ('src/clacoto', 'src/clacoto/clacoto'):
+        (repo / pkg).mkdir(parents=True, exist_ok=True)
+        (repo / pkg / '__init__.py').write_text('', encoding='utf-8')
+    (repo / 'clacoto_tools' / 'config_').mkdir(parents=True, exist_ok=True)
+    (repo / 'clacoto_tools' / '__init__.py').write_text('', encoding='utf-8')
+    (repo / 'clacoto_tools' / 'config_' / '__init__.py').write_text('', encoding='utf-8')
     for rel, source in (
-            ('clacoto_tools.path.py', tools_path),
+            ('clacoto_tools/path.py', tools_path),
             ('sitecustomize.py', layer / 'sitecustomize.py'),
             ('src/clacoto/clacoto/clacoto_alias.py', layer / 'src/clacoto/clacoto/clacoto_alias.py'),
             ('src/clacoto/clacoto/clacoto_alias_path.py',
              layer / 'src/clacoto/clacoto/clacoto_alias_path.py'),
-            ('src/clacoto/config_/config_env.py', tools_env)):
+            ('clacoto_tools/config_/config_env.py', tools_env)):
         dest = repo / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)

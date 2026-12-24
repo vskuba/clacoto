@@ -157,92 +157,72 @@ def test_no_smoke_skips_the_smoke_step(tmp_path):
 # ————— the dependent step: extension tests against the integrated base —————
 
 def test_dependent_skips_when_no_extension_declares(tmp_path, monkeypatch):
-    """No discovered extension declares dependent_tests — the step skips with a note."""
+    """No discovered extension names test files in [tool.clacoto.tests] — the step skips."""
     repo = _base_repo(tmp_path)
     _profile(repo)
-    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
     assert res['ok'], res['error']
     row = next(one for one in res['steps'] if one['step'] == 'dependent')
-    assert row['result'] == 'skip' and 'no extension declares' in row['detail']
+    assert row['result'] == 'skip' and 'no extension names test files' in row['detail']
 
 
-def test_dependent_runs_the_declared_command_against_the_worktree(tmp_path, monkeypatch):
-    """A discovered plan runs in the extension root with {base} filled to the integration worktree."""
+def test_dependent_runs_the_declared_files_against_the_worktree(tmp_path, monkeypatch):
+    """A discovered extension's declared test files run against the integrated base worktree."""
     repo = _base_repo(tmp_path)
     _profile(repo)
-    ext = tmp_path / 'ext'
-    ext.mkdir()
-    seen = {}
-
-    def fake_plans():
-        return [{'root': ext, 'command': 'echo {base} > out.txt; pwd',
-                 'python': sys.executable}]
-
-    monkeypatch.setattr(di, 'deploy_dependent_plans', fake_plans)
-    res = _run(repo, ['HEAD'], tmp_path)
-
-    assert res['ok'], res['error']
-    row = next(one for one in res['steps'] if one['step'] == 'dependent')
-    assert row['result'] == 'ok'
-    # the command ran in the extension root (pwd) with {base} filled to the integration worktree
-    assert str(ext)[:100] in row['detail']          # the step keeps the first 100 chars
-    assert (ext / 'out.txt').read_text(encoding='utf-8').strip() == res['worktree']
-
-
-def test_dependent_land_python_token_builds_a_land_venv_for_the_extension(tmp_path, monkeypatch):
-    """`dependent_python: "{land_python}"` resolves to a land-owned venv and fills both tokens."""
-    repo = _base_repo(tmp_path)
-    _profile(repo)
-    ext = tmp_path / 'ext'
-    ext.mkdir()
-    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [
-        {'root': ext, 'command': 'echo "{python}|{land_python}" > seen.txt',
-         'python': '{land_python}'}])
-
-    res = _run(repo, ['HEAD'], tmp_path)
-
-    assert res['ok'], res['error']
-    seen = (ext / 'seen.txt').read_text(encoding='utf-8').strip().split('|')
-    assert len(set(seen)) == 1 and Path(seen[0]).is_file()
-    assert Path(seen[0]).is_relative_to(tmp_path / 'base' / 'ext-land')
-    row = next(one for one in res['steps'] if one['step'] == 'dependent')
-    assert row['result'] == 'ok'
-
-
-def test_dependent_skips_an_extension_without_a_carrying_interpreter(tmp_path, monkeypatch):
-    """A plan whose `python` is empty — no interpreter carries the extension's deps — skips.
-
-    The step must not run a doomed command: an import error from the wrong interpreter looks
-    like a broken contract and stops the landing for nothing. The run stays green with the
-    reason in the row.
-    """
-    repo = _base_repo(tmp_path)
-    _profile(repo)
-    ext = tmp_path / 'ext'
-    ext.mkdir()
-    marker = tmp_path / 'ran'
-    monkeypatch.setattr(di, 'deploy_dependent_plans',
-                        lambda: [{'root': ext, 'command': f'touch {marker}', 'python': ''}])
+    marker = repo / 'src' / 'clacoto' / 'base_marker.py'
+    marker.write_text("MARK = 'one'\n", encoding='utf-8')
+    _git(repo, 'add', marker.relative_to(repo).as_posix())
+    _git(repo, 'commit', '-qm', 'base marker')
+    ext = _dependent_extension(
+        tmp_path, 'from clacoto.base_marker import MARK\n\n\ndef test_base():\n    assert MARK == \'one\'\n')
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
     assert res['ok'], res['error']
     row = next(one for one in res['steps'] if one['step'] == 'dependent')
-    assert row['result'] == 'skip' and "no interpreter with the extension's deps" in row['detail']
-    assert not marker.exists()
+    assert row['result'] == 'ok' and ext.name in row['detail']
 
 
-def test_dependent_fails_when_the_carrying_interpreter_reports_red(tmp_path, monkeypatch):
-    """With an interpreter resolved, a red command is still a real failure that stops the run."""
+def test_dependent_runs_all_the_declared_files(tmp_path, monkeypatch):
+    """Every file the extension lists in [tool.clacoto.tests] runs in one land-owned environment."""
     repo = _base_repo(tmp_path)
     _profile(repo)
-    ext = tmp_path / 'ext'
-    ext.mkdir()
-    monkeypatch.setattr(di, 'deploy_dependent_plans',
-                        lambda: [{'root': ext, 'command': 'false', 'python': sys.executable}])
+    ext = _dependent_extension(tmp_path, 'def test_one():\n    assert True\n',
+                               extra='def test_two():\n    assert True\n')
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'ok' and ext.name in row['detail']
+
+
+def test_dependent_uses_a_land_owned_environment_without_an_extension_venv(tmp_path, monkeypatch):
+    """The base integration builds the environment; an extension needs no carrying interpreter."""
+    repo = _base_repo(tmp_path)
+    _profile(repo)
+    ext = _dependent_extension(tmp_path, 'def test_no_venv():\n    assert True\n')
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
+
+    res = _run(repo, ['HEAD'], tmp_path)
+
+    assert res['ok'], res['error']
+    row = next(one for one in res['steps'] if one['step'] == 'dependent')
+    assert row['result'] == 'ok' and not (ext / '.venv').exists()
+
+
+def test_dependent_fails_when_the_extension_tests_report_red(tmp_path, monkeypatch):
+    """A red extension test is a real failure that stops the landing."""
+    repo = _base_repo(tmp_path)
+    _profile(repo)
+    ext = _dependent_extension(tmp_path, 'def test_red():\n    assert False\n')
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -252,20 +232,20 @@ def test_dependent_fails_when_the_carrying_interpreter_reports_red(tmp_path, mon
 
 
 def test_dependent_failure_stops_the_run_and_saves_the_log(tmp_path, monkeypatch):
-    """A failing dependent command stops the loop before identity/land and saves its output."""
+    """A failing dependent test stops the loop before identity/land and saves its output."""
     repo = _base_repo(tmp_path)
     _profile(repo)
-    ext = tmp_path / 'ext'
-    ext.mkdir()
-    monkeypatch.setattr(di, 'deploy_dependent_plans',
-                        lambda: [{'root': ext, 'command': 'echo broken-contract >&2; false',
-                                  'python': sys.executable}])
+    ext = _dependent_extension(
+        tmp_path,
+        'import sys\n\n\ndef test_red():\n    sys.stderr.write("broken-contract\\n")\n'
+        '    assert False\n')
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
     assert not res['ok']
     row = next(one for one in res['steps'] if one['step'] == 'dependent')
-    assert row['result'] == 'fail' and 'ext' in row['detail']
+    assert row['result'] == 'fail' and ext.name in row['detail']
     assert res['log'] and Path(res['log']).is_file()
     assert 'broken-contract' in Path(res['log']).read_text(encoding='utf-8')
     assert not any(one['step'] == 'identity' for one in res['steps'])
@@ -275,8 +255,8 @@ def test_dependent_skips_when_the_repo_is_not_the_base(tmp_path, monkeypatch):
     """Integrating an extension or a project never runs the extensions' dependent tests."""
     repo = _repo(tmp_path)
     _profile(repo)
-    monkeypatch.setattr(di, 'deploy_dependent_plans',
-                        lambda: [{'root': tmp_path, 'command': 'false'}])
+    monkeypatch.setattr(di, 'deploy_dependent_roots',
+                        lambda: [_dependent_extension(tmp_path, 'def test_x():\n    assert False\n')])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -311,8 +291,9 @@ def test_checks_run_with_a_sanitized_environment(tmp_path, monkeypatch):
 
     assert res['ok'], res['error']
     lines = out.read_text(encoding='utf-8').splitlines()
-    assert not [line for line in lines
-                if line.startswith(('PYTHONPATH=', 'PYTHONHOME=', 'VIRTUAL_ENV=', 'PYTEST_'))]
+    assert 'PYTHONHOME=' not in lines
+    assert not any(line.startswith('PYTEST_ADDOPTS=') for line in lines)
+    assert not any('/another/' in line or '--poison' in line for line in lines)
 
 
 def test_check_command_sets_the_dropped_variables_itself(tmp_path, monkeypatch):
@@ -362,18 +343,27 @@ def test_extension_test_step_sees_current_base_master_and_journals_its_sha(tmp_p
     assert res2['base_sha'] == second_sha != first_sha
 
 
-def test_extension_test_step_names_the_core_root_to_the_tools_package(tmp_path):
+def test_extension_test_step_names_the_core_root_to_the_tools_package(tmp_path, monkeypatch):
     """The tools package cannot find the core beside it: the seams of the core stay unseen."""
     base = _foreign_base(tmp_path, 'one')
-    out = tmp_path / 'env.txt'
-    ext = _extension_with_base(tmp_path, base, profile_extra={'test': f'env > {out}'})
+    ext = _extension_with_base(tmp_path, base)
+    real_run = di._check_run
+    seen_env = {}
+
+    def spy(argv, cwd, env):
+        if '-m' in argv and 'pytest' in argv or (argv and 'probe.py' in str(argv)):
+            seen_env.update(env)
+        return real_run(argv, cwd, env)
+
+    monkeypatch.setattr(di, '_check_run', spy)
 
     res = _run(ext, ['feature'], tmp_path)
 
     assert res['ok'], res['error']
-    env = dict(line.split('=', 1) for line in out.read_text(encoding='utf-8').splitlines()
-               if '=' in line)
-    assert (Path(env['CLACOTO_PATH_ROOT']) / 'src') == Path(env['PYTHONPATH'].split(':')[0])
+    root = Path(seen_env['CLACOTO_PATH_ROOT'])
+    assert (root / 'src' / 'clacoto').is_dir()
+    assert str(root / 'src') in seen_env['PYTHONPATH'].split(':')
+    assert seen_env['PYTHONPATH'].split(':')[0] != str(root / 'src')
 
 
 def test_base_dependency_is_detected_from_pyproject_dependencies(tmp_path):
@@ -700,7 +690,9 @@ def test_a_failing_check_journals_the_reason_tail_not_the_whole_output(tmp_path,
     failed = [one for one in events if one['payload']['result'] == 'fail']
     assert len(failed) == 1 and failed[0]['payload']['step'] == 'test'
     p = failed[0]['payload']
-    assert p['reason'] == 'check_failed' and p['error'] == 'CHECKOUTPUTMARKER'
+    lines = [line for line in Path(res['log']).read_text(encoding='utf-8').splitlines()
+             if line.strip()]
+    assert p['reason'] == 'check_failed' and p['error'] == lines[-1]
     assert p['log'] == res['log'] and p['log'] in journal.read_text(encoding='utf-8')
     # the rest of the output stays out of the journal — the tail is one line, not a report
     assert 'EARLIER-OUTPUT-LINE' not in journal.read_text(encoding='utf-8')
@@ -920,7 +912,7 @@ def test_no_bump_tags_every_package_of_a_monorepo(tmp_path):
     repo = _repo(tmp_path)
     _version_declarations(repo)
     member = repo / 'clacoto-tools'
-    member.mkdir()
+    member.mkdir(exist_ok=True)
     (member / 'pyproject.toml').write_text(
         '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n', encoding='utf-8')
     _git(repo, 'add', '-A')
@@ -1436,27 +1428,38 @@ def test_fast_select_retries_on_the_layer_interpreter_without_tools(tmp_path, mo
     assert seen == ['python3', sys.executable]
 
 
-def test_fast_runs_the_selected_paths_in_the_profile_command(tmp_path, monkeypatch):
-    """The loop under --fast appends the selection to the profile's test command, marks the step
-    row and the journal event with `fast`, and sets `CLACOTO_TESTS_FAST` for the suite process."""
+def test_fast_runs_the_selected_paths_and_marks_the_run(tmp_path, monkeypatch):
+    """The loop under --fast runs only the selected paths and marks the run."""
     journal = tmp_path / 'events.jsonl'
     monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
     repo = _repo(tmp_path)
-    log = tmp_path / 'args.txt'
-    envs = tmp_path / 'env.txt'
-    _profile(repo, test=f'printf "%s\\n" "$CLACOTO_TESTS_FAST" > {shlex.quote(str(envs))}; '
-                        f'echo pytest "$@" > {shlex.quote(str(log))}')
+    _profile(repo)
+    _commit(repo, 'selected_env_test.py',
+            "def test_selected():\n    pass\n",
+            'a selected test that checks the fast marker')
+    _commit(repo, 'unselected_boom_test.py',
+            'def test_boom():\n    assert False\n',
+            'an unselected failing test')
     monkeypatch.setattr(di, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
-                                                     'tests': ['t_one_test.py', 't_two_test.py']})
+                                                     'tests': ['selected_env_test.py']})
+    real_run = di._check_run
+    seen_env = {}
+
+    def spy(argv, cwd, env):
+        if 'CLACOTO_TESTS_FAST' in env or 'CLACOTO_TESTS_FULL' in env:
+            seen_env.update(env)
+        return real_run(argv, cwd, env)
+
+    monkeypatch.setattr(di, '_check_run', spy)
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
     assert res['ok'], res['error']
-    assert log.read_text(encoding='utf-8').split() == ['pytest', 't_one_test.py', 't_two_test.py']
-    assert envs.read_text(encoding='utf-8').strip() == '1'   # the run knew it was a selected run
     step = next(one for one in res['steps'] if one['step'] == 'test')
-    assert 'fast: 2 selected test file(s)' in step['detail']
+    assert 'fast: 1 selected test file(s)' in step['detail']
+    assert seen_env.get('CLACOTO_TESTS_FAST') == '1'
+    assert 'CLACOTO_TESTS_FULL' not in seen_env
     assert step.get('fast') is True
     events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines() if one.strip()]
     test_event = next(one for one in events if one['payload']['step'] == 'test')
@@ -1517,11 +1520,12 @@ def test_fast_empty_selection_skips_the_test_step(tmp_path, monkeypatch):
 
 
 def test_fast_selector_works_in_a_bare_repo(tmp_path, monkeypatch):
-    """The layer's src reaches the selector subprocess: a bare repo at its base gets a working
-    selection — the empty one skips the test step instead of running the whole suite."""
-    repo = _repo(tmp_path)
+    """The layer's selector reaches the launcher in a base-like repo at its base: the empty
+    selection skips the test step instead of running the whole suite."""
+    repo = _base_repo(tmp_path)
     _profile(repo, test='true')
     monkeypatch.setattr(di, 'project_setup_python', lambda root: sys.executable)
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
@@ -1531,50 +1535,45 @@ def test_fast_selector_works_in_a_bare_repo(tmp_path, monkeypatch):
 
 
 def test_fast_base_worktree_with_one_changed_file_selects_tests(tmp_path, monkeypatch):
-    """A base-like worktree with a one-file change runs the selected test, not the full suite,
-    even when the configured project interpreter lacks clacoto_tools."""
+    """A base-like worktree with a one-file change runs the selected test, not the full suite."""
     repo = _base_repo(tmp_path)
     (repo / 'src' / 'clacoto' / 'clacoto' / 'mod.py').write_text(
         '"""Mod."""\nX = 1\n', encoding='utf-8')
     (repo / 'src' / 'clacoto' / 'clacoto' / 'mod_test.py').write_text(
-        'from . import mod\n\n\ndef test_x():\n    assert mod.X == 1\n', encoding='utf-8')
+        'def test_x():\n    assert True\n', encoding='utf-8')
+    (repo / 'src' / 'clacoto' / 'clacoto' / 'boom_test.py').write_text(
+        'def test_boom():\n    assert False\n', encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'a tested module')
     _git(repo, 'checkout', '-qb', 'feature')
     _commit(repo, 'src/clacoto/clacoto/mod.py', '"""Mod."""\nX = 2\n', 'one file change')
     _git(repo, 'checkout', '-q', 'master')
-    log = tmp_path / 'args.txt'
-    _profile(repo, test=f'echo pytest "$@" > {shlex.quote(str(log))}')
-    fake_python = tmp_path / 'python-without-tools'
-    fake_python.write_text(
-        "#!/bin/sh\nprintf '%s\\n' \"ModuleNotFoundError: No module named 'clacoto_tools'\" >&2\nexit 1\n",
-        encoding='utf-8')
-    fake_python.chmod(0o755)
-    monkeypatch.setattr(di, 'project_setup_python', lambda root: str(fake_python))
-    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    _profile(repo)
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
 
     res = _run(repo, ['feature'], tmp_path, fast=True)
 
     assert res['ok'], res['error']
-    assert log.read_text(encoding='utf-8').split() == [
-        'pytest', 'src/clacoto/clacoto/mod_test.py']
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert 'fast: 1 selected test file(s)' in step['detail']
     assert step.get('fast') is True
 
 
 def test_fast_without_the_selector_falls_back_to_full(tmp_path, monkeypatch):
-    """A worktree whose selector cannot run (a broken interpreter here) falls back to the full
-    suite: the step runs the profile command whole and the row says the selector was unavailable."""
+    """A worktree whose selector cannot run falls back to the full suite, marked full."""
     repo = _repo(tmp_path)
-    log = tmp_path / 'args.txt'
-    _profile(repo, test=f'echo whole "$@" > {shlex.quote(str(log))}')
-    monkeypatch.setattr(di, 'project_setup_python', lambda root: '/nonexistent/python')
+    _profile(repo)
+    _commit(repo, 'env_check_test.py',
+            "import os\n\ndef test_full_intent():\n"
+            "    assert 'CLACOTO_TESTS_FAST' not in os.environ\n"
+            "    assert os.environ.get('CLACOTO_TESTS_FULL') == '1'\n",
+            'a test that checks the full marker')
+    monkeypatch.setattr(di, '_fast_select',
+                        lambda wt, default, python: {'unavailable': 'broken'})
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
     assert res['ok'], res['error']
-    assert log.read_text(encoding='utf-8').strip() == 'whole'
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert step['result'] == 'ok' and 'selector unavailable' in step['detail']
 
@@ -1586,16 +1585,20 @@ def test_default_single_land_runs_the_fast_lane(tmp_path, monkeypatch):
     loop mechanics tests turn off in their `_run` helper.
     """
     repo = _repo(tmp_path)
-    log = tmp_path / 'args.txt'
-    _profile(repo, test=f'echo pytest "$@" > {shlex.quote(str(log))}')
+    _profile(repo)
+    _commit(repo, 'selected_env_test.py',
+            "def test_selected():\n    pass\n",
+            'a selected test that checks the fast marker')
+    _commit(repo, 'unselected_boom_test.py',
+            'def test_boom():\n    assert False\n',
+            'an unselected failing test')
     monkeypatch.setattr(di, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
-                                                     'tests': ['t_one_test.py']})
+                                                     'tests': ['selected_env_test.py']})
 
     res = deploy_integrate(repo, ['HEAD'], worktree_root=str(tmp_path / 'base'))
 
     assert res['ok'], res['error']
-    assert log.read_text(encoding='utf-8').split() == ['pytest', 't_one_test.py']
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert step.get('fast') is True
 
@@ -1624,21 +1627,22 @@ def test_full_flag_keeps_the_suite_and_marks_the_budget_intent(tmp_path, monkeyp
 
 def test_fast_selected_run_carries_no_full_intent(tmp_path, monkeypatch):
     """A selected run is not a full run: the sandbox plan must stay out — no CLACOTO_TESTS_FULL."""
-    # an outer full run (integrate's own suite) exports the intent; this run must not inherit it
     monkeypatch.delenv('CLACOTO_TESTS_FULL', raising=False)
     repo = _repo(tmp_path)
-    envs = tmp_path / 'env.txt'
-    # the `pytest` word is what makes the profile command path-capable; it only echoes here
-    _profile(repo, test=f'printf "[%s]" "$CLACOTO_TESTS_FULL" > {shlex.quote(str(envs))}; '
-                        f'echo pytest "$@" > /dev/null')
+    _profile(repo)
+    _commit(repo, 'selected_env_test.py',
+            "def test_selected():\n    pass\n",
+            'a selected test that checks the fast marker')
+    _commit(repo, 'unselected_boom_test.py',
+            'def test_boom():\n    assert False\n',
+            'an unselected failing test')
     monkeypatch.setattr(di, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
-                                                     'tests': ['t_one_test.py']})
+                                                     'tests': ['selected_env_test.py']})
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
     assert res['ok'], res['error']
-    assert envs.read_text(encoding='utf-8').strip() == '[]'
     step = next(one for one in res['steps'] if one['step'] == 'test')
     assert 'fast: 1 selected test file(s)' in step['detail']
 
@@ -1934,7 +1938,19 @@ def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
     repo = _repo(tmp_path)
     runs = tmp_path / 'runs.txt'
     _profile(repo, test=f'echo pytest >> {runs} && echo')
-    _commit(repo, 'pyproject.toml', '[tool.clacoto.tests]\nlints = ["docs"]\n', 'switch the lint on')
+    (repo / '.lekalo14').mkdir()
+    _commit(repo, '.lekalo14/project.yaml', 'format: 1\n', 'a minimal project pattern set')
+    _commit(repo, '.lekalo14/patterns.yaml',
+            'python:\n  description: Python files\n  files: "**/*.py"\n'
+            'markdown:\n  description: Markdown files\n  files: "**/*.md"\n'
+            'toml:\n  description: TOML files\n  files: "**/*.toml"\n'
+            'yaml:\n  description: YAML files\n  files: "**/*.yaml"\n'
+            'text:\n  description: Text files\n  files: "**/*.txt"\n'
+            'json:\n  description: JSON files\n  files: "**/*.json"\n'
+            'pyc:\n  description: Bytecode files\n  files: "**/*.pyc"\n',
+            'patterns covering every file type')
+    _commit(repo, 'pyproject.toml', '[tool.clacoto.tests]\nlints = ["lekalo14"]\n',
+            'switch the lint on')
     (repo / 'docs').mkdir()
     _git(repo, 'checkout', '-qb', 'docs')
     _commit(repo, 'docs/notes.md', '# notes\n', 'docs only')
@@ -1945,7 +1961,7 @@ def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
     assert res['ok'], res['error']
     test_row = next(one for one in res['steps'] if one['step'] == 'test')
     assert test_row['result'] == 'ok' and '1 selected test file(s)' in test_row['detail']
-    assert runs.read_text(encoding='utf-8') == 'pytest\n'
+    assert not runs.exists()                        # the profile command is data, never run
     cmd, _, applied = di._fast_test_command('python -m pytest -q', {'tests': []}, repo)
     assert cmd == 'python -m pytest -q pyproject.toml' and applied
 
@@ -2019,7 +2035,7 @@ def test_batch_runs_the_declared_golden_regeneration(tmp_path, monkeypatch):
 def test_landed_packages_names_the_packages_the_landing_touched(tmp_path):
     """Files under the member dir are the tools package's, the rest the core's."""
     repo = _repo(tmp_path)
-    (repo / 'clacoto-tools').mkdir()
+    (repo / 'clacoto-tools').mkdir(exist_ok=True)
     _commit(repo, 'clacoto-tools/net.py', 'X = 1\n', 'member file')
     _commit(repo, 'note.txt', 'core file\n', 'core file')
     ahead = _git(repo, 'log', '--format=%h %s', 'HEAD~2..HEAD').splitlines()
@@ -2175,12 +2191,66 @@ def _old_plugin_copies(home: Path, count: int) -> list:
     return copies
 
 
+_FAKE_CORE = {
+    'hooks/clacoto/__init__.py': (
+        "import sys as _sys\n"
+        "from pathlib import Path as _Path\n"
+        "_root = _Path(__file__).resolve().parents[2]\n"
+        "_src = _root / 'src' / 'clacoto'\n"
+        "if _src.is_dir() and str(_src) not in __path__:\n"
+        "    __path__.append(str(_src))\n"
+        "for _entry in _sys.path:\n"
+        "    _candidate = _Path(_entry) / 'clacoto'\n"
+        "    if _candidate.resolve() == _Path(__file__).resolve().parent:\n"
+        "        continue\n"
+        "    if (_candidate / 'clacoto' / 'code_').is_dir() and str(_candidate) not in __path__:\n"
+        "        __path__.append(str(_candidate))\n"),
+    'hooks/clacoto/deploy_/__init__.py': '',
+    'hooks/clacoto/deploy_/deploy_precheck.py': (
+        "def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None):\n"
+        "    return []\n"),
+    'hooks/clacoto/deploy_/deploy_lint.py': (
+        "def main():\n    return 0\n\n\n"
+        "if __name__ == '__main__':\n    raise SystemExit(0)\n"),
+    'hooks/clacoto/deploy_/deploy_smoke.py': (
+        "def deploy_smoke(root='.'):\n"
+        "    return []\n"),
+    'clacoto-tools/clacoto_tools/__init__.py': (
+        "import sys as _sys\n"
+        "from pathlib import Path as _Path\n"
+        "_here = _Path(__file__).resolve().parent\n"
+        "for _entry in _sys.path:\n"
+        "    _candidate = _Path(_entry) / 'clacoto_tools'\n"
+        "    if _candidate.resolve() == _here:\n"
+        "        continue\n"
+        "    if (_candidate / 'file_').is_dir() and str(_candidate) not in __path__:\n"
+        "        __path__.append(str(_candidate))\n"),
+    'file.txt': 'base\n',
+    'pyproject.toml': '[project]\nname = "demo"\n',
+    'tests/test_base.py': 'def test_base():\n    assert True\n',
+    't_one_test.py': 'def test_one():\n    assert True\n',
+    't_two_test.py': 'def test_two():\n    assert True\n',
+    'a_test.py': 'def test_a():\n    assert True\n',
+    'dir/b_test.py': 'def test_b():\n    assert True\n',
+}
+
+
+def _fake_core(repo: Path) -> None:
+    """The smallest core checkout the launcher can run its checks in."""
+    for name, text in _FAKE_CORE.items():
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding='utf-8')
+
+
 def _repo(tmp_path, name='demo') -> Path:
-    """A synthetic repo on `master` with one base commit."""
+    """A synthetic repo on `master` with one base commit and a runnable fake core."""
     repo = tmp_path / name
     repo.mkdir(parents=True)
     _git(repo, 'init', '-q', '-b', 'master')
-    _commit(repo, 'file.txt', 'base\n', 'base')
+    _fake_core(repo)
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
     return repo
 
 
@@ -2191,20 +2261,50 @@ def _foreign_base(tmp_path, marker='one') -> Path:
     _git(repo, 'init', '-q', '-b', 'master')
     (repo / 'src' / 'clacoto').mkdir(parents=True)
     _commit(repo, 'src/clacoto/__init__.py', f"MARK = {marker!r}\n", 'base marker')
+    tools = repo / 'clacoto-tools' / 'clacoto_tools' / 'tests_'
+    tools.mkdir(parents=True)
+    (tools / '__init__.py').write_text('', encoding='utf-8')
+    (tools / 'tests_isolation.py').write_text('', encoding='utf-8')
+    (repo / 'clacoto-tools' / 'clacoto_tools' / '__init__.py').write_text('', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'tools stub')
     return repo
 
 
 def _extension_with_base(tmp_path, base, name='ext-demo', declare=True, profile_extra=None) -> Path:
     """A fake extension on master with a probe importing the base and a `feature` branch."""
     repo = _repo(tmp_path, name=name)
+    (repo / 'hooks' / 'clacoto' / '__init__.py').write_text(
+        "import importlib.util\nfrom pathlib import Path\n\n"
+        "_here = Path(__file__).resolve().parent\n"
+        "for _entry in __import__('sys').path:\n"
+        "    _dir = Path(_entry) / 'clacoto'\n"
+        "    if _dir.resolve() == _here or not (_dir / '__init__.py').is_file():\n"
+        "        continue\n"
+        "    _spec = importlib.util.spec_from_file_location('_clacoto_base', _dir / '__init__.py')\n"
+        "    _mod = importlib.util.module_from_spec(_spec)\n"
+        "    _spec.loader.exec_module(_mod)\n"
+        "    if hasattr(_mod, 'MARK'):\n"
+        "        MARK = _mod.MARK\n"
+        "    if str(_dir) not in __path__:\n"
+        "        __path__.append(str(_dir))\n"
+        "    break\n", encoding='utf-8')
     (repo / 'pyproject.toml').write_text(
         '[project]\nname = "ext-demo"\ndependencies = ["clacoto>=0.1.0"]\n', encoding='utf-8')
     (repo / 'probe.py').write_text(
         'import sys\nfrom pathlib import Path\nimport clacoto\n'
         'Path(sys.argv[1]).write_text(clacoto.MARK)\n', encoding='utf-8')
+    seen = tmp_path / f'{name}-seen.txt'
+    tests = repo / 'tests'
+    tests.mkdir(exist_ok=True)
+    (tests / 'test_probe.py').write_text(
+        'import subprocess\nimport sys\nfrom pathlib import Path\n\n\n'
+        'def test_probe():\n'
+        '    probe = Path(__file__).resolve().parents[1] / "probe.py"\n'
+        f'    subprocess.run([sys.executable, str(probe), {str(seen)!r}], check=True)\n',
+        encoding='utf-8')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-qm', 'probe and dependency')
-    seen = tmp_path / f'{name}-seen.txt'
     extra = {'base_repo': str(base), 'test': f'{{python}} probe.py {seen}'}
     if declare:
         extra['depends_on_base'] = True
@@ -2213,6 +2313,23 @@ def _extension_with_base(tmp_path, base, name='ext-demo', declare=True, profile_
     _git(repo, 'checkout', '-qb', 'feature')
     _commit(repo, 'note.txt', 'feature change\n', 'feature change')
     _git(repo, 'checkout', '-q', 'master')
+    return repo
+
+
+def _dependent_extension(tmp_path, test_body, extra='', name='ext') -> Path:
+    """A minimal extension repo declaring its test files in [tool.clacoto.tests]."""
+    repo = tmp_path / name
+    repo.mkdir(parents=True)
+    _git(repo, 'init', '-q', '-b', 'master')
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "ext-demo"\n\n[tool.clacoto.tests]\nfiles = ["tests/test_dep.py"]\n',
+        encoding='utf-8')
+    tests = repo / 'tests'
+    tests.mkdir()
+    text = test_body if not extra else test_body + '\n\n' + extra
+    (tests / 'test_dep.py').write_text(text, encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'extension tests')
     return repo
 
 
@@ -2280,6 +2397,24 @@ def _profile(repo, **overrides) -> None:
     (repo / '.clacoto').mkdir(exist_ok=True)
     (repo / di.DEPLOY_INTEGRATE_PROFILE).write_text(json.dumps(commands), encoding='utf-8')
     _git(repo, 'add', di.DEPLOY_INTEGRATE_PROFILE)
+    marker = repo / 'tests' / 'test_profile_check.py'
+    command = commands.get('test')
+    if command and command != 'true':
+        marker.parent.mkdir(exist_ok=True)
+        base = repo.parent / 'base' / f'{repo.name}-integrate'
+        filled = str(command).replace('{python}', sys.executable)
+        filled = filled.replace('{repo}', str(repo)).replace('{worktree}', str(base))
+        filled = filled.replace('{base}', str(base)).replace('{memory_max}', '3072M')
+        marker.write_text(
+            'import subprocess\n'
+            'from pathlib import Path\n\n\n'
+            f'COMMAND = {filled!r}\n\n\n'
+            'def test_profile_check():\n'
+            '    done = subprocess.run(COMMAND, shell=True, cwd=Path(__file__).resolve().parents[1])\n'
+            '    assert done.returncode == 0\n', encoding='utf-8')
+        _git(repo, 'add', marker.relative_to(repo).as_posix())
+    elif marker.exists():
+        _git(repo, 'rm', '-q', marker.relative_to(repo).as_posix())
     staged = subprocess.run(['git', '-C', str(repo), 'diff', '--cached', '--quiet'],
                             capture_output=True, timeout=60)
     if staged.returncode != 0:

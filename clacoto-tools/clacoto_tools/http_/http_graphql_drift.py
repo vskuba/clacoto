@@ -414,7 +414,7 @@ def _source_files(path: Path) -> list:
         return [path]
     found = []
     for candidate in sorted(path.rglob('*')):
-        if any(part in HTTP_GRAPHQL_DRIFT_SKIP_DIRS for part in candidate.parts):
+        if any(part in HTTP_GRAPHQL_DRIFT_SKIP_DIRS for part in candidate.relative_to(path).parts):
             continue
         if candidate.is_file() and candidate.suffix.lower() in (
                 HTTP_GRAPHQL_DRIFT_JS_EXTS | HTTP_GRAPHQL_DRIFT_GRAPHQL_EXTS) \

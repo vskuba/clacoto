@@ -18,6 +18,14 @@ import clacoto_tools.tests_.tests_budget as tb
 FULL_CMD = ['python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-n', '6']
 
 
+@pytest.fixture(autouse=True)
+def _own_budget(monkeypatch):
+    """The marks and limits of the run that carries these tests are not theirs."""
+    for name in [one for one in os.environ if one.startswith('CLACOTO_TESTS_')
+                 and not one.startswith('CLACOTO_TESTS_SANDBOX')]:
+        monkeypatch.delenv(name)
+
+
 # ————— the pytest span and the bare-suite shape —————
 
 def test_pytest_span_finds_the_invocation_behind_launchers():

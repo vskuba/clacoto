@@ -309,6 +309,10 @@ CONFIG_ENV_VARS = (
                  '(verdicts keyed by repo, HEAD tree and check version)',
                  default='~/.cache/clacoto/deploy-gate',
                  owner='hooks/claude_hook/gate/claude_hook_gate_deploy.py'),
+    ConfigEnvVar('CLACOTO_DEPLOY_ROOT', 'the root of the deploy workdirs: land roots, scratch '
+                 'and retained sandboxes; unset — `/tmp/<user>` when `/tmp` is on disk, '
+                 'else `/var/tmp/<user>` when `/tmp` is tmpfs',
+                 default='', owner='deploy_/deploy_workdirs.py'),
 
     # --- the test sandbox (tests_/tests_sandbox.py) ---
     ConfigEnvVar(TESTS_SANDBOX_MARKER_ENV,

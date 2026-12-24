@@ -2050,8 +2050,8 @@ def _project_migrate_rewritten(file, rules, root='') -> tuple[str | None, list[s
                          else m.expand(rep), new)
         if new != line:
             lines[i - 1] = new
-            diffs += [f'      {file.name}:{i}', f'        − {line.strip()[:160]}',
-                      f'        + {new.strip()[:160]}']
+            diffs += [f'      {file.name}:{i}', f'        − {line.strip()[:320]}',
+                      f'        + {new.strip()[:320]}']
     return ('\n'.join(lines) if diffs else None), diffs
 
 

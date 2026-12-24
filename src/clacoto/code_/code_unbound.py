@@ -88,7 +88,7 @@ def code_unbound(root, skip: tuple = CODE_UNBOUND_SKIP) -> list:
     where = Path(root)
     files = ([where] if where.is_file()
              else [p for p in sorted(where.rglob(CODE_UNBOUND_GLOB))
-                   if not any(part in skip for part in p.parts)])
+                   if not any(part in skip for part in p.relative_to(where).parts)])
     out = []
     for path in files:
         try:

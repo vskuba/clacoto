@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.code_.code_overengineering_php import _fixed_param, _passthrough, _single_impl, code_overengineering_php
+from clacoto.code_.code_overengineering import code_overengineering_files
+from clacoto.code_.code_overengineering_php import (_fixed_param, _passthrough, _php_files,
+                                                    _single_impl, code_overengineering_php)
 
 # vendor with nikic/php-parser — from CODE_OVERENGINEERING_PHP_VENDOR; without it the php run is skipped
 VENDOR = Path(os.environ.get('CODE_OVERENGINEERING_PHP_VENDOR', ''))
@@ -70,6 +72,17 @@ def test_end_to_end_through_php(tmp_path, monkeypatch):
     found, skipped = code_overengineering_php([src], tmp_path)
     assert skipped == ''
     assert [(one['kind'], one['name']) for one in found] == [('passthrough', 'Manager::wallet')]
+
+
+def test_a_project_under_a_folder_named_like_a_service_one_is_read(tmp_path):
+    """The name of a parent folder (`/var/www`, `build`) never hides the project's own files."""
+    root = tmp_path / 'var' / 'build' / 'site'
+    (root / 'vendor').mkdir(parents=True)
+    (root / 'Api.php').write_text('<?php class Api extends AbstractApi {}')
+    (root / 'vendor' / 'Other.php').write_text('<?php class Other extends AbstractApi {}')
+    assert [one.name for one in _php_files(root)] == ['Api.php']
+    (root / 'tool.py').write_text('x = 1\n')
+    assert [one.name for one in code_overengineering_files([root])] == ['tool.py']
 
 
 def _cls(*methods):

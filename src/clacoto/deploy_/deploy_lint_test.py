@@ -63,6 +63,7 @@ BREAKING = {
     'floors_cover_pins': 'test_floors_cover_pins_breaks_when_tools_floor_is_lower',
     'git_pins_agree': 'test_git_pins_agree_breaks',
     'core_pins_agree': 'test_core_pins_agree_breaks',
+    'tests_started_uniformly': 'test_tests_started_uniformly_breaks',
     'declared_version_has_tag': 'test_declared_version_has_tag_breaks',
     'script_names_unique': 'test_script_names_unique_breaks',
     'entry_points_exist': 'test_entry_points_exist_breaks',
@@ -948,6 +949,13 @@ def test_every_rule_has_a_breaking_test():
 
 
 # ——— new repository rules ———
+
+def test_tests_started_uniformly_breaks(tmp_path):
+    """An old test command in the profile stops: one launcher starts every test."""
+    root = _make_repo(tmp_path)
+    _write(root / '.clacoto' / 'dsh.json', json.dumps({'test': 'pytest'}))
+    _assert_stop(deploy_lint(str(root)), 'tests_started_uniformly')
+
 
 def test_core_pins_agree_good(tmp_path, monkeypatch):
     """All add-ons pin the same core commit: no finding."""

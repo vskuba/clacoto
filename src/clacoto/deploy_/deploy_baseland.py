@@ -43,15 +43,22 @@ import site
 import subprocess
 import sys
 import tarfile
+import time
 
 from pathlib import Path
 
-from clacoto_tools.config_.config_root import config_root_layer_checkout, config_root_main_root
-from clacoto_tools.git_.git_command import git_command_run
-from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_rev_parse
+from clacoto_tools.config_.config_root import (config_root_git, config_root_layer_checkout,
+                                               config_root_main_root)
+from clacoto_tools.git_.git_command import git_command_run, git_command_need
+from clacoto_tools.git_.git_ref import (git_ref_current_branch, git_ref_default_branch,
+                                        git_ref_rev_parse)
+from clacoto_tools.tests_.tests_budget import (tests_budget_dist_mode, tests_budget_memory_argv,
+                                               tests_budget_memory_mib, tests_budget_workers_setting)
 
+from clacoto.deploy_.deploy_profile import deploy_profile_env
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_guard, deploy_workdirs_retain,
-                                             deploy_workdirs_scratch, deploy_workdirs_sweep)
+                                             deploy_workdirs_root, deploy_workdirs_scratch,
+                                             deploy_workdirs_sweep)
 
 # The profile keys an extension uses to declare its base dependency and optionally its checkout.
 DEPLOY_BASELAND_PROFILE = '.clacoto/dsh.json'
@@ -153,8 +160,30 @@ def deploy_baseland_sha(base_repo) -> tuple:
     The sha is read now from the base checkout's local default branch; a later base land moves
     it and the next extension land gets the moved tip. A broken checkout raises with git's own
     words — silently testing against an unknown snapshot is the bug this module exists to stop.
+
+    A linked worktree sitting on another branch answers its own HEAD: a card's add-ons test
+    against the card's core, not the default branch the card is about to land on. The running
+    layer's worktree counts too, even when the base checkout named is the main one.
     """
     branch = git_ref_default_branch(base_repo)
+    def _common_dir(checkout):
+        raw = git_command_need(checkout, 'rev-parse', '--git-common-dir').strip()
+        return str((Path(checkout) / raw).resolve())
+    try:
+        base_common = _common_dir(base_repo)
+    except (RuntimeError, OSError):
+        base_common = ''
+    for candidate in (base_repo, config_root_layer_checkout(Path(__file__))):
+        if not candidate or not base_common:
+            continue
+        try:
+            if _common_dir(candidate) != base_common:
+                continue
+            head_branch = git_ref_current_branch(candidate)
+        except (RuntimeError, OSError):
+            continue
+        if head_branch and head_branch != branch:
+            return head_branch, git_ref_rev_parse(candidate, 'HEAD')
     return branch, git_ref_rev_parse(base_repo, branch)
 
 
@@ -204,6 +233,197 @@ def deploy_baseland_prepare(extension, base_repo, base_sha, land_root,
             'base_src': str(snapshot / 'src'), 'base_root': str(snapshot),
             'land_root': str(venv_cache), 'venv': str(venv_cache / 'venv'), 'mode': mode,
             'error': error, 'lock_file': lock['file'], 'lock_sha': lock['hash']}
+
+
+def deploy_baseland_launch(folder, selection=None, full=False, base_repo=None, base_sha=None,
+                           land_root=None, fallback_python='', profile=None, env=None,
+                           clean=True, kind='test', skip=(), workers=None,
+                           scope='') -> dict:
+    """Build the one test command of a repository: interpreter, environment and arguments.
+
+    Search: one test launcher, run tests through the land environment, build pytest command
+    from settings, clean copy of the commit.
+
+    Every repository — the core, a plugin and a repository that does not depend on the base —
+    runs in the land environment of the locked dependencies with the current base
+    (`deploy_baseland_prepare`), reused when the base sha and lock hash match. The working
+    copy is judged at its commit: a clean detached worktree of HEAD is used as cwd and
+    first PYTHONPATH floor, while dirty files (for example a stale `*.egg-info`) are named in
+    `dirty` and cannot change the verdict. A folder that is not a git checkout runs in place.
+    Workers, memory and distribution come from the settings (`tests_budget`), never from the
+    caller: `tests.workers`, `tests.memory_limit_mb` (repository `memory_mib` included) and
+    `tests.dist`. The isolation plugin is loaded with `-p`; the selection (list of test paths)
+    is appended as it stands, None/empty with full=False means the entire suite.
+
+    Args:
+        folder: repository root or worktree to judge.
+        selection: test paths relative to the folder; None means the whole suite.
+        full: run the whole suite even when a selection is given.
+        base_repo, base_sha: the base checkout and commit; resolved from the running layer.
+        land_root: cache root of snapshot/venv/clean copy; default beside the deploy dirs.
+        fallback_python: interpreter whose site-packages bridge into the land venv.
+        profile: the extension profile dict; read from `.clacoto/dsh.json` when omitted.
+        env: base environment; `deploy_profile_env()` when omitted.
+        clean: judge a clean copy of HEAD (default); False runs in the given folder.
+        kind: `test` (pytest, default), `precheck`, `smoke` or `lint`.
+        skip: check names `precheck` leaves out (a check with its own table column runs once).
+        scope: `core` or `tools` runs one of the two suites of the base repository; empty runs
+            both. A repository with one suite ignores it.
+
+    Returns:
+        dict: `{'python', 'argv', 'env', 'cwd', 'clean_dir', 'dirty', 'selection',
+        'base_repo', 'base_sha', 'base_src', 'base_root', 'mode', 'venv', 'land_root',
+        'lock_sha', 'memory_mib', 'workers', 'dist', 'suites'}`. `suites` holds every pytest
+        run of a `test` launch as `{'name', 'argv', 'cwd', 'env', 'unit'}`: the base repository
+        carries a second package with its own pytest settings, and both are its tests.
+    """
+    folder = Path(folder).resolve()
+    profile_dict = _baseland_profile(folder, profile)
+    if not base_repo:
+        found = deploy_baseland_repo(folder, profile_dict)
+        base_repo = found or (config_root_main_root(folder) if config_root_git(
+            folder, 'rev-parse', '--git-dir') else folder)
+    base_repo = Path(base_repo).resolve()
+    if not base_sha:
+        _branch, base_sha = deploy_baseland_sha(base_repo)
+    root = Path(land_root) if land_root else (
+        deploy_workdirs_root('') / f'{folder.name}-tests-land')
+    deploy_workdirs_guard(root, tool='deploy_baseland')
+    clean_dir, dirty = _baseland_clean_copy(folder, root) if clean else (folder, [])
+    prepared = deploy_baseland_prepare(clean_dir, base_repo, base_sha, root,
+                                       fallback_python=fallback_python or sys.executable,
+                                       profile=profile_dict)
+    env_map = dict(deploy_profile_env() if env is None else env)
+    if workers is not None:
+        env_map['CLACOTO_TESTS_WORKERS'] = str(int(workers))
+    worker_count = int(tests_budget_workers_setting(env=env_map))
+    dist = str(tests_budget_dist_mode(env=env_map))
+    memory_mib = int(tests_budget_memory_mib(env=env_map, cwd=str(clean_dir)))
+    floors = [clean_dir / 'src', clean_dir, clean_dir / 'hooks', clean_dir / 'scripts',
+              clean_dir / DEPLOY_BASELAND_MEMBER]
+    paths = [str(one) for one in floors if one.is_dir()]
+    base_root = Path(prepared['base_root'])
+    paths += [prepared['base_src'], prepared['base_root'],
+              str(base_root / 'hooks'), str(base_root / 'scripts'),
+              str(base_root / DEPLOY_BASELAND_MEMBER)]
+    if env_map.get('PYTHONPATH'):
+        paths.append(env_map['PYTHONPATH'])
+    env_map['PYTHONPATH'] = os.pathsep.join(paths)
+    env_map['CLACOTO_PATH_ROOT'] = prepared['base_root']
+    if prepared['mode'] == 'venv':
+        bin_dir = Path(prepared['python']).parent
+        env_map['PATH'] = str(bin_dir) + os.pathsep + env_map.get('PATH', '')
+        env_map['VIRTUAL_ENV'] = str(bin_dir.parent)
+    bus = Path(f'/run/user/{os.getuid()}/bus')
+    if not env_map.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
+        env_map['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
+    env_map.setdefault('CLACOTO_TESTS_TRIGGER', 'deploy_tests')
+    if not full:
+        # The marker rides in from a launching full run's env; a selected or check launch is not full.
+        env_map.pop('CLACOTO_TESTS_FULL', None)
+    chosen = [] if full or selection is None else [str(one) for one in selection]
+    unit = ''
+    suites = []
+    if kind == 'precheck':
+        skipped = tuple(str(one) for one in (skip or ()))
+        call = f'deploy_precheck(".", skip={skipped!r})'
+        argv = [prepared['python'], '-c',
+                'import json; from clacoto.deploy_.deploy_precheck import deploy_precheck; '
+                f'print("CLACOTO_JSON:" + json.dumps({call}))']
+    elif kind == 'smoke':
+        argv = [prepared['python'], '-c',
+                'import json; from clacoto.deploy_.deploy_smoke import deploy_smoke; '
+                'print("CLACOTO_JSON:" + json.dumps(deploy_smoke(".")))']
+    elif kind == 'lint':
+        argv = [prepared['python'], '-m', 'clacoto.deploy_.deploy_lint', '.']
+    else:
+        # The sandbox's fresh homes live under TMPDIR; a tmpfs /tmp fills with the failed
+        # tests' retained trees, so the run's temp tree sits beside the land root, on disk.
+        # The name is short on purpose: a socket path ends at 108 bytes and a script's first
+        # line at 255, and a branch name in the path ate both budgets.
+        tmpdir = root.parent / 't' / hashlib.sha256(str(root).encode()).hexdigest()[:6]
+        tmpdir.mkdir(parents=True, exist_ok=True)
+        env_map['TMPDIR'] = str(tmpdir)
+        command = [prepared['python'], '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                   '-p', 'clacoto_tools.tests_.tests_isolation',
+                   '-n', str(max(1, worker_count)), '--dist', dist]
+        suites = _baseland_suites(clean_dir, command, chosen, scope, env_map, root)
+        argv, unit, env_map = suites[-1]['argv'], suites[-1]['unit'], suites[-1]['env']
+    return {'python': prepared['python'], 'argv': argv, 'env': env_map, 'cwd': str(clean_dir),
+            'kind': kind,
+            'clean_dir': str(clean_dir), 'dirty': dirty, 'selection': chosen,
+            'base_repo': str(base_repo), 'base_sha': base_sha,
+            'base_src': prepared['base_src'], 'base_root': prepared['base_root'],
+            'mode': prepared['mode'], 'venv': prepared['venv'],
+            'land_root': str(root), 'lock_sha': prepared.get('lock_sha', ''),
+            'memory_mib': memory_mib, 'workers': max(1, worker_count), 'dist': dist,
+            'unit': unit, 'suites': suites}
+
+
+def _baseland_suites(clean_dir: Path, command: list, chosen: list, scope: str,
+                     env: dict, root: Path) -> list:
+    """The pytest runs of one repository: its member package first, then its own suite.
+
+    The member has its own pytest settings, so its tests run in its own folder. A selection is
+    divided by path; a half with nothing selected does not run, or it would run whole.
+    """
+    prefix = DEPLOY_BASELAND_MEMBER + '/'
+    member = clean_dir / DEPLOY_BASELAND_MEMBER
+    has_member = (member / 'pyproject.toml').is_file()
+    inside = [one[len(prefix):] for one in chosen if has_member and one.startswith(prefix)]
+    own = [one for one in chosen if not (has_member and one.startswith(prefix))]
+    halves = []
+    if has_member and scope != 'core' and (inside or not chosen):
+        halves.append((DEPLOY_BASELAND_MEMBER, member, inside))
+    if not (has_member and scope == 'tools') and (own or not chosen):
+        halves.append(('', clean_dir, own))
+    out = []
+    for name, cwd, paths in halves:
+        stamp = f'{os.getpid()}-{int(time.time_ns())}'
+        unit = f'clacoto-tests-{stamp}'
+        env_map = {**env, 'CLACOTO_TESTS_FAILURES_FILE': str(root / f'failures-{stamp}.txt')}
+        if name:
+            env_map['PYTHONPATH'] = str(cwd) + os.pathsep + env_map.get('PYTHONPATH', '')
+        out.append({'name': name, 'cwd': str(cwd), 'env': env_map, 'unit': unit,
+                    'argv': tests_budget_memory_argv([*command, *paths], env=env_map,
+                                                     cwd=str(clean_dir), unit=unit)})
+    return out
+
+
+def _baseland_clean_copy(folder: Path, land_root: Path) -> tuple:
+    """`(clean dir of HEAD, dirty paths)` — a cached detached worktree of HEAD, or the folder itself.
+
+    The clean copy is keyed by the commit sha under `land_root/clean/<sha>` and is reused
+    across runs. Dirty files are read with `git status --porcelain --untracked-files=all` and
+    only named: the run judges the commit, so a stale build artifact cannot turn four tests
+    red. A folder without git metadata is used in place (dirty empty).
+    """
+    if not (folder / '.git').exists():
+        return folder, []
+    rc, out, err = git_command_run(folder, 'rev-parse', 'HEAD')
+    if rc != 0:
+        raise RuntimeError(f'cannot read HEAD of {folder}: {err.strip() or out.strip()}')
+    sha = out.strip()
+    rc, status, _err = git_command_run(folder, 'status', '--porcelain', '--untracked-files=all')
+    dirty = []
+    if rc == 0:
+        for line in status.splitlines():
+            if len(line) > 3:
+                dirty.append(line[3:].strip().strip('"'))
+    dest = Path(land_root) / 'clean' / sha
+    check = git_command_run(dest, 'rev-parse', 'HEAD') if dest.is_dir() else (1, '', '')
+    if check[0] == 0 and check[1].strip() == sha:
+        return dest, dirty
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        git_command_run(folder, 'worktree', 'remove', '--force', str(dest))
+        shutil.rmtree(dest, ignore_errors=True)
+    git_command_run(folder, 'worktree', 'prune')
+    rc, out, err = git_command_run(folder, 'worktree', 'add', '--detach', str(dest), sha)
+    if rc != 0:
+        raise RuntimeError(f'cannot make a clean worktree of {folder} at {sha[:12]}: '
+                           f'{err.strip() or out.strip()}')
+    return dest, dirty
 
 
 def _baseland_profile(root, profile=None) -> dict:
@@ -494,7 +714,24 @@ def _baseland_lock(extension) -> dict:
 
 
 def _baseland_venv(cache, snapshot, bridge, fallback_python, extension=None, lock=None) -> tuple:
-    """Create/reuse the land-owned overlay venv: `(python, mode, error)`."""
+    """Create/reuse the land-owned overlay venv: `(python, mode, error)`.
+
+    One exclusive file lock per cache: parallel workers building the same base sha wait
+    for the first build instead of seeing a half-installed venv.
+    """
+    cache = Path(cache)
+    try:
+        import fcntl  # noqa: PLC0415
+    except ImportError:  # pragma: no cover — no fcntl on this platform: no lock
+        return _baseland_venv_inner(cache, snapshot, bridge, fallback_python, extension, lock)
+    cache.mkdir(parents=True, exist_ok=True)
+    with open(cache / '.venv.lock', 'w', encoding='utf-8') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        return _baseland_venv_inner(cache, snapshot, bridge, fallback_python, extension, lock)
+
+
+def _baseland_venv_inner(cache, snapshot, bridge, fallback_python, extension=None, lock=None) -> tuple:
+    """Create/reuse the land-owned overlay venv under the caller's lock: `(python, mode, error)`."""
     cache = Path(cache)
     venv = cache / 'venv'
     python = venv / 'bin' / 'python'
@@ -521,6 +758,14 @@ def _baseland_venv(cache, snapshot, bridge, fallback_python, extension=None, loc
     member = Path(snapshot) / DEPLOY_BASELAND_MEMBER
     if member.is_dir():
         own.append(str(member))
+    try:
+        import importlib  # noqa: PLC0415
+        _src = str(Path(importlib.import_module('clacoto_tools.path').__file__)
+                   .resolve().parents[1])
+        if Path(_src).is_dir() and _src not in own:
+            own.append(_src)
+    except Exception:  # noqa: BLE001 — no clacoto_tools here: the snapshot carries it
+        pass
     lines = list(own)
     lines.extend(one for one in bridge if str(one) not in lines)
     existing = [one for one in lines if one in own or Path(one).is_dir()]
@@ -560,6 +805,8 @@ def _baseland_install_pins(extension, lock, cache, venv, python, with_member=Fal
         return 'no requirements file could be prepared'
     uv = _baseland_which('uv')
     env = dict(os.environ)
+    # One uv cache per land root, not three 792 MB ones under the real HOME.
+    env['UV_CACHE_DIR'] = str(Path(cache) / 'uv-cache')
     if uv:
         cmd = [uv, 'pip', 'install', '--python', str(python), '-r', requirements]
     else:
