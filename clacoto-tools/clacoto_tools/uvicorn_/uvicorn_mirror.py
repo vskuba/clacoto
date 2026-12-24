@@ -199,8 +199,7 @@ if __name__ == '__main__':
     # ⚠⚠ Otherwise the page's frame after login cannot be taken with one command:
     # `web_shot` at the panel's address will get a login wall, and a Python script hides
     # the work itself — by its command you cannot see whether a frame was taken or not.
-    # Both a human and the layout gate (`claude_hook_gate_design_review_live`) need a
-    # command in which this is written out.
+    # A human needs a command in which this is written out.
     ap.add_argument('--shot', default='', help='take the page frame into a file')
     ap.add_argument('--size', default='1700x900', help='the frame viewport, WxH')
     # ⚠ The page opens on the tab from `localStorage`, and a fresh Chrome's one is empty:

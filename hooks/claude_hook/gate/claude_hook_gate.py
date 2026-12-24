@@ -13,13 +13,12 @@ The subject of this module is the **interruption policy**, not the check: what e
 `tool_instead`, `deploy_precheck`, and the layout rules know, each in its own place. Parsing the hook
 input and the return codes is a floor below, in `hooks/claude_hook/claude_hook.py`.
 
-## ⚠⚠ This was already written twice, and the copies diverged
+## ⚠⚠ The memory shape is one for all checkpoints
 
-`claude_hook_gate_tool_exists_check` remembered `{path: epoch}` — a bare number, — while
-`claude_hook_gate_design_review_live` kept `{session: {asks, at}}` — a record. Because of the number
-the nit counter did not fit at all, and the rotting cleanup stood with one on write and with the other
-on read. The record is taken here: a counter without a timestamp never fades, and an episode once
-released would stay forgiven forever — even after new edits the next day.
+`claude_hook_gate_tool_exists_check` once remembered `{path: epoch}` — a bare number. Because of the
+number the nit counter did not fit at all, and the rotting cleanup read one shape while the write
+used another. The record is taken here: a counter without a timestamp never fades, and an episode
+once released would stay forgiven forever — even after new edits the next day.
 
 The clock as a parameter (`now`) — from there too: without it you cannot check "the nit came back the
 next day" except by waiting a whole day.

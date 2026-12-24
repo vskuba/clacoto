@@ -110,5 +110,5 @@ state table are in [`claude_hook_plumbing.md`](claude_hook_plumbing.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          5ddf7f0d
-claude_hook   8a04248c
+claude_hook   415ea7d8
 -->

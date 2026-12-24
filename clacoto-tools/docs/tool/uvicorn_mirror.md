@@ -40,7 +40,6 @@ takes a method and a body too (a dict or list goes as JSON) and refuses a non-2x
 
 Otherwise a frame cannot be taken: `web_shot` by the panel's address gets a login wall, and a
 script in Python hides the work itself; its command does not show whether a frame was taken. The
-layout gate (`claude_hook_gate_design_review_live`) holds the course until it sees a frame. The
 `--shot` option takes the frame after `--js`.
 
 `--js` is mandatory for pages with tabs. A tab is taken from `localStorage`, and a fresh Chrome's
@@ -94,7 +93,7 @@ console errors printed next to it before changing the page.
   wait in the script.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d49e8f04
+page          e64b9551
 uvicorn_mirror c61ff780
 uvicorn_page  584736ba
 -->

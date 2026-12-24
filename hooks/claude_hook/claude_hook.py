@@ -238,8 +238,8 @@ def claude_hook_journal_path(data) -> str:
     Claude Code puts the path in `transcript_path`. Another harness's bridge to Claude Code hooks
     **does not fill it at all**, and the journal is compressed too: the file is supplied by
     `session_id` through the harness extension point (`journal`, `docs/tool/claude_plugin_ext.md`). Without it
-    the two gates that watch the edits (`claude_hook_gate_design_review_live`,
-    `claude_hook_gate_code_review`) would go blind in such a harness.
+    the gates that read the session journal (`claude_hook_gate_code_review`,
+    `claude_hook_gate_find_first`) would go blind in such a harness.
 
     ⚠ Empty is returned **silently**: the harness may write the journal elsewhere, and the session
     id may turn out foreign — that is not a breakage, but "no history today".
