@@ -409,6 +409,19 @@ def test_workers_derive_from_cores_over_active_runs(monkeypatch):
     assert tb.tests_budget_workers(64) == 1          # a tiny machine still runs one worker
 
 
+def test_workers_come_from_the_repository(tmp_path, monkeypatch):
+    """A repository says how many workers its suite wants; the owner's own value still wins."""
+    (tmp_path / 'pyproject.toml').write_text('[tool.clacoto.tests]\nworkers = 2\n')
+    plain = tb.tests_budget_workers_setting(env={})
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 32)
+    assert tb.tests_budget_workers_setting(env={}, cwd=str(tmp_path)) == 2
+    assert tb.tests_budget_workers_setting(env={}) == plain != 2
+    assert tb.tests_budget_workers_setting(env={'CLACOTO_TESTS_WORKERS': '5'},
+                                           cwd=str(tmp_path)) == 5
+    monkeypatch.setattr(tb, 'tests_budget_cores', lambda: 4)
+    assert tb.tests_budget_workers_setting(env={}, cwd=str(tmp_path)) == 1
+
+
 def test_workers_default_and_setting_bounds(monkeypatch):
     """The full run asks for the setting's workers (8 default), and the machine's cores / active
     runs can still lower it; the env override outranks a stored value."""

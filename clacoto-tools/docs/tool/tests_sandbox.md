@@ -165,6 +165,9 @@ at once, 32 xdist workers on 32 cores, load 71):
   never widens: a profile number already smaller stands; `auto` takes the derived width; a run
   without xdist stays serial. `tests.dist` (default `worksteal`, env `CLACOTO_TESTS_DIST`) picks
   the xdist mode.
+  A repository with a heavy suite names its own number, `[tool.clacoto.tests] workers` in
+  `pyproject.toml`; the launcher takes it instead of the default, never more than a third of the
+  processors. The env and a stored setting still win.
 * **the memory cap** — the env `CLACOTO_TESTS_MEMORY_LIMIT_MB` over the stored
   `tests.memory_limit_mb` setting over the repository's own
   `[tool.clacoto.tests] memory_mib` in `pyproject.toml` over the shared default 3072 MiB. The
@@ -206,7 +209,7 @@ The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/d
   through unchanged.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          39855707
-tests_budget  78ac24a9
+page          7f311689
+tests_budget  051518d5
 tests_sandbox 795045a9
 -->

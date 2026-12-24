@@ -1571,7 +1571,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         try:
             launch = deploy_baseland_launch(
                 wt, selection=selection, full=full_run, kind=name, scope=scope,
-                land_root=target_land, fallback_python=python, profile=profile)
+                land_root=target_land, profile=profile)
         except (RuntimeError, OSError) as err:
             message = str(err)
             _row(res, name, started, 'fail', message, reason='launcher',
@@ -1755,8 +1755,7 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
         try:
             launch = deploy_baseland_launch(
                 root, selection=files, base_repo=wt, base_sha=base_sha,
-                land_root=base / f'{root.name}-land',
-                fallback_python=project_setup_python(str(main)), profile=None)
+                land_root=base / f'{root.name}-land', profile=None)
         except (RuntimeError, OSError) as err:
             message = str(err)
             _row(res, 'dependent', started, 'fail', f'{root.name}: {message}',

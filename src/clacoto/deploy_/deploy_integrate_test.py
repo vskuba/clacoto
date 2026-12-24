@@ -1534,6 +1534,22 @@ def test_fast_selector_works_in_a_bare_repo(tmp_path, monkeypatch):
     assert step['result'] == 'skip' and 'no affected tests' in step['detail']
 
 
+def test_the_landing_leaves_the_interpreter_to_the_launcher(tmp_path, monkeypatch):
+    """The python of the calling shell never reaches the suite: a landing and the one test
+    command must run the same tests on the same libraries."""
+    repo = _base_repo(tmp_path)
+    _profile(repo, test='true')
+    monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_PYTHON', '/nowhere/python')
+    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
+    asked, real = [], di.deploy_baseland_launch
+    monkeypatch.setattr(di, 'deploy_baseland_launch', lambda *a, **k: (
+        asked.append(k) or real(*a, **k)))
+
+    _run(repo, ['HEAD'], tmp_path)
+
+    assert asked and all('fallback_python' not in one for one in asked)
+
+
 def test_fast_base_worktree_with_one_changed_file_selects_tests(tmp_path, monkeypatch):
     """A base-like worktree with a one-file change runs the selected test, not the full suite."""
     repo = _base_repo(tmp_path)

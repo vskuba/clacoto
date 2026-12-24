@@ -296,7 +296,7 @@ def deploy_baseland_launch(folder, selection=None, full=False, base_repo=None, b
     env_map = dict(deploy_profile_env() if env is None else env)
     if workers is not None:
         env_map['CLACOTO_TESTS_WORKERS'] = str(int(workers))
-    worker_count = int(tests_budget_workers_setting(env=env_map))
+    worker_count = int(tests_budget_workers_setting(env=env_map, cwd=str(clean_dir)))
     dist = str(tests_budget_dist_mode(env=env_map))
     memory_mib = int(tests_budget_memory_mib(env=env_map, cwd=str(clean_dir)))
     floors = [clean_dir / 'src', clean_dir, clean_dir / 'hooks', clean_dir / 'scripts',

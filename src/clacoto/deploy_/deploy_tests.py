@@ -247,7 +247,7 @@ def deploy_tests(folder=None, fast=False, full=False, roots=None, worktree_root=
     env = dict(os.environ)
     deploy_tests_schedule(
         [((index, repo),
-          _deploy_tests_launch_workers(repo) or tests_budget_workers_setting(env=env),
+          tests_budget_workers_setting(env=env, cwd=str(repo)),
           tests_budget_memory_mib(env=env, cwd=str(repo)))
          for index, repo in enumerate(repos)],
         lambda key: one(*key), processors=jobs)
@@ -308,17 +308,6 @@ def deploy_tests_kill_cause(done: dict, mib, wrapped=False, unit_result='', unit
     if _memory_killed(rc, out, wrapped):
         return _memory_message(mib)
     return ''
-
-
-def _deploy_tests_launch_workers(repo: Path):
-    """The pytest workers the repository declares (`workers`), None when it declares none.
-
-    Search: tests worker cap of a repository, browser suite workers, pyproject tests table.
-
-    Never more than a third of the processors: the same declaration serves a small machine.
-    """
-    value = deploy_tests_config(repo).get('workers')
-    return min(int(value), max(1, (os.cpu_count() or 1) // 3)) if value else None
 
 
 def _deploy_tests_core_root(repos) -> Path:
@@ -382,8 +371,7 @@ def _deploy_tests_repo(repo: Path, scratch: Path, fast=False, full=True,
            'tests': '', 'result': 'ok', 'seconds': 0.0, 'peak': '', 'log': '',
            'faults': [], 'dirty': [], 'launch': {}}
     try:
-        test_launch = deploy_baseland_launch(
-            repo, land_root=land_root, workers=_deploy_tests_launch_workers(repo))
+        test_launch = deploy_baseland_launch(repo, land_root=land_root)
         row['launch'] = {key: test_launch.get(key) for key in
                          ('argv', 'cwd', 'base_sha', 'mode', 'workers', 'memory_mib',
                           'dist', 'dirty')}
@@ -439,15 +427,13 @@ def _deploy_tests_repo(repo: Path, scratch: Path, fast=False, full=True,
                     row['seconds'] = round(time.monotonic() - started, 1)
                     return row
                 test_launch = deploy_baseland_launch(
-                    repo, selection=selection, land_root=land_root,
-                    workers=_deploy_tests_launch_workers(repo))
+                    repo, selection=selection, land_root=land_root)
                 row['launch']['argv'] = test_launch['argv']
                 fast_selected = True
                 full_run = False
         if selection is not None:
             test_launch = deploy_baseland_launch(
-                repo, selection=selection, land_root=land_root,
-                workers=_deploy_tests_launch_workers(repo))
+                repo, selection=selection, land_root=land_root)
             row['launch']['argv'] = test_launch['argv']
             row['launch']['selection'] = selection
         marks = {TESTS_BUDGET_OFF_ENV: '1'}

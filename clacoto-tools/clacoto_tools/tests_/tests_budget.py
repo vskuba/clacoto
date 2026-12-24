@@ -671,11 +671,21 @@ def tests_budget_cores() -> int:
         return max(1, os.cpu_count() or 1)
 
 
-def tests_budget_workers_setting(env=None) -> int:
-    """The persisted `tests.workers` value (env > setting > default), at least one.
+def tests_budget_workers_setting(env=None, cwd='') -> int:
+    """The workers of one test run (env > setting > repo > default), at least one.
 
-    Search: workers of one full test run setting, tests.workers read.
+    Search: workers of one full test run setting, tests.workers read, pyproject workers.
+
+    A repository with a heavy suite names its own number in `pyproject.toml` under
+    `[tool.clacoto.tests]` (`workers`). It is read only when `cwd` is given and is never more
+    than a third of the processors: the same declaration serves a small machine.
     """
+    env_map = os.environ if env is None else env
+    row = config_setting_state(env=env_map)['rows'].get(TESTS_BUDGET_WORKERS_SETTING) or {}
+    if cwd and row.get('source') not in ('env', 'setting'):
+        repo = _tests_budget_repo_number(cwd, ('workers',), 1, 256)
+        if repo is not None:
+            return min(repo['value'], max(1, tests_budget_cores() // 3))
     return max(1, int(config_setting_get(TESTS_BUDGET_WORKERS_SETTING, env=env)))
 
 
@@ -696,9 +706,9 @@ def tests_budget_memory_state(cwd='', env=None) -> dict:
     row = config_setting_state(env=env_map)['rows'].get(TESTS_BUDGET_MEMORY_SETTING)
     if row is not None and row.get('source') in ('env', 'setting'):
         return {'mib': max(1, int(row['value'])), 'source': row['source'], 'path': ''}
-    repo = _tests_budget_repo_memory(cwd)
+    repo = _tests_budget_repo_number(cwd, TESTS_BUDGET_MEMORY_REPO_KEYS, 256, 65536)
     if repo is not None:
-        return {'mib': repo['mib'], 'source': 'repo', 'path': str(repo['path'])}
+        return {'mib': repo['value'], 'source': 'repo', 'path': str(repo['path'])}
     value = row['value'] if row is not None else config_setting_get(
         TESTS_BUDGET_MEMORY_SETTING, env=env_map)
     return {'mib': max(1, int(value)), 'source': 'default', 'path': ''}
@@ -923,10 +933,10 @@ def _tests_budget_fast_requested(env: dict, fast: bool = False) -> bool:
     return bool(config_setting_get(TESTS_BUDGET_FAST_SETTING, env=env))
 
 
-def _tests_budget_repo_memory(cwd=''):
-    """The repository's declared memory need: `{'mib', 'path'}` or None.
+def _tests_budget_repo_number(cwd, keys, low: int, high: int):
+    """A whole number the repository declares about its tests: `{'value', 'path'}` or None.
 
-    Reads the nearest `pyproject.toml` that carries `[tool.clacoto.tests] memory_mib`; a
+    Reads the nearest `pyproject.toml` that carries `[tool.clacoto.tests]` with one of `keys`; a
     malformed or out-of-range value is ignored so a typo never breaks a test run.
     """
     start = Path(cwd or os.getcwd()).resolve()
@@ -949,14 +959,14 @@ def _tests_budget_repo_memory(cwd=''):
             continue
         if not isinstance(table, dict):
             continue
-        for key in TESTS_BUDGET_MEMORY_REPO_KEYS:
+        for key in keys:
             value = table.get(key)
             if value is None:
                 continue
             if isinstance(value, bool) or not isinstance(value, int):
                 break
-            if 256 <= value <= 65536:
-                return {'mib': value, 'path': manifest}
+            if low <= value <= high:
+                return {'value': value, 'path': manifest}
             break
     return None
 

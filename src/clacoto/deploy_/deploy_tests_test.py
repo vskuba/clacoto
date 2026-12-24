@@ -48,18 +48,6 @@ def test_memory_stop_sentence_has_limit_and_peak():
         'stopped by the memory limit of 3 GB (peak 3.0 GB)')
 
 
-def test_workers_come_from_the_repository(tmp_path, monkeypatch):
-    """A repository says in its own pyproject how many workers its suite wants."""
-    browser = tmp_path / 'browser'
-    browser.mkdir()
-    (browser / 'pyproject.toml').write_text('[tool.clacoto.tests]\nworkers = 2\n')
-    monkeypatch.setattr(dt.os, 'cpu_count', lambda: 32)
-    assert dt._deploy_tests_launch_workers(browser) == 2
-    monkeypatch.setattr(dt.os, 'cpu_count', lambda: 4)
-    assert dt._deploy_tests_launch_workers(browser) == 1
-    assert dt._deploy_tests_launch_workers(tmp_path / 'plain') is None
-
-
 def test_both_suites_of_the_base_repository_run(tmp_path):
     """The second package is never left out: whole, by selection, and by scope."""
     repo = _member_repo(tmp_path)
