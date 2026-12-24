@@ -2,7 +2,9 @@
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
+from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
@@ -10,25 +12,6 @@ import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
 import clacoto.deploy_.deploy_ship_audit as da
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
-
-
-def _ship(repo, tmp_path, refs=None, **kwargs):
-    """Run deploy_ship with the test's temp worktree root and Claude home by default."""
-    kwargs.setdefault('worktree_root', tmp_path / 'base')
-    kwargs.setdefault('claude_home', tmp_path / 'claude')
-    return ds.deploy_ship(repo, refs, **kwargs)
-
-
-def _no_release_steps(res):
-    """Assert no release-list, build, check or switch step ran (skipped rows are fine)."""
-    assert not any(one['step'] in ('release_list', 'build', 'check', 'switch')
-                   and one['result'] in ('ok', 'failed') for one in res['steps']), res['steps']
-
-
-def _no_current(data_dir):
-    """Assert no current generation link exists in the data directory."""
-    assert not (Path(data_dir) / 'venvs' / 'current').exists()
-
 
 def test_data_dir_mismatch_stops_before_any_landing(tmp_path, monkeypatch):
     """CLAUDE_PLUGIN_DATA naming a foreign folder stops the ship before integrate or release."""
@@ -632,18 +615,6 @@ def test_check_detail_names_python_and_services(tmp_path, monkeypatch):
     assert 'python ' in live_detail and 'services: new' in live_detail
 
 
-def _discover_run(monkeypatch, payload):
-    """Make the service-record discovery seam in dw answer `payload`."""
-    real_run = dw.deploy_integrate_shared_run
-
-    def run(argv, **kwargs):
-        if len(argv) > 2 and argv[1] == '-c' and 'systemd_service_record_discover' in str(argv[2]):
-            return payload
-        return real_run(argv, **kwargs)
-
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
-
-
 def test_service_discover_rc_is_a_check_failure(tmp_path, monkeypatch):
     """A red discovery run fails check before any switch."""
     repo, _remote = _make_repo(tmp_path)
@@ -1017,3 +988,1992 @@ def test_publish_version_stale_after_update_is_named(tmp_path, monkeypatch):
     assert row['result'] == 'failed' and row['reason'] == 'plugin_stale'
     assert 'installed version 9.9.9 != manifest' in row['detail']
     assert res['release']['result'] == 'checked'
+
+
+def test_dry_run_without_refs_refuses_before_printing_integrate(tmp_path):
+    """A dry run with no branch or commit refuses with no_refs and prints no integrate command."""
+    repo, _remote = _make_repo(tmp_path)
+
+    res = _ship(repo, tmp_path, dry_run=True)
+
+    assert not res['ok']
+    row = _row(res, 'integrate')
+    assert row['result'] == 'failed' and row['reason'] == 'no_refs'
+    assert 'name at least one branch or commit' in res['error']
+    assert not any('deploy_integrate' in command for command in res['commands'])
+
+
+def test_push_without_local_tags_does_not_read_remote_tags(tmp_path, monkeypatch):
+    """A repo without release tags never asks the remote for its tags."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _commit(repo, 'ahead.txt', 'ahead\n', 'ahead of remote')
+    _fake_bins(tmp_path, monkeypatch)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('remote tags read with no local release tags')
+
+    monkeypatch.setattr(ds, '_ship_remote_tag_targets', forbidden)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True, dry_run=True)
+
+    assert res['ok'], res['error']
+    row = _row(res, 'push')
+    assert row['result'] == 'skipped' and row['reason'] == 'dry-run'
+    assert any('git -C' in command and 'push' in command for command in res['commands'])
+
+
+def test_a_broken_remote_refuses_the_push_before_fetching(tmp_path, monkeypatch):
+    """A remote that cannot answer ls-remote fails push as remote_unreadable."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    _git(repo, 'remote', 'set-url', 'origin', str(tmp_path / 'gone'))
+    before = _git(remote, 'rev-parse', 'master')
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    row = _row(res, 'push')
+    assert row['result'] == 'failed' and row['reason'] == 'remote_unreadable'
+    assert 'cannot read the remote' in row['detail']
+    assert _git(remote, 'rev-parse', 'master') == before
+
+
+def test_tag_ls_remote_failure_stops_the_push(tmp_path, monkeypatch):
+    """A failed tag read fails push as tag_check_failed and pushes nothing."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    landed = _ship(repo, tmp_path, ['feature'])
+    assert landed['ok'], landed['error']
+    before = _git(remote, 'rev-parse', 'master')
+    real_run = ds.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if 'ls-remote' in argv and '--tags' in argv:
+            return {'rc': 1, 'timeout': False, 'out': 'tags broke'}
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(ds, 'deploy_integrate_shared_run', run)
+
+    res = _ship(repo, tmp_path, None, push=True, resume=True)
+
+    assert not res['ok']
+    row = _row(res, 'push')
+    assert row['result'] == 'failed' and row['reason'] == 'tag_check_failed'
+    assert 'cannot read remote tags' in row['detail']
+    assert _git(remote, 'rev-parse', 'master') == before
+    _no_release_steps(res)
+
+
+def test_push_needs_a_remote_name_and_url(tmp_path, monkeypatch):
+    """A remote state with an empty URL refuses with no_remote before any push."""
+    repo, remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    before = _git(remote, 'rev-parse', 'master')
+    monkeypatch.setattr(ds, 'deploy_integrate_shared_remote_state',
+                        lambda *args, **kwargs: ('origin', '', '', ''))
+    monkeypatch.setattr(ds, 'deploy_integrate_shared_remote_url',
+                        lambda *args, **kwargs: '')
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    row = _row(res, 'push')
+    assert row['result'] == 'failed' and row['reason'] == 'no_remote'
+    assert 'no remote configured' in row['detail']
+    assert _git(remote, 'rev-parse', 'master') == before
+    _no_release_steps(res)
+
+
+def test_pins_commit_failure_keeps_the_consumer_row(tmp_path, monkeypatch):
+    """A failed pins commit is a consumer row error, keeping the other rows."""
+    base, _remote = _make_repo(tmp_path, name='base')
+    old = _git(base, 'rev-parse', 'master')
+    _git(base, 'remote', 'add', 'github', 'https://github.com/example/base')
+    _feature(base)
+    consumer, _consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
+    real_run = dp.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if list(argv[:2]) == ['git', '-C'] and 'commit' in argv:
+            return {'rc': 1, 'timeout': False, 'out': 'commit broke'}
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dp, 'deploy_integrate_shared_run', run)
+
+    res = ds.deploy_ship(base, ['feature'], push=True, pins=True,
+                         worktree_root=tmp_path / 'pins-base-scratch',
+                         claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    assert res['pins'], 'the failed consumer row vanished'
+    assert 'git commit failed (rc 1)' in res['pins'][0]['error']
+    assert _row(res, 'pins')['result'] == 'failed'
+
+
+def test_pins_wrong_branch_failure_keeps_the_consumer_row(tmp_path, monkeypatch):
+    """A consumer worktree on master is a row error with the branch named."""
+    base, _remote = _make_repo(tmp_path, name='base')
+    old = _git(base, 'rev-parse', 'master')
+    _git(base, 'remote', 'add', 'github', 'https://github.com/example/base')
+    _feature(base)
+    consumer, _consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
+    worktree = tmp_path / 'pins-base-scratch' / 'consumer-ship-pins'
+    _git(consumer, 'worktree', 'add', '-q', '--detach', str(worktree), 'master')
+
+    res = ds.deploy_ship(base, ['feature'], push=True, pins=True,
+                         worktree_root=tmp_path / 'pins-base-scratch',
+                         claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    assert res['pins'], 'the failed consumer row vanished'
+    assert "is on '', not" in res['pins'][0]['error']
+    assert _row(res, 'pins')['result'] == 'failed'
+
+
+def test_empty_release_refuses_before_reading_a_bad_list_for_its_stamp(tmp_path, monkeypatch):
+    """An empty plan reports release_empty even when its would-be list is unreadable."""
+    data = tmp_path / 'fresh-data'
+    claude = tmp_path / 'fresh-claude'
+    claude.mkdir()
+    _allow_machine_lint(monkeypatch)
+    stamp = dl._ship_release_stamp([], {}, '')
+    bad = data / 'releases' / f'{stamp}.json'
+    bad.parent.mkdir(parents=True)
+    bad.write_text('not json', encoding='utf-8')
+
+    res = ds.deploy_ship('', update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude, data_dir=str(data))
+
+    assert not res['ok']
+    row = _row(res, 'release_list')
+    assert row['result'] == 'failed' and row['reason'] == 'release_empty'
+    assert 'no packages in the release list' in row['detail']
+    assert bad.read_text(encoding='utf-8') == 'not json'
+
+
+def test_unreadable_release_list_for_a_new_stamp_is_refused(tmp_path, monkeypatch):
+    """A broken list at the new stamp is refused, not overwritten."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    first = _ship(repo, tmp_path, update=True)
+    assert first['ok'], first['error']
+    data = Path(first['data_dir'])
+    old_stamp = first['release']['stamp']
+    _bump_core_version(repo)
+    _commit(repo, 'pyproject.toml', (repo / 'pyproject.toml').read_text(encoding='utf-8'),
+            'next version')
+    _git(repo, 'push', '-q', 'origin', 'master')
+    head = _git(repo, 'rev-parse', 'master')
+    prepared = dl._ship_release_prepare(data, repo, head, claude, True)
+    path = Path(prepared['release_path'])
+    path.write_text('not json', encoding='utf-8')
+    before = path.read_text(encoding='utf-8')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert str(path) in res['error'] and 'is unreadable; refusing to overwrite it' in res['error']
+    assert path.read_text(encoding='utf-8') == before
+    assert ds._ship_current_stamp(data) == old_stamp
+
+
+def test_unstatable_release_list_stops_the_release(tmp_path, monkeypatch):
+    """An exists() failure on the new release list names the path and stops."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    real_exists = Path.exists
+
+    def exists(self, *args, **kwargs):
+        if self.parent.name == 'releases' and self.suffix == '.json':
+            raise OSError('stat boom')
+        return real_exists(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'exists', exists)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    assert 'cannot inspect release list' in res['error']
+    assert 'stat boom' in res['error']
+    _no_current(Path(res['data_dir']))
+
+
+def test_unreadable_release_lists_directory_stops_the_release(tmp_path, monkeypatch):
+    """A glob failure over the releases directory names the directory."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    real_glob = Path.glob
+
+    def glob(self, pattern):
+        if self.name == 'releases' and pattern == '*.json':
+            raise OSError('glob boom')
+        return real_glob(self, pattern)
+
+    monkeypatch.setattr(Path, 'glob', glob)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    assert 'cannot read release lists in' in res['error']
+    assert 'glob boom' in res['error']
+
+
+def test_uninspectable_current_link_stops_the_release(tmp_path, monkeypatch):
+    """An is_symlink() failure on the current link names the link."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    real_is_symlink = Path.is_symlink
+
+    def is_symlink(self):
+        if self.name == 'current' and self.parent.name == 'venvs':
+            raise OSError('link stat boom')
+        return real_is_symlink(self)
+
+    monkeypatch.setattr(Path, 'is_symlink', is_symlink)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    assert 'cannot inspect current release link' in res['error']
+    assert 'link stat boom' in res['error']
+
+
+def test_vanshing_current_link_is_treated_as_no_current(tmp_path, monkeypatch):
+    """A current link that vanishes before readlink is an empty stamp, not a crash."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    link = tmp_path / 'data-race' / 'venvs' / 'current'
+    link.parent.mkdir(parents=True)
+    link.symlink_to('gone')
+    real_readlink = os.readlink
+    real_is_symlink = Path.is_symlink
+
+    def readlink(path, *args, **kwargs):
+        if Path(path) == link:
+            raise FileNotFoundError('vanished')
+        return real_readlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'readlink', readlink)
+    monkeypatch.setattr(Path, 'is_symlink', lambda self: True
+                        if self == link else real_is_symlink(self))
+
+    res = ds.deploy_ship(repo, ['feature'], push=True, worktree_root=tmp_path / 'base',
+                         claude_home=tmp_path / 'claude', data_dir=str(link.parent.parent))
+
+    assert res['ok'], res['error']
+    assert _row(res, 'release_list')['result'] == 'ok'
+
+
+def test_unreadable_current_link_names_the_link(tmp_path, monkeypatch):
+    """A readlink OSError other than FileNotFoundError names the current link."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    link = tmp_path / 'data-race' / 'venvs' / 'current'
+    link.parent.mkdir(parents=True)
+    link.symlink_to('gone')
+    real_readlink = os.readlink
+
+    def readlink(path, *args, **kwargs):
+        if Path(path) == link:
+            raise PermissionError('link denied')
+        return real_readlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'readlink', readlink)
+
+    res = ds.deploy_ship(repo, ['feature'], push=True, worktree_root=tmp_path / 'base',
+                         claude_home=tmp_path / 'claude', data_dir=str(link.parent.parent))
+
+    assert not res['ok']
+    assert 'cannot read current release link' in res['error']
+    assert 'link denied' in res['error']
+
+
+def test_unreadable_package_metadata_stops_the_release(tmp_path, monkeypatch):
+    """A broken root pyproject names the file and stops the release."""
+    repo, _remote = _make_repo(tmp_path)
+    _allow_machine_lint(monkeypatch)
+    (repo / 'pyproject.toml').write_text('name = "broken\n', encoding='utf-8')
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert not res['ok']
+    assert 'cannot read package metadata' in res['error']
+    assert str(repo / 'pyproject.toml') in res['error']
+
+
+def test_registry_without_plugins_table_stops_release_with_machine_lint_green(tmp_path, monkeypatch):
+    """Without the machine-lint stop, the release itself names the missing plugins table."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    path = claude / 'plugins' / 'installed_plugins.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'plugins': []}), encoding='utf-8')
+    _allow_machine_lint(monkeypatch)
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert not res['ok']
+    assert 'has no plugins table' in res['error']
+    _no_current(Path(res['data_dir']))
+
+
+def test_malformed_pinned_requirement_is_not_a_pin(tmp_path):
+    """A malformed pinned requirement is skipped instead of crashing the release."""
+    repo, _remote = _make_repo(tmp_path)
+    (repo / 'requirements-pinned.txt').write_text('this is not a requirement !!!\n',
+                                                  encoding='utf-8')
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert res['ok'], res['error']
+    assert _row(res, 'release_list')['result'] == 'skipped'
+
+
+def test_bad_range_pyproject_stops_before_build(tmp_path, monkeypatch):
+    """A broken dependent pyproject in the range check names the dependency range check."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(ds, 'deploy_lint', lambda *args, **kwargs: {'ok': True, 'rules': []})
+    dep = tmp_path / 'dependent'
+    dep.mkdir()
+    broken = dep / 'pyproject.toml'
+    broken.write_text('name = "broken\n', encoding='utf-8')
+    monkeypatch.setattr(dl, 'deploy_dependent_roots', lambda: [dep])
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert not res['ok']
+    assert 'for the dependency range check' in res['error']
+    assert str(broken) in res['error']
+    assert not any(one['step'] == 'build' and one['result'] == 'ok' for one in res['steps'])
+
+
+def test_dry_run_survives_previous_stamp_glob_error(tmp_path, monkeypatch):
+    """A glob failure reading previous live stamps is ignored in a dry run."""
+    repo, _remote = _make_repo(tmp_path)
+    real_glob = Path.glob
+    calls = {'n': 0}
+
+    def glob(self, pattern):
+        if self.name == 'releases' and pattern == '*.json':
+            calls['n'] += 1
+            if calls['n'] >= 2:
+                raise OSError('stamp glob boom')
+        return real_glob(self, pattern)
+
+    monkeypatch.setattr(Path, 'glob', glob)
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert res['ok'], res['error']
+    assert calls['n'] >= 2
+    assert _row(res, 'build')['result'] == 'skipped'
+
+
+def test_empty_environment_python_names_no_interpreter(tmp_path, monkeypatch):
+    """A builder with no python makes discovery name the missing interpreter."""
+    repo, _remote = _make_repo(tmp_path)
+    _allow_machine_lint(monkeypatch)
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+                        lambda *args, **kwargs: {'ok': True, 'python': ''})
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert 'no environment interpreter to read service records' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_discover_invalid_record_names_service_record_invalid(tmp_path, monkeypatch):
+    """Discovery records that do not build ServiceRecord fail check by name."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _discover_run(monkeypatch, {
+        'rc': 0, 'timeout': False,
+        'out': json.dumps({'records': [{'name': 'ext', 'bogus': 1}], 'errors': []}),
+    })
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed' and 'service record is invalid' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_bad_health_json_fails_check(tmp_path, monkeypatch):
+    """A non-JSON health answer fails check before the switch."""
+    repo, _remote = _make_repo(tmp_path, profile={'ship_service_timeout': 0.2})
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', command='true', may_restart=False, port=45123, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _spawn_waiting(monkeypatch)
+    monkeypatch.setattr(dw, 'systemd_service_record_health_ask',
+                        lambda record, port=None, timeout=None: {'ok': True, 'json': 'text'})
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed' and 'health answer is not JSON' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_wrong_health_service_name_fails_check(tmp_path, monkeypatch):
+    """A health answer naming another service fails check before the switch."""
+    repo, _remote = _make_repo(tmp_path, profile={'ship_service_timeout': 0.2})
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', command='true', may_restart=False, port=45124, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _spawn_waiting(monkeypatch)
+    _port_health(monkeypatch, '0.1.0', name='other')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed' and "health names 'other'" in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_health_third_version_names_both_installed_and_previous(tmp_path, monkeypatch):
+    """A live health version matching neither installed nor previous is refused by name."""
+    repo, _remote = _make_repo(tmp_path, profile={'ship_service_timeout': 0.2})
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', command='true', may_restart=False, port=45125, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    state = {'precheck': '0.1.0', 'live': '0.1.0'}
+
+    def ask(record, port=None, timeout=None):
+        version = state['precheck'] if port is not None else state['live']
+        return {'ok': True, 'json': {'service': record.name, 'version': version}}
+
+    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', ask)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _bump_core_version(repo)
+    _commit(repo, 'pyproject.toml', (repo / 'pyproject.toml').read_text(encoding='utf-8'),
+            'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
+    state.update(precheck='0.2.0', live='0.1.5')
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert "neither installed '0.2.0' nor previous '0.1.0'" in row['detail']
+
+
+def test_spare_command_check_failure_fails_check(tmp_path, monkeypatch):
+    """A command_check failure is named as a spare-port command failure."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    record = _service_record('clacoto', command='true', may_restart=False, port=45126, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+
+    def bad(record, runtime, port):
+        raise ValueError('bad check argv')
+
+    monkeypatch.setattr(dw, 'systemd_service_record_command_check', bad)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert 'spare-port command failed: bad check argv' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_spare_spawn_failure_fails_check(tmp_path, monkeypatch):
+    """A spawn OSError is named as a spare-port start failure."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    record = _service_record('clacoto', command='true', may_restart=False, port=45127, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+
+    def fail(*args, **kwargs):
+        raise OSError('cannot spawn')
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_spawn', fail)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert 'spare-port start failed: cannot spawn' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_unit_show_timeout_names_timeout(tmp_path, monkeypatch):
+    """A timed-out systemctl show is named as a timeout in the restart check."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto')])
+
+    def run(argv, **kwargs):
+        if argv[:3] == ['systemctl', '--user', 'show']:
+            return {'timeout': True, 'rc': None, 'out': 'timed out'}
+        return real_run(argv, **kwargs)
+
+    real_run = dw.deploy_integrate_shared_run
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service timed out after' in row['detail']
+    assert res['release']['result'] != 'live'
+
+
+def test_unit_show_rc_names_failure(tmp_path, monkeypatch):
+    """A non-zero systemctl show is named with its rc in the restart check."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto')])
+    real_run = dw.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if argv[:3] == ['systemctl', '--user', 'show']:
+            return {'timeout': False, 'rc': 3, 'out': 'show broke'}
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 3)' in row['detail']
+
+
+def test_unreadable_unit_file_fails_snapshot(tmp_path, monkeypatch):
+    """A unit file that cannot be read fails check with the unit path."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto', may_restart=False)])
+    unit_dir = tmp_path / 'home' / '.config' / 'systemd' / 'user'
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    unit = unit_dir / 'clacoto.service'
+    unit.write_text('[Service]\nExecStart=/bin/true\n', encoding='utf-8')
+    real_read = Path.read_text
+
+    def read(self, *args, **kwargs):
+        if self == unit:
+            raise OSError('unit read boom')
+        return real_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert 'cannot read unit' in row['detail'] and 'unit read boom' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_unit_show_error_with_existing_unit_fails_snapshot(tmp_path, monkeypatch):
+    """A show failure on an existing unit fails check instead of being ignored."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto', may_restart=False)])
+    unit_dir = tmp_path / 'home' / '.config' / 'systemd' / 'user'
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    (unit_dir / 'clacoto.service').write_text('[Service]\nExecStart=/bin/true\n',
+                                              encoding='utf-8')
+    real_run = dw.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if argv[:3] == ['systemctl', '--user', 'show']:
+            return {'timeout': False, 'rc': 1, 'out': 'show broke'}
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 1)' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_listen_inodes_error_is_not_a_foreign_owner(tmp_path, monkeypatch):
+    """An unreadable /proc/net keeps the health answer and never fails live."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    data = claude / 'plugins' / 'data' / 'clacoto-clacoto'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45128, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    pid = os.getpid()
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'enabled', 'ActiveState': 'active',
+                    'MainPID': str(pid), 'ExecMainStartTimestampMonotonic': '1',
+                    'ExecStart': ''}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    runtime_bin = data / 'venvs' / 'current' / 'bin'
+    real_bytes = Path.read_bytes
+
+    def read_bytes(self, *args, **kwargs):
+        if self == Path(f'/proc/{pid}/cmdline'):
+            return (str(runtime_bin / 'python') + '\0').encode()
+        return real_bytes(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_bytes', read_bytes)
+    real_read = Path.read_text
+
+    def read(self, *args, **kwargs):
+        if self == Path('/proc/net/tcp'):
+            raise OSError('proc net denied')
+        return real_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude, data_dir=str(data))
+
+    assert res['ok'], res['error']
+    assert _row(res, 'live_check')['result'] == 'ok'
+
+
+def test_proc_listdir_error_in_socket_owners_keeps_health_answer(tmp_path, monkeypatch):
+    """An unreadable /proc while finding socket owners keeps the health answer."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    data = claude / 'plugins' / 'data' / 'clacoto-clacoto'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45129, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    pid = os.getpid()
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'enabled', 'ActiveState': 'active',
+                    'MainPID': str(pid), 'ExecMainStartTimestampMonotonic': '1',
+                    'ExecStart': ''}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    runtime_bin = data / 'venvs' / 'current' / 'bin'
+    real_bytes = Path.read_bytes
+
+    def read_bytes(self, *args, **kwargs):
+        if self == Path(f'/proc/{pid}/cmdline'):
+            return (str(runtime_bin / 'python') + '\0').encode()
+        return real_bytes(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_bytes', read_bytes)
+    monkeypatch.setattr(dw, '_ship_listen_inodes', lambda port: {'12345'})
+    real_listdir = os.listdir
+
+    def listdir(path='.'):
+        if path == '/proc':
+            raise OSError('proc list denied')
+        return real_listdir(path)
+
+    monkeypatch.setattr(os, 'listdir', listdir)
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude, data_dir=str(data))
+
+    assert res['ok'], res['error']
+    assert _row(res, 'live_check')['result'] == 'ok'
+
+
+def test_proc_listdir_error_in_pid_tree_keeps_health_answer(tmp_path, monkeypatch):
+    """An unreadable /proc while walking the PID tree keeps the health answer."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    data = claude / 'plugins' / 'data' / 'clacoto-clacoto'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45130, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    pid = os.getpid()
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'enabled', 'ActiveState': 'active',
+                    'MainPID': str(pid), 'ExecMainStartTimestampMonotonic': '1',
+                    'ExecStart': ''}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    runtime_bin = data / 'venvs' / 'current' / 'bin'
+    real_bytes = Path.read_bytes
+
+    def read_bytes(self, *args, **kwargs):
+        if self == Path(f'/proc/{pid}/cmdline'):
+            return (str(runtime_bin / 'python') + '\0').encode()
+        return real_bytes(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_bytes', read_bytes)
+    monkeypatch.setattr(dw, '_ship_listen_inodes', lambda port: {'12345'})
+    monkeypatch.setattr(dw, '_ship_socket_owners', lambda inodes: {999999})
+    real_listdir = os.listdir
+
+    def listdir(path='.'):
+        if path == '/proc':
+            raise OSError('proc list denied')
+        return real_listdir(path)
+
+    monkeypatch.setattr(os, 'listdir', listdir)
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude, data_dir=str(data))
+
+    assert res['ok'], res['error']
+    assert _row(res, 'live_check')['result'] == 'ok'
+
+
+def test_non_numeric_main_pid_has_no_owner_error(tmp_path, monkeypatch):
+    """A non-numeric MainPID leaves the socket owner check empty."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45131, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'enabled', 'ActiveState': 'active',
+                    'MainPID': 'abc', 'ExecMainStartTimestampMonotonic': '1',
+                    'ExecStart': ''}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert res['ok'], res['error']
+    assert _row(res, 'live_check')['result'] == 'ok'
+
+
+def test_cmdline_read_error_keeps_health_answer(tmp_path, monkeypatch):
+    """An unreadable /proc/<pid>/cmdline keeps the health answer."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    data = claude / 'plugins' / 'data' / 'clacoto-clacoto'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45132, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    pid = os.getpid()
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'enabled', 'ActiveState': 'active',
+                    'MainPID': str(pid), 'ExecMainStartTimestampMonotonic': '1',
+                    'ExecStart': ''}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    real_bytes = Path.read_bytes
+
+    def read_bytes(self, *args, **kwargs):
+        if self == Path(f'/proc/{pid}/cmdline'):
+            raise OSError('cmdline denied')
+        return real_bytes(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_bytes', read_bytes)
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude, data_dir=str(data))
+
+    assert res['ok'], res['error']
+    assert _row(res, 'live_check')['result'] == 'ok'
+
+
+def test_timer_not_enabled_fails_live(tmp_path, monkeypatch):
+    """A timer that is not enabled and active fails live check."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if unit.endswith('.timer') and (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'disabled', 'ActiveState': 'inactive'}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'timer is not enabled and active' in row['detail']
+
+
+def test_timer_show_error_fails_live(tmp_path, monkeypatch):
+    """A systemctl show error for the timer is the live-check error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if unit.endswith('.timer') and (_unit_dir_path(tmp_path) / unit).is_file():
+            return {}, 'systemctl show clacoto.timer failed (rc 9)'
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.timer failed (rc 9)' in row['detail']
+
+
+def test_timer_service_show_error_fails_live(tmp_path, monkeypatch):
+    """A systemctl show error for the timer's service is the live-check error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if unit.endswith('.service') and (_unit_dir_path(tmp_path) / unit).is_file():
+            return {}, 'systemctl show clacoto.service failed (rc 9)'
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 9)' in row['detail']
+
+
+def test_timer_service_exec_start_wrong_names_unit(tmp_path, monkeypatch):
+    """A timer's service ExecStart outside the current runtime fails live check."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if unit.endswith('.service') and (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'ExecStart': '{ path=/bin/other ; argv[]=/bin/other ; '
+                                 'ignore_errors=no ; }'}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'unit ExecStart does not point into' in row['detail']
+
+
+def test_port_show_error_fails_live(tmp_path, monkeypatch):
+    """A systemctl show error for a port service is the live-check error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45133, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {}, 'systemctl show clacoto.service failed (rc 9)'
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 9)' in row['detail']
+
+
+def test_port_inactive_unit_fails_live(tmp_path, monkeypatch):
+    """A port service whose unit is not active fails live check by state."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45134, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'enabled', 'ActiveState': 'failed',
+                    'MainPID': '0', 'ExecMainStartTimestampMonotonic': '1',
+                    'ExecStart': ''}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed' and 'unit is not active' in row['detail']
+
+
+def test_port_unit_without_main_pid_fails_live(tmp_path, monkeypatch):
+    """A port service with no MainPID fails live check by name."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False, port=45135, health='/health')
+    _patch_service_discover(monkeypatch, [record])
+    _port_health(monkeypatch, '0.1.0')
+    real_show = dw._ship_unit_show
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            return {'UnitFileState': 'enabled', 'ActiveState': 'active',
+                    'MainPID': '0', 'ExecMainStartTimestampMonotonic': '1',
+                    'ExecStart': ''}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed' and 'unit has no MainPID' in row['detail']
+
+
+def test_non_port_first_show_error_fails_live(tmp_path, monkeypatch):
+    """A show error on the first live read fails live check by the show error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False)
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+    calls = {'n': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            calls['n'] += 1
+            if calls['n'] == 1:
+                return {}, 'systemctl show clacoto.service failed (rc 9)'
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 9)' in row['detail']
+
+
+def test_non_port_unit_inactive_fails_live(tmp_path, monkeypatch):
+    """An inactive non-port unit fails live check with its state."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False)
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+    calls = {'n': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            calls['n'] += 1
+            if calls['n'] == 1:
+                return {'ActiveState': 'failed', 'MainPID': '0'}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed' and 'unit is not active' in row['detail']
+
+
+def test_non_port_first_read_without_main_pid_fails_live(tmp_path, monkeypatch):
+    """A non-port unit whose first read has no MainPID fails live check."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False)
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+    calls = {'n': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            calls['n'] += 1
+            if calls['n'] == 1:
+                return {'ActiveState': 'active', 'MainPID': '0'}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed' and 'unit has no MainPID' in row['detail']
+
+
+def test_non_port_second_show_error_fails_live(tmp_path, monkeypatch):
+    """A show error on the second live read fails live check by the show error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', may_restart=False)
+    _patch_service_discover(monkeypatch, [record])
+    real_show = dw._ship_unit_show
+    calls = {'n': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            calls['n'] += 1
+            if calls['n'] == 2:
+                return {}, 'systemctl show clacoto.service failed (rc 9)'
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 9)' in row['detail']
+
+
+def test_launcher_registry_discovery_error_is_named(tmp_path, monkeypatch):
+    """A registry lookup exception is named as an unreadable installed plugin registry."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    monkeypatch.setattr(dw, 'deploy_plugin_registry_file',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            RuntimeError('registry boom')))
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert 'installed plugin registry unreadable: registry boom' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_launcher_registry_bad_json_is_named(tmp_path, monkeypatch):
+    """A broken installed plugin registry JSON is named by the launcher check."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    bad = tmp_path / 'installed_plugins.json'
+    bad.write_text('not json', encoding='utf-8')
+    monkeypatch.setattr(dw, 'deploy_plugin_registry_file', lambda *args, **kwargs: bad)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed'
+    assert 'installed plugin registry unreadable' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_current_python_exception_falls_back_to_the_link(tmp_path, monkeypatch):
+    """A failing python-path lookup still allows the release to finish."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    monkeypatch.setattr(dw, 'claude_plugin_venv_python_path',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            RuntimeError('path boom')))
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert res['ok'], res['error']
+    assert _row(res, 'release_list')['result'] == 'ok'
+
+
+def test_apply_invalid_stored_record_fails_restart(tmp_path, monkeypatch):
+    """An invalid stored service record fails restart with its record words."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    first = _ship(repo, tmp_path, update=True)
+    assert first['ok'], first['error']
+    _edit_release(first, lambda payload: payload.update({
+        'result': 'checked',
+        'after_switch': {},
+        'services': {'records': [{'name': 'clacoto', 'bogus': 1}],
+                     'previous_records': [], 'snapshot': {}},
+    }))
+
+    res = _ship(repo, tmp_path, None, update=True, resume=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed' and 'service record is invalid' in row['detail']
+
+
+def test_apply_discovery_failure_after_switch_fails_restart(tmp_path, monkeypatch):
+    """A discovery failure in the after-switch apply fails restart by its error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    first = _ship(repo, tmp_path, update=True)
+    assert first['ok'], first['error']
+    _edit_release(first, lambda payload: payload.update({
+        'result': 'checked',
+        'after_switch': {},
+        'services': {'records': 'not a list', 'previous_records': [], 'snapshot': {}},
+    }))
+    _discover_run(monkeypatch, {'rc': 1, 'timeout': False, 'out': 'discover broke'})
+
+    res = _ship(repo, tmp_path, None, update=True, resume=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'service record discovery failed: discover broke' in row['detail']
+
+
+def test_stop_of_removed_unit_failure_fails_restart(tmp_path, monkeypatch):
+    """A failed stop of a removed unit fails restart with the unit named."""
+    repo, claude, _records = _unit_second_release(tmp_path, monkeypatch)
+    _fail_systemctl(monkeypatch, 'stop', 'old.service', 'stop broke')
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'stop of old.service failed (rc 1)' in row['detail']
+
+
+def test_disable_of_removed_unit_failure_fails_restart(tmp_path, monkeypatch):
+    """A failed disable of a removed unit fails restart with the unit named."""
+    repo, claude, _records = _unit_second_release(tmp_path, monkeypatch)
+    _fail_systemctl(monkeypatch, 'disable', 'old.service', 'disable broke')
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'disable of old.service failed (rc 1)' in row['detail']
+
+
+def test_remove_of_removed_unit_failure_fails_restart(tmp_path, monkeypatch):
+    """A failed unlink of a removed unit fails restart with the unit named."""
+    repo, claude, _records = _unit_second_release(tmp_path, monkeypatch)
+    unit_dir = _unit_dir_path(tmp_path)
+    path = unit_dir / 'old.service'
+    if path.is_file() or path.is_symlink():
+        path.unlink()
+    path.mkdir()
+    state_path = tmp_path / 'fake-systemd-state.json'
+    state = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {
+        'units': {}, 'next_pid': 4321}
+    state.setdefault('units', {})['old.service'] = {
+        'UnitFileState': 'enabled', 'ActiveState': 'active', 'MainPID': '4321',
+        'ExecMainStartTimestampMonotonic': '1000'}
+    state_path.write_text(json.dumps(state), encoding='utf-8')
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'remove of old.service failed' in row['detail']
+
+
+def test_daemon_reload_runs_after_a_unit_removal(tmp_path, monkeypatch):
+    """Replacing a unit runs systemctl --user daemon-reload before the restart."""
+    repo, claude, _records = _unit_second_release(tmp_path, monkeypatch)
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert res['ok'], res['error']
+    assert 'systemctl --user daemon-reload' in res['commands']
+
+
+def test_daemon_reload_failure_fails_restart(tmp_path, monkeypatch):
+    """A failed daemon-reload fails restart with the command's error."""
+    repo, claude, _records = _unit_second_release(tmp_path, monkeypatch)
+    _fail_systemctl(monkeypatch, 'daemon-reload', '', 'reload broke')
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'daemon-reload failed (rc 1)' in row['detail']
+
+
+def test_readonly_unit_dir_replace_failure_is_named(tmp_path, monkeypatch):
+    """A unit link that cannot be replaced fails restart with the replace words."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto', may_restart=False)])
+    unit_dir = _unit_dir_path(tmp_path)
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    target = tmp_path / 'target.service'
+    target.write_text('[Service]\nExecStart=/bin/true\n', encoding='utf-8')
+    (unit_dir / 'clacoto.service').symlink_to(target)
+    unit_dir.chmod(0o555)
+    try:
+        res = _ship(repo, tmp_path, update=True)
+    finally:
+        unit_dir.chmod(0o755)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'replace of clacoto.service failed' in row['detail']
+
+
+def test_readonly_unit_dir_install_failure_is_named(tmp_path, monkeypatch):
+    """A unit file that cannot be installed fails restart with the install words."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto', may_restart=False)])
+    unit_dir = _unit_dir_path(tmp_path)
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    unit_dir.chmod(0o555)
+    try:
+        res = _ship(repo, tmp_path, update=True)
+    finally:
+        unit_dir.chmod(0o755)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'install of clacoto.service failed' in row['detail']
+
+
+def test_timer_restart_failure_fails_restart(tmp_path, monkeypatch):
+    """A failed timer restart fails restart and names the timer command."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    record = _service_record('clacoto', command='true', may_restart=False,
+                             schedule='*:0/5')
+    _patch_service_discover(monkeypatch, [record])
+    _fail_systemctl(monkeypatch, 'restart', 'clacoto.timer', 'timer broke')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'restart of clacoto.timer failed' in row['detail']
+    assert 'timer broke' in row['detail']
+
+
+def test_unchanged_timer_is_not_restarted_on_a_second_release(tmp_path, monkeypatch):
+    """The same timer schedule on a second release is not restarted again."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    tool_log = tmp_path / 'fake-tools.log'
+    monkeypatch.setenv('FAKE_TOOL_LOG', str(tool_log))
+    record = _service_record('clacoto', command='true', may_restart=False,
+                             schedule='*:0/5')
+    records = [record]
+
+    def discover(env_python, timeout, log=None):
+        return list(records), ''
+
+    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _second_version(repo)
+    if tool_log.exists():
+        tool_log.write_text('', encoding='utf-8')
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert res['ok'], res['error']
+    text = tool_log.read_text(encoding='utf-8') if tool_log.exists() else ''
+    assert 'restart clacoto.timer' not in text
+    assert _row(res, 'restart')['result'] == 'ok'
+
+
+def test_before_restart_show_error_fails_restart(tmp_path, monkeypatch):
+    """A show error before the restart fails restart with the show error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto')])
+    real_show = dw._ship_unit_show
+    calls = {'n': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            calls['n'] += 1
+            if calls['n'] == 1:
+                return {}, 'systemctl show clacoto.service failed (rc 9)'
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 9)' in row['detail']
+
+
+def test_after_restart_show_error_fails_restart(tmp_path, monkeypatch):
+    """A show error after the restart fails restart with the show error."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto')])
+    real_show = dw._ship_unit_show
+    calls = {'n': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            calls['n'] += 1
+            if calls['n'] == 2:
+                return {}, 'systemctl show clacoto.service failed (rc 9)'
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'systemctl show clacoto.service failed (rc 9)' in row['detail']
+
+
+def test_restart_exec_start_change_is_named(tmp_path, monkeypatch):
+    """An effective ExecStart that differs from the unit file is named."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto')])
+    real_show = dw._ship_unit_show
+    calls = {'n': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if (_unit_dir_path(tmp_path) / unit).is_file():
+            calls['n'] += 1
+            if calls['n'] == 2:
+                return {'UnitFileState': 'enabled', 'ActiveState': 'active',
+                        'MainPID': '4322', 'ExecMainStartTimestampMonotonic': '2000',
+                        'ExecStart': '{ path=/bin/other ; argv[]=/bin/other ; '
+                                     'ignore_errors=no ; start_time=[n/a] ; pid=0 ; '
+                                     'code=(null) ; status=0/0 }'}, ''
+        return fields, error
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'drop-in changes ExecStart' in row['detail']
+
+
+def test_unreadable_unit_file_after_restart_is_ignored(tmp_path, monkeypatch):
+    """An unreadable unit file during ExecStart comparison keeps the release going."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto')])
+    unit = _unit_dir_path(tmp_path) / 'clacoto.service'
+    real_read = Path.read_text
+
+    def read(self, *args, **kwargs):
+        if self == unit:
+            raise OSError('unit read boom')
+        return real_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert res['ok'], res['error']
+    assert _row(res, 'live_check')['result'] == 'ok'
+
+
+def test_bad_exec_start_quote_after_restart_is_ignored(tmp_path, monkeypatch):
+    """A bad quoted ExecStart in the unit file keeps the release going."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto')])
+    unit = _unit_dir_path(tmp_path) / 'clacoto.service'
+    real_read = Path.read_text
+
+    def read(self, *args, **kwargs):
+        if self == unit:
+            return '[Service]\nExecStart=true "unclosed\n'
+        return real_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert res['ok'], res['error']
+    assert _row(res, 'live_check')['result'] == 'ok'
+
+
+def test_plugin_only_rollback_has_no_plugin_note(tmp_path, monkeypatch):
+    """A plugin-only rollback has no repo, so no plugin identity note is added."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    data = Path(first['data_dir'])
+    _registry(claude, 'clacoto@clacoto', 'b' * 40, '0.2.0')
+    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+                        lambda *args, **kwargs: {'plugin_repo': True, 'key': 'demo'})
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+                        lambda *args, **kwargs: {'installed': False, 'home': str(claude),
+                                                 'error': '', 'commit': '', 'version': ''})
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = ds.deploy_ship('', update=True, data_dir=str(data),
+                         worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'rollback')
+    assert row['result'] == 'ok' and '; plugin ' not in row['detail']
+    payload = json.loads(Path(res['release']['path']).read_text(encoding='utf-8'))
+    assert payload['result'] == 'rolled_back'
+    assert res['release']['result'] == 'rolled_back'
+
+
+def test_plugin_identity_exception_still_marks_rolled_back(tmp_path, monkeypatch):
+    """A plugin identity exception during rollback still marks the release rolled back."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    old_stamp = ds._ship_current_stamp(Path(first['data_dir']))
+    _second_version(repo, remote)
+    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            RuntimeError('identity boom')))
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'rollback')
+    assert row['result'] == 'ok'
+    assert ds._ship_current_stamp(Path(first['data_dir'])) == old_stamp
+    payload = json.loads(Path(res['release']['path']).read_text(encoding='utf-8'))
+    assert payload['result'] == 'rolled_back'
+
+
+def test_non_plugin_identity_rollback_has_no_plugin_note(tmp_path, monkeypatch):
+    """A rollback with identity.plugin_repo false adds no plugin note."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _second_version(repo, remote)
+    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+                        lambda *args, **kwargs: {'plugin_repo': False, 'key': 'demo'})
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+                        lambda *args, **kwargs: {'installed': False, 'home': str(claude),
+                                                 'error': '', 'commit': '', 'version': ''})
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'rollback')
+    assert row['result'] == 'ok' and '; plugin ' not in row['detail']
+
+
+def test_empty_plugin_key_rollback_has_no_plugin_note(tmp_path, monkeypatch):
+    """A rollback with an empty plugin key adds no plugin note."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _second_version(repo, remote)
+    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+                        lambda *args, **kwargs: {'plugin_repo': True, 'key': ''})
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+                        lambda *args, **kwargs: {'installed': False, 'home': str(claude),
+                                                 'error': '', 'commit': '', 'version': ''})
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'rollback')
+    assert row['result'] == 'ok' and '; plugin ' not in row['detail']
+
+
+def test_plugin_installed_info_exception_reports_not_installed(tmp_path, monkeypatch):
+    """An installed-info exception during rollback reports the plugin not installed."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _second_version(repo, remote)
+    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+                        lambda *args, **kwargs: {'plugin_repo': True, 'key': 'demo'})
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            RuntimeError('info boom')))
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'rollback')
+    assert row['result'] == 'ok'
+    assert 'plugin demo is not installed' in row['detail']
+
+
+def test_record_source_unreadable_in_dry_run(tmp_path):
+    """An unreadable service source is an unreadable-records dry-run note."""
+    repo, _remote = _make_repo(tmp_path)
+    (repo / 'service_').mkdir()
+    (repo / 'service_' / 'service.py').mkdir()
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert res['ok'], res['error']
+    commands = [one for one in res['commands'] if 'service records unreadable' in one]
+    assert commands and 'Is a directory' in commands[0]
+
+
+def test_record_source_kwargs_are_rejected_in_dry_run(tmp_path):
+    """A **kwargs ServiceRecord call is refused as unreadable statically."""
+    repo, _remote = _make_repo(tmp_path)
+    service = repo / 'service_' / 'service.py'
+    service.parent.mkdir()
+    service.write_text('from clacoto_tools.systemd_.systemd_service_record import ServiceRecord\n'
+                       'def declare(**kwargs):\n'
+                       '    return ServiceRecord(**kwargs)\n', encoding='utf-8')
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert res['ok'], res['error']
+    commands = [one for one in res['commands'] if 'service records unreadable' in one]
+    assert commands and '**kwargs is not readable statically' in commands[0]
+
+
+def test_record_source_without_declaration_is_a_dry_run_note(tmp_path):
+    """A service source without ServiceRecord is named in a dry-run note."""
+    repo, _remote = _make_repo(tmp_path)
+    service = repo / 'service_' / 'service.py'
+    service.parent.mkdir()
+    service.write_text('print("no record here")\n', encoding='utf-8')
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert res['ok'], res['error']
+    commands = [one for one in res['commands'] if 'service records unreadable' in one]
+    assert commands and 'no ServiceRecord declaration' in commands[0]
+
+
+def test_dry_run_locked_conflict_fails_release_list(tmp_path):
+    """Two roots pinning one library differently fail the dry run as locked_conflict."""
+    repo, _remote = _make_repo(tmp_path)
+    (repo / 'requirements-pinned.txt').write_text('shared==1.0\n', encoding='utf-8')
+    tools = repo / 'clacoto-tools'
+    tools.mkdir()
+    (tools / 'pyproject.toml').write_text(
+        '[project]\nname = "clacoto-tools"\nversion = "0.1.0"\ndependencies = []\n',
+        encoding='utf-8')
+    (tools / 'requirements-pinned.txt').write_text('shared==2.0\n', encoding='utf-8')
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert not res['ok']
+    row = _row(res, 'release_list')
+    assert row['result'] == 'failed' and row['reason'] == 'locked_conflict'
+    assert 'incompatible third-party demands' in row['detail']
+    assert not any(one['step'] == 'build' and one['result'] == 'ok' for one in res['steps'])
+
+
+def test_plugin_update_rc_names_plugin_update_failed(tmp_path, monkeypatch):
+    """A failing claude plugin update fails publish as plugin_update_failed."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    monkeypatch.setenv('FAKE_CLAUDE_FAIL', '1')
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    row = _row(res, 'publish')
+    assert row['result'] == 'failed' and row['reason'] == 'plugin_update_failed'
+    assert 'claude plugin plugin update failed (rc 3)' in row['detail']
+    assert res['release']['result'] == 'checked'
+
+
+def test_resume_publish_failure_keeps_checked_without_rollback(tmp_path, monkeypatch):
+    """A resumed publish failure keeps the release checked and does not roll back."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    claude = tmp_path / 'claude'
+    _registry(claude, 'demo@demo', '0' * 40, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _bump_core_version(repo)
+    _commit(repo, 'pyproject.toml', (repo / 'pyproject.toml').read_text(encoding='utf-8'),
+            'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
+    monkeypatch.setenv('FAKE_CLAUDE_FAIL', '1')
+    second = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                            claude_home=claude)
+    assert not second['ok']
+    assert _row(second, 'publish')['reason'] == 'plugin_update_failed'
+    stamp = ds._ship_current_stamp(Path(first['data_dir']))
+    assert stamp == second['release']['stamp']
+
+    res = ds.deploy_ship(repo, None, update=True, resume=True,
+                         worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert not res['ok']
+    assert res['release']['result'] == 'checked'
+    assert ds._ship_current_stamp(Path(first['data_dir'])) == stamp
+    assert not any(one['step'] == 'rollback' for one in res['steps'])
+
+
+def test_builder_string_error_is_carried_in_result(tmp_path, monkeypatch):
+    """A string builder result names the returned type in the result error."""
+    repo, _remote = _make_repo(tmp_path)
+    _allow_machine_lint(monkeypatch)
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+                        lambda *args, **kwargs: 'not-a-dict')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'build')
+    assert row['result'] == 'failed' and 'builder returned str' in row['detail']
+    assert 'builder returned str' in res['error']
+    _no_current(Path(res['data_dir']))
+
+
+def test_masked_unit_stops_check_before_switch(tmp_path, monkeypatch):
+    """A unit masked to /dev/null fails check and stops before the switch."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('clacoto', may_restart=False)])
+    unit_dir = _unit_dir_path(tmp_path)
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    (unit_dir / 'clacoto.service').symlink_to('/dev/null')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'check')
+    assert row['result'] == 'failed' and 'is masked' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_port_live_without_release_version_fails_live(tmp_path, monkeypatch):
+    """A port record with no matching release package fails live check by that name."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    data = claude / 'plugins' / 'data' / 'clacoto-clacoto'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    record = _service_record('clacoto', command='true', may_restart=False, port=45136,
+                             health='/health')
+    _patch_service_discover(monkeypatch, [record])
+
+    def ask(record, port=None, timeout=None):
+        version = '0.1.0' if record.name == 'clacoto' else ''
+        return {'ok': True, 'json': {'service': record.name, 'version': version}}
+
+    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', ask)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    path = _release_path(first)
+    payload = json.loads(path.read_text(encoding='utf-8'))
+    payload['result'] = 'checked'
+    payload['after_switch'] = {}
+    payload['services']['records'][0]['name'] = 'nomatch'
+    path.write_text(json.dumps(payload), encoding='utf-8')
+
+    res = ds.deploy_ship(repo, None, update=True, resume=True,
+                         worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'live_check')
+    assert row['result'] == 'failed'
+    assert 'no release package version to compare' in row['detail']
+
+
+def _ship(repo, tmp_path, refs=None, **kwargs):
+    """Run deploy_ship with the test's temp worktree root and Claude home by default."""
+    kwargs.setdefault('worktree_root', tmp_path / 'base')
+    kwargs.setdefault('claude_home', tmp_path / 'claude')
+    return ds.deploy_ship(repo, refs, **kwargs)
+
+
+def _no_release_steps(res):
+    """Assert no release-list, build, check or switch step ran (skipped rows are fine)."""
+    assert not any(one['step'] in ('release_list', 'build', 'check', 'switch')
+                   and one['result'] in ('ok', 'failed') for one in res['steps']), res['steps']
+
+
+def _no_current(data_dir):
+    """Assert no current generation link exists in the data directory."""
+    assert not (Path(data_dir) / 'venvs' / 'current').exists()
+
+
+def _discover_run(monkeypatch, payload):
+    """Make the service-record discovery seam in dw answer `payload`."""
+    real_run = dw.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if len(argv) > 2 and argv[1] == '-c' and 'systemd_service_record_discover' in str(argv[2]):
+            return payload
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+
+
+def _allow_machine_lint(monkeypatch):
+    """Keep the real repository lint but answer the machine lint green."""
+    real = ds.deploy_lint
+
+    def lint(repo='', machine=False, data_dir='', claude_home=None, stage='',
+             release_live=False):
+        if machine:
+            return {'ok': True, 'rules': []}
+        return real(repo=repo, machine=machine, data_dir=data_dir,
+                    claude_home=claude_home, stage=stage, release_live=release_live)
+
+    monkeypatch.setattr(ds, 'deploy_lint', lint)
+
+
+def _port_health(monkeypatch, version, name=None):
+    """Answer the health seam with one JSON service answer."""
+    def ask(record, port=None, timeout=None):
+        return {'ok': True, 'json': {'service': name or record.name, 'version': version}}
+    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', ask)
+
+
+def _no_sleep(monkeypatch):
+    """Make the switch's time seam skip sleeps while keeping the real clock."""
+    monkeypatch.setattr(dw, 'time', SimpleNamespace(monotonic=time.monotonic,
+                                                    sleep=lambda seconds: None))
+
+
+def _spawn_waiting(monkeypatch):
+    """Make the spare-port spawn return a process that stays alive until stopped."""
+    class Proc:
+        pid = 999999
+
+        def poll(self):
+            return None
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_spawn',
+                        lambda *args, **kwargs: Proc())
+
+
+def _unit_dir_path(tmp_path):
+    """The user unit directory under the test's temp HOME."""
+    return tmp_path / 'home' / '.config' / 'systemd' / 'user'
+
+
+def _second_version(repo, remote=None):
+    """Bump the synthetic repo version, commit it and push master to its remote."""
+    _bump_core_version(repo)
+    _commit(repo, 'pyproject.toml', (Path(repo) / 'pyproject.toml').read_text(encoding='utf-8'),
+            'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
+
+
+def _release_path(res):
+    """The release list file of the result."""
+    return Path(res['data_dir']) / 'releases' / f"{res['release']['stamp']}.json"
+
+
+def _edit_release(res, change):
+    """Read the release list, apply `change` and write it back."""
+    path = _release_path(res)
+    payload = json.loads(path.read_text(encoding='utf-8'))
+    change(payload)
+    path.write_text(json.dumps(payload), encoding='utf-8')
+
+
+def _fail_systemctl(monkeypatch, action, unit, message):
+    """Make one systemctl action fail with rc 1 while delegating everything else."""
+    real_run = dw.deploy_integrate_shared_run
+    argv_wanted = ['systemctl', '--user', action] + ([unit] if unit else [])
+
+    def run(argv, **kwargs):
+        if list(argv) == argv_wanted:
+            return {'rc': 1, 'timeout': False, 'out': message}
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+
+
+def _unit_second_release(tmp_path, monkeypatch):
+    """First release with old.service, then a second version removing it for new.service."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    records = [_service_record('old', command='true', may_restart=False)]
+
+    def discover(env_python, timeout, log=None):
+        return list(records), ''
+
+    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _second_version(repo, remote)
+    records[:] = [_service_record('new', command='true', may_restart=False)]
+    return repo, claude, records
