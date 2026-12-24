@@ -133,8 +133,9 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
         if resume and not dry_run:
             log.write(f'# resume {main or "(release list)"} at {head}')
         if update and wanted:
-            return _ship_stop(
+            _ship_stop(
                 res, log, 'update_refs', '--update takes no branches or commits', main, base)
+            return _ship_end(res, log, None, main, base)
         if not _ship_integrate_step(
                 res, log, main, base, profile, update, resume, wanted, dry_run):
             return _ship_end(res, log, None, main, base)
