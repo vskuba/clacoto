@@ -68,7 +68,7 @@ def project_db_query(sql: str, env: str = '', service: str = '', params: tuple =
     env_reg = env_reg if env_reg is not None else project_env_registry(base)
     if env_reg is None:
         raise ValueError(f'there is no environment registry: declare {PROJECT_TOOLS_ENV_FILE} '
-                         f'in {base} (project_.project_env)')
+                         f'in {base} (clacoto.project.project_env)')
     services = services if services is not None else project_service_registry(base)
     keys_root = str(project_keys_root(base))
     keys = project_keys(keys_root)
