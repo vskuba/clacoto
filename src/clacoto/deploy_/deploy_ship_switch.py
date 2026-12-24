@@ -1380,18 +1380,34 @@ def _ship_publish_step(res, log, main, head, claude_home, dry_run, profile=None)
     return deploy_integrate_shared_row(res, 'publish', started, 'ok', detail, reason='')
 
 
-def _ship_cleanup_generations(data_dir, payload, log):
+def _ship_cleanup_generations(data_dir, payload, log, res=None):
+    started = time.monotonic()
     try:
         report = claude_plugin_venv_release_cleanup(
             str(data_dir), previous=str(payload.get('previous') or ''))
     except Exception as bad:                         # noqa: BLE001 — cleanup never turns a green release red
         report = {'ok': False, 'error': str(bad) or type(bad).__name__}
     if report.get('ok') is not True:
-        log.write(f'# release cleanup skipped: {report.get("error") or "unknown"}')
+        message = f'skipped: {report.get("error") or "unknown"}'
+        log.write(f'# release cleanup {message}')
+        if res is not None:
+            deploy_integrate_shared_row(
+                res, 'cleanup', started, 'skipped', message, reason='cleanup_skipped')
+        return report
+    old = list(report.get('old') or [])
+    sizes = report.get('sizes') if isinstance(report.get('sizes'), dict) else {}
+    names = ', '.join(f'{name} ({sizes.get(name, 0)} bytes)' for name in old)
+    line = str(report.get('line') or '')
+    log.write('# release cleanup kept: ' + ', '.join(report.get('kept') or []))
+    if old:
+        log.write('# release cleanup old: ' + names)
+        if line:
+            log.write('# release cleanup: ' + line)
     else:
-        log.write('# release cleanup kept: ' + ', '.join(report.get('kept') or []))
-        if report.get('removed'):
-            log.write('# release cleanup removed: ' + ', '.join(report['removed']))
+        log.write('# release cleanup: no old plugin environments')
+    if res is not None:
+        detail = (f'old: {names}; {line}' if old else 'no old plugin environments')
+        deploy_integrate_shared_row(res, 'cleanup', started, 'ok', detail, reason='')
     return report
 
 
@@ -1470,7 +1486,7 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
         _ship_after_switch(
             res, log, main, head, profile, data_dir, claude_home,
             dry_run=False, skip_rows=('publish', 'restart', 'live_check'), payload=payload)
-        _ship_cleanup_generations(data_dir, payload, log)
+        _ship_cleanup_generations(data_dir, payload, log, res)
         return True
     if state == 'after_switch':
         for step in ('release_list', 'build', 'check', 'switch'):
@@ -1486,7 +1502,7 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
         if outcome == 'ok':
             _ship_release_mark(data_dir, payload, 'live', '')
             res['release'].update(result='live')
-            _ship_cleanup_generations(data_dir, payload, log)
+            _ship_cleanup_generations(data_dir, payload, log, res)
             return True
         if outcome == 'publish_failed':
             res['release'].update(result='checked')
@@ -1748,7 +1764,7 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
     if outcome == 'ok':
         _ship_release_mark(data_dir, payload, 'live', '')
         res['release'].update(result='live')
-        _ship_cleanup_generations(data_dir, payload, log)
+        _ship_cleanup_generations(data_dir, payload, log, res)
         return True
     if outcome == 'publish_failed':
         res['release'].update(result='checked', previous=switch_previous)

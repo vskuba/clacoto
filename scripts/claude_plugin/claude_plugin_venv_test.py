@@ -511,7 +511,7 @@ def test_equal_version_different_hash_refreshes_and_keeps_previous_generation(tm
         run=lambda cmd, **kw: (_make_venv_python(cmd),
                                SimpleNamespace(returncode=0, stdout='', stderr=''))[1])
     assert third['ok'], third
-    assert not (venvs / first_stamp).exists()                      # old and unused: removed
+    assert (venvs / first_stamp).is_dir()                          # finished: never removed
     assert (venvs / second_stamp).is_dir()                         # previous: kept
     assert (venvs / third_stamp / 'bin' / 'python').is_file()
 
@@ -783,8 +783,8 @@ def test_new_venv_survives_old_legacy_stamp_downgrade(tmp_path, monkeypatch):
     assert target.is_dir() and (target / 'bin' / 'python').is_file()
 
 
-def test_cleanup_keeps_previous_and_live_generations(tmp_path, monkeypatch):
-    """Old generations stay while the previous or a live process uses them; unknown keeps all."""
+def test_session_cleanup_never_removes_a_finished_generation(tmp_path, monkeypatch):
+    """Session start cleans its own unfinished leftovers but every finished generation stays."""
     data = _versioned_current(tmp_path, '1.0.0@one')
     venvs = data / 'venvs'
     previous = venvs / 'previous@one'
@@ -795,6 +795,11 @@ def test_cleanup_keeps_previous_and_live_generations(tmp_path, monkeypatch):
     old_time = time.time() - 25 * 3600
     for one in (previous, old, live):
         os.utime(one, (old_time, old_time))
+    unfinished = venvs / 'unfinished@one'
+    (unfinished / 'bin').mkdir(parents=True)
+    (unfinished / 'bin' / 'python').write_text('', encoding='utf-8')
+    stale = venvs / '.current-stale'
+    stale.write_text('', encoding='utf-8')
     proc = subprocess.Popen(
         [sys.executable, '-c', 'import time; time.sleep(60)'],
         env={**os.environ, 'VIRTUAL_ENV': str(live)})
@@ -814,8 +819,8 @@ def test_cleanup_keeps_previous_and_live_generations(tmp_path, monkeypatch):
             claude_plugin_venv._venv_cleanup_children(data, keep={'previous@one'})
         finally:
             claude_plugin_venv._venv_lock_release(lock)
-        assert previous.is_dir() and live.is_dir()
-        assert not old.exists(), claude_plugin_venv._venv_live_generations(data)
+        assert previous.is_dir() and live.is_dir() and old.is_dir()
+        assert not unfinished.exists() and not stale.exists()
     finally:
         proc.kill()
         proc.wait(timeout=5)
@@ -826,7 +831,7 @@ def test_cleanup_keeps_previous_and_live_generations(tmp_path, monkeypatch):
         claude_plugin_venv._venv_cleanup_children(data)
     finally:
         claude_plugin_venv._venv_lock_release(lock)
-    assert not live.exists() and not previous.exists()
+    assert previous.is_dir() and live.is_dir() and old.is_dir()
 
     unknown = venvs / 'unknown@one'
     _make_generation(unknown, '1.0.0@unknown')
@@ -841,8 +846,8 @@ def test_cleanup_keeps_previous_and_live_generations(tmp_path, monkeypatch):
     assert unknown.is_dir()
 
 
-def test_release_cleanup_keeps_current_two_newest_and_live(tmp_path, monkeypatch):
-    """Green-release cleanup keeps current, the two newest listed older generations and live ones."""
+def test_release_cleanup_reports_old_and_removes_nothing(tmp_path, monkeypatch):
+    """Green-release cleanup names and sizes the old ones with one command and removes nothing."""
     data = _versioned_current(tmp_path, '1.0.0@current')
     venvs = data / 'venvs'
     old_time = time.time()
@@ -859,24 +864,50 @@ def test_release_cleanup_keeps_current_two_newest_and_live(tmp_path, monkeypatch
 
     assert report['ok'], report
     assert (venvs / 'current').is_symlink()
-    assert (venvs / '1.0.0@old-3').is_dir() and (venvs / '1.0.0@old-2').is_dir()
-    assert (venvs / '1.0.0@old-0').is_dir()
-    assert not (venvs / '1.0.0@old-1').exists()
-    assert '1.0.0@old-1' in report['removed']
-    assert (venvs / '1.0.0@old-3' /
-            claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).is_file()
+    for index in range(4):
+        assert (venvs / f'1.0.0@old-{index}').is_dir()
+    assert report['removed'] == []
+    assert report['old'] == ['1.0.0@old-1']
+    assert report['bytes'] == report['sizes']['1.0.0@old-1'] > 0
+    assert '1.0.0@old-1' in report['line']
+    assert 'cct deploy_.deploy_env --apply' in report['line']
 
 
-def test_release_cleanup_keeps_the_previous_generation_without_a_list(tmp_path, monkeypatch):
-    """The first release replaces a generation older than release lists: it stays as the way back."""
+def test_release_cleanup_keeps_previous_under_a_fresh_sibling_name(tmp_path, monkeypatch):
+    """A previous generation stored under a fresh sibling name is still the way back and is not reported."""
+    data = _versioned_current(tmp_path, '1.0.0@current')
+    venvs = data / 'venvs'
+    previous = venvs / '1.0.0@previous~42'
+    _make_generation(previous, '1.0.0@previous')
+    (previous / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+        json.dumps(_release('1.0.0@previous', [])), encoding='utf-8')
+    old_time = time.time()
+    for index in range(3):
+        older = venvs / f'1.0.0@older-{index}'
+        _make_generation(older, f'1.0.0@older-{index}')
+        (older / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+            json.dumps(_release(f'1.0.0@older-{index}', [])), encoding='utf-8')
+        os.utime(older, (old_time - (index + 1) * 60, old_time - (index + 1) * 60))
+    monkeypatch.setattr(claude_plugin_venv, '_venv_live_generations', lambda data: set())
+    report = claude_plugin_venv.claude_plugin_venv_release_cleanup(
+        data, previous='1.0.0@previous')
+
+    assert report['ok'] and report['old'] == ['1.0.0@older-2'], report
+    assert previous.is_dir()
+    assert all((venvs / f'1.0.0@older-{index}').is_dir() for index in range(3))
+
+
+def test_release_cleanup_leaves_unknown_generations_alone(tmp_path, monkeypatch):
+    """A generation without a release list is unknown: previous and older both stay unreported."""
     data = _versioned_current(tmp_path, '1.0.0@current')
     for name in ('1.0.0@previous', '1.0.0@older'):
         _make_generation(data / 'venvs' / name, name)
     monkeypatch.setattr(claude_plugin_venv, '_venv_live_generations', lambda data: set())
     report = claude_plugin_venv.claude_plugin_venv_release_cleanup(data, previous='1.0.0@previous')
 
-    assert report['ok'] and report['removed'] == ['1.0.0@older'], report
+    assert report['ok'] and report['removed'] == [] and report['old'] == [], report
     assert (data / 'venvs' / '1.0.0@previous').is_dir()
+    assert (data / 'venvs' / '1.0.0@older').is_dir()
 
 
 def test_cleanup_logs_when_more_than_four_generations_stay(tmp_path):
@@ -1333,6 +1364,81 @@ def test_session_start_accepts_a_release_generation_as_current(tmp_path):
 
     claude_plugin_venv._venv_cleanup_children(data)
     assert (data / 'venvs' / release_stamp).is_dir()
+
+
+def test_release_build_over_a_finished_old_generation_moves_it_to_trash(
+        tmp_path, monkeypatch):
+    """Building the same stamp over an old finished generation trashes it; the new one keeps the name."""
+    data = tmp_path / 'data'
+    stamp = '1.0.0@same'
+    old = data / 'venvs' / stamp
+    _make_generation(old, stamp)
+    (old / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+        json.dumps(_release(stamp, [])), encoding='utf-8')
+    original = (old / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(
+        encoding='utf-8')
+    trash_parent = tmp_path / 'trash-home'
+    monkeypatch.setenv('XDG_DATA_HOME', str(trash_parent))
+
+    def fake_run(argv, log, run=None, timeout=None):
+        if '-m' in argv and 'venv' in argv:
+            target = Path(argv[-1])
+            (target / 'bin').mkdir(parents=True, exist_ok=True)
+            python = target / 'bin' / 'python'
+            python.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+            python.chmod(0o755)
+
+    monkeypatch.setattr(claude_plugin_venv, '_venv_run', fake_run)
+    monkeypatch.setattr(claude_plugin_venv, 'claude_plugin_venv_probe',
+                        lambda *args, **kwargs: (True, ''))
+    release = _release(stamp, [{'name': 'clacoto', 'version': '1.0.0',
+                                'source': str(tmp_path / 'core'), 'commit': '0' * 40}])
+    built = claude_plugin_venv.claude_plugin_venv_release_build(
+        data, release, timeout=60)
+
+    assert built['ok'], built
+    assert Path(built['path']) == old and old.is_dir()
+    assert built.get('trashed') == str(old)
+    trashed = trash_parent / 'Trash' / 'files' / old.name
+    if not trashed.is_dir():
+        trashed = next(one for one in (trash_parent / 'Trash' / 'files').iterdir()
+                       if one.name.startswith(old.name))
+    assert (trashed / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).read_text(
+        encoding='utf-8') == original
+    assert (old / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).is_file()
+    switched = claude_plugin_venv.claude_plugin_venv_release_switch(data, stamp)
+    assert switched['ok'], switched
+    assert Path(os.readlink(data / 'venvs' / 'current')).name == stamp
+
+
+def test_session_build_leaves_every_finished_old_generation(tmp_path):
+    """A session build plants finished old generations and removes none, even the same-stamp one."""
+    data = _old_venv(tmp_path)
+    stamp = claude_plugin_venv.claude_plugin_venv_stamp(ROOT)
+    venvs = data / 'venvs'
+    venvs.mkdir(parents=True)
+    same = venvs / stamp
+    _make_generation(same, stamp)
+    (same / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+        json.dumps(_release(stamp, [])), encoding='utf-8')
+    older = venvs / '1.0.0@older'
+    _make_generation(older, '1.0.0@older')
+    (older / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+        json.dumps(_release('1.0.0@older', [])), encoding='utf-8')
+    old_time = time.time() - 25 * 3600
+    os.utime(same, (old_time, old_time))
+    os.utime(older, (old_time, old_time))
+
+    def fake(cmd, **kw):
+        _make_venv_python(cmd)
+        return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+    report = claude_plugin_venv.claude_plugin_venv_sync(
+        ROOT, data, create_missing=False, run=fake)
+
+    assert report['ok'], report
+    assert same.is_dir() and older.is_dir()
+    assert Path(os.readlink(venvs / 'current')).name != same.name
 
 
 # ------------------------------------------------------------------ helpers

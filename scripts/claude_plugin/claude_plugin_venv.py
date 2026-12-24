@@ -60,6 +60,7 @@ CLAUDE_PLUGIN_VENV_ROOT = Path(__file__).resolve().parents[2]
 # (docs/rule/ecosystem.md, pinned dependencies).
 CLAUDE_PLUGIN_VENV_PINNED = 'requirements-pinned.txt'
 CLAUDE_PLUGIN_VENV_UPDATE_COMMAND = 'cct deploy_.deploy_ship <repo> --update'
+CLAUDE_PLUGIN_VENV_OLD_COMMAND = 'cct deploy_.deploy_env --apply'
 
 # The unpinned floors remain only as a fallback for an older plugin cache without the export.
 CLAUDE_PLUGIN_VENV_FLOORS = ('requirements-tools.txt', 'requirements-doc.txt')
@@ -769,8 +770,8 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
     if not isinstance(locked, dict):
         report['error'] = 'release list locked table is not an object'
         return report
-    target = _venv_build_target(data, stamp)
-    if _venv_is_current_target(data, _venv_dir_name(stamp)):
+    if _venv_is_current_target(data, _venv_dir_name(stamp)) or \
+            _venv_release_active_stamp(data) == stamp:
         report['error'] = f'release environment {stamp} is already current; refusing to build over it'
         return report
     seconds = float(timeout) if timeout is not None else CLAUDE_PLUGIN_VENV_INSTALL_TIMEOUT
@@ -781,11 +782,20 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
     try:
         venvs = _venv_venvs_dir(data)
         venvs.mkdir(parents=True, exist_ok=True)
+        target = venvs / _venv_dir_name(stamp)
         if target.exists() or target.is_symlink():
             if _venv_is_current_target(data, target.name):
                 report['error'] = f'release environment {stamp} is current; refusing to replace it'
                 return report
-            shutil.rmtree(target)
+            if _venv_is_finished(target):
+                if not _venv_trash_finished_target(target):
+                    report['error'] = (
+                        f'old finished release environment {target.name} could not be moved to '
+                        'the trash; refusing to build over it')
+                    return report
+                report['trashed'] = str(target)
+            else:
+                shutil.rmtree(target)
         log = data / CLAUDE_PLUGIN_VENV_LOG_FILE
         _venv_run([str(python or sys.executable), '-m', 'venv', str(target)], log, run, seconds)
         venv_python = target / 'bin' / 'python'
@@ -806,9 +816,12 @@ def claude_plugin_venv_release_build(data_dir, release, timeout=None, run=None, 
                            json.dumps(payload, sort_keys=True, separators=(',', ':'),
                                       ensure_ascii=True))
         _venv_write_atomic(target / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE, stamp)
+        detail = (f'built {stamp} from {len(packages)} package(s), '
+                  f'{len(locked)} locked package(s)')
+        if report.get('trashed'):
+            detail += f'; moved old generation to the trash: {Path(report["trashed"]).name}'
         report.update({'ok': True, 'path': str(target), 'python': str(venv_python),
-                       'detail': f'built {stamp} from {len(packages)} package(s), '
-                                 f'{len(locked)} locked package(s)'})
+                       'detail': detail})
         return report
     except Exception as exc:                            # noqa: BLE001 — build failure is a report
         report['error'] = str(exc) or type(exc).__name__
@@ -843,7 +856,7 @@ def claude_plugin_venv_release_switch(data_dir, stamp, run=None) -> dict:
     if not stamp:
         report['error'] = 'release switch needs a stamp'
         return report
-    target = _venv_venvs_dir(data) / _venv_dir_name(stamp)
+    target = _venv_release_target(data, stamp)
     report['path'] = str(target)
     if not target.is_dir() or target.is_symlink():
         report['error'] = f'release environment {stamp} is missing'
@@ -894,19 +907,22 @@ def claude_plugin_venv_release_switch(data_dir, stamp, run=None) -> dict:
 
 
 def claude_plugin_venv_release_cleanup(data_dir, previous='') -> dict:
-    """After a green release keep current, the previous one and the two newest older listed generations.
+    """Report old environments after a green release; never remove one.
 
-    Search: clean release environments, keep two old generations, remove old release venvs,
-    never remove a generation a running service uses.
+    Search: release environment report, old release venvs, move old release environments to
+    trash, keep two old generations.
 
-    Only complete release generations (a matching release list and active stamp) count among the
-    older generations. `previous`, the generation this release replaced, stays even without a list:
-    it may be older than release lists and is the way back. Every other older directory is removed
-    unless the current link or a live process names it. An unreadable current link or an unknown process table keeps everything.
+    Current, `previous`, the two newest older listed generations and every generation named by
+    a live process are kept. What remains is reported with its size and the one-line command
+    that moves it to the trash by hand. Only complete release generations (a matching release
+    list and active stamp) count as listed; a directory without a release list is left alone.
+    An unreadable current link, an unknown process table or a held build lock reports an error
+    and moves nothing.
     """
     data = Path(data_dir)
     venvs = _venv_venvs_dir(data)
-    report = {'ok': False, 'kept': [], 'removed': [], 'error': None}
+    report = {'ok': False, 'kept': [], 'old': [], 'removed': [], 'sizes': {},
+              'bytes': 0, 'line': '', 'error': None}
     if not venvs.is_dir():
         report['ok'] = True
         return report
@@ -920,11 +936,13 @@ def claude_plugin_venv_release_cleanup(data_dir, previous='') -> dict:
         report['error'] = 'live process table is unavailable; keeping every generation'
         return report
     lock = _venv_lock_file(data)
-    if not _venv_lock_acquire(lock, CLAUDE_PLUGIN_VENV_SYNC_WAIT_SECONDS):
+    if not _venv_lock_acquire(lock, 0):
         report['error'] = 'another plugin venv build holds the build lock'
         return report
     try:
         listed = []
+        keep = {current}
+        previous_raw = str(previous or '')
         try:
             entries = list(venvs.iterdir())
         except OSError as bad:
@@ -935,40 +953,43 @@ def claude_plugin_venv_release_cleanup(data_dir, previous='') -> dict:
                 continue
             if not entry.is_dir() or entry.name in live:
                 continue
-            release_file = entry / CLAUDE_PLUGIN_VENV_RELEASE_FILE
-            active_file = entry / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE
+            stamp = _venv_release_stamp(entry)
+            if not stamp:
+                continue
+            if previous_raw and (entry.name in (previous_raw, _venv_dir_name(previous_raw))
+                                 or stamp == previous_raw):
+                keep.add(entry.name)
+                continue
             try:
-                if not release_file.is_file() or not active_file.is_file():
-                    continue
-                stored = json.loads(release_file.read_text(encoding='utf-8'))
-                active = active_file.read_text(encoding='utf-8').strip()
                 mtime = entry.stat().st_mtime
-            except (OSError, ValueError):
+            except OSError:
                 continue
-            if isinstance(stored, dict) and str(stored.get('stamp') or '') == entry.name \
-                    and active == entry.name:
-                listed.append((mtime, entry))
+            listed.append((mtime, entry))
         listed.sort(key=lambda one: one[0], reverse=True)
-        keep = {current, *[entry.name for _mtime, entry in listed[:2]]}
-        if previous:
-            keep.add(_venv_dir_name(str(previous)))
+        newest = [entry.name for _mtime, entry in listed[:2]]
+        keep.update(newest)
         keep.update(live)
-        for entry in entries:
-            if entry.name in keep or entry.name == CLAUDE_PLUGIN_VENV_CURRENT_LINK:
-                continue
-            if entry.is_symlink() or not entry.is_dir():
-                continue
+        old = [entry for _mtime, entry in listed if entry.name not in keep]
+        for entry in old:
             try:
-                shutil.rmtree(entry)
-                report['removed'].append(entry.name)
-            except OSError as bad:
-                report['error'] = f'cannot remove {entry.name}: {bad}'
+                report['sizes'][entry.name] = _venv_directory_size(entry)
+            except OSError:
+                report['sizes'][entry.name] = 0
+            report['old'].append(entry.name)
+        report['old'].sort()
+        report['sizes'] = {name: report['sizes'][name] for name in report['old']}
+        report['bytes'] = sum(report['sizes'].values())
+        if report['old']:
+            named = ', '.join(
+                f'{name} ({report["sizes"].get(name, 0)} bytes)' for name in report['old'])
+            report['line'] = (
+                f'clacoto layer: {len(report["old"])} old plugin environment(s) kept for the '
+                f'trash: {named}; move them by hand: {CLAUDE_PLUGIN_VENV_OLD_COMMAND}')
         report['kept'] = sorted(keep)
         report['ok'] = report['error'] is None
         return report
     finally:
         _venv_lock_release(lock)
-
 
 def claude_plugin_venv_ensure(root=None, data=None, python=None, now=None) -> dict:
     """Ensure the plugin venv for a start: a working venv is used at once; never builds, never waits.
@@ -1338,17 +1359,135 @@ def _venv_is_current_target(data: Path, name: str) -> bool:
         return False
 
 
-def _venv_build_target(data: Path, stamp: str) -> Path:
-    """The directory to build: `venvs/<stamp>`, or a fresh sibling when that is already current.
+def _venv_is_finished(entry: Path) -> bool:
+    """Whether a generation carries the metadata of a finished environment."""
+    try:
+        return ((entry / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).is_file()
+                or (entry / CLAUDE_PLUGIN_VENV_RELEASE_FILE).is_file())
+    except OSError:
+        return False
 
-    A lying stamp on the active venv needs a rebuild beside it; a sibling generation keeps the
-    current venv intact until the new probe passes, and the stable link still selects it.
+
+def _venv_build_target(data: Path, stamp: str) -> Path:
+    """The directory to build: `venvs/<stamp>`, or a fresh sibling when that is taken.
+
+    A lying stamp on the active venv needs a rebuild beside it, and an older finished generation
+    with the same name is the way back and is never built over. Both get a fresh sibling: the
+    current generation stays intact and the old one is not touched until the new probe passes.
+    Only an unfinished directory is reused (and cleared by the builder as its own failed build).
     """
     base = _venv_dir_name(stamp)
-    target = _venv_venvs_dir(data) / base
-    if _venv_is_current_target(data, base) and target.exists():
-        target = _venv_venvs_dir(data) / f'{base}~{time.time_ns()}'
+    venvs = _venv_venvs_dir(data)
+    target = venvs / base
+    if target.exists() or target.is_symlink():
+        if _venv_is_current_target(data, base) or _venv_is_finished(target):
+            target = venvs / f'{base}~{time.time_ns()}'
     return target
+
+
+def _venv_release_stamp(entry: Path) -> str:
+    """The stamp a complete listed generation carries, or '' when it is not a listed one.
+
+    A fresh sibling built beside an existing generation keeps the stamp inside its metadata;
+    its directory name is `<stamp>~<nanoseconds>`, so the name is accepted either exact or with
+    that suffix.
+    """
+    release_file = entry / CLAUDE_PLUGIN_VENV_RELEASE_FILE
+    active_file = entry / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE
+    try:
+        if not release_file.is_file() or not active_file.is_file():
+            return ''
+        stored = json.loads(release_file.read_text(encoding='utf-8'))
+        active = active_file.read_text(encoding='utf-8').strip()
+    except (OSError, ValueError):
+        return ''
+    stamp = str(stored.get('stamp') or '') if isinstance(stored, dict) else ''
+    if not stamp or active != stamp:
+        return ''
+    base = _venv_dir_name(stamp)
+    if entry.name != base and not entry.name.startswith(base + '~'):
+        return ''
+    return stamp
+
+
+def _venv_release_target(data: Path, stamp: str) -> Path:
+    """The newest complete generation for a stamp, exact or a fresh sibling built beside an old one."""
+    venvs = _venv_venvs_dir(data)
+    base = _venv_dir_name(stamp)
+    entries = []
+    try:
+        entries = list(venvs.iterdir())
+    except OSError:
+        return venvs / base
+    candidates = []
+    for entry in entries:
+        if entry.name != base and not entry.name.startswith(base + '~'):
+            continue
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        if entry.name != base and _venv_release_stamp(entry) != stamp:
+            continue
+        try:
+            mtime = entry.stat().st_mtime_ns
+        except OSError:
+            mtime = 0
+        candidates.append((mtime, entry))
+    if not candidates:
+        return venvs / base
+    candidates.sort(key=lambda one: one[0], reverse=True)
+    return candidates[0][1]
+
+
+def _venv_directory_size(path: Path) -> int:
+    """Total bytes under one generation; unreadable entries count as none."""
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(root, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _venv_trash_finished_target(path: Path) -> bool:
+    """Move a finished generation to the trash through the shared move; False when it cannot."""
+    try:
+        from clacoto.deploy_.deploy_trash import deploy_trash_move, deploy_trash_prepare
+    except ImportError:
+        return False
+    try:
+        trash, use_gio = deploy_trash_prepare(None, path)
+        return deploy_trash_move(path, trash, use_gio, time.time())
+    except OSError:
+        return False
+
+
+def _venv_lock_busy(lock: Path) -> bool:
+    """Whether another process holds the build lock, without creating or taking the file."""
+    try:
+        fd = os.open(str(lock), os.O_RDONLY)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except OSError:
+            return True
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        return False
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
 
 
 def _venv_switch_current(data: Path, key: str) -> None:
@@ -1569,25 +1708,18 @@ def _venv_live_generations(data: Path):
 
 
 def _venv_cleanup_children(data: Path, keep=()) -> None:
-    """Remove only unused, old generations; caller holds the new build lock.
+    """Remove only unfinished build leftovers; caller holds the new build lock.
 
-    The current and previous generations and any generation referenced by a live process are
-    kept. A finished generation (`<stamp>` metadata present) is removed only when it is older
-    than a day; a half-built directory without the metadata may go immediately under the lock.
-    If more than four generations remain, one line is appended to the install log.
+    A finished generation (active stamp or release list present) is never removed here, whatever
+    its age: its way back is a person's command into the trash. A half-built directory without
+    the metadata is this builder's own failed attempt and may go immediately under the lock.
+    Stale `.current-*` temporary links go as they always did. If more than four generations
+    remain, one line is appended to the install log.
     """
     venvs = _venv_venvs_dir(data)
     if not venvs.is_dir():
         return
-    try:
-        current = Path(os.readlink(_venv_current_link(data))).name
-    except OSError:
-        current = ''
     keep_names = {name for name in keep if name}
-    if current:
-        keep_names.add(current)
-    live = _venv_live_generations(data)
-    now = time.time()
     try:
         entries = list(venvs.iterdir())
     except OSError:
@@ -1606,20 +1738,8 @@ def _venv_cleanup_children(data: Path, keep=()) -> None:
             is_dir = entry.is_dir() and not entry.is_symlink()
         except OSError:
             continue
-        if not is_dir or live is None or name in live:
+        if not is_dir or _venv_is_finished(entry):
             continue
-        try:
-            finished = ((entry / CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).is_file()
-                        or (entry / CLAUDE_PLUGIN_VENV_RELEASE_FILE).is_file())
-        except OSError:
-            continue
-        if finished:
-            try:
-                age = now - entry.stat().st_mtime
-            except OSError:
-                continue
-            if age < CLAUDE_PLUGIN_VENV_KEEP_SECONDS:
-                continue
         try:
             shutil.rmtree(entry)
         except OSError:

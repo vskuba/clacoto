@@ -597,6 +597,48 @@ def test_real_release_going_back_builds_the_earlier_list_again(tmp_path, monkeyp
     assert done.returncode == 0 and done.stdout.strip() == '0.1.0', done.stderr
 
 
+def test_real_release_never_removes_planted_finished_old_environments(tmp_path, monkeypatch):
+    """A whole trial release leaves every planted finished old environment on disk and reports them."""
+    repo, _remote = _make_release_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _use_real_release_env(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    data = Path(first['data_dir'])
+    venvs = data / 'venvs'
+    old_time = time.time() - 10 * 24 * 3600
+    planted = []
+    for index in range(3):
+        stamp = f'0.0.1@planted-{index}'
+        target = venvs / stamp
+        (target / 'bin').mkdir(parents=True)
+        (target / 'bin' / 'python').write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+        (target / 'bin' / 'python').chmod(0o755)
+        (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_ACTIVE_STAMP_FILE).write_text(
+            stamp, encoding='utf-8')
+        (target / claude_plugin_venv.CLAUDE_PLUGIN_VENV_RELEASE_FILE).write_text(
+            json.dumps({'stamp': stamp, 'packages': [], 'locked': {}}), encoding='utf-8')
+        os.utime(target, (old_time - index * 3600, old_time - index * 3600))
+        planted.append(target)
+    pyproject = repo / 'pyproject.toml'
+    _bump_core_version(repo)
+    _commit(repo, 'pyproject.toml', pyproject.read_text(encoding='utf-8'), 'bump core')
+    _git(repo, 'push', '-q', 'origin', 'master')
+
+    second = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                            claude_home=claude)
+
+    assert second['ok'], second['error']
+    assert all(one.is_dir() for one in planted)
+    row = _row(second, 'cleanup')
+    assert row['result'] == 'ok'
+    assert '0.0.1@planted-2' in row['detail']
+    assert 'cct deploy_.deploy_env --apply' in row['detail']
+    log = Path(second['log']).read_text(encoding='utf-8')
+    assert '0.0.1@planted-2' in log and 'cct deploy_.deploy_env --apply' in log
+
+
 def test_real_release_first_release_over_old_unit_same_port_is_green(tmp_path, monkeypatch):
     """Proof: old env unit under another name on the same port is stopped, replaced, and green."""
     repo, _remote = _make_release_repo(tmp_path)
