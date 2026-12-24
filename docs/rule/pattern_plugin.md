@@ -29,7 +29,7 @@ package folder is still a plugin and gets a finding; the manifest says what it c
 ## 3. Where it lives
 
 At the repository root: `.claude-plugin/plugin.json`, `pyproject.toml` and the package folder
-`<snake_case name>/__init__.py`. Skills live under `skills/<name>/SKILL.md`; hooks live under
+`src/<snake_case name>/__init__.py`. Skills live under `skills/<name>/SKILL.md`; hooks live under
 `hooks/` and their commands are listed in `hooks/hooks.json`. The `lekalo14` pattern is `plugin` and
 its validators are in `.lekalo14/validators/`; this page describes the kind.
 
@@ -44,9 +44,11 @@ our set already shares:
 
 Our rule is stricter than that reference: `name`, `version`, `description`, `author`, `repository`
 and `keywords` are all required, because all our manifests already carry them. The package folder is
-the snake_case form of the manifest name at the repository root, not under `src/`; this is an owner
-decision for our plugins. An add-on names the base plugin in `dependencies` and carries
-`clacoto.min_api_level` and `clacoto.min_base_version`; the base plugin `clacoto` carries neither.
+the snake_case form of the manifest name under `src/`, and its `__init__.py` must exist. The manifest
+name must start with `clacoto` and equal the `pyproject.toml` `[project] name`; the manifest version
+must equal the `pyproject.toml` `[project] version`. An add-on names the base plugin in `dependencies`
+and carries `clacoto.min_api_level` and `clacoto.min_base_version`; the base plugin `clacoto` carries
+neither.
 
 The first line of each block names the file; copy the rest. The sample is a complete repository:
 
@@ -75,7 +77,7 @@ version = "0.1.0"
 ```
 
 ```python
-# file: sample_plugin/__init__.py
+# file: src/sample_plugin/__init__.py
 """The sample plugin package."""
 ```
 
@@ -83,9 +85,9 @@ version = "0.1.0"
 
 | Rule | Level | Checked | What is right | Why |
 |------|-------|---------|---------------|-----|
-| `plugin_folder` | stop | `lekalo14` | the repository root has `<snake_case name>/__init__.py` | a package under `src/` is not what the plugin layout expects |
-| `plugin_name` | stop | `lekalo14` | the manifest name equals the `pyproject.toml` `[project] name` | two names for one plugin make the install ambiguous |
-| `plugin_version` | stop | `lekalo14` | the manifest version equals the `pyproject.toml` `[project] version` | a release must not ship two versions |
+| package folder (`internal.file_exists`) | stop | `lekalo14` | `src/<snake_case name>/__init__.py` exists | the package folder is the importable part the plugin ships |
+| manifest name (`internal.value_found`) | stop | `lekalo14` | the manifest name starts with `clacoto` and equals the `pyproject.toml` `[project] name` | two names for one plugin make the install ambiguous |
+| manifest version (`internal.value_found`) | stop | `lekalo14` | the manifest version equals the `pyproject.toml` `[project] version` | a release must not ship two versions |
 | `plugin_hooks` | stop | `lekalo14` | every skill is `skills/<name>/SKILL.md` and every hook command target exists | a missing skill page or hook file breaks the plugin at run time |
 | `plugin_base` | stop | `lekalo14` | an add-on names `clacoto@clacoto` and carries both base bounds; the base carries neither | an add-on without bounds accepts a base it was never tested with |
 | `plugin_fields` | stop | `lekalo14` | the manifest carries the required official name and the fields all our plugins share | a manifest without its metadata is hard to list, install and trust |
@@ -98,7 +100,7 @@ only way to silence a finding there; it names the manifest, the fault and the re
 
 ```yaml
 .claude-plugin/plugin.json:
-  plugin_name: the published name differs while the migration lasts
+  plugin_hooks: the hook target is shipped by an installed add-on
 ```
 
 The entry names the reason and the end of the exception; a reason that hides a real mismatch is
@@ -107,7 +109,7 @@ still the reviewer's question.
 ## 7. Moving old ones
 
 1. Add `.claude-plugin/plugin.json` with the shared fields and the base dependency.
-2. Move the package to `<snake_case name>/__init__.py` at the repository root.
+2. Put the package at `src/<snake_case name>/__init__.py`.
 3. Make the manifest name and version equal to `pyproject.toml`.
 4. Put every skill under `skills/<name>/SKILL.md` and every hook target under the path named in
    `hooks/hooks.json`.

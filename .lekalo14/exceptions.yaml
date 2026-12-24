@@ -1,5 +1,3 @@
-.claude-plugin/plugin.json:
-  plugin_folder: the package leaves src/ in its own change
 docs/tool/tool_typo.md:
   page_cyrillic: Russian examples are data for the typo check
 docs/tool/tool_cost.md:

@@ -120,8 +120,25 @@ plugin:
   description: The manifest of the plugin
   files: ".claude-plugin/plugin.json"
   text:
-    contain: ['"name": "*"*', '"version": "*"*', '"description": "*"*', '"author": *', '"repository": "*"*', '"keywords": *']
-  validators: [plugin_folder, plugin_name, plugin_version, plugin_hooks, plugin_base]
+    contain:
+      - '"name": "clacoto*"*'
+      - '"version": "*"*'
+      - '"description": "*"*'
+      - '"author": *'
+      - '"repository": "*"*'
+      - '"keywords": *'
+  validators:
+    - internal.value_found:
+        line: '"name": "clacoto*",'
+        in: "pyproject.toml"
+        as: 'name = "clacoto{value}"'
+    - internal.value_found:
+        line: '"version": "*",'
+        in: "pyproject.toml"
+        as: 'version = "{value}"'
+    - internal.file_exists: {path: "src/clacoto/__init__.py"}
+    - plugin_hooks
+    - plugin_base
 
 docs_link:
   description: The core package's link to the repository docs

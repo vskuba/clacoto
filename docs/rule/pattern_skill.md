@@ -67,7 +67,7 @@ python -m tool_.tool_find "sample"
 | `skill_fields` | stop | `lekalo14` | `name` and `description` are present, and `description` plus `when_to_use` stays within 1,536 characters | a skill without its description is not discoverable, and a long one is cut off |
 | `skill_command` | stop | `lekalo14` | every module named by `python -m` or `cct` in a code block or an inline code span exists in the project; one plain word (`pytest`, `find`) is not a layer module | a command that names a missing module is a dead end |
 | `skill_link` | stop | `lekalo14` | every relative Markdown link leads to an existing file | a moved page leaves the reader with a broken link |
-| `skill_unique` | stop | `lekalo14` | the skill name appears once among the skills of one plugin | two skills with one name make the choice ambiguous |
+| skill name unique (`internal.value_unique`) | stop | `lekalo14` | the skill name appears once among the skills of one plugin | two skills with one name make the choice ambiguous |
 
 ## 6. Exceptions
 
