@@ -1142,15 +1142,21 @@ def _ship_release_rollback(res, log, main, data_dir, payload, claude_home, previ
         return False
     restore_error = _ship_service_restore_snapshot(
         res, log, main, data_dir, payload, profile or {})
-    if restore_error:
-        restore_error = f'; after rollback: {restore_error}'
     note = _ship_plugin_rollback_note(main, claude_home, previous)
-    message = f'rolled back to {previous}: {reason}{restore_error}'
+    rolled_back = f'rolled back to {previous}: {reason}'
     if note:
-        message += f'; {note}'
+        rolled_back += f'; {note}'
+    message = rolled_back
+    if restore_error:
+        message += f'; after rollback: {restore_error}'
     _ship_release_mark(data_dir, payload, 'rolled_back', message)
     res['release'].update(result='rolled_back')
-    deploy_integrate_shared_row(res, 'rollback', started, 'ok', message, reason='rolled_back')
+    deploy_integrate_shared_row(res, 'rollback', started, 'ok', rolled_back, reason='rolled_back')
+    if restore_error:
+        deploy_integrate_shared_row(res, 'rollback_restore', started, 'failed',
+                                    f'after rollback: {restore_error}',
+                                    reason='rollback_restore_failed',
+                                    error=restore_error, tail=restore_error)
     res['error'] = message
     return False
 

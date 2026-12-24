@@ -521,6 +521,8 @@ def test_switch_lock_replaced_stops_before_the_link_moves(tmp_path, monkeypatch)
     assert row['result'] == 'failed' and row['reason'] == 'lock_replaced'
     assert 'lock was replaced' in row['detail']
     _no_current(Path(res['data_dir']))
+    payload = json.loads(_release_path(res).read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed' and 'lock was replaced' in payload['reason']
 
 
 def test_first_release_with_red_live_check_has_no_previous_to_roll_back(tmp_path):
@@ -571,6 +573,8 @@ def test_rollback_switch_failure_names_the_previous(tmp_path, monkeypatch):
     assert row['result'] == 'failed' and row['reason'] == 'rollback_failed'
     assert f'rollback switch to {old_stamp} failed: rollback broke' in row['detail']
     assert ds._ship_current_stamp(data) == res['release']['stamp']
+    payload = json.loads(_release_path(res).read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed' and 'rollback broke' in payload['reason']
 
 
 def test_second_run_resets_a_failed_attempts_services(tmp_path):
@@ -580,6 +584,7 @@ def test_second_run_resets_a_failed_attempts_services(tmp_path):
     first = _ship(repo, tmp_path, update=True)
     assert not first['ok']
     assert _row(first, 'switch')['result'] == 'failed'
+    assert 'fake switch red' in _row(first, 'switch')['detail']
     data = Path(first['data_dir'])
     payload = json.loads((data / 'releases' /
                           f"{first['release']['stamp']}.json").read_text(encoding='utf-8'))
@@ -665,6 +670,9 @@ def test_service_discover_errors_are_a_check_failure(tmp_path, monkeypatch):
     assert not res['ok']
     assert 'service records cannot be read: ext: bad record' in _row(res, 'check')['detail']
     _no_current(Path(res['data_dir']))
+    payload = json.loads(_release_path(res).read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed'
+    assert 'service records cannot be read' in payload['reason']
 
 
 def test_live_check_pid_change_rolls_back_with_no_previous(tmp_path, monkeypatch):
@@ -725,6 +733,7 @@ def test_publish_timeout_is_a_publish_failure(tmp_path, monkeypatch):
     assert _row(res, 'switch')['result'] == 'ok'
     row = _row(res, 'publish')
     assert row['result'] == 'failed' and row['reason'] == 'publish_timeout'
+    assert 'slow' in row['detail']
     assert res['release']['result'] == 'checked'
     assert ds._ship_current_stamp(Path(res['data_dir'])) == res['release']['stamp']
 
@@ -2810,6 +2819,8 @@ def test_masked_unit_stops_check_before_switch(tmp_path, monkeypatch):
     row = _row(res, 'check')
     assert row['result'] == 'failed' and 'is masked' in row['detail']
     _no_current(Path(res['data_dir']))
+    payload = json.loads(_release_path(res).read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed' and 'is masked' in payload['reason']
 
 
 def test_port_live_without_release_version_fails_live(tmp_path, monkeypatch):
@@ -2846,6 +2857,385 @@ def test_port_live_without_release_version_fails_live(tmp_path, monkeypatch):
     row = _row(res, 'live_check')
     assert row['result'] == 'failed'
     assert 'no release package version to compare' in row['detail']
+
+
+def test_rollback_restores_every_unit_state_and_current_byte_for_byte(tmp_path, monkeypatch):
+    """A rollback puts back files, links, masks, enabled, active, PIDs and current byte for byte."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    records = [
+        _service_record('runon', command='true'),
+        _service_record('runoff', command='true'),
+        _service_record('stopon', command='true'),
+        _service_record('stopoff', command='true'),
+        _service_record('masked', command='true'),
+        _service_record('absent', command='true'),
+        _service_record('timer', command='true', schedule='*:0/5'),
+    ]
+    monkeypatch.setattr(dw, '_ship_service_discover',
+                        lambda env_python, timeout, log=None: (list(records), ''))
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    old_stamp = ds._ship_current_stamp(Path(first['data_dir']))
+    unit_dir = _unit_dir_path(tmp_path)
+    units = ['runon.service', 'runoff.service', 'stopon.service', 'stopoff.service',
+             'masked.service', 'absent.service', 'timer.service', 'timer.timer']
+    for name in ('runon', 'runoff', 'stopon', 'stopoff', 'timer'):
+        suffixes = ['.service'] + (['.timer'] if name == 'timer' else [])
+        for suffix in suffixes:
+            path = unit_dir / (name + suffix)
+            path.write_text(path.read_text(encoding='utf-8') +
+                            f'# pre-release {name}{suffix}\n', encoding='utf-8')
+    (unit_dir / 'masked.service').unlink()
+    (unit_dir / 'masked.service').symlink_to('/dev/null')
+    (unit_dir / 'absent.service').unlink()
+    entries = {
+        'runon.service': ('enabled', 'active', 6101),
+        'runoff.service': ('disabled', 'active', 6102),
+        'stopon.service': ('enabled', 'inactive', 0),
+        'stopoff.service': ('disabled', 'inactive', 0),
+        'masked.service': ('disabled', 'inactive', 0),
+        'absent.service': ('disabled', 'inactive', 0),
+        'timer.service': ('disabled', 'inactive', 0),
+        'timer.timer': ('enabled', 'active', 6107),
+    }
+    _seed_systemd_state(tmp_path, {
+        unit: {'UnitFileState': enabled, 'ActiveState': active, 'MainPID': pid,
+               'ExecMainStartTimestampMonotonic': str(pid)}
+        for unit, (enabled, active, pid) in entries.items()
+    })
+    records[:] = [one for one in records if one.name not in ('masked', 'absent')]
+    _second_version(repo, remote)
+    before = _release_state(Path(first['data_dir']), units)
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    assert ds._ship_current_stamp(Path(first['data_dir'])) == old_stamp
+    assert _row(res, 'rollback')['result'] == 'ok'
+    after = _release_state(Path(first['data_dir']), units)
+    assert after == before
+    run_commands = [one for one in res['commands'] if one.endswith('runon.service')]
+    assert run_commands[-1] == 'systemctl --user start runon.service'
+    assert not any(one == 'systemctl --user start stopon.service'
+                   for one in res['commands'])
+    assert 'systemctl --user disable runoff.service' in res['commands']
+    assert res['commands'].count('systemctl --user daemon-reload') >= 2
+
+
+def test_rollback_restore_error_gets_its_own_failed_row(tmp_path, monkeypatch):
+    """A rollback that cannot restore a unit names it in its own failed row, result error and release file."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    records = [_service_record('old', command='true', may_restart=False)]
+
+    def discover(env_python, timeout, log=None):
+        return list(records), ''
+
+    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    old_stamp = ds._ship_current_stamp(Path(first['data_dir']))
+    _second_version(repo, remote)
+    records[:] = []
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    old_unit = _unit_dir_path(tmp_path) / 'old.service'
+    real_write = Path.write_text
+
+    def fail_write(path, data, *args, **kwargs):
+        if path == old_unit:
+            raise OSError('disk full')
+        return real_write(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'write_text', fail_write)
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    assert ds._ship_current_stamp(Path(first['data_dir'])) == old_stamp
+    assert not old_unit.exists()
+    assert _row(res, 'rollback')['result'] == 'ok'
+    assert 'rolled back to' in _row(res, 'rollback')['detail']
+    restore_row = _row(res, 'rollback_restore')
+    assert restore_row['result'] == 'failed'
+    assert restore_row['reason'] == 'rollback_restore_failed'
+    printed = ds.deploy_ship_format(res)
+    for text in (restore_row['detail'], restore_row['error'], res['error'], printed):
+        assert 'cannot restore' in text
+        assert 'old.service' in text
+        assert 'disk full' in text
+    payload = json.loads(_release_path(res).read_text(encoding='utf-8'))
+    assert payload['result'] == 'rolled_back'
+    assert 'cannot restore' in payload['reason']
+    assert 'old.service' in payload['reason']
+    assert 'disk full' in payload['reason']
+
+
+def test_release_prunes_old_ship_logs_but_keeps_the_current_one(tmp_path, monkeypatch):
+    """A release keeps the newest ship logs and removes the older ones."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    first = _ship(repo, tmp_path, update=True)
+    assert first['ok'], first['error']
+    Path(first['log']).unlink()
+    base = Path(first['base'])
+    old = []
+    for index in range(6):
+        path = base / f"{first['repo']}-ship-2020010{index}-1.log"
+        path.write_text(f'old {index}\n', encoding='utf-8')
+        os.utime(path, (1000 + index, 1000 + index))
+        old.append(path)
+    second = _ship(repo, tmp_path, update=True)
+    assert second['ok'], second['error']
+    assert not old[0].exists() and not old[1].exists()
+    assert all(one.exists() for one in old[2:])
+    assert Path(second['log']).is_file()
+
+
+def test_rollback_without_service_snapshot_names_units_not_restored(tmp_path, monkeypatch):
+    """A rollback from a release file without a snapshot reports units were not restored."""
+    repo, claude, _records = _unit_second_release(tmp_path, monkeypatch)
+    second = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                            claude_home=claude)
+    assert second['ok'], second['error']
+    _edit_release(second, lambda payload: payload.update({
+        'result': 'checked', 'after_switch': {}}))
+    _edit_release(second, lambda payload: payload['services'].pop('snapshot', None))
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    res = ds.deploy_ship(repo, update=True, resume=True,
+                         worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert not res['ok']
+    assert _row(res, 'rollback')['result'] == 'ok'
+    row = _row(res, 'rollback_restore')
+    assert row['result'] == 'failed'
+    assert 'no service snapshot stored; units were not restored' in row['detail']
+    assert 'no service snapshot stored' in res['error']
+    payload = json.loads(_release_path(res).read_text(encoding='utf-8'))
+    assert 'no service snapshot stored' in payload['reason']
+
+
+def test_rollback_restore_names_failed_enable_and_start(tmp_path, monkeypatch):
+    """A rollback reports which enable and start of a snapshotted unit failed."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    records = [_service_record('old', command='true', may_restart=False)]
+
+    def discover(env_python, timeout, log=None):
+        return list(records), ''
+
+    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _second_version(repo, remote)
+    records[:] = []
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    real_run = dw.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if list(argv) == ['systemctl', '--user', 'enable', 'old.service']:
+            return {'rc': 1, 'timeout': False, 'out': 'enable broke'}
+        if list(argv) == ['systemctl', '--user', 'start', 'old.service']:
+            return {'rc': 1, 'timeout': False, 'out': 'start broke'}
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'rollback_restore')
+    assert row['result'] == 'failed'
+    assert 'systemctl --user enable old.service failed (rc 1)' in row['detail']
+    assert 'systemctl --user start old.service failed (rc 1)' in row['detail']
+
+
+def test_restart_failure_names_reason_and_rolls_back(tmp_path, monkeypatch):
+    """A failed restart of a service names the failure and rolls back."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    records = [_service_record('old', command='true', may_restart=False)]
+
+    def discover(env_python, timeout, log=None):
+        return list(records), ''
+
+    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    old_stamp = ds._ship_current_stamp(Path(first['data_dir']))
+    _second_version(repo, remote)
+    records[:] = [_service_record('old', command='true', may_restart=True)]
+    _fail_systemctl(monkeypatch, 'restart', 'old.service', 'restart broke')
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'restart')
+    assert row['result'] == 'failed'
+    assert 'restart of old.service failed' in row['detail']
+    assert 'restart broke' in row['detail']
+    assert _row(res, 'rollback')['result'] == 'ok'
+    assert ds._ship_current_stamp(Path(first['data_dir'])) == old_stamp
+
+
+def test_rollback_file_snapshot_replaces_a_symlink_without_touching_target(tmp_path, monkeypatch):
+    """A rollback of a regular unit file replaces a symlink without writing through it."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    records = [_service_record('old', command='true', may_restart=False)]
+
+    def discover(env_python, timeout, log=None):
+        return list(records), ''
+
+    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    unit = _unit_dir_path(tmp_path) / 'old.service'
+    old_text = unit.read_bytes()
+    target = tmp_path / 'target.txt'
+    target.write_text('target original\n', encoding='utf-8')
+    _second_version(repo, remote)
+    records[:] = []
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    real_probe = dw._ship_environment_probe
+
+    def probe(env_python, main, profile, post_switch=False):
+        if post_switch:
+            if unit.exists() or unit.is_symlink():
+                unit.unlink()
+            unit.symlink_to(target)
+        return real_probe(env_python, main, profile, post_switch=post_switch)
+
+    monkeypatch.setattr(dw, '_ship_environment_probe', probe)
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    assert _row(res, 'rollback')['result'] == 'ok'
+    assert not unit.is_symlink()
+    assert unit.read_bytes() == old_text
+    assert target.read_text(encoding='utf-8') == 'target original\n'
+
+
+def test_rollback_restore_names_failed_daemon_reload(tmp_path, monkeypatch):
+    """A failed daemon-reload during rollback is named in the restore failure."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    records = [_service_record('old', command='true', may_restart=False)]
+
+    def discover(env_python, timeout, log=None):
+        return list(records), ''
+
+    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    _second_version(repo, remote)
+    _fail_systemctl(monkeypatch, 'daemon-reload', '', 'reload broke')
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert not res['ok']
+    row = _row(res, 'rollback_restore')
+    assert row['result'] == 'failed'
+    assert 'systemctl --user daemon-reload failed (rc 1)' in row['detail']
+    assert 'reload broke' in row['detail']
+
+
+def test_kill_after_switch_movement_leaves_previous_stamp_on_disk(tmp_path, monkeypatch):
+    """A switch killed after moving current leaves the previous stamp in the release file."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    data = Path(first['data_dir'])
+    old_stamp = ds._ship_current_stamp(data)
+    _second_version(repo, remote)
+    real_switch = dw.claude_plugin_venv_release_switch
+
+    def move_then_die(data_dir, stamp):
+        real_switch(data_dir, stamp)
+        raise KeyboardInterrupt('killed after the link moved')
+
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', move_then_die)
+    with pytest.raises(KeyboardInterrupt):
+        ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                       claude_home=claude)
+
+    new_stamp = ds._ship_current_stamp(data)
+    assert new_stamp != old_stamp
+    payload = json.loads((data / 'releases' / f'{new_stamp}.json').read_text(encoding='utf-8'))
+    assert payload.get('previous') == old_stamp
+
+
+def test_switch_previous_result_is_written_before_after_switch(tmp_path, monkeypatch):
+    """The previous stamp returned by the switch is already on disk before after-switch work."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    _allow_machine_lint(monkeypatch)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    data = Path(first['data_dir'])
+    old_stamp = ds._ship_current_stamp(data)
+    _second_version(repo, remote)
+    real_switch = dw.claude_plugin_venv_release_switch
+
+    def switch(data_dir, stamp):
+        result = real_switch(data_dir, stamp)
+        if isinstance(result, dict):
+            result = {**result, 'previous': 'previous-from-switch'}
+        return result
+
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', switch)
+
+    def die_after_switch(*args, **kwargs):
+        raise KeyboardInterrupt('killed in after switch')
+
+    monkeypatch.setattr(dw, '_ship_after_switch', die_after_switch)
+    with pytest.raises(KeyboardInterrupt):
+        ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                       claude_home=claude)
+
+    new_stamp = ds._ship_current_stamp(data)
+    assert new_stamp != old_stamp
+    payload = json.loads((data / 'releases' / f'{new_stamp}.json').read_text(encoding='utf-8'))
+    assert payload.get('previous') == 'previous-from-switch'
 
 
 def _ship(repo, tmp_path, refs=None, **kwargs):
@@ -2977,3 +3367,37 @@ def _unit_second_release(tmp_path, monkeypatch):
     _second_version(repo, remote)
     records[:] = [_service_record('new', command='true', may_restart=False)]
     return repo, claude, records
+
+
+def _seed_systemd_state(tmp_path, entries):
+    """Write fake systemd unit state entries before a release snapshots them."""
+    path = tmp_path / 'fake-systemd-state.json'
+    state = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'units': {}}
+    state.setdefault('units', {}).update(entries)
+    state['next_pid'] = 7000
+    path.write_text(json.dumps(state), encoding='utf-8')
+
+
+def _release_state(data_dir, units):
+    """Read the whole machine state the release tests compare: files, links, masks, units, current."""
+    unit_dir = Path(os.environ['HOME']) / '.config' / 'systemd' / 'user'
+    state_path = Path(os.environ['HOME']).parent / 'fake-systemd-state.json'
+    state = json.loads(state_path.read_text(encoding='utf-8'))
+    fake_units = state.get('units', {})
+    result = {'units': {}, 'current': os.readlink(Path(data_dir) / 'venvs' / 'current')}
+    for unit in sorted(units):
+        path = unit_dir / unit
+        if path.is_symlink():
+            entry = {'kind': 'link', 'target': os.readlink(path), 'text': None}
+        elif path.is_file():
+            entry = {'kind': 'file', 'target': '', 'text': path.read_bytes()}
+        else:
+            entry = {'kind': 'absent', 'target': '', 'text': None}
+        fake = fake_units.get(unit) or {}
+        entry.update({
+            'enabled': fake.get('UnitFileState') in ('enabled', 'enabled-runtime'),
+            'active': fake.get('ActiveState') == 'active',
+            'pid': bool(fake.get('MainPID')),
+        })
+        result['units'][unit] = entry
+    return result
