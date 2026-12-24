@@ -1,0 +1,6 @@
+# Which files of the core stand together.
+hook_sample:
+  description: One approved look of a hook
+  patterns:
+    - hook_sample_input
+    - hook_sample_output
