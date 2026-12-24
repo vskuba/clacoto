@@ -130,7 +130,7 @@ def test_real_chrome_signal_to_owner_group_stops_chrome(tmp_path, monkeypatch, s
         _wait_file(ready)
         info = json.loads(ready.read_text(encoding='utf-8'))
         folder = pathlib.Path(info['folder'])
-        assert _chrome_pids_with_scratch(scratch)
+        assert _wait_chrome_pids(scratch)
         os.killpg(child.pid, signal_number)
         child.wait(timeout=20)
         assert _chrome_pids_with_scratch(scratch) == []
@@ -157,7 +157,7 @@ def test_real_chrome_sigkill_orphan_is_swept_by_next_launch(tmp_path, monkeypatc
         assert record.is_file()
         assert _record_pid_start(record) == (info['chrome_pid'],
                                              _pid_start(info['chrome_pid']))
-        assert _chrome_pids_with_scratch(scratch)
+        assert _wait_chrome_pids(scratch)
         os.kill(child.pid, signal.SIGKILL)
         child.wait(timeout=10)
         assert child.returncode == -signal.SIGKILL
@@ -324,6 +324,16 @@ def _cleanup_owner(child, scratch):
             os.kill(pid, signal.SIGKILL)
         except OSError:
             pass
+
+
+def _wait_chrome_pids(scratch, tries=200):
+    """Wait briefly for Chrome's process line to name this test's scratch path."""
+    for _ in range(tries):
+        pids = _chrome_pids_with_scratch(scratch)
+        if pids:
+            return pids
+        time.sleep(0.01)
+    return []
 
 
 def _chrome_pids_with_scratch(scratch):
