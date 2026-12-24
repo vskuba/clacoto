@@ -1,0 +1,96 @@
+tool:
+  description: One tool an agent can run
+  files:
+    - "src/clacoto/**/{name}.py"
+    - "clacoto-tools/clacoto_tools/**/{name}.py"
+    - "hooks/claude_hook/**/{name}.py"
+    - "scripts/claude_plugin/{name}.py"
+  except:
+    - "**/__init__.py"
+    - "**/*_test.py"
+    - "**/conftest.py"
+    - "**/settings_/settings.py"
+    - "**/event_/event.py"
+    - "**/check_/checks.py"
+    - "**/data_/data.py"
+    - "**/tests_proof_samples/**"
+    - "**/*_test_helpers.py"
+  comment:
+    contain: ["Search: *", "Documentation: *"]
+  code:
+    not_contain: ["*ConfigSetting(key*", "*EventRecord(kind*", "*ServiceRecord(name*"]
+
+
+headless_browser:
+  description: A headless Chrome starts through one owned launcher, which stands in except
+  files: "**/*.py"
+  except:
+    - ".lekalo14/**"
+    - "clacoto-tools/clacoto_tools/web_/web_headless.py"
+    - "clacoto-tools/clacoto_tools/web_/web_headless_test.py"
+  validators: [browser/headless_chrome]
+
+
+test:
+  description: The tests of one module
+  files: "**/{name}_test.py"
+  except:
+    - "**/tests_proof_samples/**"
+    - "**/project_test.py"
+  code:
+    contain: "def test_*(*"
+
+
+test_helper:
+  description: The helpers of the tests of one module
+  files: "**/{name}_test_helpers.py"
+  comment:
+    contain: ["Search: *", "Documentation: *"]
+
+
+settings:
+  description: The settings of one package
+  files:
+    - "src/clacoto/settings_/settings.py"
+    - "clacoto-tools/clacoto_tools/settings_/settings.py"
+  code:
+    contain: "*ConfigSetting(*"
+  validators: [setting/setting_key, setting/setting_fields, setting/setting_default, setting/setting_owner, setting/setting_copy, setting/setting_unused]
+
+
+events:
+  description: The journal events of one package
+  files:
+    - "src/clacoto/event_/event.py"
+    - "clacoto-tools/clacoto_tools/event_/event.py"
+  code:
+    contain: "*EventRecord(*"
+  validators: [event/event_unique, event/event_declared, event/event_unwritten, event/event_fields]
+
+
+declarations:
+  description: The checks and the data files of one package
+  files:
+    - "**/check_/checks.py"
+    - "**/data_/data.py"
+  comment:
+    contain: "Search: *"
+
+
+python_template:
+  description: Python project template
+  files: "src/clacoto/project/template/*.py.tmpl"
+  except:
+    - "src/clacoto/project/template/conftest.py.tmpl"
+  anywhere:
+    contain: ['"""*']
+
+
+comment_template:
+  description: Comment-headed non-Python template
+  files:
+    - "src/clacoto/project/template/conftest.py.tmpl"
+    - "src/clacoto/project/template/env.example.tmpl"
+    - "src/clacoto/project/template/bin.sh.tmpl"
+  anywhere:
+    contain: ["# *"]

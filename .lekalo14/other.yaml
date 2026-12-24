@@ -1,0 +1,39 @@
+memory:
+  description: One remembered search and its answer, written by the search itself
+  files: ".clacoto/memory/{id}.json"
+
+
+other:
+  description: A file that is none of the entities above
+  files:
+    - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/**"
+    - "clacoto-tools/clacoto_tools/opensearch_/logwatch_known.example.txt"
+    - "clacoto-tools/clacoto_tools/tests_/tests_face_baseline.txt"
+    - "clacoto-tools/clacoto_tools/config_/layout.json"
+    - "clacoto-tools/clacoto_tools/translate_/translate_falsefriend_ru_uk.json"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/bridge.mjs"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/core.mjs"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/listen.mjs"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/package.json"
+    - "clacoto-tools/clacoto_tools/whatsapp/bridge/package-lock.json"
+    - "src/clacoto/clacoto/code_/code_deps_allow.txt"
+    - "src/clacoto/clacoto/code_/code_eco_allow.txt"
+    - "src/clacoto/code_/code_private_allow.txt"
+    - "src/clacoto/tool_/tool_find_cyrillic_allow.txt"
+    - "src/clacoto/tool_/tool_find_ru_en.txt"
+    - "src/clacoto/tool_/tool_find_synonyms.txt"
+    - "src/clacoto/project/template/claude_section.md.tmpl"
+    - "src/clacoto/docs_/about/clacoto.html"
+    - "src/clacoto/docs_/about/clacoto_tools.json"
+    - "src/clacoto/code_/code_overengineering_php_dump.php"
+    - "src/clacoto/project/project_test.py"
+    - "clacoto-tools/LICENSE"
+    - "clacoto-tools/MANIFEST.in"
+    - "clacoto-tools/setup.py"
+    - "docs/reference/clacoto_about.html"
+    - "MANIFEST.in"
+    - "setup.py"
+    - "sitecustomize.py"
+    - "clacoto_settings_source_plugin.py"
+    - ".spell-allow"
+    - "uv.lock"

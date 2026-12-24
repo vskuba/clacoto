@@ -1,0 +1,38 @@
+project_file:
+  description: Python package metadata
+  files:
+    - "pyproject.toml"
+    - "clacoto-tools/pyproject.toml"
+  anywhere:
+    contain: ["[project]", "name = *", "version = *", "description = *", "requires-python = *"]
+
+
+marketplace:
+  description: Claude plugin marketplace manifest
+  files: ".claude-plugin/marketplace.json"
+  anywhere:
+    contain: ['*"name": "*"*', '*"owner": *', '*"plugins": *', '*"source": "./"*']
+
+
+hooks_config:
+  description: Claude hook command table
+  files: "hooks/hooks.json"
+  anywhere:
+    contain: ['"hooks": *', '"type": "command"*', '*CLAUDE_PLUGIN_ROOT*/hooks/hook.sh*']
+
+
+env_declaration:
+  description: Project env declaration
+  files: ".clacoto/env.json"
+  anywhere:
+    contain: ['"name": *', '"purpose": *', '"default": *', '"secret": *', '"owner": *']
+
+
+launcher:
+  description: Executable entry point or shell launcher
+  files:
+    - "hooks/hook.sh"
+    - "bin/*"
+    - "src/clacoto/project/bin/*"
+  anywhere:
+    contain: ["#!*"]

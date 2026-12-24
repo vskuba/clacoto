@@ -1,26 +1,26 @@
 docs/tool/tool_typo.md:
-  page_cyrillic: Russian examples are data for the typo check
+  page/page_cyrillic: Russian examples are data for the typo check
 docs/tool/tool_cost.md:
-  page_cyrillic: Russian fix-words in commit messages are the data the check reads
+  page/page_cyrillic: Russian fix-words in commit messages are the data the check reads
 clacoto-tools/docs/tool/geo_osm_address.md:
-  page_cyrillic: Ukrainian street-type words and address examples are the tool's data
+  page/page_cyrillic: Ukrainian street-type words and address examples are the tool's data
 clacoto-tools/docs/tool/dictionary_spell_check_ru.md:
-  page_cyrillic: Russian dictionary words and probe pairs are the tool's data
+  page/page_cyrillic: Russian dictionary words and probe pairs are the tool's data
 clacoto-tools/docs/tool/image_frames.md:
-  page_cyrillic: the quoted system toast label is a literal UI string
+  page/page_cyrillic: the quoted system toast label is a literal UI string
 clacoto-tools/docs/tool/image_tone.md:
-  page_cyrillic: the quoted app label is a literal product name
+  page/page_cyrillic: the quoted app label is a literal product name
 clacoto-tools/docs/tool/person_ua.md:
-  page_cyrillic: Ukrainian name and surname samples are the tool's data
+  page/page_cyrillic: Ukrainian name and surname samples are the tool's data
 clacoto-tools/docs/tool/geo_osm_dump.md:
-  page_cyrillic: Ukrainian address examples are the tool's data
+  page/page_cyrillic: Ukrainian address examples are the tool's data
 clacoto-tools/docs/tool/geo_address_style.md:
-  page_cyrillic: Ukrainian address strings are the tool's data
+  page/page_cyrillic: Ukrainian address strings are the tool's data
 clacoto-tools/docs/tool/docx_tooling.md:
-  page_cyrillic: the quoted TOC line is generated document text
+  page/page_cyrillic: the quoted TOC line is generated document text
 clacoto-tools/docs/tool/image_font_pick.md:
-  page_cyrillic: glyph characters in the mask-size samples are font data
+  page/page_cyrillic: glyph characters in the mask-size samples are font data
 clacoto-tools/docs/tool/translate_proofread.md:
-  page_cyrillic: the cited Ukrainian letters are spelling data
+  page/page_cyrillic: the cited Ukrainian letters are spelling data
 clacoto-tools/docs/tool/worker_shift.md:
-  page_cyrillic: the quoted Russian word is language data
+  page/page_cyrillic: the quoted Russian word is language data

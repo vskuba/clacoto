@@ -1,0 +1,40 @@
+page:
+  description: A page about one tool
+  files:
+    - "docs/tool/{name}.md"
+    - "clacoto-tools/docs/tool/{name}.md"
+  text:
+    contain: ["# * — *", "> *", "Search: *"]
+  comment:
+    contain: "docs_lint:synced*"
+  validators: [page/page_fresh, page/page_cyrillic]
+
+
+guide:
+  description: A guide, a rule or a reference page
+  files:
+    - "docs/guide/{name}.md"
+    - "docs/rule/{name}.md"
+    - "docs/reference/{name}.md"
+    - "clacoto-tools/docs/guide/{name}.md"
+    - "clacoto-tools/docs/reference/{name}.md"
+  text:
+    contain: ["# * — *", "> *", "Search: *"]
+  validators: [page/page_fresh, page/page_cyrillic]
+
+
+intro:
+  description: The first page of a repository or of a set of pages
+  files:
+    - ".claude/CLAUDE.md"
+    - "clacoto-tools/README.md"
+    - "docs/readme.md"
+    - "clacoto-tools/docs/readme.md"
+  text:
+    contain: ["# *"]
+  validators: [page/page_cyrillic]
+
+
+docs_link:
+  description: The core package's link to the repository docs
+  files: "src/clacoto/docs"
