@@ -359,3 +359,274 @@ def test_privacy_precheck_crash_refuses_the_push(tmp_path, monkeypatch):
     assert 'privacy precheck failed to run: precheck boom' in row['detail']
     assert _git(remote, 'rev-parse', 'master') == before_remote
     _no_release_steps(res)
+
+
+def test_update_without_repo_or_registry_is_release_empty(tmp_path):
+    """No repository and no installed rows: release_list fails, no current appears."""
+    data = tmp_path / 'fresh-data'
+    claude = tmp_path / 'fresh-claude'
+    claude.mkdir()
+
+    res = ds.deploy_ship('', update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude, data_dir=str(data))
+
+    assert not res['ok']
+    row = _row(res, 'release_list')
+    assert row['result'] == 'failed' and row['reason'] == 'release_empty'
+    assert 'no packages in the release list' in row['detail']
+    _no_current(data)
+    assert not (data / 'releases').exists()
+
+
+def test_dry_run_without_repo_or_registry_is_release_empty(tmp_path):
+    """A dry run of an empty release fails the same way and writes nothing."""
+    data = tmp_path / 'fresh-data'
+    claude = tmp_path / 'fresh-claude'
+    claude.mkdir()
+
+    res = ds.deploy_ship('', update=True, dry_run=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude, data_dir=str(data))
+
+    assert not res['ok']
+    assert _row(res, 'release_list')['reason'] == 'release_empty'
+    assert not data.exists()
+
+
+def test_registry_without_plugins_table_stops_the_release(tmp_path):
+    """A registry whose plugins value is not a table names the registry."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    path = claude / 'plugins' / 'installed_plugins.json'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({'plugins': []}), encoding='utf-8')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert 'has no plugins table' in res['error']
+    _no_current(Path(res['data_dir']))
+
+
+def test_registry_not_json_stops_the_release(tmp_path, monkeypatch):
+    """A registry that is not JSON names the registry and switches nothing."""
+    repo, _remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    path = claude / 'plugins' / 'installed_plugins.json'
+    path.parent.mkdir(parents=True)
+    path.write_text('not json', encoding='utf-8')
+    real_lint = ds.deploy_lint
+
+    def lint(repo='', machine=False, data_dir='', claude_home=None, stage='',
+             release_live=False):
+        if machine:
+            return {'ok': True, 'rules': []}
+        return real_lint(repo=repo, machine=machine, data_dir=data_dir,
+                         claude_home=claude_home, stage=stage,
+                         release_live=release_live)
+
+    monkeypatch.setattr(ds, 'deploy_lint', lint)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert 'cannot read the installed plugin registry' in res['error']
+    _no_current(Path(res['data_dir']))
+
+
+def test_registry_file_lookup_failure_stops_the_release(tmp_path, monkeypatch):
+    """When the registry file cannot be found by name, the release says so."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(dl, 'deploy_plugin_registry_file',
+                        lambda home: (_ for _ in ()).throw(
+                            RuntimeError('registry search boom')))
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert 'cannot find the installed plugin registry: registry search boom' in res['error']
+    _no_current(Path(res['data_dir']))
+
+
+def test_dry_run_range_exclusion_stops_before_build(tmp_path):
+    """A dry run with a dependency floor outside the list fails build, writing nothing."""
+    repo, _remote = _make_repo(tmp_path)
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "ext"\nversion = "0.1.0"\n'
+        'dependencies = ["clacoto>=9.0.0"]\n', encoding='utf-8')
+    _commit(repo, 'pyproject.toml', (repo / 'pyproject.toml').read_text(encoding='utf-8'),
+            'extension floor')
+    claude = tmp_path / 'claude'
+    _registry(claude, 'clacoto@clacoto', 'a' * 40, '0.1.0')
+
+    res = _ship(repo, tmp_path, update=True, dry_run=True)
+
+    assert not res['ok']
+    row = _row(res, 'build')
+    assert row['result'] == 'failed' and row['reason'] == 'range_excluded'
+    assert 'range excludes' in row['detail']
+    assert not Path(res['data_dir']).exists() or not (Path(res['data_dir']) / 'releases').exists()
+
+
+def test_release_lock_acquire_crash_is_a_release_row(tmp_path, monkeypatch):
+    """A lock acquire that raises becomes a release row, not a traceback."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(dw, '_ship_release_lock_acquire',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            RuntimeError('lock boom')))
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert _row(res, 'release')['result'] == 'failed'
+    assert 'lock boom' in res['error']
+    _no_current(Path(res['data_dir']))
+
+
+def test_builder_returning_a_string_is_a_build_failure(tmp_path, monkeypatch):
+    """A builder that returns no dict names the type it returned."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+                        lambda *args, **kwargs: 'not-a-dict')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'build')
+    assert row['result'] == 'failed' and row['reason'] == 'build_failed'
+    assert 'builder returned str' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_builder_raising_is_a_build_failure(tmp_path, monkeypatch):
+    """A builder exception is a build row; the previous current stays."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(
+                            RuntimeError('builder boom')))
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert _row(res, 'build')['result'] == 'failed'
+    assert 'builder boom' in _row(res, 'build')['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_probe_red_fails_check_before_any_switch(tmp_path):
+    """A red environment probe fails check; no generation link appears."""
+    repo, _remote = _make_repo(tmp_path)
+    _FAKE_RELEASE_FLAGS['probe_red'] = True
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert _row(res, 'check')['result'] == 'failed'
+    assert 'check before switch failed' in _row(res, 'check')['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_switch_lock_replaced_stops_before_the_link_moves(tmp_path, monkeypatch):
+    """A lock another release took stops the switch; current stays absent."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(dw, '_ship_release_lock_still',
+                        lambda handle, path: 'lock was replaced')
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    row = _row(res, 'switch')
+    assert row['result'] == 'failed' and row['reason'] == 'lock_replaced'
+    assert 'lock was replaced' in row['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_first_release_with_red_live_check_has_no_previous_to_roll_back(tmp_path):
+    """A red live check on the first release names that there is no previous release."""
+    repo, _remote = _make_repo(tmp_path)
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert _row(res, 'live_check')['result'] == 'failed'
+    row = _row(res, 'rollback')
+    assert row['result'] == 'failed' and row['reason'] == 'rollback_unavailable'
+    assert 'rollback impossible: there is no previous release' in row['detail']
+    payload = json.loads((Path(res['data_dir']) / 'releases' /
+                          f"{res['release']['stamp']}.json").read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed'
+
+
+def test_rollback_switch_failure_names_the_previous(tmp_path, monkeypatch):
+    """A red rollback switch keeps the new link and names the previous stamp."""
+    repo, _remote = _make_repo(tmp_path)
+    first = _ship(repo, tmp_path, update=True)
+    assert first['ok'], first['error']
+    data = Path(first['data_dir'])
+    old_stamp = ds._ship_current_stamp(data)
+    path = repo / 'pyproject.toml'
+    _bump_core_version(repo)
+    _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
+    _git(repo, 'push', '-q', 'origin', 'master')
+    real_switch = dw.claude_plugin_venv_release_switch
+    calls = []
+
+    def switch(data_dir, stamp):
+        calls.append(stamp)
+        if len(calls) == 2:
+            return {'ok': False, 'error': 'rollback broke'}
+        return real_switch(data_dir, stamp)
+
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', switch)
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert len(calls) == 2
+    row = _row(res, 'rollback')
+    assert row['result'] == 'failed' and row['reason'] == 'rollback_failed'
+    assert f'rollback switch to {old_stamp} failed: rollback broke' in row['detail']
+    assert ds._ship_current_stamp(data) == res['release']['stamp']
+
+
+def test_second_run_resets_a_failed_attempts_services(tmp_path):
+    """A failed attempt's stored services do not survive into a build-failed re-run."""
+    repo, _remote = _make_repo(tmp_path)
+    _FAKE_RELEASE_FLAGS['switch_fail'] = True
+    first = _ship(repo, tmp_path, update=True)
+    assert not first['ok']
+    assert _row(first, 'switch')['result'] == 'failed'
+    data = Path(first['data_dir'])
+    payload = json.loads((data / 'releases' /
+                          f"{first['release']['stamp']}.json").read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed' and 'services' in payload
+    _FAKE_RELEASE_FLAGS['switch_fail'] = False
+    _FAKE_RELEASE_FLAGS['build_fail'] = True
+
+    second = _ship(repo, tmp_path, update=True)
+
+    assert not second['ok']
+    assert _row(second, 'build')['result'] == 'failed'
+    payload = json.loads((data / 'releases' /
+                          f"{second['release']['stamp']}.json").read_text(encoding='utf-8'))
+    assert payload['result'] == 'failed'
+    assert 'services' not in payload
+    assert 'previous' not in payload
+
+
+def test_check_detail_names_python_and_services(tmp_path, monkeypatch):
+    """The check row detail names the interpreter and the services it proved."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('new', command='new-serve',
+                                                          may_restart=True)])
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert res['ok'], res['error']
+    detail = _row(res, 'check')['detail']
+    assert 'python ' in detail
+    assert 'services: new' in detail
+    live_detail = _row(res, 'live_check')['detail']
+    assert 'python ' in live_detail and 'services: new' in live_detail
