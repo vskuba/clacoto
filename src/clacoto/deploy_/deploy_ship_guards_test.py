@@ -630,3 +630,334 @@ def test_check_detail_names_python_and_services(tmp_path, monkeypatch):
     assert 'services: new' in detail
     live_detail = _row(res, 'live_check')['detail']
     assert 'python ' in live_detail and 'services: new' in live_detail
+
+
+def _discover_run(monkeypatch, payload):
+    """Make the service-record discovery seam in dw answer `payload`."""
+    real_run = dw.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if len(argv) > 2 and argv[1] == '-c' and 'systemd_service_record_discover' in str(argv[2]):
+            return payload
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+
+
+def test_service_discover_rc_is_a_check_failure(tmp_path, monkeypatch):
+    """A red discovery run fails check before any switch."""
+    repo, _remote = _make_repo(tmp_path)
+    _discover_run(monkeypatch, {'rc': 1, 'out': 'discover broke', 'timeout': False})
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert _row(res, 'check')['result'] == 'failed'
+    assert 'service record discovery failed: discover broke' in _row(res, 'check')['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_service_discover_timeout_is_a_check_failure(tmp_path, monkeypatch):
+    """A discovery timeout fails check with its own words."""
+    repo, _remote = _make_repo(tmp_path)
+    _discover_run(monkeypatch, {'rc': 0, 'out': '', 'timeout': True})
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert 'service record discovery timed out' in _row(res, 'check')['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_service_discover_no_json_is_a_check_failure(tmp_path, monkeypatch):
+    """A discovery run with no JSON answer fails check."""
+    repo, _remote = _make_repo(tmp_path)
+    _discover_run(monkeypatch, {'rc': 0, 'out': 'not json', 'timeout': False})
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert 'service record discovery returned no JSON' in _row(res, 'check')['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_service_discover_errors_are_a_check_failure(tmp_path, monkeypatch):
+    """Discovery errors from packages fail check, naming package and reason."""
+    repo, _remote = _make_repo(tmp_path)
+    _discover_run(monkeypatch, {
+        'rc': 0,
+        'out': json.dumps({'records': [], 'errors': [{'package': 'ext', 'reason': 'bad record'}]}),
+        'timeout': False})
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert 'service records cannot be read: ext: bad record' in _row(res, 'check')['detail']
+    _no_current(Path(res['data_dir']))
+
+
+def test_live_check_pid_change_rolls_back_with_no_previous(tmp_path, monkeypatch):
+    """A service whose MainPID changes between live reads fails live_check and rollback."""
+    repo, _remote = _make_repo(tmp_path)
+    _fake_bins(tmp_path, monkeypatch)
+    _patch_service_discover(monkeypatch, [_service_record('new', command='new-serve',
+                                                          may_restart=True)])
+    real_show = dw._ship_unit_show
+    real_apply = dw._ship_service_apply
+    state = {'armed': False, 'live_calls': 0}
+
+    def show(unit, main, log, timeout):
+        fields, error = real_show(unit, main, log, timeout)
+        if state['armed'] and unit == 'new.service':
+            state['live_calls'] += 1
+            if state['live_calls'] >= 2:
+                return {**fields, 'MainPID': '9999', 'ActiveState': 'active'}, ''
+        return fields, error
+
+    def apply(*args, **kwargs):
+        result = real_apply(*args, **kwargs)
+        state['armed'] = True
+        state['live_calls'] = 0
+        return result
+
+    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dw, '_ship_service_apply', apply)
+
+    res = _ship(repo, tmp_path, update=True)
+
+    assert not res['ok']
+    assert _row(res, 'live_check')['result'] == 'failed'
+    assert 'main PID changed between reads' in _row(res, 'live_check')['detail']
+    assert _row(res, 'rollback')['reason'] == 'rollback_unavailable'
+    assert 'no previous release' in _row(res, 'rollback')['detail']
+
+
+def test_publish_timeout_is_a_publish_failure(tmp_path, monkeypatch):
+    """A timed-out plugin update fails publish; the release stays checked, not live."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    real_run = dw.deploy_integrate_shared_run
+
+    def run(argv, **kwargs):
+        if len(argv) > 2 and argv[1:3] == ['plugin', 'update']:
+            return {'rc': None, 'out': 'slow', 'timeout': True}
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    assert _row(res, 'switch')['result'] == 'ok'
+    row = _row(res, 'publish')
+    assert row['result'] == 'failed' and row['reason'] == 'publish_timeout'
+    assert res['release']['result'] == 'checked'
+    assert ds._ship_current_stamp(Path(res['data_dir'])) == res['release']['stamp']
+
+
+def test_publish_stale_commit_after_update_is_named(tmp_path, monkeypatch):
+    """When the installed commit after update is not the head, publish names both."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    real_info = dw.deploy_plugin_installed_info
+    calls = []
+
+    def info(main, claude_home=None):
+        got = real_info(main, claude_home)
+        calls.append(got)
+        if len(calls) == 2:
+            return {**got, 'installed': True, 'commit': 'a' * 40, 'version': '0.9.0'}
+        return got
+
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    row = _row(res, 'publish')
+    assert row['result'] == 'failed' and row['reason'] == 'plugin_stale'
+    assert f'installed commit {("a" * 12)} != local default {res["head"][:12]}' in row['detail']
+    assert res['release']['result'] == 'checked'
+
+
+def test_publish_entry_without_commit_or_version_is_named(tmp_path, monkeypatch):
+    """An installed entry with neither commit nor version fails publish verification."""
+    repo, _remote = _make_repo(tmp_path, plugin=True)
+    _feature(repo)
+    _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
+    real_info = dw.deploy_plugin_installed_info
+    calls = []
+
+    def info(main, claude_home=None):
+        got = real_info(main, claude_home)
+        calls.append(got)
+        if len(calls) == 2:
+            return {**got, 'installed': True, 'commit': '', 'version': ''}
+        return got
+
+    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+
+    res = _ship(repo, tmp_path, ['feature'], push=True)
+
+    assert not res['ok']
+    row = _row(res, 'publish')
+    assert row['result'] == 'failed' and row['reason'] == 'plugin_verify_failed'
+    assert 'neither a commit nor a version' in row['detail']
+    assert res['release']['result'] == 'checked'
+
+
+def test_pins_on_a_plain_directory_names_not_a_git_repository(tmp_path):
+    """deploy_ship_pins on a plain directory fails with the same target words."""
+    plain = tmp_path / 'plain'
+    plain.mkdir()
+
+    got = dp.deploy_ship_pins(plain, worktree_root=tmp_path / 'base')
+
+    assert not got['ok']
+    assert 'is not a git repository' in got['error']
+    assert got['rows'] == []
+
+
+def test_pins_worktree_on_the_wrong_branch_is_named(tmp_path, monkeypatch):
+    """A pre-made pins worktree on master is refused, not switched in place."""
+    base, _remote = _make_repo(tmp_path, name='base')
+    old = _git(base, 'rev-parse', 'master')
+    _git(base, 'remote', 'add', 'github', 'https://github.com/example/base')
+    _feature(base)
+    consumer, _consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
+    consumer_old = _git(consumer, 'rev-parse', 'master')
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
+    worktree = tmp_path / 'pins-base-scratch' / 'consumer-ship-pins'
+    _git(consumer, 'worktree', 'add', '-q', '--detach', str(worktree), 'master')
+
+    res = ds.deploy_ship(base, ['feature'], push=True, pins=True,
+                         worktree_root=tmp_path / 'pins-base-scratch',
+                         claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    row = _row(res, 'pins')
+    assert row['result'] == 'failed' and row['reason'] == 'pins_failed'
+    assert "is on '', not" in row['detail']
+    assert f"ship-pins-{res['head'][:12]}" in row['detail']
+    assert _git(consumer, 'rev-parse', 'master') == consumer_old
+
+
+def test_pins_worktree_path_that_is_not_a_worktree_is_named(tmp_path, monkeypatch):
+    """A plain folder at the pins worktree path is refused, not treated as a worktree."""
+    base, _remote = _make_repo(tmp_path, name='base')
+    old = _git(base, 'rev-parse', 'master')
+    _git(base, 'remote', 'add', 'github', 'https://github.com/example/base')
+    _feature(base)
+    consumer, _consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
+    worktree = tmp_path / 'pins-base-scratch' / 'consumer-ship-pins'
+    worktree.mkdir(parents=True)
+
+    res = ds.deploy_ship(base, ['feature'], push=True, pins=True,
+                         worktree_root=tmp_path / 'pins-base-scratch',
+                         claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    row = _row(res, 'pins')
+    assert row['result'] == 'failed'
+    assert 'is not a worktree of' in row['detail']
+
+
+def test_pins_lock_regenerate_error_fails_the_consumer(tmp_path, monkeypatch):
+    """A red uv lock/export fails the pins row and leaves the worktree for resume."""
+    base, _remote = _make_repo(tmp_path, name='base')
+    old = _git(base, 'rev-parse', 'master')
+    _git(base, 'remote', 'add', 'github', 'https://github.com/example/base')
+    _feature(base)
+    consumer, _consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
+    _fake_bins(tmp_path, monkeypatch)
+    monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
+    monkeypatch.setattr(dp, 'deploy_lock_regenerate',
+                        lambda worktree: {'commands': [], 'error': 'lock boom'})
+
+    res = ds.deploy_ship(base, ['feature'], push=True, pins=True,
+                         worktree_root=tmp_path / 'pins-base-scratch',
+                         claude_home=tmp_path / 'claude')
+
+    assert not res['ok']
+    row = _row(res, 'pins')
+    assert row['result'] == 'failed'
+    assert 'uv lock/export failed: lock boom' in row['detail']
+    assert (tmp_path / 'pins-base-scratch' / 'consumer-ship-pins').is_dir()
+
+
+def test_status_on_a_plain_directory_is_not_ok(tmp_path):
+    """--status on a plain directory reports not a git repository."""
+    plain = tmp_path / 'plain'
+    plain.mkdir()
+
+    got = ds.deploy_ship_status(plain, claude_home=tmp_path / 'claude')
+
+    assert not got['ok']
+    assert 'is not a git repository' in got['error']
+    assert 'FAILED:' in ds.deploy_ship_format(got)
+
+
+def test_status_for_a_non_plugin_repo_with_no_services(tmp_path):
+    """A non-plugin repo reports not a plugin, no services and no pins, read-only."""
+    repo, _remote = _make_repo(tmp_path, plugin=False)
+    before = _git(repo, 'rev-parse', 'master')
+
+    got = ds.deploy_ship_status(repo, claude_home=tmp_path / 'claude')
+
+    assert got['ok'], got['error']
+    assert got['installed'] == {'plugin': False, 'current': True,
+                                'detail': 'not a plugin repo'}
+    assert got['running']['units'] == []
+    assert got['pinned'] == []
+    text = ds.deploy_ship_format(got)
+    assert 'installed: not a plugin repo' in text
+    assert 'running: no services declared' in text
+    assert 'pinned: no consumer repo pins this repo' in text
+    assert _git(repo, 'rev-parse', 'master') == before
+
+
+def test_status_service_record_discover_exception_is_reported(tmp_path, monkeypatch):
+    """A service-record discovery exception is reported, not raised."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(da, 'systemd_service_record_discover',
+                        lambda: (_ for _ in ()).throw(RuntimeError('discover boom')))
+
+    got = ds.deploy_ship_status(repo, claude_home=tmp_path / 'claude')
+
+    assert got['ok'], got['error']
+    assert 'RuntimeError: discover boom' in got['running']['error']
+
+
+def test_status_service_record_discover_not_a_table_is_reported(tmp_path, monkeypatch):
+    """A discovery answer that is not a table is reported."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(da, 'systemd_service_record_discover', lambda: [])
+
+    got = ds.deploy_ship_status(repo, claude_home=tmp_path / 'claude')
+
+    assert got['ok'], got['error']
+    assert 'service record discovery returned no table' in got['running']['error']
+
+
+def test_status_service_record_errors_are_reported(tmp_path, monkeypatch):
+    """Discovery errors are reported with package and reason."""
+    repo, _remote = _make_repo(tmp_path)
+    monkeypatch.setattr(da, 'systemd_service_record_discover',
+                        lambda: {'records': [], 'errors': [
+                            {'package': 'ext', 'reason': 'bad record'}]})
+
+    got = ds.deploy_ship_status(repo, claude_home=tmp_path / 'claude')
+
+    assert got['ok'], got['error']
+    assert 'service records cannot be read: ext: bad record' in got['running']['error']
