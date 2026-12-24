@@ -9,8 +9,10 @@ into `--user-data-dir`; a launcher that removes only the profile leaves those en
 `/tmp`. Here the profile and `TMPDIR` are two directories inside one folder with a fixed
 prefix and the owner's pid/start time. The process starts in its own session (a process
 group), is stopped as a group, waited for, and the folder is removed on a normal return, an
-exception, a timeout and SIGTERM of the owner. A folder left by a killed owner is swept by
-the next launch, and only names with this prefix are ever touched.
+exception, a timeout, SIGTERM and SIGHUP of the owner. A folder left by a killed owner is
+swept by the next launch: its recorded Chrome pid, start time and exact profile path decide
+whether the orphan group is stopped before the folder is removed. Only names with this
+prefix are ever touched.
 """
 import contextlib
 import os
@@ -38,9 +40,13 @@ _FOLDER_RE = re.compile(
 _SOCKET_TAIL = len('/com.google.Chrome.XXXXXX/SingletonSocket')
 _SOCKET_MAX = 107
 
+# The file inside an owned folder that records Chrome's pid (= its group id) and start time.
+_CHROME_RECORD = 'chrome.pid'
+
 _ACTIVE = []
+_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
 _SIGNAL_INSTALLED = False
-_PREV_HANDLER = None
+_PREV_HANDLERS = {}
 _HANDLING_SIGNAL = False
 
 
@@ -130,6 +136,11 @@ class _HeadlessSession:
         self.proc = subprocess.Popen(
             command, env=self._child_env(), stdout=stdout, stderr=stderr,
             text=text, encoding=encoding, errors=errors, start_new_session=True)
+        try:
+            self._write_chrome_record()
+        except OSError:
+            self._stop_current()
+            raise
         return self.proc
 
     def run(self, argv, *, timeout=None, stdout=None, stderr=None, text=False,
@@ -151,11 +162,23 @@ class _HeadlessSession:
             raise
         return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
 
+    def _write_chrome_record(self):
+        """Write Chrome's pid and start time inside the owned folder for a later sweep."""
+        proc = self.proc
+        started = 0
+        for _ in range(100):
+            started = _owner_start(proc.pid) or 0
+            if started or proc.poll() is not None:
+                break
+            time.sleep(0.005)
+        with open(os.path.join(self.folder, _CHROME_RECORD), 'w', encoding='utf-8') as handle:
+            handle.write(f'{proc.pid} {started}\n')
+
     def _close(self):
         """Remove the folder once this session's process group is gone; idempotent."""
         if self._closed:
             return
-        with _sigterm_blocked():
+        with _signals_blocked():
             self._closed = True
             try:
                 self._stop_current()
@@ -241,7 +264,60 @@ def _sweep_stale(root):
         pid, started = int(match.group(1)), int(match.group(2))
         if _owner_start(pid) == started:
             continue
+        _stop_stale_chrome(entry.path)
         shutil.rmtree(entry.path, ignore_errors=True)
+
+
+def _stop_stale_chrome(folder):
+    """Stop the recorded Chrome group only when pid, start time and profile path all match."""
+    record = os.path.join(folder, _CHROME_RECORD)
+    try:
+        with open(record, encoding='utf-8') as handle:
+            fields = handle.read().split()
+    except OSError:
+        return
+    if len(fields) != 2:
+        return
+    try:
+        pid, started = int(fields[0]), int(fields[1])
+    except ValueError:
+        return
+    if started <= 0 or _owner_start(pid) != started:
+        return
+    if not _process_uses_folder(pid, folder):
+        return
+    _stop_group_pid(pid)
+
+
+def _process_uses_folder(pid, folder):
+    """Whether pid's command line names exactly this owned folder as its profile."""
+    try:
+        raw = open(f'/proc/{pid}/cmdline', 'rb').read().decode('utf-8', 'replace')
+    except OSError:
+        return False
+    profile = os.path.join(folder, 'profile')
+    for path in (folder, profile):
+        needle = f'--user-data-dir={path}'
+        at = raw.find(needle)
+        while at != -1:
+            before = raw[at - 1] if at else '\0'
+            end = at + len(needle)
+            after = raw[end] if end < len(raw) else '\0'
+            if before in '\0\t\n ' and after in '\0\t\n ':
+                return True
+            at = raw.find(needle, at + 1)
+    return False
+
+
+def _stop_group_pid(pid):
+    """SIGTERM a recorded Chrome group, wait, then SIGKILL what remains."""
+    if not _group_alive(pid):
+        return
+    _signal_group(pid, signal.SIGTERM)
+    _wait_group(pid, WEB_HEADLESS_STOP_WAIT)
+    if _group_alive(pid):
+        _signal_group(pid, signal.SIGKILL)
+        _wait_group(pid, WEB_HEADLESS_GROUP_WAIT)
 
 
 def _owner_start(pid):
@@ -308,14 +384,14 @@ def _wait_proc(proc, timeout):
 
 
 def _register(session):
-    """Track the active session and install the owner's SIGTERM handler when needed."""
+    """Track the active session and install cleanup signal handlers when needed."""
     _ACTIVE.append(session)
     if threading.current_thread() is threading.main_thread():
         _install_signal()
 
 
 def _unregister(session):
-    """Forget one session; restore the previous SIGTERM handler when the last one goes."""
+    """Forget one session; restore the previous handlers when the last one goes."""
     if session in _ACTIVE:
         _ACTIVE.remove(session)
     if not _ACTIVE and _SIGNAL_INSTALLED \
@@ -324,30 +400,33 @@ def _unregister(session):
 
 
 def _install_signal():
-    """Install the SIGTERM cleanup handler once in the main thread."""
-    global _SIGNAL_INSTALLED, _PREV_HANDLER
+    """Install the SIGTERM and SIGHUP cleanup handlers once in the main thread."""
+    global _SIGNAL_INSTALLED
     if _SIGNAL_INSTALLED:
         return
-    _PREV_HANDLER = signal.getsignal(signal.SIGTERM)
-    signal.signal(signal.SIGTERM, _on_sigterm)
+    for signum in _SIGNALS:
+        _PREV_HANDLERS[signum] = signal.getsignal(signum)
+        signal.signal(signum, _on_signal)
     _SIGNAL_INSTALLED = True
 
 
 def _restore_signal():
-    """Put the previous SIGTERM handler back."""
+    """Put the previous SIGTERM and SIGHUP handlers back."""
     global _SIGNAL_INSTALLED
     if not _SIGNAL_INSTALLED:
         return
-    signal.signal(signal.SIGTERM, _PREV_HANDLER if _PREV_HANDLER is not None
-                  else signal.SIG_DFL)
+    for signum, previous in list(_PREV_HANDLERS.items()):
+        signal.signal(signum, previous if previous is not None else signal.SIG_DFL)
+    _PREV_HANDLERS.clear()
     _SIGNAL_INSTALLED = False
 
 
-def _on_sigterm(signum, frame):
+def _on_signal(signum, frame):
     """Clean every active session, then hand the signal to the previous handler."""
     global _HANDLING_SIGNAL
     if _HANDLING_SIGNAL:
         return
+    previous = _PREV_HANDLERS.get(signum)
     _HANDLING_SIGNAL = True
     try:
         for session in list(_ACTIVE):
@@ -357,7 +436,6 @@ def _on_sigterm(signum, frame):
                 pass
     finally:
         _HANDLING_SIGNAL = False
-    previous = _PREV_HANDLER
     _restore_signal()
     if callable(previous):
         previous(signum, frame)
@@ -369,13 +447,13 @@ def _on_sigterm(signum, frame):
 
 
 @contextlib.contextmanager
-def _sigterm_blocked():
-    """Keep SIGTERM from interrupting a cleanup that is already removing the folder."""
+def _signals_blocked():
+    """Keep cleanup signals from interrupting a cleanup that is removing the folder."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return
     try:
-        old = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+        old = signal.pthread_sigmask(signal.SIG_BLOCK, set(_SIGNALS))
     except (AttributeError, OSError):
         yield
         return

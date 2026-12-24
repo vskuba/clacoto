@@ -116,6 +116,110 @@ def test_stale_folders_are_swept_only_with_their_prefix(tmp_path, monkeypatch, s
     assert unrelated.is_file()
 
 
+
+@pytest.mark.parametrize('signal_number', [signal.SIGINT, signal.SIGHUP, signal.SIGTERM],
+                         ids=['SIGINT', 'SIGHUP', 'SIGTERM'])
+def test_real_chrome_signal_to_owner_group_stops_chrome(tmp_path, monkeypatch, short_scratch,
+                                                        signal_number):
+    """SIGINT, SIGHUP and SIGTERM to the owner group stop Chrome and remove its folder."""
+    scratch, home = _isolated(tmp_path, monkeypatch, short_scratch)
+    ready = tmp_path / 'ready.json'
+    child = _spawn_owner(ready, scratch, home)
+    folder = None
+    try:
+        _wait_file(ready)
+        info = json.loads(ready.read_text(encoding='utf-8'))
+        folder = pathlib.Path(info['folder'])
+        assert _chrome_pids_with_scratch(scratch)
+        os.killpg(child.pid, signal_number)
+        child.wait(timeout=20)
+        assert _chrome_pids_with_scratch(scratch) == []
+        assert not folder.exists()
+        assert os.listdir(scratch) == []
+        if signal_number != signal.SIGINT:
+            assert child.returncode in (-signal_number, 128 + signal_number)
+    finally:
+        _cleanup_owner(child, scratch)
+
+
+def test_real_chrome_sigkill_orphan_is_swept_by_next_launch(tmp_path, monkeypatch,
+                                                           short_scratch):
+    """SIGKILL leaves Chrome, its record and folder; the next launch sweeps the orphan first."""
+    scratch, home = _isolated(tmp_path, monkeypatch, short_scratch)
+    ready = tmp_path / 'ready.json'
+    child = _spawn_owner(ready, scratch, home)
+    folder = None
+    try:
+        _wait_file(ready)
+        info = json.loads(ready.read_text(encoding='utf-8'))
+        folder = pathlib.Path(info['folder'])
+        record = folder / 'chrome.pid'
+        assert record.is_file()
+        assert _record_pid_start(record) == (info['chrome_pid'],
+                                             _pid_start(info['chrome_pid']))
+        assert _chrome_pids_with_scratch(scratch)
+        os.kill(child.pid, signal.SIGKILL)
+        child.wait(timeout=10)
+        assert child.returncode == -signal.SIGKILL
+        assert _chrome_pids_with_scratch(scratch)
+        assert folder.is_dir()
+        web_headless_run([sys.executable, '-c', 'pass'], timeout=5)
+        assert _chrome_pids_with_scratch(scratch) == []
+        assert not folder.exists()
+        assert os.listdir(scratch) == []
+    finally:
+        _cleanup_owner(child, scratch)
+
+
+def test_real_chrome_previous_sighup_handler_still_runs(tmp_path, monkeypatch, short_scratch):
+    """A SIGHUP handler installed before the launcher runs after Chrome cleanup."""
+    scratch, home = _isolated(tmp_path, monkeypatch, short_scratch)
+    ready = tmp_path / 'ready.json'
+    marker = tmp_path / 'previous-handler.txt'
+    child = _spawn_owner(ready, scratch, home, script=_PREV_HANDLER_CHILD,
+                         extra={'MARK': str(marker)})
+    folder = None
+    try:
+        _wait_file(ready)
+        info = json.loads(ready.read_text(encoding='utf-8'))
+        folder = pathlib.Path(info['folder'])
+        child.send_signal(signal.SIGHUP)
+        for _ in range(200):
+            if marker.is_file():
+                break
+            time.sleep(0.05)
+        assert marker.read_text(encoding='utf-8') == str(signal.SIGHUP)
+        assert child.poll() is None
+        assert _chrome_pids_with_scratch(scratch) == []
+        assert not folder.exists()
+        assert os.listdir(scratch) == []
+    finally:
+        _cleanup_owner(child, scratch)
+
+
+def test_stale_record_with_foreign_cmdline_keeps_process(tmp_path, monkeypatch, short_scratch):
+    """A stale folder's recorded pid is not killed when its command line uses another place."""
+    scratch, _home = _isolated(tmp_path, monkeypatch, short_scratch)
+    stale = scratch / f'{WEB_HEADLESS_PREFIX}{os.getpid()}_1_0000'
+    (stale / 'profile').mkdir(parents=True)
+    proc = subprocess.Popen(
+        [sys.executable, '-c', 'import time; time.sleep(60)',
+         '--user-data-dir=' + str(stale / 'profile') + '-other'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        start = _pid_start(proc.pid)
+        assert start is not None
+        (stale / 'chrome.pid').write_text(f'{proc.pid} {start}\n', encoding='utf-8')
+        web_headless_run([sys.executable, '-c', 'pass'], timeout=5)
+        assert proc.poll() is None
+        assert not stale.exists()
+        assert os.listdir(scratch) == []
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
 @pytest.fixture
 def short_scratch():
     """A short private TMPDIR under /tmp; a long pytest path can exceed Chrome's socket limit."""
@@ -132,7 +236,8 @@ browser = web_shot_browser()
 args = web_shot_argv(browser, (400, 300)) + ['--remote-debugging-port=0', 'about:blank']
 with web_headless_chrome(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as chrome:
     pathlib.Path(os.environ['READY']).write_text(
-        json.dumps({'folder': chrome.folder, 'pid': chrome.proc.pid}), encoding='utf-8')
+        json.dumps({'folder': chrome.folder, 'pid': chrome.proc.pid,
+                    'chrome_pid': chrome.proc.pid}), encoding='utf-8')
     time.sleep(120)
 '''
 
@@ -142,11 +247,13 @@ def _chrome_args(browser):
     return web_shot_argv(browser, (400, 300)) + ['--remote-debugging-port=0', 'about:blank']
 
 
-def _child_env(ready, scratch, home):
+def _child_env(ready, scratch, home, extra=None):
     """The child owner's isolated environment."""
     env = os.environ.copy()
     env.update(_env_paths(scratch, home))
     env['READY'] = ready
+    if extra:
+        env.update(extra)
     root = pathlib.Path(__file__).resolve().parents[2]
     env['PYTHONPATH'] = str(root) + os.pathsep + env.get('PYTHONPATH', '')
     return env
@@ -181,16 +288,89 @@ def _proc_env(pid):
             for item in raw.decode('utf-8', 'replace').split('\0') if '=' in item}
 
 
+_PREV_HANDLER_CHILD = '''
+import json, os, pathlib, signal, subprocess, sys, time
+from clacoto_tools.web_.web_headless import web_headless_chrome
+from clacoto_tools.web_.web_shot import web_shot_argv, web_shot_browser
+def previous(signum, frame):
+    pathlib.Path(os.environ['MARK']).write_text(str(signum), encoding='utf-8')
+signal.signal(signal.SIGHUP, previous)
+browser = web_shot_browser()
+args = web_shot_argv(browser, (400, 300)) + ['--remote-debugging-port=0', 'about:blank']
+with web_headless_chrome(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as chrome:
+    pathlib.Path(os.environ['READY']).write_text(
+        json.dumps({'folder': chrome.folder, 'pid': chrome.proc.pid,
+                    'chrome_pid': chrome.proc.pid}), encoding='utf-8')
+    time.sleep(120)
+'''
+
+
+def _spawn_owner(ready, scratch, home, script=_SIGTERM_CHILD, extra=None):
+    """Start one isolated owner process in its own process group."""
+    return subprocess.Popen(
+        [sys.executable, '-c', script, str(ready)],
+        env=_child_env(str(ready), scratch, home, extra), stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE, text=True, start_new_session=True,
+        preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))
+
+
+def _cleanup_owner(child, scratch):
+    """Stop a test owner and any Chrome still using this test's scratch path."""
+    if child.poll() is None:
+        child.kill()
+        child.wait(timeout=5)
+    for pid in _chrome_pids_with_scratch(scratch):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _chrome_pids_with_scratch(scratch):
+    """Pids whose command line names this scratch path and a Chrome profile."""
+    needle = str(scratch).encode()
+    pids = []
+    for name in os.listdir('/proc'):
+        if not name.isdigit():
+            continue
+        try:
+            cmdline = pathlib.Path(f'/proc/{name}/cmdline').read_bytes()
+        except OSError:
+            continue
+        if needle in cmdline and b'--user-data-dir=' in cmdline:
+            pids.append(int(name))
+    return pids
+
+
+def _pid_start(pid):
+    """The start time of pid from /proc, or None when it is gone."""
+    try:
+        raw = pathlib.Path(f'/proc/{pid}/stat').read_text(encoding='utf-8')
+    except OSError:
+        return None
+    try:
+        return int(raw.rsplit(')', 1)[1].split()[19])
+    except (IndexError, ValueError):
+        return None
+
+
+def _record_pid_start(record):
+    """The pid and start time written in a Chrome process record."""
+    fields = record.read_text(encoding='utf-8').split()
+    assert len(fields) == 2, fields
+    return int(fields[0]), int(fields[1])
+
+
 def _self_start():
     """The start time of this process, as /proc field 22."""
     raw = pathlib.Path('/proc/self/stat').read_text(encoding='utf-8')
     return int(raw.rsplit(')', 1)[1].split()[19])
 
 
-def _wait_file(path, tries=150):
+def _wait_file(path, tries=3000):
     """Wait for the child to write its ready file without a clock comparison."""
     for _ in range(tries):
         if path.is_file() and path.read_text(encoding='utf-8'):
             return
-        time.sleep(0.1)
+        time.sleep(0.005)
     raise TimeoutError(f'the child did not write {path}')

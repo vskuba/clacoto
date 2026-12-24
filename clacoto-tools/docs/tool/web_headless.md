@@ -1,6 +1,6 @@
 # web_headless — one owned headless Chrome launcher
 
-> `web_headless` gives every headless Chrome start one folder for its profile and TMPDIR, stops the whole process group, waits for it and removes the folder on every exit path, including SIGTERM of the owner.
+> `web_headless` gives every headless Chrome start one folder for its profile and TMPDIR, stops the whole process group, waits for it and removes the folder on every exit path, including SIGTERM and SIGHUP of the owner.
 
 Search: headless chrome launcher, chrome tmpdir leak, chrome profile folder cleanup, stale chrome folder pid starttime, run headless chrome safely
 
@@ -27,19 +27,19 @@ done = web_headless_run(['google-chrome', '--headless=new', '--dump-dom', url], 
 
 ## 3. How it works
 
-The launcher creates the owned folder before Chrome starts and puts `--user-data-dir=<folder>/profile` right after `argv[0]`; an argv that already carries `--user-data-dir=` is rejected, because a second profile would escape the owned folder. The child runs in a new session and process group (`start_new_session=True`), with `TMPDIR`, `TEMP` and `TMP` pointing at `<folder>/tmp`. Stopping sends SIGTERM to the whole group, waits, sends SIGKILL if any process is still alive, waits again, and removes the folder in a `finally`. A `SIGTERM` of the owner runs the same cleanup for every live session and then re-raises the previous handler.
+The launcher creates the owned folder before Chrome starts and puts `--user-data-dir=<folder>/profile` right after `argv[0]`; an argv that already carries `--user-data-dir=` is rejected, because a second profile would escape the owned folder. The child runs in a new session and process group (`start_new_session=True`), with `TMPDIR`, `TEMP` and `TMP` pointing at `<folder>/tmp`. Right after the start it writes `<folder>/chrome.pid` with Chrome's pid (its group id) and `/proc` start time. Stopping sends SIGTERM to the whole group, waits, sends SIGKILL if any process is still alive, waits again, and removes the folder in a `finally`. A `SIGTERM` or `SIGHUP` of the owner runs the same cleanup for every live session and then re-raises the previous handler; `SIGINT` stays with Python's `KeyboardInterrupt`.
 
-Chrome's Unix socket path has a 107-byte limit and Chrome appends `/com.google.Chrome.XXXXXX/SingletonSocket` to TMPDIR. The folder name is deliberately short and the launcher falls back from the caller's temp root to `/tmp` when the resulting path would be too long. The next start in the same root sweeps only `webh_<pid>_<starttime>_<4hex>` folders whose PID's `/proc/<pid>/stat` start time does not match the recorded one; the current owner's own folder and every other `/tmp` entry are left alone.
+Chrome's Unix socket path has a 107-byte limit and Chrome appends `/com.google.Chrome.XXXXXX/SingletonSocket` to TMPDIR. The folder name is deliberately short and the launcher falls back from the caller's temp root to `/tmp` when the resulting path would be too long. The next start in the same root sweeps only `webh_<pid>_<starttime>_<4hex>` folders whose owner PID and `/proc/<pid>/stat` start time no longer match. Before removing such a folder it stops the recorded group only when the owner is dead, the recorded Chrome pid still has the recorded start time, and its command line names exactly that owned folder as `/profile`; any other live process is left alone.
 
 ## 4. Known problems
 
-- **A killed owner cannot clean up while dying.** The next launch of the same prefix removes its folder; the PID and start time in the name make a reused PID safe.
+- **A killed owner cannot clean up while dying.** The next launch of the same prefix stops its recorded Chrome group and removes its folder; the owner PID/start time and the recorded Chrome PID/start time and exact profile path make a reused PID safe.
 - **A private TMPDIR is not a private profile if the caller passes one.** The launcher rejects a caller-supplied `--user-data-dir=` instead of silently starting Chrome with a second profile.
 - **A long caller temp root can exceed the Unix socket limit.** The launcher tries the short `/tmp` root before it starts Chrome; a test that pins a long custom root should use a short scratch path.
 - **Playwright launches are not command-line starts.** They manage their own browser process; the `headless_chrome` validator catches direct process launches such as `subprocess.run` or `spawn` with a headless Chrome argv.
 - **The launcher does not choose Chrome flags or the page.** The caller supplies `--headless=new`, the page URL and its timeout; the launcher owns the folder and process lifecycle.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2680c5b0
-web_headless  d94ac3ad  unverified
+page          a64a257e
+web_headless  d64016b4  unverified
 -->
