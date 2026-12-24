@@ -4,7 +4,6 @@ Search: headless_chrome validator, check headless_chrome, direct Chrome start
 """
 import re
 
-_ALLOWED = {'clacoto-tools/clacoto_tools/web_/web_headless.py', 'clacoto-tools/clacoto_tools/web_/web_headless_test.py'}
 _LAUNCH = re.compile(
     r'subprocess\.(?:run|Popen|check_output|check_call|call)\s*\('
     r'|\bspawn(?:Sync)?\s*\('
@@ -26,9 +25,6 @@ def headless_chrome(file):
 
     Search: headless chrome validator, check headless_chrome, direct Chrome start
     """
-    rel = str(file.path).replace('\\', '/')
-    if rel in _ALLOWED:
-        return True
     text = file.anywhere
     if not _HEADLESS.search(text):
         return True

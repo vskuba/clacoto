@@ -19,6 +19,14 @@ tool:
     contain: ["Search: *", "Documentation: *"]
   code:
     not_contain: ["*ConfigSetting(key*", "*EventRecord(kind*", "*ServiceRecord(name*"]
+
+headless_browser:
+  description: A headless Chrome starts through one owned launcher, which stands in except
+  files: "**/*.py"
+  except:
+    - ".lekalo14/**"
+    - "clacoto-tools/clacoto_tools/web_/web_headless.py"
+    - "clacoto-tools/clacoto_tools/web_/web_headless_test.py"
   validators: [headless_chrome]
 
 test:
@@ -29,7 +37,6 @@ test:
     - "**/project_test.py"
   code:
     contain: "def test_*(*"
-  validators: [headless_chrome]
 
 test_helper:
   description: The helpers of the tests of one module

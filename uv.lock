@@ -788,7 +788,7 @@ requires-dist = [
     { name = "clacoto-tools", extras = ["tools"], marker = "extra == 'tools'", editable = "clacoto-tools" },
     { name = "clacoto-tools", extras = ["vision"], marker = "extra == 'vision'", editable = "clacoto-tools" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "lekalo14", marker = "python_full_version >= '3.11' and extra == 'dev'", git = "https://github.com/vskuba/lekalo14?rev=c6cc3f50663c44522d0c6678d13985c70d4b5123" },
+    { name = "lekalo14", marker = "python_full_version >= '3.11' and extra == 'dev'", specifier = "==1.0.0" },
     { name = "packaging", specifier = ">=23" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
@@ -2466,10 +2466,14 @@ wheels = [
 
 [[package]]
 name = "lekalo14"
-version = "0.1.0"
-source = { git = "https://github.com/vskuba/lekalo14?rev=c6cc3f50663c44522d0c6678d13985c70d4b5123#c6cc3f50663c44522d0c6678d13985c70d4b5123" }
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/14/74/27b1bf2899e3acebeec78ba495df338f06376ed55fa2fd1083b41d9d728f/lekalo14-1.0.0.tar.gz", hash = "sha256:f0a9917b673700276cc9895adc532874739b7eda1429d726a0d8e57514615ac8", size = 199168, upload-time = "2026-12-24T09:57:31.454Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9a/cc/023afb59a00f1744d53b4d86f8b2ab1de51b5629cd89fc2423403c6f764c/lekalo14-1.0.0-py3-none-any.whl", hash = "sha256:5777e18d0f1ff7d3b0c70da50b2681da10b609bb91bc98a1123b3335159863c5", size = 113691, upload-time = "2026-12-24T09:57:30.178Z" },
 ]
 
 [[package]]

@@ -2,4 +2,4 @@
 # `tests.workers` width (the shared test sandbox plans the run).
 pytest>=8.3
 pytest-xdist>=3.6
-lekalo14 @ git+https://github.com/vskuba/lekalo14@c6cc3f50663c44522d0c6678d13985c70d4b5123 ; python_version >= "3.11"
+lekalo14==1.0.0 ; python_version >= "3.11"
