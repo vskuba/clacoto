@@ -45,8 +45,8 @@ The page and the pattern have the same name, so knowing one means knowing the ot
 | Part | File |
 |------|------|
 | the page | `docs/rule/pattern_<entity>.md` |
-| the pattern | `.lekalo14/patterns.yaml`, the key `<entity>` |
-| the validators | `.lekalo14/validators/<subject>_<check>.py` |
+| the pattern | `.lekalo14/<subject>.yaml`, imported by `.lekalo14/patterns.yaml`, the key `<entity>` |
+| the validators | `.lekalo14/validators/<subject>/<subject>_<check>.py` |
 | the exceptions | `.lekalo14/exceptions.yaml` |
 
 `<entity>` is one short word: `tool`, `hook`, `test`, `docs`, `plugin`, `skill`, `service`,
@@ -121,7 +121,7 @@ it. The rules table stays on the pattern page.
 
 ## 5. The check
 
-A pattern is one block in `.lekalo14/patterns.yaml`; its validators are files in
+A pattern is one block in `.lekalo14/<subject>.yaml`, which `.lekalo14/patterns.yaml` imports; its validators are files in
 `.lekalo14/validators/`:
 
 ```yaml
@@ -150,7 +150,7 @@ that ship with `lekalo14` are judged first; then every matching pattern of the p
 The command reads only the project and the installed package: a pattern cannot judge an external
 resource, so two projects that want the same pattern copy it.
 
-A validator is `.lekalo14/validators/<subject>_<check>.py` with `def <subject>_<check>(file):`, a
+A validator is `.lekalo14/validators/<subject>/<subject>_<check>.py` with `def <subject>_<check>(file):`, a
 docstring and `BAD` samples. The engine runs `BAD` through the same `file` object before it answers
 for the project files. One sample is enough when the validator checks one thing; give one sample per
 thing it checks. The good examples are the files of the project. Shared code lives in
@@ -190,7 +190,7 @@ the engine reads the project's folder and the system patterns of the installed p
 `lekalo14 check [--profile soft|strict] [--only files|structure] [--base <ref>] [--changed] [--time] [--pay]`
 finds the kind of every file and judges it. These parts exist once, for all patterns:
 
-- **Kinds.** Every block in `.lekalo14/patterns.yaml` says which files belong to its kind, with
+- **Kinds.** Every block in `.lekalo14/` says which files belong to its kind, with
   `files` and `except`. System patterns are gathered ahead of the project's patterns and every match
   is judged. A file without a project pattern is a fault.
 - **Rules.** The `contain` and `not_contain` lines of the four places always run, then the validators
@@ -252,7 +252,7 @@ to whatever holds this page's own shape.
 2. Answer the three questions of § 2.
 3. Collect the existing ones and write down what they already share. The pattern describes the best
    of what is there; it does not invent a new shape.
-4. Write the page, sample included. Add the pattern to `.lekalo14/patterns.yaml` with its
+4. Write the page, sample included. Add the pattern to `.lekalo14/<subject>.yaml` with its
    `description`, `files` and `contain`/`not_contain` lines; write each validator in
    `.lekalo14/validators/` with its docstring and `BAD` sample per thing it checks.
 5. Run `lekalo14 check .` over the repository. A rule that most good files break is a wrong rule.
@@ -284,5 +284,5 @@ Open:
 - `code_lint` and `docs_lint` remain separate linters.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          08f11305
+page          dac37940
 -->
