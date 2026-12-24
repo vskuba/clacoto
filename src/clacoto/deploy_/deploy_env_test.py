@@ -68,7 +68,7 @@ def test_apply_moves_only_old_and_keeps_protected(tmp_path, monkeypatch):
         assert (data / 'venvs' / f'1.0.0@{name}').is_dir()
     assert not (data / 'venvs' / '1.0.0@oldest').exists()
     assert (trash / 'files' / '1.0.0@oldest').is_dir()
-    info = (trash / 'info' / '1.0.0@oldest.trashinfo').read_text(encoding='utf-8')
+    info = (trash / 'info' / ('1.0.0@oldest' + '.trashinfo')).read_text(encoding='utf-8')
     assert f'Path={data / "venvs" / "1.0.0@oldest"}' in unquote(info)
 
 
