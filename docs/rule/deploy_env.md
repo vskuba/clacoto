@@ -88,11 +88,24 @@ Search: environments on the machine and who writes each, project venv versus plu
   stamp** from a session; the release or update command is what settles the digest.
 * **An older plugin copy never replaces a newer environment.** Sessions opened before an update
   keep the old copy in memory; they say once that plugins should be reloaded.
-* **The active and the previous environment are never cleaned**, whatever their age: the previous
-  one is the way back (`guide/deploy_ship.md` § 11). Release cleanup keeps the current, the
-  previous and the two newest older listed generations, and removes every other unused
-  generation immediately; only the session build cleanup removes unused finished generations
-  older than a day. Any generation a live process uses stays (checked through `/proc`).
+* **A finished environment leaves only by a person's command and only into the trash**, whatever
+  its age. `cct deploy_.deploy_env` lists every environment under `venvs/` with its version,
+  state (`current`, `previous`, `used by a process`, `old` or `unknown`), size and date;
+  `--apply` moves the old ones to the desktop trash, with the freedesktop restore information,
+  and never current, previous, the two newest older listed generations or one a live process
+  uses (checked through `/proc` right before each move). An environment without a release list
+  is listed `unknown` and moves only when named; a directory with no release list is never
+  removed by the release or a session. An unreadable current link, an unavailable process table
+  or a held build lock moves nothing.
+* **The release only reports, and a session build only removes its own unfinished leftovers.**
+  Release cleanup keeps current, previous, the two newest older listed generations and every
+  live generation, and reports the old ones by name, size and the one-line `deploy_env --apply`
+  command in its log and in the release row. Session start removes an unfinished directory
+  without metadata and a stale `.current-*` temporary link as before, but no finished
+  generation, not even after a day. A session build that finds a finished generation under its
+  target name takes a fresh sibling name; a release build that must rebuild the same stamp
+  moves the old finished generation with that name to the trash before building the new one
+  (the previous one is the way back, `guide/deploy_ship.md` § 11).
 
 The legacy in-place `venv/` is kept as a discovery source and fallback address. A release
 build never copies its packages; the first-install session sync may carry its non-pinned
@@ -189,8 +202,8 @@ switched; the previous one stays until you are sure.
 | env-release-list-guard | once any release list exists, session sync refuses to build, carry packages or switch | scripts/claude_plugin/claude_plugin_venv_test.py::test_session_sync_and_refresh_stop_when_any_release_list_exists |
 | env-same-version | a checkout of the same version but another commit never installs or rewrites the stamp from a session | scripts/claude_plugin/claude_plugin_venv_test.py::test_two_checkouts_same_version_different_digest_never_build |
 | env-older-copy | an older plugin copy never replaces a newer environment | scripts/claude_plugin/claude_plugin_venv_test.py::test_old_root_never_replaces_newer_venv |
-| env-keep-current-previous | release cleanup keeps current, the previous and the two newest older listed generations; a live process stays | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_cleanup_keeps_current_two_newest_and_live |
-| env-session-cleanup-day | only session build cleanup removes an unused finished generation after a day | scripts/claude_plugin/claude_plugin_venv_test.py::test_cleanup_keeps_previous_and_live_generations |
+| env-keep-current-previous | release cleanup reports old environments beyond current, previous, the two newest older listed generations and live ones; it removes none, and `deploy_env --apply` moves only into the trash | scripts/claude_plugin/claude_plugin_venv_test.py::test_release_cleanup_reports_old_and_removes_nothing |
+| env-session-cleanup-day | session build cleanup removes only its own unfinished build leftovers and stale temporary links; no finished generation is removed, not even after a day | scripts/claude_plugin/claude_plugin_venv_test.py::test_session_cleanup_never_removes_a_finished_generation |
 | env-legacy-readonly | the legacy in-place venv is only a discovery source and fallback; only first-install session sync carries its non-pinned packages while no release list exists | scripts/claude_plugin/claude_plugin_venv_test.py::test_first_migration_carries_legacy_distribution_and_console_script |
 | env-plugin-copy-boundary | the plugin copy holds the manifest, hooks, launcher, skills and commands; the runtime holds all Python code the launcher starts | by hand: gap § 4 is open — the launcher still puts the plugin copy's src, hooks and scripts first |
 | env-plugin-copy-last | plugin copies are updated last, after the switch, restart and live check are green | deploy_ship:publish |

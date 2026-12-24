@@ -194,8 +194,9 @@ It reads the installed plugin copies, builds the release list, builds and checks
 * **Outside `venvs/`:** an environment outside `venvs/` (the legacy `venv/` wrapper) is never
   deleted by a release. `deploy_lint --machine` (`tool/deploy_lint.md` § 5) names it when a
   unit, settings or command file still points into it.
-* **Disk:** old environments are cleaned by the release command (`rule/deploy_env.md` § 2), check
-  logs and old plugin copies by `gc` (`tool/deploy_integrate.md` § 7).
+* **Disk:** old environments are moved to the trash only by a person's `deploy_env` command
+  (`rule/deploy_env.md` § 2), check logs and old plugin copies by `gc`
+  (`tool/deploy_integrate.md` § 7).
 
 ## 10. Pieces outside the environment
 

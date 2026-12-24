@@ -40,12 +40,15 @@ older than any versioned stamp, and at equal versions a different digest counts 
 `.clacoto-plugin-stamp`, falling back to the legacy `venv-requirements.sha256`.
 
 Each stamp gets a real directory under `venvs/<stamp>`; `venvs/current` is the stable link,
-switched atomically after a successful probe. A finished generation is kept for a day after
-its last write and never removed while a live process can import from it; if more than four
-generations remain, one warning line is written to the install log. The old `data/venv`
-path stays valid: its `bin/python*` names are dispatchers to the active versioned
-interpreter, and `bin/python-legacy` is the real base interpreter for old
-`CLACOTO_PLUGIN_VENV_SYNCING` install/probe commands.
+switched atomically after a successful probe. A finished generation is never removed by a
+release or a session build: the release cleanup only reports old ones with the command that
+moves them to the trash, and a session build clears only its own unfinished directory and
+stale `.current-*` temporary links. When a release rebuilds a stamp whose directory is still
+there, that old completed generation goes to the trash first; a session build instead gives
+the new generation a sibling name. If more than four generations remain, one warning line is
+written to the install log. The old `data/venv` path stays valid: its `bin/python*` names are
+dispatchers to the active versioned interpreter, and `bin/python-legacy` is the real base
+interpreter for old `CLACOTO_PLUGIN_VENV_SYNCING` install/probe commands.
 
 ### 3.2 Install and probe
 
@@ -124,6 +127,6 @@ keyed by stamp, not by version.
   writes the data directory, so its first build cannot start there.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          55a82e20
-claude_plugin_venv fc0252e9
+page          08993dc7
+claude_plugin_venv 362b3bde
 -->
