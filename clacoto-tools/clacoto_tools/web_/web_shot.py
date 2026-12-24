@@ -48,6 +48,7 @@ import urllib.parse
 
 from clacoto_tools.config_.config_env import (TESTS_SANDBOX_MARKER_BWRAP,
                                         TESTS_SANDBOX_MARKER_ENV)
+from clacoto_tools.web_.web_headless import web_headless_run
 
 # The ceiling of one render, seconds: a page with images loads for seconds, and a hung
 # Chrome (nobody to close it, headless) would otherwise hang the caller.
@@ -271,8 +272,7 @@ def _render(browser, url, out, size, virtual_time_ms):
         args.append(f'--virtual-time-budget={int(virtual_time_ms)}')
     args.append(url)
     try:
-        done = subprocess.run(args, capture_output=True, text=True,
-                              timeout=WEB_SHOT_TIMEOUT)
+        done = web_headless_run(args, timeout=WEB_SHOT_TIMEOUT, text=True)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f'Chrome did not finish within {WEB_SHOT_TIMEOUT:g} s: {url}')
     if done.returncode != 0:

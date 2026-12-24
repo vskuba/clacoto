@@ -17,7 +17,9 @@ happens inside the functions.
 import json
 import os
 import re
+import subprocess
 from clacoto_tools.cli_.cli_argparse import ToolArgumentParser
+from clacoto_tools.web_.web_headless import web_headless_chrome
 
 SUBSET_RE = re.compile(r"^[A-Z]{6}\+")
 # Extensions by the embedded stream format — as the font tools, an extension plugin, understand them.
@@ -385,18 +387,12 @@ def pdf_print_html(html_path: str, out_pdf: str, chrome: str | None = None, time
 
     Throws RuntimeError if the file did not appear (the page did not render).
     """
-    import shutil
-    import tempfile
-
     binary = chrome or pdf_chrome()
     if not binary or not os.path.exists(binary):
         raise RuntimeError("chrome not found: install google-chrome or pass chrome=")
-    profile = tempfile.mkdtemp(prefix="pdfprint-")
-    try:
-        proc = _chrome_print("file://" + os.path.abspath(html_path), out_pdf, binary,
-                             profile, 15000, timeout_s)
-    finally:
-        shutil.rmtree(profile, ignore_errors=True)
+    with web_headless_chrome() as chrome_session:
+        proc = _chrome_print(chrome_session, "file://" + os.path.abspath(html_path),
+                             out_pdf, binary, 15000, timeout_s)
     _chrome_fail(out_pdf, proc)
 
 
@@ -442,8 +438,6 @@ def pdf_print_seeded(html_path: str, out_pdf: str, storage: dict,
     Both runs share one temporary profile — localStorage lives in it, without a
     shared profile the seeding is lost.
     """
-    import shutil
-    import tempfile
     import threading
     from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -474,14 +468,15 @@ def pdf_print_seeded(html_path: str, out_pdf: str, storage: dict,
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(_SeedHandler, directory=directory))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}/"
-    profile = tempfile.mkdtemp(prefix="pdfseed-")
     try:
-        proc = _chrome_print(base + "__pdf_seed__.html", None, binary, profile, 8000, timeout_s)
-        proc = _chrome_print(base + quote(name), out_pdf, binary, profile, 15000, timeout_s)
+        with web_headless_chrome() as chrome_session:
+            _chrome_print(chrome_session, base + "__pdf_seed__.html", None, binary,
+                          8000, timeout_s)
+            proc = _chrome_print(chrome_session, base + quote(name), out_pdf, binary,
+                                 15000, timeout_s)
     finally:
         server.shutdown()
         server.server_close()
-        shutil.rmtree(profile, ignore_errors=True)
     _chrome_fail(out_pdf, proc)
 
 
@@ -561,7 +556,7 @@ def main() -> None:
         print(pdf_crop(a.src, (x0, y0, x1, y1), a.out_png, dpi=a.dpi, page=a.page, scale=a.scale))
 
 
-def _chrome_print(url: str, out_pdf: str | None, binary: str, profile: str,
+def _chrome_print(chrome_session, url: str, out_pdf: str | None, binary: str,
                   vtb_ms: int, timeout_s: int):
     """One headless Chrome run: address → PDF (or just warming the page up).
 
@@ -571,16 +566,15 @@ def _chrome_print(url: str, out_pdf: str | None, binary: str, profile: str,
     and URL get stamped; `--virtual-time-budget` — to wait for web fonts and JS
     markup, otherwise the PDF comes out with stand-in fonts.
     """
-    import subprocess
-
     cmd = [
         binary, "--headless=new", "--no-sandbox", "--disable-dev-shm-usage",
-        "--disable-gpu", f"--user-data-dir={profile}", "--no-pdf-header-footer",
+        "--disable-gpu", "--no-pdf-header-footer",
         f"--virtual-time-budget={vtb_ms}",
     ]
     if out_pdf:
         cmd.append(f"--print-to-pdf={out_pdf}")
-    return subprocess.run(cmd + [url], check=False, capture_output=True, timeout=timeout_s)
+    return chrome_session.run(cmd + [url], timeout=timeout_s,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
 def _chrome_fail(out_pdf: str, proc) -> None:

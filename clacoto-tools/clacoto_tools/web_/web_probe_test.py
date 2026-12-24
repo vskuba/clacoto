@@ -84,7 +84,7 @@ def test_dump_dom_argv(monkeypatch):
         seen['args'] = args
         seen['encoding'] = kw.get('encoding')
         return subprocess.CompletedProcess(args, 0, stdout='<html></html>', stderr='')
-    monkeypatch.setattr(probe_mod.subprocess, 'run', fake_run)
+    monkeypatch.setattr(probe_mod, 'web_headless_run', fake_run)
 
     assert probe_mod._dump_dom('/opt/chrome', 'http://h/p', (800, 600), 2000) == '<html></html>'
     assert seen['args'][0] == '/opt/chrome' and seen['args'][-1] == 'http://h/p'
@@ -95,7 +95,7 @@ def test_dump_dom_argv(monkeypatch):
 
 def test_dump_dom_failures_are_named(monkeypatch):
     """Nonzero — the code and the stderr tail; hung — the timeout in words. An empty answer never happens."""
-    monkeypatch.setattr(probe_mod.subprocess, 'run',
+    monkeypatch.setattr(probe_mod, 'web_headless_run',
                         lambda args, **kw: subprocess.CompletedProcess(
                             args, 3, stdout='', stderr='oops ' * 400))
     with pytest.raises(RuntimeError, match='code 3'):
@@ -103,7 +103,7 @@ def test_dump_dom_failures_are_named(monkeypatch):
 
     def hang(args, **kw):
         raise subprocess.TimeoutExpired(args, 90)
-    monkeypatch.setattr(probe_mod.subprocess, 'run', hang)
+    monkeypatch.setattr(probe_mod, 'web_headless_run', hang)
     with pytest.raises(RuntimeError, match='did not finish'):
         probe_mod._dump_dom('/c', 'http://h', (1, 1), 0)
 

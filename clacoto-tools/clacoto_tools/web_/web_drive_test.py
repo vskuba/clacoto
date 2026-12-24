@@ -215,21 +215,15 @@ class _Sock:
 
 # ————— the run in full —————
 
-class _Proc:
-    def __init__(self, log):
-        self.log = log
+class _Session:
+    def __init__(self, profile):
+        self.profile = profile
 
-    def poll(self):
-        return 0 if 'term' in self.log else None
+    def __enter__(self):
+        return self
 
-    def terminate(self):
-        self.log.append('term')
-
-    def wait(self, timeout=0):
-        return 0
-
-    def kill(self):
-        self.log.append('kill')
+    def __exit__(self, *args):
+        return False
 
 
 def _fake_drive(monkeypatch, tmp_path, answers):
@@ -239,12 +233,12 @@ def _fake_drive(monkeypatch, tmp_path, answers):
     monkeypatch.setattr(web_drive, 'web_shot_argv', lambda b, size=None: ['chrome'])
     profile = tmp_path / 'profile'
     profile.mkdir(exist_ok=True)
-    monkeypatch.setattr(web_drive.tempfile, 'mkdtemp',
-                        lambda **kw: str(profile))
 
-    log = []
-    monkeypatch.setattr(web_drive.subprocess, 'Popen',
-                        lambda argv, **kw: argvs.append(argv) or _Proc(log))
+    def fake_chrome(argv, **kw):
+        argvs.append(list(argv))
+        return _Session(str(profile))
+
+    monkeypatch.setattr(web_drive, 'web_headless_chrome', fake_chrome)
     monkeypatch.setattr(web_drive, '_wait_port', lambda p: 9222)
     monkeypatch.setattr(web_drive, '_page_target',
                         lambda port, url: 'ws://target')

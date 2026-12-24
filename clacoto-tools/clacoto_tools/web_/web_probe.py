@@ -39,6 +39,7 @@ import json
 import re
 import subprocess
 
+from clacoto_tools.web_.web_headless import web_headless_run
 from clacoto_tools.web_.web_shot import (WEB_SHOT_ERR_TAIL, WEB_SHOT_SIZE, WEB_SHOT_TIMEOUT,
                            web_shot_browser, _served_page, web_shot_argv)
 
@@ -147,9 +148,8 @@ def _dump_dom(browser, url, size, budget) -> str:
         # the probe's values (card texts, captions) would depend on the machine.
         # ⚠⚠ The "Ð½ÐµÑ‚" mess in the answer is NOT cured by this: Chrome itself makes it on
         # a page without a `<meta charset>` — the DOM breaks, not the decoding.
-        done = subprocess.run(args, capture_output=True, text=True,
-                              encoding='utf-8', errors='replace',
-                              timeout=WEB_SHOT_TIMEOUT)
+        done = web_headless_run(args, text=True, encoding='utf-8',
+                                errors='replace', timeout=WEB_SHOT_TIMEOUT)
     except subprocess.TimeoutExpired:
         raise RuntimeError(f'Chrome did not finish within {WEB_SHOT_TIMEOUT:g} s: '
                            f'{url}')

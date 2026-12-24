@@ -341,27 +341,36 @@ def test_pdf_chrome_returns_path_or_none(tmp_path, monkeypatch):
     assert pdf_chrome() is None
 
 
-def test_chrome_print_builds_flags(tmp_path, monkeypatch):
+def test_chrome_print_builds_flags(tmp_path):
+    """The command carries headless, no-header and print flags, and no profile flag."""
     calls = []
-    monkeypatch.setattr(subprocess, 'run',
-                        lambda cmd, **kw: calls.append((cmd, kw)) or SimpleNamespace(stderr=b''))
-    profile = str(tmp_path / 'profile')
-    proc = _chrome_print('http://x/y', str(tmp_path / 'o.pdf'), '/bin/chrome', profile,
+
+    class _Session:
+        def run(self, cmd, **kw):
+            calls.append((cmd, kw))
+            return SimpleNamespace(stderr=b'')
+
+    proc = _chrome_print(_Session(), 'http://x/y', str(tmp_path / 'o.pdf'), '/bin/chrome',
                          15000, 30)
     cmd = calls[0][0]
     assert cmd[0] == '/bin/chrome' and cmd[-1] == 'http://x/y'
     assert '--headless=new' in cmd and '--no-pdf-header-footer' in cmd
-    assert f'--user-data-dir={profile}' in cmd
+    assert not any(c.startswith('--user-data-dir') for c in cmd)
     assert '--virtual-time-budget=15000' in cmd
     assert f'--print-to-pdf={tmp_path}/o.pdf' in cmd
     assert calls[0][1]['timeout'] == 30 and proc is not None
 
 
-def test_chrome_print_warmup_omits_print_flag(monkeypatch):
+def test_chrome_print_warmup_omits_print_flag():
+    """The warm-up run carries no --print-to-pdf flag."""
     calls = []
-    monkeypatch.setattr(subprocess, 'run',
-                        lambda cmd, **kw: calls.append(cmd) or SimpleNamespace(stderr=b''))
-    _chrome_print('http://x/seed', None, '/bin/chrome', '/tmp/prof', 8000, 60)
+
+    class _Session:
+        def run(self, cmd, **kw):
+            calls.append(cmd)
+            return SimpleNamespace(stderr=b'')
+
+    _chrome_print(_Session(), 'http://x/seed', None, '/bin/chrome', 8000, 60)
     assert not any(c.startswith('--print-to-pdf') for c in calls[0])
 
 
@@ -377,12 +386,12 @@ def test_pdf_print_html_success_and_stderr_tail(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, 'pdf_chrome', lambda: str(binary))
     out = tmp_path / 'p.pdf'
     monkeypatch.setattr(mod, '_chrome_print',
-                        lambda url, o, b, prof, vtb, t: (open(o, 'wb').write(b'%PDF' + b'0' * 2000),
-                                                         SimpleNamespace(stderr=b''))[0])
+                        lambda session, url, o, b, vtb, t: (open(o, 'wb').write(b'%PDF' + b'0' * 2000),
+                                                             SimpleNamespace(stderr=b''))[0])
     pdf_print_html(str(tmp_path / 'p.html'), str(out))  # it does not throw
     assert out.stat().st_size > 1024
 
-    def _crash(url, o, b, prof, vtb, t):
+    def _crash(session, url, o, b, vtb, t):
         return SimpleNamespace(stderr=b'ERR-42 renderer died')
 
     monkeypatch.setattr(mod, '_chrome_print', _crash)

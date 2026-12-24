@@ -30,13 +30,12 @@ import argparse
 import base64
 import json
 import os
-import shutil
 import socket
 import subprocess
-import tempfile
 import time
 
 from clacoto_tools.adb_.adb_ws import adb_ws_open, adb_ws_send, adb_ws_recv
+from clacoto_tools.web_.web_headless import web_headless_chrome
 from clacoto_tools.web_.web_shot import web_shot_serve, web_shot_argv, web_shot_browser
 
 # The ceiling of waiting for one CDP call's answer without its own await, seconds.
@@ -122,13 +121,10 @@ def web_drive_eval(src, script, wait_ms=5000, storage=(), shot='',
 
 def _drive(browser, url, script, wait_ms, storage, shot, size) -> dict:
     """One live run: Chrome with DevTools, evaluate, reading the state."""
-    profile = tempfile.mkdtemp(prefix='web_drive_')
-    proc = subprocess.Popen(
-        web_shot_argv(browser, size) + [
-            f'--user-data-dir={profile}', '--remote-debugging-port=0', url],
-        stderr=subprocess.DEVNULL)
-    try:
-        port = _wait_port(profile)
+    argv = web_shot_argv(browser, size) + [
+        '--remote-debugging-port=0', url]
+    with web_headless_chrome(argv, stderr=subprocess.DEVNULL) as chrome:
+        port = _wait_port(chrome.profile)
         sock = adb_ws_open(_page_target(port, url))
         try:
             console: list = []
@@ -160,9 +156,6 @@ def _drive(browser, url, script, wait_ms, storage, shot, size) -> dict:
             sock.close()
         return {'value': answer.get('result', {}).get('value'),
                 'console': console, 'storage': storage_map, 'shot': shot}
-    finally:
-        _terminate(proc)
-        shutil.rmtree(profile, ignore_errors=True)
 
 
 def _wait_document(sock, url: str, console: list) -> None:
@@ -302,17 +295,6 @@ def _snippet(url: str, line: int) -> str:
             return r.read().decode('utf-8', 'replace').splitlines()[line].strip()
     except (OSError, ValueError, IndexError):
         return ''
-
-
-def _terminate(proc) -> None:
-    """Put out Chrome and wait: an unkilled headless hangs on the profile."""
-    if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=5)
 
 
 if __name__ == '__main__':

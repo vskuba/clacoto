@@ -169,16 +169,16 @@ def test_render_errors_are_named(monkeypatch, tmp_path):
 
     def run_timeout(args, **kw):
         raise subprocess.TimeoutExpired(args, 1)
-    monkeypatch.setattr(shot.subprocess, 'run', run_timeout)
+    monkeypatch.setattr(shot, 'web_headless_run', run_timeout)
     with pytest.raises(RuntimeError, match='did not finish'):
         shot._render('/c', 'http://h', str(out), None, 0)
 
-    monkeypatch.setattr(shot.subprocess, 'run', lambda args, **kw:
+    monkeypatch.setattr(shot, 'web_headless_run', lambda args, **kw:
                         subprocess.CompletedProcess(args, 1, stdout='', stderr='x' * 500 + 'OOM'))
     with pytest.raises(RuntimeError, match='code 1'):
         shot._render('/c', 'http://h', str(out), None, 0)
 
-    monkeypatch.setattr(shot.subprocess, 'run', lambda args, **kw:
+    monkeypatch.setattr(shot, 'web_headless_run', lambda args, **kw:
                         subprocess.CompletedProcess(args, 0, stdout='', stderr=''))
     with pytest.raises(FileNotFoundError, match='did not write'):
         shot._render('/c', 'http://h', str(out), None, 0)
