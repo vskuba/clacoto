@@ -14,6 +14,10 @@ from pathlib import Path
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.deploy_.deploy_service as dsvc
+import clacoto.deploy_.deploy_service_live as dlive
+import clacoto.deploy_.deploy_service_snapshot as dsnap
+import clacoto.deploy_.deploy_service_apply as dapply
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
 from claude_plugin import claude_plugin_venv
@@ -111,10 +115,10 @@ def _fake_release_env(tmp_path, monkeypatch):
             return {'ok': False, 'detail': 'fake live probe red'}
         return {'ok': True, 'detail': ''}
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', build)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', switch)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_probe', probe)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_python_path',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', build)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', switch)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_probe', probe)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_python_path',
                         lambda data: Path(data) / 'venvs' / 'current' / 'bin' / 'python')
 
 
@@ -227,7 +231,7 @@ def _patch_service_discover(monkeypatch, records):
     """Return `records` from the switch's discovery seam, keeping install/restart real."""
     def discover(env_python, timeout, log=None):
         return list(records), ''
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
 
 def _make_service_package(root, name, version, port=0, health_version=None,
                           may_restart=True, wait_s=1, replaces=(), after_release='',
@@ -294,9 +298,9 @@ def _add_registry_entry(claude_home, key, commit, version, install_path, **extra
 
 def _use_real_release_env(monkeypatch):
     """Use the real plugin-venv functions on the test's temporary data."""
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build',
                         claude_plugin_venv.claude_plugin_venv_release_build)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch',
                         claude_plugin_venv.claude_plugin_venv_release_switch)
     real_probe = claude_plugin_venv.claude_plugin_venv_probe
 
@@ -307,8 +311,8 @@ def _use_real_release_env(monkeypatch):
             return False, 'fake live probe red'
         return real_probe(python, timeout=timeout, isolated=isolated)
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_probe', probe)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_python_path',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_probe', probe)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_python_path',
                         claude_plugin_venv.claude_plugin_venv_python_path)
 
 

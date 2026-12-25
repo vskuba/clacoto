@@ -30,6 +30,9 @@ for one in (root, root / 'src', root / 'scripts', root / 'hooks', root / 'clacot
         sys.path.insert(0, str(one))
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.deploy_.deploy_ship_release as dl
+import clacoto.deploy_.deploy_service_apply as dapply
+import clacoto.deploy_.deploy_service_live as dlive
 
 STEP, KIND = os.environ.get('SHIP_STEP', ''), os.environ.get('SHIP_KIND', '')
 GATE_DIR = Path(os.environ.get('SHIP_GATE_DIR') or '')
@@ -134,10 +137,10 @@ def fake_probe(python, timeout=None, isolated=False):
         gate('middle')
     return result
 
-dw.claude_plugin_venv_release_build = fake_build
-dw.claude_plugin_venv_release_switch = fake_switch
-dw.claude_plugin_venv_probe = fake_probe
-dw.claude_plugin_venv_python_path = lambda data: Path(data) / 'venvs' / 'current' / 'bin' / 'python'
+dl.claude_plugin_venv_release_build = fake_build
+dl.claude_plugin_venv_release_switch = fake_switch
+dl.claude_plugin_venv_probe = fake_probe
+dl.claude_plugin_venv_python_path = lambda data: Path(data) / 'venvs' / 'current' / 'bin' / 'python'
 if STEP == 'release_list':
     real_ranges = dw._ship_check_ranges
     def ranges(roots, merged):
@@ -161,7 +164,7 @@ if STEP == 'check':
     dw._ship_check_step = check_step
 
 if STEP == 'restart':
-    real_apply = dw._ship_service_apply
+    real_apply = dapply._ship_service_apply
     def apply(*args, **kwargs):
         if KIND == 'kill_before':
             gate('before')
@@ -173,7 +176,7 @@ if STEP == 'restart':
         if KIND == 'kill_middle':
             gate('middle')
         return result
-    dw._ship_service_apply = apply
+    dapply._ship_service_apply = apply
     real_restart = dw._ship_restart_step
     def restart_step(*args, **kwargs):
         result = real_restart(*args, **kwargs)
@@ -183,7 +186,7 @@ if STEP == 'restart':
     dw._ship_restart_step = restart_step
 
 if STEP == 'live_check':
-    real_live = dw._ship_service_live
+    real_live = dlive._ship_service_live
     def live(*args, **kwargs):
         if KIND == 'kill_before':
             gate('before')
@@ -195,7 +198,7 @@ if STEP == 'live_check':
         if KIND == 'kill_middle':
             gate('middle')
         return result
-    dw._ship_service_live = live
+    dlive._ship_service_live = live
     real_after = dw._ship_after_switch
     def after_switch(*args, **kwargs):
         result = real_after(*args, **kwargs)

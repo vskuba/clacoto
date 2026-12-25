@@ -55,13 +55,13 @@ def test_range_that_excludes_a_listed_version_stops_before_the_build(tmp_path, m
     claude = tmp_path / 'claude'
     _registry(claude, 'clacoto@clacoto', 'a' * 40, '0.1.0')
     calls = []
-    old_build = dw.claude_plugin_venv_release_build
+    old_build = dl.claude_plugin_venv_release_build
 
     def watched_build(data, payload, timeout=None):
         calls.append(payload['stamp'])
         return old_build(data, payload, timeout=timeout)
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', watched_build)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', watched_build)
     res = ds.deploy_ship(repo, ['feature'], push=True,
                          worktree_root=tmp_path / 'base', claude_home=claude)
 

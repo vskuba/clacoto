@@ -11,6 +11,10 @@ from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.deploy_.deploy_service_apply as dapply
+import clacoto.deploy_.deploy_service_live as dlive
+import clacoto.deploy_.deploy_service_snapshot as dsnap
+import clacoto.deploy_.deploy_service as dsvc
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
 from claude_plugin import claude_plugin_venv
@@ -50,18 +54,18 @@ def test_build_overrun_names_the_build_step_and_marks_the_list_failed(tmp_path, 
     repo, _remote = _make_repo(tmp_path)
     _feature(repo)
     claude = tmp_path / 'claude'
-    old_build = dw.claude_plugin_venv_release_build
+    old_build = dl.claude_plugin_venv_release_build
     clock = {'now': 0.0}
 
     def slow_build(data, payload, timeout=None):
         got = old_build(data, payload, timeout=timeout)
-        clock['now'] += dw.DEPLOY_SHIP_BUILD_TIMEOUT + 1
+        clock['now'] += dl.DEPLOY_SHIP_BUILD_TIMEOUT + 1
         return got
 
     monkeypatch.setattr(dw, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'], sleep=lambda seconds: clock.__setitem__(
             'now', clock['now'] + seconds)))
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', slow_build)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', slow_build)
     res = ds.deploy_ship(repo, ['feature'], push=True,
                          worktree_root=tmp_path / 'base', claude_home=claude)
 
@@ -83,7 +87,7 @@ def test_service_restart_overrun_names_the_restart_step(tmp_path, monkeypatch):
     _patch_service_discover(monkeypatch, [_service_record(
         'slow', command='slow-serve', may_restart=True)])
     calls = []
-    real_run = dw._ship_systemctl_run
+    real_run = dsnap._ship_systemctl_run
 
     def fake_run(res, log, main, argv, timeout):
         calls.append((argv, timeout))
@@ -91,7 +95,7 @@ def test_service_restart_overrun_names_the_restart_step(tmp_path, monkeypatch):
             return f'systemctl --user restart slow.service timed out after {timeout:g} s'
         return real_run(res, log, main, argv, timeout)
 
-    monkeypatch.setattr(dw, '_ship_systemctl_run', fake_run)
+    monkeypatch.setattr(dsnap, '_ship_systemctl_run', fake_run)
     res = ds.deploy_ship(repo, ['feature'], push=True,
                          worktree_root=tmp_path / 'base', claude_home=claude)
 
@@ -174,9 +178,9 @@ def test_resume_after_switch_reads_the_link_and_continues_without_rebuilding(tmp
         temp.unlink()
     os.symlink(stamp, temp)
     os.replace(temp, venvs / 'current')
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build',
                         lambda *args, **kw: (_ for _ in ()).throw(AssertionError('no rebuild')))
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch',
                         lambda *args, **kw: (_ for _ in ()).throw(AssertionError('no switch')))
     again = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
@@ -888,7 +892,7 @@ def test_real_release_resume_after_crash_between_stop_and_start_finishes(tmp_pat
     _git(extension, 'push', '-q', 'origin', 'master')
     new_head = _git(extension, 'rev-parse', 'HEAD')
     _add_registry_entry(claude, 'ext@ext', new_head, '1.0.1', extension)
-    real_install = dw.systemd_service_record_install
+    real_install = dapply.systemd_service_record_install
     called = {'count': 0}
 
     def crash_once(record, runtime, **kwargs):
@@ -897,7 +901,7 @@ def test_real_release_resume_after_crash_between_stop_and_start_finishes(tmp_pat
             raise SystemExit('simulated crash between stop and start')
         return real_install(record, runtime, **kwargs)
 
-    monkeypatch.setattr(dw, 'systemd_service_record_install', crash_once)
+    monkeypatch.setattr(dapply, 'systemd_service_record_install', crash_once)
     with pytest.raises(SystemExit):
         ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                        claude_home=claude)
@@ -1143,7 +1147,7 @@ def test_silent_launcher_is_a_stop(tmp_path):
     (scripts / '__init__.py').write_text('')
     (scripts / 'claude_plugin_launcher.py').write_text('import sys\nsys.exit(0)\n')
     _add_registry_entry(tmp_path / 'claude', 'x@x', 'a' * 40, '1', copy)
-    assert dw._ship_installed_launcher_check(sys.executable, tmp_path / 'claude', {})
+    assert dlive._ship_installed_launcher_check(sys.executable, tmp_path / 'claude', {})
 
 
 @pytest.mark.parametrize('kind', ['mask', 'link'])
@@ -1190,11 +1194,11 @@ def test_foreign_process_on_the_port_does_not_pass_the_live_check(tmp_path, monk
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         monkeypatch.setattr(
-            dw, '_ship_unit_show',
+            dsnap, '_ship_unit_show',
             lambda *args, **kwargs: ({'ActiveState': 'failed', 'MainPID': '0',
                                       'UnitFileState': 'enabled'}, ''))
         record = _service_record('demo', port=server.server_port, health='/health')
-        error, _still = dw._ship_service_live(
+        error, _still = dlive._ship_service_live(
             [record], {'packages': [{'name': 'demo', 'version': '1.0', 'commit': 'a' * 40}]},
             tmp_path, {}, None, None)
     finally:
@@ -1218,7 +1222,7 @@ def test_dropin_overriding_exec_start_stops_before_the_switch(tmp_path, monkeypa
 def test_snapshot_keeps_a_dangling_link_and_restores_it(tmp_path, monkeypatch):
     """A unit that is a link to a missing file keeps its kind and target on rollback."""
     _fake_bins(tmp_path, monkeypatch)
-    monkeypatch.setattr(dw, '_ship_unit_show',
+    monkeypatch.setattr(dsnap, '_ship_unit_show',
                         lambda *args, **kwargs: ({'UnitFileState': 'enabled',
                                                   'ActiveState': 'active'}, ''))
     units = tmp_path / 'home' / '.config' / 'systemd' / 'user'
@@ -1226,7 +1230,7 @@ def test_snapshot_keeps_a_dangling_link_and_restores_it(tmp_path, monkeypatch):
     (units / 'demo.service').symlink_to(tmp_path / 'gone.service')
     from clacoto.deploy_.deploy_integrate import DeployLog
     log = DeployLog(None)
-    snapshot, error = dw._ship_service_snapshot(['demo.service'], tmp_path, log, 10.0)
+    snapshot, error = dsnap._ship_service_snapshot(['demo.service'], tmp_path, log, 10.0)
     assert not error, error
     assert snapshot['demo.service']['kind'] == 'link'
     assert snapshot['demo.service']['target'] == str(tmp_path / 'gone.service')
@@ -1234,7 +1238,7 @@ def test_snapshot_keeps_a_dangling_link_and_restores_it(tmp_path, monkeypatch):
     (units / 'demo.service').write_text('[Service]\nExecStart=/new\n')
     res = {'commands': []}
     payload = {'services': {'snapshot': snapshot}}
-    restore_error = dw._ship_service_restore_snapshot(
+    restore_error = dsnap._ship_service_restore_snapshot(
         res, log, tmp_path, tmp_path / 'data', payload, {})
     assert not restore_error, restore_error
     assert (units / 'demo.service').is_symlink()
@@ -1243,7 +1247,7 @@ def test_snapshot_keeps_a_dangling_link_and_restores_it(tmp_path, monkeypatch):
 
 def test_masked_unit_of_a_previous_record_is_not_a_stop(tmp_path, monkeypatch):
     """The mask stop is for our own records; a previous record's mask is restored as-is."""
-    monkeypatch.setattr(dw, '_ship_unit_show',
+    monkeypatch.setattr(dsnap, '_ship_unit_show',
                         lambda *args, **kwargs: ({'UnitFileState': 'disabled',
                                                   'ActiveState': 'inactive'}, ''))
     units = tmp_path / 'home' / '.config' / 'systemd' / 'user'
@@ -1251,12 +1255,12 @@ def test_masked_unit_of_a_previous_record_is_not_a_stop(tmp_path, monkeypatch):
     (units / 'old.service').symlink_to('/dev/null')
     from clacoto.deploy_.deploy_integrate import DeployLog
     log = DeployLog(None)
-    snapshot, error = dw._ship_service_snapshot(
+    snapshot, error = dsnap._ship_service_snapshot(
         ['old.service'], tmp_path, log, 10.0, masked_units={'demo.service'})
     assert not error, error
     assert snapshot['old.service']['kind'] == 'link'
     assert snapshot['old.service']['target'] == '/dev/null'
-    _snapshot, error = dw._ship_service_snapshot(
+    _snapshot, error = dsnap._ship_service_snapshot(
         ['old.service'], tmp_path, log, 10.0, masked_units={'old.service'})
     assert 'masked' in error, 'our own masked unit must stop'
 
@@ -1283,7 +1287,7 @@ def test_exec_start_matches_what_systemd_prints(tmp_path, argv, same):
     unit.write_text('[Service]\nExecStart=/x/bin/demo --port 1 --name "a b"\n')
     shown = (f'{{ path=/x/bin/demo ; argv[]={argv} ; ignore_errors=no ; start_time=[n/a] ; '
              'stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }')
-    assert (dw._ship_exec_start_matches(unit, shown) == '') is same
+    assert (dapply._ship_exec_start_matches(unit, shown) == '') is same
 
 
 def test_live_check_socket_belongs_to_the_unit_process(tmp_path, monkeypatch):
@@ -1306,19 +1310,19 @@ def test_live_check_socket_belongs_to_the_unit_process(tmp_path, monkeypatch):
         # The runtime path goes through a link, the process names the real folder.
         link = tmp_path / 'current'
         link.symlink_to(Path(sys.executable).parent.parent)
-        monkeypatch.setattr(dw, '_ship_current_python',
+        monkeypatch.setattr(dl, '_ship_current_python',
                             lambda data: str(link / 'bin' / 'python'))
         record = _service_record('demo', port=server.server_port, health='/health')
         payload = {'packages': [{'name': 'demo', 'version': '1.0', 'commit': 'a' * 40}]}
-        monkeypatch.setattr(dw, '_ship_unit_show',
+        monkeypatch.setattr(dsnap, '_ship_unit_show',
                             lambda *args, **kwargs: ({'ActiveState': 'active',
                                                       'MainPID': str(os.getpid())}, ''))
-        error, _still = dw._ship_service_live([record], payload, tmp_path, {}, None, None)
+        error, _still = dlive._ship_service_live([record], payload, tmp_path, {}, None, None)
         assert error == '', error
-        monkeypatch.setattr(dw, '_ship_unit_show',
+        monkeypatch.setattr(dsnap, '_ship_unit_show',
                             lambda *args, **kwargs: ({'ActiveState': 'active',
                                                       'MainPID': str(child.pid)}, ''))
-        error, _still = dw._ship_service_live([record], payload, tmp_path, {}, None, None)
+        error, _still = dlive._ship_service_live([record], payload, tmp_path, {}, None, None)
         assert 'socket' in error, error
     finally:
         child.kill()
@@ -1334,7 +1338,7 @@ def test_launcher_exit_without_output_is_a_stop(tmp_path):
     (scripts / '__init__.py').write_text('')
     (scripts / 'claude_plugin_launcher.py').write_text('import sys\nsys.exit(3)\n')
     _add_registry_entry(tmp_path / 'claude', 'x@x', 'a' * 40, '1', copy)
-    error = dw._ship_installed_launcher_check(sys.executable, tmp_path / 'claude', {})
+    error = dlive._ship_installed_launcher_check(sys.executable, tmp_path / 'claude', {})
     assert error and 'no answer' in error
 
 
@@ -1430,11 +1434,11 @@ def _attack_slow_switch(monkeypatch):
 
     monkeypatch.setattr(dw, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'], sleep=sleep))
-    real = dw.claude_plugin_venv_release_switch
+    real = dl.claude_plugin_venv_release_switch
 
     def slow(data, stamp):
         got = real(data, stamp)
-        clock['now'] += dw.DEPLOY_SHIP_TIMEOUTS['switch'] + 1
+        clock['now'] += dl.DEPLOY_SHIP_TIMEOUTS['switch'] + 1
         return got
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', slow)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', slow)

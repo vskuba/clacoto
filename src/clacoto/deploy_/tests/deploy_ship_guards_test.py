@@ -8,6 +8,10 @@ from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.deploy_.deploy_service as dsvc
+import clacoto.deploy_.deploy_service_apply as dapply
+import clacoto.deploy_.deploy_service_live as dlive
+import clacoto.deploy_.deploy_service_snapshot as dsnap
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
 import clacoto.deploy_.deploy_ship_audit as da
@@ -468,7 +472,7 @@ def test_release_lock_acquire_crash_is_a_release_row(tmp_path, monkeypatch):
 def test_builder_returning_a_string_is_a_build_failure(tmp_path, monkeypatch):
     """A builder that returns no dict names the type it returned."""
     repo, _remote = _make_repo(tmp_path)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build',
                         lambda *args, **kwargs: 'not-a-dict')
 
     res = _ship(repo, tmp_path, update=True)
@@ -483,7 +487,7 @@ def test_builder_returning_a_string_is_a_build_failure(tmp_path, monkeypatch):
 def test_builder_raising_is_a_build_failure(tmp_path, monkeypatch):
     """A builder exception is a build row; the previous current stays."""
     repo, _remote = _make_repo(tmp_path)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build',
                         lambda *args, **kwargs: (_ for _ in ()).throw(
                             RuntimeError('builder boom')))
 
@@ -553,7 +557,7 @@ def test_rollback_switch_failure_names_the_previous(tmp_path, monkeypatch):
     _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', path.read_text(encoding='utf-8'), 'second version')
     _git(repo, 'push', '-q', 'origin', 'master')
-    real_switch = dw.claude_plugin_venv_release_switch
+    real_switch = dl.claude_plugin_venv_release_switch
     calls = []
 
     def switch(data_dir, stamp):
@@ -562,7 +566,7 @@ def test_rollback_switch_failure_names_the_previous(tmp_path, monkeypatch):
             return {'ok': False, 'error': 'rollback broke'}
         return real_switch(data_dir, stamp)
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', switch)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', switch)
     _FAKE_RELEASE_FLAGS['live_red'] = True
 
     res = _ship(repo, tmp_path, update=True)
@@ -681,8 +685,8 @@ def test_live_check_pid_change_rolls_back_with_no_previous(tmp_path, monkeypatch
     _fake_bins(tmp_path, monkeypatch)
     _patch_service_discover(monkeypatch, [_service_record('new', command='new-serve',
                                                           may_restart=True)])
-    real_show = dw._ship_unit_show
-    real_apply = dw._ship_service_apply
+    real_show = dsnap._ship_unit_show
+    real_apply = dapply._ship_service_apply
     state = {'armed': False, 'live_calls': 0}
 
     def show(unit, main, log, timeout):
@@ -699,8 +703,8 @@ def test_live_check_pid_change_rolls_back_with_no_previous(tmp_path, monkeypatch
         state['live_calls'] = 0
         return result
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
-    monkeypatch.setattr(dw, '_ship_service_apply', apply)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
+    monkeypatch.setattr(dapply, '_ship_service_apply', apply)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1402,7 +1406,7 @@ def test_empty_environment_python_names_no_interpreter(tmp_path, monkeypatch):
     """A builder with no python makes discovery name the missing interpreter."""
     repo, _remote = _make_repo(tmp_path)
     _allow_machine_lint(monkeypatch)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build',
                         lambda *args, **kwargs: {'ok': True, 'python': ''})
 
     res = _ship(repo, tmp_path, update=True)
@@ -1439,7 +1443,7 @@ def test_bad_health_json_fails_check(tmp_path, monkeypatch):
     record = _service_record('clacoto', command='true', may_restart=False, port=45123, health='/health')
     _patch_service_discover(monkeypatch, [record])
     _spawn_waiting(monkeypatch)
-    monkeypatch.setattr(dw, 'systemd_service_record_health_ask',
+    monkeypatch.setattr(dsvc, 'systemd_service_record_health_ask',
                         lambda record, port=None, timeout=None: {'ok': True, 'json': 'text'})
 
     res = _ship(repo, tmp_path, update=True)
@@ -1482,7 +1486,7 @@ def test_health_third_version_names_both_installed_and_previous(tmp_path, monkey
         version = state['precheck'] if port is not None else state['live']
         return {'ok': True, 'json': {'service': record.name, 'version': version}}
 
-    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', ask)
+    monkeypatch.setattr(dsvc, 'systemd_service_record_health_ask', ask)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
@@ -1511,7 +1515,7 @@ def test_spare_command_check_failure_fails_check(tmp_path, monkeypatch):
     def bad(record, runtime, port):
         raise ValueError('bad check argv')
 
-    monkeypatch.setattr(dw, 'systemd_service_record_command_check', bad)
+    monkeypatch.setattr(dsvc, 'systemd_service_record_command_check', bad)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1532,7 +1536,7 @@ def test_spare_spawn_failure_fails_check(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise OSError('cannot spawn')
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_spawn', fail)
+    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_spawn', fail)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1555,8 +1559,8 @@ def test_unit_show_timeout_names_timeout(tmp_path, monkeypatch):
             return {'timeout': True, 'rc': None, 'out': 'timed out'}
         return real_run(argv, **kwargs)
 
-    real_run = dw.deploy_integrate_shared_run
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    real_run = dsnap.deploy_integrate_shared_run
+    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1573,14 +1577,14 @@ def test_unit_show_rc_names_failure(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     _no_sleep(monkeypatch)
     _patch_service_discover(monkeypatch, [_service_record('clacoto')])
-    real_run = dw.deploy_integrate_shared_run
+    real_run = dsnap.deploy_integrate_shared_run
 
     def run(argv, **kwargs):
         if argv[:3] == ['systemctl', '--user', 'show']:
             return {'timeout': False, 'rc': 3, 'out': 'show broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1628,14 +1632,14 @@ def test_unit_show_error_with_existing_unit_fails_snapshot(tmp_path, monkeypatch
     unit_dir.mkdir(parents=True, exist_ok=True)
     (unit_dir / 'clacoto.service').write_text('[Service]\nExecStart=/bin/true\n',
                                               encoding='utf-8')
-    real_run = dw.deploy_integrate_shared_run
+    real_run = dsnap.deploy_integrate_shared_run
 
     def run(argv, **kwargs):
         if argv[:3] == ['systemctl', '--user', 'show']:
             return {'timeout': False, 'rc': 1, 'out': 'show broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1657,7 +1661,7 @@ def test_listen_inodes_error_is_not_a_foreign_owner(tmp_path, monkeypatch):
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
     pid = os.getpid()
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1667,7 +1671,7 @@ def test_listen_inodes_error_is_not_a_foreign_owner(tmp_path, monkeypatch):
                     'ExecStart': ''}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
     runtime_bin = data / 'venvs' / 'current' / 'bin'
     real_bytes = Path.read_bytes
 
@@ -1704,7 +1708,7 @@ def test_proc_listdir_error_in_socket_owners_keeps_health_answer(tmp_path, monke
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
     pid = os.getpid()
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1714,7 +1718,7 @@ def test_proc_listdir_error_in_socket_owners_keeps_health_answer(tmp_path, monke
                     'ExecStart': ''}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
     runtime_bin = data / 'venvs' / 'current' / 'bin'
     real_bytes = Path.read_bytes
 
@@ -1724,7 +1728,7 @@ def test_proc_listdir_error_in_socket_owners_keeps_health_answer(tmp_path, monke
         return real_bytes(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'read_bytes', read_bytes)
-    monkeypatch.setattr(dw, '_ship_listen_inodes', lambda port: {'12345'})
+    monkeypatch.setattr(dlive, '_ship_listen_inodes', lambda port: {'12345'})
     real_listdir = os.listdir
 
     def listdir(path='.'):
@@ -1752,7 +1756,7 @@ def test_proc_listdir_error_in_pid_tree_keeps_health_answer(tmp_path, monkeypatc
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
     pid = os.getpid()
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1762,7 +1766,7 @@ def test_proc_listdir_error_in_pid_tree_keeps_health_answer(tmp_path, monkeypatc
                     'ExecStart': ''}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
     runtime_bin = data / 'venvs' / 'current' / 'bin'
     real_bytes = Path.read_bytes
 
@@ -1772,8 +1776,8 @@ def test_proc_listdir_error_in_pid_tree_keeps_health_answer(tmp_path, monkeypatc
         return real_bytes(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'read_bytes', read_bytes)
-    monkeypatch.setattr(dw, '_ship_listen_inodes', lambda port: {'12345'})
-    monkeypatch.setattr(dw, '_ship_socket_owners', lambda inodes: {999999})
+    monkeypatch.setattr(dlive, '_ship_listen_inodes', lambda port: {'12345'})
+    monkeypatch.setattr(dlive, '_ship_socket_owners', lambda inodes: {999999})
     real_listdir = os.listdir
 
     def listdir(path='.'):
@@ -1798,7 +1802,7 @@ def test_non_numeric_main_pid_has_no_owner_error(tmp_path, monkeypatch):
     record = _service_record('clacoto', may_restart=False, port=45131, health='/health')
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1808,7 +1812,7 @@ def test_non_numeric_main_pid_has_no_owner_error(tmp_path, monkeypatch):
                     'ExecStart': ''}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1827,7 +1831,7 @@ def test_cmdline_read_error_keeps_health_answer(tmp_path, monkeypatch):
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
     pid = os.getpid()
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1837,7 +1841,7 @@ def test_cmdline_read_error_keeps_health_answer(tmp_path, monkeypatch):
                     'ExecStart': ''}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
     real_bytes = Path.read_bytes
 
     def read_bytes(self, *args, **kwargs):
@@ -1861,7 +1865,7 @@ def test_timer_not_enabled_fails_live(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1869,7 +1873,7 @@ def test_timer_not_enabled_fails_live(tmp_path, monkeypatch):
             return {'UnitFileState': 'disabled', 'ActiveState': 'inactive'}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1886,7 +1890,7 @@ def test_timer_show_error_fails_live(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1894,7 +1898,7 @@ def test_timer_show_error_fails_live(tmp_path, monkeypatch):
             return {}, 'systemctl show clacoto.timer failed (rc 9)'
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1911,7 +1915,7 @@ def test_timer_service_show_error_fails_live(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1919,7 +1923,7 @@ def test_timer_service_show_error_fails_live(tmp_path, monkeypatch):
             return {}, 'systemctl show clacoto.service failed (rc 9)'
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1936,7 +1940,7 @@ def test_timer_service_exec_start_wrong_names_unit(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False, schedule='*:0/5')
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1945,7 +1949,7 @@ def test_timer_service_exec_start_wrong_names_unit(tmp_path, monkeypatch):
                                  'ignore_errors=no ; }'}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1963,7 +1967,7 @@ def test_port_show_error_fails_live(tmp_path, monkeypatch):
     record = _service_record('clacoto', may_restart=False, port=45133, health='/health')
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1971,7 +1975,7 @@ def test_port_show_error_fails_live(tmp_path, monkeypatch):
             return {}, 'systemctl show clacoto.service failed (rc 9)'
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1989,7 +1993,7 @@ def test_port_inactive_unit_fails_live(tmp_path, monkeypatch):
     record = _service_record('clacoto', may_restart=False, port=45134, health='/health')
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -1999,7 +2003,7 @@ def test_port_inactive_unit_fails_live(tmp_path, monkeypatch):
                     'ExecStart': ''}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2016,7 +2020,7 @@ def test_port_unit_without_main_pid_fails_live(tmp_path, monkeypatch):
     record = _service_record('clacoto', may_restart=False, port=45135, health='/health')
     _patch_service_discover(monkeypatch, [record])
     _port_health(monkeypatch, '0.1.0')
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
 
     def show(unit, main, log, timeout):
         fields, error = real_show(unit, main, log, timeout)
@@ -2026,7 +2030,7 @@ def test_port_unit_without_main_pid_fails_live(tmp_path, monkeypatch):
                     'ExecStart': ''}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2042,7 +2046,7 @@ def test_non_port_first_show_error_fails_live(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False)
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
     calls = {'n': 0}
 
     def show(unit, main, log, timeout):
@@ -2053,7 +2057,7 @@ def test_non_port_first_show_error_fails_live(tmp_path, monkeypatch):
                 return {}, 'systemctl show clacoto.service failed (rc 9)'
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2070,7 +2074,7 @@ def test_non_port_unit_inactive_fails_live(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False)
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
     calls = {'n': 0}
 
     def show(unit, main, log, timeout):
@@ -2081,7 +2085,7 @@ def test_non_port_unit_inactive_fails_live(tmp_path, monkeypatch):
                 return {'ActiveState': 'failed', 'MainPID': '0'}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2097,7 +2101,7 @@ def test_non_port_first_read_without_main_pid_fails_live(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False)
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
     calls = {'n': 0}
 
     def show(unit, main, log, timeout):
@@ -2108,7 +2112,7 @@ def test_non_port_first_read_without_main_pid_fails_live(tmp_path, monkeypatch):
                 return {'ActiveState': 'active', 'MainPID': '0'}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2124,7 +2128,7 @@ def test_non_port_second_show_error_fails_live(tmp_path, monkeypatch):
     _no_sleep(monkeypatch)
     record = _service_record('clacoto', may_restart=False)
     _patch_service_discover(monkeypatch, [record])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
     calls = {'n': 0}
 
     def show(unit, main, log, timeout):
@@ -2135,7 +2139,7 @@ def test_non_port_second_show_error_fails_live(tmp_path, monkeypatch):
                 return {}, 'systemctl show clacoto.service failed (rc 9)'
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2150,7 +2154,7 @@ def test_launcher_registry_discovery_error_is_named(tmp_path, monkeypatch):
     repo, _remote = _make_repo(tmp_path)
     _fake_bins(tmp_path, monkeypatch)
     _allow_machine_lint(monkeypatch)
-    monkeypatch.setattr(dw, 'deploy_plugin_registry_file',
+    monkeypatch.setattr(dlive, 'deploy_plugin_registry_file',
                         lambda *args, **kwargs: (_ for _ in ()).throw(
                             RuntimeError('registry boom')))
 
@@ -2170,7 +2174,7 @@ def test_launcher_registry_bad_json_is_named(tmp_path, monkeypatch):
     _allow_machine_lint(monkeypatch)
     bad = tmp_path / 'installed_plugins.json'
     bad.write_text('not json', encoding='utf-8')
-    monkeypatch.setattr(dw, 'deploy_plugin_registry_file', lambda *args, **kwargs: bad)
+    monkeypatch.setattr(dlive, 'deploy_plugin_registry_file', lambda *args, **kwargs: bad)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2186,7 +2190,7 @@ def test_current_python_exception_falls_back_to_the_link(tmp_path, monkeypatch):
     repo, _remote = _make_repo(tmp_path)
     _fake_bins(tmp_path, monkeypatch)
     _allow_machine_lint(monkeypatch)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_python_path',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_python_path',
                         lambda *args, **kwargs: (_ for _ in ()).throw(
                             RuntimeError('path boom')))
 
@@ -2394,7 +2398,7 @@ def test_unchanged_timer_is_not_restarted_on_a_second_release(tmp_path, monkeypa
     def discover(env_python, timeout, log=None):
         return list(records), ''
 
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
@@ -2417,7 +2421,7 @@ def test_before_restart_show_error_fails_restart(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     _no_sleep(monkeypatch)
     _patch_service_discover(monkeypatch, [_service_record('clacoto')])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
     calls = {'n': 0}
 
     def show(unit, main, log, timeout):
@@ -2428,7 +2432,7 @@ def test_before_restart_show_error_fails_restart(tmp_path, monkeypatch):
                 return {}, 'systemctl show clacoto.service failed (rc 9)'
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2444,7 +2448,7 @@ def test_after_restart_show_error_fails_restart(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     _no_sleep(monkeypatch)
     _patch_service_discover(monkeypatch, [_service_record('clacoto')])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
     calls = {'n': 0}
 
     def show(unit, main, log, timeout):
@@ -2455,7 +2459,7 @@ def test_after_restart_show_error_fails_restart(tmp_path, monkeypatch):
                 return {}, 'systemctl show clacoto.service failed (rc 9)'
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2471,7 +2475,7 @@ def test_restart_exec_start_change_is_named(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     _no_sleep(monkeypatch)
     _patch_service_discover(monkeypatch, [_service_record('clacoto')])
-    real_show = dw._ship_unit_show
+    real_show = dsnap._ship_unit_show
     calls = {'n': 0}
 
     def show(unit, main, log, timeout):
@@ -2486,7 +2490,7 @@ def test_restart_exec_start_change_is_named(tmp_path, monkeypatch):
                                      'code=(null) ; status=0/0 }'}, ''
         return fields, error
 
-    monkeypatch.setattr(dw, '_ship_unit_show', show)
+    monkeypatch.setattr(dsnap, '_ship_unit_show', show)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -2790,7 +2794,7 @@ def test_builder_string_error_is_carried_in_result(tmp_path, monkeypatch):
     """A string builder result names the returned type in the result error."""
     repo, _remote = _make_repo(tmp_path)
     _allow_machine_lint(monkeypatch)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build',
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build',
                         lambda *args, **kwargs: 'not-a-dict')
 
     res = _ship(repo, tmp_path, update=True)
@@ -2839,7 +2843,7 @@ def test_port_live_without_release_version_fails_live(tmp_path, monkeypatch):
         version = '0.1.0' if record.name == 'clacoto' else ''
         return {'ok': True, 'json': {'service': record.name, 'version': version}}
 
-    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', ask)
+    monkeypatch.setattr(dsvc, 'systemd_service_record_health_ask', ask)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
@@ -2875,7 +2879,7 @@ def test_rollback_restores_every_unit_state_and_current_byte_for_byte(tmp_path, 
         _service_record('absent', command='true'),
         _service_record('timer', command='true', schedule='*:0/5'),
     ]
-    monkeypatch.setattr(dw, '_ship_service_discover',
+    monkeypatch.setattr(dsvc, '_ship_service_discover',
                         lambda env_python, timeout, log=None: (list(records), ''))
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
@@ -2941,7 +2945,7 @@ def test_rollback_restore_error_gets_its_own_failed_row(tmp_path, monkeypatch):
     def discover(env_python, timeout, log=None):
         return list(records), ''
 
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
@@ -3038,14 +3042,14 @@ def test_rollback_restore_names_failed_enable_and_start(tmp_path, monkeypatch):
     def discover(env_python, timeout, log=None):
         return list(records), ''
 
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
     _second_version(repo, remote)
     records[:] = []
     _FAKE_RELEASE_FLAGS['live_red'] = True
-    real_run = dw.deploy_integrate_shared_run
+    real_run = dsnap.deploy_integrate_shared_run
 
     def run(argv, **kwargs):
         if list(argv) == ['systemctl', '--user', 'enable', 'old.service']:
@@ -3054,7 +3058,7 @@ def test_rollback_restore_names_failed_enable_and_start(tmp_path, monkeypatch):
             return {'rc': 1, 'timeout': False, 'out': 'start broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
 
@@ -3077,7 +3081,7 @@ def test_restart_failure_names_reason_and_rolls_back(tmp_path, monkeypatch):
     def discover(env_python, timeout, log=None):
         return list(records), ''
 
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
@@ -3110,7 +3114,7 @@ def test_rollback_file_snapshot_replaces_a_symlink_without_touching_target(tmp_p
     def discover(env_python, timeout, log=None):
         return list(records), ''
 
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
@@ -3121,7 +3125,7 @@ def test_rollback_file_snapshot_replaces_a_symlink_without_touching_target(tmp_p
     _second_version(repo, remote)
     records[:] = []
     _FAKE_RELEASE_FLAGS['live_red'] = True
-    real_probe = dw._ship_environment_probe
+    real_probe = dlive._ship_environment_probe
 
     def probe(env_python, main, profile, post_switch=False):
         if post_switch:
@@ -3130,7 +3134,7 @@ def test_rollback_file_snapshot_replaces_a_symlink_without_touching_target(tmp_p
             unit.symlink_to(target)
         return real_probe(env_python, main, profile, post_switch=post_switch)
 
-    monkeypatch.setattr(dw, '_ship_environment_probe', probe)
+    monkeypatch.setattr(dlive, '_ship_environment_probe', probe)
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
 
@@ -3153,7 +3157,7 @@ def test_rollback_restore_names_failed_daemon_reload(tmp_path, monkeypatch):
     def discover(env_python, timeout, log=None):
         return list(records), ''
 
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']
@@ -3184,13 +3188,13 @@ def test_kill_after_switch_movement_leaves_previous_stamp_on_disk(tmp_path, monk
     data = Path(first['data_dir'])
     old_stamp = ds._ship_current_stamp(data)
     _second_version(repo, remote)
-    real_switch = dw.claude_plugin_venv_release_switch
+    real_switch = dl.claude_plugin_venv_release_switch
 
     def move_then_die(data_dir, stamp):
         real_switch(data_dir, stamp)
         raise KeyboardInterrupt('killed after the link moved')
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', move_then_die)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', move_then_die)
     with pytest.raises(KeyboardInterrupt):
         ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                        claude_home=claude)
@@ -3214,7 +3218,7 @@ def test_switch_previous_result_is_written_before_after_switch(tmp_path, monkeyp
     data = Path(first['data_dir'])
     old_stamp = ds._ship_current_stamp(data)
     _second_version(repo, remote)
-    real_switch = dw.claude_plugin_venv_release_switch
+    real_switch = dl.claude_plugin_venv_release_switch
 
     def switch(data_dir, stamp):
         result = real_switch(data_dir, stamp)
@@ -3222,7 +3226,7 @@ def test_switch_previous_result_is_written_before_after_switch(tmp_path, monkeyp
             result = {**result, 'previous': 'previous-from-switch'}
         return result
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', switch)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', switch)
 
     def die_after_switch(*args, **kwargs):
         raise KeyboardInterrupt('killed in after switch')
@@ -3258,14 +3262,14 @@ def _no_current(data_dir):
 
 def _discover_run(monkeypatch, payload):
     """Make the service-record discovery seam in dw answer `payload`."""
-    real_run = dw.deploy_integrate_shared_run
+    real_run = dsvc.deploy_integrate_shared_run
 
     def run(argv, **kwargs):
         if len(argv) > 2 and argv[1] == '-c' and 'systemd_service_record_discover' in str(argv[2]):
             return payload
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_run', run)
 
 
 def _allow_machine_lint(monkeypatch):
@@ -3286,13 +3290,14 @@ def _port_health(monkeypatch, version, name=None):
     """Answer the health seam with one JSON service answer."""
     def ask(record, port=None, timeout=None):
         return {'ok': True, 'json': {'service': name or record.name, 'version': version}}
-    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', ask)
+    monkeypatch.setattr(dsvc, 'systemd_service_record_health_ask', ask)
 
 
 def _no_sleep(monkeypatch):
     """Make the switch's time seam skip sleeps while keeping the real clock."""
-    monkeypatch.setattr(dw, 'time', SimpleNamespace(monotonic=time.monotonic,
-                                                    sleep=lambda seconds: None))
+    clock = SimpleNamespace(monotonic=time.monotonic, sleep=lambda seconds: None)
+    for module in (dw, dsvc, dlive):
+        monkeypatch.setattr(module, 'time', clock)
 
 
 def _spawn_waiting(monkeypatch):
@@ -3306,7 +3311,7 @@ def _spawn_waiting(monkeypatch):
         def wait(self, timeout=None):
             return 0
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_spawn',
+    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_spawn',
                         lambda *args, **kwargs: Proc())
 
 
@@ -3338,7 +3343,7 @@ def _edit_release(res, change):
 
 def _fail_systemctl(monkeypatch, action, unit, message):
     """Make one systemctl action fail with rc 1 while delegating everything else."""
-    real_run = dw.deploy_integrate_shared_run
+    real_run = dsnap.deploy_integrate_shared_run
     argv_wanted = ['systemctl', '--user', action] + ([unit] if unit else [])
 
     def run(argv, **kwargs):
@@ -3346,7 +3351,8 @@ def _fail_systemctl(monkeypatch, action, unit, message):
             return {'rc': 1, 'timeout': False, 'out': message}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    for module in (dsnap, dapply):
+        monkeypatch.setattr(module, 'deploy_integrate_shared_run', run)
 
 
 def _unit_second_release(tmp_path, monkeypatch):
@@ -3360,7 +3366,7 @@ def _unit_second_release(tmp_path, monkeypatch):
     def discover(env_python, timeout, log=None):
         return list(records), ''
 
-    monkeypatch.setattr(dw, '_ship_service_discover', discover)
+    monkeypatch.setattr(dsvc, '_ship_service_discover', discover)
     first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                            claude_home=claude)
     assert first['ok'], first['error']

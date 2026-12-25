@@ -19,9 +19,11 @@ from packaging.version import Version
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
 from clacoto.deploy_.deploy_plugin import (deploy_plugin_installed_info, deploy_plugin_registry_file)
 from clacoto.deploy_.deploy_integrate import (
+    DEPLOY_SHARED_TOOL_TIMEOUT,
     deploy_integrate_shared_git_head,
     deploy_integrate_shared_git_source,
     deploy_integrate_shared_normalize_name,
+    deploy_integrate_shared_number,
     deploy_integrate_shared_project,
     deploy_integrate_shared_pyprojects,
     deploy_integrate_shared_repo_urls,
@@ -46,11 +48,49 @@ except ImportError:                                  # a checkout without the sc
         claude_plugin_release_lock_release,
         claude_plugin_release_lock_still,
     )
+try:
+    from claude_plugin.claude_plugin_venv import (
+        claude_plugin_venv_probe,
+        claude_plugin_venv_python_path,
+        claude_plugin_venv_release_build,
+        claude_plugin_venv_release_cleanup,
+        claude_plugin_venv_release_switch,
+    )
+except ImportError:                                  # a checkout without the scripts floor on sys.path
+    import sys
+    _checkout = config_root_layer_checkout(__file__)
+    _scripts = _checkout / 'scripts' if _checkout else None
+    if _scripts is not None and _scripts.is_dir() and str(_scripts) not in sys.path:
+        sys.path.insert(0, str(_scripts))
+    from claude_plugin.claude_plugin_venv import (
+        claude_plugin_venv_probe,
+        claude_plugin_venv_python_path,
+        claude_plugin_venv_release_build,
+        claude_plugin_venv_release_cleanup,
+        claude_plugin_venv_release_switch,
+    )
 
 DEPLOY_SHIP_RELEASE_DIR = 'releases'
 DEPLOY_SHIP_VENVS_DIR = 'venvs'
 DEPLOY_SHIP_CURRENT_LINK = 'current'
 DEPLOY_SHIP_RELEASE_LOCK = 'ship.lock'
+
+# Time limits, one place. The numbers are PROVISIONAL: the owner replaces them after the first
+# real releases. A profile may tune each with the key named in DEPLOY_SHIP_TIMEOUT_KEYS.
+DEPLOY_SHIP_BUILD_TIMEOUT = 1800.0
+DEPLOY_SHIP_CHECK_TIMEOUT = 10.0
+DEPLOY_SHIP_SERVICE_TIMEOUT = 30.0
+DEPLOY_SHIP_TIMEOUTS = {
+    'build': DEPLOY_SHIP_BUILD_TIMEOUT,
+    'check': DEPLOY_SHIP_CHECK_TIMEOUT,
+    'service': DEPLOY_SHIP_SERVICE_TIMEOUT,
+    'switch': 30.0,
+    'publish': DEPLOY_SHARED_TOOL_TIMEOUT,
+}
+DEPLOY_SHIP_TIMEOUT_KEYS = {'build': 'ship_build_timeout', 'service': 'ship_service_timeout',
+                            'check': 'ship_check_timeout',
+                            'switch': 'ship_switch_timeout',
+                            'publish': 'ship_publish_timeout'}
 
 
 def deploy_ship_release_roots(main) -> list:
@@ -62,6 +102,24 @@ def deploy_ship_release_roots(main) -> list:
     this function, so the tested release is the released list and no second list exists.
     """
     return _ship_package_roots(main)
+
+
+def _ship_timeout(profile, kind):
+    key = DEPLOY_SHIP_TIMEOUT_KEYS.get(kind)
+    return deploy_integrate_shared_number(
+        profile.get(key) if key else None, DEPLOY_SHIP_TIMEOUTS[kind])
+
+
+def _ship_current_python(data_dir):
+    try:
+        return str(claude_plugin_venv_python_path(str(data_dir)))
+    except Exception:                                # noqa: BLE001 — empty means no probe target
+        data = Path(data_dir)
+        current = data / DEPLOY_SHIP_VENVS_DIR / DEPLOY_SHIP_CURRENT_LINK / 'bin' / 'python'
+        if current.exists():
+            return str(current)
+        legacy = data / 'venv' / 'bin' / 'python'
+        return str(legacy if legacy.exists() else current)
 
 
 def _ship_core_data_folder(home):

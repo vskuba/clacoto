@@ -10,6 +10,8 @@ import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
+import clacoto.deploy_.deploy_service_live as dlive
+import clacoto.deploy_.deploy_service as dsvc
 from claude_plugin import claude_plugin_venv
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 
@@ -27,7 +29,7 @@ def test_two_releases_at_once_second_names_the_holder(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     data = tmp_path / 'runtime-data'
     entered, release = threading.Event(), threading.Event()
-    old_build = dw.claude_plugin_venv_release_build
+    old_build = dl.claude_plugin_venv_release_build
 
     def blocking_build(data_dir, payload, timeout=None):
         if not entered.is_set():
@@ -35,7 +37,7 @@ def test_two_releases_at_once_second_names_the_holder(tmp_path, monkeypatch):
             assert release.wait(10)
         return old_build(data_dir, payload, timeout=timeout)
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', blocking_build)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', blocking_build)
     holder = {}
     worker = threading.Thread(target=lambda: holder.__setitem__(
         'res', ds.deploy_ship(repo, ['feature'], push=True,
@@ -476,10 +478,10 @@ def _fake_service_start(monkeypatch, proc, health):
     """Stub service spawn, health and stop; return the spawned argv list and stopped list."""
     spawned = []
     stopped = []
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_spawn',
+    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_spawn',
                         lambda argv, **kwargs: spawned.append(argv) or proc)
-    monkeypatch.setattr(dw, 'systemd_service_record_health_ask', health)
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_stop',
+    monkeypatch.setattr(dsvc, 'systemd_service_record_health_ask', health)
+    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_stop',
                         lambda one: stopped.append(one))
     return spawned, stopped
 
@@ -493,8 +495,9 @@ def _fake_service_clock(monkeypatch):
         sleeps.append(seconds)
         clock['now'] += seconds
 
-    monkeypatch.setattr(dw, 'time', SimpleNamespace(
-        monotonic=lambda: clock['now'], sleep=fake_sleep))
+    fake = SimpleNamespace(monotonic=lambda: clock['now'], sleep=fake_sleep)
+    for module in (dw, dsvc, dlive):
+        monkeypatch.setattr(module, 'time', fake)
     return sleeps
 
 

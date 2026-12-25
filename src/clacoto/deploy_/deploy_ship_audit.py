@@ -22,7 +22,7 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_data_dir,
 )
 from clacoto.deploy_.deploy_ship_pins import _ship_pin_scan
-from clacoto.deploy_.deploy_ship_switch import _ship_current_python
+from clacoto.deploy_.deploy_ship_release import _ship_current_python
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_rev_parse
 from clacoto_tools.systemd_.systemd_service_record import systemd_service_record_discover

@@ -202,13 +202,13 @@ def test_library_then_consumer_switch_once_with_the_new_pin(tmp_path, monkeypatc
                         _git(consumer, 'rev-parse', 'master'), '1.0.0', installed)
     _fake_bins(tmp_path, monkeypatch)
     switches = []
-    real_switch = dw.claude_plugin_venv_release_switch
+    real_switch = dl.claude_plugin_venv_release_switch
 
     def counted_switch(data_dir, stamp):
         switches.append(stamp)
         return real_switch(data_dir, stamp)
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', counted_switch)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', counted_switch)
 
     first = ds.deploy_ship(library, ['feature'], push=True,
                            worktree_root=tmp_path / 'base', claude_home=claude)

@@ -13,6 +13,10 @@ from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.deploy_.deploy_ship_release as dl
+import clacoto.deploy_.deploy_service_live as dlive
+import clacoto.deploy_.deploy_service_snapshot as dsnap
+import clacoto.deploy_.deploy_service as dsvc
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 
 
@@ -116,16 +120,16 @@ def _case_build_fails(tmp_path, monkeypatch):
 def _case_build_times_out(tmp_path, monkeypatch):
     repo, claude, go = _world(tmp_path, monkeypatch)
     data = ds._ship_data_dir('', claude)
-    old_build = dw.claude_plugin_venv_release_build
+    old_build = dl.claude_plugin_venv_release_build
     clock = {'now': 0.0}
     def slow_build(data, payload, timeout=None):
         got = old_build(data, payload, timeout=timeout)
-        clock['now'] += dw.DEPLOY_SHIP_BUILD_TIMEOUT + 1
+        clock['now'] += dl.DEPLOY_SHIP_BUILD_TIMEOUT + 1
         return got
     monkeypatch.setattr(dw, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'],
         sleep=lambda seconds: clock.__setitem__('now', clock['now'] + seconds)))
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', slow_build)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', slow_build)
     before = ds._ship_current_stamp(data)
     return [_observe(go(), data, before)]
 
@@ -183,12 +187,12 @@ def _case_switch_late(tmp_path, monkeypatch):
     monkeypatch.setattr(dw, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'],
         sleep=lambda seconds: clock.__setitem__('now', clock['now'] + seconds)))
-    real = dw.claude_plugin_venv_release_switch
+    real = dl.claude_plugin_venv_release_switch
     def slow(data_dir, stamp):
         got = real(data_dir, stamp)
-        clock['now'] += dw.DEPLOY_SHIP_TIMEOUTS['switch'] + 1
+        clock['now'] += dl.DEPLOY_SHIP_TIMEOUTS['switch'] + 1
         return got
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', slow)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', slow)
     before = ds._ship_current_stamp(data)
     return [_observe(go(), data, before)]
 
@@ -224,12 +228,12 @@ def _case_publish_fails_then_resume(tmp_path, monkeypatch):
 def _case_killed_after_restart_then_resume(tmp_path, monkeypatch):
     repo, claude, go, data, _first = _both(tmp_path, monkeypatch, records=[_service_record('demo')])
     _bump(repo)
-    real = dw._ship_service_live
+    real = dlive._ship_service_live
     class Dead(BaseException):
         pass
     def die(*args, **kwargs):
         raise Dead()
-    monkeypatch.setattr(dw, '_ship_service_live', die)
+    monkeypatch.setattr(dlive, '_ship_service_live', die)
     before = ds._ship_current_stamp(data)
     with pytest.raises(Dead):
         go()
@@ -237,7 +241,7 @@ def _case_killed_after_restart_then_resume(tmp_path, monkeypatch):
     killed = {'ok': False, 'rows': [],
               'result': json.loads(killed_path.read_text(encoding='utf-8')).get('result', ''),
               'moved': ds._ship_current_stamp(data) != before}
-    monkeypatch.setattr(dw, '_ship_service_live', real)
+    monkeypatch.setattr(dlive, '_ship_service_live', real)
     before2 = ds._ship_current_stamp(data)
     resumed = _observe(go(resume=True), data, before2)
     return [killed, resumed]
@@ -287,14 +291,14 @@ def _case_rollback_impossible(tmp_path, monkeypatch):
 def _case_rollback_switch_fails(tmp_path, monkeypatch):
     repo, claude, go, data, _first = _both(tmp_path, monkeypatch)
     _bump(repo)
-    real = dw.claude_plugin_venv_release_switch
+    real = dl.claude_plugin_venv_release_switch
     calls = {'n': 0}
     def switch(data_dir, stamp):
         calls['n'] += 1
         if calls['n'] == 2:
             return {'ok': False, 'error': 'rollback switch red'}
         return real(data_dir, stamp)
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', switch)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_switch', switch)
     _FAKE_RELEASE_FLAGS['live_red'] = True
     before = ds._ship_current_stamp(data)
     return [_observe(go(), data, before)]
@@ -303,7 +307,7 @@ def _case_rollback_switch_fails(tmp_path, monkeypatch):
 def _case_restore_after_rollback_fails(tmp_path, monkeypatch):
     repo, claude, go, data, _first = _both(tmp_path, monkeypatch)
     _bump(repo)
-    monkeypatch.setattr(dw, '_ship_service_restore_snapshot',
+    monkeypatch.setattr(dsnap, '_ship_service_restore_snapshot',
                         lambda *args, **kwargs: 'restore of demo.service failed')
     _FAKE_RELEASE_FLAGS['live_red'] = True
     before = ds._ship_current_stamp(data)

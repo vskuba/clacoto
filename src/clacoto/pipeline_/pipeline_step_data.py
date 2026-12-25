@@ -6,7 +6,7 @@ Documentation: pipeline
 from pathlib import Path
 
 from clacoto.deploy_.deploy_package_checks import deploy_package_checks_step
-from clacoto.deploy_.deploy_ship_switch import _ship_current_python, _ship_timeout
+from clacoto.deploy_.deploy_ship_release import _ship_current_python, _ship_timeout
 from clacoto.pipeline_.pipeline import PipelineStop
 
 

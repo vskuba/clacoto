@@ -3,11 +3,8 @@
 Search: check services of a release on spare ports, installed launcher check before release.
 Documentation: pipeline
 """
-from clacoto.deploy_.deploy_ship_switch import (
-    _ship_check_environment,
-    _ship_dropin_check,
-    _ship_installed_launcher_check,
-)
+from clacoto.deploy_ import deploy_service_live
+from clacoto.deploy_.deploy_ship_switch import _ship_dropin_check
 from clacoto.pipeline_.pipeline import PipelineStop
 
 
@@ -18,8 +15,8 @@ def pipeline_step_services(run) -> str:
     """
     if run.pinned:
         return run.pinned
-    fault, run.records = _ship_check_environment(run.python, run.release, run.profile, run.copy, None)
-    fault = (fault or _ship_installed_launcher_check(run.python, run.claude_home, run.profile, None)
+    fault, run.records = deploy_service_live._ship_check_environment(run.python, run.release, run.profile, run.copy, None)
+    fault = (fault or deploy_service_live._ship_installed_launcher_check(run.python, run.claude_home, run.profile, None)
              or _ship_dropin_check(run.records))
     if fault:
         raise PipelineStop(str(fault))

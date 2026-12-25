@@ -219,7 +219,7 @@ def test_release_lock_is_one_data_dir_flock_and_names_the_holder(tmp_path, monke
     _fake_bins(tmp_path, monkeypatch)
     data_dir = tmp_path / 'runtime-data'
     entered, release = threading.Event(), threading.Event()
-    old_build = dw.claude_plugin_venv_release_build
+    old_build = dl.claude_plugin_venv_release_build
 
     def blocking_build(data, payload, timeout=None):
         if not entered.is_set():
@@ -227,7 +227,7 @@ def test_release_lock_is_one_data_dir_flock_and_names_the_holder(tmp_path, monke
             assert release.wait(10)
         return old_build(data, payload, timeout=timeout)
 
-    monkeypatch.setattr(dw, 'claude_plugin_venv_release_build', blocking_build)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', blocking_build)
     first = {}
 
     def run_first():
