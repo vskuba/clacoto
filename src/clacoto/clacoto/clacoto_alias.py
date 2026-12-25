@@ -219,6 +219,10 @@ CLACOTO_ALIASES = (
                     'tool_/recipe/tool_recipe_store.py:315', '2026-12-17', '2027-03-15',
                     'the legacy recipes folder resolver; no code reader is left in the six repos or the '
                     'siblings (2026-12-19), external code may still import it'),
+    # — universal code readers moved to the tools member —
+    DeprecatedAlias('code_.code_dotted', 'clacoto_tools.code_.code_dotted', 'module',
+                    'code_/code_dotted.py:9', '2026-12-25', '2027-06-15',
+                    'add-on checks may import the old address; it goes when they pin a base past the move'),
     # — the placement-audit renames: ai_.ai_thread moved to ai_/framework —
     DeprecatedAlias('ai_thread_framework_run', 'ai_framework_dispatch_run', 'function',
                     'ai_/framework/ai_framework_dispatch.py:173', '2026-12-17', '2027-06-15',

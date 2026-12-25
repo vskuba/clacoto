@@ -8,7 +8,7 @@ Search: old names still answered, alias rows by kind, deprecated name removal da
 
 ## 1. How to read the table
 
-The layer answers to 96 deprecated aliases. A row records the old name, its
+The layer answers to 97 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`). Every row carries a
 date, and a past date is a wall: the precheck `alias` check and `code_lint` `alias_use`
@@ -84,6 +84,7 @@ sweep, one quiet window of the usage journal — never a calendar alone.
 | `claude_.claude_ext` | `claude_plugin.claude_plugin_ext` | module | `clacoto/clacoto_alias_path.py:16` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
 | `claude_.hook` | `claude_hook` | module | `clacoto/clacoto_alias_path.py:16` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
 | `claude_.plugin` | `claude_plugin` | module | `clacoto/clacoto_alias_path.py:16` | 2026-12-12 | 2027-03-15 | former address folded for statistics keys (clacoto_path_module_alias); the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the last record written under the old address by 2027-03-13 |
+| `code_.code_dotted` | `clacoto_tools.code_.code_dotted` | module | `code_/code_dotted.py:9` | 2026-12-25 | 2027-06-15 | add-on checks may import the old address; it goes when they pin a base past the move |
 | `config` | `config_` | module | `clacoto_tools/path.py:43` | 2026-12-14 | 2027-06-15 | package rename; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `email_.email_` | `email_.email_address` | module | `clacoto_tools/path.py:43` | 2026-12-17 | 2027-06-15 | module move; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |
 | `gnome_` | `gnome` | module | `clacoto_tools/path.py:43` | 2026-12-14 | 2027-06-15 | package rename; the alias finder and cct dispatch fold it; the fold table goes with the finder, once the consumer copies bump past the rename and one release logs no alias line |

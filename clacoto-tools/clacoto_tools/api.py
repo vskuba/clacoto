@@ -54,6 +54,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto_tools.circleci_.circleci_watch:CIRCLECI_WATCH_FINAL',
     'clacoto_tools.circleci_.circleci_watch:CIRCLECI_WATCH_LIMIT',
     'clacoto_tools.cli_.cli_argparse:ToolArgumentParser',
+    'clacoto_tools.code_.code_dotted:code_dotted_name',
     'clacoto_tools.config_.config_:ENV_BASE_DIR',
     'clacoto_tools.config_.config_:config_env',
     'clacoto_tools.config_.config_:config_get',
