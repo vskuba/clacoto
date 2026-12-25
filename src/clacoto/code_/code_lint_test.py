@@ -2805,6 +2805,6 @@ def _git(root: Path, *args: str) -> None:
 def _cli(*args: str):
     """Run the module CLI over this checkout (the shared stand runs another copy)."""
     root = Path(__file__).resolve().parents[3]
-    env = dict(os.environ, PYTHONPATH=f'{root / "src"}{os.pathsep}{root}')
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, (root / 'src', root, root / 'clacoto-tools'))))
     return subprocess.run([sys.executable, '-m', 'clacoto.code_.code_lint', *args],
                           capture_output=True, text=True, env=env, timeout=60)
