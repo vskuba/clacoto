@@ -12,6 +12,9 @@ import sys
 import time
 import types
 from datetime import datetime
+from pathlib import Path
+
+import pytest
 
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
@@ -290,6 +293,29 @@ def test_refresh_reuses_another_refreshers_model(tmp_path, monkeypatch):
     monkeypatch.setattr(stats.time, 'sleep', lambda _seconds: None)
     assert tool_stats_refresh() is model
     assert calls == []                                      # no second collection ran
+
+
+@pytest.mark.parametrize('late', [False, True])
+def test_a_spawned_refresh_does_not_wait_for_itself(tmp_path, monkeypatch, late):
+    """The spawn hands the child a lock with the child's own pid, at once or a moment later: it collects."""
+    from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_paths
+    from clacoto.tool_ import tool_stats as stats
+    calls = []
+    _cache_home(tmp_path, monkeypatch, calls)
+    lock = Path(clacoto_stats_cache_paths()[2])
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(f'{1 if late else os.getpid()} 0\n')
+    naps = []
+
+    def nap(_seconds):
+        """The parent writes the pid of the child while the child waits."""
+        naps.append(1)
+        assert len(naps) < 3, 'it waits for itself'
+        lock.write_text(f'{os.getpid()} 0\n')
+
+    monkeypatch.setattr(stats.time, 'sleep', nap)
+    assert tool_stats_refresh()
+    assert len(calls) == 1 and len(naps) == int(late) and not lock.exists()
 
 
 def test_main_out_writes_a_per_project_copy(tmp_path, monkeypatch, capsys):

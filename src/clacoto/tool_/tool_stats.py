@@ -52,6 +52,7 @@ from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.clacoto.clacoto_stats_cache import (clacoto_stats_cache_fresh,
                                                  clacoto_stats_cache_dir,
                                                  clacoto_stats_cache_lock_acquire,
+                                                 clacoto_stats_cache_lock_own,
                                                  clacoto_stats_cache_lock_fresh,
                                                  clacoto_stats_cache_lock_release,
                                                  clacoto_stats_cache_paths)
@@ -1204,7 +1205,7 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
     Returns:
         dict: the freshly collected model, also written to the cache.
     """
-    if not clacoto_stats_cache_lock_acquire():
+    if not clacoto_stats_cache_lock_acquire() and not clacoto_stats_cache_lock_own():
         # Another refresher owns the lock. Wait for its model instead of building a second copy
         # over the same transcripts (the memory blow-up when two refreshes overlap), then reuse it.
         deadline = time.time() + TOOL_STATS_REFRESH_WAIT_S
@@ -1212,15 +1213,15 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
             model = tool_stats_cached_model(now)
             if model is not None:
                 return model
-            if not clacoto_stats_cache_lock_fresh():
-                break
+            if clacoto_stats_cache_lock_own() or not clacoto_stats_cache_lock_fresh():
+                break                    # the spawn has just written our pid, or the owner is gone
             if time.time() >= deadline:
                 model = tool_stats_cached_model(now)
                 if model is not None:
                     return model
                 raise RuntimeError('stats refresh is already running')
             time.sleep(0.5)
-        if not clacoto_stats_cache_lock_acquire():
+        if not clacoto_stats_cache_lock_own() and not clacoto_stats_cache_lock_acquire():
             model = tool_stats_cached_model(now)
             if model is not None:
                 return model

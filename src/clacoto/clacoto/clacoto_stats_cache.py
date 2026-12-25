@@ -33,6 +33,7 @@ import sys
 import time
 
 from clacoto.clacoto.clacoto_background import (clacoto_background_lock_acquire,
+                                                clacoto_background_lock_own,
                                                clacoto_background_lock_fresh,
                                                clacoto_background_lock_release,
                                                clacoto_background_spawn)
@@ -184,6 +185,17 @@ def clacoto_stats_cache_lock_acquire(now: float = 0.0) -> bool:
     """
     return clacoto_background_lock_acquire(clacoto_stats_cache_paths()[2],
                                            CLACOTO_STATS_LOCK_STALE_S, now)
+
+
+def clacoto_stats_cache_lock_own() -> bool:
+    """Whether the refresh lock was handed over to this process by the spawn.
+
+    Search: does this refresher own the stats lock, stats lock handed over by the spawn
+
+    Returns:
+        bool: True — the lock carries this process's pid, so there is nobody to wait for.
+    """
+    return clacoto_background_lock_own(clacoto_stats_cache_paths()[2])
 
 
 def clacoto_stats_cache_lock_release() -> None:

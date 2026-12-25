@@ -104,6 +104,24 @@ def clacoto_background_lock_acquire(lock: str, stale_s: float, now: float = 0.0,
     return False
 
 
+def clacoto_background_lock_own(lock: str) -> bool:
+    """Whether the lock names this very process: a spawned worker finds the lock its parent handed over.
+
+    Search: does this process own the lock, lock handed over to the child, own pid in the lock file
+
+    Args:
+        lock: the lock file path.
+
+    Returns:
+        bool: True — the pid in the lock is ours; False — another one, no lock or an unreadable one.
+    """
+    try:
+        with open(lock, encoding='utf-8') as handle:
+            return int(handle.read().split()[0]) == os.getpid()
+    except (OSError, ValueError, IndexError):
+        return False
+
+
 def clacoto_background_lock_release(lock: str, stale_s: float, now: float = 0.0,
                                     check_pid: bool = False) -> None:
     """Release a lock when this process owns it (or it went stale); failure-soft.

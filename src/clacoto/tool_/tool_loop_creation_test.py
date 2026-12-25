@@ -792,6 +792,16 @@ def test_dead_worker_lock_is_recovered_for_a_new_start(monkeypatch, tmp_path):
     assert len(spawned) == 1
 
 
+def test_a_tool_of_an_installed_add_on_is_not_improved_from_this_project():
+    """Only a tool of this very project is its own; the core and every add-on live in their repositories."""
+    from clacoto.tool_.tool_loop_creation import _tool_loop_improve_scope
+    rows = [{'module': 'mine', 'project_owned': True, 'same_project': True},
+            {'module': 'addon', 'project_owned': True, 'same_project': False},
+            {'module': 'core', 'project_owned': False, 'same_project': False}]
+    assert [_tool_loop_improve_scope({'improve_tool': one['module']}, rows) for one in rows] == [
+        'project', 'universal', 'universal']
+
+
 def _journal(monkeypatch, tmp_path):
     """Point the unified journal at a temp file and answer with its path."""
     path = tmp_path / 'events.jsonl'

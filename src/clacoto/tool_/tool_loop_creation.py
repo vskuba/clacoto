@@ -714,11 +714,15 @@ def _tool_loop_decision_mine(decision: dict, labels: set) -> bool:
 
 
 def _tool_loop_improve_scope(decision: dict, inventory: list | None) -> str:
-    """Where an IMPROVE target lives: a project-owned tool or the shared universal layer."""
+    """Where an IMPROVE target lives: a tool of this very project, or one from outside it.
+
+    A tool of an installed add-on is owned by a project too, but not by this one: it is improved in its
+    own repository, never from here.
+    """
     key = str(decision.get('improve_tool') or decision.get('key') or '')
     for tool in inventory or []:
         if str(tool.get('module') or '') == key:
-            return 'universal' if tool.get('project_owned') is False else 'project'
+            return 'universal' if False in (tool.get('project_owned'), tool.get('same_project')) else 'project'
     return 'project'
 
 
