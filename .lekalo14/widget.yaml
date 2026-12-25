@@ -39,7 +39,6 @@ widget_escape:
     - "src/clacoto/clacoto/clacoto_hook_widgets.py"
     - "src/clacoto/hook_/claude_hook/claude_hook_recipe_show.py"
     - "src/clacoto/hook_/claude_hook/claude_hook_recipe_show_test.py"
-    - "src/clacoto/hook_/claude_hook/tests/claude_hook_widgets_test.py"
     - "src/clacoto/tool_/tool_loop_creation_test.py"
   code:
     not_contain: ["*\\x1b*"]
