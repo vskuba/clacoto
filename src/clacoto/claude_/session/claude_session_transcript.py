@@ -20,6 +20,7 @@ Documentation: claude_session
 import contextlib
 import contextvars
 import glob
+import json
 import os
 import re
 
@@ -27,10 +28,35 @@ import re
 CLAUDE_SESSION_TRANSCRIPT_ROOT = '~/.claude/projects'
 
 # Where to look for the project folder by the slug of the transcript catalogue: the usual project roots.
-# A machine may add its own as a comma-separated list in `CLAUDE_SESSION_TRANSCRIPT_HOMES` in the environment.
-CLAUDE_SESSION_TRANSCRIPT_HOMES = tuple(filter(None, (
-    item.strip() for item in os.environ.get(
-        'CLAUDE_SESSION_TRANSCRIPT_HOMES', '~/projects/*,/srv/www/*,~/*').split(','))))
+CLAUDE_SESSION_TRANSCRIPT_HOMES_ENV = 'CLAUDE_SESSION_TRANSCRIPT_HOMES'
+CLAUDE_SESSION_TRANSCRIPT_HOMES_DEFAULT = '~/projects/*,/srv/www/*,~/*'
+
+
+def claude_session_transcript_homes() -> tuple:
+    """The project roots: the environment, else the `env` of Claude Code's user settings, else the usual ones.
+
+    Search: project roots of the session transcripts, where projects lie, homes from the claude settings
+
+    Claude Code hands the `env` of its settings only to the processes it starts. A system service
+    has no such variable, so it reads the same file and sees the same projects as a session.
+
+    Returns:
+        tuple[str, ...]: folder globs, in the order they are searched.
+    """
+    value = os.environ.get(CLAUDE_SESSION_TRANSCRIPT_HOMES_ENV)
+    if value is None:
+        folder = os.environ.get('CLAUDE_CONFIG_DIR') or '~/.claude'
+        try:
+            with open(os.path.join(os.path.expanduser(folder), 'settings.json'), encoding='utf-8') as handle:
+                value = json.load(handle)['env'][CLAUDE_SESSION_TRANSCRIPT_HOMES_ENV]
+        except (OSError, ValueError, KeyError, TypeError):
+            value = None
+    if not isinstance(value, str):
+        value = CLAUDE_SESSION_TRANSCRIPT_HOMES_DEFAULT
+    return tuple(filter(None, (item.strip() for item in value.split(','))))
+
+
+CLAUDE_SESSION_TRANSCRIPT_HOMES = claude_session_transcript_homes()
 
 # The index of the current pass: None outside a pass, inside — {'map': None until built, then {sid: path}}.
 # A context variable: the click server answers requests in threads, each pass keeps its own index.

@@ -44,7 +44,8 @@ from clacoto.claude_.session.claude_subscription import claude_subscription_same
 Transcripts live under `~/.claude/projects/<slug>/<sessionId>.jsonl`; the slug replaces every
 character outside Latin letters and digits with `-`. `CLAUDE_SESSION_TRANSCRIPT_HOMES` is a
 comma-separated list of folder globs used to expand a slug back to a real directory
-(`~/projects/*,/srv/www/*,~/*` by default). `claude_session_transcript_index` scans folders in
+(`~/projects/*,/srv/www/*,~/*` by default). A process without the variable, such as a system
+service, takes it (`claude_session_transcript_homes`) from `env` in `~/.claude/settings.json`, so it sees the same projects as a session. `claude_session_transcript_index` scans folders in
 sorted order, so a session id found in several folders keeps the first file in folder-name order
 inside a pass; outside a pass the fallback glob has no such order.
 
@@ -87,7 +88,7 @@ The second call shares one index, which matters when a table resolves many sessi
 | The environment variable change is ignored | `CLAUDE_SESSION_TRANSCRIPT_HOMES` is read at import time; set it before the process starts. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b6c4f4a3
-claude_session_transcript ed6fcad3
+page          74b6b24b
+claude_session_transcript 07c53f64
 claude_subscription 1cb7434d
 -->

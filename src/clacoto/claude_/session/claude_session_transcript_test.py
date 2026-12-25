@@ -153,6 +153,22 @@ def test_index_maps_every_transcript_of_the_tree(tmp_path, monkeypatch):
     assert tr.claude_session_transcript_index() == {'s-1': str(first), 's-2': str(second)}
 
 
+def test_the_project_roots_come_from_the_settings_when_the_environment_has_none(tmp_path, monkeypatch):
+    """A system service has no variable of a session: it reads the same roots from the settings file."""
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path))
+    monkeypatch.delenv(tr.CLAUDE_SESSION_TRANSCRIPT_HOMES_ENV, raising=False)
+    usual = tuple(tr.CLAUDE_SESSION_TRANSCRIPT_HOMES_DEFAULT.split(','))
+    assert tr.claude_session_transcript_homes() == usual                    # no settings file
+    settings = tmp_path / 'settings.json'
+    for text in ('{broken', '[]', '{"env": null}', '{"env": {"%s": 5}}' % tr.CLAUDE_SESSION_TRANSCRIPT_HOMES_ENV):
+        settings.write_text(text, encoding='utf-8')
+        assert tr.claude_session_transcript_homes() == usual, text
+    settings.write_text('{"env": {"%s": "/work/*, ~/code/*"}}' % tr.CLAUDE_SESSION_TRANSCRIPT_HOMES_ENV, encoding='utf-8')
+    assert tr.claude_session_transcript_homes() == ('/work/*', '~/code/*')
+    monkeypatch.setenv(tr.CLAUDE_SESSION_TRANSCRIPT_HOMES_ENV, '/own/*')
+    assert tr.claude_session_transcript_homes() == ('/own/*',)              # the environment is first
+
+
 def _slug(path: str) -> str:
     """The slug of a path: everything but latin letters and digits is `-`. The rule is pinned down right here."""
     return re.sub(r'[^A-Za-z0-9]', '-', str(path))
