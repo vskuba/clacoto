@@ -158,49 +158,6 @@ def code_pattern_texts(facts: dict) -> dict:
     return texts
 
 
-def _code_pattern_decide(ctx: 'CodePatternCtx', candidates: list) -> dict:
-    """Turn candidates into instances and hints by the confidence threshold (module docstring).
-
-    Each candidate is its own pattern on its own anchor; one class under several patterns gives
-    several instances. Instances are sorted by confidence, then by file and line.
-    """
-    instances, hints = [], []
-    for cand in candidates:
-        entry = ctx.by_id[cand['pattern']]
-        counts = {'strong': 0, 'medium': 0, 'weak': 0}
-        for cue in cand['cues']:
-            counts[cue['level']] += 1
-        anchor = cand['anchor']
-        if counts['strong'] >= CODE_PATTERN_STRONG:
-            confidence = 'high'
-        elif counts['medium'] >= CODE_PATTERN_MEDIUM:
-            confidence = 'medium'
-        else:
-            confidence = ''
-        if confidence:
-            instances.append({'id': entry['id'], 'name_en': entry['name_en'], 'name_ru': entry['name_ru'],
-                              'category': entry['category'], 'confidence': confidence,
-                              'file': anchor['file'], 'line': anchor['line'], 'evidence': cand['cues'],
-                              'classes': cand['classes'], 'funcs': cand['funcs']})
-        else:
-            level = 'warn' if counts['medium'] == 1 else 'minor'
-            hints.append({'id': entry['id'], 'name_ru': entry['name_ru'], 'level': level,
-                          'text': _code_pattern_hint(entry, cand, level), 'file': anchor['file'],
-                          'line': anchor['line'], 'cues': cand['cues']})
-    instances.sort(key=lambda item: ({'high': 0, 'medium': 1}[item['confidence']], item['file'], item['line']))
-    hints.sort(key=lambda item: ({'warn': 0, 'minor': 1}[item['level']], item['file'], item['line']))
-    return {'instances': instances, 'hints': hints}
-
-
-def _code_pattern_hint(entry: dict, cand: dict, level: str) -> str:
-    """Hint text: warn — "one sign, confirm with structure"; minor — a weak trace."""
-    cue = cand['cues'][0]['text'] if cand['cues'] else 'name-based sign'
-    if level == 'warn':
-        return (f'Pattern "{entry["name_ru"]}" is possible — one sign: {cue}. '
-                f'Confirm with structure: a second implementation, a factory method or a second subscription level.')
-    return f'Trace of "{entry["name_ru"]}": {cue} — a weak match, did not become an instance.'
-
-
 class CodePatternCtx:
     """Detection context: parse facts, sources and a class index with text regions.
 
@@ -429,6 +386,51 @@ class CodePatternCtx:
 
 
 # --- rules by pattern family; each returns a list of candidates ----------------------
+
+
+
+def _code_pattern_decide(ctx: 'CodePatternCtx', candidates: list) -> dict:
+    """Turn candidates into instances and hints by the confidence threshold (module docstring).
+
+    Each candidate is its own pattern on its own anchor; one class under several patterns gives
+    several instances. Instances are sorted by confidence, then by file and line.
+    """
+    instances, hints = [], []
+    for cand in candidates:
+        entry = ctx.by_id[cand['pattern']]
+        counts = {'strong': 0, 'medium': 0, 'weak': 0}
+        for cue in cand['cues']:
+            counts[cue['level']] += 1
+        anchor = cand['anchor']
+        if counts['strong'] >= CODE_PATTERN_STRONG:
+            confidence = 'high'
+        elif counts['medium'] >= CODE_PATTERN_MEDIUM:
+            confidence = 'medium'
+        else:
+            confidence = ''
+        if confidence:
+            instances.append({'id': entry['id'], 'name_en': entry['name_en'], 'name_ru': entry['name_ru'],
+                              'category': entry['category'], 'confidence': confidence,
+                              'file': anchor['file'], 'line': anchor['line'], 'evidence': cand['cues'],
+                              'classes': cand['classes'], 'funcs': cand['funcs']})
+        else:
+            level = 'warn' if counts['medium'] == 1 else 'minor'
+            hints.append({'id': entry['id'], 'name_ru': entry['name_ru'], 'level': level,
+                          'text': _code_pattern_hint(entry, cand, level), 'file': anchor['file'],
+                          'line': anchor['line'], 'cues': cand['cues']})
+    instances.sort(key=lambda item: ({'high': 0, 'medium': 1}[item['confidence']], item['file'], item['line']))
+    hints.sort(key=lambda item: ({'warn': 0, 'minor': 1}[item['level']], item['file'], item['line']))
+    return {'instances': instances, 'hints': hints}
+
+
+def _code_pattern_hint(entry: dict, cand: dict, level: str) -> str:
+    """Hint text: warn — "one sign, confirm with structure"; minor — a weak trace."""
+    cue = cand['cues'][0]['text'] if cand['cues'] else 'name-based sign'
+    if level == 'warn':
+        return (f'Pattern "{entry["name_ru"]}" is possible — one sign: {cue}. '
+                f'Confirm with structure: a second implementation, a factory method or a second subscription level.')
+    return f'Trace of "{entry["name_ru"]}": {cue} — a weak match, did not become an instance.'
+
 
 def _cand(pattern: str, anchor: dict, cues: list, classes: list = (), funcs: list = ()) -> dict:
     """Instance candidate: pattern, anchor (name, file, line), cues, involved entities."""
