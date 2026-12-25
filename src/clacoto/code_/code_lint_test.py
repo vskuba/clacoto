@@ -388,6 +388,22 @@ def test_a_package_directory_keeps_its_trailing_underscore(tmp_path):
     assert found[0]['level'] == 'stop'
 
 
+def test_the_import_package_and_its_hooks_keep_their_own_names(tmp_path):
+    """`src/<package>/` is named by the package, `hook_/` below it by the hook grammar; the rest is judged."""
+    (tmp_path / '.claude-plugin').mkdir()
+    (tmp_path / '.claude-plugin' / 'plugin.json').write_text('{"name": "clacoto-toy"}', encoding='utf-8')
+    package = tmp_path / 'src' / 'clacoto_toy'
+    for folder in ('', 'hook_', 'hook_/claude_toy', 'hook_/claude_toy/gate', 'hook_/stray', 'notes'):
+        (package / folder).mkdir(parents=True, exist_ok=True)
+        _file(package / folder, '__init__.py', '"""A package."""\n')
+    _file(package, 'claude_hook_ext_toy.py', '"""Found by its name."""\n')
+
+    found = code_lint(tmp_path / 'src', profile='project')
+
+    assert sorted(one['name'] for one in found if one['kind'] == CODE_LINT_PACKAGE_DIR) == ['notes', 'stray']
+    assert not [one for one in found if one['kind'] == CODE_LINT_FOLDER_WORD]
+
+
 def test_a_package_directory_with_a_free_bare_name_may_stay_bare(tmp_path):
     """The layer profile checks collisions, not style: a keyword or a stdlib name is
     taken and must keep the underscore; a provably free word may stand bare."""

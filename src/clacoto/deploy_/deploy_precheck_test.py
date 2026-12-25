@@ -557,6 +557,29 @@ def note_book_load() -> int:
     assert [one for one in found if one['check'] == 'debt' and one['level']] == []
 
 
+def test_debt_moves_with_its_file(tmp_path, monkeypatch):
+    """A file that came into the code dir brings its old debt: the move is no growth, a new fault is."""
+    _debt_repo(tmp_path)
+    _git(tmp_path, 'mv', 'src', 'attic')
+    _git(tmp_path, 'commit', '-q', '-m', 'the former place')
+    (tmp_path / 'src').mkdir()
+    _git(tmp_path, 'branch', 'before')
+    _git(tmp_path, 'mv', 'attic/note_book.py', 'src/note_book.py')
+    _git(tmp_path, 'commit', '-q', '-m', 'move')
+    _debt_knobs(monkeypatch, tmp_path, base='before')
+
+    def grown():
+        return [one['what'] for one in deploy_precheck(str(tmp_path), only=('debt',), whole=True)
+                if one['check'] == 'debt' and one['level']]
+
+    assert grown() == []
+    book = tmp_path / 'src' / 'note_book.py'
+    book.write_text(book.read_text(encoding='utf-8')
+                    + '\n\ndef note_book_load() -> int:\n    """Loads the book back."""\n    return 2\n',
+                    encoding='utf-8')
+    assert grown() == ['search_line debt grew 1 → 2: new src/note_book.py::note_book_load']
+
+
 def test_debt_without_a_visible_base_is_silent(tmp_path, monkeypatch):
     """No base ref (fresh clone, renamed branch) — a note, not a finding: the ratchet
     must never hold a deploy it cannot honestly measure."""
@@ -1737,7 +1760,7 @@ def _debt_knobs(monkeypatch, tmp_path, *, base: str) -> None:
     """Point the ratchet at the local branch and keep its cache inside the test tree."""
     monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_BASE', base)
     monkeypatch.setattr(pc, 'DEPLOY_PRECHECK_SRCS', ('src',))
-    monkeypatch.setattr(pc, '_debt_cache_file', lambda tree: tmp_path / 'cache' / f'{tree}.json')
+    monkeypatch.setattr(pc, '_debt_cache_file', lambda tree, moved=None: tmp_path / 'cache' / f'{tree}.json')
 
 
 def _scope_repo(tmp_path, *, depends_on_layer: bool = False):

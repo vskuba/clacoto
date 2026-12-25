@@ -261,6 +261,7 @@ CODE_LINT_HOOK_EVENTS = ('PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Notif
 # purpose: a hook folder is not an importable project package. The subject folders themselves
 # come from the name prefixes (`_hook_prefixes`): the base ones and the plugin manifest's own.
 CODE_LINT_HOOK_ROLES = ('gate', 'hook')
+CODE_LINT_HOOK_HOME = 'hook_'              # the package folder every hook of a package stands in
 
 # The hook-name prefixes every tree allows: the base layer's subject.
 # An extension adds its own through the plugin manifest name (`_hook_prefixes`).
@@ -1689,8 +1690,9 @@ def _name_checks(path: Path, root: Path, change: dict) -> list:
     # `mysql_/repository/repository_...py` is named by the nearer one, and the check
     # must not demand the outer one (`docs/rule/code_folders.md` §1). A file at the tree
     # root has no folder word to continue — the rule is silent there.
-    folders = [one.rstrip('_') for one in _under_root(path, root)[:-1]
-               if not one.startswith('.')]
+    # A module beside the `__init__.py` of the import package (`src/<package>/`) stands at the root too.
+    folders = [] if _is_import_package(path.parent) else \
+        [one.rstrip('_') for one in _under_root(path, root)[:-1] if not one.startswith('.')]
 
     if folders and not any(stem.startswith(one) for one in folders):
         out.append(_at(str(path), 1, stem, CODE_LINT_FOLDER_WORD, None,
@@ -2247,7 +2249,10 @@ def _package_checks(root: Path, profile: str, changes) -> list:
         if name.startswith('.') or name in CODE_LINT_SKIP:
             continue
 
-        if profile == 'hook':
+        if _is_import_package(folder):
+            continue                      # `src/<package>/` carries the name of the package
+
+        if profile == 'hook' or profile == 'project' and CODE_LINT_HOOK_HOME in folder.parent.parts:
             # The hook tree's own grammar: a subject folder, and the role folders below it.
             # `rule/naming.md` keeps silent about these names on purpose — a hook folder is not
             # an importable project package, and a trailing underscore there would only break the
@@ -2276,6 +2281,11 @@ def _package_checks(root: Path, profile: str, changes) -> list:
                            CODE_LINT_STOP if fresh else CODE_LINT_LOOK))
 
     return out
+
+
+def _is_import_package(folder: Path) -> bool:
+    """Whether the folder is the import package of a repository: `src/<package>/` with its initializer."""
+    return folder.parent.name == 'src' and (folder / '__init__.py').is_file()
 
 
 def _under_root(path: Path, root: Path) -> tuple:

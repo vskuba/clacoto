@@ -114,6 +114,7 @@ not run, rather than passing silently: "checked" and "could not check" are diffe
 """
 import ast
 import concurrent.futures
+import hashlib
 import json
 import multiprocessing
 import os
@@ -795,7 +796,8 @@ def _debt_base(base: Path, spots):
                        f'{_base_ref(base)}^{{tree}}')
     if not tree:
         return None
-    cache = _debt_cache_file(tree)
+    moved = _debt_moved(base, spots)
+    cache = _debt_cache_file(tree, moved)
     try:
         if cache.is_file():
             snap = json.loads(cache.read_text(encoding='utf-8'))
@@ -804,7 +806,7 @@ def _debt_base(base: Path, spots):
     except (OSError, ValueError):
         pass                             # a cache is a cache — a broken one just recomputes
 
-    rows = _debt_base_snapshot(base, tree, spots)
+    rows = _debt_base_snapshot(base, tree, spots, moved)
     if rows is None:
         return None
     try:
@@ -821,7 +823,7 @@ def _debt_base(base: Path, spots):
     return rows
 
 
-def _debt_base_snapshot(base: Path, tree: str, spots):
+def _debt_base_snapshot(base: Path, tree: str, spots, moved=None):
     """The code dirs of the base tree, unpacked to a temp dir and counted; None — nothing to unpack.
 
     Search: lint a git revision without touching the tree, git archive unpack for debt.
@@ -829,9 +831,16 @@ def _debt_base_snapshot(base: Path, tree: str, spots):
     ⚠ `git archive` + `tar`: read-only, no second worktree, no new ref — the tree under
     check is never moved, and an odd checkout (a dirty file, a locked index) cannot
     distort the base counts.
+
+    ⚠ A file that moved into a code dir brings its old debt along: it is counted at its former
+    place and named by the new one, or a package folder renamed whole reads as all-new debt.
     """
+    moved = moved or {}
     dirs = [one for one in spots if _git_answer(base, 'ls-tree', '--name-only',
                                                 tree, '--', one)]
+    former = sorted({old.split('/')[0] for old in moved if '/' in old} - set(dirs))
+    kept = tuple(f'{one}/' for one in dirs)
+    dirs += former
     if not dirs:
         return None
     with tempfile.TemporaryDirectory(prefix='clacoto-debt-') as tmp:
@@ -846,10 +855,28 @@ def _debt_base_snapshot(base: Path, tree: str, spots):
             if extracted.returncode != 0:
                 return None
             root = Path(tmp)
-            return _debt_snapshot(_code_rows(root, [one for one in dirs if (root / one).is_dir()], ''),
-                                  root)
+            rows = _code_rows(root, [one for one in dirs if (root / one).is_dir()], '')
+            counted = []
+            for one in rows:
+                where = os.path.relpath(str(one['file']), str(root))
+                if where in moved or where.startswith(kept):
+                    counted.append({**one, 'file': str(root / moved.get(where, where))})
+            return _debt_snapshot(counted, root)
         except OSError:
             return None
+
+
+def _debt_moved(base: Path, spots) -> dict:
+    """`{former path: new path}` of the files that came into the code dirs from outside them.
+
+    Search: files moved since the base revision, lint debt of renamed files.
+    """
+    inside = tuple(f'{one}/' for one in spots)
+    answer = _git_answer(base, 'diff', '-M', '--name-status', '--diff-filter=R', '-l0',
+                         _base_ref(base), '--')
+    pairs = [one.split('\t')[1:3] for one in answer.splitlines() if one.count('\t') == 2]
+    return {old: new for old, new in pairs
+            if new.startswith(inside) and not old.startswith(inside)}
 
 
 def _code_rows(root: Path, rels, base_ref: str) -> list[dict]:
@@ -932,10 +959,12 @@ def _debt_repo(base: Path) -> Path:
         return base
 
 
-def _debt_cache_file(tree: str) -> Path:
-    """The cache slot of one base tree: the home is re-read at call time, so a test
-    with a temporary home redirects the cache without re-import (`_target` journal way)."""
-    return Path.home() / '.cache' / 'clacoto' / 'lint_debt' / f'{tree}.json'
+def _debt_cache_file(tree: str, moved=None) -> Path:
+    """The cache slot of one base tree and of the moves counted with it: the home is re-read at
+    call time, so a test with a temporary home redirects the cache without re-import (`_target`
+    journal way)."""
+    mark = hashlib.sha256(json.dumps(moved, sort_keys=True).encode()).hexdigest()[:12] if moved else ''
+    return Path.home() / '.cache' / 'clacoto' / 'lint_debt' / f"{tree}{'-' + mark if mark else ''}.json"
 
 
 def _git_answer(base: Path, *args: str) -> str:
