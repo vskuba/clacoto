@@ -1260,6 +1260,19 @@ def test_model_tool_short_label_and_tooltip_key(tmp_path):
     assert meta['logs_.logs_']['short'] == 'logs_'
 
 
+def test_an_extension_section_is_handed_the_rule_that_names_a_project(tmp_path, monkeypatch):
+    """The window carries `project_of`: an extension files its rows under the same project names
+    as the report and imports nothing private of the core."""
+    seen = {}
+    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_sections_collect',
+                        lambda window: seen.update(window) or [])
+    _model(tmp_path)
+    folder = tmp_path / 'shop'
+    folder.mkdir()
+    subprocess.run(['git', 'init', '-q', str(folder)], check=True)
+    assert seen['project_of'](str(folder)) == _tool_stats_project_for_cwd(str(folder), seen['root'])
+
+
 def test_model_origin_three_valued(tmp_path, monkeypatch):
     """Origin is layer / project / extension: a graduated prefix and a dotless shim are extension."""
     root = tmp_path / 'extroot'
