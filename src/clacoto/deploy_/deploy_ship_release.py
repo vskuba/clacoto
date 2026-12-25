@@ -347,8 +347,16 @@ def _ship_package_rows(main, head, update=False, claude_home=None, known_names=(
         one['plugin_copy'] = bool(
             not one.get('subdirectory')
             and deploy_integrate_shared_normalize_name(one.get('name')) in plugin_names)
-    rows = _ship_release_merge(installed_rows, repo_rows)
-    roots.update(_ship_repo_roots(main))
+    # The installed copy of this repository still pins its OLD libraries: the released one decides.
+    # A package that is a plugin or a tools member keeps the version of its own release.
+    released = {deploy_integrate_shared_normalize_name(one.get('name')) for one in installed_rows
+                if one.get('plugin_copy') or one.get('subdirectory')}
+    repo_names = {deploy_integrate_shared_normalize_name(one.get('name')) for one in repo_rows}
+    repo_roots = _ship_repo_roots(main)
+    libraries = [one for one in _ship_add_git_libraries(repo_rows, repo_roots)
+                 if deploy_integrate_shared_normalize_name(one['name']) not in released | repo_names]
+    rows = _ship_release_merge(installed_rows, [*libraries, *repo_rows])
+    roots.update(repo_roots)
     return _ship_add_git_libraries(rows, roots)
 
 

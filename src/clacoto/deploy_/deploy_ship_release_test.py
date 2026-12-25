@@ -1,6 +1,7 @@
 """Tests for `deploy_ship_release`: release lists, discovery, package rows and ranges."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -183,6 +184,42 @@ def test_release_reads_its_base_after_taking_the_lock(tmp_path, monkeypatch):
     assert res['ok'], res['error']
     rows = {one['name']: one for one in res['release']['packages']}
     assert rows['other']['version'] == '0.2.0'
+
+def test_a_release_takes_the_library_pin_of_the_released_repository_not_of_its_installed_copy(tmp_path):
+    """The installed copy still pins the old kit: the list must carry the pin of the new commit."""
+    old, new = '1' * 40, '2' * 40
+
+    def pin(folder, rev, version):
+        text = (folder / 'pyproject.toml').read_text(encoding='utf-8').split('\n[tool.uv.sources]')[0]
+        (folder / 'pyproject.toml').write_text(
+            text + '\n[tool.uv.sources]\n'
+            f'ui-kit = {{ git = "https://example.com/ui-kit.git", rev = "{rev}" }}\n'
+            f'clacoto = {{ git = "https://example.com/core.git", rev = "{rev}" }}\n', encoding='utf-8')
+        (folder / 'uv.lock').write_text(
+            f'version = 1\n\n[[package]]\nname = "ui-kit"\nversion = "{version}"\n'
+            f'source = {{ git = "https://example.com/ui-kit.git?rev={rev}" }}\n', encoding='utf-8')
+
+    core, _remote = _make_release_repo(tmp_path)
+    extension, _extension_remote, _old_head = _make_release_package(
+        tmp_path / 'ext', 'ext', '1.0.0', pinned='shared==1.0\n')
+    pin(extension, old, '0.1.23')
+    _git(extension, 'add', '-A')
+    _git(extension, 'commit', '-qm', 'old kit')
+    installed = tmp_path / 'installed'
+    shutil.copytree(extension, installed)
+    pin(extension, new, '0.1.30')
+    _git(extension, 'commit', '-qam', 'new kit')
+    claude = tmp_path / 'claude'
+    _add_registry_entry(claude, 'ext@ext', _git(installed, 'rev-parse', 'HEAD'), '1.0.0', installed)
+    _add_registry_entry(claude, 'clacoto@clacoto', _git(core, 'rev-parse', 'HEAD'), '1.0.0', core)
+    prepared = ds._ship_release_prepare(
+        tmp_path / 'data', extension, _git(extension, 'rev-parse', 'HEAD'), claude, update=True)
+
+    names = {one['name']: one for one in prepared['merged']}
+    assert (names['ui-kit']['version'], names['ui-kit']['commit']) == ('0.1.30', new)
+    assert names['ext']['commit'] == _git(extension, 'rev-parse', 'HEAD')
+    assert names['clacoto']['commit'] == _git(core, 'rev-parse', 'HEAD')    # a plugin: its own release
+
 
 def test_release_list_discovers_disabled_extensions_and_git_library(tmp_path):
     """Every installed Python extension counts, even disabled, and its git library is listed."""
