@@ -4600,6 +4600,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
 
     # Deploy/integrate: group step events per repo into runs, bucket steps and runs.
     by_repo: dict = {}
+    installs = _deploy_installs(journal)
     for event in integrates:
         repo = _tool_stats_repo_name(str(event.get('cwd') or ''),
                                      str((event.get('payload') or {}).get('repo') or ''))
@@ -4607,7 +4608,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     for repo, evs in by_repo.items():
         evs.sort(key=lambda e: float(e.get('t') or 0))
         grouped = _deploy_runs(evs)
-        for rn in grouped:
+        ends = [float(rn[-1].get('t') or 0) for rn in grouped] + [float('inf')]
+        for at, rn in enumerate(grouped):
             day = _key(float(rn[0].get('t') or 0))
             ok = not any((e.get('payload') or {}).get('result') == 'fail' for e in rn)
             seconds = sum(float((e.get('payload') or {}).get('seconds') or 0) for e in rn)
@@ -4619,6 +4621,13 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             rrow[1 if ok else 2] += 1
             repo_meta = ditems.setdefault('repos', {}).setdefault(repo, {})
             bucket.setdefault('tool_durs', {}).setdefault(repo, []).append(round(seconds, 2))
+            ended = ends[at]
+            log_key = f'{repo}|{ended:.3f}'
+            bucket.setdefault('release_log', {})[log_key] = [1, ended]
+            ditems.setdefault('release_log', {}).setdefault(log_key, {
+                'project': repo, 'ok': ok, 'start': round(ended - seconds, 1),
+                'steps': _deploy_run_steps(
+                    rn, [took for t, took in installs.get(repo, []) if ok and ended <= t < ends[at + 1]])})
             # The run's shape, read once per run (every step row carries it): the commit count
             # is the run's own, never a sum over its steps.
             commits = max(int((e.get('payload') or {}).get('commits') or 0) for e in rn)
@@ -4713,6 +4722,44 @@ def _deploy_branches(events: list) -> list:
             if name not in branches:
                 branches.append(name)
     return branches
+
+
+def _deploy_installs(journal: list) -> dict:
+    """`{repo: [(time, seconds)]}` of the installations that went live, one per release.
+
+    Search: installation time of a release, seconds of a finished switch.
+
+    A switch writes one row per package with the same seconds; rows older than the field measured
+    nothing and give nothing.
+    """
+    found: dict = {}
+    for event in journal:
+        payload = event.get('payload') or {}
+        if event.get('kind') != 'deploy.release' or payload.get('action') != 'switch' \
+                or payload.get('result') != 'live' or not payload.get('seconds'):
+            continue
+        t, took = float(event.get('t') or 0), float(payload['seconds'])
+        rows = found.setdefault(str(payload.get('repo') or ''), [])
+        if not rows or t - rows[-1][0] > 1:             # the other packages of the same switch
+            rows.append((t, took))
+    return found
+
+
+def _deploy_run_steps(events: list, installs: list) -> dict:
+    """`{step: seconds}` of one run in its own order; the installation after it is the step `install`.
+
+    Search: seconds of every step of one release, release steps with the installation.
+    """
+    steps: dict = {}
+    for event in events:
+        payload = event.get('payload') or {}
+        took = float(payload.get('seconds') or 0)
+        if took:
+            name = str(payload.get('step') or '') or '(unknown)'
+            steps[name] = round(steps.get(name, 0) + took, 2)
+    if installs:
+        steps['install'] = round(sum(installs), 2)
+    return steps
 
 
 def _deploy_runs(events: list) -> list:
@@ -4816,8 +4863,8 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
                 alive = {k for key_map in data[sid].values() for bucket in key_map.values()
                          for k in (bucket.get(name) or {})}
                 items[sid][name] = {k: v for k, v in items[sid][name].items() if k in alive}
-    for name in ('faillog',):
-        for key_map in data['clacoto'].values():
+    for sid, name in (('clacoto', 'faillog'), ('deploy', 'release_log')):
+        for key_map in data[sid].values():
             newest: dict = {}
             for bucket in key_map.values():
                 for key, row in (bucket.get(name) or {}).items():
@@ -4828,10 +4875,10 @@ def _tool_stats_cap_items(data: dict, items: dict) -> None:
             for bucket in key_map.values():
                 if name in bucket:
                     bucket[name] = {k: v for k, v in bucket[name].items() if k in keep}
-        if name in items['clacoto']:
-            alive = {k for key_map in data['clacoto'].values() for bucket in key_map.values()
+        if name in items[sid]:
+            alive = {k for key_map in data[sid].values() for bucket in key_map.values()
                      for k in (bucket.get(name) or {})}
-            items['clacoto'][name] = {k: v for k, v in items['clacoto'][name].items() if k in alive}
+            items[sid][name] = {k: v for k, v in items[sid][name].items() if k in alive}
 
 
 def _tool_stats_first_date(events: list, recipes: list, miss_rows: list, now: float,

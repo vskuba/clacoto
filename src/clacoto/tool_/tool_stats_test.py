@@ -1134,6 +1134,38 @@ def test_model_deploy_run_ids_split_back_to_back_runs(tmp_path):
     assert ml['runs'] == 1 and ml['lands'] == 2            # the merged-run contradiction, kept for history
 
 
+def test_model_keeps_every_release_with_its_steps(tmp_path):
+    """One row per release: its steps in their order, and the installation that followed it."""
+    def step(t, run, name, seconds, result='ok'):
+        return {'v': 1, 't': t, 'kind': 'deploy.integrate', 'session': 's1', 'project': 'proj',
+                'cwd': str(tmp_path / 'proj'),
+                'payload': {'repo': 'proj', 'run': run, 'step': name, 'result': result, 'seconds': seconds,
+                            'ok': result == 'ok', 'log': ''}}
+
+    def switch(t, package, **more):
+        return {'v': 1, 't': t, 'kind': 'deploy.release', 'session': 's1', 'project': 'proj',
+                'cwd': str(tmp_path / 'proj'),
+                'payload': {'repo': 'proj', 'action': 'switch', 'package': package, 'version_from': '1',
+                            'version_to': '2', 'result': 'live', **more}}
+
+    rows = [step(NOW - 900, 'a', 'precheck', 30.0), step(NOW - 900, 'a', 'test', 60.0, 'fail'),
+            step(NOW - 900, 'a', 'land', 0.0, 'skip'),
+            step(NOW - 600, 'b', 'precheck', 30.0), step(NOW - 600, 'b', 'test', 90.0),
+            switch(NOW - 500, 'core', seconds=40.0), switch(NOW - 500 + 0.1, 'tools', seconds=40.0),
+            step(NOW - 300, 'c', 'test', 80.0), switch(NOW - 200, 'core')]
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=_write(tmp_path, 'u-l.jsonl', []),
+                             recipes_path=_write(tmp_path, 'r-l.jsonl', []),
+                             missing_path=_write(tmp_path, 'm-l.jsonl', []),
+                             journal_path=_write(tmp_path, 'j-l.jsonl', rows), roster=[],
+                             tokens_cache_path=str(tmp_path / 't-l.json'))
+    log = next(s for s in model['sections'] if s['id'] == 'deploy')['items']['release_log']
+    assert [(one['ok'], one['steps']) for one in log.values()] == [
+        (False, {'precheck': 30.0, 'test': 60.0}), (True, {'precheck': 30.0, 'test': 90.0, 'install': 40.0}),
+        (True, {'test': 80.0})]
+    assert next(iter(log.values()))['start'] == round(NOW - 990, 1)
+
+
 def test_model_ranking_miss_carries_its_day(tmp_path):
     """A ranking miss (found X, ran a different Y in the same namespace) lands in its day bucket
     and its item meta names the day it first appeared and the last day it appeared."""

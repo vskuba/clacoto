@@ -261,6 +261,7 @@ EVENTS = [
             EventField('version_from', 'str', required=True),
             EventField('version_to', 'str', required=True),
             EventField('result', 'str', required=True),
+            EventField('seconds', 'number'),
         ),
     ),
     EventRecord(

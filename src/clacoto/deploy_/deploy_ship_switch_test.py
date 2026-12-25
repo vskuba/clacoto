@@ -1355,6 +1355,18 @@ def test_ship_release_event_names_the_previous_version_of_each_package(monkeypat
                             'version_from': '', 'version_to': '2.1', 'result': 'live'})]
 
 
+def test_ship_release_event_carries_the_seconds_of_the_installation(monkeypatch, tmp_path):
+    """The steps of the run are one sum; the landing inside them is recorded elsewhere."""
+    from clacoto.clacoto import clacoto_journal
+    seen = []
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kw: seen.append(payload))
+    dw._ship_release_event(tmp_path / 'clacoto', 'switch', {'packages': [{'name': 'core', 'version': '1.1'}]},
+                           None, 'live', [{'step': 'integrate', 'sec': 300.0}, {'step': 'build', 'sec': 20.5},
+                                          {'step': 'switch', 'sec': 4.0}])
+    assert [one['seconds'] for one in seen] == [24.5]
+
+
 def test_ship_release_event_without_packages_writes_nothing(monkeypatch, tmp_path):
     """A release payload without packages writes no row."""
     from clacoto.clacoto import clacoto_journal

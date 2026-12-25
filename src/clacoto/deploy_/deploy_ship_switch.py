@@ -1119,18 +1119,21 @@ def _ship_plugin_rollback_note(main, claude_home, env_stamp):
             f'current is {env_stamp}')
 
 
-def _ship_release_event(main, action, payload, previous, result):
+def _ship_release_event(main, action, payload, previous, result, steps=()):
     """One `deploy.release` row per package of a finished ship action: switch or rollback.
 
     Search: journal deploy release event, switch rollback release row.
 
     `previous` is the previous release payload (or None); version_from is the same package
     there, '' when there is no previous release. A payload without packages writes nothing.
+    `steps` are the step rows of this run: their seconds stand in every row as one sum; the landing
+    has a record of its own.
     """
     from clacoto.clacoto.clacoto_journal import clacoto_journal_append
     previous_packages = {str(one.get('name') or ''): str(one.get('version') or '')
                          for one in ((previous or {}).get('packages') or [])
                          if isinstance(one, dict)}
+    seconds = round(sum(float(one.get('sec') or 0) for one in steps if one.get('step') != 'integrate'), 2)
     for one in payload.get('packages') or []:
         if not isinstance(one, dict) or not one.get('name'):
             continue
@@ -1138,7 +1141,8 @@ def _ship_release_event(main, action, payload, previous, result):
             'repo': Path(main).name if main else '', 'action': action,
             'package': str(one['name']),
             'version_from': previous_packages.get(str(one['name']), ''),
-            'version_to': str(one.get('version') or ''), 'result': result},
+            'version_to': str(one.get('version') or ''), 'result': result,
+            **({'seconds': seconds} if seconds else {})},
             cwd=str(main) if main else '')
 
 
@@ -1827,7 +1831,7 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
     if outcome == 'ok':
         _ship_release_mark(data_dir, payload, 'live', '')
         res['release'].update(result='live')
-        _ship_release_event(main, 'switch', payload, previous_payload, 'live')
+        _ship_release_event(main, 'switch', payload, previous_payload, 'live', res['steps'])
         _ship_cleanup_generations(data_dir, payload, log, res)
         return True
     if outcome == 'publish_failed':
