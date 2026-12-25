@@ -419,7 +419,7 @@ def test_model_shape_and_sections(tmp_path):
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'time', 'retro', 'clacoto',
-                   'code_lint', 'hooks', 'deploy']   # owner 19.12: Time between Recipes and Retro
+                   'code_lint', 'hooks', 'events', 'deploy']  # Events right after Hooks & gates
     # the transcript-token feed rides outside the sections: no page draws it, the summary reads it
     assert set(model['feeds']) == {'tokens'}
     assert {'data', 'items'} <= set(model['feeds']['tokens'])
@@ -2189,6 +2189,25 @@ def test_model_default_interval_and_meta_fields(tmp_path, monkeypatch):
                            tokens_cache_path=str(tmp_path / 'old' / 't.json'))
     assert old['meta']['data_first'] <= time.strftime('%Y-%m-%d', time.localtime(NOW - 86400 * 79))
     assert old['meta']['interval'] == '30d'
+
+
+def test_events_page_sits_after_hooks_in_quality():
+    """The Events page: title Events, Quality group, order right after Hooks & gates, with the
+    area-stacked chart and the newest-first items list."""
+    from clacoto.tool_.tool_stats import _tool_stats_sections
+    sections = _tool_stats_sections()
+    section = next(s for s in sections if s['id'] == 'events')
+    assert section['title'] == 'Events' and section['group'] == 'Quality'
+    hooks = next(s for s in sections if s['id'] == 'hooks')
+    assert section['order'] == hooks['order'] + 1
+    assert [s['id'] for s in sections].index('events') == \
+        [s['id'] for s in sections].index('hooks') + 1
+    widgets = {w['id']: w for w in section['widgets']}
+    assert [s['metric'] for s in widgets['events_day']['series']] == [
+        'area_Tests', 'area_Memory', 'area_Disk', 'area_Services', 'area_Releases',
+        'area_Settings']
+    assert widgets['events_list']['map'] == 'events' and widgets['events_list']['key'] == 'title'
+    assert widgets['events_list']['value'] == 'detail'
 
 
 def _write(tmp_path, name, rows):

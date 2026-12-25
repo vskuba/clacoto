@@ -87,6 +87,8 @@ from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
+from clacoto.tool_.tool_stats_events import (tool_stats_events_collect,
+                                             tool_stats_events_machine_collect)
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOUR_BUCKETS,
                                            TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
                                            TOOL_STATS_OTHER_BUCKET,
@@ -757,6 +759,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     slots_live = tool_stats_tests_slots_state()
     # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
     tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'], now=now)
+    # Events: the maintenance journal — journal rows plus the machine facts from journalctl
+    # (OOM kills, disk trouble, service failures), read once, bucketed in both passes below.
+    machine_events = tool_stats_events_machine_collect(now=now)
+    tool_stats_events_collect(journal, data['events'], items['events'], machine=machine_events)
     # The roots the stats knows: repos whose tool files the Tests page counts coverage over.
     # (The Development page that also read them is gone — owner 19.12.)
     known_roots = _tool_stats_known_roots(root)
@@ -819,6 +825,9 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                                      items['clacoto'], bucket_key=tool_stats_base_hour_key)
     tool_stats_lint_collect(hjournal, hdata['code_lint'], items['code_lint'],
                             bucket_key=tool_stats_base_hour_key)
+    tool_stats_events_collect(hjournal, hdata['events'], items['events'],
+                              machine=tool_stats_base_recent_rows(machine_events, now),
+                              bucket_key=tool_stats_base_hour_key)
     # Coverage: recorded snapshots only, bucketed by their event hour; the fresh walk is a
     # day-shaped act (roots empty, pending dropped — the model never records on this pass).
     tool_stats_tests_coverage_collect([], hjournal, hdata['clacoto'], now=now,
@@ -3439,6 +3448,48 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'Source: the unified event journal (hook.timing, gate.decision, gate.stray_file, '
                 'find.show, tool.run); live events only']},
         ]},
+        {'id': 'events', 'title': 'Events', 'group': 'Quality', 'order': 7,
+         'description': 'What happened to the machine and the project',
+         'no_area_titles': True,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['events_day'],
+                    'below': ['events_list', 'events_goals']},
+         'widgets': [
+            {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
+             'place': {'h': 2, 'fit': True}},
+            {'type': 'kpi', 'id': 'events_all', 'label': 'Events in window',
+             'place': _TILE_PLACE, 'metric': 'events'},
+            {'type': 'kpi', 'id': 'events_bad_all', 'label': 'Bad events',
+             'place': _TILE_PLACE, 'metric': 'events_bad', 'invert': True},
+            {'type': 'flags', 'id': 'flags', 'title': 'Needs attention', 'clear': 'All clear',
+             'rules': [
+                {'id': 'bad_events', 'tile': 'events_bad_all', 'page': 'events',
+                 'page_label': 'Events', 'short': 'bad events', 'num': 'events_bad',
+                 'den': 'events',
+                 'text': '{t} of {d} events were bad ({p} %)',
+                 'clear': 'No bad events this window'}]},
+            {'type': 'timeseries', 'id': 'events_day', 'title': 'Events per day by area',
+             'compare': True, 'style': 'stack', 'cap': 60,
+             'series': [{'label': 'Tests', 'metric': 'area_Tests', 'kind': 'neutral'},
+                        {'label': 'Memory', 'metric': 'area_Memory', 'kind': 'failure'},
+                        {'label': 'Disk', 'metric': 'area_Disk', 'kind': 'warning'},
+                        {'label': 'Services', 'metric': 'area_Services', 'kind': 'neutral3'},
+                        {'label': 'Releases', 'metric': 'area_Releases', 'kind': 'neutral4'},
+                        {'label': 'Settings', 'metric': 'area_Settings', 'kind': 'neutral5'}],
+             'totals': [{'label': 'Events', 'metric': 'events', 'delta': 'pct'},
+                        {'label': 'Bad', 'metric': 'events_bad', 'delta': 'pct'}]},
+            {'type': 'list', 'id': 'events_list', 'title': 'Events', 'map': 'events',
+             'key': 'title', 'value': 'detail', 'drawer': True, 'group': 'project',
+             'full': True, 'top': 200},
+            {'type': 'list', 'id': 'events_goals', 'title': 'How to read this', 'lines': [
+                'Areas: Tests, Memory, Disk, Services, Releases, Settings. Levels: bad (killed '
+                'process, failed service, rollback, home write), warn (disk above its warning, '
+                'restarted service), info (release done, setting changed, cleanup)',
+                'Machine facts come from journalctl (-k and --user) with a cursor in the cache; '
+                'no journalctl means silently nothing. A machine event names a process name, '
+                'never a process command line, and lands under the Machine project bucket',
+                'Source: the unified event journal (tests.home_write, deploy.release, setting.set, '
+                'machine.disk) and the system journal; live events only']},
+         ]},
         {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8,
          'description': 'Deploy and integrate runs, steps, branches, timings',
          # The guard-rail redesign (owner 21.12, dashboard-ux/deploy): the page answers "did the
