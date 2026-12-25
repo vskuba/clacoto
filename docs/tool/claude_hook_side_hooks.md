@@ -34,7 +34,7 @@ hand.
 ### 3.1 `claude_hook_stats_refresh.py`
 
 The `UserPromptSubmit` hook calls `clacoto_stats_cache_tick` and always returns `{}`. The
-tick is one `stat` of `~/.cache/clacoto/report/stats.json` when the report is fresh; when
+tick is a `stat` of `~/.cache/clacoto/report/stats.json` and one of the release mark when the report is fresh; when
 it is older than an hour and no refresh lock stands, it spawns a detached low-priority
 `python -m clacoto.tool_.tool_stats --refresh --quiet` and answers at once. Probe runs,
 pytest and `CLACOTO_STATS_REFRESH=0` skip the spawn. The hook card says `show`, while the
@@ -115,7 +115,7 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          da455ec9
+page          05838ee3
 claude_hook_outcome_draft ef994cf7
 claude_hook_recipe_show 339aab74
 claude_hook_retro_in 6d56748b

@@ -49,7 +49,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
-from clacoto.clacoto.clacoto_stats_cache import (CLACOTO_STATS_CACHE_TTL_S,
+from clacoto.clacoto.clacoto_stats_cache import (clacoto_stats_cache_fresh,
                                                  clacoto_stats_cache_dir,
                                                  clacoto_stats_cache_lock_acquire,
                                                  clacoto_stats_cache_lock_fresh,
@@ -1247,16 +1247,13 @@ def tool_stats_cached_model(now: float = 0.0) -> dict | None:
         now: "now" in epoch seconds; 0 — `time.time()`.
 
     Returns:
-        dict|None: the model when `stats.json` is younger than the TTL and its version matches;
+        dict|None: the model when `stats.json` is fresh (`clacoto_stats_cache_fresh`) and its version matches;
         None when missing, stale, unreadable or of another version — the caller recomputes.
     """
-    now = float(now or time.time())
-    path = clacoto_stats_cache_paths()[1]
+    if not clacoto_stats_cache_fresh(now):
+        return None
     try:
-        st = os.stat(path)
-        if now - st.st_mtime > CLACOTO_STATS_CACHE_TTL_S:
-            return None
-        with open(path, encoding='utf-8') as handle:
+        with open(clacoto_stats_cache_paths()[1], encoding='utf-8') as handle:
             model = json.load(handle)
     except (OSError, ValueError):
         return None

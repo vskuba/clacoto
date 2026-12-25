@@ -93,8 +93,8 @@ crash. A failed section collector leaves the rest of the report intact.
 
 The prompt tick is `hooks/claude_hook/claude_hook_stats_refresh.py` (the `UserPromptSubmit` row),
 calling `clacoto.clacoto.clacoto_stats_cache.clacoto_stats_cache_tick` on every prompt. The common
-case is one `stat` of `stats.json`'s age (about a millisecond) and an immediate answer; it never
-holds the prompt. When the model is older than an hour and no fresh lock stands, it spawns a
+case is a `stat` of `stats.json` and one of the release mark (about a millisecond) and an immediate answer; it never
+holds the prompt. When the model is older than an hour or than the running release and no fresh lock stands, it spawns a
 detached low-priority child (`nice`, `start_new_session`, stdin from `/dev/null`, stdout/stderr
 into `refresh.log`) running `python -m clacoto.tool_.tool_stats --refresh --quiet`, and returns at
 once. The child recollects, rewrites the stable outputs atomically (tmp + rename) and releases the
@@ -122,6 +122,6 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e8259f76
+page          27aa8930
 tool_stats_base 99baa6e6
 -->

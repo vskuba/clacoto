@@ -57,6 +57,21 @@ def test_fresh_and_due_by_age(report):
     assert cache.clacoto_stats_cache_due() is True          # stale and no lock — refresh
 
 
+def test_a_model_of_the_previous_release_is_stale(report, tmp_path, monkeypatch):
+    """A young model collected before the running environment was released is collected again."""
+    prefix = tmp_path / 'venv'
+    prefix.mkdir()
+    monkeypatch.setattr(cache.sys, 'prefix', str(prefix))
+    _model(report, age_s=100)
+    assert cache.clacoto_stats_cache_fresh() is True        # no release mark: the age decides
+    mark = prefix / cache.CLACOTO_STATS_RELEASE_FILE
+    mark.write_text('{}', encoding='utf-8')
+    assert cache.clacoto_stats_cache_fresh() is False
+    assert cache.clacoto_stats_cache_due() is True
+    os.utime(mark, (time.time() - 200, time.time() - 200))
+    assert cache.clacoto_stats_cache_fresh() is True
+
+
 def test_a_fresh_lock_holds_the_refresh(report):
     """A fresh lock holds a stale model's refresh and is never taken twice."""
     _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
@@ -132,8 +147,8 @@ def test_spawn_failure_releases_the_lock(report, monkeypatch):
     assert not (report / 'stats.lock').exists()             # released — the next prompt may retry
 
 
-def test_the_tick_is_one_stat_and_silent_when_fresh(report, monkeypatch):
-    """The common fresh tick is one stat of the report, silent, and never spawns."""
+def test_the_tick_is_two_stats_and_silent_when_fresh(report, monkeypatch):
+    """The common fresh tick is a stat of the report and one of the release mark; silent, no spawn."""
     _model(report, age_s=10)
     spawned = []
     monkeypatch.setattr(cache, 'clacoto_stats_cache_spawn', lambda: spawned.append(1) or True)
@@ -148,7 +163,8 @@ def test_the_tick_is_one_stat_and_silent_when_fresh(report, monkeypatch):
     for _ in range(200):
         assert cache.clacoto_stats_cache_tick() == {}
     assert spawned == []                                    # fresh — no spawn
-    assert len(calls) == 200 and set(calls) == {str(report / 'stats.json')}
+    mark = os.path.join(cache.sys.prefix, cache.CLACOTO_STATS_RELEASE_FILE)
+    assert sorted(calls) == sorted([str(report / 'stats.json'), mark] * 200)
 
 
 def test_the_tick_guards_hold_the_spawn(report, monkeypatch):

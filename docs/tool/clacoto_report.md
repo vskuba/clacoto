@@ -51,9 +51,10 @@ degrades to one "unavailable" line. The page renderer is discovered separately t
 `clacoto.stats_renderer` (or `.clacoto/stats_renderer.json`); the base calls its page writer
 and never imports the extension by name. A filtered model request collects fresh; the default
 machine-wide shape answers from `~/.cache/clacoto/report/stats.json`, and the `UserPromptSubmit`
-tick refreshes it in a detached low-priority child when older than the TTL. The lock and the
-detached spawn live in `clacoto_background`, shared with the loop verdict worker. The tick is
-one `stat` in the common case; the lock prevents two refreshers, and a stale lock is taken
+tick refreshes it in a detached low-priority child when it is older than the TTL or than the
+release that reads it (a model of the previous release misses what the new one adds). The lock and
+the detached spawn live in `clacoto_background`, shared with the loop verdict worker. The tick is
+two `stat` calls in the common case; the lock prevents two refreshers, and a stale lock is taken
 over. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spawn.
 
 ## 4. Known problems
@@ -78,10 +79,10 @@ over. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spaw
    each section; declare a `kpi` widget in the registration (see extension_sections).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7d38d045
+page          d1122a55
 clacoto_background fe06dc8a
 clacoto_report a3f22450
-clacoto_stats_cache 218698f3
+clacoto_stats_cache d8c1f925
 clacoto_stats_renderer 0355a0ca
 clacoto_stats_sections 80ec8767
 -->

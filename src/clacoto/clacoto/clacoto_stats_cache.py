@@ -7,7 +7,7 @@ Documentation: clacoto_report
 The base keeps ONE machine-wide report current without an external timer: `tool_.tool_stats`
 writes `~/.cache/clacoto/report/stats.html` + `stats.json` (the model), and a `record` check of
 the hook dispatcher (`claude_hook_stats_refresh`, the `UserPromptSubmit` row) calls
-`clacoto_stats_cache_tick` on every prompt. The tick is one `stat` in the common case (the model
+`clacoto_stats_cache_tick` on every prompt. The tick is two `stat` calls in the common case (the model
 is younger than an hour): it answers at once and never holds the prompt. When the model is older
 than `CLACOTO_STATS_CACHE_TTL_S` and no fresh lock stands, it spawns a DETACHED low-priority
 `python -m clacoto.tool_.tool_stats --refresh --quiet` (nice, a new session, stdin from /dev/null,
@@ -17,7 +17,7 @@ crashed refresher's — the next tick may take it over.
 
 This module is stdlib-only at import on purpose: the tick runs on every prompt, so importing it
 must cost about a millisecond, not the whole `tool_stats` collection chain. The common case (a
-fresh model) is one `stat` and an immediate answer — no registry import, no spawn. Only the rare
+fresh model) is two `stat` calls and an immediate answer — no registry import, no spawn. Only the rare
 stale branch reads the env registry (for the probe mark) and spawns. The heavy work lives in the
 spawned child. `tool_.tool_stats` reads the paths and the TTL from here — one owner.
 
@@ -43,6 +43,8 @@ CLACOTO_STATS_CACHE_DIR = '~/.cache/clacoto/report'
 CLACOTO_STATS_CACHE_DIR_ENV = 'CLACOTO_STATS_CACHE_DIR'
 # The model's freshness window: older than this, `cct stats` recomputes and the tick may spawn.
 CLACOTO_STATS_CACHE_TTL_S = 3600
+# The mark a release writes into its environment: a model older than it belongs to the last release.
+CLACOTO_STATS_RELEASE_FILE = '.clacoto-release.json'
 # A lock older than this is a crashed refresher's — the next tick takes it over.
 CLACOTO_STATS_LOCK_STALE_S = 900
 # The explicit off switch of the self-refresh (the spawn; the age check stays readable).
@@ -102,22 +104,29 @@ def clacoto_stats_cache_paths() -> tuple:
 
 
 def clacoto_stats_cache_fresh(now: float = 0.0) -> bool:
-    """Whether the cached model exists and is younger than the TTL — one `stat`, no read.
+    """Whether the cached model is younger than the TTL and than the release that reads it.
 
-    Search: is the stats cache fresh, stats json age check
+    Search: is the stats cache fresh, stats json age check, model of the previous release is stale
+
+    A model collected before the running environment was released misses what the new release
+    adds, so the first reader after a release collects it again. Two `stat` calls, no read.
 
     Args:
         now: "now" in epoch seconds; 0 — `time.time()` (tests substitute their own).
 
     Returns:
-        bool: True — a fresh model stands; False — missing or older than the TTL.
+        bool: True — a fresh model stands; False — missing, older than the TTL or than the release.
     """
     now = float(now or time.time())
     try:
         st = os.stat(clacoto_stats_cache_paths()[1])
     except OSError:
         return False
-    return now - st.st_mtime <= CLACOTO_STATS_CACHE_TTL_S
+    try:
+        released = os.stat(os.path.join(sys.prefix, CLACOTO_STATS_RELEASE_FILE)).st_mtime
+    except OSError:                                  # not a released environment: the age decides
+        released = 0.0
+    return st.st_mtime >= released and now - st.st_mtime <= CLACOTO_STATS_CACHE_TTL_S
 
 
 def clacoto_stats_cache_lock_fresh(now: float = 0.0) -> bool:
@@ -142,7 +151,7 @@ def clacoto_stats_cache_due(now: float = 0.0) -> bool:
 
     Search: stats refresh due check, should the stats report refresh
 
-    The common case is one `stat` (a fresh model — not due); a stale model adds the lock's `stat`.
+    The common case is two `stat` calls (a fresh model — not due); a stale model adds the lock's `stat`.
     A missing model is due — the first prompt builds the report.
 
     Args:
@@ -250,7 +259,7 @@ def clacoto_stats_cache_tick() -> dict:
 
     Search: stats refresh tick on prompt, cheap record check self refresh
 
-    The common case is one `stat` (a fresh model — not due) and an immediate `{}`: no registry
+    The common case is two `stat` calls (a fresh model — not due) and an immediate `{}`: no registry
     import, no spawn, about a millisecond end to end. Only when the model is stale does the tick
     weigh the spawn guards (`clacoto_stats_cache_spawn_allowed`) and then spawn. Whatever happens,
     the answer is `{}`: a record speaks nothing, and a stumble here must never break the prompt.
