@@ -167,7 +167,7 @@ if __package__ in (None, ''):
     import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
 from clacoto.code_.code_change import code_change_map, code_change_stops
-from clacoto.code_.code_dotted import code_dotted_name
+from clacoto_tools.code_.code_dotted import code_dotted_name
 from clacoto_tools.file_.file_walk import FILE_WALK_SKIP, file_walk
 from clacoto.tool_.tool_catalog import TOOL_CATALOG_SEARCH_ROW, tool_catalog_search_typos
 from clacoto.tool_.tool_typo import tool_typo_cyrillic

@@ -66,5 +66,5 @@ name; `f().x` and `a[0].b` end on a node that is not a name and answer empty.
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          bd03e3c6
 code_change   8a888e1b
-code_dotted   a2ddd953
+code_dotted   424cdb4e
 -->

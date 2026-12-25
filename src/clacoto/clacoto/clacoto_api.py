@@ -108,7 +108,9 @@ import sys
 # the registry file or private helpers itself.
 # Level 23 froze `clacoto_journal_register`: an extension that writes the journal declares its
 # kinds beside its writer (`event_/event.py`).
-CLACOTO_API_LEVEL = 23
+# Level 24 moved `code_dotted_name` to `clacoto_tools.code_.code_dotted`; the old
+# `clacoto.code_.code_dotted` address stays working through a re-export shim.
+CLACOTO_API_LEVEL = 24
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -196,7 +198,7 @@ CLACOTO_API_NAMES = (
     # plugin root's `hooks/`, `scripts/` and `src/` on the path (Level 16), beside the bootstrap.
     'clacoto_tools.path:clacoto_path_expand',
     'clacoto_tools.text_.text_short:text_short',
-    'clacoto.code_.code_dotted:code_dotted_name',
+    'clacoto_tools.code_.code_dotted:code_dotted_name',
     'clacoto.project.project_layer_template:project_layer_template_render',
     'clacoto.project.project_layer_template:project_layer_template_drift',
     'clacoto.project.project_layer_template:project_layer_template_main',

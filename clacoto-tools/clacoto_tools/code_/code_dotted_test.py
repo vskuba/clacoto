@@ -6,7 +6,7 @@ of everything not rooted in a name.
 """
 import ast
 
-from clacoto.code_.code_dotted import code_dotted_name
+from clacoto_tools.code_.code_dotted import code_dotted_name
 
 
 def test_code_dotted_name_attribute_chain_spells_its_dots():
@@ -39,6 +39,13 @@ def test_code_dotted_name_stranger_input_answers_empty():
     """A literal, a constant or `None` instead of a node is simply not a name."""
     assert code_dotted_name(_expr_of('42')) == ''
     assert code_dotted_name(None) == ''
+
+
+def test_old_address_is_the_same_function():
+    """The old `clacoto.code_.code_dotted` address re-exports the one definition."""
+    from clacoto.code_.code_dotted import code_dotted_name as old_name
+
+    assert old_name is code_dotted_name
 
 
 def _func_of(source: str):

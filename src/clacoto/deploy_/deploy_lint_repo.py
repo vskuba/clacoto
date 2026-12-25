@@ -1058,7 +1058,7 @@ _LINT_API_LEVELS = {
         'clacoto.claude_.session.claude_subscription:claude_subscription_same',
     ),
     7: (
-        'clacoto.code_.code_dotted:code_dotted_name',
+        'clacoto_tools.code_.code_dotted:code_dotted_name',
     ),
     9: (
         'clacoto.project.project_layer_template:project_layer_template_drift',
@@ -1155,6 +1155,9 @@ _LINT_API_LEVELS = {
     21: (
         'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
         'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
+    ),
+    24: (
+        'clacoto_tools.code_.code_dotted:code_dotted_name',
     ),
 }
 
