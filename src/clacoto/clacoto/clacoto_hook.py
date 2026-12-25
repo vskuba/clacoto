@@ -117,100 +117,6 @@ import time
 from pathlib import Path
 
 
-def _clacoto_hook_load_hooks() -> list:
-    """The core's `HOOKS` records — importable, and by file path when run by path.
-
-    Search: load core hook records, HOOKS from clacoto.hook_.hook
-    """
-    try:
-        from clacoto.hook_.hook import HOOKS
-        return HOOKS
-    except ImportError:
-        src_root = str(Path(__file__).resolve().parents[2])
-        if src_root not in sys.path:
-            sys.path.insert(0, src_root)
-        from clacoto.hook_.hook import HOOKS
-        return HOOKS
-
-
-def _clacoto_hook_checks_from_hooks(hooks: list) -> dict:
-    """The legacy `CLACOTO_HOOK_CHECKS` dict shape, derived from the records.
-
-    One entry per check name, in first-seen order: `file` from the record's module,
-    `tools` the union of its records' tools, `kind` the most common kind of its records
-    with `kind_by_event` for the rest, `budget_ms`/`cancel_once`/`valve`/`asks`/`follow`
-    the first record's (identical across a check's records).
-
-    Search: derive checks table from hook records, CLACOTO_HOOK_CHECKS from HOOKS
-    """
-    out, grouped = {}, {}
-    for record in hooks:
-        grouped.setdefault(record.name, []).append(record)
-    for name, records in grouped.items():
-        module, _, func = str(records[0].run).partition(':')
-        kinds = [one.kind for one in records]
-        base = max(dict.fromkeys(kinds), key=kinds.count)
-        entry = {'file': 'hooks/' + module.replace('.', '/') + '.py',
-                 'module': module, 'func': func,
-                 'tools': tuple(dict.fromkeys(one for record in records for one in record.tools)),
-                 'kind': base, 'budget_ms': records[0].budget_ms}
-        if len(set(kinds)) > 1:
-            entry['kind_by_event'] = {}
-            for one in records:
-                if one.kind != base:
-                    for event in one.events:
-                        entry['kind_by_event'][event] = one.kind
-        if any(one.cancel_once for one in records):
-            entry['cancel_once'] = True
-        for field in ('valve', 'asks', 'follow'):
-            value = next((getattr(one, field) for one in records if getattr(one, field)), '')
-            if value:
-                entry[field] = value
-        out[name] = entry
-    return out
-
-
-def _clacoto_hook_events_from_hooks(hooks: list) -> dict:
-    """The legacy `CLACOTO_HOOK_EVENTS` wiring, derived by grouping records on (event, tools).
-
-    Records keep their order: the first record of a (event, tools) group opens the row,
-    later records of the same group append their names. An empty `tools` is the row
-    without a tool filter; otherwise the matcher is its tools joined with `|`.
-
-    Search: derive events wiring from hook records, CLACOTO_HOOK_EVENTS from HOOKS
-    """
-    out = {}
-    for record in hooks:
-        for event in record.events:
-            key = (event, '|'.join(record.tools))
-            names = out.setdefault(key, [])
-            if record.name not in names:
-                names.append(record.name)
-    return {key: tuple(names) for key, names in out.items()}
-
-
-# The checks below are derived from `HOOKS` (clacoto.hook_.hook) — one source, no second
-# hand-written table. `file` is the registration string the wiring checks against, derived
-# from the record's module; `tools` are the tools the check answers for (empty — any tool,
-# and every non-tool event); `kind`: gate | record | show, and `kind_by_event` — the events
-# where the check wears another kind. `cancel_once`: the gate's deny is the one cancel of its
-# episode (the next attempt passes) — the journal names such a deny `cancel_once`, a plain
-# stop stays `deny`. `asks` + `follow`: what the gate asks the agent to DO after a deny, and
-# how the report measures it was followed (owner 20.12, the Hooks funnel — data bug 7):
-# `follow` is 'search' (a search inside the funnel window answers the ask), 'retry' (the
-# same action passes after the ask was honoured) or the token of the tool the gate redirects
-# to (a run of it, rc 0). An undeclared follow means the ask has no measurable answer — the
-# page says so, never 0 %. Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
-_CLACOTO_HOOK_RECORDS = _clacoto_hook_load_hooks()
-CLACOTO_HOOK_CHECKS = _clacoto_hook_checks_from_hooks(_CLACOTO_HOOK_RECORDS)
-# The wiring: (event, matcher) → the checks of the event, in order, derived from `HOOKS`
-# by grouping its records on (event, tools) — a row is a migrated event; everything
-# hooks.json writes for these events is generated from here. An empty matcher is the event
-# without a tool filter. The matcher of PostToolUse says `MultiEdit` explicitly: the check
-# answers for it, so the check's `tools` say it too. The order inside the rows is the order
-# of `HOOKS` — records and gates run in that order, and the Stop row keeps `loop` first
-# (the audit of 2026-12-21: a slow sibling must never starve the creation hook).
-CLACOTO_HOOK_EVENTS = _clacoto_hook_events_from_hooks(_CLACOTO_HOOK_RECORDS)
 
 # The event target of the launcher argument: `Event`, or `Event:matcher`.
 CLACOTO_HOOK_TARGET_RE = re.compile(r'^(?P<event>[A-Za-z]+)(?::(?P<matcher>[^:]*))?$')
@@ -598,6 +504,92 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
 # The floor helpers come at call time, not at import: `project_setup` and `deploy_hooks`
 # import these tables on their own startup.
 
+def _clacoto_hook_load_hooks() -> list:
+    """The core's `HOOKS` records — importable, and by file path when run by path.
+
+    Search: load core hook records, HOOKS from clacoto.hook_.hook
+    """
+    try:
+        from clacoto.hook_.hook import HOOKS
+        return HOOKS
+    except ImportError:
+        src_root = str(Path(__file__).resolve().parents[2])
+        if src_root not in sys.path:
+            sys.path.insert(0, src_root)
+        from clacoto.hook_.hook import HOOKS
+        return HOOKS
+
+
+def _clacoto_hook_checks_from_hooks(hooks: list) -> dict:
+    """The legacy `CLACOTO_HOOK_CHECKS` dict shape, derived from the records.
+
+    One entry per check name, in first-seen order: `file` from the record's module,
+    `tools` the union of its records' tools, `kind` the most common kind of its records
+    with `kind_by_event` for the rest, `budget_ms`/`cancel_once`/`valve`/`asks`/`follow`
+    the first record's (identical across a check's records).
+
+    Search: derive checks table from hook records, CLACOTO_HOOK_CHECKS from HOOKS
+    """
+    out, grouped = {}, {}
+    for record in hooks:
+        grouped.setdefault(record.name, []).append(record)
+    for name, records in grouped.items():
+        module, _, func = str(records[0].run).partition(':')
+        kinds = [one.kind for one in records]
+        base = max(dict.fromkeys(kinds), key=kinds.count)
+        entry = {'file': 'hooks/' + module.replace('.', '/') + '.py',
+                 'module': module, 'func': func,
+                 'tools': tuple(dict.fromkeys(one for record in records for one in record.tools)),
+                 'kind': base, 'budget_ms': records[0].budget_ms}
+        if len(set(kinds)) > 1:
+            entry['kind_by_event'] = {}
+            for one in records:
+                if one.kind != base:
+                    for event in one.events:
+                        entry['kind_by_event'][event] = one.kind
+        if any(one.cancel_once for one in records):
+            entry['cancel_once'] = True
+        for field in ('valve', 'asks', 'follow'):
+            value = next((getattr(one, field) for one in records if getattr(one, field)), '')
+            if value:
+                entry[field] = value
+        out[name] = entry
+    return out
+
+
+def _clacoto_hook_events_from_hooks(hooks: list) -> dict:
+    """The legacy `CLACOTO_HOOK_EVENTS` wiring, derived by grouping records on (event, tools).
+
+    Records keep their order: the first record of a (event, tools) group opens the row,
+    later records of the same group append their names. An empty `tools` is the row
+    without a tool filter; otherwise the matcher is its tools joined with `|`.
+
+    Search: derive events wiring from hook records, CLACOTO_HOOK_EVENTS from HOOKS
+    """
+    out = {}
+    for record in hooks:
+        for event in record.events:
+            key = (event, '|'.join(record.tools))
+            names = out.setdefault(key, [])
+            if record.name not in names:
+                names.append(record.name)
+    return {key: tuple(names) for key, names in out.items()}
+
+
+# The checks below are derived from `HOOKS` (clacoto.hook_.hook) — one source, no second
+# hand-written table. `file` is the registration string the wiring checks against, derived
+# from the record's module; `tools` are the tools the check answers for (empty — any tool,
+# and every non-tool event); `kind`: gate | record | show, and `kind_by_event` — the events
+# where the check wears another kind. `cancel_once`: the gate's deny is the one cancel of its
+# episode (the next attempt passes) — the journal names such a deny `cancel_once`, a plain
+# stop stays `deny`. `asks` + `follow`: what the gate asks the agent to DO after a deny, and
+# how the report measures it was followed (owner 20.12, the Hooks funnel — data bug 7):
+# `follow` is 'search' (a search inside the funnel window answers the ask), 'retry' (the
+# same action passes after the ask was honoured) or the token of the tool the gate redirects
+# to (a run of it, rc 0). An undeclared follow means the ask has no measurable answer — the
+# page says so, never 0 %. Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
+
+
 def _clacoto_hook_main_every(target: str, raw: list) -> int:
     """`every:<Event>`: the checks of the core and of every add-on, one JSON on stdout."""
     from clacoto.clacoto.clacoto_hook_event import (clacoto_hook_event_run,            # noqa: PLC0415
@@ -923,5 +915,24 @@ if __package__ in (None, ''):
     os.environ.setdefault('CLACOTO_PATH_ROOT', _layer_root)  # the base root around the installed tools
     import clacoto_tools.path  # noqa: F401,E402  — the tools bootstrap; the floors are explicit
 
+def _clacoto_hook_tables_build() -> None:
+    """Build `CLACOTO_HOOK_CHECKS` and `CLACOTO_HOOK_EVENTS` from `HOOKS`, on first use.
+
+    Search: build dispatcher tables lazily, derived CLACOTO_HOOK_CHECKS CLACOTO_HOOK_EVENTS
+    """
+    if 'CLACOTO_HOOK_CHECKS' in globals():
+        return
+    records = _clacoto_hook_load_hooks()
+    globals()['CLACOTO_HOOK_CHECKS'] = _clacoto_hook_checks_from_hooks(records)
+    # The wiring: (event, matcher) → the checks of the event, in order, derived from
+    # `HOOKS` by grouping its records on (event, tools) — a row is a migrated event;
+    # everything hooks.json writes for these events is generated from here. An empty
+    # matcher is the event without a tool filter. The order inside the rows is the
+    # order of `HOOKS` — records and gates run in that order, and the Stop row keeps
+    # `loop` first (the audit of 2026-12-21: a slow sibling must never starve the
+    # creation hook).
+    globals()['CLACOTO_HOOK_EVENTS'] = _clacoto_hook_events_from_hooks(records)
+
+_clacoto_hook_tables_build()
 if __name__ == '__main__':
     sys.exit(clacoto_hook_main())

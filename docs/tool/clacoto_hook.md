@@ -77,6 +77,6 @@ output record lives under `~/.cache/clacoto/hook_widgets/` and is skipped for pr
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          d27561dc
 clacoto_hook  48465f0b
-clacoto_hook_event bc76b93a  unverified
+clacoto_hook_event 6af93b9e  unverified
 clacoto_hook_widgets e28baf72
 -->

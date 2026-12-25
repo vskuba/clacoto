@@ -95,7 +95,10 @@ def clacoto_hook_event_target(target: str) -> str:
 
 
 def clacoto_hook_event_host(host: str = '') -> str:
-    """The host of this run: an argument, else `CLACOTO_HOOK_HOST`, else `claude`."""
+    """The host of this run: an argument, else `CLACOTO_HOOK_HOST`, else `claude`.
+
+    Search: host of the hook run, CLACOTO_HOOK_HOST default claude
+    """
     return str(host or '').strip() or str(os.environ.get(CLACOTO_HOOK_EVENT_HOST_ENV) or '').strip() or 'claude'
 
 

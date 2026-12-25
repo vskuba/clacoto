@@ -1280,7 +1280,13 @@ def _live(tmp_path, target, payload, env=None):
     (home / '.claude').mkdir(parents=True, exist_ok=True)
     (project / '.clacoto').mkdir(parents=True, exist_ok=True)
     (project / '.git').mkdir(exist_ok=True)                # a git root of its own, not this checkout's
-    full = {'HOME': str(home), 'PATH': '/usr/bin:/bin',
+    # The entry point a real install carries: discovery reads `clacoto.hooks` from metadata,
+    # and the shared .venv's editable install of the main checkout predates the group.
+    dist = tmp_path / 'dist' / 'clacoto-0.1.147.dist-info'
+    dist.mkdir(parents=True, exist_ok=True)
+    (dist / 'entry_points.txt').write_text(
+        '[clacoto.hooks]\nclacoto = clacoto.hook_.hook:HOOKS\n', encoding='utf-8')
+    full = {'HOME': str(home), 'PATH': '/usr/bin:/bin', 'PYTHONPATH': str(tmp_path / 'dist'),
             'CLAUDE_PLUGIN_OPTION_PYTHON': sys.executable, 'TMPDIR': str(tmp_path),
             # a test route, not a person's prompt: the stats self-refresh must not spawn a detached
             # child here (the env is cleared of the pytest/probe marks the tick otherwise reads).
