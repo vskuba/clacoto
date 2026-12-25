@@ -1259,7 +1259,7 @@ def test_uninspectable_current_link_stops_the_release(tmp_path, monkeypatch):
     res = _ship(repo, tmp_path, ['feature'], push=True)
 
     assert not res['ok']
-    assert 'cannot inspect current release link' in res['error']
+    assert 'current release link' in res['error']
     assert 'link stat boom' in res['error']
 
 

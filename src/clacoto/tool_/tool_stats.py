@@ -886,6 +886,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # their input cut the base uses, so a plugin section offers real hourly 24 h buckets instead of
     # falling back to the whole calendar days the window touches.
     window.update({
+        'project_of': lambda cwd: _tool_stats_project_for_cwd(cwd, root),
         'day_key': tool_stats_base_day_key,
         'hour_key': tool_stats_base_hour_key,
         'is_hour_key': tool_stats_base_is_hour_key,
