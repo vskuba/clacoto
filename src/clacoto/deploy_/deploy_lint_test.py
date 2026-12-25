@@ -18,6 +18,7 @@ import sys
 
 
 import threading
+import time
 
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -1238,14 +1239,20 @@ def test_no_bak_units_stops_for_a_replaced_unit_backup(tmp_path, monkeypatch):
 
 
 def test_plugin_copies_within_keep_breaks(tmp_path):
-    """More than the documented two old copies stops, reporting only."""
+    """More than two old copies stop; one touched in the last day is not old, as for the cleaner."""
     fix = _make_machine(tmp_path)
-    for sha in ('c' * 40, 'd' * 40, 'e' * 40):
-        _write(fix['claude'] / 'plugins' / 'cache' / 'clacoto' / 'clacoto' / sha /
-               'pyproject.toml', '[project]\nname = "clacoto"\nversion = "0.9.0"\n')
-    res = deploy_lint(machine=True, data_dir=str(fix['data']),
-                      claude_home=str(fix['claude']))
-    _assert_stop(res, 'plugin_copies_within_keep')
+    copies = [fix['claude'] / 'plugins' / 'cache' / 'clacoto' / 'clacoto' / sha
+              for sha in ('c' * 40, 'd' * 40, 'e' * 40)]
+    week_ago = time.time() - 7 * 86400
+    for copy in copies:
+        _write(copy / 'pyproject.toml', '[project]\nname = "clacoto"\nversion = "0.9.0"\n')
+        for one in (copy / 'pyproject.toml', copy):
+            os.utime(one, (week_ago, week_ago))
+    _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
+                             claude_home=str(fix['claude'])), 'plugin_copies_within_keep')
+    os.utime(copies[0])
+    res = deploy_lint(machine=True, data_dir=str(fix['data']), claude_home=str(fix['claude']))
+    assert _rule(res, 'plugin_copies_within_keep')['status'] == 'ok'
 
 
 def test_registry_rows_have_folder_breaks(tmp_path):

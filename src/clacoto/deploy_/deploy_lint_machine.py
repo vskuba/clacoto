@@ -887,31 +887,15 @@ def _lint_rule_no_bak_units(context):
 
 
 def _lint_rule_plugin_copies_within_keep(context):
-    """Not more old plugin copies than the documented number; report only, never delete."""
-    from clacoto.deploy_.deploy_plugin_cache import (
-        DEPLOY_PLUGIN_CACHE_KEEP_OTHERS,
-        deploy_plugin_cache_installed_paths,
-    )
-    home = context['claude_home']
-    cache = Path(home) / 'plugins' / 'cache'
-    if not cache.is_dir():
-        return []
-    protected, _note = deploy_plugin_cache_installed_paths(home)
-    if protected is None:
-        return []
-    found = []
-    for market in sorted(p for p in cache.iterdir() if p.is_dir()):
-        for plugin in sorted(p for p in market.iterdir() if p.is_dir()):
-            versions = [one for one in plugin.iterdir() if one.is_dir()]
-            rest = [one for one in versions
-                    if one.resolve() not in protected]
-            if len(rest) > DEPLOY_PLUGIN_CACHE_KEEP_OTHERS:
-                found.append(_lint_finding(
-                    str(plugin),
-                    f'{len(rest)} old copies of {market.name}/{plugin.name} stay in the '
-                    f'plugin cache (documented keep: {DEPLOY_PLUGIN_CACHE_KEEP_OTHERS})',
-                    'run the cache gc: the lint only reports, it never deletes'))
-    return found
+    """No plugin copy the cleaner would move; its dry run is the answer, so the two never disagree."""
+    from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_sweep
+    report = deploy_plugin_cache_sweep(context['claude_home'])
+    cache = Path(report['cache'])
+    return [_lint_finding(
+        str(cache / row['plugin']),
+        f'{row["dropped"]} old copies of {row["plugin"]} stay in the plugin cache',
+        'a person runs `cct deploy_.deploy_plugin_cache --apply`: the lint never moves them')
+        for row in report['rows'] if row['dropped']]
 
 
 def _lint_rule_registry_rows_have_folder(context):
