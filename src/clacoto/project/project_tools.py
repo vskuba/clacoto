@@ -859,6 +859,11 @@ def project_tools_main(argv=None) -> int:
         print(f'usage: {project_entry_shown()} <module> [args…]   (a list — list, '
               'a search — find "<what you need>", statistics — usage)', file=sys.stderr)
         return 2
+    if command == 'projects':
+        from clacoto.project.project_registry import project_registry_list_text  # noqa: PLC0415
+        text = project_registry_list_text()
+        print(text) if text else print('no projects registered yet — `cct init` registers one')
+        return 0
     if command == 'list':
         print(project_tools_list_text(root))
         return 0

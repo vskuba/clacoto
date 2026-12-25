@@ -135,6 +135,19 @@ def test_prepare_names_a_checkout_without_clacoto(tmp_path):
     assert reg.project_registry_prepare(tmp_path) == ''
 
 
+def test_cct_projects_prints_the_registry(tmp_path, registry, capsys):
+    """`cct projects` prints name + root lines, sorted; empty — a hint line."""
+    from clacoto.project.project_tools import project_tools_main
+    _installed(tmp_path / 'beta')
+    _installed(tmp_path / 'alpha')
+    reg.project_registry_register(tmp_path / 'beta')
+    reg.project_registry_register(tmp_path / 'alpha')
+    assert project_tools_main(['--root', str(tmp_path), 'projects']) == 0
+    out = capsys.readouterr().out
+    assert out.index('alpha') < out.index('beta')
+    assert str((tmp_path / 'alpha').resolve()) in out
+
+
 def test_session_start_registers_once_without_git_on_repeat(tmp_path, registry,
                                                              monkeypatch):
     """Common case: already registered — one file read, no git call, no output."""

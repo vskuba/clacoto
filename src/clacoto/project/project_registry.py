@@ -1,7 +1,7 @@
 """The machine registry of the projects Clacoto is installed in.
 
 Search: project registry, installed projects list, register a project, cct projects, machine projects file
-Documentation: project_setup
+Documentation: project_registry
 
 The dashboard is installed once and is common to all projects, so it must know them
 without guessing by folder globs: `cct init` registers the project at its end, and the
