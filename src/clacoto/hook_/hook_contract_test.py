@@ -16,13 +16,6 @@ def test_the_core_hooks_keep_the_contract():
     assert hook_contract_check(HOOKS) == []
 
 
-def _record(**overrides):
-    fields = {'name': 'demo', 'events': ('Stop',), 'kind': 'record',
-              'run': 'clacoto.hook_.hook_contract:hook_contract_check', 'package': 'demo'}
-    fields.update(overrides)
-    return HookRecord(**fields)
-
-
 def test_a_run_that_does_not_import_or_is_not_callable_is_a_finding():
     """A missing module, a missing function and a non-callable answer are findings."""
     assert hook_contract_check([_record(run='no_such_module:demo_run')])
@@ -68,3 +61,10 @@ def test_no_records_is_no_findings():
     """An empty declaration keeps the contract vacuously."""
     assert hook_contract_check([]) == []
     assert hook_contract_check(None) == []
+
+
+def _record(**overrides):
+    fields = {'name': 'demo', 'events': ('Stop',), 'kind': 'record',
+              'run': 'clacoto.hook_.hook_contract:hook_contract_check', 'package': 'demo'}
+    fields.update(overrides)
+    return HookRecord(**fields)

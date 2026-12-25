@@ -15,11 +15,6 @@ from clacoto.hook_.hook_cli import (clacoto_hook_everywhere, clacoto_hook_projec
 from clacoto.hook_.hook_record import HookRecord
 
 
-def _stdin(payload) -> io.TextIOWrapper:
-    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
-    return io.TextIOWrapper(io.BytesIO(raw))
-
-
 def test_project_finds_the_mark_in_cwd_and_the_git_root(tmp_path):
     """A `.clacoto/` mark makes a project; from a subdirectory the git root counts too."""
     project = tmp_path / 'project'
@@ -124,3 +119,8 @@ def test_the_launcher_names_still_answer_the_same(tmp_path, monkeypatch):
     assert claude_plugin_launcher.claude_plugin_launcher_project(str(tmp_path)) == tmp_path
     monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_EVERYWHERE', '1')
     assert claude_plugin_launcher.claude_plugin_launcher_everywhere() is True
+
+
+def _stdin(payload) -> io.TextIOWrapper:
+    raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+    return io.TextIOWrapper(io.BytesIO(raw))

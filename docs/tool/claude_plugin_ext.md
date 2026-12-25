@@ -112,5 +112,5 @@ over a duplicate from the walker. The base walker does not know the entry-point 
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          b3beb1ca
-claude_plugin_ext 664e8636
+claude_plugin_ext 4ab65a06
 -->

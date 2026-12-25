@@ -25,10 +25,14 @@ CLACOTO_ALIAS_PATH_RENAMED = {
 # Former core hook/plugin module prefixes (statistics keys written by old years).
 CLACOTO_ALIAS_LEGACY_PREFIXES = {
     ('claude_', 'hook'): ('claude_hook',),
-    ('clacoto', 'hook_', 'claude_hook'): ('claude_hook',),       # the statistics keep one name for a hook
-    ('hook_', 'claude_hook'): ('claude_hook',),
     ('claude_', 'plugin'): ('claude_plugin',),
     ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext'),
+}
+
+# Live addresses the statistics write under one short name: a hook keeps its row after a move of its folder.
+CLACOTO_ALIAS_SHORT_PREFIXES = {
+    ('clacoto', 'hook_', 'claude_hook'): ('claude_hook',),
+    ('hook_', 'claude_hook'): ('claude_hook',),
 }
 
 # One warning per old address per process: the finder answers many imports during startup.
@@ -143,7 +147,7 @@ def clacoto_alias_path_module_alias(module) -> str:
     changed = True
     while changed:
         changed = False
-        for old, new in CLACOTO_ALIAS_LEGACY_PREFIXES.items():
+        for old, new in {**CLACOTO_ALIAS_LEGACY_PREFIXES, **CLACOTO_ALIAS_SHORT_PREFIXES}.items():
             if tuple(parts[:len(old)]) == old:
                 parts = list(new) + parts[len(old):]
                 changed = True

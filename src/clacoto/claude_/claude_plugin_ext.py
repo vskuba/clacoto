@@ -3,6 +3,8 @@
 Search: plugin extension points by module name prefix, discover session hook extension modules on sys.path, extension points without a registry
 Documentation: claude_plugin_ext
 
+Run as a file it takes no argv and prints the extensions the current `sys.path` shows.
+
 Clacoto knows nothing about any specific harness: instead of importing a specific package
 it walks `sys.path` and looks for importable modules with a name by prefix —
 `claude_session_ext_*` for session panels and tables, `claude_hook_ext_*` for hooks.

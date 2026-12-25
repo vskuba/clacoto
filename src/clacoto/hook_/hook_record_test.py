@@ -10,13 +10,6 @@ import pytest
 from clacoto.hook_.hook_record import HookRecord, hook_record_discover
 
 
-def _record(**overrides):
-    row = {'name': 'demo', 'events': ('PreToolUse',), 'kind': 'gate',
-           'run': 'demo_hooks:demo_hook'}
-    row.update(overrides)
-    return HookRecord(**row)
-
-
 def test_record_holds_defaults_for_the_optional_fields():
     """A minimal declaration gets the defaults: no tools, every host, 100 ms, 10 s."""
     record = _record()
@@ -164,3 +157,10 @@ class _Point:
 
     def load(self):
         return self._payload
+
+
+def _record(**overrides):
+    row = {'name': 'demo', 'events': ('PreToolUse',), 'kind': 'gate',
+           'run': 'demo_hooks:demo_hook'}
+    row.update(overrides)
+    return HookRecord(**row)
