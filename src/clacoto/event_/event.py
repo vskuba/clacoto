@@ -265,12 +265,40 @@ EVENTS = [
     ),
     EventRecord(
         kind='machine.disk',
-        meaning='The temp volume dropped below its warning line before a heavy step.',
+        meaning='The disk ran out of space or a filesystem errored, or the temp volume dropped '
+                'below its warning line before a heavy step.',
         version=1,
         fields=(
-            EventField('repo', 'str', required=True),
-            EventField('free_gb', 'number', required=True),
-            EventField('need_gb', 'number', required=True),
+            EventField('repo', 'str'),
+            EventField('free_gb', 'number'),
+            EventField('need_gb', 'number'),
+            EventField('device', 'str'),
+            EventField('what', 'str', allowed=('no space left', 'filesystem error')),
+            EventField('key', 'str'),
+        ),
+    ),
+    EventRecord(
+        kind='machine.oom',
+        meaning='One kernel oom-kill report: the task, pid, whether its group or the machine hit '
+                'the limit, and the unit from oom_memcg.',
+        version=1,
+        fields=(
+            EventField('name', 'str', required=True),
+            EventField('pid', 'int', required=True),
+            EventField('limit', 'str', required=True, allowed=('group', 'machine')),
+            EventField('unit', 'str'),
+            EventField('key', 'str', required=True),
+        ),
+    ),
+    EventRecord(
+        kind='machine.service',
+        meaning='An installed user service failed or scheduled a restart (systemd message id, '
+                'unit from USER_UNIT).',
+        version=1,
+        fields=(
+            EventField('unit', 'str', required=True),
+            EventField('state', 'str', required=True, allowed=('failed', 'restart_scheduled')),
+            EventField('key', 'str', required=True),
         ),
     ),
     EventRecord(

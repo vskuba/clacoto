@@ -25,8 +25,10 @@ envelopes back into the legacy shapes. A plugin or tool should append through
 | the default files | `python -c "from clacoto.clacoto.clacoto_journal import CLACOTO_JOURNAL_FILE; print(CLACOTO_JOURNAL_FILE)"` |
 | a windowed read from Python | `clacoto_journal_load(days=7, kind='tool.run', session='…', project='…')` |
 
-`clacoto_journal_append(kind, payload, *, session='', project='', cwd='', ts=None, path='')` adds
-one event and returns whether it was written. `clacoto_journal_load(path='', days=0, kind='',
+`clacoto_journal_append(kind, payload, *, session='', project='', cwd='', ts=None, path='',
+live=False)` adds one event and returns whether it was written. `live=True` marks a machine
+fact: the session and cwd stay as given (empty stays empty) and the synthetic rules are not
+applied, so a stats refresh run from a DSH card or a worktree still writes live. `clacoto_journal_load(path='', days=0, kind='',
 session='', project='', prefix='')` returns envelopes oldest first; `clacoto_journal_tail` and
 `clacoto_journal_window_text` are the cheap window readers; `clacoto_journal_rotate` enforces
 the cap and retention; `clacoto_journal_legacy` and `clacoto_journal_merge` bridge the old
@@ -52,8 +54,13 @@ The maintenance kinds the Events page reads: `tests.home_write` — one row per 
 that wrote into the real home (the total count, the first five `~`-relative paths, the caller
 and the repository); `deploy.release` — one row per package of a finished release action
 (`release` from a bump or a `--no-bump` tag, `switch` and `rollback` from a ship, with the
-version from, the version to and the result); `machine.disk` — the temp volume dropped below
-its warning line before a heavy step (the repo, the free gigabytes and the line).
+version from, the version to and the result); `machine.disk` — the disk ran out of space or a
+filesystem errored (the device and what), or the temp volume dropped below its warning line
+before a heavy step (the repo, the free gigabytes and the line); `machine.oom` — one kernel
+`oom-kill:` report (the task name, the pid, whether the group or the whole machine hit the
+limit and the unit from `oom_memcg`, plus the deterministic `key` that makes the journal sync
+write it once); `machine.service` — an installed user service failed or scheduled a restart
+(the unit from `USER_UNIT`, the state matched by the systemd message id, the `key`).
 
 ## 4. Known problems
 
@@ -75,7 +82,7 @@ its warning line before a heavy step (the repo, the free gigabytes and the line)
    time order. Do not rename segments by hand.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e6de109c
-clacoto_journal 93698750
+page          88ef40d3
+clacoto_journal 1bfb4868
 event         a4a418fa  unverified
 -->

@@ -88,7 +88,7 @@ from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_events import (tool_stats_events_collect,
-                                             tool_stats_events_machine_collect)
+                                             tool_stats_events_machine_sync)
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOUR_BUCKETS,
                                            TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
                                            TOOL_STATS_OTHER_BUCKET,
@@ -589,9 +589,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         time_cache_path: the transcript time parse cache for tests; empty — the default layout
             (`~/.cache/clacoto/stats-time.json`, categories, seconds and command heads only).
         record_coverage: True lets this read append the Tests page's fresh coverage snapshots it
-            just counted (one `tests.coverage` event per repo per day) so the trend has history;
-            default False — the model is a pure read. Only the machine-wide refresh (`cct stats
-            --refresh`, the hourly self-refresh) turns it on; a filtered read never writes.
+            just counted (one `tests.coverage` event per repo per day) so the trend has history,
+            and sync the machine facts (OOM kills, disk trouble, service failures) from the
+            system journal into the unified journal; default False — the model is a pure read.
+            Only the machine-wide refresh (`cct stats --refresh`, the hourly self-refresh) turns
+            it on; a filtered read never writes.
         roster: [(key, absolute file, origin)] — the tool files the born/changed roster pass
             trims by the git window (data bug 3: born-but-never-run tools join the Tools item map
             with 0 runs). Empty — no roster; a test passes its own pairs. Default None — built
@@ -631,6 +633,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # The unified event journal feeds the observability sections (hooks & gates, deploy)
     # and the token feed (hook.timing overhead spread).
     journal_all = clacoto_journal_load(journal_path, days=days)
+    if record_coverage:
+        machine_rows = tool_stats_events_machine_sync(journal_path=journal_path, now=now)
+        if machine_rows:
+            journal_all = sorted(journal_all + machine_rows,
+                                 key=lambda e: float(e.get('t') or 0))
     journal = [e for e in journal_all if tool_usage_event_live(e)]
     # The find-show stream ("Search cards shown") must count the same live searches as the finds KPI.
     # A legacy recipe record carries no synthetic flag, so an agent probe written with a session id
@@ -759,10 +766,9 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     slots_live = tool_stats_tests_slots_state()
     # Code lint: the lint-debt trail — per-rule `--full` counts the deploy precheck records per run.
     tool_stats_lint_collect(journal, data['code_lint'], items['code_lint'], now=now)
-    # Events: the maintenance journal — journal rows plus the machine facts from journalctl
-    # (OOM kills, disk trouble, service failures), read once, bucketed in both passes below.
-    machine_events = tool_stats_events_machine_collect(now=now)
-    tool_stats_events_collect(journal, data['events'], items['events'], machine=machine_events)
+    # Events: the maintenance journal — the machine facts (OOM kills, disk trouble, service
+    # failures) were synced into it above, so the section reads the journal rows alone.
+    tool_stats_events_collect(journal, data['events'], items['events'])
     # The roots the stats knows: repos whose tool files the Tests page counts coverage over.
     # (The Development page that also read them is gone — owner 19.12.)
     known_roots = _tool_stats_known_roots(root)
@@ -826,7 +832,6 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tool_stats_lint_collect(hjournal, hdata['code_lint'], items['code_lint'],
                             bucket_key=tool_stats_base_hour_key)
     tool_stats_events_collect(hjournal, hdata['events'], items['events'],
-                              machine=tool_stats_base_recent_rows(machine_events, now),
                               bucket_key=tool_stats_base_hour_key)
     # Coverage: recorded snapshots only, bucketed by their event hour; the fresh walk is a
     # day-shaped act (roots empty, pending dropped — the model never records on this pass).

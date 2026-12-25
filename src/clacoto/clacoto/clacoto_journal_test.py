@@ -164,6 +164,22 @@ def test_synthetic_marking_reuses_usage_rules(tmp_path, monkeypatch):
     assert rows[1]['synthetic'] is True and rows[1]['origin'] == 'dsh-session'
 
 
+def test_live_machine_fact_ignores_probe_and_card_origin(tmp_path, monkeypatch):
+    """A `live=True` fact keeps the session/cwd as given and is never marked synthetic, even
+    in a probe shell or from a card worktree."""
+    path = tmp_path / 'e.jsonl'
+    monkeypatch.setenv('DSH_SHELL', '1')
+    monkeypatch.setenv('DSH_SESSION_ID', 'continuous-abc')
+    cwd = tmp_path / '.claude' / 'worktrees' / 'dsh-card'
+    cwd.mkdir(parents=True)
+    monkeypatch.chdir(cwd)
+    assert clacoto_journal_append('machine.oom', {'key': 'k'}, project='(host)', ts=1.0,
+                                  path=str(path), live=True) is True
+    row = json.loads(path.read_text(encoding='utf-8').splitlines()[-1])
+    assert row['session'] == '' and row['cwd'] == ''
+    assert 'synthetic' not in row
+
+
 def test_redaction_scrubs_secrets_and_caps_prose(tmp_path, monkeypatch):
     """Secret JSON pairs, URL passwords and auth headers are scrubbed; long prose is capped."""
     _live(monkeypatch)
@@ -354,6 +370,7 @@ def test_kinds_returns_a_fresh_copy():
                           'find.choice',
                           'hook.timing', 'gate.decision', 'gate.stray_file', 'loop.verdict',
                           'loop.answer', 'deploy.integrate', 'deploy.release', 'machine.disk',
+                          'machine.oom', 'machine.service',
                           'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
                           'tests.home_write', 'tests.memory', 'tests.coverage', 'docs.unchanged',
                           'lint.debt', 'setting.set', 'tests.slots.set'}

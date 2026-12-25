@@ -177,8 +177,15 @@ CLACOTO_JOURNAL_KINDS = {
     'deploy.release': {'text_fields': ('repo', 'action', 'package', 'version_from',
                                        'version_to', 'result'),
                        'human_fields': ()},
-    # The temp volume dropped below its warning line before a heavy step.
-    'machine.disk': {'text_fields': ('repo', 'free_gb', 'need_gb'), 'human_fields': ()},
+    # The disk ran out of space or a filesystem errored, or the temp volume dropped below its
+    # warning line before a heavy step.
+    'machine.disk': {'text_fields': ('repo', 'free_gb', 'need_gb', 'device', 'what'),
+                     'human_fields': ()},
+    # One kernel OOM kill report: the task name, pid, the limit (group or machine) and the unit
+    # from oom_memcg. No command line, no people's words.
+    'machine.oom': {'text_fields': ('name', 'unit'), 'human_fields': ()},
+    # An installed user service failed or scheduled a restart, matched by the systemd message id.
+    'machine.service': {'text_fields': ('unit', 'state'), 'human_fields': ()},
     # The search memory lifecycle (docs/guide/search_memory.md): a draft captured, a record trusted,
     # a trusted record demoted on drift. The query is people's words; the outcome phrase and the
     # intent id are machine facts.
@@ -374,7 +381,8 @@ def clacoto_journal_synthetic_origin(session: str = '', cwd: str = '') -> str:
 
 
 def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', project: str = '',
-                           cwd: str = '', ts: float | None = None, path: str = '') -> bool:
+                           cwd: str = '', ts: float | None = None, path: str = '',
+                           live: bool = False) -> bool:
     """Append one event to the unified journal; never throws, unless strict checking is on.
 
     Search: append a journal event, log a fact to the event journal, write the unified journal.
@@ -396,6 +404,9 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         ts: the event time (float epoch); empty — now.
         path: the live segment file; empty — `CLACOTO_JOURNAL_FILE`/`CLACOTO_JOURNAL_DIR`
             from the environment or the default layout.
+        live: the event is a machine fact (not a person's or a card's work): the session and
+            cwd are taken as given (empty stays empty) and the synthetic rules are not
+            applied — a stats refresh run from a DSH card or a worktree still writes live.
 
     Returns:
         bool: True — written; False — turned off (`TOOL_USAGE_OFF`, or pytest without an
@@ -412,15 +423,20 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         kind = str(kind or '').strip()[:CLACOTO_JOURNAL_KIND_CHARS]
         if not kind or not isinstance(payload, dict):
             return False
-        session = str(session or clacoto_journal_session_id())[:TOOL_USAGE_SESSION_MAX]
-        if not cwd:
-            try:
-                cwd = os.getcwd()
-            except OSError:
-                cwd = ''
-        cwd = str(cwd)
-        origin = (_clacoto_journal_synthetic_origin_env()
-                  or clacoto_journal_synthetic_origin(session, cwd))
+        if live:
+            session = str(session or '')[:TOOL_USAGE_SESSION_MAX]
+            cwd = str(cwd or '')
+            origin = ''
+        else:
+            session = str(session or clacoto_journal_session_id())[:TOOL_USAGE_SESSION_MAX]
+            if not cwd:
+                try:
+                    cwd = os.getcwd()
+                except OSError:
+                    cwd = ''
+            cwd = str(cwd)
+            origin = (_clacoto_journal_synthetic_origin_env()
+                      or clacoto_journal_synthetic_origin(session, cwd))
         clean, refused = _payload_clean(payload)
         status, issues = clacoto_journal_check(kind, clean)
         event = {'v': CLACOTO_JOURNAL_VERSION, 't': float(time.time() if ts is None else ts),

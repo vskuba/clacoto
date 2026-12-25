@@ -2210,6 +2210,19 @@ def test_events_page_sits_after_hooks_in_quality():
     assert widgets['events_list']['value'] == 'detail'
 
 
+def test_machine_events_sync_only_on_the_machine_wide_refresh(tmp_path, monkeypatch):
+    """A filtered read never writes: the machine journal sync runs only when the machine-wide
+    refresh turns `record_coverage` on."""
+    calls = []
+    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_events_machine_sync',
+                        lambda **kw: calls.append(kw) or [])
+    _model(tmp_path, journal_path=_write(tmp_path, 'j.jsonl', []))
+    assert calls == []
+    _model(tmp_path, journal_path=_write(tmp_path, 'j2.jsonl', []), record_coverage=True,
+           roster=[])
+    assert len(calls) == 1
+
+
 def _write(tmp_path, name, rows):
     path = str(tmp_path / name)
     with open(path, 'w', encoding='utf-8') as out:

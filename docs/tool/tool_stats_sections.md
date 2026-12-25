@@ -233,21 +233,35 @@ after deny or hook over budget.
 
 ## 10. Events
 
-What happened to the machine and the project in the interval, in one place. `tool_stats_events`
-reads the journal rows that already name an event (`tests.home_write`, `deploy.release`,
-`setting.set`, `machine.disk`) and, fresh from the system journal, the machine itself:
-`journalctl -k` for OOM kills and disk trouble, `journalctl --user` for the failures and restarts
-of installed services. The machine read keeps a cursor in `~/.cache/clacoto/stats-machine.json`
-(the first read looks back 24 h); no `journalctl` or no user bus means silently nothing. A
-machine event names only a process name, never a process command line (it may hold secrets).
+What happened to the machine and the project in the interval, in one place.
+`tool_stats_events_machine_sync` reads the system journal with `journalctl` — the kernel with
+`-k` and `--grep` for the `oom-kill:` reports and the disk trouble lines, the user journal
+filtered by the systemd message ids of "unit failed" and "restart scheduled" (named constants,
+never the English `MESSAGE` text) and by `USER_UNIT` in the installed units (the unit files
+under `$XDG_CONFIG_HOME/systemd/user`, plus the service records) — and writes each new fact
+into the unified journal once (`machine.oom`, `machine.service`, `machine.disk`), with its own
+time and a deterministic `key`. Only then does it store the cursor: the end of the read
+interval (`now`), in `~/.cache/clacoto/stats-machine.json`. A build killed between the write
+and the cursor loses nothing; a second read of the same lines writes no duplicate (the key is
+already in the journal). The first read looks back 10 days; later reads start at the cursor. No
+`journalctl`, no user bus — silently nothing. The sync runs only on the machine-wide refresh
+(`record_coverage`); a filtered read is a pure read.
+
+`tool_stats_events` collects the journal alone (`tool_stats_events_collect`): machine events are
+ordinary rows (`tests.home_write`,
+`deploy.release`, `setting.set`, `machine.disk`, `machine.oom`, `machine.service`). A machine
+event names only a process name, never a process command line (it may hold secrets).
 
 Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level
-(bad: killed process, failed service, rollback, home write; warn: disk above its warning,
-restarted service; info: release done, setting changed, cleanup). `items.events` holds the
-rows newest first, at most 2000, each `{t, at, area, level, project, title, detail}` with one
-short plain English sentence as the title and never the value of a secret setting. Machine
-facts land under the `Machine` project bucket: no stored fact names a project for a kernel line
-or a user unit.
+(bad: killed process, failed service, rollback, home write; warn: disk trouble, scheduled
+restart; info: release done, setting changed, a deliberate probe). An OOM kill says who caused
+it in words: a `clacoto-tests-*` scope is "a test run" (the layer's bucket), a
+`clacoto-probe-*` scope is "a deliberate probe" (info, no alarm, the layer's bucket), any other
+unit is its name (level bad), a kill with no unit is the machine. `items.events` holds the rows
+newest first, at most 2000, each `{t, at, area, level, project, title, detail}` with one short
+plain English sentence as the title and never the value of a secret setting. Machine facts land
+under the `Machine` project bucket: no stored fact names a project for a kernel line or a user
+unit.
 
 ## 11. Deploy / integrate
 
@@ -285,8 +299,8 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8203c7a2
-tool_stats_events 2eaf6ac5  unverified
+page          1e53f683
+tool_stats_events bd22b696  unverified
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252

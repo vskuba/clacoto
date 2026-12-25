@@ -5,19 +5,22 @@ disk full events, home write events, release events, events by area and level.
 Documentation: tool_stats_sections
 
 One place answering "what happened to the machine and the project in this interval". The
-journal kinds that already name an event (`tests.home_write`, `deploy.release`, `setting.set`,
-`machine.disk`) are read like every other section; the machine itself is read fresh from the
-system journal with `journalctl` (`-k` for the kernel, `--user` for the user services), so an
-OOM kill or a failed service lands on the page without anyone having to write it down. The
-cursor (the newest timestamp read) lives in `~/.cache/clacoto/stats-machine.json`, so nothing
-is read twice; the first read looks back 24 h. No `journalctl`, no user bus — silently nothing.
+journal kinds that name an event (`tests.home_write`, `deploy.release`, `setting.set`,
+`machine.disk`, `machine.oom`, `machine.service`) are read like every other section; the
+machine itself is read from the system journal with `journalctl` (`-k` for the kernel,
+`--user` for the user services) and written once into the unified journal with its own time
+and a deterministic `key`. The cursor — the end of the read interval, not its last event —
+lives in `~/.cache/clacoto/stats-machine.json`; a build killed between the write and the
+cursor loses nothing and duplicates nothing, and the section reads the journal alone. The
+first read looks back 10 days. No `journalctl`, no user bus — silently nothing.
 
 Areas are Tests, Memory, Disk, Services, Releases and Settings; levels are bad (killed process,
-failed service, rollback, home write), warn (disk above its warning, restarted service) and
-info (release done, setting changed, cleanup). A title is one short plain English sentence,
-never the value of a secret setting; a machine event names no process command line (it may
-hold secrets), only the process name from `_COMM`.
+failed service, rollback, home write), warn (disk trouble, restarted service) and info
+(release done, setting changed, a deliberate probe). A title is one short plain English
+sentence, never the value of a secret setting; a machine event names no process command line
+(it may hold secrets).
 """
+import hashlib
 import json
 import os
 import re
@@ -43,7 +46,7 @@ EVENTS_LAYER_UNIT_PREFIXES = ('clacoto-', 'claude-')
 # How many `items.events` rows the page keeps, newest first.
 EVENTS_ITEMS_CAP = 2000
 # The first machine read looks back this far; later reads start at the stored cursor.
-EVENTS_MACHINE_FIRST_LOOKBACK_S = 24 * 3600
+EVENTS_MACHINE_FIRST_LOOKBACK_S = 10 * 24 * 3600
 # One `journalctl` call never takes longer than this.
 EVENTS_MACHINE_TIMEOUT_S = 10
 # The kernel lines the machine read asks journalctl for: the OOM kill report and the disk
@@ -61,19 +64,24 @@ EVENTS_SERVICE_STATE = {EVENTS_MESSAGE_UNIT_FAILED: 'failed',
                         EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED: 'restart_scheduled'}
 
 
-def tool_stats_events_machine_collect(cache_path: str = '', run=None, now: float = 0.0,
-                                      since: float = 0.0, units=None) -> list:
-    """Read the machine events newer than the stored cursor: OOM kills, disk trouble, service
-    failures and restarts, as event dicts the section collect buckets like journal rows.
+def tool_stats_events_machine_sync(journal_path: str = '', cache_path: str = '', run=None,
+                                   now: float = 0.0, since: float = 0.0, units=None) -> list:
+    """Read the machine events newer than the stored cursor and write the new ones into the
+    unified journal once: OOM kills, disk trouble, service failures and restarts.
 
-    Search: collect machine events from journalctl, read kernel OOM and user service failures,
+    Search: sync machine events to the journal, read kernel OOM and user service failures,
     machine journal cursor cache.
 
-    `run` is an injectable `argv -> (returncode, stdout)` (default: `subprocess.run`, bounded);
-    `units` is the set of installed service unit names (`<name>.service`) — default: the
-    `systemd_service_record` discovery, empty when nothing is declared. `since` overrides the
-    stored cursor (tests). A missing `journalctl` or a silent user bus yields `[]`. Returns
-    the events sorted oldest first, each `{'t', 'kind', 'project', 'payload'}`.
+    The cursor is the end of the read interval (`now`), stored only after every new event was
+    written; the deterministic `key` in each payload means a build killed between the journal
+    write and the cursor, or a second build on the same interval, writes no duplicate. `run` is
+    an injectable `argv -> (returncode, stdout)` (default: `subprocess.run`, bounded); `units`
+    is the set of installed service unit names (`<name>.service`) — default: the user unit
+    directory plus the service records. `since` overrides the stored cursor (tests and the
+    proof). A missing `journalctl` or a silent user bus yields nothing.
+
+    Returns the newly written rows, oldest first, in the journal envelope shape the section
+    collect reads (`t`, `kind`, `project`, `cwd`, `payload`).
     """
     now = float(now or time.time())
     cache = Path(cache_path) if cache_path else _events_machine_cache_path()
@@ -84,6 +92,37 @@ def tool_stats_events_machine_collect(cache_path: str = '', run=None, now: float
     if units is None:
         units = _events_installed_units()
     found = []
+    for scope, argv in _events_machine_calls(floor, now, units):
+        for entry in _events_journalctl_entries(argv, run):
+            event = _events_machine_entry(scope, entry, units)
+            if event:
+                found.append(event)
+    found.sort(key=lambda one: one['t'])
+    known = _events_machine_keys(journal_path)
+    written = []
+    failed = False
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    for event in found:
+        key = str(event['payload'].get('key') or '')
+        if key in known:
+            continue
+        ok = clacoto_journal_append(event['kind'], event['payload'],
+                                    project=event['project'], ts=event['t'],
+                                    path=journal_path, live=True)
+        if not ok:
+            failed = True
+            break
+        known.add(key)
+        written.append({'t': event['t'], 'kind': event['kind'], 'project': event['project'],
+                        'cwd': '', 'payload': event['payload']})
+    if not failed:
+        _events_machine_cursor_save(cache, now)
+    return written
+
+
+def _events_machine_calls(floor: float, now: float, units: set) -> list:
+    """The `journalctl` calls of one sync: the kernel grep and, with installed units, the user
+    lines filtered by the two systemd message ids and those units."""
     calls = [('kernel', ['journalctl', '-k', '-o', 'json', '--no-pager',
                          f'--since=@{int(floor)}', f'--until=@{int(now)}',
                          f'--grep={EVENTS_MACHINE_KERNEL_GREP}'])]
@@ -94,15 +133,31 @@ def tool_stats_events_machine_collect(cache_path: str = '', run=None, now: float
                 f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED}']
         user += [f'USER_UNIT={unit}' for unit in sorted(units)]
         calls.append(('user', user))
-    for scope, argv in calls:
-        for entry in _events_journalctl_entries(argv, run):
-            event = _events_machine_entry(scope, entry, units)
-            if event:
-                found.append(event)
-    found.sort(key=lambda one: one['t'])
-    if found:
-        _events_machine_cursor_save(cache, max(one['t'] for one in found))
-    return found
+    return calls
+
+
+def _events_machine_keys(journal_path: str) -> set:
+    """The keys of the machine rows already in the journal (all time): a re-read writes none."""
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+        rows = clacoto_journal_load(journal_path, prefix='machine.')
+    except Exception:                              # noqa: BLE001 — no journal: no known keys
+        return set()
+    keys = set()
+    for row in rows:
+        payload = row.get('payload') or {}
+        key = str(payload.get('key') or '')
+        if key:
+            keys.add(key)
+    return keys
+
+
+def _events_machine_key(kind: str, entry: dict) -> str:
+    """The deterministic key of one machine journal line: kind, time, message id and message.
+    The same line read again gives the same key, so the journal gets it once."""
+    raw = '\0'.join((kind, str(entry.get('__REALTIME_TIMESTAMP') or ''),
+                     str(entry.get('MESSAGE_ID') or ''), str(entry.get('MESSAGE') or '')))
+    return hashlib.sha1(raw.encode('utf-8', 'replace')).hexdigest()
 
 
 def _events_machine_cache_path() -> Path:
@@ -120,7 +175,7 @@ def _events_machine_cursor(cache: Path) -> float:
 
 
 def _events_machine_cursor_save(cache: Path, since: float) -> None:
-    """Store the cursor: the newest timestamp read, so the next call reads only what is new."""
+    """Store the cursor: the end of the read interval, so the next call reads only what is new."""
     try:
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps({'since': float(since)}), encoding='utf-8')
@@ -194,10 +249,12 @@ def _events_machine_entry(scope: str, entry: dict, units: set) -> dict | None:
         killed = _events_oom_kill(message)
         if killed:
             cause = _events_oom_cause(killed['unit'])
+            killed['key'] = _events_machine_key('machine.oom', entry)
             return {'t': t, 'kind': 'machine.oom', 'project': cause['project'],
                     'payload': killed}
         disk = _events_disk_line(message)
         if disk:
+            disk['key'] = _events_machine_key('machine.disk', entry)
             return {'t': t, 'kind': 'machine.disk', 'project': EVENTS_MACHINE_BUCKET,
                     'payload': disk}
         return None
@@ -206,7 +263,8 @@ def _events_machine_entry(scope: str, entry: dict, units: set) -> dict | None:
     if not state or unit not in units:
         return None
     return {'t': t, 'kind': 'machine.service', 'project': EVENTS_MACHINE_BUCKET,
-            'payload': {'unit': unit, 'state': state}}
+            'payload': {'unit': unit, 'state': state,
+                        'key': _events_machine_key('machine.service', entry)}}
 
 
 def _events_entry_time(entry: dict) -> float:
@@ -273,11 +331,10 @@ def _events_disk_line(message: str) -> dict | None:
     return None
 
 
-
-def tool_stats_events_collect(journal: list, data: dict, items: dict, machine: tuple = (),
-                              bucket_key=None) -> None:
+def tool_stats_events_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
     """Fill the Events section's per-day×project buckets and `items.events` from the journal
-    rows and the machine events; `data`/`items` are the section's own dicts (filled in place).
+    rows alone (machine events were written there by the sync); `data`/`items` are the
+    section's own dicts (filled in place).
 
     Search: collect events section buckets, events by area and level, items events newest first.
 
@@ -291,10 +348,6 @@ def tool_stats_events_collect(journal: list, data: dict, items: dict, machine: t
     records = []
     for event in journal:
         record = _events_journal_record(event)
-        if record:
-            records.append(record)
-    for event in machine:
-        record = _events_machine_record(event)
         if record:
             records.append(record)
     records.sort(key=lambda rec: rec['t'], reverse=True)
@@ -320,11 +373,8 @@ def _events_journal_record(event: dict) -> dict | None:
     if kind == 'setting.set':
         return _events_record(t, 'Settings', 'info', _events_project('', event),
                               f"setting {payload.get('key') or ''} changed", '')
-    if kind == 'machine.disk':
-        return _events_record(t, 'Disk', 'warn', _events_repo(payload, event),
-                              'the disk ran below its warning line',
-                              f"free {payload.get('free_gb') or 0} GB, "
-                              f"need {payload.get('need_gb') or 0} GB")
+    if kind in ('machine.oom', 'machine.service', 'machine.disk'):
+        return _events_machine_record(event)
     return None
 
 
@@ -356,7 +406,7 @@ def _events_machine_record(event: dict) -> dict | None:
     t = float(event.get('t') or 0)
     if not t:
         return None
-    project = str(event.get('project') or '') or EVENTS_MACHINE_BUCKET
+    project = _events_repo(payload, event)
     if kind == 'machine.oom':
         cause = _events_oom_cause(payload.get('unit'))
         name = str(payload.get('name') or '')
@@ -371,7 +421,8 @@ def _events_machine_record(event: dict) -> dict | None:
             detail = f"{detail}, unit {payload.get('unit')}" if detail else \
                 f"unit {payload.get('unit')}"
         return _events_record(t, 'Memory', cause['level'],
-                              str(event.get('project') or '') or cause['project'], title, detail)
+                              str(payload.get('repo') or '') or str(event.get('project') or '')
+                              or cause['project'], title, detail)
     if kind == 'machine.service':
         unit = str(payload.get('unit') or '')
         if str(payload.get('state') or '') == 'failed':
@@ -379,10 +430,16 @@ def _events_machine_record(event: dict) -> dict | None:
         return _events_record(t, 'Services', 'warn', project,
                               f'{unit}: restart scheduled', '')
     if kind == 'machine.disk':
+        if payload.get('what'):
+            title = ('the disk ran out of space'
+                     if payload.get('what') == 'no space left'
+                     else 'the disk reported a filesystem error')
+            return _events_record(t, 'Disk', 'warn', project, title,
+                                  str(payload.get('device') or ''))
         return _events_record(t, 'Disk', 'warn', project,
-                              'the disk ran out of space' if payload.get('what') == 'no space left'
-                              else 'the disk reported a filesystem error',
-                              str(payload.get('device') or ''))
+                              'the disk ran below its warning line',
+                              f"free {payload.get('free_gb') or 0} GB, "
+                              f"need {payload.get('need_gb') or 0} GB")
     return None
 
 
@@ -400,10 +457,14 @@ def _events_home_write_detail(payload: dict) -> str:
 
 
 def _events_repo(payload: dict, event: dict) -> str:
-    """The project of a journal row: its payload repo, else the cwd bucket, else the machine."""
+    """The project of a journal row: its payload repo, else the envelope project, else the
+    cwd bucket, else the machine bucket."""
     repo = str(payload.get('repo') or '')
     if repo:
         return repo
+    project = str(event.get('project') or '')
+    if project:
+        return project
     return _events_project('', event)
 
 
