@@ -163,7 +163,7 @@ frees a second release.
 page          fb6f3e71
 claude_plugin_hook 338a7cd6
 claude_plugin_hooks 4c0d5fa9
-claude_plugin_launcher 29f1990b
+claude_plugin_launcher 9ae8a3d0
 claude_plugin_release_lock cde513f0
 claude_plugin_session df6780d8
 -->

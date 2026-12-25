@@ -13,6 +13,7 @@ dynamic = ["dependencies", "optional-dependencies"]
 
 [project.scripts]
 cct = "clacoto.cct:cct_main"
+clacoto-hook = "clacoto.hook_.hook_cli:hook_cli_main"
 
 # The core's subscription to the universal test-isolation seam (tests_.tests_seam): the shared
 # isolation is a universal tool and names no core module, so the core declares here how it records

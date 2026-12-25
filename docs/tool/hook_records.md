@@ -25,6 +25,9 @@ its distribution name and the rest go on.
 | run one event for this project | `echo '<event json>' \| clacoto-hook PreToolUse` |
 | run one event for another host | `echo '<event json>' \| clacoto-hook PreToolUse --host dsh` |
 
+The script is `clacoto.hook_.hook_cli.hook_cli_main`; its project detection
+(`clacoto_hook_project`, `clacoto_hook_everywhere`) is the one the plugin launcher uses too.
+
 ## 3. Declaring
 
 ```python
@@ -92,7 +95,8 @@ not, `name` is unique per event.
    group entry is ready.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0e3d02bc
+page          1c499e80
 hook          abc6356e  unverified
+hook_cli      873394f9  unverified
 hook_record   fc269758  unverified
 -->

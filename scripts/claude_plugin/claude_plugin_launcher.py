@@ -88,12 +88,12 @@ def claude_plugin_launcher_everywhere() -> bool:
     """Whether the checkpoints are on in all folders: the userConfig answer or the deprecated env.
 
     Search: checkpoints on in all folders, plugin works everywhere not only projects, userConfig answer for all folders
+
+    The one place is `clacoto.hook_.hook_cli.clacoto_hook_everywhere` (the `clacoto-hook`
+    script shares it); this name stays for the launchers.
     """
-    for name in CLAUDE_PLUGIN_LAUNCHER_EVERYWHERE_ENVS:
-        if os.environ.get(name, '').strip().lower() in CLAUDE_PLUGIN_LAUNCHER_OPTION_TRUE:
-            _launcher_alias_warn(name)
-            return True
-    return False
+    from clacoto.hook_.hook_cli import clacoto_hook_everywhere                # noqa: PLC0415
+    return clacoto_hook_everywhere()
 
 
 def claude_plugin_launcher_hook_target(arg: str) -> bool:
@@ -111,25 +111,17 @@ def claude_plugin_launcher_project(cwd=None) -> Path:
 
     Search: clacoto project root by cwd, detect the project from the git root, project root for the hook
 
-    Args:
-        cwd: the session start directory (the `cwd` field from the hook input); empty — the current one.
-
-    Returns:
-        Path|None: the root where one of the `CLAUDE_PLUGIN_LAUNCHER_MARKS` is present.
-
-    ⚠ A different question than `clacoto.project.project.project_is_clacoto`, and the two must not be
-    merged: this one asks whether the layer is **reachable from here** — should a checkpoint
-    wake at all — from folder names alone, because the launcher runs on bare python3 per hook
-    and must not import the core to answer. The other asks whether a repository **owes the
-    layer's house rules**, reads dependency files and the profile's `clacoto_conventions` key,
-    and is stricter: a folder named `clacoto` or a bare `.clacoto/` holding only a profile does
-    not make a repository one of ours.
+    The one place is `clacoto.hook_.hook_cli.clacoto_hook_project` (the `clacoto-hook`
+    script shares it); this name stays for the launchers.
     """
-    here = Path(cwd or Path.cwd())
-    for base in _launcher_bases(here):
-        if any((base / mark).is_dir() for mark in CLAUDE_PLUGIN_LAUNCHER_MARKS):
-            return base
-    return None
+    try:
+        from clacoto.hook_.hook_cli import clacoto_hook_project              # noqa: PLC0415
+    except ImportError:
+        src = str(Path(__file__).resolve().parents[2] / 'src')
+        if src not in sys.path:
+            sys.path.insert(0, src)
+        from clacoto.hook_.hook_cli import clacoto_hook_project              # noqa: PLC0415
+    return clacoto_hook_project(cwd)
 
 
 def claude_plugin_launcher_registered(cwd, arg: str) -> bool:
