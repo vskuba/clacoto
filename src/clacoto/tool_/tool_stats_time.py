@@ -23,10 +23,10 @@ label and its palette kind. `model` and `human` are gaps; the rest are tool call
 |----------|-----------------|
 | `model`    | thinking and writing between results — a gap that ends at an assistant row |
 | `human`    | human wait — a gap that ends at a real human prompt, counted up to the cap |
-| `tests`    | the suite: pytest, `tests_.tests_sandbox`, `deploy_integrate`'s test step, phpunit/jest/go test |
+| `tests`    | the suite: pytest, `tests_.tests_sandbox`, phpunit/jest/go test — and the part of any other call that ran while a suite of the session did |
 | `land`     | landing, integrate and deploy: `deploy_integrate` outside the test step, `deploy_*`/`release_*` scripts, `git push`/`merge`/`worktree`, `gh pr merge`, `gh run watch`, `circleci_*` |
-| `subagent` | waiting on another agent: the `Agent`/`Task` tool, a configured subagent command, `job_output`, a session goal read |
-| `poll`     | a bare wait: `sleep`, an `until`/poll loop, `tail -f`, a `*watch*.sh` / `*wait*.py` script |
+| `subagent` | waiting on another agent: the `Agent`/`Task` tool, a configured subagent command, `job_output`, a session goal read; a waiter in the background, up to its notification |
+| `poll`     | a bare wait the session stands in: `sleep`, an `until`/poll loop, `tail -f`, a `*watch*.sh` / `*wait*.py` script |
 | `vcs`      | the rest of version control: `git status`/`diff`/`log`/`add`/`commit`/`fetch`, `gh pr view`, `gh auth` |
 | `tools`    | a Clacoto tool run: `cct …`, `bin/app`, a `python -m <pkg>_…` module, db/logs/redis queries |
 | `build`    | builds and installs: pip/uv/npm/composer install, docker build, make, cargo, tsc |
@@ -69,6 +69,10 @@ consecutive rows is credited to exactly one category — never to a tool AND to 
   wall span of a session is one subtraction away.
 * **A subagent's own rows** (`isSidechain`) are skipped: the parent's wait on the `Agent` tool is
   the one segment that counts them.
+* **Tests inside another call** — a landing, a wait for a background suite, a script — are tests:
+  the journal's `tests.run` rows say when a suite of the session ran (`tool_stats_time_test_runs`),
+  and that stretch moves from the call's category to `tests`. The sum of the categories stays the
+  same. What the model or a person did meanwhile keeps its own category.
 * Two sessions open at the same time each count their own clock — the KPI reads SESSION hours, not
   wall-clock hours.
 
@@ -78,6 +82,7 @@ No prompt text, no answer text, no command body, no file content. The op table c
 HEAD — the argument line cut at 72 characters — and with `show_queries` False even that reduces to
 its top words. The cache stores categories, seconds, timestamps and that head only.
 """
+import bisect
 import json
 import os
 import re
@@ -105,11 +110,11 @@ TOOL_STATS_TIME_CATEGORIES = {
     'human': {'label': 'Human wait', 'kind': 'neutral2'},
     'tests': {'label': 'Tests', 'kind': 'warning'},
     'land': {'label': 'Landing / integrate', 'kind': 'success'},
-    'subagent': {'label': 'Subagents & waits', 'kind': 'neutral4'},
+    'subagent': {'label': 'Subagents & background', 'kind': 'neutral4'},
     'build': {'label': 'Builds / installs', 'kind': 'neutral3'},
     # thirteen categories outlast the nine semantic kinds: the tail rides the categorical ramp of
     # the page (`cat7`…`cat13`), one slot each, so no two slices of the donut share a colour
-    'poll': {'label': 'Waits / polling', 'kind': 'cat11'},
+    'poll': {'label': 'Pauses', 'kind': 'cat11'},
     'vcs': {'label': 'Git / GitHub', 'kind': 'cat12'},
     'tools': {'label': 'Clacoto tools', 'kind': 'cat13'},
     'files': {'label': 'File reads / edits', 'kind': 'cat7'},
@@ -275,7 +280,13 @@ TOOL_STATS_TIME_CACHE = '~/.cache/clacoto/stats-time.json'
 #     watcher loop hours to each record, so a v11 record has no honest hourly side.
 # 11: B4 — shell syntax (`:`, `for`, `date`, function definitions, variable expansions) is no longer
 #     an operation head: the old cached tally is re-parsed into the labelled `shell token` bucket.
-TOOL_STATS_TIME_CACHE_V = 12
+# 13: the record keeps the stretches of its tool calls (`spans`), so the test runs of the journal
+#     find the landing or the wait they ran in, whichever of the two was written first.
+TOOL_STATS_TIME_CACHE_V = 13
+# The categories a running suite takes nothing from: tests already, and the two that are not calls.
+TOOL_STATS_TIME_OWN = ('tests', 'model', 'human')
+# A stretch shorter than this is not kept: a suite that hides in it changes no hour of the page.
+TOOL_STATS_TIME_SPAN_MIN = 2.0
 
 # The fields a call's head is read from, in the order that reads best.
 _HEAD_FIELDS = ('command', 'description', 'file_path', 'path', 'pattern', 'query', 'url',
@@ -392,7 +403,8 @@ def tool_stats_time_head(input_value) -> str:
 
 
 def tool_stats_time_collect(since: float = 0.0, cache_path: str = '', project: str = '',
-                           root: str = '', index: dict | None = None) -> dict:
+                           root: str = '', index: dict | None = None,
+                           test_runs: dict | None = None) -> dict:
     """Parse the transcripts into per-session time buckets: `{sessionId: record}`.
 
     Search: collect session time buckets, parse transcripts time by category, time cache mtime size.
@@ -407,6 +419,8 @@ def tool_stats_time_collect(since: float = 0.0, cache_path: str = '', project: s
         project: keep only this project's sessions (the resolved name, as the other sections use).
         root: the collection root for the cwd → project resolution.
         index: a ready `{sessionId: path}` map (tests); empty — the tree scan.
+        test_runs: `{sessionId: [[start, end]]}` of `tool_stats_time_test_runs`; empty — the
+            suites are counted only where the command itself is one.
 
     Returns:
         dict: `{sessionId: {'project', 'rows': {day: [sec per category, counted, waited]},
@@ -440,6 +454,8 @@ def tool_stats_time_collect(since: float = 0.0, cache_path: str = '', project: s
             continue
         hours = {hour: row for hour, row in (state.get('hours') or {}).items()
                  if not since_day or hour[:10] >= since_day}
+        if (test_runs or {}).get(sid):
+            rows, hours = _time_tests_moved(rows, hours, state.get('spans') or [], test_runs[sid])
         ops = [op for op in (state.get('ops') or []) if not since or float(op[0]) >= since]
         # B2 (model 32): the cached project is never trusted as a label — re-resolve it from the
         # majority cwd through the CURRENT bucket rule on every read. A re-resolved value is
@@ -634,7 +650,66 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
             bucket['heads'] = dict(kept)
 
 
+def tool_stats_time_test_runs(events: list) -> dict:
+    """When the suites of every session ran: `{sessionId: [[start, end], …]}`, overlaps joined.
+
+    Search: test run intervals per session, when did the suite run, tests.run journal to intervals.
+
+    Args:
+        events: journal rows; every kind but `tests.run` is passed by.
+
+    Returns:
+        dict: the intervals in order; parallel suites of one session make one interval, so a second
+        is never counted twice.
+    """
+    found: dict = {}
+    for event in events:
+        if event.get('kind') != 'tests.run' or not event.get('session'):
+            continue
+        end = float(event.get('t') or 0)
+        seconds = float((event.get('payload') or {}).get('seconds') or 0)
+        if end > 0 and seconds > 0:
+            found.setdefault(str(event['session']), []).append([end - seconds, end])
+    out: dict = {}
+    for sid, runs in found.items():
+        joined = out.setdefault(sid, [])
+        for start, end in sorted(runs):
+            if joined and start <= joined[-1][1]:
+                joined[-1][1] = max(joined[-1][1], end)
+            else:
+                joined.append([start, end])
+    return out
+
+
 # ── one transcript: rows → segments → categories ────────────────────────────────────────────────
+
+def _time_tests_moved(rows: dict, hours: dict, spans: list, runs: list) -> tuple:
+    """Copies of the day and hour rows with the time of the running suites under `tests`.
+
+    A span is `[start, length, category index, share]`: parallel calls share one stretch, so each
+    gives only its share. The seconds move inside the row the span was credited to (its start), and
+    no sum of a row changes.
+    """
+    rows = {day: list(row) for day, row in rows.items()}
+    hours = {hour: list(row) for hour, row in hours.items()}
+    tests = TOOL_STATS_TIME_ORDER.index('tests')
+    ends = [end for _start, end in runs]
+    for start, length, index, share in spans:
+        inside = 0.0
+        for at in range(bisect.bisect_right(ends, start), len(runs)):
+            if runs[at][0] >= start + length:
+                break
+            inside += min(runs[at][1], start + length) - max(runs[at][0], start)
+        if inside <= 0:
+            continue
+        moment = datetime.fromtimestamp(start)
+        for row in (rows.get(moment.strftime('%Y-%m-%d')), hours.get(moment.strftime('%Y-%m-%d %H'))):
+            if row:
+                taken = min(inside * share, float(row[index]))
+                row[index] -= taken
+                row[tests] += taken
+    return rows, hours
+
 
 def _time_majority_cwd(cwds: dict, fallback: str = '') -> str:
     """The cwd that decides a session's project: the most frequent one (ties keep the first seen).
@@ -719,10 +794,11 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
         cwd_seen = str(state.get('cwd') or '')
         cwds = {str(k): int(v or 0) for k, v in (state.get('cwds') or {}).items() if k}
         heads = {k: dict(v) for k, v in (state.get('heads') or {}).items()}
+        spans = [list(one) for one in (state.get('spans') or [])]
     else:
         rows, hours, ops, open_calls, background = {}, {}, [], {}, {}
         last_t, first_t, cwd_seen, mode = 0.0, 0.0, '', 'open'
-        cwds, heads = {}, {}
+        cwds, heads, spans = {}, {}, []
     project = str(state.get('project') or '')
     try:
         with open(path, 'rb') as handle:
@@ -732,7 +808,7 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
         if state:
             return dict(state)     # a file that vanished mid-read keeps what was already counted
         return _time_state(info, 0, rows, hours, ops, open_calls, background, last_t, 'open',
-                           first_t, project, cwd_seen, cwds, heads)
+                           first_t, project, cwd_seen, cwds, heads, spans)
     end = chunk.rfind(b'\n') + 1        # an unfinished tail line waits for the next pass
     for line in chunk[:end].splitlines():
         # Two byte filters keep the giant rows out of the parser: the api-request blobs carry whole
@@ -763,7 +839,7 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
             cwd_seen = row_cwd
         blocks = _time_blocks(entry)
         if last_t and moment > last_t:
-            _time_segment(rows, hours, open_calls, background, mode, entry, blocks,
+            _time_segment(rows, hours, spans, open_calls, background, mode, entry, blocks,
                           last_t, moment)
         kinds = _time_kinds(blocks)
         if kind == 'assistant':
@@ -808,22 +884,24 @@ def _time_read(path: str, state: dict, info, root: str = '') -> dict:
     if len(background) > 256:
         background = {k: v for k, v in list(background.items())[-256:]}
     return _time_state(info, offset + end, rows, hours, ops, open_calls, background, last_t, mode,
-                       first_t, project, cwd_seen, cwds, heads)
+                       first_t, project, cwd_seen, cwds, heads, spans)
 
 
 def _time_state(info, offset: int, rows: dict, hours: dict, ops: list, open_calls: dict,
                 background: dict, last_t: float, mode: str, first_t: float, project: str,
-                cwd_seen: str, cwds: dict | None = None, heads: dict | None = None) -> dict:
+                cwd_seen: str, cwds: dict | None = None, heads: dict | None = None,
+                spans: list | None = None) -> dict:
     """The cache record of one transcript (JSON on disk, positions per `TOOL_STATS_TIME_ORDER`)."""
     return {'v': TOOL_STATS_TIME_CACHE_V, 'dev': info.st_dev, 'ino': info.st_ino,
             'mtime': info.st_mtime, 'size': info.st_size,
             'offset': offset, 'rows': rows, 'hours': hours, 'ops': ops, 'open': open_calls,
             'background': background, 'last_t': last_t, 'mode': mode, 'first_t': first_t,
             'project': project or TOOL_STATS_OTHER_BUCKET, 'cwd': cwd_seen,
-            'cwds': dict(cwds or {}), 'heads': {k: dict(v) for k, v in (heads or {}).items()}}
+            'cwds': dict(cwds or {}), 'heads': {k: dict(v) for k, v in (heads or {}).items()},
+            'spans': list(spans or [])}
 
 
-def _time_segment(rows: dict, hours: dict, open_calls: dict, background: dict, mode: str,
+def _time_segment(rows: dict, hours: dict, spans: list, open_calls: dict, background: dict, mode: str,
                   entry: dict, blocks: list, prev: float, moment: float) -> None:
     """Credit one gap `[prev, moment]` to exactly ONE category; add its seconds to the buckets.
 
@@ -838,11 +916,16 @@ def _time_segment(rows: dict, hours: dict, open_calls: dict, background: dict, m
         share = gap / len(open_calls)   # parallel calls split the wall time — never twice the same s
         for call in open_calls.values():
             _time_credit(rows, hours, prev, TOOL_STATS_TIME_ORDER[int(call[1])], share)
+            _time_span(spans, prev, gap, int(call[1]), 1.0 / len(open_calls))
         return
     if _time_is_notification(entry):
         closed = _time_notify(background, blocks, entry)
         cat = TOOL_STATS_TIME_ORDER[closed] if closed is not None else 'subagent'
+        if cat == 'poll':
+            cat = 'subagent'          # a waiter in the background: the work it waits for is elsewhere
         _time_credit(rows, hours, prev, cat, min(gap, TOOL_STATS_TIME_MODEL_CAP))
+        _time_span(spans, prev, min(gap, TOOL_STATS_TIME_MODEL_CAP),
+                   TOOL_STATS_TIME_ORDER.index(cat), 1.0)
         _time_idle(rows, prev, gap - TOOL_STATS_TIME_MODEL_CAP)
         return
     if entry.get('type') != 'assistant':
@@ -879,6 +962,12 @@ def _time_credit(rows: dict, hours: dict, start: float, cat: str, seconds: float
     if index >= 0:
         hrow[index] += seconds
     hrow[TOOL_STATS_TIME_SPAN] += seconds
+
+
+def _time_span(spans: list, start: float, length: float, index: int, share: float) -> None:
+    """Keep one stretch of a call for the test runs; a short one and a suite itself are not kept."""
+    if length >= TOOL_STATS_TIME_SPAN_MIN and TOOL_STATS_TIME_ORDER[index] not in TOOL_STATS_TIME_OWN:
+        spans.append([round(start, 1), round(length, 1), index, round(share, 4)])
 
 
 def _time_idle(rows: dict, start: float, seconds: float) -> None:

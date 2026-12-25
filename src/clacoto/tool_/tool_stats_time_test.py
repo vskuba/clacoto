@@ -23,7 +23,8 @@ from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CACHE_V, TOOL_STATS_T
                                           TOOL_STATS_TIME_SPAN, TOOL_STATS_TIME_WAIT_CAP,
                                           tool_stats_time_buckets, tool_stats_time_classify,
                                           tool_stats_time_cls_head, tool_stats_time_collect,
-                                          tool_stats_time_head, tool_stats_time_norm_head)
+                                          tool_stats_time_head, tool_stats_time_norm_head,
+                                          tool_stats_time_test_runs)
 
 NOW = tool_stable_test_clock_now()
 DAY = '2026-12-10'
@@ -288,6 +289,54 @@ def test_background_job_counts_only_the_wait_it_closes(tmp_path):
     assert tot[TOOL_STATS_TIME_SPAN] <= 312.0 + 1e-6
 
 
+def test_a_suite_inside_another_call_is_tests(tmp_path):
+    """The stretch of a landing in which the suite ran moves to `tests`; no sum changes."""
+    rows = [_prompt('land it', NOW),
+            _assistant('Bash', {'command': 'python -m clacoto.deploy_.deploy_integrate .'}, NOW + 10, 'c1'),
+            _result('c1', NOW + 110),
+            _text(NOW + 140)]
+    before = _totals(_collect(tmp_path, rows, sid='sess-land')[0])
+    # the second read takes the settled record of the cache: the run may be written after the parse
+    records, _ = _collect(tmp_path, rows, sid='sess-land', runs=[[NOW + 30, NOW + 90], [NOW + 120, NOW + 130]])
+    after, at = _totals(records), TOOL_STATS_TIME_ORDER.index
+    assert (before[at('land')], before[at('tests')]) == (100.0, 0.0)
+    assert (after[at('land')], after[at('tests')]) == (40.0, 60.0)
+    assert after[at('model')] == before[at('model')], 'the model kept writing while the suite ran'
+    assert after[TOOL_STATS_TIME_SPAN] == before[TOOL_STATS_TIME_SPAN] == sum(after[:TOOL_STATS_TIME_SPAN])
+    hours = [sum(row[at('tests')] for row in one['hours'].values()) for one in records.values()]
+    assert hours == [60.0], 'the hours say the same as the days'
+
+
+def test_parallel_calls_give_their_share_to_the_suite(tmp_path):
+    """Two calls that share a stretch give the suite its seconds once."""
+    rows = [_assistant('Bash', {'command': 'sleep 40'}, NOW, 'a'), _assistant('Bash', {'command': 'ls'}, NOW, 'b'),
+            _result('a', NOW + 40), _result('b', NOW + 40)]
+    records, _ = _collect(tmp_path, rows, sid='sess-share', runs=[[NOW - 5, NOW + 20]])
+    tot, at = _totals(records), TOOL_STATS_TIME_ORDER.index
+    assert (tot[at('tests')], tot[at('poll')], tot[at('shell')]) == (20.0, 10.0, 10.0)
+
+
+def test_test_runs_join_the_parallel_suites():
+    """Overlapping suites of a session are one interval; other sessions and other kinds stay apart."""
+    def run(session, end, seconds, kind='tests.run'):
+        return {'kind': kind, 't': end, 'session': session, 'payload': {'seconds': seconds}}
+    events = [run('a', 100, 50), run('a', 120, 40), run('a', 300, 10), run('b', 90, 5), run('', 90, 5),
+              run('a', 500, 9, 'deploy.release')]
+    assert tool_stats_time_test_runs(events) == {'a': [[50.0, 120.0], [290.0, 300.0]], 'b': [[85.0, 90.0]]}
+
+
+def test_a_waiter_in_the_background_is_not_polling(tmp_path):
+    """The wait a background `sleep` loop closes is background work; the same loop in front is polling."""
+    loop = {'command': 'until [ -f /x ]; do sleep 5; done'}
+    note = {'type': 'user', 'timestamp': _ts(NOW + 103), 'isSidechain': False, 'turnOrigin': 'task_notification',
+            'message': {'content': '<task-notification>\n<tool-use-id>w</tool-use-id>\n</task-notification>'}}
+    behind = _totals(_collect(tmp_path, [_assistant('Bash', loop, NOW, 'w', background=True), _result('w', NOW + 1),
+                                         _text(NOW + 3), note], sid='sess-behind')[0])
+    front = _totals(_collect(tmp_path, [_assistant('Bash', loop, NOW, 'w'), _result('w', NOW + 100)], sid='sess-front')[0])
+    at = TOOL_STATS_TIME_ORDER.index
+    assert (behind[at('subagent')], front[at('subagent')], front[at('poll')]) == (100.0, 0.0, 100.0)
+
+
 def test_sidechain_rows_are_skipped(tmp_path):
     """A subagent's own rows inside the parent file do not add a second clock."""
     rows = [_prompt('go', NOW),
@@ -440,7 +489,7 @@ def test_project_uses_the_majority_cwd_not_the_first_row(tmp_path):
     records, _ = _collect(tmp_path, rows, sid='sess-majority', project_root=str(tmp_path),
                           cache='cache.json')
     assert records['sess-majority']['project'] == 'proj-b'
-    assert TOOL_STATS_TIME_CACHE_V == 12
+    assert TOOL_STATS_TIME_CACHE_V == 13
 
 
 def test_heads_map_and_the_watcher_loop_stay_apart(tmp_path):
@@ -528,7 +577,7 @@ def _prompt(text, moment=0.0, origin='human', source='typed'):
         row['promptSource'] = source
     return row
 
-def _collect(tmp_path, rows, sid='sess-a', cache='cache.json', project_root=''):
+def _collect(tmp_path, rows, sid='sess-a', cache='cache.json', project_root='', runs=None):
     """Run the collector over one synthetic transcript; returns (records, cache path)."""
     root = tmp_path / 'projects' / ('-' + sid)
     root.mkdir(parents=True, exist_ok=True)
@@ -538,7 +587,8 @@ def _collect(tmp_path, rows, sid='sess-a', cache='cache.json', project_root=''):
             out.write(json.dumps(row) + '\n')
     cache_path = str(tmp_path / cache)
     records = tool_stats_time_collect(since=0.0, cache_path=cache_path, root=project_root,
-                                      index={sid: str(path)})
+                                      index={sid: str(path)},
+                                      test_runs={sid: runs} if runs else None)
     return records, cache_path
 
 

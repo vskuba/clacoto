@@ -123,7 +123,7 @@ names the three sources; a candidate that has not run enough is not shown.
 Where the time of Claude Code sessions goes. The collector `tool_stats_time` reads the transcripts
 and turns gaps and tool calls into a fixed category set: model, human, tests, land, poll,
 subagent, and the rest of the palette. It buckets seconds per day, hour of day, project and
-operation. Widgets: counted hours, waits and polling, blocked on subagents, human wait, landing
+operation. Widgets: counted hours, pauses, blocked on subagents, human wait, landing
 and integrate, the where-the-time-goes ranking (`hbars`), time across the window, when the top
 cut happens and the longest operations. The category
 order and labels are `TOOL_STATS_TIME_ORDER` and `TOOL_STATS_TIME_CATEGORIES`; the full order is
@@ -133,7 +133,7 @@ a colour.
 
 A wait gap is capped at `TOOL_STATS_TIME_WAIT_CAP` (1800 s) and a model gap at
 `TOOL_STATS_TIME_MODEL_CAP` (3600 s); a longer model gap is a hole in a resumed session, not
-thinking. The cache is `~/.cache/clacoto/stats-time.json` (version 12, `TOOL_STATS_TIME_CACHE_V`); the op table
+thinking. The cache is `~/.cache/clacoto/stats-time.json` (version 13, `TOOL_STATS_TIME_CACHE_V`); the op table
 keeps `TOOL_STATS_TIME_OPS_PER_SESSION` (8) operations per session and
 `TOOL_STATS_TIME_OPS_PER_DAY` (10) longest operations per day in the model, and the normalized
 command heads keep 20 per session day and category. Background loops are counted when the watcher covers at least 6 hours and 70%
@@ -142,6 +142,12 @@ of the session; they move to `loops_map` and leave the lead metrics. `heads` is 
 time tile states its value and its change against the previous interval; no target threshold is
 attached to poll, subagent, human wait, landing or the other categories.
 
+Tests that ran inside another call are tests: `tool_stats_time_test_runs` reads the intervals of every
+suite of a session from the `tests.run` rows of the journal, and the part of a landing, a wait or a
+script that a suite covered moves to `tests`. The record keeps the stretches of its calls (`spans`,
+from `TOOL_STATS_TIME_SPAN_MIN`, 2 s); `TOOL_STATS_TIME_OWN` names the categories nothing is taken
+from: tests, model and human. The sum of the categories does not change.
+
 The categories and the day chart are generated from `TOOL_STATS_TIME_RULES`; `TOOL_STATS_TIME_SERIES`
 and `TOOL_STATS_TIME_CATS` name the series and categories, and a rule change raises
 `TOOL_STATS_TIME_CACHE_V`. A session is a background loop when it counted at least 6 hours and 70%
@@ -149,7 +155,7 @@ of that was `poll`. Buckets are `hr_<category>`, `hr_total`, `hr_active`, `hr_wa
 `loops`; `tool_durs` carries the measured land and tests op seconds. Parallel tool_use blocks split
 the gap evenly; a background task (`run_in_background`, `toy-board wait`, a subagent) is credited
 only for the stretch the session blocked on it, via `tool_result` or a `<task-notification>` row
-naming its `tool-use-id`; a subagent's own rows (`isSidechain`) are skipped. A human wait counts up
+naming its `tool-use-id`, and a bare waiter in the background is `subagent`, not `poll`; a subagent's own rows (`isSidechain`) are skipped. A human wait counts up
 to the wait cap per gap and the rest lands in `hr_wait`; `hr_total` is the time the session spent.
 `AskUserQuestion` is a human wait by its tool name; `job_output` and `job_kill` are classified by
 their argument head. The widget kinds are `verdict`, `kpi`, `flags`, `hbars`, `timeseries`, `table`
@@ -300,7 +306,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bf687956
+page          d2a6c60c
 tool_stats_events d2f30d2b  unverified
 tool_stats_lekalo14 a76a2252  unverified
 tool_stats_lint 431240d5
@@ -308,5 +314,5 @@ tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
 tool_stats_retro b8ef0427
 tool_stats_tests dfd43bcb
-tool_stats_time 5b54e5b6
+tool_stats_time a868677c
 -->

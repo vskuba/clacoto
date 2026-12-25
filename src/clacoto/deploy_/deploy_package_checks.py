@@ -283,12 +283,18 @@ def _package_data_one(record: DataRecord, new_python, old_python, project_dir,
 
 
 def _find_old_data(record: DataRecord, old_data):
-    for one in old_data or []:
-        if one.name != record.name:
-            continue
+    """The declaration of the same data in the previous environment, or None.
+
+    A package that renamed its import folder declares the same files under another package name:
+    the record with the same name and the same paths is still the same data, and the previous
+    version reads it by its own command.
+    """
+    same = [one for one in old_data or [] if one.name == record.name]
+    for one in same:
         if not one.package or not record.package or one.package == record.package:
             return one
-    return None
+    moved = [one for one in same if tuple(one.paths) == tuple(record.paths) and one.root == record.root]
+    return moved[0] if len(moved) == 1 else None
 
 
 def _prepare_home(home: Path) -> None:

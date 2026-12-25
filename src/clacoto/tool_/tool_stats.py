@@ -78,7 +78,8 @@ from clacoto.tool_.tool_stats_retro import (tool_stats_retro_collect,
                                             tool_stats_retro_decisions)
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATEGORIES, TOOL_STATS_TIME_CATS,
                                           TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_SERIES,
-                                          tool_stats_time_buckets, tool_stats_time_collect)
+                                          tool_stats_time_buckets, tool_stats_time_collect,
+                                          tool_stats_time_test_runs)
 from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
@@ -756,7 +757,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # of code; a background job counts only for the stretch the session waited on it, so no second
     # is ever credited twice (docs/tool/tool_stats_sections.md §5).
     time_sessions = tool_stats_time_collect(since=since_ts, cache_path=time_cache_path,
-                                            project=short if project else '', root=root)
+                                            project=short if project else '', root=root,
+                                            test_runs=tool_stats_time_test_runs(journal_all))
     tool_stats_time_buckets(time_sessions, data['time'], items['time'], show_queries=show_queries)
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
@@ -2832,7 +2834,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                      'left_open_label': 'h open-session wait, not counted (hr_wait)'},
              'spark': {'num': 'hr_total', 'den': 'hr_total'}, 'page': 'time',
              'page_label': 'Time'},
-            {'type': 'kpi', 'id': 'time_poll', 'label': 'Waits / polling',
+            {'type': 'kpi', 'id': 'time_poll', 'label': 'Pauses',
              'num': 'hr_poll', 'den': 'hr_total', 'format': 'pct', 'invert': True,
              'sub_format': 'hour',
              'page': 'time', 'page_label': 'Heat map'},
@@ -2859,8 +2861,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'timeseries', 'id': 'time_day', 'title': 'Time across the window',
              'style': 'stack', 'compare': True, 'format': 'hour', 'source': 'time',
              'series': [
-                {'label': 'Subagents & waits', 'metric': 'hr_subagent', 'kind': 'neutral4'},
-                {'label': 'Waits / polling', 'metric': 'hr_poll', 'kind': 'cat11'},
+                {'label': 'Subagents & background', 'metric': 'hr_subagent', 'kind': 'neutral4'},
+                {'label': 'Pauses', 'metric': 'hr_poll', 'kind': 'cat11'},
                 {'label': 'Human wait', 'metric': 'hr_human', 'kind': 'neutral2'},
                 {'label': 'Model', 'metric': 'hr_model', 'kind': 'neutral'},
                 {'label': 'Landing / integrate', 'metric': 'hr_land', 'kind': 'success'},

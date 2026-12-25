@@ -208,6 +208,18 @@ def test_no_previous_declaration_uses_new_read_command_in_old_environment(tmp_pa
     assert out['data'] == ['demo store']
 
 
+def test_a_renamed_package_is_read_by_its_former_command():
+    """The same name and paths under another package name are the same data; two such records are not a proof."""
+    def one(package, read, paths=('.app/mode',)):
+        return DataRecord(name='mode', paths=paths, root='home', write='w', read=read, package=package)
+    new, former = one('shop_app', 'new read'), one('app_', 'old read')
+    find = checks_module._find_old_data
+    assert find(new, [former]).read == 'old read'
+    assert find(new, [former, one('shop_app', 'own read')]).read == 'own read', 'its own record comes first'
+    assert find(new, [one('app_', 'old read', ('.app/other',))]) is None, 'other files are other data'
+    assert find(new, [former, one('post_', 'third read')]) is None
+
+
 def test_a_read_command_younger_than_the_old_release_is_no_baseline(tmp_path):
     """The old program lacks the subcommand: no baseline, unless that release declared the data itself."""
     (tmp_path / 'store.txt').write_text('old\n', encoding='utf-8')
