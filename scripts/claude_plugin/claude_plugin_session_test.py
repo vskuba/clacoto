@@ -116,6 +116,41 @@ def test_session_does_not_offer_inside_a_subagent_payload(tmp_path, monkeypatch)
         assert 'Connect Clacoto to this project?' not in say
 
 
+def test_session_does_not_offer_layer_plugin_or_old_core_checkouts(tmp_path, monkeypatch):
+    """The layer, a plugin and an old `.clacoto/core` checkout are not asked."""
+    from clacoto.project import project_registry as reg
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    layer = _git_repo(tmp_path / 'layer')
+    (layer / 'src' / 'clacoto' / 'project').mkdir(parents=True)
+    (layer / 'src' / 'clacoto' / 'project' / 'project.py').write_text('', encoding='utf-8')
+    plugin = _git_repo(tmp_path / 'plugin')
+    (plugin / '.claude-plugin').mkdir()
+    (plugin / '.claude-plugin' / 'plugin.json').write_text('{}', encoding='utf-8')
+    old = _git_repo(tmp_path / 'old-core')
+    (old / '.clacoto' / 'core').mkdir(parents=True)
+    outside = tmp_path / 'outside-git'
+    outside.mkdir()
+    for folder in (layer, plugin, old, outside):
+        say = claude_plugin_session.claude_plugin_session_say(str(folder))
+        assert 'Connect Clacoto to this project?' not in say
+
+
+def test_session_does_not_offer_a_linked_worktree_of_a_declined_repository(tmp_path, monkeypatch):
+    """The no answer lives on the main checkout and covers its linked worktrees."""
+    import subprocess
+    from clacoto.project import project_registry as reg
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    main = _git_repo(tmp_path / 'main')
+    card = tmp_path / 'card'
+    subprocess.run(['git', '-C', str(main), 'worktree', 'add', '-q', '-b', 'card-1',
+                    str(card)], check=True, capture_output=True)
+    reg.project_registry_decline(main)
+    assert 'Connect Clacoto to this project?' not in \
+        claude_plugin_session.claude_plugin_session_say(str(card))
+
+
 def test_session_never_fails(monkeypatch):
     """Any input — 0: broken JSON and a foreign cwd have no right to break the session."""
     _spawner(monkeypatch)

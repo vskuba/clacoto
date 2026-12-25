@@ -230,6 +230,8 @@ def project_registry_offer(cwd, path=None, data=None) -> str:
     main = project_registry_prepare(given)
     if not main or main in data['declined']:
         return ''
+    if _project_registry_offer_excluded(main):
+        return ''
     return main
 
 
@@ -333,3 +335,23 @@ def _project_registry_write(target: Path, data: dict) -> None:
     tmp.write_text(json.dumps(data, ensure_ascii=False, sort_keys=True, indent=1) + '\n',
                    encoding='utf-8')
     os.replace(tmp, target)
+
+
+def _project_registry_offer_excluded(main) -> bool:
+    """Whether the checkout is the layer, one of its plugins, or an old `.clacoto/core` repository.
+
+    Search: skip offer for layer checkout, plugin checkout, old core repository.
+    """
+    base = Path(main)
+    if (base / '.claude-plugin' / 'plugin.json').is_file():
+        return True
+    if (base / '.clacoto' / 'core').is_dir():
+        return True
+    try:
+        from clacoto.project.project import PROJECT_CLACOTO_LAYER_MARKS
+    except Exception:                       # noqa: BLE001 — the structural names are still known
+        marks = ('clacoto_path.py', 'src/clacoto/project/project.py',
+                 'project_/project_.py', 'tools/dev/project_/project_.py')
+    else:
+        marks = PROJECT_CLACOTO_LAYER_MARKS
+    return any((base / one).exists() for one in marks)
