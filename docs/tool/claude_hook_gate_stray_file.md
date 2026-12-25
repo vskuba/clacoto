@@ -13,7 +13,9 @@ to /tmp" rule stand in the path. The command is parsed for redirects, `tee`, too
 flags and the ImageMagick `import` screen grabber. A target that would appear untracked and
 not ignored in a git work tree is cancelled once. A session root can collect `it.txt` from
 `python -X importtime … 2> it.txt`, `err`, `err2`, `err.txt` or a PNG screenshot; a shell
-`import tool_` can let ImageMagick's `import` grab the screen into a file of that name. The
+`import tool_` can let ImageMagick's `import` grab the screen into a file of that name. The gate's remark and
+its Stop reminder are widgets (`claude_hook_gate_stray_file_widget`,
+`claude_hook_gate_stray_file_stop_widget`) drawn with `widget_plain`. The
 `Stop` half reminds the agent about new untracked files that appeared during the session.
 
 ## 2. Commands
@@ -87,6 +89,6 @@ The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gat
 - The reminder is a `Stop` block, not a hard hold; the next stop is released.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9e313034
-claude_hook_gate_stray_file cb84e401
+page          4fe43601
+claude_hook_gate_stray_file e7995943
 -->

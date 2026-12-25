@@ -275,37 +275,57 @@ def claude_hook_gate_stray_file_targets(command, cwd='.') -> list:
     return list(items.values())
 
 
+def claude_hook_gate_stray_file_widget(verdict) -> Widget:
+    """The stray-file remark as a widget: the blocked targets and the what-to-do as Text parts.
+
+    Search: stray file widget, stray note parts without colour
+
+    The wording is the one the remark always carried. The widget modules are
+    imported here, not at the top, so a silent gate imports no more than before.
+    """
+    from clacoto.widget_.widget import Gap, Text, Widget
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    scratch = str(verdict.get('scratch') or os.environ.get(
+        CLAUDE_HOOK_GATE_STRAY_FILE_SCRATCH_ENV) or '/tmp')
+    parts = [
+        Text(text='Cancelled by the stray-file gate — one time only: the command writes temp output'),
+        Text(text='into a git work tree, where it litters the project root. Temp files belong in /tmp.'),
+        Gap(),
+    ]
+    for item in verdict.get('found') or []:
+        if item.get('kind') == 'import':
+            parts += [Text(text=f"  `import` in bash ({item['cwd']}) is ImageMagick's screen grabber: it writes a"),
+                      Text(text="  file named like its argument into the cwd. For Python use: python -c 'import …'")]
+            continue
+        name = Path(item['target']).name
+        parts.append(Text(text=f"  {item['target']}  →  use {scratch.rstrip('/')}/{name} instead"))
+    parts += [
+        Gap(),
+        Text(text='Move the target to the temp dir (or the session scratch dir), or make it a legit'),
+        Text(text='project file (git add / .gitignore). Retrying the same command passes — the gate'),
+        Text(text='cancels once, it does not hold.'),
+        Text(text=f'The valve for an extreme case: {CLAUDE_HOOK_GATE_STRAY_FILE_PASS}=1 — in the session '
+                  'environment, or prefixed on the command itself.'),
+    ]
+    state = 'import' if any(isinstance(one, dict) and one.get('kind') == 'import'
+                            for one in verdict.get('found') or []) else 'target'
+    return Widget(state=state, parts=tuple(parts))
+
+
 def claude_hook_gate_stray_file_format(verdict) -> str:
-    """The remark for the agent: what was blocked and where the output belongs instead.
+    """The remark for the agent: what was blocked and where the output belongs instead, drawn plain.
 
         Search: stray note text, format the stray file reminder
         """
-    if not verdict.get('block'):
-        return ''
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    scratch = str(verdict.get('scratch') or os.environ.get(
-        CLAUDE_HOOK_GATE_STRAY_FILE_SCRATCH_ENV) or '/tmp')
-    lines = ['Cancelled by the stray-file gate — one time only: the command writes temp output',
-             'into a git work tree, where it litters the project root. Temp files belong in /tmp.', '']
-
-    for item in verdict['found']:
-        if item['kind'] == 'import':
-            lines += [f"  `import` in bash ({item['cwd']}) is ImageMagick's screen grabber: it writes a",
-                      "  file named like its argument into the cwd. For Python use: python -c 'import …'"]
-
-            continue
-
-        name = Path(item['target']).name
-        lines.append(f"  {item['target']}  →  use {scratch.rstrip('/')}/{name} instead")
-
-    lines += ['',
-              'Move the target to the temp dir (or the session scratch dir), or make it a legit',
-              'project file (git add / .gitignore). Retrying the same command passes — the gate',
-              'cancels once, it does not hold.',
-              f'The valve for an extreme case: {CLAUDE_HOOK_GATE_STRAY_FILE_PASS}=1 — in the session '
-              'environment, or prefixed on the command itself.']
-
-    return '\n'.join(lines)
+    return widget_plain(claude_hook_gate_stray_file_widget(verdict))
 
 
 def claude_hook_gate_stray_file_snapshot(data: dict, seen_path=None, now=None) -> None:
@@ -410,12 +430,49 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
     return claude_hook_gate_stray_file_stop_format({'root': root, 'fresh': fresh})
 
 
+def claude_hook_gate_stray_file_stop_widget(payload) -> Widget:
+    """The Stop reminder as a widget: the new files named, and the three ways out.
+
+    Search: stray file stop widget, stop reminder parts without colour
+
+    The wording is the one `_reminder` always carried. The widget modules are
+    imported here, not at the top, so a silent Stop imports no more than before.
+    """
+    from clacoto.widget_.widget import Gap, Text, Widget
+
+    payload = payload or {}
+    if payload.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+    fresh = list(payload.get('fresh') or [])
+    if not fresh and not payload.get('root'):
+        return Widget(state='silent', parts=())
+    shown = fresh[:CLAUDE_HOOK_GATE_STRAY_FILE_LIST]
+    parts = [
+        Text(text=f'Stray-file reminder (one time): new untracked files appeared in '
+                  f'{payload.get("root") or ""} this session:'),
+        Gap(),
+    ]
+    parts += [Text(text=f'  {one}') for one in shown]
+    if len(fresh) > len(shown):
+        parts.append(Text(text=f'  … and {len(fresh) - len(shown)} more'))
+    parts += [
+        Gap(),
+        Text(text='Temp files belong in /tmp: delete them or move them there. If they are legit'),
+        Text(text='project files — commit them or add them to .gitignore. This reminder is given'),
+        Text(text='once; the turn is released.'),
+    ]
+    return Widget(state='stop', parts=tuple(parts))
+
+
 def claude_hook_gate_stray_file_stop_format(payload) -> str:
-    """The Stop reminder text for a fixed `{root, fresh}` input (the approved look).
+    """The Stop reminder text for a fixed `{root, fresh}` input (the approved look), drawn plain.
 
     Search: render stray file stop reminder, approved stray file look
     """
-    return _reminder(str(payload.get('root') or ''), list(payload.get('fresh') or []))
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(claude_hook_gate_stray_file_stop_widget(payload))
 
 
 def _fresh_files(root: str, entries) -> set:
@@ -444,24 +501,6 @@ def _fresh_files(root: str, entries) -> set:
             fresh.add(one)
 
     return fresh
-
-
-def _reminder(root: str, fresh: list) -> str:
-    """The Stop reminder text: the new files named, and the three ways out."""
-    shown = fresh[:CLAUDE_HOOK_GATE_STRAY_FILE_LIST]
-    lines = [f'Stray-file reminder (one time): new untracked files appeared in {root} this session:',
-             '']
-    lines += [f'  {one}' for one in shown]
-
-    if len(fresh) > len(shown):
-        lines.append(f'  … and {len(fresh) - len(shown)} more')
-
-    lines += ['',
-              'Temp files belong in /tmp: delete them or move them there. If they are legit',
-              'project files — commit them or add them to .gitignore. This reminder is given',
-              'once; the turn is released.']
-
-    return '\n'.join(lines)
 
 
 def _segments(command: str) -> list:
