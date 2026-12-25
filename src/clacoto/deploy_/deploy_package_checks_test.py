@@ -44,12 +44,12 @@ def test_a_check_never_reaches_the_persons_tmux_server(tmp_path, monkeypatch):
 def test_hanging_check_times_out_and_is_killed(tmp_path, monkeypatch):
     """A check over its limit times out through the limit passed to communicate and is killed."""
     new_python, _ = _env(tmp_path, 'new', {'hang': 'sleep 30\n'})
-    killed = []
-    proc = _FakeHangingProc()
+    killed, procs = [], []
 
     def fake_popen(argv, **kwargs):
-        proc.argv = argv
-        return proc
+        procs.append(_FakeHangingProc())
+        procs[-1].argv = argv
+        return procs[-1]
 
     monkeypatch.setattr(checks_module.subprocess, 'Popen', fake_popen)
     monkeypatch.setattr(checks_module.os, 'killpg',
@@ -59,8 +59,8 @@ def test_hanging_check_times_out_and_is_killed(tmp_path, monkeypatch):
         [], new_python, '', str(tmp_path))
     assert 'package demo check slow failed' in out['error']
     assert 'timed out after 0.25 s' in out['error']
-    assert proc.timeouts == [0.25, 5]
-    assert killed == [(proc.pid, signal.SIGKILL)]
+    assert [proc.timeouts for proc in procs] == [[0.25, 5], [0.25, 5]], 'one more try, killed as the first'
+    assert killed == [(proc.pid, signal.SIGKILL) for proc in procs]
 
 
 def test_previous_environment_cannot_read_new_data_stops_with_two_releases(tmp_path):
@@ -120,6 +120,23 @@ def test_a_slow_previous_environment_is_not_called_unreadable_data(tmp_path):
     assert 'package demo data store' in out['error']
     assert 'did not answer in time' in out['error']
     assert 'two releases' not in out['error']
+
+
+def test_a_command_that_ran_out_of_time_gets_one_more_try_alone(monkeypatch):
+    """A busy machine is not a broken release: the second answer counts, and there is no third."""
+    tries = []
+
+    def answer(record, _python):
+        tries.append(record.name)
+        late = record.name == 'slow' or tries.count(record.name) == 1
+        return {'ok': not late, 'kind': 'check', 'label': record.name,
+                'error': f'{checks_module.PACKAGE_TIMED_OUT} 1 s' if late else ''}
+    monkeypatch.setattr(checks_module, '_package_check_one', answer)
+    busy, slow = (CheckRecord(name=one, command='run', package='demo') for one in ('busy', 'slow'))
+    out = deploy_package_checks_run([busy], [], '', '')
+    assert (out['error'], out['checks'], tries) == ('', ['busy'], ['busy', 'busy'])
+    out = deploy_package_checks_run([slow], [], '', '')
+    assert out['error'] and tries.count('slow') == 2
 
 
 def test_real_file_stays_byte_for_byte_and_temp_copy_is_removed(tmp_path, monkeypatch):

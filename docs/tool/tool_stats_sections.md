@@ -120,47 +120,44 @@ names the three sources; a candidate that has not run enough is not shown.
 
 ## 5. Time
 
-Where the time of Claude Code sessions goes. The collector `tool_stats_time` reads the transcripts
-and turns gaps and tool calls into a fixed category set: model, human, tests, land, poll,
-subagent, and the rest of the palette. It buckets seconds per day, hour of day, project and
-operation. Widgets: counted hours, pauses, blocked on subagents, human wait, landing
-and integrate, the where-the-time-goes ranking (`hbars`), time across the window, when the top
-cut happens and the longest operations. The category
-order and labels are `TOOL_STATS_TIME_ORDER` and `TOOL_STATS_TIME_CATEGORIES`; the full order is
-`model`, `human`, `tests`, `land`, `subagent`, `poll`, `build`, `files`, `web`, `vcs`, `tools`,
-`shell`, `other`. The tail rides the categorical ramp `cat7`…`cat13` so no two donut slices share
-a colour.
+Where the time of Claude Code sessions goes. The collector `tool_stats_time` reads the transcripts and turns
+gaps and tool calls into a fixed category set: model, human, tests, land, poll, subagent, and the rest of the
+palette. It buckets seconds per day, hour of day, project and operation. Widgets: counted hours, pauses,
+blocked on subagents, human wait, landing and integrate, the where-the-time-goes ranking (`hbars`), time
+across the window, when the top cut happens and the longest operations. The category order and labels are
+`TOOL_STATS_TIME_ORDER` and `TOOL_STATS_TIME_CATEGORIES`; the full order is `model`, `human`, `tests`, `land`,
+`subagent`, `poll`, `build`, `files`, `web`, `vcs`, `tools`, `shell`, `other`. The tail rides the categorical
+ramp `cat7`…`cat13` so no two donut slices share a colour.
 
-A wait gap is capped at `TOOL_STATS_TIME_WAIT_CAP` (1800 s) and a model gap at
-`TOOL_STATS_TIME_MODEL_CAP` (3600 s); a longer model gap is a hole in a resumed session, not
-thinking. The cache is `~/.cache/clacoto/stats-time.json` (version 13, `TOOL_STATS_TIME_CACHE_V`); the op table
-keeps `TOOL_STATS_TIME_OPS_PER_SESSION` (8) operations per session and
-`TOOL_STATS_TIME_OPS_PER_DAY` (10) longest operations per day in the model, and the normalized
-command heads keep 20 per session day and category. Background loops are counted when the watcher covers at least 6 hours and 70%
-of the session; they move to `loops_map` and leave the lead metrics. `heads` is the per-day top-five `<category>|<normalised head>` map; the classifier rules are
-`TOOL_STATS_TIME_RULES`; `__clacoto_retro_channel__` marks a configured subagent channel. Each
-time tile states its value and its change against the previous interval; no target threshold is
+A wait gap is capped at `TOOL_STATS_TIME_WAIT_CAP` (1800 s) and a model gap at `TOOL_STATS_TIME_MODEL_CAP`
+(3600 s); a longer model gap is a hole in a resumed session, not thinking. The cache is
+`~/.cache/clacoto/stats-time.json` (version 13, `TOOL_STATS_TIME_CACHE_V`); the op table keeps
+`TOOL_STATS_TIME_OPS_PER_SESSION` (8) operations per session and `TOOL_STATS_TIME_OPS_PER_DAY` (10) longest
+operations per day in the model, and the normalized command heads keep 20 per session day and category.
+Background loops are counted when the watcher covers at least 6 hours and 70% of the session; they move to
+`loops_map` and leave the lead metrics. `heads` is the per-day top-five `<category>|<normalised head>` map;
+the classifier rules are `TOOL_STATS_TIME_RULES`; `__clacoto_retro_channel__` marks a configured subagent
+channel. Each time tile states its value and its change against the previous interval; no target threshold is
 attached to poll, subagent, human wait, landing or the other categories.
 
-Tests that ran inside another call are tests: `tool_stats_time_test_runs` reads the intervals of every
-suite of a session from the `tests.run` rows of the journal, and the part of a landing, a wait or a
-script that a suite covered moves to `tests`. The record keeps the stretches of its calls (`spans`,
-from `TOOL_STATS_TIME_SPAN_MIN`, 2 s); `TOOL_STATS_TIME_OWN` names the categories nothing is taken
-from: tests, model and human. The sum of the categories does not change.
+Tests that ran inside another call are tests: `tool_stats_time_test_runs` reads the intervals of every suite
+of a session from the `tests.run` rows of the journal, and the part of a landing, a wait or a script that a
+suite covered moves to `tests`. The record keeps the stretches of its calls (`spans`, from
+`TOOL_STATS_TIME_SPAN_MIN`, 2 s); `TOOL_STATS_TIME_OWN` names the categories nothing is taken from: tests,
+model and human. The sum of the categories does not change.
 
-The categories and the day chart are generated from `TOOL_STATS_TIME_RULES`; `TOOL_STATS_TIME_SERIES`
-and `TOOL_STATS_TIME_CATS` name the series and categories, and a rule change raises
-`TOOL_STATS_TIME_CACHE_V`. A session is a background loop when it counted at least 6 hours and 70%
-of that was `poll`. Buckets are `hr_<category>`, `hr_total`, `hr_active`, `hr_wait`, `hr_loop` and
-`loops`; `tool_durs` carries the measured land and tests op seconds. Parallel tool_use blocks split
-the gap evenly; a background task (`run_in_background`, `toy-board wait`, a subagent) is credited
-only for the stretch the session blocked on it, via `tool_result` or a `<task-notification>` row
-naming its `tool-use-id`, and a bare waiter in the background is `subagent`, not `poll`; a subagent's own rows (`isSidechain`) are skipped. A human wait counts up
-to the wait cap per gap and the rest lands in `hr_wait`; `hr_total` is the time the session spent.
-`AskUserQuestion` is a human wait by its tool name; `job_output` and `job_kill` are classified by
-their argument head. The widget kinds are `verdict`, `kpi`, `flags`, `hbars`, `timeseries`, `table`
-and `heatmap`; a 24 h window reads the `profile`
-hour map (`'00'`…`'23'`) and labels ticks `HH:00` or `HH:MM`.
+The categories and the day chart are generated from `TOOL_STATS_TIME_RULES`; `TOOL_STATS_TIME_SERIES` and
+`TOOL_STATS_TIME_CATS` name the series and categories, and a rule change raises `TOOL_STATS_TIME_CACHE_V`. A
+session is a background loop when it counted at least 6 hours and 70% of that was `poll`. Buckets are
+`hr_<category>`, `hr_total`, `hr_active`, `hr_wait`, `hr_loop` and `loops`; `tool_durs` carries the measured
+land and tests op seconds. Parallel tool_use blocks split the gap evenly; a background task
+(`run_in_background`, `toy-board wait`, a subagent) is credited only for the stretch the session blocked on
+it, via `tool_result` or a `<task-notification>` row naming its `tool-use-id`, and a bare waiter in the
+background is `subagent`, not `poll`; a subagent's own rows (`isSidechain`) are skipped. A human wait counts
+up to the wait cap per gap and the rest lands in `hr_wait`; `hr_total` is the time the session spent.
+`AskUserQuestion` is a human wait by its tool name; `job_output` and `job_kill` are classified by their
+argument head. The widget kinds are `verdict`, `kpi`, `flags`, `hbars`, `timeseries`, `table` and `heatmap`; a
+24 h window reads the `profile` hour map (`'00'`…`'23'`) and labels ticks `HH:00` or `HH:MM`.
 
 ## 6. Retro
 
@@ -219,26 +216,25 @@ interval; no target threshold is attached to debt change or fresh repos.
 
 ## 9. Hooks & gates
 
-The hook events from the unified journal: denies, conversions to search, followed decisions, gate
-friction, budget overruns, the release valve and slow events. The section is collected by the base
-from the journal's hook records; it has no separate collector module in `tool_`. A hook that
-cannot compute still releases the turn; its failure is a visible event, not a missing row. A deny is converted when a search (`find.show`) follows it in the same session within
-`TOOL_STATS_GATE_WINDOW_MIN` (10) minutes and the same action then passes: an explicit `allow` of
-the same gate on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within
-10 minutes of the search. A silent gate pass writes no `gate.decision`, so the successful-run
-branch is what makes a find-first conversion observable — except the second try of a
-`cancel_once` gate, which the dispatcher remembers in its pending-cancel state and journals
-as a `second_try` verdict (the `Second try passes` KPI is `second_try` over `cancel_once`).
-Each gate row carries `[deny, ask, cancel_once, allow, valve, searched, converted, followed,
-second_try]`; `dur_from` names the event durations for
-the median/p95 chart, and `gate.stray_file` is the stray-facts row; a gate with no declared follow shows
-silence, never a 0% score. "Valve right after deny" flags an `allow` released by a valve within 10
-minutes of a deny of the same gate in the same session. The section reports values and their
-change against the previous interval; no target threshold is attached to followed denies, valve
-after deny or hook over budget.
+The hook events from the unified journal: denies, conversions to search, followed decisions, gate friction,
+budget overruns, the release valve and slow events. The section is collected by the base from the journal's
+hook records; it has no separate collector module in `tool_`. A hook that cannot compute still releases the
+turn; its failure is a visible event, not a missing row. A deny is converted when a search (`find.show`)
+follows it in the same session within `TOOL_STATS_GATE_WINDOW_MIN` (10) minutes and the same action then
+passes: an explicit `allow` of the same gate on the same key, or a successful run (`rc=0`) of a tool the
+search surfaced, within 10 minutes of the search. A silent gate pass writes no `gate.decision`, so the
+successful-run branch is what makes a find-first conversion observable — except the second try of a
+`cancel_once` gate, which the dispatcher remembers in its pending-cancel state and journals as a `second_try`
+verdict (the `Second try passes` KPI is `second_try` over `cancel_once`). Each gate row carries `[deny, ask,
+cancel_once, allow, valve, searched, converted, followed, second_try]`; `dur_from` names the event durations
+for the median/p95 chart, and `gate.stray_file` is the stray-facts row; a gate with no declared follow shows
+silence, never a 0% score. "Valve right after deny" flags an `allow` released by a valve within 10 minutes of
+a deny of the same gate in the same session. The section reports values and their change against the previous
+interval; no target threshold is attached to followed denies, valve after deny or hook over budget.
 
 `tool_stats_lekalo14` fills the section `lekalo14` from the `lekalo14.check` events (`deploy_lekalo14`): runs,
-failed runs, errors and seconds of a day are sums, the size of a description is the last run's; `items.runs` holds the newest 500.
+failed runs, errors and seconds of a day are sums, the size of a description is the last run's; `items.runs`
+holds the newest 500.
 
 ## 10. Events
 
@@ -306,7 +302,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d2a6c60c
+page          c1b64a48
 tool_stats_events d2f30d2b  unverified
 tool_stats_lekalo14 a76a2252  unverified
 tool_stats_lint 431240d5

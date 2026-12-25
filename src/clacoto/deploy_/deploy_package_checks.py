@@ -62,7 +62,9 @@ _ENV_DROP_NAMES = frozenset((
 _ENV_DROP_PREFIXES = ('CLACOTO_', 'TOOL_USAGE_', 'TOOL_FIND_', 'CLAUDE_PLUGIN_', 'PYTEST_',
                       'PYTHON')
 
-# The program is there and does not know the subcommand: argparse answers so.
+# A command that did not answer in its time; the word every reader of the answer looks for.
+# And: the program is there and does not know the subcommand: argparse answers so.
+PACKAGE_TIMED_OUT = 'timed out after'
 PACKAGE_COMMAND_UNKNOWN = 'exit code 2: that version does not know the command'
 
 
@@ -180,15 +182,16 @@ def deploy_package_checks_run(checks, data, new_python, old_python, project_dir=
         else str(Path.cwd())
     real_home = Path.home()
     results = {}
+
+    def one_task(kind, record):
+        if kind == 'check':
+            return _package_check_one(record, new_python)
+        return _package_data_one(record, new_python, old_python, project, real_home, list(old_data))
+
     with ThreadPoolExecutor(max_workers=min(8, len(tasks))) as pool:
         futures = {}
         for index, (kind, record) in enumerate(tasks):
-            if kind == 'check':
-                future = pool.submit(_package_check_one, record, new_python)
-            else:
-                future = pool.submit(_package_data_one, record, new_python, old_python,
-                                     project, real_home, list(old_data))
-            futures[future] = (index, kind, record)
+            futures[pool.submit(one_task, kind, record)] = (index, kind, record)
         for future in futures:
             index, kind, record = futures[future]
             try:
@@ -200,6 +203,11 @@ def deploy_package_checks_run(checks, data, new_python, old_python, project_dir=
                     'label': f'{record.package or "?"} {record.name}',
                     'no_baseline': '',
                 }
+    # The checks run side by side, so a slow answer may only mean a busy machine: it gets a second
+    # try alone, and only a command that is slow by itself stops the release.
+    for index, (kind, record) in enumerate(tasks):
+        if PACKAGE_TIMED_OUT in str((results.get(index) or {}).get('error') or ''):
+            results[index] = one_task(kind, record)
     errors = []
     for index in range(len(tasks)):
         one = results.get(index) or {}
@@ -267,7 +275,7 @@ def _package_data_one(record: DataRecord, new_python, old_python, project_dir,
         if old_record is None and why == PACKAGE_COMMAND_UNKNOWN:
             return {'ok': False, 'kind': 'data', 'label': label, 'error': '',
                     'no_baseline': label}          # the read command is younger than that release
-        if why.startswith('timed out'):
+        if why.startswith(PACKAGE_TIMED_OUT):
             return {'ok': False, 'kind': 'data', 'label': label,
                     'error': f'package {record.package or "?"} data {record.name}: the previous '
                              f'environment did not answer in time ({why}); it says nothing about '
@@ -376,7 +384,7 @@ def _run_package_command(python_path, command, *, home, cwd, timeout, stdin='',
         stdout, stderr = proc.communicate(input=stdin, timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_process_group(proc)
-        return f'timed out after {timeout:g} s'
+        return f'{PACKAGE_TIMED_OUT} {timeout:g} s'
     if proc.returncode != exit_code:
         if proc.returncode == 2 and 'invalid choice:' in (stderr or ''):
             return PACKAGE_COMMAND_UNKNOWN
