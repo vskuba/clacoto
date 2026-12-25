@@ -1,106 +1,55 @@
-"""Golden test of the approved terminal looks: each sample input vs its `.ans` file.
+"""Proof of the approved core hook looks: one sample family per hook, declared by file name.
 
-The contract `src/clacoto/hook_/claude_hook/hook_widgets.json` names, for every human-visible hook of the
-core, the renderer and the samples beside it. A sample is a fixed JSON input and the exact
-output (ANSI colours included). This test renders the fixed input with the **current** renderer
-and compares byte for byte: a changed renderer without a re-approved look fails here.
+Every sample is `widgets/<hook id>_<state>.json` beside its expected draw `.ans`; the single
+silent sample is `<hook id>_silent.json` without an `.ans`. `widget_proof` checks the file
+names, the widget states, the exact bytes and that every hook has both a speaking and a silent
+sample. The owner-approved three-step recipe and the old data without bars are still named here.
 
-After an approved renderer change regenerate the goldens with:
-
-    CLACOTO_HOOK_WIDGETS_BLESS=1 ... pytest src/clacoto/hook_/claude_hook/tests/claude_hook_widgets_test.py
-
-Search: hook widgets golden test, approved terminal output, regenerate hook samples
+Search: hook widgets proof test, approved terminal output, hook sample file names
 """
-import importlib
 import json
-import os
 from pathlib import Path
 
+from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_widget
+from clacoto.hook_.claude_hook.claude_hook_tool_stats import claude_hook_tool_stats_widget
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_code_review import claude_hook_gate_code_review_widget
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy import claude_hook_gate_deploy_widget
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import claude_hook_gate_find_first_widget
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_shared_tmp import claude_hook_gate_shared_tmp_widget
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file import claude_hook_gate_stray_file_widget
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_test_sandbox import claude_hook_gate_test_sandbox_widget
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_exists_check import (
+    claude_hook_gate_tool_exists_check_widget)
+from clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_shadow import claude_hook_gate_tool_shadow_widget
+from clacoto.tool_.outcome.outcome_draft import outcome_draft_widget
+from clacoto.tool_.tool_loop_creation import tool_loop_creation_widget
+from clacoto.widget_.widget_proof import widget_proof
+
 HERE = Path(__file__).resolve().parent.parent
-CONTRACT = HERE / 'hook_widgets.json'
-BLESS_ENV = 'CLACOTO_HOOK_WIDGETS_BLESS'
+WIDGETS = {
+    'find_first': claude_hook_gate_find_first_widget,
+    'tool_exists': claude_hook_gate_tool_exists_check_widget,
+    'tool_shadow': claude_hook_gate_tool_shadow_widget,
+    'code_review': claude_hook_gate_code_review_widget,
+    'shared_tmp': claude_hook_gate_shared_tmp_widget,
+    'test_sandbox': claude_hook_gate_test_sandbox_widget,
+    'deploy': claude_hook_gate_deploy_widget,
+    'stray_file': claude_hook_gate_stray_file_widget,
+    'recipe_show': claude_hook_recipe_show_widget,
+    'loop': tool_loop_creation_widget,
+    'outcome': outcome_draft_widget,
+    'tool_stats': claude_hook_tool_stats_widget,
+}
 
 
-def test_approved_samples_match_the_current_renderers():
-    """Every sample of the contract renders to its approved golden output, byte for byte."""
-    contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
-    failures = []
-    for hook in contract.get('hooks') or []:
-        for sample in hook.get('samples') or []:
-            if sample.get('kind') == 'historical':
-                continue
-            spec = sample.get('renderer') or hook.get('renderer')
-            input_path = CONTRACT.parent / sample['input']
-            golden_path = CONTRACT.parent / sample['golden']
-            got = _render(spec, json.loads(input_path.read_text(encoding='utf-8')))
-            if os.environ.get(BLESS_ENV) == '1':
-                golden_path.write_text(got, encoding='utf-8')
-            expected = golden_path.read_text(encoding='utf-8')
-            if got != expected:
-                failures.append(f"{hook['id']}/{sample['id']}: renderer output differs from {sample['golden']}")
-    assert not failures, '\n'.join(failures)
-
-
-def test_every_sample_file_is_present_and_named_in_the_contract():
-    """No sample points at a missing input/golden and no orphan sample files linger."""
-    contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
-    named = set()
-    for hook in contract.get('hooks') or []:
-        for sample in hook.get('samples') or []:
-            named.add(sample['input'])
-            named.add(sample['golden'])
-            assert (CONTRACT.parent / sample['input']).is_file(), sample['input']
-            assert (CONTRACT.parent / sample['golden']).is_file(), sample['golden']
-    widgets = CONTRACT.parent / 'widgets'
-    present = {path.relative_to(CONTRACT.parent).as_posix()
-               for path in widgets.glob('*') if path.is_file()}
-    assert present == named, sorted(present - named) + sorted(named - present)
-
-def test_every_declared_state_has_a_sample_and_the_sample_reaches_it():
-    """Completeness: each renderer state has a sample, and the sample resolves to that state."""
-    from clacoto.clacoto.clacoto_hook_widgets import (clacoto_hook_widgets_state_of,
-                                                       clacoto_hook_widgets_state_ids,
-                                                       clacoto_hook_widgets_verify_declaration)
-    issues = clacoto_hook_widgets_verify_declaration(CONTRACT)
-    assert not issues, '\n'.join(issues)
-    contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
-    for hook in contract.get('hooks') or []:
-        ids = clacoto_hook_widgets_state_ids(hook.get('states'))
-        sample_ids = [sample['id'] for sample in hook.get('samples') or []]
-        assert set(ids) == set(sample_ids), (hook['id'], ids, sample_ids)
-        for sample in hook.get('samples') or []:
-            value = json.loads((CONTRACT.parent / sample['input']).read_text(encoding='utf-8'))
-            assert clacoto_hook_widgets_state_of(hook['state_of'], value) == sample['id'], (
-                hook['id'], sample['id'])
-
-
-def test_every_declared_text_is_plain_english():
-    """The base is English only: titles and notes are plain strings without a second language."""
-    contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
-    for hook in contract['hooks']:
-        texts = [hook['title'], hook['what'],
-                 *(sample[field] for sample in hook.get('samples') or [] for field in ('label', 'note'))]
-        for text in texts:
-            assert isinstance(text, str) and text, hook['id']
-            assert not any('\u0400' <= char <= '\u04ff' for char in text), text
-
-
-def test_the_search_hint_contract_keeps_the_owner_approved_skew_samples():
-    """The three-step sample and the no-bar old data are declared by name."""
-    contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
-    hint = next(hook for hook in contract['hooks'] if hook['id'] == 'recipe_show')
-    samples = {sample['id']: sample for sample in hint['samples']}
-    primary = json.loads((CONTRACT.parent / samples['mixed-chain']['input']).read_text(encoding='utf-8'))
+def test_the_twelve_core_hook_samples_are_proven():
+    """All twelve hooks' speaking and silent samples pass `widget_proof`; the skew samples stay named."""
+    assert widget_proof(HERE / 'widgets', WIDGETS) == []
+    primary = json.loads((HERE / 'widgets' / 'recipe_show_mixed-chain.json').read_text(encoding='utf-8'))
     steps = primary['shown'][0]['steps']
     assert [step['text'] for step in steps] == [
         'take a screenshot of a page', 'query the stage database', 'translate a poem into Klingon']
     assert [step['verdict'] for step in steps] == ['confident', 'confident', 'none']
-    old_data = json.loads((CONTRACT.parent / samples['old-data']['input']).read_text(encoding='utf-8'))
+    old_data = json.loads((HERE / 'widgets' / 'recipe_show_old-data.json').read_text(encoding='utf-8'))
     choices = old_data['shown'][0]['steps'][0]['choices']
     assert choices and all('weight' not in row and 'confidence' not in row for row in choices)
-
-
-def _render(spec: str, value):
-    module, _, func = spec.partition(':')
-    target = getattr(importlib.import_module(module), func)
-    return str(target(value))

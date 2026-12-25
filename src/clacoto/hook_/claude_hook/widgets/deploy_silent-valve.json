@@ -1,7 +1,0 @@
-{
-  "deploy": true,
-  "stopped": 0,
-  "why": "gate released via CLAUDE_GATE_DEPLOY_PASS",
-  "root": "/tmp/acme",
-  "valve": "env"
-}
