@@ -81,6 +81,15 @@ def test_a_hook_file_nothing_registers_is_a_look(tmp_path):
     assert 'a hook file no registry calls' in found[0]['what']
 
 
+def test_a_hook_its_package_registers_is_not_debt(tmp_path):
+    """An add-on lists its checks in `hook_/hook.py`; only the file no record names is reported."""
+    found = deploy_hooks(_repo(tmp_path, [], {
+        'src/clacoto_toy/hook_/hook.py': "HOOKS = [Record(run='clacoto_toy.hook_.claude_hook.claude_hook_stub_ok:x')]\n",
+        'src/clacoto_toy/hook_/claude_hook/claude_hook_stub_ok.py': _stub(_card('Stop')),
+        'src/clacoto_toy/hook_/claude_hook/claude_hook_stub_orphan.py': _stub(_card('Stop'))}))
+    assert [one['where'].rpartition('/')[2] for one in found] == ['claude_hook_stub_orphan.py']
+
+
 def test_a_card_of_another_event_than_the_registry_is_a_stop(tmp_path):
     """The card and the wiring disagree about where the hook stands — the answer lands unread."""
     found = deploy_hooks(_repo(

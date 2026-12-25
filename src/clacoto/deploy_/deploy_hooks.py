@@ -385,10 +385,14 @@ def _of_argument(one: dict, dispatch: dict) -> list:
 
 
 def _hook_files(base: Path) -> list:
-    """The hook files of the tree: the wiring registers them or they carry a card; plumbing,
-    helpers and tests left out. Absolute paths — the answer reads the repo's own `hooks.json`."""
-    spot = base / DEPLOY_HOOKS_REGISTRY[0]
-    return [one for one in file_walk(spot, ('.py',)) if code_lint_is_hook(one)]
+    """The hook files of the tree nothing but `hooks.json` could call: they carry a card or the hook name;
+    plumbing, helpers and tests left out, and so is a file its package registers in `hook_/hook.py`."""
+    out = [one for one in file_walk(base / DEPLOY_HOOKS_REGISTRY[0], ('.py',)) if code_lint_is_hook(one)]
+    for spot in sorted(base.glob('src/*/hook_')):
+        declared = spot / 'hook.py'
+        text = declared.read_text(encoding='utf-8') if declared.is_file() else ''
+        out += [one for one in file_walk(spot, ('.py',)) if code_lint_is_hook(one) and f'.{one.stem}:' not in text]
+    return out
 
 
 def _wiring_findings(wired: dict, on_disk: set, base: Path) -> list:

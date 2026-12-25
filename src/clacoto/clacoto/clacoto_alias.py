@@ -342,7 +342,7 @@ CLACOTO_ALIASES = (
                     'CLACOTO_SUBMODULE_DIR; the rename-era submodule home, still the address of a pinned '
                     'copy in the sibling repos — it goes with the same layout sweep as py_modules'),
     DeprecatedAlias('claude_hook', 'clacoto.hook_.claude_hook', 'module',
-                    'hooks/claude_hook/__init__.py:13', '2026-12-25', '2027-03-15',
+                    'hooks/claude_hook/__init__.py:8', '2026-12-25', '2027-03-15',
                     'the core hooks stand in the package next to their registration; the released add-ons '
                     'still import the plumbing by the former address'),
     DeprecatedAlias('claude_plugin.claude_plugin_ext', 'clacoto.claude_.claude_plugin_ext', 'module',

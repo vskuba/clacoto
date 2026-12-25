@@ -29,7 +29,7 @@ def test_glance_counts_namespaces_modules_tests_tables_skills(tmp_path):
     assert '<div class="stats">' in out
     assert '<b>6</b><span>namespaces</span>' in out
     assert '<b>2</b><span>tools namespaces</span>' in out
-    assert '<b>10</b><span>modules</span>' in out
+    assert '<b>11</b><span>modules</span>' in out
     assert '<b>1</b><span>tests</span>' in out
     assert '<b>2</b><span>hook checks</span>' in out
     assert '<b>3</b><span>event rows</span>' in out
@@ -53,7 +53,7 @@ def test_namespaces_map_chips_carry_reliable_subjects_and_escape(tmp_path):
     assert '>weird_</button>' in out
     assert 'Another `subject` line.' not in out  # the arbitrary module is not read
     assert '6 namespaces' in out
-    assert 'Show all 5 namespaces' in out
+    assert 'Show all 6 namespaces' in out
 
 
 def test_namespaces_group_mapped_namespaces_into_families(tmp_path):
