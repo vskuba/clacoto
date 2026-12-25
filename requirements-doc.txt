@@ -1,2 +1,2 @@
 # The document extra: PDF and font tooling lives in clacoto-tools.
-clacoto-tools[doc]>=1.0.1,<2
+clacoto-tools[doc]>=1.0.2,<2

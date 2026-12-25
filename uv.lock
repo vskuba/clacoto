@@ -753,7 +753,7 @@ wheels = [
 
 [[package]]
 name = "clacoto"
-version = "0.1.137"
+version = "0.1.138"
 source = { editable = "." }
 dependencies = [
     { name = "clacoto-tools" },
@@ -797,7 +797,7 @@ provides-extras = ["tools", "doc", "vision", "rerank", "dev"]
 
 [[package]]
 name = "clacoto-tools"
-version = "1.0.1"
+version = "1.0.2"
 source = { editable = "clacoto-tools" }
 dependencies = [
     { name = "cryptography" },
