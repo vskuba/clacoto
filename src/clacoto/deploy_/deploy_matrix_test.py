@@ -265,7 +265,11 @@ def _matrix_repo(tmp_path, dep, seen=None) -> Path:
         '[project]\nname = "matrix-repo"\nversion = "0.1.0"\n'
         'dependencies = ["fakedep>=1.0.0,<2"]\n', encoding='utf-8')
     # The launcher starts every test with pytest, so the probe suite is a pytest test
-    # recording the imported version into the seen file baked in by the fixture.
+    # recording the imported version into the seen file baked in by the fixture. The land
+    # venv bridges only the fallback interpreter's site-packages: the editable install's
+    # finder is not re-processed there, so `clacoto_tools` (the pytest11 entry point) is
+    # missing and pytest dies before any test runs. The probe needs pytest alone, so
+    # plugin autoload is off — the isolation plugin never mattered to it.
     seen_line = f"SEEN = {str(seen)!r}\n" if seen else "SEEN = ''\n"
     (repo / 'test_check.py').write_text(
         'from pathlib import Path\nimport fakedep\n'
@@ -279,8 +283,11 @@ def _matrix_repo(tmp_path, dep, seen=None) -> Path:
         encoding='utf-8')
     _matrix_git(repo, 'add', '-A')
     _matrix_git(repo, 'commit', '-qm', 'base files')
-    _matrix_profile(repo, test='{python} -m pytest -q -p no:cacheprovider test_check.py',
-             matrix_deps=['fakedep'], matrix_source={'fakedep': str(dep)})
+    _matrix_profile(
+        repo,
+        test='PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 {python} -m pytest -q '
+             '-p no:cacheprovider test_check.py',
+        matrix_deps=['fakedep'], matrix_source={'fakedep': str(dep)})
     _matrix_git(repo, 'checkout', '-qb', 'feature')
     _matrix_commit(repo, 'note.txt', 'feature change\n', 'feature change')
     _matrix_git(repo, 'checkout', '-q', 'master')
