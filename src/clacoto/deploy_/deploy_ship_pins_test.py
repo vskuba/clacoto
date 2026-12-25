@@ -1,6 +1,7 @@
 """Tests for `deploy_ship_pins`: consumer pin discovery, rewriting and idempotent resume."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -252,3 +253,38 @@ def test_library_then_consumer_switch_once_with_the_new_pin(tmp_path, monkeypatc
     packages = {one['name']: one for one in second['release']['packages']}
     assert packages['clacoto']['commit'] == library_head
     assert ds._ship_current_stamp(second['data_dir']) == switches[0]
+
+
+def test_library_nobody_pins_ships_as_today(tmp_path, monkeypatch):
+    """A library with no installed consumer pin builds and switches in the same run."""
+    library, _remote = _make_repo(tmp_path, name='clacoto')
+    _feature(library)
+    _fake_bins(tmp_path, monkeypatch)
+
+    res = ds.deploy_ship(library, ['feature'], push=True,
+                         worktree_root=tmp_path / 'base',
+                         claude_home=tmp_path / 'claude')
+
+    assert res['ok'], res['error']
+    assert _row(res, 'switch')['result'] == 'ok'
+    assert 'pinned_library' not in res
+
+
+def test_a_consumer_package_ships_as_today_while_it_pins_a_library(tmp_path, monkeypatch):
+    """A package nobody pins releases even when it pins another library in its own files."""
+    library, library_remote = _make_repo(tmp_path, name='clacoto')
+    old = _git(library, 'rev-parse', 'master')
+    consumer, _consumer_remote, _consumer_head = _make_release_package(
+        tmp_path / 'consumer', 'consumer', '1.0.0', profile={})
+    _pin_git_files(consumer, 'clacoto', str(library_remote), old)
+    _git(consumer, 'add', '-A')
+    _git(consumer, 'commit', '-qm', 'pin library')
+    _git(consumer, 'push', '-q', 'origin', 'master')
+    _fake_bins(tmp_path, monkeypatch)
+
+    res = ds.deploy_ship(consumer, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=tmp_path / 'claude')
+
+    assert res['ok'], res['error']
+    assert _row(res, 'switch')['result'] == 'ok'
+    assert 'pinned_library' not in res
