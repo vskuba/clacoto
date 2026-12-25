@@ -171,7 +171,7 @@ def claude_hook_gate_test_sandbox_runs(command) -> bool:
     return any(_tests_sandbox_segment_runs(segment) for segment in claude_hook_argv_split(command))
 
 
-def claude_hook_gate_test_sandbox_widget(verdict) -> Widget:
+def claude_hook_gate_test_sandbox_widget(verdict) -> 'Widget':
     """The sandbox note as a widget: the warning, the wrapper command, and the opt-out.
 
     Search: test sandbox widget, wrapper note parts without colour

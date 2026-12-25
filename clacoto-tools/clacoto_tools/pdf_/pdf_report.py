@@ -340,8 +340,8 @@ def _clamp_inline_max(body: str, cap: float) -> str:
                 return decl.group(0)
             return f'max-height:min({cap:g}mm,{decl.group(1).strip()})'
 
-        return f'style={quote}{re.sub(r"max-height\s*:\s*([^;\"]+)", fix_decl, value,
-                                      flags=re.I)}{quote}'
+        fixed = re.sub(r"max-height\s*:\s*([^;\"]+)", fix_decl, value, flags=re.I)
+        return f'style={quote}{fixed}{quote}'
 
     def fix_tag(match):
         return re.sub(r'''style\s*=\s*(["'])(.*?)\1''', fix_style, match.group(0),

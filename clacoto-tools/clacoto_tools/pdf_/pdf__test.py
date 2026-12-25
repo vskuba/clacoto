@@ -467,7 +467,7 @@ def _pypdf_modules():
 
 # ————— construction helpers —————
 
-def _page_stream(data: bytes, writer: PdfWriter):
+def _page_stream(data: bytes, writer: 'PdfWriter'):
     stream = DecodedStreamObject()
     stream.set_data(data)
     return writer._add_object(stream)  # the private registry: pdfium does not see inline streams

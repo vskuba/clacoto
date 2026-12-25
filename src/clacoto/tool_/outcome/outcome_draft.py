@@ -283,7 +283,7 @@ def outcome_draft_block_format(lines) -> str:
     ])
 
 
-def outcome_draft_widget(payload: dict) -> Widget:
+def outcome_draft_widget(payload: dict) -> 'Widget':
     """The Stop gate's draft block as a widget: the header, the drafts, and the how-to.
 
     Search: outcome draft widget, draft block parts without colour

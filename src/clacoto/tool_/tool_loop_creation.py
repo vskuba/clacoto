@@ -361,7 +361,7 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
         return silent('error', detail=f'{type(bad).__name__}: {bad}')
 
 
-def tool_loop_creation_widget(payload: dict) -> Widget:
+def tool_loop_creation_widget(payload: dict) -> 'Widget':
     """The Stop nudge as a widget: the (view, text) lines of the hook, mapped view by view to tones.
 
     Search: tool loop widget, nudge parts without colour, what to show before how it looks

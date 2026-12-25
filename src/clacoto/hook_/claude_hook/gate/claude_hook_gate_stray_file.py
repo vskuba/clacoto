@@ -275,7 +275,7 @@ def claude_hook_gate_stray_file_targets(command, cwd='.') -> list:
     return list(items.values())
 
 
-def claude_hook_gate_stray_file_widget(verdict) -> Widget:
+def claude_hook_gate_stray_file_widget(verdict) -> 'Widget':
     """The stray-file remark as a widget: the blocked targets and the what-to-do as Text parts.
 
     Search: stray file widget, stray note parts without colour
@@ -430,7 +430,7 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
     return claude_hook_gate_stray_file_stop_format({'root': root, 'fresh': fresh})
 
 
-def claude_hook_gate_stray_file_stop_widget(payload) -> Widget:
+def claude_hook_gate_stray_file_stop_widget(payload) -> 'Widget':
     """The Stop reminder as a widget: the new files named, and the three ways out.
 
     Search: stray file stop widget, stop reminder parts without colour

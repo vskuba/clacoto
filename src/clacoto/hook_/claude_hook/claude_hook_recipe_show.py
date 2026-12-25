@@ -257,7 +257,7 @@ def claude_hook_recipe_show_message(shown: list, total: int = 0, width: int | No
 
 # ── implementation details: below the public ones (rule/code_layout.md, §1) ──
 
-def claude_hook_recipe_show_widget(payload: dict) -> Widget:
+def claude_hook_recipe_show_widget(payload: dict) -> 'Widget':
     """The search hint as a widget: a Gap for the leading newline, then one block per search step.
 
     Search: recipe show widget, search hint parts without colour, what to show before how it looks

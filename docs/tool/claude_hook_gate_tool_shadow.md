@@ -73,5 +73,5 @@ that a repeat write passes. The answer is
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          d0596d2f
-claude_hook_gate_tool_shadow c7c78382
+claude_hook_gate_tool_shadow dd75adbb
 -->

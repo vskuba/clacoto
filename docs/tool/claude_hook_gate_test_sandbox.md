@@ -68,5 +68,5 @@ The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f1ec3d13
-claude_hook_gate_test_sandbox 61b3ce02
+claude_hook_gate_test_sandbox ac99aff5
 -->

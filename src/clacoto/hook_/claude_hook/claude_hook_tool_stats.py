@@ -93,7 +93,7 @@ def claude_hook_tool_stats(event: dict) -> dict:
     return {'decision': 'block', 'reason': claude_hook_tool_stats_format(payload)}
 
 
-def claude_hook_tool_stats_widget(payload) -> Widget:
+def claude_hook_tool_stats_widget(payload) -> 'Widget':
     """The tool stats report as a widget: the report text as Text lines, nothing else.
 
     Search: tool stats widget, report text parts without colour

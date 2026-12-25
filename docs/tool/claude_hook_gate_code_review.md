@@ -85,5 +85,5 @@ either: it lists the files, the questions and the commands `code_.code_impact`,
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f0737e60
-claude_hook_gate_code_review b69671eb
+claude_hook_gate_code_review fbf2a56f
 -->

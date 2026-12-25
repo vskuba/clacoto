@@ -141,7 +141,7 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
     return {'block': True, 'rows': rows, 'why': 'the twins are shown for the first time'}
 
 
-def claude_hook_gate_tool_shadow_widget(verdict) -> Widget:
+def claude_hook_gate_tool_shadow_widget(verdict) -> 'Widget':
     """The twin remark as a widget: the twin rows and the what-to-do as Text parts.
 
     Search: tool shadow widget, twin note parts without colour
@@ -197,7 +197,7 @@ def _blind() -> tuple:
     root = config_root_layer_checkout()
 
     if root:
-        blind.append(f'{root / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / "gate"}/')
+        blind.append(f'{root / "src" / "clacoto" / "hook_" / "claude_hook" / "gate"}/')
 
     return tuple(blind)
 

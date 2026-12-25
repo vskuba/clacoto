@@ -233,7 +233,7 @@ def claude_hook_gate_find_first_searched(calls: list, now: float | None = None) 
     return False
 
 
-def claude_hook_gate_find_first_widget(verdict: dict) -> Widget:
+def claude_hook_gate_find_first_widget(verdict: dict) -> 'Widget':
     """The search-first note as a widget: the gate's wording as Text, Command and Gap parts.
 
     Search: find first widget, search gate note parts without colour

@@ -166,7 +166,7 @@ def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=N
     return {'block': True, 'found': found, 'why': 'the candidates are shown for the first time'}
 
 
-def claude_hook_gate_tool_exists_check_widget(verdict) -> Widget:
+def claude_hook_gate_tool_exists_check_widget(verdict) -> 'Widget':
     """The duplication remark as a widget: the candidate block and the what-to-do as parts.
 
     Search: tool exists widget, candidate note parts without colour
@@ -251,7 +251,7 @@ def _blind() -> tuple:
     root = config_root_layer_checkout()
 
     if root:
-        blind.append(f'{root / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / "gate"}/')
+        blind.append(f'{root / "src" / "clacoto" / "hook_" / "claude_hook" / "gate"}/')
 
     return tuple(blind)
 

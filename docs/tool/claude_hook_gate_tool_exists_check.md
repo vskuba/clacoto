@@ -77,5 +77,5 @@ policy: [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f50b83ab
-claude_hook_gate_tool_exists_check a0123038
+claude_hook_gate_tool_exists_check a1f685f4
 -->

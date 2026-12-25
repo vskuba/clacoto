@@ -87,7 +87,7 @@ def test_take_from_preset_file(tmp_path):
     good = f"5\t{_b64('kluch')}\t{body}"
     wrapped_body = _b64(json.dumps({'z': 'long text'}, ensure_ascii=False))
     wrapped_body = wrapped_body[:20] + '\\n' + wrapped_body[20:]  # the TO_BASE64 line break as a literal
-    wrapped = f"6\t{_b64('k1\x1ek2')}\t{wrapped_body}"
+    wrapped = '6\t' + _b64('k1\x1ek2') + f'\t{wrapped_body}'
     file = tmp_path / 'slice.tsv'
     file.write_text('\n'.join([good, wrapped, 'junk-without-tabs', '9\t10']),
                     encoding='utf-8')

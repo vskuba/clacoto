@@ -269,7 +269,7 @@ def claude_hook_gate_shared_tmp_scratch(session_id='', env=None) -> list:
     return own
 
 
-def claude_hook_gate_shared_tmp_widget(verdict) -> Widget:
+def claude_hook_gate_shared_tmp_widget(verdict) -> 'Widget':
     """The scratch note as a widget: the one-line warning as a Text part.
 
     Search: shared tmp widget, scratch note part without colour

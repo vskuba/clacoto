@@ -287,7 +287,7 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     return {**passed, 'stopped': kept['stopped'], 'why': why, 'report': kept.get('report') or '', 'checked': True}
 
 
-def claude_hook_gate_deploy_widget(verdict) -> Widget:
+def claude_hook_gate_deploy_widget(verdict) -> 'Widget':
     """The deploy note as a widget: the held lines and the report as Text parts.
 
     Search: deploy widget, held note parts without colour

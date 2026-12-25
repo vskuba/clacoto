@@ -246,7 +246,7 @@ def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
     return out
 
 
-def claude_hook_gate_code_review_widget(verdict) -> Widget:
+def claude_hook_gate_code_review_widget(verdict) -> 'Widget':
     """The checkpoint remark as a widget: the checklist wording as Text and Gap parts.
 
     Search: code review widget, checkpoint remark parts without colour

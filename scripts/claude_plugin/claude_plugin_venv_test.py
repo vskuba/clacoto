@@ -31,7 +31,7 @@ def test_stamp_moves_on_version_and_requirements(tmp_path):
     """The stamp is `<version>@<pinned hash>`: a new plugin version always moves it, an old plain hash never matches."""
     root = _root(tmp_path, version='1.0.0', pinned='one\n')
     first = claude_plugin_venv.claude_plugin_venv_stamp(root)
-    assert first == f'1.0.0@{hashlib.sha256(b"one\n").hexdigest()}'
+    assert first == '1.0.0@' + hashlib.sha256(b'one\n').hexdigest()
     _root(tmp_path, version='2.0.0', pinned='one\n')
     second = claude_plugin_venv.claude_plugin_venv_stamp(root)
     assert second != first
