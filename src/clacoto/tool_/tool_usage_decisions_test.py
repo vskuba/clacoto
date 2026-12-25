@@ -810,3 +810,21 @@ def _git_tool(root, stem, born):
     return file
 
 
+
+
+def test_nearest_tools_memoizes_per_query_and_search():
+    """The same intent through the same search answers from the cache: one lookup per pair."""
+    from clacoto.tool_.tool_usage_decisions import _NEAREST_TOOLS_CACHE, _nearest_tools
+    _NEAREST_TOOLS_CACHE.clear()
+    calls = []
+
+    def search(query, limit):
+        calls.append(query)
+        return [{'where': 'layer', 'name': 'email_make', 'summary': 'mail address',
+                 'weight': 3.0, 'confidence': 50.0}]
+
+    first = _nearest_tools('make an email address', search)
+    second = _nearest_tools('make an email address', search)
+    assert first == second and calls == ['make an email address']
+    _nearest_tools('make an email address', lambda query, limit: calls.append('other') or [])
+    assert calls[-1] == 'other'  # a different search is a different lookup

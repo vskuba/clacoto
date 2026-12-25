@@ -1649,10 +1649,23 @@ def _reclassify_create(decision: dict, inventory: list | None = None) -> None:
                                                             'confidence': confidence}]
 
 
+_NEAREST_TOOLS_CACHE: dict[tuple, list] = {}
+
+
 def _nearest_tools(query: str, search) -> list:
-    """The nearest existing tools for an intent: the layer's search on the representative query."""
+    """The nearest existing tools for an intent: the layer's search on the representative query.
+
+    The stats refresh builds one report per project scope over the same machine-wide
+    journal, so the same intent is looked up again and again; the lookup is memoized
+    per query and search callable, and a hit answers from the cache. A caller may
+    rebuild its own list from the answer, so a copy goes out, never the stored one.
+    """
     if not str(query or '').strip():
         return []
+    cache_key = (str(query), id(search) if search is not None else None)
+    cached = _NEAREST_TOOLS_CACHE.get(cache_key)
+    if cached is not None:
+        return list(cached)
     was = os.environ.get('TOOL_USAGE_OFF')
     os.environ['TOOL_USAGE_OFF'] = '1'      # a diagnostic lookup is not a person's search
     try:
@@ -1672,7 +1685,10 @@ def _nearest_tools(query: str, search) -> list:
             out.append({'key': key, 'summary': _trim(hit.get('summary', ''), 80),
                         'weight': round(float(hit.get('weight', 0.0)), 2),
                         'confidence': confidence})
-        return out
+        _NEAREST_TOOLS_CACHE[cache_key] = out
+        while len(_NEAREST_TOOLS_CACHE) > 512:
+            _NEAREST_TOOLS_CACHE.pop(next(iter(_NEAREST_TOOLS_CACHE)))
+        return list(out)
     except Exception:                        # noqa: BLE001 — a lookup must not break the report
         return []
     finally:
