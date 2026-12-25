@@ -1,0 +1,153 @@
+"""Checks for the machine registry of installed projects.
+
+Search: project registry tests, installed check, register list, cct projects.
+"""
+import json
+import os
+import subprocess
+
+import pytest
+
+from clacoto.project.project_files import PROJECT_TOOLS_SCAFFOLD
+from clacoto.project import project_registry as reg
+
+
+def _git_checkout(path):
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+    return path
+
+
+def _installed(path, *, required=reg.PROJECT_REGISTRY_REQUIRED_FILES):
+    """A git checkout with the files init lays out — an installed project."""
+    _git_checkout(path)
+    for rel in required:
+        file = path / rel
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text('', encoding='utf-8')
+    return path
+
+
+@pytest.fixture
+def registry(tmp_path, monkeypatch):
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    return tmp_path / 'projects.json'
+
+
+def test_required_files_are_a_subset_of_what_init_creates():
+    """One list: init's scaffold creates every file the installed check demands."""
+    assert reg.PROJECT_REGISTRY_REQUIRED_FILES
+    assert set(reg.PROJECT_REGISTRY_REQUIRED_FILES) <= set(PROJECT_TOOLS_SCAFFOLD)
+
+
+def test_is_installed_needs_git_and_the_required_files(tmp_path):
+    """A git checkout with the required files is installed; missing one file — not."""
+    assert reg.project_registry_is_installed(_installed(tmp_path / 'acme')) == \
+        str((tmp_path / 'acme').resolve())
+    partial = _installed(tmp_path / 'partial',
+                         required=reg.PROJECT_REGISTRY_REQUIRED_FILES[:-1])
+    assert reg.project_registry_is_installed(partial) == ''
+    plain = _git_checkout(tmp_path / 'plain')
+    assert reg.project_registry_is_installed(plain) == ''
+
+
+def test_linked_worktree_answers_with_its_main_checkout(tmp_path):
+    """A session in a linked worktree registers the main checkout, not the card folder."""
+    main = _installed(tmp_path / 'acme')
+    subprocess.run(['git', '-C', str(main), 'worktree', 'add', '-q', '-b', 'card-1',
+                    str(tmp_path / 'card-1')], check=True, capture_output=True)
+    assert reg.project_registry_main_root(tmp_path / 'card-1') == str(main.resolve())
+    assert reg.project_registry_is_installed(tmp_path / 'card-1') == str(main.resolve())
+
+
+def test_old_core_plugin_and_home_are_not_projects(tmp_path):
+    """`.clacoto/core` alone, a layer/plugin checkout, a home folder — not installed."""
+    legacy = _git_checkout(tmp_path / 'legacy-app')
+    (legacy / '.clacoto' / 'core').mkdir(parents=True)
+    assert reg.project_registry_is_installed(legacy) == ''
+    plugin = _git_checkout(tmp_path / 'demo-plugin')
+    (plugin / '.claude-plugin').mkdir()
+    (plugin / '.claude-plugin' / 'plugin.json').write_text('{}', encoding='utf-8')
+    assert reg.project_registry_is_installed(plugin) == ''
+    assert reg.project_registry_is_installed(tmp_path) == ''      # a plain folder, no git
+    assert reg.project_registry_is_installed(str(os.path.expanduser('~'))) == ''
+
+
+def test_register_and_list_sorted_by_name(tmp_path, registry):
+    """Register upserts by root; list answers sorted, with name and root."""
+    _installed(tmp_path / 'zeta')
+    _installed(tmp_path / 'alpha')
+    assert reg.project_registry_register(tmp_path / 'zeta', now=100) == \
+        str((tmp_path / 'zeta').resolve())
+    reg.project_registry_register(tmp_path / 'alpha', now=200)
+    rows = reg.project_registry_list()
+    assert [row['name'] for row in rows] == ['alpha', 'zeta']
+    assert rows[0]['root'] == str((tmp_path / 'alpha').resolve())
+    assert rows[0]['registered'] == 200
+    # re-registering keeps the first stamp and does not duplicate the row
+    reg.project_registry_register(tmp_path / 'alpha', now=300)
+    assert len(reg.project_registry_list()) == 2
+    assert [row['registered'] for row in reg.project_registry_list()
+            if row['name'] == 'alpha'] == [200]
+
+
+def test_register_skips_uninstalled_and_writes_json_shape(tmp_path, registry):
+    """The file is `{version, projects: {root: {name, registered}}}`; uninstalled — no row."""
+    _git_checkout(tmp_path / 'plain')
+    assert reg.project_registry_register(tmp_path / 'plain') == ''
+    assert reg.project_registry_list() == []
+    assert not registry.exists()
+    _installed(tmp_path / 'acme')
+    reg.project_registry_register(tmp_path / 'acme', now=42)
+    data = json.loads(registry.read_text(encoding='utf-8'))
+    assert data['version'] == reg.PROJECT_REGISTRY_VERSION
+    assert data['projects'] == {str((tmp_path / 'acme').resolve()):
+                                {'name': 'acme', 'registered': 42.0}}
+
+
+def test_list_drops_a_deleted_folder_but_the_row_stays(tmp_path, registry):
+    """Reading re-runs the installed check: gone folder — not listed, row kept."""
+    _installed(tmp_path / 'gone')
+    reg.project_registry_register(tmp_path / 'gone')
+    (tmp_path / 'gone' / '.clacoto' / 'tools').rename(tmp_path / 'gone' / '.clacoto' / 'tools-moved')
+    assert reg.project_registry_list() == []
+    assert reg.project_registry_read()['projects']      # the row is still in the file
+
+
+def test_two_roots_with_one_name_stay_distinguishable(tmp_path, registry):
+    """Same folder name under different parents: `name (parent)` in the list."""
+    _installed(tmp_path / 'work-a' / 'shop')
+    _installed(tmp_path / 'work-b' / 'shop')
+    reg.project_registry_register(tmp_path / 'work-a' / 'shop')
+    reg.project_registry_register(tmp_path / 'work-b' / 'shop')
+    rows = reg.project_registry_list()
+    assert {row['name'] for row in rows} == {'shop (work-a)', 'shop (work-b)'}
+    assert {row['root'] for row in rows} == {
+        str((tmp_path / 'work-a' / 'shop').resolve()),
+        str((tmp_path / 'work-b' / 'shop').resolve())}
+
+
+def test_prepare_names_a_checkout_without_clacoto(tmp_path):
+    """Prepare: a plain git checkout answers, an installed one or a folder does not."""
+    assert reg.project_registry_prepare(_git_checkout(tmp_path / 'fresh')) == \
+        str((tmp_path / 'fresh').resolve())
+    assert reg.project_registry_prepare(_installed(tmp_path / 'acme')) == ''
+    assert reg.project_registry_prepare(tmp_path) == ''
+
+
+def test_session_start_registers_once_without_git_on_repeat(tmp_path, registry,
+                                                             monkeypatch):
+    """Common case: already registered — one file read, no git call, no output."""
+    _installed(tmp_path / 'acme')
+    reg.project_registry_register(tmp_path / 'acme')
+    original = reg.project_registry_main_root
+    calls = []
+    monkeypatch.setattr(reg, 'project_registry_main_root',
+                        lambda p: calls.append(p) or '')
+    assert reg.project_registry_session_start(str(tmp_path / 'acme')) == ''
+    assert calls == []                                    # no git call in the common case
+    # a fresh installed project registers on first session
+    _installed(tmp_path / 'beta')
+    monkeypatch.setattr(reg, 'project_registry_main_root', original)
+    assert reg.project_registry_session_start(str(tmp_path / 'beta')) != ''
+    assert 'beta' in [row['name'] for row in reg.project_registry_list()]
