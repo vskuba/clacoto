@@ -419,6 +419,38 @@ def test_undeclared_tree_walks_every_call(builds, layer):
     assert not tc._CATALOG_MEMO                          # and nothing was remembered of it
 
 
+def test_package_memo_walks_once_per_process(builds, layer):
+    """A package-filtered inventory of a declared tree also walks once: the memo payload's
+    `roots`/`package` fields answer `_cache_fresh` as the disk slot's do, not by the memo
+    address with its `\\0package` suffix.
+
+    Search: package catalog memo built once, package memo roots package fields.
+    """
+    tool_catalog_static_add(layer)
+    first = tool_catalog(layer, package='film_')
+    assert len(builds) == 1
+
+    second = tool_catalog(layer, package='film_')
+    assert len(builds) == 1, 'the package repeat re-walked the static tree'
+    assert [r['name'] for r in second if r['kind'] == 'func'] == \
+           [r['name'] for r in first if r['kind'] == 'func']
+
+
+def test_session_declarations_cover_the_collection_roots():
+    """The root conftest's session start declares every installed collection root static, so
+    the search's repeated scans of the member tree come from the memo, not a fresh walk.
+
+    Search: session static declarations collection roots, conftest catalog static roots.
+    """
+    from pathlib import Path
+
+    from clacoto.tool_.tool_collections import tool_collections
+    declared = {str(Path(one).resolve()) for one in tc._STATIC_ROOTS}
+    for row in tool_collections():
+        if row.get('root'):
+            assert str(Path(row['root']).resolve()) in declared, row['name']
+
+
 def test_edit_rebuilds_the_memo(builds, layer):
     """An edit moves the file mark: the memo rebuilds — the declaredness never means a stale answer.
 
