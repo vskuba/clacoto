@@ -62,7 +62,10 @@ tests as a `tests.memory` event.
 - A suite without any adoption runs on the real home. The check fails it before deployment.
 - The live-home guard records writes under the watched real-home subtrees (`.cache`, `.local`,
   `.claude`, `.claude.json`, `.claude-plugin`, `.config`) and subprocesses that drop `HOME`.
-  `CLACOTO_TESTS_ALLOW_REAL_HOME=1` is a whole-run escape hatch; prefer the marker.
+  `CLACOTO_TESTS_ALLOW_REAL_HOME=1` is a whole-run escape hatch; prefer the marker. The session
+  verdict keeps the first 200 violations whole and counts the rest ("and N more"), and one
+  `tests.home_write` journal row records the run's total, its first five `~`-relative paths,
+  the caller and the repository.
 - The model guard is loud, not a skip. A direct real model construction fails the test; the
   semantic top-up may degrade to lexical search.
 - The grammar pack would download its parsers into every temporary home, and a stalled download
@@ -71,7 +74,7 @@ tests as a `tests.memory` event.
   the isolation itself still works.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          687836b5
+page          a29a9056
 tests_install_guard e464fd86  unverified
 tests_isolation 90171ec8
 tests_isolation_adopt 4973b4aa

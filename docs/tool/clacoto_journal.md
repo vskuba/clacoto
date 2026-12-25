@@ -48,6 +48,13 @@ older than `CLACOTO_JOURNAL_DAYS` (default 90); the live cap is `CLACOTO_JOURNAL
 turns appends off, and `CLACOTO_JOURNAL_READ=0` makes the readers answer from the legacy files
 alone. Unknown kinds are appendable; registration is policy, not permission.
 
+The maintenance kinds the Events page reads: `tests.home_write` — one row per pytest session
+that wrote into the real home (the total count, the first five `~`-relative paths, the caller
+and the repository); `deploy.release` — one row per package of a finished release action
+(`release` from a bump or a `--no-bump` tag, `switch` and `rollback` from a ship, with the
+version from, the version to and the result); `machine.disk` — the temp volume dropped below
+its warning line before a heavy step (the repo, the free gigabytes and the line).
+
 ## 4. Known problems
 
 1. **Nothing is written under pytest** — without an explicit `path`, the journal refuses the
@@ -68,7 +75,7 @@ alone. Unknown kinds are appendable; registration is policy, not permission.
    time order. Do not rename segments by hand.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c57d220f
+page          e6de109c
 clacoto_journal 93698750
 event         a4a418fa  unverified
 -->

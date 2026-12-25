@@ -52,6 +52,10 @@ run, and the table shows both counts.
 | `bump` | after a landing that brought commits: the PATCH version bumps in every declared place (`deploy_.deploy_version` — pyproject, plugin.json, the layer's checkout constant; for the workspace member also its `__version__` and the floors in the core's `requirements*.txt`) and the generated docs regenerate; the bump commits with the profile identity (`release: <tag list>`) and tags **locally** — in the monorepo only the packages the landed commits touched, each under its own prefixed tag (`clacoto-vX.Y.Z` / `clacoto-tools-vX.Y.Z`), so a tools-only landing spends no core version; `--no-bump` opts out of the bump, not of the tag — a declared version with no tag yet gets one on the landed commit, bump or not; a green rerun (nothing ahead) does not bump, a repo without a declared version skips | a row says so; the landing already succeeded, the run stays green — the dirty tree refuses the next land until a human looks |
 | `gc` | after a successful `--land`: drop this repo's check logs beyond the newest `tests.log_keep` (default 5) under the log directory, and report the plugin cache copies nobody uses without removing any (§ 7); `--gc` does the same standalone plus `git worktree prune` when a registration of the integration worktree went stale | a row says so; the landing already succeeded, the run stays green |
 
+A finished bump or `--no-bump` tag also writes one `deploy.release` journal row per package
+(package, version from, version to, result `released` or `tagged`); the ship's switch and
+rollback write the same kind against the previous release. The Events page reads them.
+
 The answer is a short table — step, result, time — and the new HEAD on success. The header
 always names the commits the integration branch has **ahead of the default branch**, with
 their subjects (`ahead` in the returned dict): kept picks of a failed run are no longer
@@ -291,7 +295,7 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b9a80888
+page          74171544
 deploy_baseland af9861e8
 deploy_dependent 58a07ebc
 deploy_integrate f80ae331
