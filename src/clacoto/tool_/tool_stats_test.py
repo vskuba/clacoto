@@ -279,6 +279,27 @@ def test_main_wrong_version_recomputes(tmp_path, monkeypatch, capsys):
     assert len(calls) == 2
 
 
+def test_refresh_collects_for_the_machine_from_any_folder(tmp_path, monkeypatch):
+    """A refresh started inside a project builds the model of the home, so every reader accepts it."""
+    from clacoto.tool_ import tool_stats as S
+    home, project = tmp_path / 'home', tmp_path / 'project'
+    home.mkdir()
+    (project / '.git').mkdir(parents=True)
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.setenv('CLACOTO_STATS_CACHE_DIR', str(tmp_path / 'report'))
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    monkeypatch.chdir(project)
+    roots = []
+    monkeypatch.setattr(S, 'tool_stats_model', lambda **_kw: roots.append(S._tool_stats_root()) or {'meta': {}})
+    monkeypatch.setattr(S, '_tool_stats_cache_write', lambda model: model)
+    S.tool_stats_refresh()
+    assert roots == [str(home.resolve())]
+    assert 'CLACOTO_PROJECT_ROOT' not in os.environ
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(project))
+    S.tool_stats_refresh()
+    assert roots[-1] == str(project.resolve())
+
+
 def test_refresh_reuses_another_refreshers_model(tmp_path, monkeypatch):
     """A held refresh lock waits for the other refresher's cache instead of collecting a second time."""
     calls = []

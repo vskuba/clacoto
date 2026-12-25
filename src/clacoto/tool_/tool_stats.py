@@ -36,6 +36,7 @@ cct stats interval report with deltas; per-day buckets stats model.
 Documentation: tool_report
 """
 import argparse
+import contextlib
 import bisect
 import json
 import math
@@ -1196,6 +1197,8 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
     (so a concurrent tick does not spawn a second refresher) and released at the end, even on a
     stumble. A filtered request (`--project`, `--root`, `--days`, `--show-queries`, `all`) never
     comes here — it keeps the legacy fresh-collect path and does not touch the machine-wide cache.
+    The model belongs to the machine, not to the folder the refresh was started from: its root is the
+    home, unless `CLACOTO_PROJECT_ROOT` names another. Two callers then share one model.
 
     Args:
         interval: the initial interval selection for the page; empty — the default.
@@ -1227,10 +1230,11 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
                 return model
             raise RuntimeError('stats refresh is already running')
     try:
-        model = tool_stats_model(days=TOOL_STATS_WINDOW_DAYS,
-                                 interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
-                                 since=since, until=until, now=now, record_coverage=True)
-        return _tool_stats_cache_write(model)
+        with _tool_stats_machine_scope():
+            model = tool_stats_model(days=TOOL_STATS_WINDOW_DAYS,
+                                     interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
+                                     since=since, until=until, now=now, record_coverage=True)
+            return _tool_stats_cache_write(model)
     finally:
         clacoto_stats_cache_lock_release()
 
@@ -1643,6 +1647,22 @@ def _tool_stats_step_parts(step):
     """The show hook's step marks. The import is lazy: this module must not load a hook to start."""
     from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
     return claude_hook_recipe_show_step_parts(step)
+
+
+@contextlib.contextmanager
+def _tool_stats_machine_scope():
+    """Collect for the home whatever folder the refresh was started from; an explicit root stays."""
+    name = 'CLACOTO_PROJECT_ROOT'
+    was = os.environ.get(name)
+    if not str(was or '').strip():
+        os.environ[name] = os.path.realpath(os.path.expanduser('~'))
+    try:
+        yield
+    finally:
+        if was is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = was
 
 
 def _tool_stats_cache_write(model: dict) -> dict:
