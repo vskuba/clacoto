@@ -73,7 +73,7 @@ CLACOTO_EXTENSIONS_GROUP = 'clacoto.extensions'
 CLACOTO_EXTENSIONS_CONTRACT = 1
 # The base version for a checkout/submodule that is not pip-installed (keep in sync with
 # pyproject.toml). A pip install reports its own version through importlib.metadata.
-CLACOTO_BASE_VERSION = '0.1.147'
+CLACOTO_BASE_VERSION = '0.1.148'
 
 # Where Claude Code stores the «plugin is enabled» decision and the plugin installations
 # registry. The plugin-mode helpers live in the core (rule 6: the universal tools know no

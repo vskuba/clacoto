@@ -1,6 +1,6 @@
 {
   "distribution": "clacoto-tools",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "revision": "341819d05be2591c93236188eb9da6008c8f33b0",
   "namespaces": [
     "adb_",
