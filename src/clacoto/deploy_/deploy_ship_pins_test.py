@@ -200,3 +200,55 @@ def test_pinned_library_pushes_but_does_not_build_switch_or_restart(tmp_path, mo
     assert 'consumer' in line and old in line and 'clacoto' in line
     assert 'brings clacoto live' in line
     assert line in ds.deploy_ship_format(res)
+
+
+def test_library_then_consumer_switch_once_with_the_new_pin(tmp_path, monkeypatch):
+    """The library publishes without a switch; the consumer's release switches once with it."""
+    library, library_remote = _make_release_repo(tmp_path, profile={})
+    old = _git(library, 'rev-parse', 'master')
+    _feature(library)
+    consumer, _consumer_remote, _consumer_head = _make_release_package(
+        tmp_path / 'consumer', 'consumer', '1.0.0', profile={})
+    _pin_git_files(consumer, 'clacoto', str(library_remote), old)
+    (consumer / 'tests').mkdir()
+    (consumer / 'tests' / 'test_ok.py').write_text(
+        'def test_ok():\n    assert True\n', encoding='utf-8')
+    _git(consumer, 'add', '-A')
+    _git(consumer, 'commit', '-qm', 'pin library')
+    _git(consumer, 'push', '-q', 'origin', 'master')
+    installed = tmp_path / 'installed-consumer'
+    shutil.copytree(consumer, installed)
+    claude = tmp_path / 'claude'
+    _add_registry_entry(claude, 'consumer@consumer',
+                        _git(consumer, 'rev-parse', 'master'), '1.0.0', installed)
+    _fake_bins(tmp_path, monkeypatch)
+    switches = []
+    real_switch = dw.claude_plugin_venv_release_switch
+
+    def counted_switch(data_dir, stamp):
+        switches.append(stamp)
+        return real_switch(data_dir, stamp)
+
+    monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', counted_switch)
+
+    first = ds.deploy_ship(library, ['feature'], push=True,
+                           worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert first['ok'], first['error']
+    assert switches == []
+    library_head = first['head']
+    assert _git(library_remote, 'rev-parse', 'master') == library_head
+
+    _git(consumer, 'checkout', '-qb', 'bump-pin')
+    _replace_pin_git_files(consumer, old, library_head)
+    _git(consumer, 'add', '-A')
+    _git(consumer, 'commit', '-qm', 'move the pin to the released library')
+    _git(consumer, 'checkout', '-q', 'master')
+    second = ds.deploy_ship(consumer, ['bump-pin'], push=True,
+                            worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert second['ok'], second['error']
+    assert len(switches) == 1
+    packages = {one['name']: one for one in second['release']['packages']}
+    assert packages['clacoto']['commit'] == library_head
+    assert ds._ship_current_stamp(second['data_dir']) == switches[0]
