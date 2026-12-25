@@ -21,6 +21,7 @@ import re
 from dataclasses import asdict, dataclass
 
 HOOK_RECORD_EXTENSION_GROUP = 'clacoto.hooks'
+_HOOK_RECORD_CORE = 'clacoto'
 _HOOK_RECORD_SUFFIX = '.hook_.hook'
 _HOOK_RECORD_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.@-]*$')
 _HOOK_RECORD_PACKAGE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]*$')
@@ -111,6 +112,9 @@ def hook_record_discover() -> dict:
     A `(name, event)` repeated inside one package keeps its first record and is an error
     of that package.
 
+    The core that runs is always in: a checkout, or a plugin copy newer than its environment, has
+    no entry point of its own, and without this its gates would fall silent.
+
     Returns:
         dict: `{records, errors}`; records carry the package name that declared them.
         The order of a list is the order of running.
@@ -139,6 +143,9 @@ def hook_record_discover() -> dict:
             continue
         records.extend(loaded[0])
         errors.extend(loaded[1])
+    if _HOOK_RECORD_CORE not in {_hook_record_package(point) for point in points}:
+        from clacoto.hook_.hook import HOOKS                # noqa: PLC0415 — it imports this module
+        records[:0] = _hook_record_registration(HOOKS, _HOOK_RECORD_CORE)[0]
     return {'records': records, 'errors': errors}
 
 

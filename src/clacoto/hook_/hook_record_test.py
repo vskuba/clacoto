@@ -76,7 +76,23 @@ def test_record_normalises_lists_to_tuples():
     assert record.hosts == ('claude',)
 
 
-def test_discovery_attaches_distribution_name_and_reports_bad_spelling(monkeypatch):
+@pytest.fixture
+def no_core(monkeypatch):
+    """The core of these samples declares nothing: only the sample packages are discovered."""
+    from clacoto.hook_ import hook
+    monkeypatch.setattr(hook, 'HOOKS', [])
+
+
+def test_the_running_core_is_in_without_an_entry_point(monkeypatch):
+    """A checkout, or a plugin copy newer than its environment: the gates of the core still stand, first."""
+    from clacoto.hook_.hook import HOOKS
+    monkeypatch.setattr(importlib.metadata, 'entry_points', lambda group: [])
+    records = hook_record_discover()['records']
+    assert [one.name for one in records] == [one.name for one in HOOKS]
+    assert {one.package for one in records} == {'clacoto'}
+
+
+def test_discovery_attaches_distribution_name_and_reports_bad_spelling(monkeypatch, no_core):
     """Discovery attaches point.dist.name and reports an entry point with the wrong spelling."""
     good = [_record(name='one')]
     bad = [_record(name='two')]
@@ -93,7 +109,7 @@ def test_discovery_attaches_distribution_name_and_reports_bad_spelling(monkeypat
     assert 'entry point must be' in got['errors'][0]['reason']
 
 
-def test_discovery_without_dist_falls_back_to_the_module(monkeypatch):
+def test_discovery_without_dist_falls_back_to_the_module(monkeypatch, no_core):
     """Without a distribution, the package is read from the entry point's module path."""
     points = [_Point('legacy_pkg.hook_.hook:HOOKS', [_record(name='one')])]
     monkeypatch.setattr(importlib.metadata, 'entry_points',
@@ -103,7 +119,7 @@ def test_discovery_without_dist_falls_back_to_the_module(monkeypatch):
     assert got['errors'] == []
 
 
-def test_discovery_names_an_unreadable_record(monkeypatch):
+def test_discovery_names_an_unreadable_record(monkeypatch, no_core):
     """A malformed row is reported by package and by its own hook name."""
     points = [_Point('sample_pkg.hook_.hook:HOOKS', [{'name': 'broken-row'}], dist='sample-pkg')]
     monkeypatch.setattr(importlib.metadata, 'entry_points',
@@ -114,7 +130,7 @@ def test_discovery_names_an_unreadable_record(monkeypatch):
     assert 'broken-row' in got['errors'][0]['reason']
 
 
-def test_discovery_keeps_the_first_of_a_repeated_name_event(monkeypatch):
+def test_discovery_keeps_the_first_of_a_repeated_name_event(monkeypatch, no_core):
     """A repeated (name, event) inside one package keeps the first record and is an error."""
     first = _record(name='one', events=('PreToolUse',))
     again = _record(name='one', events=('PreToolUse',), kind='record')
@@ -129,7 +145,7 @@ def test_discovery_keeps_the_first_of_a_repeated_name_event(monkeypatch):
                               'reason': "hook 'one' repeats event 'PreToolUse'"}]
 
 
-def test_discovery_keeps_list_order(monkeypatch):
+def test_discovery_keeps_list_order(monkeypatch, no_core):
     """The order of a list is the order of running: discovery preserves it."""
     points = [_Point('sample_pkg.hook_.hook:HOOKS',
                      [_record(name='second'), _record(name='first')], dist='sample-pkg')]

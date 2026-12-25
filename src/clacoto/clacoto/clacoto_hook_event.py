@@ -164,10 +164,10 @@ def clacoto_hook_event_run(event: str, data: dict, project='', host: str = '') -
                   if _record_fits(one, event, data, host, project)]
         if chosen:
             answers.append(_answer_of_records(package, event, data, chosen))
-    covered = {one.package for one in records if event in one.events}
+    covered = {one.package for one in records}         # what the group knows is asked nowhere else
     for name, root, declared in clacoto_hook_event_plugins(cwd=project or None, host=host):
         if name in covered:
-            continue                                    # already run through the group
+            continue
         with _plugin_world(root):
             try:
                 tables = _declared(declared)

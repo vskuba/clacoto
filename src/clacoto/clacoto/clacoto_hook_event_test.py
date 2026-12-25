@@ -245,5 +245,16 @@ def test_an_add_on_in_both_paths_runs_once_through_the_group(addon, monkeypatch)
     assert 'additionalContext' not in said['hookSpecificOutput']
 
 
+
+def test_an_add_on_of_the_group_is_not_asked_by_its_old_file(addon, monkeypatch):
+    """Its records stand at another event: the old `registry.json` of the add-on still stays silent."""
+    from clacoto.hook_.hook_record import HookRecord
+
+    addon('evother', 'tell')
+    records = [HookRecord(name='evother_stop', events=('Stop',), kind='show', run='x:y', package='evother')]
+    monkeypatch.setattr(every, 'hook_record_discover', lambda: {'records': records, 'errors': []})
+    assert _ask() == {}
+
+
 def _ask(tool='Bash'):
     return every.clacoto_hook_event_run('PreToolUse', {'hook_event_name': 'PreToolUse', 'tool_name': tool})
