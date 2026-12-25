@@ -90,6 +90,7 @@ dependency never blocks a land. Machine rules run in `deploy_ship`, not here.
 `land`) and for the release (stage `release`, called by `deploy_ship`), before the tests and never from a hook or a
 test run. Every run leaves one `lekalo14.check` event: the repository, the stage, the result, the seconds, the
 faults per rule and the numbers of the report (files, patterns, validators, rules, lost).
+The lock of a release, closed or open, is `deploy_lekalo14_lock` in the same module ([deploy_ship.md](deploy_ship.md)).
 
 **The debt ratchet (`debt`).** The departing selection keeps a deploy from demanding the whole
 debt at once — but it also lets the debt grow unseen, because an old file's new violation can
@@ -252,10 +253,10 @@ record: its key is the repository and the tree of `HEAD`.
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1128865e
+page          1788f337
 deploy_conflict 423c44fe
 deploy_hooks  3c1f0d03
-deploy_lekalo14 7b85f03f  unverified
+deploy_lekalo14 5053f63e  unverified
 deploy_lock   45723047
 deploy_plugin 4495cf9b
 deploy_precheck 4fc5b0b0

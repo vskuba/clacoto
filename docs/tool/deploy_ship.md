@@ -13,12 +13,15 @@ list and `venvs/current`; it does not remember a step number. One flock in the r
 directory keeps releases one at a time, while different repositories may land in parallel.
 
 ```bash
+cct deploy_.deploy_ship <repo> [<branch> ...] --check
 cct deploy_.deploy_ship <repo> <branch> [<branch> ...] [--push] [--dry-run]
 cct deploy_.deploy_ship <repo> --resume [--push] [--pins]
 cct deploy_.deploy_ship <repo> --update [--dry-run]
 cct deploy_.deploy_ship --status <repo>
 ```
 
+`--check` does everything up to the switch on a copy and leaves a mark; a release with `--push` or
+`--resume` starts only with the mark of exactly this state ([pipeline.md](pipeline.md)), row `checked`.
 `--push` is explicit: without it the run stops after the landing and prints the command that
 continues. `--resume` continues an already landed branch; `--update` skips landing and push and
 uses the installed plugin copies. `--dry-run` prints commands and changes nothing. `--status` is read-only. `--pins`
@@ -73,6 +76,12 @@ range checks without writing the list or starting a build; it parses `service_/s
 checkouts and prints planned unit writes, replacements, removals and restarts, or reports an
 unreadable record. A range error names the repository that must be released first when a floor is
 higher than the release list, before anything is built.
+
+**The lock, closed or open.** The setting `release.lost_rules` is `stop` (the default) or `show`. While
+it is `show`, a lost rule of `.lekalo14` is printed in the report and the release goes on, for the time
+while the architecture still changes. The compared commit stays the last one released under the closed
+lock (`pattern_lock/<repo>` in the runtime data directory), so after `stop` everything lost meanwhile is
+asked about at once. A file that breaks a rule stops in both modes.
 
 ## 3. Profile keys and service records
 
@@ -173,14 +182,15 @@ environment always stays, also one older than release lists; it is the way back.
 * `guide/deploy_ship.md` — the release job, first installation, update and rollback; its § 3 is
   the one step table.
 * `rule/deploy.md` — the release rules and the remaining gaps; `rule/deploy_env.md` — environments.
+* `tool/pipeline.md` — the check before a release and its steps.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ffb6dc0e
+page          a696f128
 checks        02d169cd
 data          ab850fb4
 deploy_package_checks be4ae629
-deploy_ship   f227eacb
+deploy_ship   18059f58
 deploy_ship_audit 21b5c1a8
 deploy_ship_pins b1f9916d
 deploy_ship_release 5498fd7d

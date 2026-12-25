@@ -373,6 +373,8 @@ EVENTS = [
             EventField('validators', 'int'),
             EventField('rules', 'int'),
             EventField('lost', 'int'),
+            EventField('root', 'str'),
+            EventField('open_since', 'str'),
         ),
     ),
     EventRecord(

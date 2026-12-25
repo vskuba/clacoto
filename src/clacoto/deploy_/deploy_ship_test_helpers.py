@@ -37,6 +37,15 @@ def _isolated_home(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _release_mark_off(monkeypatch):
+    """The steps of a release are tested without the mark of `--check`; its own tests undo this."""
+    import clacoto.deploy_.deploy_ship as ship  # noqa: PLC0415
+    with monkeypatch.context() as patch:
+        patch.setattr(ship, 'pipeline_mark_fault', lambda *_args, **_named: '')
+        yield patch
+
+
+@pytest.fixture(autouse=True)
 def _fake_release_env(tmp_path, monkeypatch):
     """A fake versioned-environment adapter: no real venv, home, plugin or service is built."""
     _FAKE_RELEASE_FLAGS.update(build_fail=False, switch_fail=False, probe_red=False, live_red=False)
@@ -724,4 +733,5 @@ def _ship_machine_state(data_dir, claude_home=None):
     return {'current': current, 'units': units, 'services': services,
             'plugins': plugins, 'releases': releases, 'generations': generations}
 
-__all__ = ['_ship_machine_state', '_FAKE_RELEASE_FLAGS', '_isolated_home', '_fake_release_env', '_make_release_package', '_make_release_repo', '_service_record', '_patch_service_discover', '_make_service_package', '_add_registry_entry', '_use_real_release_env', '_hide_uv', '_row', '_cli', '_git', '_commit', '_bump_core_version', '_profile', '_write_profile_file', '_make_repo', '_bare', '_feature', '_make_consumer', '_registry', '_fake_bins', '_IDENTITY']
+__all__ = [
+    '_release_mark_off','_ship_machine_state', '_FAKE_RELEASE_FLAGS', '_isolated_home', '_fake_release_env', '_make_release_package', '_make_release_repo', '_service_record', '_patch_service_discover', '_make_service_package', '_add_registry_entry', '_use_real_release_env', '_hide_uv', '_row', '_cli', '_git', '_commit', '_bump_core_version', '_profile', '_write_profile_file', '_make_repo', '_bare', '_feature', '_make_consumer', '_registry', '_fake_bins', '_IDENTITY']

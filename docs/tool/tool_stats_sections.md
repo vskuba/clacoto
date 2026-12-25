@@ -233,8 +233,7 @@ a deny of the same gate in the same session. The section reports values and thei
 interval; no target threshold is attached to followed denies, valve after deny or hook over budget.
 
 `tool_stats_lekalo14` fills the section `lekalo14` from the `lekalo14.check` events (`deploy_lekalo14`): runs,
-failed runs, errors and seconds of a day are sums, the size of a description is the last run's; `items.runs`
-holds the newest 500.
+failed runs, errors and seconds of a day are sums, the size of a description is the last run's; `items.runs` holds the newest 500, `items.roots` the folder of each repository.
 
 ## 10. Events
 
@@ -299,9 +298,9 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          474598d5
+page          37bf12cf
 tool_stats_events d2f30d2b  unverified
-tool_stats_lekalo14 a76a2252  unverified
+tool_stats_lekalo14 4d4bad2e  unverified
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252

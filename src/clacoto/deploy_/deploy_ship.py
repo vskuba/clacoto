@@ -6,6 +6,7 @@ Documentation: deploy_ship
 `deploy_ship` orders the steps, reports each row and returns the exit code. The release list,
 switch, pins and read-only status live in their own modules; the machine release rules
 are `deploy_lint --machine`.
+    cct deploy_.deploy_ship <repo> [<branch> ...] --check
     cct deploy_.deploy_ship <repo> <branch> [<branch> ...] [--push] [--dry-run]
     cct deploy_.deploy_ship <repo> --resume [--push] [--pins]
     cct deploy_.deploy_ship <repo> --update [--dry-run]
@@ -37,7 +38,8 @@ from clacoto.deploy_.deploy_integrate import (
 )
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
 from clacoto.deploy_.deploy_precheck import deploy_precheck
-from clacoto.deploy_.deploy_lekalo14 import deploy_lekalo14_command, deploy_lekalo14_run
+from clacoto.deploy_.deploy_lekalo14 import (deploy_lekalo14_command, deploy_lekalo14_lock,
+                                              deploy_lekalo14_lock_keep)
 from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.deploy_.deploy_ship_audit import (
     _ship_status_format,
@@ -69,6 +71,7 @@ from clacoto.deploy_.deploy_ship_switch import (
     _ship_release_lock_acquire,
 )
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
+from clacoto.pipeline_.pipeline_mark import pipeline_mark_fault
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 from clacoto_tools.git_.git_ref import (
@@ -139,6 +142,8 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
             _ship_stop(
                 res, log, 'update_refs', '--update takes no branches or commits', main, base)
             return _ship_end(res, log, None, main, base)
+        if push and not resume and not _ship_mark_step(res, data, main, head, dry_run, wanted):
+            return _ship_end(res, log, None, main, base)
         if not _ship_integrate_step(
                 res, log, main, base, profile, update, resume, wanted, dry_run):
             return _ship_end(res, log, None, main, base)
@@ -147,6 +152,8 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
             head = git_ref_rev_parse(main, default)
             profile = deploy_integrate_profile(main)
             res.update(default=default, head=head)
+        if (push or resume) and not _ship_mark_step(res, data, main, head, dry_run):
+            return _ship_end(res, log, None, main, base)
         if not _ship_push_step(
                 res, log, main, default, head, profile, push, dry_run, pins):
             return _ship_end(res, log, None, main, base)
@@ -161,6 +168,8 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
         if not _ship_release_flow(
                 res, log, main, head, profile, data, claude_home, update, dry_run):
             return _ship_end(res, log, None, main, base)
+        if res.get('lost_rules'):
+            deploy_lekalo14_lock_keep(data, main.name, res['lost_rules'])
         if not res.get('pinned_library'):
             _ship_machine_lint_after(res, data, claude_home, dry_run)
         if not _ship_pins_stage(
@@ -237,10 +246,27 @@ def deploy_ship_format(res) -> str:
             lines.append('last relevant lines:')
             lines.extend(
                 '  ' + one for one in tail.splitlines()[-DEPLOY_SHARED_TAIL:])
+    if getattr(res.get('lost_rules'), 'passed', False):
+        lines += ['lost rules, only shown while the lock is open:', res['lost_rules'].tail]
     if res.get('log'):
         lines.append(f'log: {res["log"]}')
     if res.get('lock'):
         lines.append(f'lock: {res["lock"]}')
+    return '\n'.join(lines)
+
+
+def _ship_check_format(res) -> str:
+    """The report of `--check`: a row per step, then every failure with its own lines."""
+    lines = [f'check {res["repo"]}: {res["default"]} @ {res["head"][:12]}',
+             f'{"step":<12} {"result":<8} {"seconds":>8}  reason']
+    for row in res['steps']:
+        lines.append(f'{row["step"]:<12} {row["result"]:<8} {row["sec"]:>7.2f}s  {row["detail"] or row["reason"]}')
+    for row in res['steps']:
+        if row.get('tail'):
+            lines += ['', f'{row["step"]}:'] + ['  ' + one for one in row['tail'].splitlines()[-DEPLOY_SHARED_TAIL:]]
+    if res['consent']:
+        lines += ['', res['consent']]
+    lines.append('CHECKED: this state may be released' if res['ok'] else f'NOT READY: {res["error"]}')
     return '\n'.join(lines)
 
 
@@ -291,6 +317,22 @@ def _ship_deploy_lint_step(res, main, dry_run):
     return True
 
 
+def _ship_mark_step(res, data, main, head, dry_run, refs=()):
+    """A release starts only with the mark of `--check` for exactly this state."""
+    started = time.monotonic()
+    if dry_run or not main:
+        deploy_integrate_shared_row(res, 'checked', started, 'skipped', reason='dry-run' if dry_run else 'no repository')
+        return True
+    fault = pipeline_mark_fault(data, main.name, main, _ship_current_stamp(data), refs, head)
+    if not fault:
+        deploy_integrate_shared_row(res, 'checked', started, 'ok', 'both halves were checked for this state')
+        return True
+    command = ' '.join(['cct deploy_.deploy_ship', *(shlex.quote(str(one)) for one in (main, *refs)), '--check'])
+    deploy_integrate_shared_row(res, 'checked', started, 'failed', fault, reason='not_checked', error=fault)
+    res['error'], res['tail'] = f'{fault}; first: {command}', command
+    return False
+
+
 def _ship_pattern_lock_step(res, data, main, claude_home, dry_run):
     """No rule of `.lekalo14` is lost since the commit this machine runs, unless a person consents.
 
@@ -324,13 +366,14 @@ def _ship_pattern_lock_step(res, data, main, claude_home, dry_run):
     if not deploy_lekalo14_command():
         return stop('lekalo14 is not installed beside this python: '
                     'uv pip install -r requirements-dev.txt')
-    done = deploy_lekalo14_run(main, 'release', '--base', live, '--deploy',
-                               f'cct deploy_.deploy_ship {shlex.quote(str(main))} --resume --push')
-    if done.returncode:
-        return stop(f'lekalo14 refuses this state (compared with the live commit {live[:12]})',
-                    (done.stdout + done.stderr).strip())
-    kept = next((line for line in done.stdout.splitlines() if line.startswith('lock')), '')
-    deploy_integrate_shared_row(res, 'pattern_lock', started, 'ok', kept or live[:12])
+    lock = deploy_lekalo14_lock(main, data, Path(main).name, live,
+                                f'cct deploy_.deploy_ship {shlex.quote(str(main))} --resume --push')
+    if lock.fault:
+        return stop(lock.fault, lock.tail)
+    res['lost_rules'] = lock
+    deploy_integrate_shared_row(res, 'pattern_lock', started, 'ok',
+                                'the lock is open: rules are lost and only shown' if lock.passed
+                                else lock.tail or live[:12])
     return True
 
 
@@ -797,6 +840,8 @@ def _main(argv=None) -> int:
                     help='push the default branch fast-forward-only (never without this flag)')
     ap.add_argument('--dry-run', action='store_true',
                     help='print every command; change nothing')
+    ap.add_argument('--check', action='store_true',
+                    help='do everything up to the switch on a copy, both halves at once; a release needs it')
     ap.add_argument('--resume', action='store_true',
                     help='the default branch is already landed: run only the remaining steps')
     ap.add_argument('--update', action='store_true',
@@ -821,6 +866,16 @@ def _main(argv=None) -> int:
             ns.repo, claude_home=ns.claude_home or None, data_dir=ns.data_dir)
         print(deploy_ship_format(res))
         return 0 if res.get('ok') else 1
+    if ns.check:
+        if not ns.repo or ns.push or ns.resume or ns.update or ns.dry_run:
+            ap.error('--check takes a repository and branches, nothing else')
+        # The check stands on the modules of the release, so it is loaded by its own flag.
+        from clacoto.pipeline_.pipeline_release import pipeline_release_check  # noqa: PLC0415
+        home = ns.claude_home or None
+        res = pipeline_release_check(config_root_main_root(Path(ns.repo).resolve()), ns.refs,
+                                     _ship_data_dir(ns.data_dir, home), home, ns.worktree_root)
+        print(_ship_check_format(res))
+        return 0 if res['ok'] else 1
     if ns.resume and ns.refs:
         ap.error('--resume runs the remaining steps of an already landed branch and takes no refs')
     if ns.update and ns.refs:

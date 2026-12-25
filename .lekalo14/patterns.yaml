@@ -3,5 +3,6 @@ import:
   - docs.yaml
   - plugin.yaml
   - registry.yaml
+  - pipeline.yaml
   - config.yaml
   - other.yaml

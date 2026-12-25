@@ -16,7 +16,7 @@ def test_a_clean_run_is_counted(tmp_path, monkeypatch):
     (kind, event), = seen
     assert kind == 'lekalo14.check' and clacoto_journal.clacoto_journal_check(kind, event)[0] == 'ok'
     assert event.pop('seconds') >= 0
-    assert event == {'repo': tmp_path.name, 'stage': 'land', 'ok': True, 'errors': 0, 'by_rule': {},
+    assert event == {'repo': tmp_path.name, 'root': str(tmp_path), 'stage': 'land', 'ok': True, 'errors': 0, 'by_rule': {},
                      'files': 2100, 'patterns': 24, 'validators': 22, 'rules': 11022, 'lost': 0}
 
 

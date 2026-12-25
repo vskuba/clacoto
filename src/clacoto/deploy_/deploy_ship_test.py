@@ -387,6 +387,8 @@ def test_a_softened_rule_stops_the_release_until_a_person_consents(tmp_path, mon
     assert not lock()[0]
     monkeypatch.setenv('LEKALO14_CONSENT', code.group(1))
     assert lock()[0], lock()[1]
+    monkeypatch.delenv('LEKALO14_CONSENT')
+    _open_lock_keeps_its_base(tmp_path, monkeypatch, repo, claude, lock)
 
 
 def test_the_lock_stands_before_the_release_list(tmp_path, monkeypatch):
@@ -514,3 +516,21 @@ def test_identity_gate_refuses_when_show_line_does_not_parse(tmp_path, monkeypat
     assert not ok
     assert 'cannot parse' in reason
 
+
+def _open_lock_keeps_its_base(tmp_path, monkeypatch, repo, claude, lock):
+    """Shown and passed while open; closed again, the rule is still missed although a release went live."""
+    import clacoto.deploy_.deploy_lekalo14 as dk
+    mode = ['show']
+    monkeypatch.setattr(dk, 'config_setting_get', lambda _key: mode[0])
+    before = _git(repo, 'rev-parse', 'HEAD~2')
+    done, res = lock()
+    assert done and res['lost_rules'].passed and res['lost_rules'].base == before
+    assert 'SIZE = *' in ds.deploy_ship_format({**res, 'repo': 'demo', 'ok': True})
+    dk.deploy_lekalo14_lock_keep(tmp_path / 'data', repo.name, res['lost_rules'])
+    monkeypatch.setattr(ds, '_ship_live_commit', lambda *_a: _git(repo, 'rev-parse', 'HEAD'))
+    assert lock()[1]['lost_rules'].base == before, 'the release that lost the rule is not the measure'
+    mode[0] = 'stop'
+    done, res = lock()
+    assert not done and 'LEKALO14_CONSENT=' in res['consent']
+    dk.deploy_lekalo14_lock_keep(tmp_path / 'data', repo.name, dk.DeployLekalo14Lock(base=before))
+    assert lock()[0], 'accepted under the closed lock: measured by the live commit again'

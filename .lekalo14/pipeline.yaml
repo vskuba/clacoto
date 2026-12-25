@@ -1,0 +1,22 @@
+# The release check: a row of independent steps, each in a file of its own. A new step is a new file
+# `pipeline_step_<name>.py` and one line in the list of `pipeline_release.py`.
+pipeline_list:
+  description: The list of the steps of a release, in their order
+  files: "{home}/{package}/pipeline_/pipeline_release.py"
+  code:
+    contain: ["PIPELINE_RELEASE_STEPS = (*", "PipelineStep(*", "*pipeline_run(*"]
+
+
+pipeline_step:
+  description: One step of a release, it answers with a line or stops
+  files: "{home}/{package}/pipeline_/pipeline_step_{step}.py"
+  code:
+    contain: ["def pipeline_step_{step}(run) -> str:", "*raise PipelineStop(*"]
+    not_contain: ["*from clacoto.pipeline_.pipeline_step_*", "*from clacoto.pipeline_.pipeline_release*"]
+
+
+pipeline_mark:
+  description: The mark that a state passed every step
+  files: "{home}/{package}/pipeline_/pipeline_mark.py"
+  code:
+    contain: ["def pipeline_mark_write(*", "def pipeline_mark_fault(*"]

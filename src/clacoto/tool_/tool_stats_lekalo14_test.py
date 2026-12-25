@@ -12,6 +12,7 @@ def test_a_day_sums_runs_and_faults_and_keeps_the_last_size():
     bucket, = data[tool_stats_base_day_key(T)].values()
     assert bucket == {'runs': 2, 'failed': 1, 'errors': 3, 'seconds': 3.0, 'files': 10, 'patterns': 2,
                       'validators': 1, 'rules': 120, 'by_rule': {'tool': [2, 1], 'page': [1, 1]}}
+    assert items['roots'] == {'alpha': {'root': '/work/alpha'}}, 'the folder of the last run that names one'
     newest, oldest = items['runs'].values()
     assert (newest['ok'], oldest['ok'], oldest['rules_hit']) == (True, False, [['tool', 2], ['page', 1]])
     assert set(items['by_rule']) == {'tool', 'page'}
@@ -35,7 +36,7 @@ def test_the_list_of_runs_is_capped():
 
 def _run(t, errors=0, rules=100, repo='alpha', **by_rule):
     return {'t': t, 'kind': 'lekalo14.check', 'cwd': '', 'payload': {
-        'repo': repo, 'stage': 'land', 'ok': not errors, 'seconds': 1.5, 'errors': errors,
+        'repo': repo, 'root': f'/work/{repo}', 'stage': 'land', 'ok': not errors, 'seconds': 1.5, 'errors': errors,
         'by_rule': by_rule, 'files': 10, 'patterns': 2, 'validators': 1, 'rules': rules}}
 
 

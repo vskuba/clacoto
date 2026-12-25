@@ -96,6 +96,12 @@ SETTINGS = (
                        'every need is offered as a project tool.',
                   tab='retro', group='creation', order=120,
                   owner='tool_/tool_loop_universal.py'),
+    ConfigSetting(key='release.lost_rules', label='A rule of lekalo14 is lost', kind='enum',
+                  default='stop', choices=('stop', 'show'),
+                  help='stop: a release that loses a rule asks a person for a code. show: the lost rules are '
+                       'shown and the release goes on, for the time while the architecture still changes; '
+                       'back on stop, everything lost meanwhile is asked about at once.',
+                  tab='tests', group='release', order=200, owner='deploy_/deploy_lekalo14.py'),
     ConfigSetting(key='search.collections_order', label='Tool collection search order',
                   kind='text', default='',
                   help='Comma-separated collection names, highest priority first; empty searches '

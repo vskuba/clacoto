@@ -1,0 +1,78 @@
+# Pipeline — the check that a release passes, before the release
+
+> One command does on a copy everything a release does before the switch, both halves at once,
+> and names every failure. Only a state with its mark is released.
+
+Search: check a release before releasing, release pipeline steps, add a release step, release mark
+
+## 1. Purpose and command
+
+A release that fails half way costs a person's time. This check runs the whole way before it.
+
+```bash
+cct deploy_.deploy_ship <repo> <branch> --check    # a branch that is not landed yet
+cct deploy_.deploy_ship <repo> --check             # the landed default branch
+```
+
+It ends with `CHECKED: this state may be released` (exit 0) or `NOT READY:` with the failures of both
+halves (exit 1). Nothing is landed, pushed, switched or restarted, and the live data are only read.
+
+## 2. Steps
+
+| Half | Step | What it does |
+|---|---|---|
+| landing | `landing`, `pipeline_step_landing` | the whole `deploy_integrate` without `--land`: merge, rules, tests, neighbours, commit author |
+| installation | `lock`, `pipeline_step_lock` | `lekalo14` against the live commit; a lost rule is a question to a person, shown with its command |
+| installation | `versions`, `pipeline_step_versions` | the live release list with this state in it: ranges and pins fit together |
+| installation | `environment`, `pipeline_step_environment` | the environment, really built in a temporary folder |
+| installation | `services`, `pipeline_step_services` | its services answer on spare ports, the hook launcher finds it, no drop-in replaces a command |
+| installation | `data`, `pipeline_step_data` | the commands of every package work, the live version reads the data the new one writes |
+
+The halves are the branches of `pipeline_run`: a failed step ends its own branch only. When the landing
+settles a conflict, its result is another state than the plain picks, and the installation is checked
+again on that result. A library that an installed package pins, and a machine with nothing installed,
+have no installation of their own; the steps say so.
+
+## 3. The mark
+
+`pipeline_mark` keeps one JSON per repository in `checked/` of the runtime data directory: the tree of
+the checked files, the default branch and the branches at that moment, and the live release. The release
+asks `pipeline_mark_fault`:
+
+| Said | Do |
+|---|---|
+| this state was never checked | run `--check` |
+| the branch changed / the default branch moved after the check | run `--check` again |
+| another release went live after the check | run `--check` again: only the installation is repeated |
+| the landed state is not the checked one | run `--check` without a branch |
+
+The tree is compared, not the commit: a landing picks commits anew and adds the version commit.
+
+## 4. A new step
+
+1. A file `pipeline_step_<name>.py` with `pipeline_step_<name>(run) -> str`: return one line for the
+   report, raise `PipelineStop` to say no.
+2. One line in `PIPELINE_RELEASE_STEPS` of `pipeline_release`: its name, half and function.
+
+What the steps share stands in `PipelineRelease`; a step writes only its own fields. The design pattern
+`pipeline` of `.lekalo14/design_patterns.yaml` keeps the shape of the files.
+
+## 5. Known problems
+
+* The restart of the live services, the network and the memory at the moment of the release cannot be
+  checked before; `deploy_ship` goes back to the former version when a service does not answer.
+* The environment is built twice, by the check and by the release: the version commit of the landing
+  is part of what is installed.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          9e9fe88f
+pipeline      65ae68b4  unverified
+pipeline_mark 8b744d73  unverified
+pipeline_release 241c9a51  unverified
+pipeline_step_data 15ff701d  unverified
+pipeline_step_environment 706e8f30  unverified
+pipeline_step_landing f65303d1  unverified
+pipeline_step_lock 60d71df8  unverified
+pipeline_step_services 2af8173b  unverified
+pipeline_step_versions b7f1dbd8  unverified
+-->

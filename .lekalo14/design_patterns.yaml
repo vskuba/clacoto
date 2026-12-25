@@ -15,3 +15,11 @@ registry:
     - registry_settings?
     - registry_services?
     - registry_hooks?
+
+pipeline:
+  description: A release goes through a row of independent steps and leaves with one mark
+  kind: pipes_and_filters
+  patterns:
+    - pipeline_list
+    - pipeline_step+
+    - pipeline_mark
