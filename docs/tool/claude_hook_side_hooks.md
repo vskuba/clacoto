@@ -94,7 +94,9 @@ cursor `~/.cache/claude_recipe_show/cursor-<sanitized session>`, one hour back a
 (`RECIPE_SHOW_BACK_S`), so its work does not grow with the journal. It shows new
 recipes only, up to `RECIPE_SHOW_MAX_RECIPES` (8), in blocks of up to
 `MESSAGE_MAX_LINES` (15) lines. The human
-message is a `systemMessage`: `TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"`
+message is a `systemMessage`, built as a widget (`claude_hook_recipe_show_widget`) and drawn
+by the common `widget_terminal`, so the hint carries no escape sequences of its own. It is
+`TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"`
 with ten-brick bars and per-candidate percent; `[FOUND]` is green, `[NOT SURE]` yellow,
 `[NOT FOUND]` red/orange. `CLAUDE_RECIPE_SHOW_COLOR=0` or a non-empty `NO_COLOR` removes
 ANSI. When a search showed numbered choices, the agent gets the same choices as
@@ -116,9 +118,9 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          13519001
+page          d270234c
 claude_hook_outcome_draft ef994cf7
-claude_hook_recipe_show 7bcf8128
+claude_hook_recipe_show 32552a11
 claude_hook_retro_in 6d56748b
 claude_hook_stats_refresh 61cf7841
 claude_hook_tool_stats 5d4b6cb2

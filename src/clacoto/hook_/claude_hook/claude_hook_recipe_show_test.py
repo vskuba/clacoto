@@ -28,6 +28,7 @@ import pytest
 import clacoto.tool_.tool_find_journal as journal
 from clacoto.hook_.claude_hook import claude_hook_recipe_show as gate
 from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli
+from clacoto.widget_ import widget_terminal as draw
 
 NOW = float(int(time.time()))   # the records are fresh: the hook reads one hour back
 SESSION = 's-1'          # the default records session: the same as in `CLAUDE_CODE_SESSION_ID`
@@ -393,16 +394,15 @@ def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
 
     assert '\x1b' not in plain and '[FOUND]' in plain and '[NOT SURE]' in plain
     assert '  logs_rollout' in plain and '  ◼◼◼◻◻◻◻◻◻◻  30%  logs_count' in plain
-    for mark in (*gate._MARKS, gate._TOOL_OPEN, gate._TOOL_CLOSE, gate._TOOL_FINAL):
-        assert mark not in painted                       # all the sign marks are painted, none is left
+    assert '\ue001' not in painted and '\ue007' not in painted   # the sign marks are gone, the widget draws words
     assert gate.RECIPE_SHOW_BLUE not in painted         # the host's default blue never wraps the hint
-    for color in (gate.RECIPE_SHOW_GREEN, gate.RECIPE_SHOW_YELLOW, gate.RECIPE_SHOW_DIM_GRAY,
-                  gate.RECIPE_SHOW_BOLD_WHITE):
+    for color in (draw.TONE_COLOURS['good'], draw.TONE_COLOURS['warn'], draw.DIM_GRAY,
+                  draw.BOLD_WHITE):
         assert color in painted
-    assert gate.RECIPE_SHOW_GREEN + 'logs_rollout' in painted
-    assert gate.RECIPE_SHOW_YELLOW + '◼◼◼' + gate.RECIPE_SHOW_RESET in painted
-    assert gate.RECIPE_SHOW_GREEN + '◼' * 9 + gate.RECIPE_SHOW_RESET in painted
-    assert gate.RECIPE_SHOW_BOLD_WHITE + '"step confirmed"' in painted
+    assert draw.TONE_COLOURS['good'] + 'logs_rollout' in painted
+    assert draw.TONE_COLOURS['warn'] + '◼◼◼' + gate.RECIPE_SHOW_RESET in painted
+    assert draw.TONE_COLOURS['good'] + '◼' * 9 + gate.RECIPE_SHOW_RESET in painted
+    assert draw.BOLD_WHITE + '"step confirmed"' in painted
     assert all(line.endswith(gate.RECIPE_SHOW_RESET) for line in painted.splitlines() if line)
 
 
@@ -497,8 +497,8 @@ def test_ansi_colors_override_host_blue_and_reset_every_segment(tmp_path, monkey
         rest = segment.sub('', line)
         assert rest.strip() == ''                        # only plain spaces between reset segments
         assert '\x1b' not in rest
-    assert gate.RECIPE_SHOW_GREEN + 'web_shot' in painted
-    assert gate.RECIPE_SHOW_DIM_GRAY + 'A web page screenshot with headless Chrome' in painted
+    assert draw.TONE_COLOURS['good'] + 'web_shot' in painted
+    assert draw.DIM_GRAY + 'A web page screenshot with headless Chrome' in painted
     assert gate.RECIPE_SHOW_GREEN + '◼' * 9 + gate.RECIPE_SHOW_RESET in painted
 
 
@@ -682,16 +682,16 @@ def test_public_message_renderer_is_the_shared_human_hint(tmp_path):
 
 def test_bar_is_bricks_and_only_a_full_hundred_fills_it():
     """A nearly full bar must not look complete, and a tiny share must not look empty."""
-    bricks = {percent: gate._bar(percent, gate.RECIPE_SHOW_GREEN, False).count('◼')
+    bricks = {percent: draw._bar(percent, 'good', False).count('◼')
               for percent in (0, 1, 55, 92, 97, 99.4, 99.6, 100)}
     assert bricks == {0: 0, 1: 1, 55: 6, 92: 9, 97: 9, 99.4: 9, 99.6: 10, 100: 10}
 
 
 def test_colored_empty_bricks_are_gray_not_the_bar_color():
     """Empty bricks painted in the level color would read as filled ones."""
-    painted = gate._bar(40, gate.RECIPE_SHOW_GREEN, True)
-    assert gate.RECIPE_SHOW_GREEN + '◼◼◼◼' + gate.RECIPE_SHOW_RESET in painted
-    assert gate.SEARCH_HINT_BAR_EMPTY_COLOR + '◼' * 6 + gate.RECIPE_SHOW_RESET in painted
+    painted = draw._bar(40, 'good', True)
+    assert draw.TONE_COLOURS['good'] + '◼◼◼◼' + gate.RECIPE_SHOW_RESET in painted
+    assert draw.EMPTY_COLOUR + '◼' * 6 + gate.RECIPE_SHOW_RESET in painted
 
 
 # ── the implementation details: below the public ones (rule/code_layout.md, §1) ──
@@ -792,5 +792,8 @@ def _text(data: dict, width=None) -> str:
     is measured here straight through `_new_records` + `_message_text` + `_paint`.
     """
     shown, total = gate._new_records(data)
-
-    return gate._paint(gate._message_text(shown, total, width=width)) if shown else ''
+    if not shown:
+        return ''
+    drawn = draw.widget_terminal(gate.claude_hook_recipe_show_widget(
+        {'shown': shown, 'total': total, 'width': width}))
+    return drawn[1:] if drawn.startswith('\n') else drawn

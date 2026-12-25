@@ -77,36 +77,16 @@ RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the weak `?` and the w
 RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # the check of the final tool of the step
 RECIPE_SHOW_RED = '\x1b[38;5;196m'                      # "nothing found" — the search came back empty
 
-# The `TOOL SEARCH` hint: every segment resets before its own colour, so a bright role never
-# inherits the host's default blue and never leaks into the next segment or block.
-RECIPE_SHOW_DIM_GRAY = '\x1b[2m\x1b[38;5;245m'          # TOOL SEARCH, the step marker, the description
-RECIPE_SHOW_BOLD_WHITE = '\x1b[1m\x1b[38;5;231m'        # the quoted search phrase
+# The `TOOL SEARCH` hint is a widget now (see `claude_hook_recipe_show_widget`); the draw
+# in `widget_terminal` owns the colours, the badge fills and the bricks. Only the title,
+# the labels and the width math stay here.
 SEARCH_HINT_TITLE = 'TOOL SEARCH'
 SEARCH_HINT_LABELS = {'confident': 'FOUND', 'weak': 'NOT SURE', 'none': 'NOT FOUND'}
-SEARCH_HINT_BADGES = {
-    'confident': '\x1b[1m\x1b[38;5;16m\x1b[48;5;41m',      # green fill, dark lettering
-    'weak': '\x1b[1m\x1b[38;5;16m\x1b[48;5;220m',           # yellow fill
-    'none': '\x1b[1m\x1b[38;5;231m\x1b[48;5;196m',          # red fill, bright lettering
-}
 SEARCH_HINT_INDENT = '  '
 SEARCH_HINT_BAR_CELLS = 10
-# Bricks: the glyph is smaller than its cell, so a gap of about a pixel stays on every side.
-# With color an empty brick is the same glyph in gray; without color — an outline.
-SEARCH_HINT_BAR_FULL, SEARCH_HINT_BAR_EMPTY = '◼', '◻'
-SEARCH_HINT_BAR_EMPTY_COLOR = '\x1b[38;5;240m'
 SEARCH_HINT_DEFAULT_WIDTH = 100        # terminal width when the host does not tell one
 
-# Sign marks in the message text: `_paint` colors them, `_plain` — ordinary characters.
-_ARROW, _CHECK_FINAL = '\ue001', '\ue003'
-_TOOL_OPEN, _TOOL_CLOSE = '\ue004', '\ue005'           # the tool name — in orange
-_TOOL_FINAL = '\ue007'                                  # the final tool of the step — in green
-_CHECK_WEAK = '\ue008'                                  # the weak final — a candidate was shown, the query was not answered
-_NOTHING = '\ue009'                                     # the empty answer — "nothing found", in red
-_NOT_FOUND = '\ue00a'                                   # below the confidence floor — "not found ⚠", in yellow
-_MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FINAL: ('✓', RECIPE_SHOW_GREEN),
-          _CHECK_WEAK: ('?', RECIPE_SHOW_YELLOW)}
-HEADER_MAX_CHARS = 110          # the header — one terminal line
-LABEL_MAX_CHARS = 70            # the step text in the message line
+HEADER_MAX_CHARS = 110          # the saved recipe title — one terminal line
 RECIPE_SHOW_BACK_S = 3600       # an older search is not news; the journal behind it is never read
 NOTHING_TEXT = 'nothing found'                         # the search found nothing at all — a red line, no check
 NOT_FOUND_TEXT = 'not found ⚠'                         # the top is below the confidence floor — never a check
@@ -268,10 +248,155 @@ def claude_hook_recipe_show_message(shown: list, total: int = 0, width: int | No
     Returns:
         str: the message body without the leading newline the hook puts before it.
     """
-    return _message_text(shown, total, width=width, color=color)
+    from clacoto.widget_.widget_terminal import widget_terminal    # the draw: at call time
+
+    drawn = widget_terminal(claude_hook_recipe_show_widget(
+        {'shown': shown, 'total': total, 'width': width}), color=color)
+    return drawn[1:] if drawn.startswith('\n') else drawn
 
 
 # ── implementation details: below the public ones (rule/code_layout.md, §1) ──
+
+def claude_hook_recipe_show_widget(payload: dict) -> Widget:
+    """The search hint as a widget: a Gap for the leading newline, then one block per search step.
+
+    Search: recipe show widget, search hint parts without colour, what to show before how it looks
+
+    The decisions are the ones of the old hint: verdicts clamped by the confidence floor,
+    candidate percents only with a weight, names and descriptions cut to the terminal width
+    the way the choice lines cut them, a block cut to `MESSAGE_MAX_LINES` with the last line
+    the ellipsis, and the saved recipe on the last block of a chain. `color` is not read:
+    the draw decides it. The widget modules are imported here, not at the top, so a silent
+    hook imports no more than before.
+    """
+    from clacoto.widget_.widget import Gap, Note, Text, Title, Widget
+
+    payload = payload or {}
+    if payload.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+    shown = [record for record in (payload.get('shown') or []) if isinstance(record, dict)]
+    if not shown:
+        return Widget(state='silent', parts=())
+    width = int(payload.get('width')) if payload.get('width') else _terminal_width()
+    parts = [Gap()]
+    first_tone = ''
+    started = False
+    for record in shown:
+        for block in _widget_record_blocks(record, width):
+            if started:
+                parts.append(Gap())
+            started = True
+            if not first_tone and block and isinstance(block[0], Title):
+                first_tone = block[0].tone
+            parts.extend(block)
+    total = int(payload.get('total') or len(shown))
+    if total > len(shown):
+        parts.append(Gap())
+        parts.append(Note(text=f'… {total - len(shown)} more'))
+    state = 'mixed-chain' if len(shown) > 1 else _widget_verdict_state(first_tone)
+    return Widget(state=state, parts=tuple(parts))
+
+
+def _widget_verdict_state(tone: str) -> str:
+    """The state name of a recipe block by its tone."""
+    return {'good': 'found', 'warn': 'weak', 'bad': 'none'}.get(tone, 'silent')
+
+
+def _widget_record_blocks(record: dict, width: int) -> list[list]:
+    """The blocks of one search record as part lists, cut to the message limit.
+
+    The units are lines: the header is one unit (Title + Topic), each Bar one unit,
+    the saved recipe one unit — the cut counts lines, as the old `_cut` did.
+    """
+    from clacoto.tool_.tool_find_journal import TOOL_FIND_JOURNAL_KIND_CHAIN, TOOL_FIND_JOURNAL_KIND_FLAT
+
+    kind = str(record.get('kind') or TOOL_FIND_JOURNAL_KIND_CHAIN)
+    steps = [step for step in (record.get('steps') or []) if isinstance(step, dict)]
+    query = str(record.get('query') or '')
+    if kind == TOOL_FIND_JOURNAL_KIND_FLAT:
+        step = _flat_step(record, steps[0] if steps else {})
+        phrase = query or str(step.get('text') or '')
+        verdict = _block_verdict(step)
+        rows = _candidate_rows(step) if verdict != 'none' else []
+        return [_widget_cut_block(_widget_block_units(phrase, verdict, None, 0, rows, width))]
+    if not steps:
+        return [_widget_cut_block(_widget_block_units(query, 'none', None, 0, [], width))]
+    blocks = []
+    for number, step in enumerate(steps, 1):
+        phrase = str(step.get('text') or '') or query
+        verdict = _block_verdict(step)
+        rows = _candidate_rows(step) if verdict != 'none' else []
+        blocks.append(_widget_block_units(phrase, verdict, number, len(steps), rows, width))
+    saved = _saved_line(record)
+    if saved:
+        from clacoto.widget_.widget import Note
+        blocks[-1].append([Note(text=saved)])
+    return [_widget_cut_block(block) for block in blocks]
+
+
+def _widget_cut_block(units: list[list]) -> list:
+    """Cut a block to `MESSAGE_MAX_LINES` lines, the last one the ellipsis line."""
+    from clacoto.widget_.widget import Text
+
+    if len(units) <= MESSAGE_MAX_LINES:
+        return [part for unit in units for part in unit]
+    return [part for unit in units[:MESSAGE_MAX_LINES - 1] for part in unit] + [Text(text='…')]
+
+
+def _widget_block_units(phrase: str, verdict: str, number, total: int, rows: list, width: int) -> list:
+    """The parts of one search block: header, then one Bar per candidate row."""
+    from clacoto.widget_.widget import Title, Topic
+
+    label = SEARCH_HINT_LABELS.get(verdict, SEARCH_HINT_LABELS['none'])
+    marker = f'step {number}/{total}' if number and total else ''
+    prefix = [SEARCH_HINT_TITLE]
+    if marker:
+        prefix.append(marker)
+    prefix.append(f'[{label}]')
+    phrase_limit = max(0, width - len(SEARCH_HINT_INDENT) - len('  '.join(prefix)) - 2 - 2)
+    header = [Title(text=SEARCH_HINT_TITLE, step=marker, label=label,
+                    tone={'confident': 'good', 'weak': 'warn', 'none': 'bad'}.get(verdict, 'bad'))]
+    if phrase_limit > 0:
+        header.append(Topic(text=_short(phrase or '', phrase_limit)))
+    return [header] + [[bar] for bar in _widget_bar_units(rows, verdict, width)]
+
+
+def _widget_bar_units(rows: list, verdict: str, width: int) -> list:
+    """Candidate rows as Bars, names and notes cut the way the choice lines cut them.
+
+    The width math is the one of the old `_choice_lines`: the percent column, the name column
+    and the note column share the line, so the widget cuts each name and note to its column
+    and the terminal draw only aligns what is left.
+    """
+    from clacoto.widget_.widget import Bar
+
+    names = [_candidate_name(row) for row in rows]
+    summaries = [_candidate_summary(row) for row in rows]
+    percents = [_candidate_percent(row) for row in rows]
+    percent_texts = [f'{percent:.0f}%' if percent is not None else '' for percent in percents]
+    has_any_percent = any(percent is not None for percent in percents)
+    percent_width = max((len(text) for text in percent_texts), default=0) if has_any_percent else 0
+    name_width = max((len(name) for name in names), default=0)
+    base_width = len(SEARCH_HINT_INDENT)
+    if has_any_percent:
+        base_width += SEARCH_HINT_BAR_CELLS + 2 + percent_width + 2
+    any_summary = any(summaries)
+    if any_summary:
+        base_width += 2
+    name_width = max(0, min(name_width, width - base_width))
+    desc_width = max(0, width - base_width - name_width) if any_summary else 0
+    tone = 'good' if verdict == 'confident' else 'warn'
+    units = []
+    for name, summary, percent in zip(names, summaries, percents):
+        if name_width:
+            name = _short(name, name_width)
+        else:
+            name = ''
+        desc = _short(summary, desc_width) if summary and desc_width > 0 else ''
+        units.append(Bar(percent=percent, name=name, note=desc, tone=tone))
+    return units
+
 
 def claude_hook_recipe_show_format(payload: dict) -> str:
     """The `systemMessage` of a fixed `{shown, total, color, width}` input — the approved look.
@@ -279,15 +404,13 @@ def claude_hook_recipe_show_format(payload: dict) -> str:
     Search: render recipe show message, approved search hint look
     """
     payload = payload or {}
-    shown = list(payload.get('shown') or [])
-    if not shown:
+    if not (payload.get('shown') or []):
         return ''
-    total = int(payload.get('total') or len(shown))
-    width = payload.get('width')
-    width = int(width) if width else None
+    from clacoto.widget_.widget_terminal import widget_terminal    # the draw: at call time
+
     color = payload.get('color')
     color = True if color is None else bool(color)
-    return '\n' + _paint(_message_text(shown, total, width=width, color=color), color)
+    return widget_terminal(claude_hook_recipe_show_widget(payload), color=color)
 
 
 def _session_of(data) -> str:
@@ -344,13 +467,6 @@ def _color_enabled() -> bool:
     return not os.environ.get(RECIPE_SHOW_NO_COLOR_ENV)
 
 
-def _seg(color: str, text: str, color_on: bool = True) -> str:
-    """One styled segment: reset first, then its own color, reset after — never the host's blue."""
-    if not color_on or not text:
-        return text
-    return f'{RECIPE_SHOW_RESET}{color}{text}{RECIPE_SHOW_RESET}'
-
-
 def _terminal_width() -> int:
     """The terminal width the host gives: `COLUMNS`, a real tty size, or the ~100 column default."""
     raw = os.environ.get('COLUMNS')
@@ -369,58 +485,6 @@ def _terminal_width() -> int:
     except Exception:                                       # noqa: BLE001 — a width hint must not break the show
         pass
     return SEARCH_HINT_DEFAULT_WIDTH
-
-
-def _message_text(shown: list, total: int, width: int | None = None,
-                  color: bool | None = None) -> str:
-    """The hint: one `TOOL SEARCH` block per search step, empty line between blocks.
-
-    Search: human search hint, one block per step, found weak not found labels, confidence bars
-    """
-    color_on = _color_enabled() if color is None else bool(color)
-    width = int(width or _terminal_width())
-    blocks = []
-    for record in shown:
-        if isinstance(record, dict):
-            blocks.extend(_record_blocks(record, width, color_on))
-    if total > len(shown):
-        blocks.append([_seg(RECIPE_SHOW_DIM_GRAY, f'… {total - len(shown)} more', color_on)])
-    return '\n\n'.join('\n'.join(_cut(block)) for block in blocks if block)
-
-
-def _record_blocks(record: dict, width: int, color_on: bool) -> list:
-    """The blocks of one search record: a flat search is one block, a chain — one per step."""
-    from clacoto.tool_.tool_find_journal import TOOL_FIND_JOURNAL_KIND_CHAIN, TOOL_FIND_JOURNAL_KIND_FLAT
-
-    kind = str(record.get('kind') or TOOL_FIND_JOURNAL_KIND_CHAIN)
-    steps = [step for step in (record.get('steps') or []) if isinstance(step, dict)]
-    query = str(record.get('query') or '')
-
-    if kind == TOOL_FIND_JOURNAL_KIND_FLAT:
-        step = _flat_step(record, steps[0] if steps else {})
-        phrase = query or str(step.get('text') or '')
-        verdict = _block_verdict(step)
-        rows = _candidate_rows(step) if verdict != 'none' else []
-        lines = [_header_line(phrase, verdict, None, 0, width, color_on)]
-        lines.extend(_choice_lines(rows, verdict, width, color_on))
-        return [lines]
-
-    if not steps:
-        return [[_header_line(query, 'none', None, 0, width, color_on)]]
-
-    blocks = []
-    total = len(steps)
-    for number, step in enumerate(steps, 1):
-        phrase = str(step.get('text') or '') or query
-        verdict = _block_verdict(step)
-        rows = _candidate_rows(step) if verdict != 'none' else []
-        lines = [_header_line(phrase, verdict, number, total, width, color_on)]
-        lines.extend(_choice_lines(rows, verdict, width, color_on))
-        blocks.append(lines)
-    saved = _saved_line(record)
-    if saved:
-        blocks[-1].append(_seg(RECIPE_SHOW_DIM_GRAY, saved, color_on))
-    return blocks
 
 
 def _flat_step(record: dict, step: dict) -> dict:
@@ -506,93 +570,6 @@ def _candidate_percent(row: dict):
         return max(0.0, min(100.0, float(tool_find_score_percent(weight, perfect))))
     except Exception:                                       # noqa: BLE001 — a broken layer must not break the show
         return None
-
-
-def _bar(confidence: float, bar_color: str, color_on: bool) -> str:
-    """Ten bricks of the confidence bar; only 100% fills all ten, anything above zero shows one."""
-    shown = int(float(f'{max(0.0, min(100.0, confidence)):.0f}'))
-    full = int(shown * SEARCH_HINT_BAR_CELLS / 100 + 0.5)
-    if 0 < shown < 100:
-        full = max(1, min(SEARCH_HINT_BAR_CELLS - 1, full))
-    empty = SEARCH_HINT_BAR_CELLS - full
-    bar = _seg(bar_color, SEARCH_HINT_BAR_FULL * full, color_on) if full else ''
-    if empty:
-        glyph = SEARCH_HINT_BAR_FULL if color_on else SEARCH_HINT_BAR_EMPTY
-        bar += _seg(SEARCH_HINT_BAR_EMPTY_COLOR, glyph * empty, color_on)
-    return bar
-
-
-def _header_line(phrase: str, verdict: str, number: int | None, total: int,
-                 width: int, color_on: bool) -> str:
-    """`TOOL SEARCH  [LABEL]  "phrase"`, with a dim `step n/N` after the title for a chain step."""
-    label = SEARCH_HINT_LABELS.get(verdict, SEARCH_HINT_LABELS['none'])
-    badge = f'[{label}]'
-    marker = f'step {number}/{total}' if number and total else ''
-    prefix = [SEARCH_HINT_TITLE]
-    if marker:
-        prefix.append(marker)
-    prefix.append(badge)
-    phrase_limit = max(0, width - len(SEARCH_HINT_INDENT) - len('  '.join(prefix)) - 2 - 2)
-    shown_phrase = _short(phrase or '', phrase_limit) if phrase_limit > 0 else ''
-
-    out = [_seg(RECIPE_SHOW_DIM_GRAY, SEARCH_HINT_TITLE, color_on)]
-    if marker:
-        out.extend(['  ', _seg(RECIPE_SHOW_DIM_GRAY, marker, color_on)])
-    out.extend(['  ', _seg(SEARCH_HINT_BADGES.get(verdict, SEARCH_HINT_BADGES['none']),
-                           badge, color_on)])
-    if phrase_limit > 0:
-        out.extend(['  ', _seg(RECIPE_SHOW_BOLD_WHITE, f'"{shown_phrase}"', color_on)])
-    return ''.join(out)
-
-
-def _choice_lines(choices: list, verdict: str = 'confident', width: int | None = None,
-                  color: bool | None = None) -> list:
-    """Candidate rows: bar + own percent + green tool name, descriptions aligned and cut to width."""
-    rows = [choice for choice in (choices or []) if isinstance(choice, dict)]
-    if not rows:
-        return []
-    color_on = _color_enabled() if color is None else bool(color)
-    width = int(width or _terminal_width())
-    bar_color = RECIPE_SHOW_GREEN if verdict == 'confident' else RECIPE_SHOW_YELLOW
-
-    names = [_candidate_name(row) for row in rows]
-    summaries = [_candidate_summary(row) for row in rows]
-    percents = [_candidate_percent(row) for row in rows]
-    percent_texts = [f'{percent:.0f}%' if percent is not None else '' for percent in percents]
-    has_any_percent = any(percent is not None for percent in percents)
-    pct_width = max((len(text) for text in percent_texts), default=0) if has_any_percent else 0
-    name_width = max((len(name) for name in names), default=0)
-    base_width = len(SEARCH_HINT_INDENT)
-    if has_any_percent:
-        base_width += SEARCH_HINT_BAR_CELLS + 2 + pct_width + 2
-    any_summary = any(summaries)
-    if any_summary:
-        base_width += 2
-    name_width = max(0, min(name_width, width - base_width))
-    desc_width = max(0, width - base_width - name_width) if any_summary else 0
-
-    lines = []
-    for name, summary, percent, pct_text in zip(names, summaries, percents, percent_texts):
-        if name_width:
-            name = _short(name, name_width)
-        else:
-            name = ''
-        desc = _short(summary, desc_width) if summary and desc_width > 0 else ''
-        pieces = [SEARCH_HINT_INDENT]
-        if has_any_percent:
-            if percent is not None:
-                pieces.extend([_bar(percent, bar_color, color_on), '  ',
-                               _seg(bar_color, pct_text.rjust(pct_width), color_on), '  '])
-            else:
-                pieces.extend([' ' * SEARCH_HINT_BAR_CELLS, '  ',
-                               ' ' * pct_width, '  '])
-        if name:
-            pieces.append(_seg(RECIPE_SHOW_GREEN, name, color_on))
-        pieces.append(' ' * max(0, name_width - len(name)))
-        if desc:
-            pieces.extend(['  ', _seg(RECIPE_SHOW_DIM_GRAY, desc, color_on)])
-        lines.append(''.join(pieces))
-    return lines
 
 
 def _record_choices(record: dict) -> list:
@@ -698,42 +675,6 @@ def _weight_tail(step: dict) -> str:
     if verdict == 'none':
         return f' (closest: {lexical}{percent})' if lexical else ''
     return f' ({confidence:.0f}%)' if confidence is not None else ''
-
-
-def _cut(lines: list) -> list:
-    """The cut to `MESSAGE_MAX_LINES` lines: the last place is "…", nobody reads the tail anymore."""
-    if len(lines) <= MESSAGE_MAX_LINES:
-        return lines
-
-    return lines[:MESSAGE_MAX_LINES - 1] + ['…']
-
-
-def _paint(message: str, color: bool | None = None) -> str:
-    """Finish the message: painted segments stay; legacy marks still work; `color` explicit or host."""
-    if color is None:
-        color = _color_enabled()
-    if not color:
-        return _plain(message)
-    if '\x1b[' in message:
-        return message
-    for mark, (sign, color) in _MARKS.items():
-        message = message.replace(mark, f'{color}{sign}{RECIPE_SHOW_BLUE}')
-    message = message.replace(_NOTHING, RECIPE_SHOW_RED)   # "nothing found" — the text after the mark runs in red
-    message = message.replace(_NOT_FOUND, RECIPE_SHOW_YELLOW)  # "not found ⚠" — a warning, not a check
-    message = (message.replace(_TOOL_FINAL, RECIPE_SHOW_GREEN)
-               .replace(_TOOL_OPEN, RECIPE_SHOW_ORANGE).replace(_TOOL_CLOSE, RECIPE_SHOW_BLUE))
-    return '\n'.join(f'{RECIPE_SHOW_BLUE}{line}{RECIPE_SHOW_RESET}' for line in message.split('\n'))
-
-
-def _plain(message: str) -> str:
-    """The sign marks — ordinary characters, without color."""
-    for mark, (sign, _color) in _MARKS.items():
-        message = message.replace(mark, sign)
-    message = message.replace(_NOTHING, '')
-    message = message.replace(_NOT_FOUND, '')
-    for mark in (_TOOL_FINAL, _TOOL_OPEN, _TOOL_CLOSE):
-        message = message.replace(mark, '')
-    return message
 
 
 def _short(text, limit) -> str:
