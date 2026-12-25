@@ -113,7 +113,10 @@ import sys
 # Level 25 froze the hook records: `HookRecord`, `hook_record_discover` and the
 # `clacoto.hooks` group name, plus `hook_contract_check` — an add-on declares its hooks
 # in `hook_/hook.py` as records and proves them with the contract, like the core.
-CLACOTO_API_LEVEL = 27
+# Level 28 froze the sample proof helper (`widget_proof`) and the hook failure formatter
+# (`clacoto_hook_widgets_failure_format`): add-ons prove their approved looks and print the
+# failure line through the frozen public face.
+CLACOTO_API_LEVEL = 28
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -219,6 +222,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_hook:clacoto_hook_main',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_shown',
+    'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_failure_format',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_register',
     'clacoto.commit_.commit_pr:commit_pr_retry',
@@ -272,6 +276,7 @@ CLACOTO_API_NAMES = (
     'clacoto.widget_.widget:Widget',
     'clacoto.widget_.widget_plain:widget_plain',
     'clacoto.widget_.widget_terminal:widget_terminal',
+    'clacoto.widget_.widget_proof:widget_proof',
 )
 
 
