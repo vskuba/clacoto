@@ -246,13 +246,23 @@ def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
     return out
 
 
-def claude_hook_gate_code_review_format(verdict) -> str:
-    """Gather the remark the agent will read instead of continuing the work.
+def claude_hook_gate_code_review_widget(verdict) -> Widget:
+    """The checkpoint remark as a widget: the checklist wording as Text and Gap parts.
 
-    Search: code review remark text, gate note format.
+    Search: code review widget, checkpoint remark parts without colour
+
+    The wording is the one the remark always carried; only where it is made changes.
+    The widget modules are imported here, not at the top, so a silent checkpoint
+    imports no more than before.
     """
+    from clacoto.widget_.widget import Gap, Text, Widget
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
     if not verdict.get('block'):
-        return ''
+        return Widget(state='silent', parts=())
 
     from clacoto.project.project import project_exec, project_find_cmd         # the layer: at call time
 
@@ -270,50 +280,61 @@ def claude_hook_gate_code_review_format(verdict) -> str:
     rules = str(verdict.get('rules') or _rules_rel())
 
     found = verdict['found']
-    files = [f'  {one}' for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN]]
-
+    parts = [
+        Text(text=f'CHECKPOINT (code review): the edit touched {len(found)} code files — one file'),
+        Text(text='is seen together with the edit, three no longer read as a whole'),
+        Text(text=f'({rules}). Do not cancel the edit — it succeeded,'),
+        Text(text='it must be looked at:'),
+    ]
+    for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN]:
+        parts.append(Text(text=f'  {one}'))
     if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN:
-        files.append(f'  … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN} more')
+        parts.append(Text(text=f'  … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN} more'))
+    parts += [
+        Gap(),
+        Text(text='What to check for the touched functionality (the boundary is this edit and what'),
+        Text(text='reads it, not the whole repository):'),
+        Text(text='1. Whether the same functionality is smeared across files: one logic is answered by'),
+        Text(text='   one pattern, a second similar place is already a point of difference in it, not a second'),
+        Text(text=f'   function (`code_structure.md` §3, §5). `{impact}` — who else'),
+        Text(text=f'   does this; `{find_cmd} "<what you are doing>"` — whether this is not in the common layer.'),
+        Text(text='2. DDD / SOLID / GRASP: the name — a chain of objects from general to specific, the action'),
+        Text(text='   only at the end, a verb first is forbidden (`log_save`, not `save_log`); the name of a'),
+        Text(text='   FILE has no actions ever (`mysql_seed.py` → `mysql_seed_up()`); a public'),
+        Text(text='   function is named by the prefix of its file (`code.md` §2.2); a folder — an object, a subfolder at three'),
+        Text(text='   objects in the chain and more than two final neighbours, the file name in it holds the whole'),
+        Text(text='   chain (`http/log/http_log_json.py`, `code_folders.md` §1); a file stands in its domain'),
+        Text(text='   (`code_folders.md` §1, `code_structure.md` §2), project knowledge has not leaked into the common layer (`code_structure.md` §7).'),
+        Text(text=f'3. The dead left by this edit is removed: `{import_cmd}`'),
+        Text(text=f'   — imports not read by it, `{dead_cmd}`'),
+        Text(text='   — names nobody calls.'),
+        Text(text='4. The documentation is up to date: the new functionality is described in detail, the removed'),
+        Text(text='   is no longer mentioned — a line per touched module in `docs/` or in'),
+        Text(text=f'   the project\'s `.claude/docs/` (`{scope_cmd}` will show the holes).'),
+        Text(text=f'5. No typos in the written prose: `{spell_cmd}` —'),
+        Text(text='   a word unfamiliar to the dictionary whose one-letter substitution is frequent in the repository.'),
+        Text(text='   ⚠ The corpus needs the whole root, per a single file the check goes blind; your own craft word —'),
+        Text(text='   into `.spell-allow`.'),
+        Text(text='6. Overengineering (`code_structure.md` §6) — look at the files WHOLE, not only your edit:'),
+        Text(text='   an abstraction with one implementation, an option nobody passes, a wrapper-'),
+        Text(text='   rename, a fallback for a removed mode, a flag that is never changed anywhere.'),
+        Text(text='   Left deliberately (a foreign format, a known second case) — put the reason in the docstring.'),
+        Gap(),
+        Text(text='We do not continue until the list is walked: name a verdict on each item — or'),
+        Text(text='say aloud why the item is not about this. The question is one per batch of edits;'),
+        Text(text=f'release: {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}=1.'),
+    ]
+    return Widget(state='batch', parts=tuple(parts))
 
-    return '\n'.join((
-        f'CHECKPOINT (code review): the edit touched {len(found)} code files — one file',
-        'is seen together with the edit, three no longer read as a whole',
-        f'({rules}). Do not cancel the edit — it succeeded,',
-        'it must be looked at:',
-        *files,
-        '',
-        'What to check for the touched functionality (the boundary is this edit and what',
-        'reads it, not the whole repository):',
-        '1. Whether the same functionality is smeared across files: one logic is answered by',
-        '   one pattern, a second similar place is already a point of difference in it, not a second',
-        f'   function (`code_structure.md` §3, §5). `{impact}` — who else',
-        f'   does this; `{find_cmd} "<what you are doing>"` — whether this is not in the common layer.',
-        '2. DDD / SOLID / GRASP: the name — a chain of objects from general to specific, the action',
-        '   only at the end, a verb first is forbidden (`log_save`, not `save_log`); the name of a',
-        '   FILE has no actions ever (`mysql_seed.py` → `mysql_seed_up()`); a public',
-        '   function is named by the prefix of its file (`code.md` §2.2); a folder — an object, a subfolder at three',
-        '   objects in the chain and more than two final neighbours, the file name in it holds the whole',
-        '   chain (`http/log/http_log_json.py`, `code_folders.md` §1); a file stands in its domain',
-        '   (`code_folders.md` §1, `code_structure.md` §2), project knowledge has not leaked into the common layer (`code_structure.md` §7).',
-        f'3. The dead left by this edit is removed: `{import_cmd}`',
-        f'   — imports not read by it, `{dead_cmd}`',
-        '   — names nobody calls.',
-        '4. The documentation is up to date: the new functionality is described in detail, the removed',
-        '   is no longer mentioned — a line per touched module in `docs/` or in',
-        f'   the project\'s `.claude/docs/` (`{scope_cmd}` will show the holes).',
-        f'5. No typos in the written prose: `{spell_cmd}` —',
-        '   a word unfamiliar to the dictionary whose one-letter substitution is frequent in the repository.',
-        '   ⚠ The corpus needs the whole root, per a single file the check goes blind; your own craft word —',
-        '   into `.spell-allow`.',
-        '6. Overengineering (`code_structure.md` §6) — look at the files WHOLE, not only your edit:',
-        '   an abstraction with one implementation, an option nobody passes, a wrapper-',
-        '   rename, a fallback for a removed mode, a flag that is never changed anywhere.',
-        '   Left deliberately (a foreign format, a known second case) — put the reason in the docstring.',
-        '',
-        'We do not continue until the list is walked: name a verdict on each item — or',
-        'say aloud why the item is not about this. The question is one per batch of edits;',
-        f'release: {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}=1.',
-    ))
+
+def claude_hook_gate_code_review_format(verdict) -> str:
+    """Gather the remark the agent will read instead of continuing the work, drawn plain.
+
+    Search: code review remark text, gate note format.
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(claude_hook_gate_code_review_widget(verdict))
 
 
 def _rules_dirs() -> tuple:

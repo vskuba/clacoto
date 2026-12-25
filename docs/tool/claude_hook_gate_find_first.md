@@ -15,7 +15,9 @@ session transcript shows no `tool_find`, `cct find`, project `bin/… find`, or
 from the transcript, not from the usage journal, so a lagging project copy cannot hide a
 search that actually happened. The neighbour `claude_hook_gate_tool_exists_check` looks at
 marks in the text; this gate requires the search itself, because a session can write code
-through a Bash heredoc or run `ssh … docker exec mysql` with zero searches.
+through a Bash heredoc or run `ssh … docker exec mysql` with zero searches. The note is a
+widget (`claude_hook_gate_find_first_widget`) drawn plain by `widget_plain`, so the gate
+carries no escape sequences of its own.
 
 ## 2. Commands
 
@@ -76,6 +78,6 @@ rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 - A missing transcript means silence, not a refusal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2ee0d0e5
-claude_hook_gate_find_first ffd3425d
+page          bbb26af9
+claude_hook_gate_find_first ac5c6058
 -->

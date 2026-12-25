@@ -233,42 +233,61 @@ def claude_hook_gate_find_first_searched(calls: list, now: float | None = None) 
     return False
 
 
-def claude_hook_gate_find_first_format(verdict: dict) -> str:
-    """A note for the agent: what to do to pass.
+def claude_hook_gate_find_first_widget(verdict: dict) -> Widget:
+    """The search-first note as a widget: the gate's wording as Text, Command and Gap parts.
 
-    Search: search first gate note text, how to pass the search gate
+    Search: find first widget, search gate note parts without colour
+
+    The wording is the one the note always carried; only where it is made changes.
+    The widget modules are imported here, not at the top, so a silent gate imports
+    no more than before.
     """
-    if not verdict.get('block'):
-        return ''
+    from clacoto.widget_.widget import Command, Gap, Text, Widget
 
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
     from clacoto.project.project import project_find_cmd    # the layer: at call time
     from clacoto.tool_.tool_find_steps import TOOL_FIND_STEPS_INSTRUCTION    # the layer: at call time
 
     find_cmd = str(verdict.get('find_cmd') or project_find_cmd())
-    lines = [
-        f'Cancelled by the "search first" gate: the move touches {verdict["why"]}, and in the last hour',
-        'the session did not ask the tool search (the CLAUDE.md rule, "0 searches").',
+    parts = [
+        Text(text=f'Cancelled by the "search first" gate: the move touches {verdict["why"]}, and in the last hour'),
+        Text(text='the session did not ask the tool search (the CLAUDE.md rule, "0 searches").'),
     ]
-
     if verdict.get('instead'):
-        lines += ['', 'The layer has a ready one for this — without going to a foreign machine:',
-                  f'    {verdict["instead"]}']
-
-    lines += [
-        '',
-        'Ask in words what you do, — and repeat the call:',
-        f'    {find_cmd} "…"                     # the project and the common layer at once',
-        f'    {find_cmd} "first action" "agent: edit the report generator" "second action"',
-        '',
-        TOOL_FIND_STEPS_INSTRUCTION,
-        '',
-        'Found — take the ready one (the docstring whole); not found — write your own, the gate will pass.',
-        f'The valve for an extreme case: {CLAUDE_HOOK_GATE_FIND_FIRST_PASS}=1 — in the session '
-        'environment, or prefixed on the Bash command itself (a Write/Edit call has no command '
-        'to prefix).',
+        parts += [Gap(),
+                  Text(text='The layer has a ready one for this — without going to a foreign machine:'),
+                  Command(text=str(verdict['instead']))]
+    parts += [
+        Gap(),
+        Text(text='Ask in words what you do, — and repeat the call:'),
+        Command(text=f'{find_cmd} "…"                     # the project and the common layer at once'),
+        Command(text=f'{find_cmd} "first action" "agent: edit the report generator" "second action"'),
+        Gap(),
+        Text(text=TOOL_FIND_STEPS_INSTRUCTION),
+        Gap(),
+        Text(text='Found — take the ready one (the docstring whole); not found — write your own, the gate will pass.'),
+        Text(text=f'The valve for an extreme case: {CLAUDE_HOOK_GATE_FIND_FIRST_PASS}=1 — in the session '
+                  'environment, or prefixed on the Bash command itself (a Write/Edit call has no command '
+                  'to prefix).'),
     ]
+    why = str(verdict.get('why') or '').lower()
+    state = 'code' if why == 'code' else ('foreign-ready' if verdict.get('instead') else 'foreign-no-ready')
+    return Widget(state=state, parts=tuple(parts))
 
-    return '\n'.join(lines)
+
+def claude_hook_gate_find_first_format(verdict: dict) -> str:
+    """A note for the agent: what to do to pass, drawn plain from its widget.
+
+    Search: search first gate note text, how to pass the search gate
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(claude_hook_gate_find_first_widget(verdict))
 
 
 def _cut_segments(command: str) -> list:

@@ -69,6 +69,6 @@ draws byte for byte against its `.ans` file.
 page          72e11a1e
 widget        aa1ab43c  unverified
 widget_plain  246fec95  unverified
-widget_proof_test 933ba6d1  unverified
+widget_proof_test faa3c039  unverified
 widget_terminal 5934abfd  unverified
 -->
