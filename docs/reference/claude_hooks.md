@@ -41,10 +41,11 @@ with background subagents; their code and pages live in add-on plugins depending
 
 ## 2. Where they are wired
 
-The plugin wires them itself: `hooks/hooks.json` names one launcher, `hooks/hook.sh`, once per event
-and matcher, with the event as its argument. Claude Code reads that file from the installed plugin
+The plugin wires them itself: `hooks/hooks.json` names one launcher, `hooks/hook.sh`, once per event,
+with the whole event as its argument (`every:PreToolUse`). Claude Code reads that file from the installed plugin
 copy, so nothing is written into `~/.claude/settings.json`. The launcher picks the interpreter and
-starts one dispatcher process, which runs every gate of the event and merges their answers
+runs one dispatcher process, which asks every gate of the event, those of the other switched-on
+plugins included, and merges their answers
 ([`guide/hook_dispatcher.md`](../guide/hook_dispatcher.md)).
 
 A session keeps the hooks of the plugin copy it was opened with. After an update run

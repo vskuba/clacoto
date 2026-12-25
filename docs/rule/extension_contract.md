@@ -120,10 +120,13 @@ the hook interpreter that runs the hourly self-refresh.
 
 ## 3. Hooks and skills
 
-* **Hooks** keep the existing route: an extension's `hooks/hook.sh` calls the base launcher
-  `scripts/claude_plugin/claude_plugin_hook.py` with the absolute hook-file path, so dedup
-  with project hooks and "stay silent in a foreign project" are inherited. The extension's
-  `hooks/hooks.json` lists its own entries; the base never lists an extension hook.
+* **Hooks** run in the one process the base starts per event. The extension declares them:
+  `hooks/registry.json` is `{"contract": 1, "declare": "<module>:<function>"}`, the function
+  answers `{'checks': …, 'events': …, 'timeouts': {event: seconds}}`, and `hooks/hooks.json`
+  is `{"hooks": {}}`. The base reads the declarations of the switched-on plugins at run time
+  and never lists an extension hook; "stay silent in a foreign project" is inherited. The
+  extension names the first base that reads declarations in its `min_base_version`. An
+  extension without a declaration keeps its own launcher and its own processes.
   Session/hook **extension points** (`claude_session_ext_*`, `claude_hook_ext_*`) are
   discovered by name on the floors ([ecosystem.md](ecosystem.md) §2) — unchanged.
 * **Skills** ship in the extension's `skills/` floor and are surfaced like base skills. The

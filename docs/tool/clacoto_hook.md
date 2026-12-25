@@ -20,6 +20,8 @@ terminal looks of the hooks and the bounded record of what they really printed a
 |---|---|
 | run one event | `echo '<event json>' \| PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_hook UserPromptSubmit` |
 | run a tool event with a matcher | `echo '<event json>' \| PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_hook 'PostToolUse:Write\|Edit\|MultiEdit'` |
+| run a whole event, all add-ons included | `echo '<event json>' \| PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_hook every:PreToolUse` |
+| the same with add-ons of your choice | `CLACOTO_HOOK_PLUGINS=/path/one:/path/two …` |
 | show the registered targets | `python -m clacoto.clacoto.clacoto_hook -h` |
 | per-check milliseconds on stderr | `CLACOTO_HOOK_TIMING=1 …` (off: `=0`) |
 | the approved widgets catalog | `clacoto_hook_widgets_catalog()` |
@@ -44,7 +46,9 @@ stumble is one stderr line and the event goes on. One merged JSON goes to stdout
 reason is kept, and event-specific fields sit inside `hookSpecificOutput`; the flat form is
 never emitted. The exit code is always `0`. With `CLACOTO_HOOK_TIMING=1` one stderr line lists
 the timings; `hook.timing` events are written to the journal by default (except a dropped
-record, which always leaves one). The widgets half discovers each plugin's
+record, which always leaves one). `every:<Event>` is what `hooks/hooks.json` starts: `clacoto_hook_event` runs all rows the call
+fits, then the tables of every switched-on add-on with a `hooks/registry.json`, each under its
+own time limit, and joins the answers; all stop reasons are shown together. The widgets half discovers each plugin's
 `hooks/**/hook_widgets.json`, renders the fixed input with the current renderer and compares
 it with the golden output: `match`, `differs`, `never shown yet` or `no approved sample`.
 `CLACOTO_HOOK_WIDGETS_BLESS=1` regenerates the golden after an approved change; the real
@@ -71,7 +75,8 @@ output record lives under `~/.cache/clacoto/hook_widgets/` and is skipped for pr
    A `differs` result names the differing lines; approve and bless, or fix the renderer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b896d9de
-clacoto_hook  af7a366d
+page          d27561dc
+clacoto_hook  bbc2eda8
+clacoto_hook_event 6bc377c6  unverified
 clacoto_hook_widgets e28baf72
 -->

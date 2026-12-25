@@ -54,9 +54,7 @@ slow by nature is slow in every run and stops anyway. The median is what the car
 measured against in both directions (a hook over its budget, a budget over five times the hook). The
 extra starts are paid only by a hook already past the stop line, so a healthy check costs what it cost;
 the whole check still lives in 60 seconds, like the smoke, and a hook left without time is a note, not
-a finding. A verdict held by a timing line is never cached by the deploy gate — a retry after a false
-hold re-measures instead of re-reading the same line (`DEPLOY_HOOKS_TIMING_STOP_RE`,
-`hooks/claude_hook/gate/claude_hook_gate_deploy.py`).
+a finding.
 
 A registered command may name a dispatcher rather than a hook file: an event target (`Stop`,
 `PostToolUse:Write|Edit|MultiEdit`) expands through the tables of the core dispatcher — the
@@ -94,7 +92,7 @@ DEPLOY_HOOKS_REGISTRY = ('hooks', 'hooks.json')
 DEPLOY_HOOKS_RETIRED_GROUPS = ('pre-write', 'pre-bash', 'post-bash')
 DEPLOY_HOOKS_TARGET_RE = re.compile(r'^[A-Za-z]+(?::[^:]*)?$')
 # `hook.sh` arguments that are not hooks: the launcher routes them itself (`claude_plugin_hook.py`).
-DEPLOY_HOOKS_LAUNCH_ARGS = ('session',)
+DEPLOY_HOOKS_LAUNCH_ARGS = ('session', 'every:SessionStart')
 
 # The whole check, seconds — the same promise the smoke makes (`DEPLOY_SMOKE_BUDGET`).
 DEPLOY_HOOKS_BUDGET = 60.0
@@ -116,10 +114,6 @@ DEPLOY_HOOKS_CONFIRM = 2
 # (the false stop of 2026-12-18 was measured under a load average of ~11).
 DEPLOY_HOOKS_LOAD_PER_CPU = 0.75
 
-# The line of a timing `stop`, as the deploy report prints it: the deploy gate recognizes such a
-# verdict by this very pattern and keeps it out of the verdict cache — timing is the one number
-# the machine of the moment can lie about (`claude_hook_gate_deploy`, "The verdict cache").
-DEPLOY_HOOKS_TIMING_STOP_RE = re.compile(r'^\s*stop\b.*\btook \d+ ms against its card', re.M)
 # Past these shares of `budget_ms` come the two findings: a slow hook, a hook that is not coming back.
 DEPLOY_HOOKS_SLOW = 1.0
 DEPLOY_HOOKS_HANG = 2.0
@@ -565,8 +559,7 @@ def _timing_of(rel: str, event: str, budget: float, samples: list, again=None) -
     single slow sample therefore never passes the budget line either, the median swallows it.
     The stop line asks the machine and the hook once more before it stands — see
     `_stop_material`; `again` is the factory of cold runs (`_cold_run`) it pays with. Every
-    finding here carries a `timing` mark: the deploy gate keeps a verdict held by a timing
-    `stop` out of its cache (`DEPLOY_HOOKS_TIMING_STOP_RE`). The measured time stands next to
+    finding here carries a `timing` mark. The measured time stands next to
     the budget in every finding — a ratio nobody can re-measure is not a finding.
     """
     if not samples or not budget:

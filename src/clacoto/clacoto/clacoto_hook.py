@@ -6,7 +6,8 @@ The hook dispatcher: one process per event, the checks of that event inside one 
 
 This is the core side of the hook pattern (`docs/rule/pattern_hook.md`): `hooks/hook.sh` and its
 launcher reach this module with the **event target** as the argument — `Event` or
-`Event:matcher`, the same strings that stand in `hooks/hooks.json`. One interpreter start,
+`Event:matcher` for one row, `every:Event` for the whole event with all add-ons, the form that
+stands in `hooks/hooks.json` (`clacoto_hook_event`). One interpreter start,
 one stdin read, one JSON object on stdout — instead of a list of commands whose processes
 each parse the same pipe and each answer separately.
 
@@ -513,6 +514,63 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
             'total_ms': (time.monotonic() - began) * 1000}
 
 
+class ClacotoHookCut(BaseException):
+    """The cut itself, raised into the check that outlived its ceiling.
+
+    A `BaseException` on purpose: a check wrapped in `except Exception` must not swallow its
+    own stop — that is exactly the check the ceiling exists for.
+    """
+
+
+@contextlib.contextmanager
+def clacoto_hook_ceiling(cap_ms: int):
+    """The wall-time ceiling of the block: past `cap_ms` the block is stopped, here and now.
+
+    Search: stop a hook check over its time, wall time ceiling with an alarm.
+
+    SIGALRM of the main thread — a hook is one process of one thread, so the alarm lands exactly
+    where the time is spent. No SIGALRM, another thread, the ceiling off — the block simply
+    runs: a ceiling that cannot be armed must not cost a check its answer. Ceilings nest: the
+    inner one never outlasts the outer, and the outer gets its remaining time back.
+    """
+    def _cut(signum, frame):                          # noqa: ARG001 — the signal carries no reason
+        raise ClacotoHookCut(f'over {cap_ms} ms')
+
+    armed, outer, began = False, 0.0, time.monotonic()
+    if cap_ms > 0 and hasattr(signal, 'SIGALRM') and hasattr(signal, 'setitimer'):
+        try:
+            previous = signal.signal(signal.SIGALRM, _cut)
+            outer = signal.getitimer(signal.ITIMER_REAL)[0]
+            signal.setitimer(signal.ITIMER_REAL, min(cap_ms / 1000.0, outer or cap_ms / 1000.0))
+            armed = True
+        except (ValueError, OSError, RuntimeError):
+            armed = False                             # not the main thread — no ceiling here
+    try:
+        yield
+    finally:
+        if armed:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
+            if outer:
+                signal.setitimer(signal.ITIMER_REAL, max(0.001, outer - (time.monotonic() - began)))
+
+
+def clacoto_hook_report(label: str, data: dict, outcome: dict) -> None:
+    """The timing of one run: the `stderr` line on request, the journal event by default.
+
+    Search: hook timing line, write hook timing to the journal.
+
+    `CLACOTO_HOOK_TIMING=0` turns both off — except a dropped answer: the cut must leave a record.
+    """
+    timing = str(os.environ.get(CLACOTO_HOOK_TIMING_ENV) or '').strip()
+    if timing and timing != '0':
+        parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted((outcome.get('timings') or {}).items()))
+        print(f'clacoto_hook {label}: {parts} total={outcome.get("total_ms") or 0:.0f} '
+              f'budget={outcome.get("budget_ms") or 0:.0f} ms', file=sys.stderr)
+    if timing != '0' or _clacoto_hook_has_drop(outcome):
+        _clacoto_hook_journal_timing(label, data, outcome)
+
+
 def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
                       target_env: str = '', timeouts: dict = None) -> int:
     """The CLI: `clacoto_hook <Event>[:<matcher>]`, the hook JSON on stdin. Always a silent 0.
@@ -550,6 +608,8 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
         return 0
     target = args[0] if args else (os.environ.get(target_env) or '').strip()
     try:
+        if checks is None and target.startswith('every:'):
+            return _clacoto_hook_main_every(target, raw)
         if target:
             parsed = clacoto_hook_parse_target(target)
             if not parsed:
@@ -582,15 +642,7 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
         if wait is not None:
             budget_ms = min(budget_ms, float(wait) * 1000)
         spoken = outcome if budget_ms == outcome['budget_ms'] else {**outcome, 'budget_ms': budget_ms}
-        timing = str(os.environ.get(CLACOTO_HOOK_TIMING_ENV) or '').strip()
-        if timing and timing != '0':
-            # the stderr line stays opt-in under the existing flag semantics; `0` — off entirely
-            parts = ' '.join(f'{name}={ms:.0f}' for name, ms in sorted(spoken['timings'].items()))
-            print(f'clacoto_hook {label}: {parts} total={spoken["total_ms"]:.0f} '
-                  f'budget={spoken["budget_ms"]:.0f} ms', file=sys.stderr)
-        if timing != '0' or _clacoto_hook_has_drop(spoken):
-            _clacoto_hook_journal_timing(label, data, spoken)         # on by default; `0` — off,
-            # except a dropped answer: the cut must leave a record in the existing journal
+        clacoto_hook_report(label, data, spoken)
         if outcome['answer']:
             print(json.dumps(outcome['answer'], ensure_ascii=False))
         return 0
@@ -601,6 +653,18 @@ def clacoto_hook_main(argv=None, checks: dict = None, events: dict = None,
 # ————— internals —————
 # The floor helpers come at call time, not at import: `project_setup` and `deploy_hooks`
 # import these tables on their own startup.
+
+def _clacoto_hook_main_every(target: str, raw: list) -> int:
+    """`every:<Event>`: the checks of the core and of every add-on, one JSON on stdout."""
+    from clacoto.clacoto.clacoto_hook_event import (clacoto_hook_event_run,            # noqa: PLC0415
+                                                    clacoto_hook_event_target)
+    data = json.loads(sys.stdin.buffer.read().decode('utf-8', 'replace') or '{}')
+    project = next((one.partition('=')[2] for one in raw if one.startswith('--project=')), '')
+    answer = clacoto_hook_event_run(clacoto_hook_event_target(target), data, project)
+    if answer:
+        print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
 
 def _clacoto_hook_target_from_payload(data: dict, events: dict = None):
     """The row a payload names for itself: the event by name, a tool by the matcher.
@@ -664,10 +728,12 @@ def _clacoto_hook_check_one(entry: dict, event: str, kind: str, data: dict, gate
 
     cap_ms = _clacoto_hook_record_cap(kind)
     try:
-        with _clacoto_hook_ceiling(cap_ms):
+        with clacoto_hook_ceiling(cap_ms):
             func = getattr(importlib.import_module(entry['module']), entry['func'])
             answer = func(data)
-    except _ClacotoHookCut:                                       # the record ran over its ceiling
+    except ClacotoHookCut:                                       # the record ran over its ceiling
+        if not cap_ms:
+            raise                                                 # the ceiling of the whole add-on
         ms = (time.monotonic() - began) * 1000
         print(f'clacoto hook {entry["func"]} ran over its {cap_ms} ms ceiling and was stopped, '
               f'the answer is dropped', file=sys.stderr)
@@ -879,41 +945,6 @@ def _clacoto_hook_record_cap(kind: str) -> int:
         return max(0, int(float(raw)))
     except ValueError:
         return CLACOTO_HOOK_RECORD_CAP_MS
-
-
-class _ClacotoHookCut(BaseException):
-    """The cut itself, raised into the check that outlived its ceiling.
-
-    A `BaseException` on purpose: a check wrapped in `except Exception` must not swallow its
-    own stop — that is exactly the check the ceiling exists for.
-    """
-
-
-@contextlib.contextmanager
-def _clacoto_hook_ceiling(cap_ms: int):
-    """The wall-time ceiling of the block: past `cap_ms` the block is stopped, here and now.
-
-    SIGALRM of the main thread — a hook is one process of one thread, so the alarm lands exactly
-    where the time is spent. No SIGALRM, another thread, the ceiling off — the block simply
-    runs: a ceiling that cannot be armed must not cost a check its answer.
-    """
-    def _cut(signum, frame):                          # noqa: ARG001 — the signal carries no reason
-        raise _ClacotoHookCut(f'over {cap_ms} ms')
-
-    armed = False
-    if cap_ms > 0 and hasattr(signal, 'SIGALRM') and hasattr(signal, 'setitimer'):
-        try:
-            previous = signal.signal(signal.SIGALRM, _cut)
-            signal.setitimer(signal.ITIMER_REAL, cap_ms / 1000.0)
-            armed = True
-        except (ValueError, OSError, RuntimeError):
-            armed = False                             # not the main thread — no ceiling here
-    try:
-        yield
-    finally:
-        if armed:
-            signal.setitimer(signal.ITIMER_REAL, 0)
-            signal.signal(signal.SIGALRM, previous)
 
 
 def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allowed: bool) -> None:

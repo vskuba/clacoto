@@ -223,3 +223,43 @@ def _spawner(monkeypatch, code=0):
     monkeypatch.setattr(claude_plugin_hook, 'subprocess',
                         SimpleNamespace(run=fake, DEVNULL=None, PIPE=None, STDOUT=None))
     return calls
+
+
+def _every(monkeypatch, capsys, event, root, answer, said='', py=None):
+    """One whole event through the launcher: the project, the hint and the answer are given."""
+    import claude_plugin.claude_plugin_session as session
+    from clacoto.clacoto import clacoto_hook_event
+    monkeypatch.setattr(claude_plugin_hook, 'claude_plugin_launcher_project', lambda cwd: root)
+    monkeypatch.setattr(claude_plugin_hook, 'claude_plugin_launcher_everywhere', lambda: False)
+    monkeypatch.setattr(claude_plugin_hook, '_python_of', lambda root, need_deps: py or sys.executable)
+    monkeypatch.setattr(session, 'claude_plugin_session_say', lambda cwd, payload: said)
+    monkeypatch.setattr(clacoto_hook_event, 'clacoto_hook_event_run', lambda *_: answer)
+    payload = json.dumps({'hook_event_name': event, 'cwd': '/x'}).encode()
+    assert claude_plugin_hook.claude_plugin_hook_main(f'every:{event}', payload) == 0
+    out = capsys.readouterr().out
+    return json.loads(out) if out else {}
+
+
+def test_the_session_hint_stands_before_the_checks(monkeypatch, capsys, tmp_path):
+    answer = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': 'add-on'}}
+    got = _every(monkeypatch, capsys, 'SessionStart', tmp_path, answer, said='hint')
+    assert got == {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': 'hint\nadd-on'}}
+
+
+def test_a_foreign_project_hears_the_hint_and_no_checks(monkeypatch, capsys):
+    answer = {'systemMessage': 'must not be said'}
+    got = _every(monkeypatch, capsys, 'SessionStart', None, answer, said='hint')
+    assert got['hookSpecificOutput']['additionalContext'] == 'hint' and 'systemMessage' not in got
+    assert _every(monkeypatch, capsys, 'Stop', None, answer) == {}
+
+
+def test_another_interpreter_answers_through_one_child(monkeypatch, capsys, tmp_path):
+    asked = []
+
+    def child(argv, payload, stdout=None):
+        asked.append(argv[1:])
+        return 0, b'{"systemMessage": "from the child"}'
+    monkeypatch.setattr(claude_plugin_hook, '_child_run', child)
+    got = _every(monkeypatch, capsys, 'Stop', tmp_path, {}, py='/other/venv/bin/python')
+    assert got == {'systemMessage': 'from the child'}
+    assert asked == [['-m', 'clacoto.clacoto.clacoto_hook', 'every:Stop', f'--project={tmp_path}']]

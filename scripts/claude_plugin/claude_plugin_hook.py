@@ -8,7 +8,10 @@ by `hooks/hook.sh`, which reaches this file. Then — a single pass:
     not a Clacoto project  → silently 0 (the checkpoints must not make noise in foreign projects)
     the same hook in settings → silently 0 (the plugin is not deduplicated with settings.json)
     a retired group name   → silently 0 (the group route is gone; a stale settings entry runs nothing)
-    event target           → `clacoto.clacoto.clacoto_hook <Event[:matcher]>`, the core dispatcher
+    `every:<Event>`        → the checks of the core and of every add-on (`clacoto_hook_event`),
+                             in this very process when it already runs the right interpreter;
+                             at SessionStart the hint of `claude_plugin_session` comes first
+    event target           → `clacoto.clacoto.clacoto_hook <Event[:matcher]>`, one row of the core
     hook file              → the file itself, any interpreter (the hook is stdlib)
     `session`              → `claude_plugin_session` (SessionStart)
 
@@ -29,7 +32,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_LAUNCHER_RETIRED_GROUPS,
+from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_LAUNCHER_EVERY,
+                                                  CLAUDE_PLUGIN_LAUNCHER_RETIRED_GROUPS,
                                                   CLAUDE_PLUGIN_ROOT,
                                                   claude_plugin_launcher_everywhere,
                                                   claude_plugin_launcher_hook_target,
@@ -97,6 +101,8 @@ def _route(arg: str, payload: bytes) -> int:
         return 0
 
     data = json.loads(payload.decode('utf-8', errors='replace') or '{}')
+    if arg.startswith(CLAUDE_PLUGIN_LAUNCHER_EVERY):
+        return _route_every(arg, payload, data)
     cwd = str(data.get('cwd') or '') or None
     root = claude_plugin_launcher_project(cwd)
     if root is None:                                  # a foreign project — the checkpoints stay silent
@@ -109,47 +115,106 @@ def _route(arg: str, payload: bytes) -> int:
     # An event target — the core dispatcher's turn: its table, not this file, knows the checks.
     event = arg if claude_plugin_launcher_hook_target(arg) else ''
     target = str(CLAUDE_PLUGIN_ROOT / arg)
+    py = _python_of(root, need_deps=bool(event))
+    if not py or not _venv_answers(py):
+        return 0
+    argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event else [py, target])
+    return _child_run(argv, payload)[0]
+
+
+def _route_every(arg: str, payload: bytes, data: dict) -> int:
+    """A whole event: one answer out of the session hint, the checks of the core and of the add-ons."""
+    event = arg[len(CLAUDE_PLUGIN_LAUNCHER_EVERY):]
+    cwd = str(data.get('cwd') or '') or None
+    said = ''
+    if event == 'SessionStart':
+        from claude_plugin.claude_plugin_session import claude_plugin_session_say
+        try:
+            said = claude_plugin_session_say(cwd, data)
+        except Exception:                               # noqa: BLE001 — the checks still run
+            said = ''
+    root = claude_plugin_launcher_project(cwd)
+    if root is None and claude_plugin_launcher_everywhere():
+        root = Path(cwd or Path.cwd())
+    py = _python_of(root, need_deps=True) if root is not None else ''
+    answer = _every_answer(py, event, payload, data, root) if py else {}
+    if said:
+        specific = answer.setdefault('hookSpecificOutput', {'hookEventName': event})
+        specific['additionalContext'] = '\n'.join(
+            one for one in (said, specific.get('additionalContext')) if one)
+    if answer:
+        print(json.dumps(answer, ensure_ascii=False))
+    return 0
+
+
+def _every_answer(py: str, event: str, payload: bytes, data: dict, root) -> dict:
+    """The answer object of all checks: from this process, or from one child of another interpreter."""
+    if Path(py).parent.parent.resolve() == Path(sys.prefix).resolve():
+        try:
+            from clacoto.clacoto.clacoto_hook_event import clacoto_hook_event_run
+        except ImportError as bad:
+            line = claude_plugin_venv_degrade_say(detail=f'the interpreter cannot import the core: {bad}')
+            if line:
+                print(line, file=sys.stderr)
+            return {}
+        return clacoto_hook_event_run(event, data, str(root))
+    code, out = _child_run([py, '-m', 'clacoto.clacoto.clacoto_hook',
+                            CLAUDE_PLUGIN_LAUNCHER_EVERY + event, f'--project={root}'],
+                           payload, stdout=subprocess.PIPE)
+    try:
+        answer = json.loads(out or b'{}') if code == 0 else {}
+    except ValueError:
+        return {}
+    return answer if isinstance(answer, dict) else {}
+
+
+def _python_of(root, need_deps: bool) -> str:
+    """The interpreter of the checks; '' — there is no venv, the checkpoint has no way to work."""
     # A checkpoint without dependencies has nothing to do: the layer import and dotenv are the launch condition.
     own = _option_env(CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV, CLAUDE_PLUGIN_HOOK_PYTHON_ENV)
-    py = own if own and os.access(own, os.X_OK) else \
-        claude_plugin_launcher_python(root, need_deps=bool(event))
-    if not py:                                          # no venv — the checkpoint has no way to work
-        return 0
+    return own if own and os.access(own, os.X_OK) else \
+        claude_plugin_launcher_python(root, need_deps=need_deps)
+
+
+def _venv_answers(py: str) -> bool:
+    """Whether the checks may run by `py`: False only for a broken venv of the plugin itself.
+
+    A whole event does not ask: comparing the venv with the plugin reads every tool file, that is the
+    business of the session start, and an interpreter without the core says so at the import.
+    """
     # The plugin venv answer never costs the hook a wait: a working venv is used at once (a
     # different stamp just says the update command once), a broken one says the fix hint.
     venv = claude_plugin_venv_ensure()
     if venv.get('line'):
         print(venv['line'], file=sys.stderr)
     if not venv.get('ok') and venv.get('action') not in ('current', 'absent'):
-        if claude_plugin_venv_python_is_plugin(py):
-            return 0
-    argv = ([py, '-m', 'clacoto.clacoto.clacoto_hook', event] if event else [py, target])
+        return not claude_plugin_venv_python_is_plugin(py)
+    return True
+
+
+def _child_run(argv: list, payload: bytes, stdout=None) -> tuple:
+    """Run the checks in a child: `(2 for a real block, else 0; its stdout)`."""
     env = {**os.environ, 'CLACOTO_PATH_ROOT': str(CLAUDE_PLUGIN_ROOT)}
-    done = subprocess.run(argv, input=payload, env=env, stderr=subprocess.PIPE)
-    code = done.returncode
+    done = subprocess.run(argv, input=payload, env=env, stdout=stdout, stderr=subprocess.PIPE)
+    code, out = done.returncode, getattr(done, 'stdout', None)
     err = getattr(done, 'stderr', '') or ''
     if isinstance(err, bytes):
         err = err.decode('utf-8', errors='replace')
-    if code == 0:
-        if err:                                       # keep the child's diagnostics (timing, warnings)
-            sys.stderr.write(err if err.endswith('\n') else err + '\n')
-        return 0
+    if code not in (0, 2) and ('ModuleNotFoundError' in err or 'ImportError' in err) and (
+            'clacoto_tools' in err or 'clacoto.text_' in err):
+        line = claude_plugin_venv_degrade_say(detail='the interpreter cannot import clacoto_tools')
+        if line:
+            print(line, file=sys.stderr)
+        return 0, out
+    if err:                                           # keep the child's diagnostics (timing, warnings)
+        sys.stderr.write(err if err.endswith('\n') else err + '\n')
     if code == 2:
-        if err:
-            sys.stderr.write(err if err.endswith('\n') else err + '\n')
-        return 2                                      # a real block — pass as is
+        return 2, out                                 # a real block — pass as is
     if code:
-        if ('ModuleNotFoundError' in err or 'ImportError' in err) and (
-                'clacoto_tools' in err or 'clacoto.text_' in err):
-            line = claude_plugin_venv_degrade_say(detail='the interpreter cannot import clacoto_tools')
-            if line:
-                print(line, file=sys.stderr)
-        else:
-            if err:
-                sys.stderr.write(err if err.endswith('\n') else err + '\n')
-            print(f'clacoto hook finished with an error (code {code}), the call skipped',
-                  file=sys.stderr)
-    return 0
+        print(f'clacoto hook finished with an error (code {code}), the call skipped',
+              file=sys.stderr)
+    return 0, out
+
 
 if __name__ == '__main__':
     sys.exit(claude_plugin_hook_main(sys.argv[1] if len(sys.argv) > 1 else ''))

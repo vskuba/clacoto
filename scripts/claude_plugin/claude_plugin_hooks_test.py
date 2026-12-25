@@ -39,20 +39,13 @@ def test_retired_groups_are_no_targets_and_no_registration(tmp_path):
 
 
 def test_plugin_hooks_targets_exist():
-    """The hooks.json arguments lead somewhere: a target the dispatcher lists, or a file of the layer."""
+    """One launch per event: every event of the table has one line, and the line names its event."""
     from clacoto.clacoto.clacoto_hook import CLACOTO_HOOK_EVENTS
 
-    targets = {f'{event}:{matcher}' if matcher else event for event, matcher in CLACOTO_HOOK_EVENTS}
     rows = _files(REPO)
-    assert rows, 'hooks.json is empty — the hooks have nowhere to call'
+    assert set(rows) == {event for event, _ in CLACOTO_HOOK_EVENTS} | {'SessionStart'}
     for event, args in rows.items():
-        for one in args:
-            if one == 'session':
-                continue                                # the launcher answers this one itself
-            if claude_plugin_launcher.claude_plugin_launcher_hook_target(one):
-                assert one in targets, f'{REPO.name}/{event}: {one} is no dispatcher target'
-            else:
-                assert (REPO / one).is_file(), f'{REPO.name}/{event}: no {one}'
+        assert list(args) == [f'every:{event}'], event
 
 
 def test_extension_table_generates_its_own_hooks_json(tmp_path):

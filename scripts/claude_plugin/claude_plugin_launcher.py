@@ -66,6 +66,9 @@ CLAUDE_PLUGIN_LAUNCHER_SETTINGS = ('.claude/settings.local.json', '.claude/setti
 CLAUDE_PLUGIN_LAUNCHER_TARGET_RE = re.compile(r'^[A-Za-z]+(?::[^:]*)?$')
 CLAUDE_PLUGIN_LAUNCHER_CORE_DISPATCH = 'clacoto_hook.py'
 
+# The argument for a whole event, the form that stands in the plugin's `hooks/hooks.json`.
+CLAUDE_PLUGIN_LAUNCHER_EVERY = 'every:'
+
 # Environment variables with an explicit interpreter — the userConfig `python` answer first,
 # then the deprecated envs (both are read, the order is from new to old).
 CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV = ('CLAUDE_PLUGIN_OPTION_PYTHON', 'CLACOTO_PLUGIN_PYTHON',

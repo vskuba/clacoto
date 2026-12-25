@@ -8,9 +8,9 @@ on "plugin" and "submodule" installs, so the table is one: the file is generated
 byte for byte. Edit the table — regenerate the file (`python3 -m claude_plugin.claude_plugin_hooks`).
 
 The format difference is the command: instead of this machine's absolute paths (as in settings.json)
-`${CLAUDE_PLUGIN_ROOT}` and the launcher `hooks/hook.sh`; the argument is the core
-dispatcher's event target (`Stop`, `PostToolUse:Write|Edit|MultiEdit`) or `session` — since M3
-every hook of the table is an event of that dispatcher. The paths in the plugin
+`${CLAUDE_PLUGIN_ROOT}` and the launcher `hooks/hook.sh`; the argument is a whole event,
+`every:<Event>`: one process runs the checks of the core and of every add-on
+(`clacoto_hook_event`). The paths in the plugin
 change with every update — the path in the command lives only in this variable.
 
 The entry form is exec (`args`), not shell: the hooks documentation recommends `args`
@@ -38,6 +38,7 @@ import json
 import sys
 from pathlib import Path
 
+from claude_plugin.claude_plugin_launcher import CLAUDE_PLUGIN_LAUNCHER_EVERY
 from clacoto.project.project_setup import PROJECT_SETUP_HOOKS
 
 # Where the file is written (from the layer root) and how the launcher is named in commands.
@@ -47,23 +48,26 @@ CLAUDE_PLUGIN_HOOKS_LAUNCHER = 'hooks/hook.sh'
 # The default `command` of an entry; an extension's generator names its own template instead.
 CLAUDE_PLUGIN_HOOKS_COMMAND = '${CLAUDE_PLUGIN_ROOT}/' + CLAUDE_PLUGIN_HOOKS_LAUNCHER
 
-# The plugin hook that is not in the setup table: the session start.
-CLAUDE_PLUGIN_HOOKS_SESSION = {'event': 'SessionStart', 'matcher': '', 'arg': 'session',
-                               'label': 'a hint at the start of the session'}
+# Seconds Claude Code waits for a whole event: the checks of the core and of every add-on.
+CLAUDE_PLUGIN_HOOKS_TIMEOUT = 30
+
 
 def claude_plugin_hooks_build() -> dict:
     """A snapshot of hooks.json from the table: the very JSON that lies in the repository.
 
     Search: build hooks.json from the table, glue one event's matchers, hooks.json entries order
 
-    The order of entries — the order of the table (the checks of one event follow it), the rows
-    of one event and matcher go into one group, each row its own entry there; an empty matcher is not written
-    (events without a tool filter).
+    One line per event and no matcher: one process answers for the core and for every add-on
+    (`clacoto_hook_event`), and which tools the add-ons watch is their own business. SessionStart
+    has no checks of the core — its line carries the session hint.
 
     Returns:
-        dict: {'hooks': {event: [{matcher?, hooks:[{type, command, args, timeout?}]}]}}.
+        dict: {'hooks': {event: [{hooks: [{type, command, args, timeout}]}]}}.
     """
-    return _claude_plugin_hooks_entries(list(PROJECT_SETUP_HOOKS) + [CLAUDE_PLUGIN_HOOKS_SESSION])
+    events = dict.fromkeys([one['event'] for one in PROJECT_SETUP_HOOKS] + ['SessionStart'])
+    return _claude_plugin_hooks_entries([
+        {'event': one, 'matcher': '', 'target': f'{CLAUDE_PLUGIN_LAUNCHER_EVERY}{one}',
+         'timeout': CLAUDE_PLUGIN_HOOKS_TIMEOUT} for one in events])
 
 
 def claude_plugin_hooks_build_from(events: dict, command: str = '', timeouts=None) -> dict:

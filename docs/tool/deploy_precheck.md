@@ -254,7 +254,7 @@ record: its key is the repository and the tree of `HEAD`.
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          364926ed
 deploy_conflict 423c44fe
-deploy_hooks  cdfe317e
+deploy_hooks  53a54fa1
 deploy_lekalo14 7b85f03f  unverified
 deploy_lock   45723047
 deploy_plugin 52bdd5e3

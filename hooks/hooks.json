@@ -7,32 +7,9 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "PostToolUse"
-            ]
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "PostToolUse:Bash"
-            ]
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit|MultiEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "PostToolUse:Write|Edit|MultiEdit"
-            ]
+              "every:PostToolUse"
+            ],
+            "timeout": 30
           }
         ]
       }
@@ -44,32 +21,9 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "PreToolUse"
-            ]
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "PreToolUse:Bash"
-            ]
-          }
-        ]
-      },
-      {
-        "matcher": "Write|Edit|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
-            "args": [
-              "PreToolUse:Write|Edit|MultiEdit|NotebookEdit"
-            ]
+              "every:PreToolUse"
+            ],
+            "timeout": 30
           }
         ]
       }
@@ -81,8 +35,9 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "Stop"
-            ]
+              "every:Stop"
+            ],
+            "timeout": 30
           }
         ]
       }
@@ -94,8 +49,9 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "UserPromptSubmit"
-            ]
+              "every:UserPromptSubmit"
+            ],
+            "timeout": 30
           }
         ]
       }
@@ -107,8 +63,9 @@
             "type": "command",
             "command": "${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh",
             "args": [
-              "session"
-            ]
+              "every:SessionStart"
+            ],
+            "timeout": 30
           }
         ]
       }

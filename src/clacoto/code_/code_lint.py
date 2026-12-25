@@ -724,6 +724,13 @@ def code_lint_hook_dispatcher(base) -> dict:
                            for one in entries),
             'budget_ms': sum(float(one.get('budget_ms') or 0) for one in entries)}
 
+    for one in list(out.values()):                # a whole event: `every:<Event>`, all its rows
+        whole = out.setdefault(f'every:{one["event"]}', {
+            'event': one['event'], 'matcher': '', 'files': [], 'kinds': (), 'budget_ms': 0.0})
+        whole['files'] += [name for name in one['files'] if name not in whole['files']]
+        whole['kinds'] += one['kinds']
+        whole['budget_ms'] += one['budget_ms']
+
     return out
 
 

@@ -655,7 +655,7 @@ def test_checks_table_is_self_consistent():
 
 
 def test_events_rows_match_the_hooks_json():
-    """The events table is the one registration: hooks.json says exactly these targets.
+    """The events table is the one registration: hooks.json carries one line per event of it.
 
     Search: events table matches hooks.json migrated targets
     """
@@ -665,7 +665,7 @@ def test_events_rows_match_the_hooks_json():
                for groups in wired['hooks'].values() for group in groups
                for hook in group['hooks'] for one in hook.get('args', [])}
 
-    assert set(ch.clacoto_hook_target_names()) <= targets
+    assert targets == {f'every:{event}' for event, _ in ch.CLACOTO_HOOK_EVENTS} | {'every:SessionStart'}
     # A check may stand under two matchers of one event — `find_first` guards both the write
     # matcher and `Bash`. So the rule is per event: a row that names none of the check's tools
     # never fires, and the rows of an event together must name every tool the check handles.

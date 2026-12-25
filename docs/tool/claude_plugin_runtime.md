@@ -11,7 +11,7 @@ Search: plugin runtime, plugin hook entry point, plugin launcher interpreter, pl
 ## 1. Purpose
 
 These modules are the host side of the Claude plugin. The hook entry reads stdin once and
-routes `session`, a retired group, an event target or a hook file. The launcher answers
+routes `session`, a retired group, a whole event (`every:<Event>`), an event target or a hook file. The launcher answers
 whether a directory is a Clacoto project, whether the same hook is already in settings,
 and which interpreter can import the layer. The generator writes the event table into
 `hooks/hooks.json`. The session module prints the layer hint, offers Clacoto once in a
@@ -39,6 +39,13 @@ must find a project root, otherwise the hook returns `0` unless
 `claude_plugin_launcher_everywhere()` is true, in which case the cwd becomes the root.
 If `claude_plugin_launcher_registered(root, arg)` says this hook is already in settings,
 the entry returns `0`.
+
+`every:<Event>` is what `hooks/hooks.json` carries: one process answers for the core and for
+every switched-on add-on (`clacoto_hook_event_run`). When the entry already runs the right
+interpreter, it asks in this very process; otherwise it starts one child and reads its JSON. At
+`SessionStart` the hint of the session module stands before the answers, and it is said in a
+foreign project too, where no check runs. The rows the project's settings run themselves are
+left out.
 
 An argument matching `^[A-Za-z]+(?::[^:]*)?$` (not `session`, not a retired group, not
 ending in `.py`) is a core dispatcher target; the entry runs
@@ -84,13 +91,11 @@ with `PYTHONPATH` covering the plugin's `src`, `hooks`, `scripts` and root, and 
 
 ### 3.3 `claude_plugin_hooks.py`
 
-`claude_plugin_hooks_build()` emits `{'hooks': {event: [...]}}` from `PROJECT_SETUP_HOOKS`
-plus the SessionStart row. Each row becomes an exec-form entry with
-`command: ${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh` and `args: [target]`; an optional timeout is
-kept. Rows of one event and matcher share one matcher group, with each row its own
-exec-form entry; duplicate entries are dropped and an empty matcher is omitted.
-`claude_plugin_hooks_build_from(events, command, timeouts)` does the same for an
-extension's own table; `claude_plugin_hooks_text_from` renders the stable JSON and
+`claude_plugin_hooks_build()` emits `{'hooks': {event: [...]}}`: one exec-form entry per event
+of `PROJECT_SETUP_HOOKS` plus SessionStart, `command: ${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh`,
+`args: ["every:<Event>"]`, no matcher and a timeout of 30 seconds.
+`claude_plugin_hooks_build_from(events, command, timeouts)` lays out an extension's own table,
+one entry per row; rows of one event and matcher share one matcher group; `claude_plugin_hooks_text_from` renders the stable JSON and
 `claude_plugin_hooks_write_from` writes `root/hooks/hooks.json`.
 `claude_plugin_hooks_text()` and `claude_plugin_hooks_write(root)` render and write the base
 file. The module command writes the base file and prints its path.
@@ -155,9 +160,9 @@ frees a second release.
   `agent_type` mark a subagent or teammate instead.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          08b81313
-claude_plugin_hook 923fc9fb
-claude_plugin_hooks 23b99389
+page          fb6f3e71
+claude_plugin_hook 338a7cd6
+claude_plugin_hooks 4c0d5fa9
 claude_plugin_launcher 2e69f857
 claude_plugin_release_lock cde513f0
 claude_plugin_session df6780d8

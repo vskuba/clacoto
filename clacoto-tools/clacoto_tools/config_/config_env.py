@@ -298,6 +298,9 @@ CONFIG_ENV_VARS = (
                  'hook.timing events (default on), 0 — off, any other value — also print '
                  'the timing line on stderr',
                  owner='clacoto/clacoto_hook.py'),
+    ConfigEnvVar('CLACOTO_HOOK_PLUGINS', 'the plugin roots whose hooks one launch per event asks, '
+                 '`:` between them; empty — the switched-on plugins, `:` alone — none',
+                 owner='clacoto/clacoto_hook_event.py'),
     ConfigEnvVar('CLACOTO_HOOK_RECORD_CAP_MS',
                  'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
                  'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),

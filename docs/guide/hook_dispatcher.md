@@ -40,8 +40,18 @@ journal) and `show` (speaks, last and skippable). The first deny wins; records s
    how to measure the budget.
 
 3. An extension keeps its own tables — `CLACOTO_<NAME>_HOOK_CHECKS` and
-   `CLACOTO_<NAME>_HOOK_EVENTS` — and its own dispatcher module (about ten lines). The extension's
+   `CLACOTO_<NAME>_HOOK_EVENTS` — in its own dispatcher module. The extension's
    subject is its manifest's `claude_<name>_`; the base never lists an extension hook.
+   It joins the one process per event by a declaration, `hooks/registry.json`:
+
+   ```json
+   {"contract": 1, "declare": "claude_foo.claude_foo_hook:claude_foo_hook_declare"}
+   ```
+
+   The function answers `{'checks': …, 'events': …, 'timeouts': {'Stop': 15}}` and may prepare
+   what the hooks need; the extension's `hooks/hooks.json` is then `{"hooks": {}}`. A stop of
+   one plugin never hides the stop of another, a broken or slow plugin is named on `stderr` and
+   the rest go on (`clacoto_hook_event`). The module may also answer alone:
 
    ```python
    if __name__ == '__main__':
@@ -64,8 +74,9 @@ journal) and `show` (speaks, last and skippable). The first deny wins; records s
    PYTHONPATH=src:scripts:. python3 -m claude_plugin.claude_plugin_hooks
    ```
 
-   An extension calls the reusable generator from its own regenerate script; one entry per
-   `(event, matcher)` row, `timeouts` optional:
+   The file has one line per event, `every:<Event>`. An extension without a declaration calls the
+   reusable generator from its own regenerate script; one entry per `(event, matcher)` row,
+   `timeouts` optional:
 
    ```python
    from claude_plugin.claude_plugin_hooks import claude_plugin_hooks_write_from
