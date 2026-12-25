@@ -84,6 +84,16 @@ def pytest_sessionstart(session):
     _declare_static_catalog_roots()
 
 
+def pytest_configure(config):
+    """One file per xdist worker: a heavy import is paid by the worker that owns the file."""
+    # Whole files to one worker: a heavy run-time import (cv2, qdrant, pydantic_ai) is
+    # paid by the worker that owns the file, not spread over all of them — the fallback for
+    # runs that name no dist. An explicit --dist on the command line keeps its say (a FULL
+    # run names `--dist worksteal`: the layer default and the budget plan).
+    if getattr(config.option, 'numprocesses', None) and config.getoption('dist', 'load') == 'load':
+        config.option.dist = 'loadfile'
+
+
 def _declare_static_catalog_roots():
     """Declare the checkout's tool roots static once per worker: the catalog memo then answers
     a repeat `tool_catalog` by `stat` marks instead of a fresh AST walk of the whole tree.
@@ -113,13 +123,3 @@ def _declare_static_catalog_roots():
     for root in roots:
         if root.is_dir():
             tool_catalog_static_add(root)
-
-
-def pytest_configure(config):
-    """One file per xdist worker: a heavy import is paid by the worker that owns the file."""
-    # Whole files to one worker: a heavy run-time import (cv2, qdrant, pydantic_ai) is
-    # paid by the worker that owns the file, not spread over all of them — the fallback for
-    # runs that name no dist. An explicit --dist on the command line keeps its say (a FULL
-    # run names `--dist worksteal`: the layer default and the budget plan).
-    if getattr(config.option, 'numprocesses', None) and config.getoption('dist', 'load') == 'load':
-        config.option.dist = 'loadfile'
