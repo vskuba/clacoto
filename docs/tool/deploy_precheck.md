@@ -28,7 +28,7 @@ The checks are split in half by **whose rule they hold**, and the split is decid
 
 | Scope | Checks | Asked of |
 |-------|--------|----------|
-| universal | `conflict`, `private`, `commits`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint`, `lekalo14` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself; `docs_lint`, `deploy_lint` and `lekalo14` self-scope (the docs switch, the deploy rule pages and the `.lekalo14` folder decide) |
+| universal | `conflict`, `private`, `commits`, `test_removed`, `js`, `migrations`, `collate`, `lock`, `plugin`, `pages`, `smoke`, `dead`, `keys`, `docs_lint`, `deploy_lint`, `lekalo14` | every repository: a secret leaving, an identity on a public repo, a half-merged file, a module that does not parse, a migration that will not run — none of it is Clacoto's business to define, it is the repository hurting itself; `docs_lint`, `deploy_lint` and `lekalo14` self-scope (the docs switch, the deploy rule pages and the `.lekalo14` folder decide) |
 | conventions | `cyrillic`, `lint`, `debt`, `env`, `alias`, `docs`, `isolation`, `api`, `layers`, `eco`, `channels`, `surface`, `tools_face`, `instead`, `hooks`, `memory` (`DEPLOY_PRECHECK_CONVENTIONS`) | a repository **of the ecosystem** only: the layer's own checkout, or one with tools on the layer, the layer vendored, or `clacoto` among its dependencies |
 
 A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
@@ -190,7 +190,21 @@ HEAD) — the check is skipped with a note. What is judged, per commit:
   departing commit must carry; a commit without it is a `stop`. Unset by default — no check, the
   layer invents no obligations for a foreign project.
 
-## 8. How to run it
+## 8. `test_removed` — a test that disappears must be named in a commit
+
+The check compares the test functions (`def test_*`, class methods named `Class::test`) of the
+base with those of the head over the test files the diff touches, by git content — parsed with
+`ast`, not imported. A test name that stood in the base and stands in no test file of the head
+any more is a `stop`; a move to another file or folder is no removal, while a rename is still a
+removal. A commit of the range allows it with a line `Removes test: <name>[, <name>...]`; for a
+deleted file `Removes test: all of <path>` covers it. There is no other way out, no setting and
+no allowance count. A touched test file that does not parse is a `stop` of its own, saying so;
+the check never guesses past a file it cannot read. No test file touched — no finding and no
+walk. The finding names the file, the test and the ready line to paste. The module is
+`deploy_test_removed`; its commit messages are read from `base..HEAD`, so the landing runs the
+same check from its clean detached worktree.
+
+## 9. How to run it
 ```bash
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .            # all checks, diff against the base branch
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --only lint,debt,docs,env .   # a subset
@@ -201,7 +215,7 @@ Exit code 0 with no stops means the deploy is not held, 1 means stops, and 2 mea
 with `--base` does not exist. The deploy gate runs the same module
 (`tool/claude_hook_gate_deploy.md`).
 
-## 9. Known problems
+## 10. Known problems
 
 * Precheck does not run the test suite — it is seconds, not minutes; the suite is the landing's
   job (`tool/deploy_integrate.md` § 3).
@@ -210,7 +224,7 @@ with `--base` does not exist. The deploy gate runs the same module
 * `smoke` imports entry points in a subprocess, so a service that dies only under systemd is
   not this check's find.
 
-## 10. Adjacent
+## 11. Adjacent
 
 * `reference/deploy_checks.md` — every check, its tool and its severity
 * `deploy_.deploy_conflict`, `deploy_.deploy_lock`, `deploy_.deploy_plugin` — three of the
@@ -227,11 +241,12 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          42bae21e
+page          bb0df24c
 deploy_conflict 423c44fe
 deploy_hooks  cdfe317e
 deploy_lock   45723047
 deploy_plugin 52bdd5e3
-deploy_precheck 90dbb29f
+deploy_precheck 4fc5b0b0
 deploy_smoke  72040e55
+deploy_test_removed ff14e6ac  unverified
 -->

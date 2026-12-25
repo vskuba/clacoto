@@ -45,6 +45,7 @@ parentheses is the one answered with `look`. "By find type" — the tool decides
 | `hooks` | `deploy_hooks` | stop (an unregistered file, a missing card — look) | the hook wiring run: a registered hook that is gone, a card naming another event than the wiring, a hook that dies or overruns on the event it is handed |
 | `private` | `code_private` | stop (LAN addresses — look) | traces of the private machine in a public repo (`tool/deploy_precheck.md` § 6): denylist words, routable IPv4, an e-mail at a real domain |
 | `commits` | `git log` + `code_private` | stop (message shape — look) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer (`tool/deploy_precheck.md` § 7) |
+| `test_removed` | `deploy_test_removed` | stop (no base — a note) | a test name of the base absent from every head test file, unless a commit of the range names it in `Removes test:`; a broken touched test file stops with its parse error (`tool/deploy_precheck.md` § 8) |
 | `memory` | the `tests.memory` journal | look | the last full suite took more than 85 % of the memory limit of its check profile — the next run may be killed |
 | `plugin` | `deploy_plugin` | stop (wiring is a guess — look) | a `hooks.json` entry points at a file that does not exist, a skill without frontmatter — the plugin loads with a hole in it |
 
@@ -54,5 +55,5 @@ parentheses is the one answered with `look`. "By find type" — the tool decides
 * `tool/deploy_integrate.md` — where the checks sit in the landing loop
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          218b40a7
+page          3e879800
 -->
