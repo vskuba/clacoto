@@ -76,6 +76,46 @@ def test_register_project_registers_an_installed_checkout(tmp_path, monkeypatch)
     assert [row['name'] for row in reg.project_registry_list()] == ['acme']
 
 
+def test_session_offers_connect_once_in_a_plain_checkout(tmp_path, monkeypatch):
+    """A plain git checkout gets the question, the yes/no commands and the no-init-without-yes rule."""
+    from clacoto.project import project_registry as reg
+    root = _git_repo(tmp_path / 'plain')
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    say = claude_plugin_session.claude_plugin_session_say(str(root))
+    assert 'Connect Clacoto to this project?' in say
+    assert 'This repository has no Clacoto' in say
+    assert 'cct init' in say and 'cct projects decline' in say
+    assert str(root.resolve()) in say
+    assert "Do not run `cct init` without the person's yes." in say
+
+
+def test_session_does_not_offer_an_installed_or_declined_checkout(tmp_path, monkeypatch):
+    """An installed project and a declined repository never get the question."""
+    from clacoto.project import project_registry as reg
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    installed = _installed_repo(tmp_path / 'installed')
+    assert 'Connect Clacoto to this project?' not in \
+        claude_plugin_session.claude_plugin_session_say(str(installed))
+    declined = _git_repo(tmp_path / 'declined')
+    reg.project_registry_decline(declined)
+    assert 'Connect Clacoto to this project?' not in \
+        claude_plugin_session.claude_plugin_session_say(str(declined))
+
+
+def test_session_does_not_offer_inside_a_subagent_payload(tmp_path, monkeypatch):
+    """The hook payload's agent fields mark a subagent session — no question there."""
+    from clacoto.project import project_registry as reg
+    root = _git_repo(tmp_path / 'plain')
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    for payload in ({'cwd': str(root), 'agent_id': 'agent-1', 'agent_type': 'Explore'},
+                    {'cwd': str(root), 'agent_type': 'Explore'}):
+        say = claude_plugin_session.claude_plugin_session_say(str(root), payload)
+        assert 'Connect Clacoto to this project?' not in say
+
+
 def test_session_never_fails(monkeypatch):
     """Any input — 0: broken JSON and a foreign cwd have no right to break the session."""
     _spawner(monkeypatch)
@@ -112,6 +152,25 @@ def _home(tmp_path, monkeypatch):
     """Replaced home and plugin data directory: the layout is the same everywhere."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
+
+
+def _git_repo(path):
+    """A plain git checkout without any Clacoto files."""
+    import subprocess
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+    return path
+
+
+def _installed_repo(path):
+    """A git checkout with the required files of an installed project."""
+    from clacoto.project import project_registry as reg
+    _git_repo(path)
+    for rel in reg.PROJECT_REGISTRY_REQUIRED_FILES:
+        file = path / rel
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text('', encoding='utf-8')
+    return path
 
 
 def _spawner(monkeypatch):

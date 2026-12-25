@@ -33,6 +33,7 @@ What goes into `additionalContext`:
 together with the skills `/clacoto:find`, `/clacoto:setup`, `/clacoto:tool-new`.
 """
 import json
+import shlex
 import shutil
 from pathlib import Path
 
@@ -85,14 +86,14 @@ def claude_plugin_session_run(payload: bytes) -> int:
     Search: one SessionStart call print context, build the session start additional context payload, launch venv build on session start
 
     Args:
-        payload: the hook stdin — JSON with `cwd` and `source`.
+        payload: the hook stdin — JSON with `cwd`, `source` and optional `agent_id`/`agent_type`.
 
     Returns:
         int: always 0; own breakages — quiet, the session is not to blame.
     """
     try:
         data = json.loads(payload.decode('utf-8', errors='replace') or '{}')
-        lines = claude_plugin_session_say(str(data.get('cwd') or '') or None)
+        lines = claude_plugin_session_say(str(data.get('cwd') or '') or None, data)
         if lines:
             print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart',
                                                      'additionalContext': lines}},
@@ -102,20 +103,24 @@ def claude_plugin_session_run(payload: bytes) -> int:
     return 0
 
 
-def claude_plugin_session_say(cwd=None) -> str:
+def claude_plugin_session_say(cwd=None, payload=None) -> str:
     """What to say at the start of the session: '' — stay silent (including "everything is already said in CLAUDE.md").
 
     Search: what to say at session start, session start hint variant by project, silent when CLAUDE.md already has the section
 
     Args:
         cwd: the session directory from the hook input.
+        payload: the parsed hook input; `agent_id`/`agent_type` mark a subagent session.
 
     Returns:
         str: the `additionalContext` text (empty — nothing to print).
     """
-    _register_project(cwd)                  # an installed project registers itself, silently
-    # The data-directory venv is built in any session — the hooks and `cct` take it from any project.
+    registry_data = _registry_data()
     venv_line = _ensure_venv()
+    offer = _offer_text(cwd, payload, registry_data)
+    if offer:
+        return '\n'.join(part for part in (offer, venv_line) if part)
+    _register_project(cwd, registry_data)   # an installed project registers itself, silently
     root = claude_plugin_launcher_project(cwd)
     if root is None:
         if claude_plugin_launcher_everywhere():       # the checkpoints are on everywhere
@@ -134,7 +139,60 @@ def claude_plugin_session_say(cwd=None) -> str:
 
 # ------------------------------------------------------------------ internals
 
-def _register_project(cwd) -> None:
+def _registry_data():
+    """One read of the machine registry for the whole SessionStart call; None when it is unavailable."""
+    try:
+        from clacoto.project.project_registry import project_registry_read
+        return project_registry_read()
+    except Exception:                       # noqa: BLE001 — the session is not broken
+        return None
+
+
+def _offer_text(cwd, payload, registry_data) -> str:
+    """The once-only offer for a repository without Clacoto; '' when it is not offered.
+
+    Search: offer clacoto once, ask connect clacoto to this project, session start offer.
+
+    A subagent or teammate payload is never offered. The registry read is shared with
+    the rest of the hook: a registered or declined root answers without a git call.
+    """
+    if _session_is_subagent(payload):
+        return ''
+    try:
+        from clacoto.project.project import project_entry_shown
+        from clacoto.project.project_registry import project_registry_offer
+        main = project_registry_offer(cwd, data=registry_data)
+    except Exception:                       # noqa: BLE001 — the session is not broken
+        return ''
+    if not main:
+        return ''
+    command = project_entry_shown()
+    where = shlex.quote(str(main))
+    return (
+        'This repository has no Clacoto. Ask the person once: '
+        '"Connect Clacoto to this project?"\n'
+        f'- Yes: run `cd {where} && {command} init` in the main checkout and say '
+        'which files were made.\n'
+        f'- No: run `cd {where} && {command} projects decline`.\n'
+        f'Do not run `{command} init` without the person\'s yes.'
+    )
+
+
+def _session_is_subagent(payload) -> bool:
+    """Whether the hook payload says the session runs inside a subagent or teammate.
+
+    Search: subagent session hook, agent_id payload, skip offer in subagent.
+
+    The common input fields `agent_id` and `agent_type` identify a subagent; there is
+    no headless field in the SessionStart payload.
+    """
+    if not isinstance(payload, dict):
+        return False
+    return bool(str(payload.get('agent_id') or '').strip()
+                or str(payload.get('agent_type') or '').strip())
+
+
+def _register_project(cwd, data=None) -> None:
     """Register an installed project that is not in the registry yet — silently, failure-soft.
 
     Search: session start register installed project, hook registers project silently.
@@ -148,7 +206,7 @@ def _register_project(cwd) -> None:
         return
     try:
         from clacoto.project.project_registry import project_registry_session_start
-        project_registry_session_start(str(cwd))
+        project_registry_session_start(str(cwd), data=data)
     except Exception:                       # noqa: BLE001 — the session is not broken
         pass
 

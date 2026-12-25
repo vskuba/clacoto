@@ -208,6 +208,31 @@ def project_registry_is_declined(root, path=None) -> bool:
     return bool(main and main in declined)
 
 
+def project_registry_offer(cwd, path=None, data=None) -> str:
+    """The main checkout SessionStart should offer Clacoto for; '' when nothing is offered.
+
+    Search: offer clacoto to a repository, ask once to connect, session start offer.
+
+    One read of the registry is enough in the common case: a registered or declined
+    root answers '' without a git call. A checkout the registry does not know is
+    resolved by git; an installed or declined main checkout still answers ''.
+    """
+    given = str(cwd or '').strip()
+    if not given:
+        return ''
+    try:
+        real = str(Path(given).resolve())
+    except (OSError, RuntimeError):
+        return ''
+    data = project_registry_read(path) if data is None else data
+    if real in data['projects'] or real in data['declined']:
+        return ''
+    main = project_registry_prepare(given)
+    if not main or main in data['declined']:
+        return ''
+    return main
+
+
 def project_registry_list(path=None) -> list:
     """Every registered project that is still installed: `[{name, root, registered}]`, sorted by name.
 
