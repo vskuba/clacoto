@@ -10,7 +10,7 @@ from datetime import datetime
 import pytest
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
                                            tool_stats_base_hour_key)
 from clacoto.tool_.tool_stats_events import (
     EVENTS_ITEMS_CAP, EVENTS_MESSAGE_UNIT_FAILED, EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED,
@@ -96,8 +96,8 @@ def test_oom_cause_is_named_in_words_and_the_probe_is_info(tmp_path):
          TOOL_STATS_LAYER_BUCKET),
         ('python was killed: a deliberate probe reached the memory limit', 'info',
          TOOL_STATS_LAYER_BUCKET),
-        ('node was killed: run-p99-i1.scope reached the memory limit', 'bad',
-         TOOL_STATS_HOST_BUCKET),
+        ('node was killed: a command with a limit reached the memory limit', 'bad',
+         TOOL_STATS_OTHER_BUCKET),
         ('bash was killed: the machine ran out of memory', 'bad', TOOL_STATS_HOST_BUCKET),
     ]
 
@@ -139,7 +139,7 @@ def test_user_service_events_match_message_id_and_installed_unit(tmp_path):
     rows = sorted(items['events'].values(), key=lambda one: one['t'])
     assert [(one['title'], one['level']) for one in rows] == [
         ('clacoto-example.service failed', 'bad'),
-        ('clacoto-example.service: restart scheduled', 'warn')]
+        ('clacoto-example.service: restart scheduled', 'info')]
 
 
 def test_user_read_asks_journalctl_by_message_id_and_installed_units(tmp_path):
@@ -206,7 +206,7 @@ def test_two_syncs_in_a_row_write_each_event_once_and_keep_the_section(tmp_path)
     assert len(items['events']) == 2
     day = next(iter(data))
     assert data[day][TOOL_STATS_LAYER_BUCKET]['area_Memory'] == 1
-    assert data[day][TOOL_STATS_HOST_BUCKET]['area_Memory'] == 1
+    assert data[day][TOOL_STATS_OTHER_BUCKET]['area_Memory'] == 1
 
 
 def test_a_kill_between_the_write_and_the_cursor_loses_nothing_and_duplicates_nothing(

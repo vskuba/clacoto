@@ -15,9 +15,9 @@ cursor loses nothing and duplicates nothing, and the section reads the journal a
 first read looks back 10 days. No `journalctl`, no user bus — silently nothing.
 
 Areas are Tests, Memory, Disk, Services, Releases and Settings; levels are bad (killed process,
-failed service, rollback, home write), warn (disk trouble, restarted service) and info
-(release done, setting changed, a deliberate probe). A title is one short plain English
-sentence, never the value of a secret setting; a machine event names no process command line
+failed service, rollback, home write), warn (disk trouble) and info
+(release done, setting changed, service restarted, a deliberate probe). A title is one short
+plain English sentence, never the value of a secret setting; a machine event names no process command line
 (it may hold secrets).
 """
 import hashlib
@@ -288,7 +288,7 @@ def _events_machine_entry(scope: str, entry: dict, units: set) -> dict | None:
     if not state or unit not in units:
         return None
     project = (TOOL_STATS_LAYER_BUCKET if _events_unit_is_layer(unit)
-               else TOOL_STATS_HOST_BUCKET)
+               else TOOL_STATS_OTHER_BUCKET)
     return {'t': t, 'kind': 'machine.service', 'project': project,
             'payload': {'unit': unit, 'state': state,
                         'key': _events_machine_key('machine.service', entry)}}
@@ -344,8 +344,11 @@ def _events_oom_cause(unit: str) -> dict:
         return {'who': 'a test run', 'level': 'bad', 'project': TOOL_STATS_LAYER_BUCKET}
     if unit.startswith('clacoto-probe-'):
         return {'who': 'a deliberate probe', 'level': 'info', 'project': TOOL_STATS_LAYER_BUCKET}
+    if re.fullmatch(r'run-\S+\.scope', unit):   # `systemd-run` names each run anew; the detail keeps the name
+        return {'who': 'a command with a limit', 'level': 'bad', 'project': TOOL_STATS_OTHER_BUCKET}
     if unit:
-        return {'who': unit, 'level': 'bad', 'project': TOOL_STATS_HOST_BUCKET}
+        return {'who': unit, 'level': 'bad', 'project':
+                TOOL_STATS_LAYER_BUCKET if _events_unit_is_layer(unit) else TOOL_STATS_OTHER_BUCKET}
     return {'who': 'the machine', 'level': 'bad', 'project': TOOL_STATS_HOST_BUCKET}
 
 
@@ -436,7 +439,7 @@ def _events_machine_record(event: dict) -> dict | None:
         unit = str(payload.get('unit') or '')
         if str(payload.get('state') or '') == 'failed':
             return _events_record(t, 'Services', 'bad', project, f'{unit} failed', '')
-        return _events_record(t, 'Services', 'warn', project,
+        return _events_record(t, 'Services', 'info', project,
                               f'{unit}: restart scheduled', '')
     if kind == 'machine.disk':
         if payload.get('what'):

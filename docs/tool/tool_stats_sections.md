@@ -252,11 +252,11 @@ ordinary rows (`tests.home_write`, `deploy.release`, `setting.set`, `machine.dis
 `machine.service`), naming a process name only, never a command line (it may hold secrets).
 
 Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level
-(bad: killed process, failed service, rollback, home write; warn: disk trouble, scheduled
-restart; info: release done, setting changed, a deliberate probe). An OOM kill says who caused
-it in words: a `clacoto-tests-*` scope is "a test run" (the layer's bucket), a
-`clacoto-probe-*` scope is "a deliberate probe" (info, no alarm, the layer's bucket), any other
-unit is its name (level bad), a kill with no unit is the machine. `items.events` holds the rows
+(bad: killed process, failed service, rollback, home write; warn: disk trouble; info: restarted
+service, release done, setting changed, a deliberate probe). An OOM kill names its cause: "a test run"
+or "a deliberate probe" (info) of the layer, "a command with a limit" for a `run-*.scope`, else the unit
+or the machine. The layer's services (`clacoto-*`, `claude-*`) are in its bucket, others in the leftover
+one; `(host)` is what touches the whole machine. `items.events` holds the rows
 newest first, at most 2000, each `{t, at, area, level, project, title, detail}` with one short
 plain English sentence as the title and never the value of a secret setting. No new project
 "Machine": a machine fact that belongs to the layer — a test run, a probe, a `clacoto-*` or
@@ -300,8 +300,8 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b3c84bc4
-tool_stats_events bd22b696  unverified
+page          5fbf6667
+tool_stats_events d2f30d2b  unverified
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252

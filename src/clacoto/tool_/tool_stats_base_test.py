@@ -111,6 +111,18 @@ def test_label_resolves_only_when_the_disk_confirms_it(tmp_path, monkeypatch):
     assert _tool_stats_bucket_for_label(os.path.join(here, 'src'), work) == 'acme'
 
 
+def test_a_checkout_answers_before_an_installed_package_of_its_name(tmp_path, monkeypatch):
+    """The layer's own repository keeps its name on a machine where the package is installed."""
+    work = _homes(tmp_path, monkeypatch)
+    import clacoto.claude_.session.claude_session_transcript as transcript
+    monkeypatch.setattr(transcript, 'CLAUDE_SESSION_TRANSCRIPT_HOMES',
+                        (str(tmp_path / 'site-packages' / '*'), str(tmp_path / 'repos' / '*')))
+    (tmp_path / 'site-packages' / 'acme').mkdir(parents=True)
+    checkout = _checkout(tmp_path / 'repos' / 'acme', 'plugin')
+    assert _tool_stats_project_index(work)['acme'] == (os.path.realpath(checkout), 'machinery')
+    assert _tool_stats_repo_name(checkout, 'acme', work) == 'acme'
+
+
 def test_not_a_project_name_reads_the_shape():
     """A version, a parenthesised sentinel, a module address: no project folder is named like that."""
     for junk in ('0.1.14', '0.1.8', '(host)', '(sessions)', '(unknown)', 'clacoto.tool_', ''):

@@ -715,7 +715,8 @@ def _tool_stats_project_index(root: str = '') -> dict:
 
     Returns:
         dict: {folder name: (resolved path, state)} where `state` is 'machinery' | 'current' |
-        'legacy' | 'foreign'. Names that resolve twice keep the first answer.
+        'legacy' | 'foreign'. Of two folders with one name the first checkout answers: an installed
+        package (`site-packages/clacoto`) never speaks for the repository it is made from.
     """
     if root in _tool_stats_index_cache:
         return _tool_stats_index_cache[root]
@@ -753,7 +754,10 @@ def _tool_stats_project_index(root: str = '') -> dict:
             continue
         if one.name.startswith('.'):
             continue
-        index.setdefault(one.name, (str(path), _tool_stats_layer_state(str(path))))
+        known = index.get(one.name)
+        if known and (_tool_stats_is_repo(known[0]) or not _tool_stats_is_repo(str(path))):
+            continue
+        index[one.name] = (str(path), _tool_stats_layer_state(str(path)))
     _tool_stats_index_cache[root] = index
     return index
 
