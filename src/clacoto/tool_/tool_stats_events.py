@@ -43,11 +43,10 @@ EVENTS_MACHINE_FIRST_LOOKBACK_S = 24 * 3600
 # One `journalctl` call never takes longer than this, and never reads more than this many lines.
 EVENTS_MACHINE_TIMEOUT_S = 10
 EVENTS_MACHINE_MAX_LINES = 2000
-# The OOM kill of the kernel: `Out of memory: Killed process 1234 (python) total-vm:...` or
-# `oom-killer: constraint=CONSTRAINT_MEMORY_CGROUP ... Killed process ...`.
-_EVENTS_OOM_KILL = re.compile(r'Killed process (\d+) \(([^)]+)\)')
-# The cgroup a kernel line names: `Memory cgroup '...' is using ...`.
-_EVENTS_OOM_CGROUP = re.compile(r"(?:Memory )?cgroup '([^']+)'")
+# The kernel lines the machine read asks journalctl for: the OOM kill report and the disk
+# trouble lines. `--grep` filters inside journalctl; reading the newest N lines of everything
+# would silently miss an old kill behind a chatty boot.
+EVENTS_MACHINE_KERNEL_GREP = r'^oom-kill:|No space left on device|-fs \([^)]+\): error'
 # A filesystem error line: `EXT4-fs (sda1): error: ...`.
 _EVENTS_FS_ERROR = re.compile(r'([A-Z]{2,}\d*-fs) \(([^)]+)\)')
 # The unit a user-journal line speaks for, from its `_SYSTEMD_UNIT` field.
@@ -79,8 +78,8 @@ def tool_stats_events_machine_collect(cache_path: str = '', run=None, now: float
     found = []
     failed_units = set()          # units seen failed in this read; a later `Started` is a restart
     for scope in (('kernel', ['journalctl', '-k', '-o', 'json', '--no-pager',
-                              f'-n', str(EVENTS_MACHINE_MAX_LINES),
-                              f'--since=@{int(floor)}', f'--until=@{int(now)}']),
+                              f'--since=@{int(floor)}', f'--until=@{int(now)}',
+                              f'--grep={EVENTS_MACHINE_KERNEL_GREP}']),
                   ('user', ['journalctl', '--user', '-o', 'json', '--no-pager',
                             f'-n', str(EVENTS_MACHINE_MAX_LINES),
                             f'--since=@{int(floor)}', f'--until=@{int(now)}'])):
@@ -196,18 +195,32 @@ def _events_entry_time(entry: dict) -> float:
 
 
 def _events_oom_kill(message: str) -> dict | None:
-    """The OOM fact of a kernel line: process name, whether a group limit or the whole machine
-    killed it, and the unit named by its cgroup. None when the line kills nothing."""
-    if not ('oom' in message.lower() or 'Out of memory' in message):
+    """The OOM fact of one kernel `oom-kill:` line: process name (`task`), `pid`, whether a
+    group limit (`CONSTRAINT_MEMCG`) or the whole machine (any other constraint) killed it, and
+    the last part of `oom_memcg` (the unit it ran in). None when the line is not an oom-kill
+    report — the other OOM lines (`oom-killer:` caller, `Memory cgroup out of memory`) repeat
+    the kill, they are not a second event."""
+    text = str(message or '')
+    if not text.startswith('oom-kill:'):
         return None
-    killed = _EVENTS_OOM_KILL.search(message)
-    if not killed:
+    fields = {}
+    for part in text[len('oom-kill:'):].split(','):
+        key, sep, value = part.partition('=')
+        if sep:
+            fields[key.strip()] = value.strip()
+    name = fields.get('task') or ''
+    try:
+        pid = int(fields.get('pid') or '')
+    except ValueError:
         return None
-    cgroup = _EVENTS_OOM_CGROUP.search(message)
-    if cgroup:
-        unit = cgroup.group(1).rstrip('/').rsplit('/', 1)[-1]
-        return {'name': killed.group(2), 'limit': 'group', 'unit': unit}
-    return {'name': killed.group(2), 'limit': 'machine', 'unit': ''}
+    if not name or pid <= 0:
+        return None
+    unit = (fields.get('oom_memcg') or '').rstrip('/').rsplit('/', 1)[-1]
+    if unit == '(null)':
+        unit = ''
+    return {'name': name, 'pid': pid,
+            'limit': 'group' if fields.get('constraint') == 'CONSTRAINT_MEMCG' else 'machine',
+            'unit': unit}
 
 
 def _events_disk_line(message: str) -> dict | None:

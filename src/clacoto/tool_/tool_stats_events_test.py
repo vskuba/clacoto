@@ -28,31 +28,55 @@ def _fake_journalctl(kernel: list, user: list, calls: list = None):
     return run
 
 
-def test_kernel_oom_kill_names_the_process_and_its_group_limit(tmp_path):
-    """A group OOM kill: the process name, `group` limit, the unit from its cgroup."""
-    kernel = [_entry(1_700_000_000.0,
-                     "oom-killer: constraint=CONSTRAINT_MEMORY_CGROUP Memory cgroup "
-                     "'/user.slice/user-1000.slice/session-3.scope/app-gateway.service' is using "
-                     "too much memory; Out of memory: Killed process 1234 (python) "
-                     "total-vm:12345kB")]
+def test_kernel_oom_kill_names_the_process_pid_limit_and_unit(tmp_path):
+    """A real group OOM kill line: the task, its pid, `group` limit and the last part of
+    `oom_memcg` (the unit that was killed). The other OOM lines of the same kill do not
+    produce a second event."""
+    kernel = [
+        _entry(1_700_000_000.0,
+               'oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=user.slice,'
+               'mems_allowed=0,oom_memcg=/user.slice/user-1000.slice/user@1000.service/'
+               'app.slice/clacoto-tests-374844-1798156391510477931.scope,'
+               'task_memcg=/user.slice/user-1000.slice/user@1000.service/app.slice/'
+               'clacoto-tests-374844-1798156391510477931.scope,task=chrome,pid=420872,uid=1000'),
+        _entry(1_700_000_001.0,
+               'Memory cgroup out of memory: Killed process 420872 (chrome) '
+               'total-vm:1518924900kB, anon-rss:272812kB'),
+        _entry(1_700_000_002.0, 'chrome invoked oom-killer: gfp_mask=0x100cca, order=0'),
+    ]
     found = tool_stats_events_machine_collect(cache_path=str(tmp_path / 'cache.json'),
                                               run=_fake_journalctl(kernel, []),
                                               now=1_700_000_100.0, since=1_700_000_000.0,
                                               units=set())
     assert found == [{'t': 1_700_000_000.0, 'kind': 'machine.oom', 'project': 'Machine',
-                      'payload': {'name': 'python', 'limit': 'group',
-                                  'unit': 'app-gateway.service'}}]
+                      'payload': {'name': 'chrome', 'pid': 420872, 'limit': 'group',
+                                  'unit': 'clacoto-tests-374844-1798156391510477931.scope'}}]
 
 
-def test_kernel_oom_kill_without_a_cgroup_is_the_whole_machine(tmp_path):
-    """A machine-wide OOM kill: the limit is the whole machine, no unit."""
+def test_kernel_oom_kill_any_other_constraint_is_the_whole_machine(tmp_path):
+    """`CONSTRAINT_NONE` (and any other constraint) is the whole machine; no `oom_memcg`
+    means no unit."""
     kernel = [_entry(1_700_000_000.0,
-                     'Out of memory: Killed process 55 (node) total-vm:99999kB')]
+                     'oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,'
+                     'mems_allowed=0,global_oom,task_memcg=/,task=node,pid=55,uid=1000')]
     found = tool_stats_events_machine_collect(cache_path=str(tmp_path / 'cache.json'),
                                               run=_fake_journalctl(kernel, []),
                                               now=1_700_000_100.0, since=1_700_000_000.0,
                                               units=set())
-    assert found[0]['payload'] == {'name': 'node', 'limit': 'machine', 'unit': ''}
+    assert found[0]['payload'] == {'name': 'node', 'pid': 55, 'limit': 'machine', 'unit': ''}
+
+
+def test_kernel_read_asks_journalctl_for_the_oom_lines_not_the_newest_lines(tmp_path):
+    """The kernel read filters with `--grep` (the OOM kill and disk patterns), it does not
+    ask for the newest N lines of everything."""
+    calls = []
+    tool_stats_events_machine_collect(cache_path=str(tmp_path / 'cache.json'),
+                                      run=_fake_journalctl([], [], calls),
+                                      now=1_700_000_100.0, since=1_700_000_000.0,
+                                      units=set())
+    kernel = next(argv for argv in calls if '-k' in argv)
+    assert any(one.startswith('--grep=') and 'oom-kill:' in one for one in kernel)
+    assert '-n' not in kernel
 
 
 def test_kernel_disk_lines_become_disk_events(tmp_path):
@@ -89,7 +113,9 @@ def test_user_service_failure_then_started_is_a_restart(tmp_path):
 def test_the_cursor_starts_the_next_read_where_the_last_ended(tmp_path):
     """The first read looks back 24 h; the stored cursor is the next read's `--since`."""
     calls = []
-    kernel = [_entry(1_700_000_000.0, 'Out of memory: Killed process 55 (node) total-vm:1kB')]
+    kernel = [_entry(1_700_000_000.0,
+                     'oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,'
+                     'mems_allowed=0,global_oom,task_memcg=/,task=node,pid=55,uid=1000')]
     tool_stats_events_machine_collect(cache_path=str(tmp_path / 'cache.json'),
                                       run=_fake_journalctl(kernel, [], calls),
                                       now=1_700_000_100.0, units=set())
