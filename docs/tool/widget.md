@@ -67,8 +67,8 @@ draws byte for byte against its `.ans` file.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          72e11a1e
-widget        aa1ab43c  unverified
+widget        edebaf2e  unverified
 widget_plain  246fec95  unverified
-widget_proof_test faa3c039  unverified
+widget_proof_test 21e4069d  unverified
 widget_terminal 5934abfd  unverified
 -->

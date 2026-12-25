@@ -86,7 +86,7 @@ def test_every_declared_text_is_plain_english():
 
 
 def test_the_search_hint_contract_keeps_the_owner_approved_skew_samples():
-    """The three-step sample, the no-bar old data and the blue old look are declared by name."""
+    """The three-step sample and the no-bar old data are declared by name."""
     contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
     hint = next(hook for hook in contract['hooks'] if hook['id'] == 'recipe_show')
     samples = {sample['id']: sample for sample in hint['samples']}
@@ -98,9 +98,6 @@ def test_the_search_hint_contract_keeps_the_owner_approved_skew_samples():
     old_data = json.loads((CONTRACT.parent / samples['old-data']['input']).read_text(encoding='utf-8'))
     choices = old_data['shown'][0]['steps'][0]['choices']
     assert choices and all('weight' not in row and 'confidence' not in row for row in choices)
-    old_look = (CONTRACT.parent / samples['old-look']['golden']).read_text(encoding='utf-8')
-    assert samples['old-look'].get('kind') == 'historical'
-    assert '\x1b[38;5;75mRecipe:' in old_look
 
 
 def _render(spec: str, value):

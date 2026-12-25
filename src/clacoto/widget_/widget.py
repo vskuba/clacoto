@@ -57,13 +57,11 @@ class Span:
     """One inline fragment of a line, with the tone of its meaning.
 
     Fragments of one line follow each other without a separator: the text carries its own
-    spaces. `base_after` says whether the base colour is restored after the fragment —
-    the old plugin look leaves its last mark without the restore.
+    spaces. The base colour is restored after every coloured fragment.
     """
 
     text: str
     tone: str = ''
-    base_after: bool = True
 
     def __post_init__(self):
         if self.tone and self.tone not in WIDGET_TONES:

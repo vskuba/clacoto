@@ -597,14 +597,6 @@
           "golden": "widgets/recipe_show_old-data.ans"
         },
         {
-          "id": "old-look",
-          "label": "Old plugin look",
-          "note": "An open session still runs an older plugin version, so its terminal prints the old blue Recipe look.",
-          "input": "widgets/recipe_show_old-look.json",
-          "golden": "widgets/recipe_show_old-look.ans",
-          "kind": "historical"
-        },
-        {
           "id": "plain",
           "label": "Color off",
           "note": "The terminal or the color switch turns ANSI off, so the same hint comes as plain text.",

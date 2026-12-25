@@ -207,8 +207,8 @@ def _render_fragments(parts: list, color: bool) -> str:
             out.append(DIM_BLUE + part.text + RESET + BASE)
             active_blue = True
         else:
-            out.append(TONE_COLOURS[part.tone] + part.text + (BASE if part.base_after else ''))
-            active_blue = part.base_after
+            out.append(TONE_COLOURS[part.tone] + part.text + BASE)
+            active_blue = True
     out.append(RESET)
     return ''.join(out)
 

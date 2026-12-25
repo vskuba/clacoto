@@ -38,7 +38,7 @@ def test_bar_defaults_to_no_percent():
 def test_span_defaults_to_base_tone():
     """A fragment without a tone is plain base text, restored after it."""
     span = Span(text='the tool now')
-    assert span.tone == '' and span.base_after is True
+    assert span.tone == ''
 
 
 def test_gap_and_text_parts_carry_no_extra_fields():

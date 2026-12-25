@@ -25,7 +25,7 @@ CORE_WIDGET_STATES = {
     'stray_file': ('target', 'import', 'stop', 'silent-no-target', 'silent-second',
                    'silent-stop', 'silent-valve', 'failure'),
     'recipe_show': ('mixed-chain', 'found', 'weak', 'none', 'saved-recipe', 'agent-step',
-                    'old-data', 'old-look', 'plain', 'more', 'cut', 'silent-no-new',
+                    'old-data', 'plain', 'more', 'cut', 'silent-no-new',
                     'silent-other-tool', 'failure'),
     'loop': ('ask-create', 'ask-improve', 'auto-create', 'auto-improve', 'with-warning',
              'more-queries', 'plain', 'silent', 'failure'),
@@ -205,8 +205,6 @@ def _recipe_rows(value: dict) -> list:
 def _recipe_state(value):
     if _failure(value):
         return 'failure'
-    if value.get('historical') == 'old-plugin':
-        return 'old-look'
     shown = [one for one in value.get('shown') or [] if isinstance(one, dict)]
     if not shown:
         why = _why(value)

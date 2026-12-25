@@ -1,8 +1,0 @@
-[38;5;75mRecipe: "find the right tools"[0m
-[38;5;75m1. "take a screenshot of a page" [38;5;208m→[38;5;75m [38;5;41mweb_shot[38;5;75m [38;5;41m✓[38;5;75m[0m
-[38;5;75m  1. web_shot — Take a screenshot of a page.[0m
-[38;5;75m  pick one of these and run it, or reply that none fits[0m
-[38;5;75m2. "query the stage database" [38;5;208m→[38;5;75m [38;5;41mstage_db_query[38;5;75m [38;5;41m✓[38;5;75m[0m
-[38;5;75m  1. stage_db_query — Query the stage database.[0m
-[38;5;75m  pick one of these and run it, or reply that none fits[0m
-[38;5;75m3. "translate a poem into Klingon" — [38;5;196mnothing found[0m
