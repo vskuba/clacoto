@@ -269,28 +269,45 @@ def claude_hook_gate_shared_tmp_scratch(session_id='', env=None) -> list:
     return own
 
 
-def claude_hook_gate_shared_tmp_format(verdict) -> str:
-    """The note for the agent: what was refused, why, and where temp files belong.
+def claude_hook_gate_shared_tmp_widget(verdict) -> Widget:
+    """The scratch note as a widget: the one-line warning as a Text part.
 
-    Search: shared tmp format deny reason, the scratch note for the agent
+    Search: shared tmp widget, scratch note part without colour
+
+    The wording is the one the note always carried. The widget modules are
+    imported here, not at the top, so a silent gate imports no more than before.
     """
-    if not verdict.get('block'):
-        return ''
+    from clacoto.widget_.widget import Text, Widget
 
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
     paths = ' '.join(str(one) for one in verdict['paths'][:3])
     scratch = [one for one in verdict.get('scratch') or [] if one]
-
     where = (f'clean only inside your own scratch — {scratch[0]}' if scratch else
              'give the run its own scratch first (`TMPDIR=$(mktemp -d)`), write temp files '
              'there, and clean only there')
-
-    return (f'{verdict["why"]}: {paths}. The shared temp roots are one directory for every '
+    text = (f'{verdict["why"]}: {paths}. The shared temp roots are one directory for every '
             'session on the machine, and their top level holds the live run roots of test '
             'sandboxes (`clacoto-tests-sandbox-*`, `pytest-of-*`); sweeping them deletes runs '
             'that are not yours — the incident of 19.12: '
             '`rm -rf /tmp/clacoto-tests-sandbox-*` killed three concurrent cards. Instead, '
             f'{where}. To run the command once anyway, prefix it with '
             f'{CLAUDE_GATE_SHARED_TMP_PASS}=1.')
+    return Widget(state='scratch' if scratch else 'default', parts=[Text(text=text)])
+
+
+def claude_hook_gate_shared_tmp_format(verdict) -> str:
+    """The note for the agent: what was refused, why, and where temp files belong, drawn plain.
+
+    Search: shared tmp format deny reason, the scratch note for the agent
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(claude_hook_gate_shared_tmp_widget(verdict))
 
 
 def _tmp_segment_found(segment, own, env) -> list:

@@ -12,7 +12,8 @@ Search: shared temp gate, delete test roots, /tmp family delete, temp scratch ga
 from a cleanup that reaches another session's live runs. The families are
 `clacoto-tests-sandbox-*` and `pytest-of-*`; the roots are `/tmp`, `/var/tmp` and the
 machine's `tempfile.gettempdir()`. The gate shows the session's own scratch instead of
-sweeping the shared one.
+sweeping the shared one. Its note is a
+widget (`claude_hook_gate_shared_tmp_widget`) drawn plain by `widget_plain`.
 
 ## 2. Commands
 
@@ -77,6 +78,6 @@ block. The shared valve and memory policy are in
   environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d02cf6bf
-claude_hook_gate_shared_tmp 428d31c7
+page          1a5fea1b
+claude_hook_gate_shared_tmp 791c31d9
 -->
