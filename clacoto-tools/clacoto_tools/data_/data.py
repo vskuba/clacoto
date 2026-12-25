@@ -2,6 +2,7 @@
 
 Search: tools data declaration, settings file declared data, old version reads settings.
 
+Registry: clacoto_tools.data_.data:DATA
 Documentation: check_package_check
 """
 from clacoto_tools.check_.checks_record import DataRecord

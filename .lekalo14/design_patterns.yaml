@@ -4,3 +4,12 @@ hook_sample:
   patterns:
     - hook_sample_input
     - hook_sample_output
+
+registry:
+  description: What one package registers in the core, the core knows no package by name
+  patterns:
+    - registry_checks
+    - registry_data
+    - registry_settings?
+    - registry_services?
+    - registry_hooks?

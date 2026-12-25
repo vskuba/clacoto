@@ -571,6 +571,8 @@ def _config_setting_extension_rows() -> list:
     except Exception:                                     # noqa: BLE001 — no metadata, no rows
         points = ()
     for point in points:
+        if str(getattr(point, 'value', '')).startswith('clacoto_tools.'):
+            continue                                      # this package: its rows are read already
         try:
             out.extend(_config_setting_registration(point.load()))
         except Exception:                                 # noqa: BLE001 — a broken plugin passes by

@@ -3,6 +3,7 @@
 Search: core data files, statistics journal declared data, search memory declared data,
 old version reads new journal and memory.
 
+Registry: clacoto.data_.data:DATA
 Documentation: deploy_ship
 """
 from clacoto_tools.check_.checks_record import DataRecord

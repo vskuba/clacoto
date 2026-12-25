@@ -2,6 +2,7 @@
 
 Search: core settings, settings declarations core, loop settings, search settings, memory settings,
 retro channels settings, report refresh settings.
+Registry: clacoto.settings_.settings:settings_registration
 Documentation: clacoto_settings
 
 The core declares its knobs once here, in the one settings file of the package; the universal

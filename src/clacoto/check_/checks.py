@@ -3,6 +3,7 @@
 Search: core package checks, cct find empty project, hook event answer, search memory check,
 statistics journal check.
 
+Registry: clacoto.check_.checks:CHECKS
 Documentation: deploy_ship
 """
 from clacoto_tools.check_.checks_record import CheckRecord

@@ -75,5 +75,5 @@ work alone; the core and add-ons register through the `clacoto.settings` entry p
 page          ae971288
 clacoto_settings 504d5d73
 clacoto_settings_guard deebef82
-settings      412259aa
+settings      606bf804
 -->

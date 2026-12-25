@@ -35,7 +35,7 @@ group names are `clacoto.checks` and `clacoto.data`; each package declares one l
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f65af094
-checks        d46920fc  unverified
+checks        eb5e22f8  unverified
 checks_record 77180c13  unverified
-data          ee7960fc  unverified
+data          60a77cdd  unverified
 -->

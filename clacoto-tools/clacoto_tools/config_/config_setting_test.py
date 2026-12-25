@@ -413,3 +413,18 @@ def _store(tmp_path, monkeypatch):
     monkeypatch.setenv(cs.CLACOTO_SETTINGS_FILE_ENV, str(path))
     return path
 
+
+def test_the_tools_own_registration_is_not_read_twice(monkeypatch):
+    """The entry point of this package brings no refused duplicates of its own rows."""
+    class Point:
+        value = 'clacoto_tools.settings_.settings:settings_registration'
+
+        def load(self):
+            from clacoto_tools.settings_.settings import settings_registration
+            return settings_registration
+
+    monkeypatch.setattr(cs.importlib.metadata, 'entry_points', lambda group: (Point(),))
+    monkeypatch.setattr(cs, '_config_setting_sidecar_paths', list)
+    monkeypatch.setattr(cs, 'config_setting_source_rows', list)
+    assert Point().load()()['settings']
+    assert cs._config_setting_extension_rows() == []

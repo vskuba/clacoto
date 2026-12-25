@@ -1,12 +1,14 @@
 """The universal tools' settings: the test-run knobs every project asks the store for.
 
 Search: universal tools settings, tests settings rows, settings declarations tools layer.
+Registry: clacoto_tools.settings_.settings:settings_registration
 Documentation: config_setting
 
 The universal tools distribution declares its own knobs once here, in the one settings file of
-the package; the store reads `SETTINGS` directly from this package through a lazy import, so the
-tools know their own rows without metadata and without a checkout around them. Every record is a
-`ConfigSetting` row, and every reader asks the value through `config_setting_get`.
+the package and registers them through the `clacoto.settings` entry point, as every package does.
+The store lives in this package too, so it takes these rows by a lazy import when there is no
+metadata around it. Every record is a `ConfigSetting` row, and every reader asks the value through
+`config_setting_get`.
 """
 from clacoto_tools.config_.config_setting import ConfigSetting
 
@@ -117,3 +119,11 @@ SETTINGS = (
                   bounds=(0, 1000), step=1, tab='retro', group='creation', order=150,
                   owner='config_/config_retro.py'),
 )
+
+
+def settings_registration() -> dict:
+    """The `clacoto.settings` registration of the universal tools.
+
+    Search: universal tools settings entry point, settings registration rows of the tools.
+    """
+    return {'contract': 1, 'settings': [row.to_dict() for row in SETTINGS]}

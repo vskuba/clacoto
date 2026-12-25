@@ -2,5 +2,6 @@ import:
   - code.yaml
   - docs.yaml
   - plugin.yaml
+  - registry.yaml
   - config.yaml
   - other.yaml

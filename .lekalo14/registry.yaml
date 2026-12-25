@@ -1,0 +1,55 @@
+# What a package registers in the core. Each list lies in one file of its own, the file names its
+# registration in the line `Registry:`, and that registration stands in pyproject.toml.
+registry_checks:
+  description: The checks a package registers in the group clacoto.checks
+  files: "{home}/{package}/check_/checks.py"
+  comment:
+    contain: "Registry: {package}.check_.checks:CHECKS"
+  code:
+    contain: "CHECKS = [*"
+  validators:
+    - internal.value_found: {line: "Registry: *", in: "**/pyproject.toml", as: 'clacoto* = "{value}"'}
+
+
+registry_data:
+  description: The data files a package registers in the group clacoto.data
+  files: "{home}/{package}/data_/data.py"
+  comment:
+    contain: "Registry: {package}.data_.data:DATA"
+  code:
+    contain: "DATA = [*"
+  validators:
+    - internal.value_found: {line: "Registry: *", in: "**/pyproject.toml", as: 'clacoto* = "{value}"'}
+
+
+registry_settings:
+  description: The settings a package registers in the group clacoto.settings
+  files: "{home}/{package}/settings_/settings.py"
+  comment:
+    contain: "Registry: {package}.settings_.settings:settings_registration"
+  code:
+    contain: "def settings_registration(*"
+  validators:
+    - internal.value_found: {line: "Registry: *", in: "**/pyproject.toml", as: 'clacoto* = "{value}"'}
+
+
+registry_services:
+  description: The services a package registers in the group clacoto.services
+  files: "{home}/{package}/service_/service.py"
+  comment:
+    contain: "Registry: {package}.service_.service:SERVICES"
+  code:
+    contain: "SERVICES = [*"
+  validators:
+    - internal.value_found: {line: "Registry: *", in: "**/pyproject.toml", as: 'clacoto* = "{value}"'}
+
+
+registry_hooks:
+  description: The hooks a package registers in the group clacoto.hooks
+  files: "{home}/{package}/hook_/hook.py"
+  comment:
+    contain: "Registry: {package}.hook_.hook:HOOKS"
+  code:
+    contain: "HOOKS = [*"
+  validators:
+    - internal.value_found: {line: "Registry: *", in: "**/pyproject.toml", as: 'clacoto* = "{value}"'}
