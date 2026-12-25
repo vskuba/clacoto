@@ -1,0 +1,45 @@
+# The two-step base of the hook widgets: step 1 says WHAT to show as parts without a colour,
+# step 2 draws it. The escape sequences of the terminal look live in one file; the files
+# that still have them are exceptions, and the list only gets shorter as hooks migrate.
+widget_model:
+  description: The widget and its parts, frozen dataclasses without a colour
+  files: "src/clacoto/widget_/widget.py"
+  code:
+    contain: ["@dataclass(frozen=True)", "class Widget:", "class Title:", "class Topic:",
+              "class Span:", "class Bar:", "class Note:", "class Command:",
+              "class Text:", "class Gap:", "class Break:"]
+
+
+widget_draw_terminal:
+  description: "The terminal draw: the only file with escape sequences and tone colours"
+  files: "src/clacoto/widget_/widget_terminal.py"
+  code:
+    contain: ["def widget_terminal(*", "TONE_COLOURS = {"]
+
+
+widget_draw_plain:
+  description: "The plain draw: the same words without colours, for the agent"
+  files: "src/clacoto/widget_/widget_plain.py"
+  code:
+    contain: ["def widget_plain(*"]
+
+
+widget_escape:
+  description: Escape sequences live only in widget_terminal.py, the old files are exceptions
+  files: "**/*.py"
+  except:
+    - ".lekalo14/**"
+    - "src/clacoto/widget_/widget_terminal.py"
+    - "src/clacoto/widget_/widget_terminal_test.py"
+    - "src/clacoto/widget_/widget_plain_test.py"
+    - "src/clacoto/widget_/widget_proof_test.py"
+    - "clacoto-tools/clacoto_tools/circleci_/circleci_api.py"
+    - "clacoto-tools/clacoto_tools/file_/file_replace.py"
+    - "clacoto-tools/clacoto_tools/file_/file_replace_test.py"
+    - "src/clacoto/clacoto/clacoto_hook_widgets.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_recipe_show.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_recipe_show_test.py"
+    - "src/clacoto/hook_/claude_hook/tests/claude_hook_widgets_test.py"
+    - "src/clacoto/tool_/tool_loop_creation_test.py"
+  code:
+    not_contain: ["*\\x1b*"]

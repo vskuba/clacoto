@@ -4,5 +4,6 @@ import:
   - plugin.yaml
   - registry.yaml
   - pipeline.yaml
+  - widget.yaml
   - config.yaml
   - other.yaml

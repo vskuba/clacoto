@@ -178,6 +178,7 @@ Search: clacoto documentation index, docs folders guide rule tool reference, doc
 | [`tool/tool_stats_sections.md`](tool/tool_stats_sections.md) | Tool Stats Sections — what each report page shows and which collector feeds it | The report model is one collection over a window into per-day buckets per section. This page is the section map: what each page answers, which widgets it… |
 | [`tool/tool_typo.md`](tool/tool_typo.md) | Tool Typo — traces of a botched edit in prose, before a commit | An error in a docstring lives longer than an error in code: code falls, but text silently lies to the reader and spoils the search corpus… |
 | [`tool/tool_usage.md`](tool/tool_usage.md) | Tool Usage — the run journal, weak searches and the decisions they feed | Every tool run, search and recipe show lands in one append-only journal. The readers answer what is called, what is never called and why; weak searches become… |
+| [`tool/widget.md`](tool/widget.md) | Widget — what a hook shows, before how it looks | A hook says WHAT to show as a widget of ready parts, without any colour. One common place decides HOW it looks. The two steps never mix: the parts carry… |
 
 ## 4. Reference
 | Page | What it is about | Main point |

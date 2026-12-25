@@ -23,3 +23,12 @@ pipeline:
     - pipeline_list
     - pipeline_step+
     - pipeline_mark
+
+widget:
+  description: A hook says what to show as parts without a colour, one place decides how it looks
+  kind: two_step_view
+  patterns:
+    - widget_model
+    - widget_draw_terminal
+    - widget_draw_plain
+    - widget_escape*
