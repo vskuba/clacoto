@@ -79,5 +79,5 @@ output record lives under `~/.cache/clacoto/hook_widgets/` and is skipped for pr
 page          d092ef28
 clacoto_hook  f0395ada
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 91fe5534
+clacoto_hook_widgets b2213324
 -->

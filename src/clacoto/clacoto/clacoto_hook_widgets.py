@@ -3,12 +3,14 @@
 The page answers one question: does the line the hook prints in the terminal still match what
 was approved? The pieces live here, in the core, and never name an extension:
 
-* the **contract** — a small JSON declaration in the plugin's own repository, beside its hook
+* the **core samples** — the core declares an approved look by file name beside its widgets:
+  `<hook id>_<state>.json` with `<hook id>_<state>.ans`, and one `<hook id>_silent.json`
+  without an `.ans`. `widget_proof` proves those samples byte for byte.
+* the **contract** — a small JSON declaration in an add-on's own repository, beside its hook
   renderers (`hooks/**/hook_widgets.json`). One declaration per plugin: the hooks a human sees,
   the renderer function of each, and its samples (a fixed input file and an exact golden output
   with ANSI colours). A golden test in that repository renders the fixed input with the current
-  renderer and compares it byte for byte; `CLACOTO_HOOK_WIDGETS_BLESS=1` is the regeneration
-  switch after an approved renderer change.
+  renderer and compares it byte for byte.
 * the **reader** — discovers the declarations of the installed plugins (the plugin registry and
   the clacoto core itself), reads the golden files, and lists the hooks of plugins that have no
   declaration yet as "no approved sample" (their hook tables are read without importing them).
@@ -40,7 +42,6 @@ from pathlib import Path
 CLACOTO_HOOK_WIDGETS_CONTRACT = 2
 CLACOTO_HOOK_WIDGETS_DIR_ENV = 'CLACOTO_HOOK_WIDGETS_DIR'
 CLACOTO_HOOK_WIDGETS_OFF_ENV = 'CLACOTO_HOOK_WIDGETS_OFF'
-CLACOTO_HOOK_WIDGETS_BLESS_ENV = 'CLACOTO_HOOK_WIDGETS_BLESS'
 CLACOTO_HOOK_WIDGETS_KEEP = 3
 CLACOTO_HOOK_WIDGETS_TEXT_MAX = 32 * 1024
 CLACOTO_HOOK_WIDGETS_INPUT_MAX = 32 * 1024
@@ -227,21 +228,13 @@ def clacoto_hook_widgets_shown() -> list:
     return sorted(best.values(), key=lambda row: (-row['at'], row['package'], row['name'], row['variant']))
 
 
-def clacoto_hook_widgets_plain(text: str) -> str:
-    """Text without ANSI control sequences (line comparison and previews' fallback).
-
-    Search: strip ANSI from hook output, plain terminal text
-    """
-    return _ANSI_RE.sub('', str(text or ''))
-
-
 def clacoto_hook_widgets_diff(golden: str, actual: str) -> list:
     """The differing lines of two texts, as `{golden, real, line}` rows (ANSI stripped).
 
     Search: differing lines of hook output, compare approved and real text
     """
-    left = clacoto_hook_widgets_plain(golden).splitlines()
-    right = clacoto_hook_widgets_plain(actual).splitlines()
+    left = _ANSI_RE.sub('', str(golden or '')).splitlines()
+    right = _ANSI_RE.sub('', str(actual or '')).splitlines()
     out = []
     matcher = difflib.SequenceMatcher(a=left, b=right)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
