@@ -54,6 +54,13 @@ Third-party versions come from the packages' pinned exports and are resolved onc
 list; an incompatible pair stops before any build and names both demands. A package absent from
 the list is absent from the new environment: the builder carries nothing over.
 
+When the shipped repository is a library and an installed package of the environment pins it at
+a revision other than the one being shipped, the release publishes the library only: push, tag
+and all the checks still run, while build, switch and restart are skipped. A library nobody pins,
+and a package that is not a library, release as before. The green run ends with one plain line
+naming the consumer and the pinned revision, and saying that the release of that consumer brings
+the library live; the consumer's own release takes the library revision it pins.
+
 The release builder and switch behind `build` and `switch` are
 `scripts/claude_plugin/claude_plugin_venv.py` (`claude_plugin_venv`): it builds a new generation
 beside `current`, refuses an unfinished or red generation, and lets session start accept that
@@ -156,6 +163,9 @@ environment always stays, also one older than release lists; it is the way back.
 * **The publish step stopped at its limit** (reason `publish_timeout`). The `claude plugin` command
   did not answer in `ship_publish_timeout` seconds and was stopped; the release itself is live. A
   slow command that finished is no fault. Run `--resume`: it only publishes.
+* **The library was pushed but did not switch.** An installed consumer still pins the previous
+  library revision. The run is green and names the consumer and its pin; release the consumer so
+  its own release takes the library revision it pins and brings the library live.
 
 ## 6. Related
 
@@ -165,7 +175,7 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3bab1881
+page          abb32ce6
 checks        45e3e3b5
 data          ca7e9248
 deploy_package_checks be4ae629

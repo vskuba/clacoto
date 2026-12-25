@@ -67,6 +67,7 @@ cct deploy_.deploy_ship <repo> --update [--dry-run]
 
 Until the switch the machine has not changed, so a failure there costs nothing; a red restart or live check rolls back before any plugin copy moves.
 
+* **A pinned library ships alone.** A shipped library that an installed consumer still pins at another revision stops after push, tag and checks: build, switch and restart are skipped, and the green run prints one plain line naming the consumer, its pinned revision and the consumer release that brings the library live. The consumer release takes the revision it pins (since 0.1.140), so library first and consumer second switch once. An unpinned library, or a package that is not a library, releases as before.
 * **Release when a change is ready.** While the project is in development there is no schedule and no batching rule: several changes ready at the same moment go together, nothing waits for more.
 * **Repositories land in parallel, releases do not.** There is one runtime environment, so there is one release at a time, held by a lock on the data directory itself (`ship.lock` only carries the holder), not on a repository.
 * **An interrupted release is run again.** Before the switch the half-built environment is removed and built anew, and every such run takes a fresh unit snapshot — a unit edited by hand while the release was interrupted is rolled back as edited, not as it was. After the switch the command sees `current` on a list that is not `live` yet and continues with restart, live check and publish (`--resume`); each finished step is recorded on the list, so a resume after a green live check finishes only the publish. What is done is read from git, the list and the link, never from a remembered step number.
@@ -294,5 +295,5 @@ systemctl --user cat <unit> | grep ExecStart                 # which environment
 * `rule/ecosystem.md` — layers and the API level; `guide/plugin.md` — installing; `rule/testing.md` — tests; `tool/deploy_sha.md` — static pages
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b9e5cf4e
+page          26fbd7db
 -->
