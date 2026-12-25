@@ -233,7 +233,7 @@ def _render_bars(bars: list[Bar], color: bool) -> list[str]:
             if bar.percent is not None:
                 pieces.append(_bar(bar.percent, bar.tone, color))
                 pieces.append('  ')
-                painted = _seg(TONE_COLOURS[bar.tone], percent_text.rjust(percent_width)) if color else percent_text.rjust(percent_width)
+                painted = _seg(_bar_colour(bar.tone), percent_text.rjust(percent_width)) if color else percent_text.rjust(percent_width)
                 pieces.append(painted)
                 pieces.append('  ')
             else:
@@ -248,6 +248,14 @@ def _render_bars(bars: list[Bar], color: bool) -> list[str]:
             pieces.append('  ' + (_seg(DIM_GRAY, bar.note) if color else bar.note))
         lines.append(''.join(pieces))
     return lines
+
+
+def _bar_colour(tone: str) -> str:
+    """The colour of a bar and its percent: a bar without a tone is a good bar.
+
+    Search: bar colour default tone, untinted bar look.
+    """
+    return TONE_COLOURS[tone] if tone else TONE_COLOURS['good']
 
 
 def _bar(percent: float, tone: str, color: bool) -> str:
@@ -267,7 +275,7 @@ def _bar(percent: float, tone: str, color: bool) -> str:
         return BAR_FULL * full + BAR_EMPTY * empty
     out = ''
     if full:
-        out += _seg(TONE_COLOURS[tone], BAR_FULL * full)
+        out += _seg(_bar_colour(tone), BAR_FULL * full)
     if empty:
         out += _seg(EMPTY_COLOUR, BAR_FULL * empty)
     return out

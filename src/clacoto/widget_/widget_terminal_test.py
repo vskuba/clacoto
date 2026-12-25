@@ -145,6 +145,33 @@ def test_leading_gap_draws_a_leading_newline():
     assert widget_terminal(widget, color=False).startswith('\nTOOL SEARCH')
 
 
+@pytest.mark.parametrize('tone', ['', 'good', 'warn', 'bad', 'quiet', 'accent'])
+@pytest.mark.parametrize('color', [True, False])
+def test_every_tone_part_draws_without_a_crash(tone, color):
+    """No part with any allowed tone, the empty one included, may crash either draw."""
+    widget = Widget(state='found', parts=[
+        Title(text='TOOL SEARCH', step='step 1/3', label='FOUND', tone=tone),
+        Topic(text='find tools'),
+        Span(text='Tool loop: ', tone=tone),
+        Bar(percent=50.0, name='web_shot', note='Take a shot.', tone=tone),
+        Note(text='saved recipe found: x'),
+        Command(text='cct find "edit"'),
+        Text(text='plain line'),
+    ])
+    drawn = widget_terminal(widget, color=color)
+    assert isinstance(drawn, str)
+    if not color:
+        assert '\x1b' not in drawn
+
+
+def test_bar_without_a_tone_draws_in_the_good_colour():
+    """A Bar with a percent and the default empty tone draws a good, green bar."""
+    drawn = widget_terminal(
+        Widget(state='found', parts=[Bar(percent=50.0, name='web_shot', note='Take a shot.')]),
+        color=True)
+    assert '\x1b[38;5;41m' in drawn
+
+
 def test_color_none_follows_the_no_color_rule(monkeypatch):
     """color=None follows NO_COLOR and CLAUDE_RECIPE_SHOW_COLOR=0 like the painters."""
     widget = Widget(state='found', parts=[Text(text='x')])
