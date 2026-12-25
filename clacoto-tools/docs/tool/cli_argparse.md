@@ -59,11 +59,11 @@ In clacoto the class stands in these CLIs with subparsers, and in `circleci_` (f
 subcommands, at least the `unrecognized arguments` over flags is fixed): `jira_api`, `circleci_*`,
 `confluence_`, `browser`, `pdf_`, `video`, `tiktok`, `whatsapp`, `telegram_stars`,
 `docker_compose_ops`, `mysql_schema`, `web_fill`, `opensearch_`, `image_manifest`,
-`text_grammar`, `translate_*`, `docx_`, `github_`, and `sentry_`. (`font_` graduated to
-clacoto-patterns and is no longer in this layer.) A new CLI with subcommands is written on it
+`text_grammar`, `translate_*`, `docx_`, `github_`, `sentry_`, and `font_` (back in this layer
+with the mechanical tools). A new CLI with subcommands is written on it
 right away.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          89d6fc26
+page          8561e600
 cli_argparse  1c0a4766
 -->

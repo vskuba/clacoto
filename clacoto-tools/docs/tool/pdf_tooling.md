@@ -51,9 +51,8 @@ The origin is different, and this is a frequent mistake:
 
 `pdf_fonts_extract(pdf)` gives the embedded fonts as bytes
 (`{"basefont","format","subset","bytes","file"}`), with `--out-dir` it also writes them as files.
-The bytes are a direct entry into the font tools — they live in the extension plugin
-(`docs/rule/ecosystem.md`), accept a path, bytes, and a stream, and are found by name where the
-plugin is installed. CLI: `python3 -m clacoto_tools.pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
+The bytes are a direct entry into the font tools — they live in this layer's `font_`
+(`clacoto_tools.font_.font_`, see `font_tooling.md`), accept a path, bytes, and a stream. CLI: `python3 -m clacoto_tools.pdf_.pdf_ extract card.pdf --out-dir /tmp/fonts`.
 
 ### 3.3 Words with coordinates: `pdf_spans_get` — `clacoto_tools/pdf_/pdf_spans.py`
 
@@ -185,7 +184,7 @@ numbers are recognized and do not move until the layout shifts.
     in an appendix has to be added to `--skip`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d362790f
+page          d6857a63
 pdf           eeadbf17
 pdf_sheet     8e5f101b
 pdf_spans     baa740ce
