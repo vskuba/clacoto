@@ -140,9 +140,9 @@ the classifier rules are `TOOL_STATS_TIME_RULES`; `__clacoto_retro_channel__` ma
 channel. Each time tile states its value and its change against the previous interval; no target threshold is
 attached to poll, subagent, human wait, landing or the other categories.
 
-Tests that ran inside another call are tests: `tool_stats_time_test_runs` reads the intervals of every suite
-of a session from the `tests.run` rows of the journal, and the part of a landing, a wait or a script that a
-suite covered moves to `tests`. The record keeps the stretches of its calls (`spans`, from
+Tests that ran inside another call are tests: `tool_stats_time_suites` reads the intervals of every suite of a
+session from the `tests.run` rows of the journal, and the part of a landing, a wait or a script that a suite
+covered moves to `tests`. The record keeps the stretches of its calls (`spans`, from
 `TOOL_STATS_TIME_SPAN_MIN`, 2 s); `TOOL_STATS_TIME_OWN` names the categories nothing is taken from: tests,
 model and human. The sum of the categories does not change.
 
@@ -238,33 +238,30 @@ holds the newest 500.
 
 ## 10. Events
 
-What happened to the machine and the project in the interval, in one place.
-`tool_stats_events_machine_sync` reads the system journal with `journalctl` — the kernel with
-`-k` and `--grep` for the `oom-kill:` reports and the disk trouble lines, the user journal
-filtered by the systemd message ids of "unit failed" and "restart scheduled" (named constants,
-never the English `MESSAGE` text) and by `USER_UNIT` in the installed units (the unit files
-under `$XDG_CONFIG_HOME/systemd/user`, plus the service records) — and writes each new fact
-into the unified journal once (`machine.oom`, `machine.service`, `machine.disk`), with its own
-time and a deterministic `key`. Only then does it store the cursor: the end of the read
-interval (`now`), in `~/.cache/clacoto/stats-machine.json`. A build killed between the write
-and the cursor loses nothing; a second read of the same lines writes no duplicate (the key is
-already in the journal). The first read looks back 10 days; later reads start at the cursor. No
-`journalctl`, no user bus — silently nothing. The sync runs only on the machine-wide refresh
-(`record_coverage`); a filtered read is a pure read.
+What happened to the machine and the project in the interval, in one place. `tool_stats_events_machine_sync`
+reads the system journal with `journalctl` — the kernel with `-k` and `--grep` for the `oom-kill:` reports and
+the disk trouble lines, the user journal filtered by the systemd message ids of "unit failed" and "restart
+scheduled" (named constants, never the English `MESSAGE` text) and by `USER_UNIT` in the installed units (the
+unit files under `$XDG_CONFIG_HOME/systemd/user`, plus the service records) — and writes each new fact into
+the unified journal once (`machine.oom`, `machine.service`, `machine.disk`), with its own time and a
+deterministic `key`. Only then does it store the cursor: the end of the read interval (`now`), in
+`~/.cache/clacoto/stats-machine.json`. A build killed between the write and the cursor loses nothing; a second
+read of the same lines writes no duplicate (the key is already in the journal). The first read looks back 10
+days; later reads start at the cursor. No `journalctl`, no user bus — silently nothing. The sync runs only on
+the machine-wide refresh (`record_coverage`); a filtered read is a pure read.
 
-`tool_stats_events` reads the journal alone: `tests.home_write`, `deploy.release`, `setting.set` and
-the `machine.*` rows, which name a process, never a command line (it may hold secrets).
+`tool_stats_events` reads the journal alone: `tests.home_write`, `deploy.release`, `setting.set` and the
+`machine.*` rows, which name a process, never a command line (it may hold secrets).
 
-Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level
-(bad: killed process, failed service, rollback, home write; warn: disk trouble; info: restarted
-service, release done, setting changed, a deliberate probe). An OOM kill names its cause: "a test run"
-or "a deliberate probe" (info) of the layer, "a command with a limit" for a `run-*.scope`, else the unit
-or the machine. The layer's services (`clacoto-*`, `claude-*`) are in its bucket, others in the leftover
-one; `(host)` is what touches the whole machine. `items.events` holds the rows
-newest first, at most 2000, each `{t, at, area, level, project, title, detail}` with one short
-plain English sentence as the title and never the value of a secret setting. The dashboard keeps `(host)`
-with every project choice. The "How to
-read this" list (`events_notes`) explains the areas, levels, buckets and sources.
+Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level (bad: killed
+process, failed service, rollback, home write; warn: disk trouble; info: restarted service, release done,
+setting changed, a deliberate probe). An OOM kill names its cause: "a test run" or "a deliberate probe" (info)
+of the layer, "a command with a limit" for a `run-*.scope`, else the unit or the machine. The layer's services
+(`clacoto-*`, `claude-*`) are in its bucket, others in the leftover one; `(host)` is what touches the whole
+machine. `items.events` holds the rows newest first, at most 2000, each `{t, at, area, level, project, title,
+detail}` with one short plain English sentence as the title and never the value of a secret setting. The
+dashboard keeps `(host)` with every project choice. The "How to read this" list (`events_notes`) explains the
+areas, levels, buckets and sources.
 
 ## 11. Deploy / integrate
 
@@ -302,7 +299,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c1b64a48
+page          474598d5
 tool_stats_events d2f30d2b  unverified
 tool_stats_lekalo14 a76a2252  unverified
 tool_stats_lint 431240d5
@@ -310,5 +307,5 @@ tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
 tool_stats_retro b8ef0427
 tool_stats_tests dfd43bcb
-tool_stats_time a868677c
+tool_stats_time e9b15aa8
 -->

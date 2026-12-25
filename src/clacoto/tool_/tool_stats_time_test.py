@@ -24,7 +24,7 @@ from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CACHE_V, TOOL_STATS_T
                                           tool_stats_time_buckets, tool_stats_time_classify,
                                           tool_stats_time_cls_head, tool_stats_time_collect,
                                           tool_stats_time_head, tool_stats_time_norm_head,
-                                          tool_stats_time_test_runs)
+                                          tool_stats_time_suites)
 
 NOW = tool_stable_test_clock_now()
 DAY = '2026-12-10'
@@ -322,7 +322,7 @@ def test_test_runs_join_the_parallel_suites():
         return {'kind': kind, 't': end, 'session': session, 'payload': {'seconds': seconds}}
     events = [run('a', 100, 50), run('a', 120, 40), run('a', 300, 10), run('b', 90, 5), run('', 90, 5),
               run('a', 500, 9, 'deploy.release')]
-    assert tool_stats_time_test_runs(events) == {'a': [[50.0, 120.0], [290.0, 300.0]], 'b': [[85.0, 90.0]]}
+    assert tool_stats_time_suites(events) == {'a': [[50.0, 120.0], [290.0, 300.0]], 'b': [[85.0, 90.0]]}
 
 
 def test_a_waiter_in_the_background_is_not_polling(tmp_path):

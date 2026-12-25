@@ -79,7 +79,7 @@ from clacoto.tool_.tool_stats_retro import (tool_stats_retro_collect,
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATEGORIES, TOOL_STATS_TIME_CATS,
                                           TOOL_STATS_TIME_ORDER, TOOL_STATS_TIME_SERIES,
                                           tool_stats_time_buckets, tool_stats_time_collect,
-                                          tool_stats_time_test_runs)
+                                          tool_stats_time_suites)
 from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
@@ -758,7 +758,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # is ever credited twice (docs/tool/tool_stats_sections.md §5).
     time_sessions = tool_stats_time_collect(since=since_ts, cache_path=time_cache_path,
                                             project=short if project else '', root=root,
-                                            test_runs=tool_stats_time_test_runs(journal_all))
+                                            test_runs=tool_stats_time_suites(journal_all))
     tool_stats_time_buckets(time_sessions, data['time'], items['time'], show_queries=show_queries)
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])

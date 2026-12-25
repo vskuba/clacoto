@@ -70,7 +70,7 @@ consecutive rows is credited to exactly one category — never to a tool AND to 
 * **A subagent's own rows** (`isSidechain`) are skipped: the parent's wait on the `Agent` tool is
   the one segment that counts them.
 * **Tests inside another call** — a landing, a wait for a background suite, a script — are tests:
-  the journal's `tests.run` rows say when a suite of the session ran (`tool_stats_time_test_runs`),
+  the journal's `tests.run` rows say when a suite of the session ran (`tool_stats_time_suites`),
   and that stretch moves from the call's category to `tests`. The sum of the categories stays the
   same. What the model or a person did meanwhile keeps its own category.
 * Two sessions open at the same time each count their own clock — the KPI reads SESSION hours, not
@@ -419,7 +419,7 @@ def tool_stats_time_collect(since: float = 0.0, cache_path: str = '', project: s
         project: keep only this project's sessions (the resolved name, as the other sections use).
         root: the collection root for the cwd → project resolution.
         index: a ready `{sessionId: path}` map (tests); empty — the tree scan.
-        test_runs: `{sessionId: [[start, end]]}` of `tool_stats_time_test_runs`; empty — the
+        test_runs: `{sessionId: [[start, end]]}` of `tool_stats_time_suites`; empty — the
             suites are counted only where the command itself is one.
 
     Returns:
@@ -650,7 +650,7 @@ def tool_stats_time_buckets(sessions: dict, data: dict, items: dict,
             bucket['heads'] = dict(kept)
 
 
-def tool_stats_time_test_runs(events: list) -> dict:
+def tool_stats_time_suites(events: list) -> dict:
     """When the suites of every session ran: `{sessionId: [[start, end], …]}`, overlaps joined.
 
     Search: test run intervals per session, when did the suite run, tests.run journal to intervals.
