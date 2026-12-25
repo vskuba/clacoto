@@ -1,12 +1,14 @@
 # Which files of the core stand together.
 hook_sample:
   description: One approved look of a hook
+  kind: custom
   patterns:
     - hook_sample_input
     - hook_sample_output
 
 registry:
   description: What one package registers in the core, the core knows no package by name
+  kind: registry
   patterns:
     - registry_checks
     - registry_data
