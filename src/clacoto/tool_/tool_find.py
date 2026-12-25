@@ -629,13 +629,9 @@ def _prepared_code_version() -> str:
 def _prepared_bases_key(bases: list) -> str:
     """The digest of the bases part of a corpus fingerprint: retired names, roots, records.
 
-    Only the fields `_tool_find_prepare` and the rank actually read go into the
-    record part — the weighted prose (`name`, `summary`, `where`, `text`, `search`),
-    `docs_page`, the `kind`/`where`/`name` triple `_is_test` judges, and the
-    `line`/`package` the rank's tie-break and run lines use. The old walk repr'd and
-    sorted every field of every record on every query (300 s of the warm refresh
-    over one inventory); the corpus answers the same, and an in-place edit of a
-    weighted field still retires the digest at once.
+    Every field counts: the corpus keeps whole records on disk, and the answer prints them. The
+    fields are not sorted — a scan writes them in one order, and another order only builds the
+    corpus once more.
     """
     digest = hashlib.sha256()
     digest.update(repr([sorted(one.items()) for one in _tool_find_deprecated_index()]).encode())
@@ -645,11 +641,7 @@ def _prepared_bases_key(bases: list) -> str:
                             _bin_runner(base['base']) if base.get('base') else '')).encode())
         digest.update(b'\x1e')
         for record in base.get('records') or ():
-            digest.update(repr((record.get('name', ''), record.get('summary', ''),
-                                record.get('where', ''), record.get('text', ''),
-                                record.get('search', ''), record.get('docs_page', False),
-                                record.get('kind', ''), record.get('line', 0),
-                                record.get('package', ''))).encode())
+            digest.update(repr(record).encode())
             digest.update(b'\x1f')
     return digest.hexdigest()
 

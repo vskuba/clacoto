@@ -279,7 +279,7 @@ _WEAK_CANON_CACHE: dict = {}
 
 
 def _weak_canon_map() -> dict:
-    """Word and stem → synonym-group representative, rebuilt only when the table files change.
+    """Stem → synonym-group representative, rebuilt only when the table files change.
 
     The representative is the smallest stem of the group — deterministic, independent of
     the table line order. A word outside every group keeps its own stem (absent here).
@@ -304,9 +304,8 @@ def _weak_canon_map() -> dict:
     for group in _synonym_groups():
         stems = {_stem(member) for member in group}
         representative = min(stems)
-        for member in group:
-            table[member] = representative
-            table[_stem(member)] = representative
+        for stem in stems:
+            table.setdefault(stem, representative)       # the first group of the table wins
     _WEAK_CANON_CACHE.clear()
     _WEAK_CANON_CACHE['key'] = key
     _WEAK_CANON_CACHE['map'] = table
@@ -322,10 +321,8 @@ def _weak_canon(word: str) -> str:
     from clacoto.tool_.tool_find import _stem
 
     table = _weak_canon_map()
-    if word in table:
-        return table[word]
     stem = _stem(word)
-    return table.get(stem, stem)
+    return table.get(stem) or table.get(word, stem)
 
 
 def _weak_jaccard(left: frozenset, right: frozenset) -> float:

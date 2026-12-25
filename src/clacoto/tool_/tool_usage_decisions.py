@@ -1650,6 +1650,9 @@ def _reclassify_create(decision: dict, inventory: list | None = None) -> None:
 
 
 _NEAREST_TOOLS_CACHE: dict[tuple, list] = {}
+# More than the different intents of one report: every scope walks them in the same order, and a
+# smaller cache would drop each answer right before it is asked again.
+_NEAREST_TOOLS_MAX = 8192
 
 
 def _nearest_tools(query: str, search) -> list:
@@ -1662,10 +1665,10 @@ def _nearest_tools(query: str, search) -> list:
     """
     if not str(query or '').strip():
         return []
-    cache_key = (str(query), id(search) if search is not None else None)
+    cache_key = (str(query), search)        # the function itself: an address may be taken again
     cached = _NEAREST_TOOLS_CACHE.get(cache_key)
     if cached is not None:
-        return list(cached)
+        return [dict(row) for row in cached]
     was = os.environ.get('TOOL_USAGE_OFF')
     os.environ['TOOL_USAGE_OFF'] = '1'      # a diagnostic lookup is not a person's search
     try:
@@ -1686,9 +1689,9 @@ def _nearest_tools(query: str, search) -> list:
                         'weight': round(float(hit.get('weight', 0.0)), 2),
                         'confidence': confidence})
         _NEAREST_TOOLS_CACHE[cache_key] = out
-        while len(_NEAREST_TOOLS_CACHE) > 512:
+        while len(_NEAREST_TOOLS_CACHE) > _NEAREST_TOOLS_MAX:
             _NEAREST_TOOLS_CACHE.pop(next(iter(_NEAREST_TOOLS_CACHE)))
-        return list(out)
+        return [dict(row) for row in out]
     except Exception:                        # noqa: BLE001 — a lookup must not break the report
         return []
     finally:
