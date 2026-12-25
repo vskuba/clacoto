@@ -2077,6 +2077,7 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
         if got['skipped']:
             _row(res, 'bump', started, 'skip', got['error'])
         elif got['tags']:
+            _bump_release_events(main, got)
             _row(res, 'bump', started, 'ok',
                  f'--no-bump, tag {", ".join(got["tags"])}')
         elif got['error']:
@@ -2096,9 +2097,30 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
         return
     if got['commit']:
         res['head'] = got['commit']
+    _bump_release_events(main, got)
     tag = got['tag'] or ', '.join(f'{one["tag"]} (tag exists, not moved)'
                                   for one in got['releases'])
     _row(res, 'bump', started, 'ok', f'{got["old"]} -> {got["new"]}, tag {tag}')
+
+
+def _bump_release_events(main, got) -> None:
+    """One `deploy.release` row per package of a finished bump or a `--no-bump` tag.
+
+    Search: journal release event from bump, deploy release rows per package.
+
+    A bumped release names `old`/`new` per package; a `--no-bump` tag names only the
+    declared version, so from and to are the same. Result is `released` or `tagged`.
+    """
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    for one in got.get('releases') or []:
+        if not isinstance(one, dict) or not one.get('package'):
+            continue
+        clacoto_journal_append('deploy.release', {
+            'repo': Path(main).name, 'action': 'release', 'package': str(one['package']),
+            'version_from': str(one.get('old') or one.get('version') or ''),
+            'version_to': str(one.get('new') or one.get('version') or ''),
+            'result': 'tagged' if one.get('tagged') else 'released'},
+            cwd=str(main))
 
 
 def _landed_packages(main, ahead) -> tuple:

@@ -353,7 +353,7 @@ def test_kinds_returns_a_fresh_copy():
                           'find.show', 'find.miss',
                           'find.choice',
                           'hook.timing', 'gate.decision', 'gate.stray_file', 'loop.verdict',
-                          'loop.answer', 'deploy.integrate',
+                          'loop.answer', 'deploy.integrate', 'deploy.release', 'machine.disk',
                           'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
                           'tests.home_write', 'tests.memory', 'tests.coverage', 'docs.unchanged',
                           'lint.debt', 'setting.set', 'tests.slots.set'}

@@ -365,6 +365,16 @@ def deploy_workdirs_guard(root, tool='', min_free_gb=DEPLOY_WORKDIRS_MIN_FREE_GB
     got = deploy_workdirs_space(root, min_free_gb=min_free_gb)
     if got['ok']:
         return
+    # The disk fact: one `machine.disk` row per stopped step, with the numbers the volume
+    # itself gave — the Events page reads it as a warn. Repo is the `-land` name.
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+        clacoto_journal_append('machine.disk', {
+            'repo': root.name.removesuffix('-land'),
+            'free_gb': round((got.get('free') or 0) / 1e9, 1),
+            'need_gb': min_free_gb}, cwd=str(base))
+    except Exception:                              # noqa: BLE001 — the guard answers even if the journal does not
+        pass
     sizes = deploy_workdirs_sizes(base)
     top = sorted(sizes['rows'], key=lambda one: one['bytes'], reverse=True)[:3]
     names = ', '.join(one['name'] for one in top) + (

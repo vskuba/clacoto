@@ -251,6 +251,29 @@ EVENTS = [
         ),
     ),
     EventRecord(
+        kind='deploy.release',
+        meaning='One finished release action, per package: release, switch or rollback.',
+        version=1,
+        fields=(
+            EventField('repo', 'str', required=True),
+            EventField('action', 'str', required=True, allowed=('release', 'switch', 'rollback')),
+            EventField('package', 'str', required=True),
+            EventField('version_from', 'str', required=True),
+            EventField('version_to', 'str', required=True),
+            EventField('result', 'str', required=True),
+        ),
+    ),
+    EventRecord(
+        kind='machine.disk',
+        meaning='The temp volume dropped below its warning line before a heavy step.',
+        version=1,
+        fields=(
+            EventField('repo', 'str', required=True),
+            EventField('free_gb', 'number', required=True),
+            EventField('need_gb', 'number', required=True),
+        ),
+    ),
+    EventRecord(
         kind='memory.draft',
         meaning='One search-memory draft captured: the intent, the query and the outcome.',
         version=1,

@@ -173,6 +173,12 @@ CLACOTO_JOURNAL_KINDS = {
     'deploy.integrate': {'text_fields': ('repo', 'step', 'log', 'summary', 'run',
                                                   'reason', 'error', 'branch', 'branches'),
                        'human_fields': ()},
+    # One finished release action: release (bump), switch (ship) or rollback (ship), per package.
+    'deploy.release': {'text_fields': ('repo', 'action', 'package', 'version_from',
+                                       'version_to', 'result'),
+                       'human_fields': ()},
+    # The temp volume dropped below its warning line before a heavy step.
+    'machine.disk': {'text_fields': ('repo', 'free_gb', 'need_gb'), 'human_fields': ()},
     # The search memory lifecycle (docs/guide/search_memory.md): a draft captured, a record trusted,
     # a trusted record demoted on drift. The query is people's words; the outcome phrase and the
     # intent id are machine facts.

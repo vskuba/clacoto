@@ -1119,6 +1119,29 @@ def _ship_plugin_rollback_note(main, claude_home, env_stamp):
             f'current is {env_stamp}')
 
 
+def _ship_release_event(main, action, payload, previous, result):
+    """One `deploy.release` row per package of a finished ship action: switch or rollback.
+
+    Search: journal deploy release event, switch rollback release row.
+
+    `previous` is the previous release payload (or None); version_from is the same package
+    there, '' when there is no previous release. A payload without packages writes nothing.
+    """
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    previous_packages = {str(one.get('name') or ''): str(one.get('version') or '')
+                         for one in ((previous or {}).get('packages') or [])
+                         if isinstance(one, dict)}
+    for one in payload.get('packages') or []:
+        if not isinstance(one, dict) or not one.get('name'):
+            continue
+        clacoto_journal_append('deploy.release', {
+            'repo': Path(main).name if main else '', 'action': action,
+            'package': str(one['name']),
+            'version_from': previous_packages.get(str(one['name']), ''),
+            'version_to': str(one.get('version') or ''), 'result': result},
+            cwd=str(main) if main else '')
+
+
 def _ship_release_rollback(res, log, main, data_dir, payload, claude_home, previous, reason,
                            profile=None):
     started = time.monotonic()
@@ -1153,6 +1176,9 @@ def _ship_release_rollback(res, log, main, data_dir, payload, claude_home, previ
         message += f'; after rollback: {restore_error}'
     _ship_release_mark(data_dir, payload, 'rolled_back', message)
     res['release'].update(result='rolled_back')
+    _ship_release_event(main, 'rollback', payload,
+                        _ship_read_release(Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR
+                                           / f'{previous}.json'), 'rolled_back')
     deploy_integrate_shared_row(res, 'rollback', started, 'ok', rolled_back, reason='rolled_back')
     if restore_error:
         deploy_integrate_shared_row(res, 'rollback_restore', started, 'failed',
@@ -1781,6 +1807,10 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
         message = f'switch timed out after {_ship_timeout(profile, "switch"):g} s'
         deploy_integrate_shared_row(res, 'switch', started, 'failed', message,
                                     reason='switch_timeout', error=message)
+        _ship_release_event(main, 'switch', payload,
+                            _ship_read_release(Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR
+                                               / f'{switch_previous}.json') if switch_previous
+                            else None, 'failed')
         _ship_release_rollback(
             res, log, main, data_dir, payload, claude_home,
             switch_previous, message, profile)
@@ -1789,15 +1819,20 @@ def _ship_switch_step(res, log, main, head, data_dir, payload, stamp, profile, c
         res, 'switch', started, 'ok',
         f'current -> {stamp} (previous {switch_previous or "none"})', reason='')
     res['release'].update(result='checked', previous=switch_previous)
+    previous_payload = _ship_read_release(
+        Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{switch_previous}.json') \
+        if switch_previous else None
     outcome = _ship_after_switch(res, log, main, head, profile, data_dir, claude_home,
                                  dry_run=False, payload=payload)
     if outcome == 'ok':
         _ship_release_mark(data_dir, payload, 'live', '')
         res['release'].update(result='live')
+        _ship_release_event(main, 'switch', payload, previous_payload, 'live')
         _ship_cleanup_generations(data_dir, payload, log, res)
         return True
     if outcome == 'publish_failed':
         res['release'].update(result='checked', previous=switch_previous)
+        _ship_release_event(main, 'switch', payload, previous_payload, 'checked')
         return False
     _ship_release_rollback(
         res, log, main, data_dir, payload, claude_home,

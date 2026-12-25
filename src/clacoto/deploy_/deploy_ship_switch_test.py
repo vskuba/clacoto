@@ -1400,3 +1400,30 @@ def _attack_slow_switch(monkeypatch):
         return got
 
     monkeypatch.setattr(dw, 'claude_plugin_venv_release_switch', slow)
+
+
+def test_ship_release_event_names_the_previous_version_of_each_package(monkeypatch, tmp_path):
+    """A switch writes one `deploy.release` row per package, from the previous release."""
+    from clacoto.clacoto import clacoto_journal
+    seen = []
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kw: seen.append((kind, payload)))
+    dw._ship_release_event(tmp_path / 'clacoto', 'switch',
+                           {'packages': [{'name': 'core', 'version': '1.1'},
+                                         {'name': 'tools', 'version': '2.1'}]},
+                           {'packages': [{'name': 'core', 'version': '1.0'}]}, 'live')
+    assert seen == [
+        ('deploy.release', {'repo': 'clacoto', 'action': 'switch', 'package': 'core',
+                            'version_from': '1.0', 'version_to': '1.1', 'result': 'live'}),
+        ('deploy.release', {'repo': 'clacoto', 'action': 'switch', 'package': 'tools',
+                            'version_from': '', 'version_to': '2.1', 'result': 'live'})]
+
+
+def test_ship_release_event_without_packages_writes_nothing(monkeypatch, tmp_path):
+    """A release payload without packages writes no row."""
+    from clacoto.clacoto import clacoto_journal
+    seen = []
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kw: seen.append((kind, payload)))
+    dw._ship_release_event(tmp_path / 'clacoto', 'rollback', {'packages': []}, None, 'rolled_back')
+    assert seen == []
