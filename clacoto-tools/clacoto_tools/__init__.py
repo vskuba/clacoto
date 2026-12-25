@@ -7,6 +7,6 @@ canonical `clacoto_tools.<pkg>` addresses. Nothing heavy is imported here: the v
 constant and each tool package loads its own dependencies on demand.
 """
 
-__version__ = '1.0.4'
+__version__ = '1.0.5'
 
 __all__ = ['__version__']

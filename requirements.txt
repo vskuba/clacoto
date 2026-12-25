@@ -1,6 +1,6 @@
 # Clacoto core dependencies. The universal tools and their runtime dependencies come from the
 # clacoto-tools distribution (Pillow, numpy, cryptography, pycryptodome); core only adds what
 # its own packages import directly.
-clacoto-tools>=1.0.4,<2
+clacoto-tools>=1.0.5,<2
 httpx>=0.28
 packaging>=23
