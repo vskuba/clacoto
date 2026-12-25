@@ -907,3 +907,25 @@ def _legacy_inventory_fingerprint(bases) -> str:
 def _fp_bases(layer, project):
     return [{'base': project, 'tag': 'project', 'records': tool_catalog(project)},
             {'base': layer, 'tag': 'layer', 'records': tool_catalog(layer)}]
+
+
+def test_corpus_answers_from_scanned_records_without_recataloguing(proj, monkeypatch):
+    """The corpus keeps the bases' scanned `records`: no `tool_catalog` call per query.
+
+    Before the fix the corpus stripped the bases to plain paths, so
+    `_outcome_catalog_modules` re-scanned the whole catalog on every search.
+    """
+    import clacoto.tool_.tool_catalog as catalog
+    query = 'draw a widget by name'
+    store.outcome_store_trusted_save(
+        proj, outcome_intent_id(query),
+        _record(do='cct acme_.acme_widget "draw a widget"', queries=[query]))
+    bases = _bases(proj)
+    calls = []
+    monkeypatch.setattr(catalog, 'tool_catalog',
+                        lambda *args, **kwargs: calls.append(args) or tool_catalog(*args, **kwargs))
+    first = mem.tool_find_memory_corpus(query, bases)
+    second = mem.tool_find_memory_corpus(query, bases)
+    assert first == second
+    assert first[0], 'the trusted record must reach the corpus'
+    assert calls == []

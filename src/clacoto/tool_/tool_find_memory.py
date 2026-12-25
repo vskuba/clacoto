@@ -226,7 +226,10 @@ def tool_find_memory_corpus(query, bases=None) -> tuple:
     if not trusted:
         return [], {}
     items = sorted(trusted.items())
-    roots = [one['base'] for one in bases] if bases else None
+    # The bases dicts go through as they are: their scanned `records` are the very lists
+    # `_outcome_catalog_modules` caches on by identity, so the module set is built once
+    # per process. Stripping them to plain paths rebuilt the whole catalog per query.
+    roots = bases if bases else None
     gone = outcome_stale_tools_all([data for _, data in items], roots)
     intent = outcome_intent_id(query) if str(query or '').strip() else ''
     entries, penalties = [], {}
