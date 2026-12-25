@@ -24,6 +24,7 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_shared_normalize_name,
     deploy_integrate_shared_project,
     deploy_integrate_shared_pyprojects,
+    deploy_integrate_shared_repo_urls,
 )
 from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
@@ -358,6 +359,85 @@ def _ship_package_rows(main, head, update=False, claude_home=None, known_names=(
     rows = _ship_release_merge(installed_rows, [*libraries, *repo_rows])
     roots.update(repo_roots)
     return _ship_add_git_libraries(rows, roots)
+
+
+def _ship_pin_same_commit(rev, head):
+    """Whether a pinned revision names the same commit as the shipped head."""
+    left, right = str(rev or '').strip().lower(), str(head or '').strip().lower()
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    if len(left) >= 7 and right.startswith(left):
+        return True
+    return len(right) >= 7 and left.startswith(right)
+
+
+def _ship_pinned_consumer_conflicts(main, head, roots, packages=()):
+    """Installed packages of the release that pin `main` at another revision.
+
+    Reads each installed package root's `pyproject.toml` and `requirements-pinned.txt`
+    through the same pin reader the consumer pin step uses. The shipping checkout is not
+    a consumer of itself, so its own root and subdirectory are skipped.
+    """
+    from clacoto.deploy_.deploy_ship_pins import _ship_pin_revs
+    if not main:
+        return []
+    urls = deploy_integrate_shared_repo_urls(main)
+    if not urls:
+        return []
+    by_name = {deploy_integrate_shared_normalize_name(one.get('name')): one
+               for one in packages if isinstance(one, dict) and one.get('name')}
+    try:
+        main_path = Path(main).resolve()
+    except OSError:
+        main_path = Path(main)
+    conflicts = []
+    for key, root in sorted((roots or {}).items()):
+        path = Path(root)
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        if resolved == main_path or main_path in resolved.parents:
+            continue
+        if not path.is_dir():
+            continue
+        revs, old = _ship_pin_revs(path, urls)
+        if not revs:
+            continue
+        bad = [rev for rev in revs if not _ship_pin_same_commit(rev, head)]
+        if not bad:
+            continue
+        row = by_name.get(key) or {}
+        conflicts.append({
+            'consumer': str(row.get('name') or key),
+            'rev': bad[0],
+            'pins': old,
+            'root': str(path),
+        })
+    return conflicts
+
+
+def _ship_pinned_library_line(main, head, conflicts):
+    """One plain line naming who pins the shipped library and what releases it live."""
+    library = Path(main).name
+    for row in _ship_repo_rows(main, head):
+        if not row.get('subdirectory') and row.get('name'):
+            library = str(row['name'])
+            break
+    told, consumers = [], []
+    for one in conflicts:
+        name = str(one.get('consumer') or '')
+        rev = str(one.get('rev') or '')
+        phrase = f'{name} pins {library} at {rev}'
+        if phrase not in told:
+            told.append(phrase)
+        if name and name not in consumers:
+            consumers.append(name)
+    who = ', '.join(consumers)
+    return (f'{"; ".join(told)}; the release of {who} brings {library} live '
+            f'(shipped {head})')
 
 
 def _ship_repo_rows(main, head, update=False, claude_home=None):
