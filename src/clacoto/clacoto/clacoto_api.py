@@ -113,7 +113,7 @@ import sys
 # Level 25 froze the hook records: `HookRecord`, `hook_record_discover` and the
 # `clacoto.hooks` group name, plus `hook_contract_check` — an add-on declares its hooks
 # in `hook_/hook.py` as records and proves them with the contract, like the core.
-CLACOTO_API_LEVEL = 26
+CLACOTO_API_LEVEL = 27
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -260,6 +260,18 @@ CLACOTO_API_NAMES = (
     'clacoto.hook_.hook_record:HOOK_RECORD_EXTENSION_GROUP',
     'clacoto.hook_.hook_record:hook_record_discover',
     'clacoto.hook_.hook_contract:hook_contract_check',
+    'clacoto.widget_.widget:Bar',
+    'clacoto.widget_.widget:Break',
+    'clacoto.widget_.widget:Command',
+    'clacoto.widget_.widget:Gap',
+    'clacoto.widget_.widget:Note',
+    'clacoto.widget_.widget:Span',
+    'clacoto.widget_.widget:Text',
+    'clacoto.widget_.widget:Title',
+    'clacoto.widget_.widget:Topic',
+    'clacoto.widget_.widget:Widget',
+    'clacoto.widget_.widget_plain:widget_plain',
+    'clacoto.widget_.widget_terminal:widget_terminal',
 )
 
 

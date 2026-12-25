@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **26**.
+API level: **27**.
 
 | Name | Address |
 |---|---|
@@ -149,6 +149,18 @@ API level: **26**.
 | `HOOK_RECORD_EXTENSION_GROUP` | `clacoto.hook_.hook_record` |
 | `hook_record_discover` | `clacoto.hook_.hook_record` |
 | `hook_contract_check` | `clacoto.hook_.hook_contract` |
+| `Bar` | `clacoto.widget_.widget` |
+| `Break` | `clacoto.widget_.widget` |
+| `Command` | `clacoto.widget_.widget` |
+| `Gap` | `clacoto.widget_.widget` |
+| `Note` | `clacoto.widget_.widget` |
+| `Span` | `clacoto.widget_.widget` |
+| `Text` | `clacoto.widget_.widget` |
+| `Title` | `clacoto.widget_.widget` |
+| `Topic` | `clacoto.widget_.widget` |
+| `Widget` | `clacoto.widget_.widget` |
+| `widget_plain` | `clacoto.widget_.widget_plain` |
+| `widget_terminal` | `clacoto.widget_.widget_terminal` |
 <!-- /generated:api-names -->
 
 ## 2. Contracts behind the names
@@ -179,5 +191,5 @@ API level: **26**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f8a1575e
+page          743d6311
 -->
