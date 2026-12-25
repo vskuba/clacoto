@@ -17,7 +17,7 @@ from clacoto.deploy_.deploy_integrate import deploy_integrate_profile
 from clacoto.deploy_.deploy_ship_release import _ship_current_stamp
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
 from clacoto.pipeline_.pipeline import PipelineStep, PipelineStop, pipeline_run
-from clacoto.pipeline_.pipeline_mark import pipeline_mark_read, pipeline_mark_write
+from clacoto.pipeline_.pipeline_mark import pipeline_mark_around, pipeline_mark_read, pipeline_mark_write
 from clacoto.pipeline_.pipeline_step_environment import pipeline_step_environment
 from clacoto.pipeline_.pipeline_step_data import pipeline_step_data
 from clacoto.pipeline_.pipeline_step_landing import pipeline_step_landing
@@ -86,13 +86,15 @@ def pipeline_release_check(repo_root, refs=(), data_dir='', claude_home=None, wo
                           root, folder, folder / 'copy')
     live = _ship_current_stamp(run.data_dir)
     named = {ref: git_command_ask(main, 'rev-parse', f'{ref}^{{commit}}') for ref in refs}
+    around = pipeline_mark_around(main)
     res = {'ok': False, 'repo': main.name, 'default': default, 'head': base, 'steps': [], 'error': '',
            'consent': '', 'tree': ''}
     try:
         picked = _copy_pick(run)
         tree = _tree(run)
         former = pipeline_mark_read(run.data_dir, main.name)
-        known = bool(tree and picked) and (former.get('tree'), former.get('base')) == (tree, base)
+        known = bool(tree and picked) and (
+            former.get('tree'), former.get('base'), former.get('around')) == (tree, base, around)
         steps = [one for one in PIPELINE_RELEASE_STEPS
                  if one.branch == PIPELINE_INSTALLATION or (refs and not known)]
         if not picked:
@@ -108,7 +110,7 @@ def pipeline_release_check(repo_root, refs=(), data_dir='', claude_home=None, wo
         res['error'] = '; '.join(f'{one["step"]}: {one["error"]}' for one in res['steps'] if one['error'])
         if res['ok']:
             pipeline_mark_write(run.data_dir, main.name, {
-                'repo': main.name, 'tree': tree, 'base': base, 'refs': named, 'live': live})
+                'repo': main.name, 'tree': tree, 'base': base, 'refs': named, 'live': live, 'around': around})
         return res
     finally:
         git_command_run(main, 'worktree', 'remove', '--force', str(run.copy))

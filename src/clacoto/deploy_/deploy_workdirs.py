@@ -663,9 +663,8 @@ def _deploy_workdirs_last_used(path: Path, now: float) -> float:
     current one; the floors around it (the `.pth` write, the pins marker, the venv itself)
     carry the real use, and `venv/bin/python` stands in for the venv directory itself.
     """
-    best = 0.0
-    seen = 0
     try:
+        best = path.stat().st_mtime             # a run that takes a ready copy again marks the key itself
         entries = sorted(path.iterdir())
     except OSError:
         return 0.0
@@ -677,7 +676,6 @@ def _deploy_workdirs_last_used(path: Path, now: float) -> float:
                     inner = one / 'bin' / 'python'
                     if inner.exists():
                         best = max(best, inner.stat().st_mtime)
-                    seen += 1
                     continue
                 best = max(best, one.stat().st_mtime)
                 for deeper in one.iterdir():
@@ -690,12 +688,6 @@ def _deploy_workdirs_last_used(path: Path, now: float) -> float:
                 best = max(best, one.stat().st_mtime)
         except OSError:
             continue
-        seen += 1
-    if not seen:
-        try:
-            best = path.stat().st_mtime
-        except OSError:
-            pass
     return best
 
 

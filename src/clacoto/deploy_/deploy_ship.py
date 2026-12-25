@@ -71,7 +71,7 @@ from clacoto.deploy_.deploy_ship_switch import (
     _ship_release_lock_acquire,
 )
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
-from clacoto.pipeline_.pipeline_mark import pipeline_mark_fault
+from clacoto.pipeline_.pipeline_mark import pipeline_mark_fault, pipeline_mark_read
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 from clacoto_tools.git_.git_ref import (
@@ -145,7 +145,8 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
         if push and not resume and not _ship_mark_step(res, data, main, head, dry_run, wanted):
             return _ship_end(res, log, None, main, base)
         if not _ship_integrate_step(
-                res, log, main, base, profile, update, resume, wanted, dry_run):
+                res, log, main, base, profile, update, resume, wanted, dry_run,
+                pipeline_mark_read(data, main.name).get('tree', '') if main and push else ''):
             return _ship_end(res, log, None, main, base)
         if main:
             default = git_ref_default_branch(main)
@@ -454,7 +455,7 @@ def _ship_target(repo, update, worktree_root):
     )
 
 
-def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, dry_run):
+def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, dry_run, checked=''):
     started = time.monotonic()
     if update:
         deploy_integrate_shared_row(
@@ -480,7 +481,7 @@ def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, 
         log.write(f'# integrate {main}: {wanted}')
         try:
             got = deploy_integrate(
-                str(main), wanted, land=True, worktree_root=str(base))
+                str(main), wanted, land=True, worktree_root=str(base), checked_tree=str(checked))
         except Exception as bad:                     # noqa: BLE001 — crash is a failed row
             message = str(bad) or type(bad).__name__
             return _ship_fail(

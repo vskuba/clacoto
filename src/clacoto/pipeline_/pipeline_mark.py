@@ -6,12 +6,18 @@ Documentation: pipeline
 The mark names the tree of the checked state, not its commit: a landing picks the commits anew and
 puts the version commit on top, the files stay the same. It also names the live release the
 installation was checked against: after another package went live the installation is a new one.
+The landing trusts the mark and repeats no test, so the mark names also what the tests ran with:
+the commits of the neighbours and the installed libraries.
 """
+import hashlib
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
+from clacoto.deploy_.deploy_baseland import deploy_baseland_repo
+from clacoto.deploy_.deploy_tests import deploy_tests_roots
 from clacoto_tools.git_.git_command import git_command_ask
 
 PIPELINE_MARK_DIR = 'checked'
@@ -51,6 +57,27 @@ def pipeline_mark_read(data_dir, repo_name: str) -> dict:
     return mark if isinstance(mark, dict) else {}
 
 
+def pipeline_mark_around(main) -> dict:
+    """What the tests of a repository run with besides its own files: `{name: commit or fingerprint}`.
+
+    Search: what do the tests depend on, neighbours of a checked state, fingerprint of installed libraries.
+
+    The core is tested together with every repository beside it that declares tests, any other
+    repository with the core. All of them are judged at their commits, so an edit that is not committed
+    changes nothing. `libraries` is the interpreter and the names with versions of all it has installed.
+    """
+    main = Path(main).resolve()
+    if (main / 'src' / 'clacoto' / 'clacoto').is_dir():
+        beside = deploy_tests_roots(main)[1:]
+    else:
+        core = deploy_baseland_repo(main)
+        beside = [Path(core)] if core else []
+    around = {one.name: git_command_ask(one, 'rev-parse', 'HEAD') for one in beside}
+    installed = sorted(one.name for one in Path(sys.prefix).glob('lib/python*/site-packages/*.dist-info'))
+    words = '\n'.join([sys.version, os.path.realpath(sys.executable), *installed])
+    return {**around, 'libraries': hashlib.sha256(words.encode()).hexdigest()[:16]}
+
+
 def pipeline_mark_fault(data_dir, repo_name: str, main, live: str, refs=(), head: str = '') -> str:
     """Why the mark does not cover this release; `''` when it does.
 
@@ -73,7 +100,11 @@ def pipeline_mark_fault(data_dir, repo_name: str, main, live: str, refs=(), head
         now = {str(ref): git_command_ask(main, 'rev-parse', f'{ref}^{{commit}}') for ref in refs}
         if mark.get('refs') != now:
             return 'the branch changed after the check'
-        return '' if mark.get('base') == head else 'the default branch moved after the check'
+        if mark.get('base') != head:
+            return 'the default branch moved after the check'
+        now, then = pipeline_mark_around(main), mark.get('around') or {}
+        moved = sorted(name for name in {*now, *then} if now.get(name) != then.get(name))
+        return f'changed after the check: {", ".join(moved)}' if moved else ''
     return '' if mark.get('tree') in _trees(main, head) else 'the landed state is not the checked one'
 
 

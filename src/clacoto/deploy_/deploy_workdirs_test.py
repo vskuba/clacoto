@@ -135,7 +135,7 @@ def test_retain_keeps_the_newest_two_shas_and_drops_the_rest(tmp_path):
         stamp.mkdir()
         (stamp / '.baseland-sha').write_text(sha, encoding='utf-8')
         used = now - (4 - index) * 3600          # d newest, a oldest
-        for one in (spot / 'python', spot, spot.parent, stamp):
+        for one in (spot / 'python', spot, spot.parent, stamp, land / sha):
             os.utime(one, (used, used))
         shas[letter] = sha
 

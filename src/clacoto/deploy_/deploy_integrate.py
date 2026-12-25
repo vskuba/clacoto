@@ -264,7 +264,7 @@ DEPLOY_INTEGRATE_LAYER_DEFAULTS = {
 _TOOLS_MEMBER_DIR = 'clacoto-tools'
 
 def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', fast=True,
-                     no_bump=False, batch=None) -> dict:
+                     no_bump=False, batch=None, checked_tree='') -> dict:
     """Run the whole integration loop over `repo`; the first failure stops it with a report.
 
     Search: integrate commits into the default branch, cherry-pick and check before landing,
@@ -288,6 +288,9 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         batch: force (True) or forbid (False) the batch mode; None — auto: two or more LOCAL
             BRANCH refs run as one batch (`deploy_integrate_batch`), anything else keeps the
             single-branch loop.
+        checked_tree: the tree that passed all of this already (the mark of the release check):
+            when the picked commits give exactly it, the checks are not repeated; any other
+            result is checked as usual.
 
     Returns:
         dict: `{'ok', 'repo', 'main', 'worktree', 'branch', 'default', 'picked', 'kept', 'ahead',
@@ -354,9 +357,13 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         # What a landing would bring: kept picks and fresh ones alike — the report must
         # always show every commit the branch carries over the default branch.
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
-        _checks(res, main, profile, no_smoke, base, fast)
-        _phase(res, 'dependent', _dependent, res, main, base)
-        _phase(res, 'downstream', _downstream, res, main, profile, base)
+        if checked_tree and _git(res['worktree'], 'rev-parse', 'HEAD^{tree}') == checked_tree:
+            _row(res, 'checks', time.monotonic(), 'skip',
+                 'exactly this state passed the release check')
+        else:
+            _checks(res, main, profile, no_smoke, base, fast)
+            _phase(res, 'dependent', _dependent, res, main, base)
+            _phase(res, 'downstream', _downstream, res, main, profile, base)
         _phase(res, 'identity', _identity, res, profile)
         if land:
             _phase(res, 'land', _land, res, main, base_tip)

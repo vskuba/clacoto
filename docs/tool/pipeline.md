@@ -43,8 +43,12 @@ asks `pipeline_mark_fault`:
 |---|---|
 | this state was never checked | run `--check` |
 | the branch changed / the default branch moved after the check | run `--check` again |
+| changed after the check: names | a neighbour the tests ran with, or the installed `libraries`: run `--check` again |
 | another release went live after the check | run `--check` again: only the installation is repeated |
 | the landed state is not the checked one | run `--check` without a branch |
+
+**The release repeats no test.** When the landing gives exactly the checked tree, its checks and the tests
+of the neighbours are skipped (row `checks` of the landing); any other tree is checked as usual.
 
 The tree is compared, not the commit: a landing picks commits anew and adds the version commit.
 
@@ -65,9 +69,9 @@ What the steps share stands in `PipelineRelease`; a step writes only its own fie
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9e9fe88f
+page          0ca6c458
 pipeline      65ae68b4  unverified
-pipeline_mark 8b744d73  unverified
+pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
 pipeline_step_data 15ff701d  unverified
 pipeline_step_environment 706e8f30  unverified

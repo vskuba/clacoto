@@ -62,6 +62,9 @@ their subjects (`ahead` in the returned dict): kept picks of a failed run are no
 picked, but they are still on the branch and still land — so what a landing brings is always
 shown. The default branch is found from `origin/HEAD`, else the first of `master`/`main`.
 
+The release (`deploy_ship`) hands over the tree its check passed: when the picked commits give exactly that
+tree, the checks are not repeated ([pipeline.md](pipeline.md)).
+
 ## 2. The per-repo profile
 
 `<repo>/.clacoto/dsh.json` — the same profile the DSH cards read. An extension commits it. The core
@@ -295,10 +298,10 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          74171544
+page          151aa8e5
 deploy_baseland af9861e8
 deploy_dependent 58a07ebc
-deploy_integrate f80ae331
+deploy_integrate 38242b1e
 deploy_plugin_cache 59a71567
 deploy_profile 778ec281
 deploy_regen  d66ad1c7

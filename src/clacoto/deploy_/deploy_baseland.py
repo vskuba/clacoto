@@ -413,6 +413,7 @@ def _baseland_clean_copy(folder: Path, land_root: Path) -> tuple:
     dest = Path(land_root) / 'clean' / sha
     check = git_command_run(dest, 'rev-parse', 'HEAD') if dest.is_dir() else (1, '', '')
     if check[0] == 0 and check[1].strip() == sha:
+        os.utime(dest)          # in use now: the cleanup of this very run keeps the newest few by date
         return dest, dirty
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():

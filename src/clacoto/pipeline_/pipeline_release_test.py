@@ -3,7 +3,9 @@ import subprocess
 
 import pytest
 
+import clacoto.deploy_.deploy_integrate as di
 import clacoto.deploy_.deploy_ship as ds
+import clacoto.pipeline_.pipeline_mark as pm
 import clacoto.pipeline_.pipeline_release as pr
 import clacoto.pipeline_.pipeline_step_environment as build_step
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
@@ -62,6 +64,52 @@ def test_the_installer_can_fetch_the_checked_commit(tmp_path, monkeypatch):
         for one in pr.PIPELINE_RELEASE_STEPS if one.name in ('versions', 'environment')))
     _check(repo, tmp_path)
     assert seen == ['commit']
+
+
+def test_the_landing_repeats_no_test_of_a_checked_state(tmp_path, monkeypatch, _gate):
+    """The mark stands for the checks; a mark of another tree does not."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    res = _check(repo, tmp_path)
+    assert res['ok'], res['error']
+
+    def no_room(*_args):
+        raise RuntimeError('no room')
+    monkeypatch.setattr(di, '_checks', no_room)
+    other = di.deploy_integrate(str(repo), ['feature'], worktree_root=str(tmp_path / 'base'), checked_tree='0' * 40)
+    assert not other['ok'] and 'no room' in other['error']
+    done = ds.deploy_ship(repo, ['feature'], push=True, worktree_root=tmp_path / 'base',
+                          claude_home=tmp_path / 'claude', data_dir=tmp_path / 'data')
+    assert _row(done, 'integrate')['result'] == 'ok', done['error']
+
+
+def test_a_neighbour_or_a_library_that_changed_asks_for_a_new_check(tmp_path, monkeypatch, _gate):
+    """The tests ran with them, so the mark is of no use after they moved; the report names them."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    monkeypatch.setattr(pr, 'pipeline_mark_around', lambda _main: {'beside': 'a' * 40, 'libraries': 'one'})
+    assert _check(repo, tmp_path)['ok']
+    ask = dict(data_dir=tmp_path / 'data', repo_name=repo.name, main=repo, live='', refs=['feature'],
+               head=_git(repo, 'rev-parse', 'master'))
+    monkeypatch.setattr(pm, 'pipeline_mark_around', lambda _main: {'beside': 'b' * 40, 'libraries': 'one', 'new': 'c'})
+    assert pipeline_mark_fault(**ask) == 'changed after the check: beside, new'
+    monkeypatch.setattr(pr, 'pipeline_mark_around', pm.pipeline_mark_around)
+    assert 'landing' in [one['step'] for one in _check(repo, tmp_path)['steps']], 'the tests run again'
+    assert pipeline_mark_fault(**ask) == ''
+
+
+def test_the_core_is_marked_with_every_repository_beside_it(tmp_path, monkeypatch):
+    """An edit that is not committed changes nothing; a commit does."""
+    core, _remote = _make_repo(tmp_path)
+    beside, _other = _make_repo(tmp_path, name='beside')
+    (core / 'src' / 'clacoto' / 'clacoto').mkdir(parents=True)
+    monkeypatch.setattr(pm, 'deploy_tests_roots', lambda main: [main, beside])
+    first = pm.pipeline_mark_around(core)
+    assert first['beside'] == _git(beside, 'rev-parse', 'HEAD') and first['libraries']
+    (beside / 'draft.txt').write_text('x', encoding='utf-8')
+    assert pm.pipeline_mark_around(core) == first
+    _commit(beside, 'more.txt', 'x', 'one more')
+    assert pm.pipeline_mark_around(core)['beside'] != first['beside']
 
 
 def test_both_halves_report_and_no_mark_is_left(tmp_path, monkeypatch):

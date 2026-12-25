@@ -270,6 +270,20 @@ def test_a_failing_run_leaves_no_scratch_behind(tmp_path):
     assert _scratch_dirs(land) == []
 
 
+def test_the_cleanup_keeps_an_old_copy_that_is_used_again(tmp_path):
+    """A copy made long ago and taken by this run is the newest by use, so newer unused ones go first."""
+    repo, land = _base_repo(tmp_path), tmp_path / 'demo-land'
+    copy, _dirty = bl._baseland_clean_copy(repo, land)
+    _age(copy, 90)
+    for at in range(wd.DEPLOY_WORKDIRS_KEEP + 1):
+        other = land / 'clean' / (str(at) * 40)
+        other.mkdir()
+        _age(other, 40 + at)
+    assert bl._baseland_clean_copy(repo, land)[0] == copy
+    dropped = wd.deploy_workdirs_retain(land)['dropped']
+    assert copy.is_dir() and dropped, dropped
+
+
 def _age(path: Path, hours: int) -> None:
     """Make a cache key look last used `hours` ago — down to its newest floor."""
     when = time.time() - hours * 3600
