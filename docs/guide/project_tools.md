@@ -26,9 +26,10 @@ the dispatcher, search, doctor, and hooks read `.clacoto/tools/` and the legacy 
 `cct list` prints the inventory; `cct find "<words>"` searches both layers; `cct <module> [args]`
 runs one. The dispatcher lives in `src/clacoto/project/project_tools.py`; a module launch goes
 through `clacoto.tool_.tool_run`, which passes a refusal through as its code and turns an unhandled
-exception into code 70. `cct setup`, `cct init`, `cct migrate`, `cct usage`, and the fixed
-declarations are described in [`../tool/project_setup.md`](../tool/project_setup.md) and the other
-tool pages.
+exception into code 70. `cct setup`, `cct init`, `cct migrate`, `cct usage`, `cct projects` (the
+machine registry of installed projects — see [`../tool/project_registry.md`](../tool/project_registry.md)),
+and the fixed declarations are described in [`../tool/project_setup.md`](../tool/project_setup.md)
+and the other tool pages.
 
 The project name is not in the entry point: it is `CLACOTO_NAME`, or the root directory's name.
 The interpreter is `CLACOTO_PYTHON`, then `.venv/bin/python`, then `python3`; see

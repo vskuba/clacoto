@@ -31,7 +31,7 @@ cct setup [--claude-hooks[=project|user]] [--force-bin] [--with-rerank]
           [--no-venv] [--json] [--root DIR]
 cct init [--root DIR]
 cct migrate [--apply] [--submodule] [--layout] [--from-src] [--compat-link]
-cct list | find "<what you need>" | usage | stats | status | settings
+cct list | find "<what you need>" | usage | stats | status | settings | projects
 python -m clacoto.project.project_venv [root]
 ```
 
@@ -128,7 +128,7 @@ text.
 | The search probe fails with `no search roots` | The search class returns an empty roots list; declare roots in the search declaration. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6ee4918c
+page          10f8e24b
 project_files d58807fa
 project_setup d2cc2462
 project_tools 46d8ffac
