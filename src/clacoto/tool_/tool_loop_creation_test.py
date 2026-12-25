@@ -720,6 +720,15 @@ def test_two_stops_with_empty_result_compute_once_per_project(monkeypatch, tmp_p
     assert L._tool_loop_ask_state_load()['empty-1']['empty_t']
 
 
+def test_a_verdict_of_the_previous_release_is_computed_again(monkeypatch):
+    """A young verdict computed before the running environment was released is not used."""
+    record = {'ok': True, 'computed_t': 1000.0}
+    monkeypatch.setattr(V, 'clacoto_stats_cache_released_t', lambda: 999.0)
+    assert V.tool_loop_verdict_fresh(record, now=1010.0) is True
+    monkeypatch.setattr(V, 'clacoto_stats_cache_released_t', lambda: 1001.0)
+    assert V.tool_loop_verdict_fresh(record, now=1010.0) is False
+
+
 def test_stale_verdict_is_not_offered_and_ready_verdict_is_offered_once(monkeypatch, tmp_path):
     """A ready verdict is offered on the next Stop; an old one waits for a refresh."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))

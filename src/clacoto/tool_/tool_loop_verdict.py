@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_background import clacoto_background_lock_fresh
+from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_released_t
 from clacoto_tools.config_.config_retro import (config_retro_matured_create,
                                                 config_retro_matured_universal)
 from clacoto_tools.config_.config_setting import config_setting_get
@@ -133,7 +134,7 @@ def tool_loop_verdict_lock_fresh(root, now: float | None = None) -> bool:
 
 
 def tool_loop_verdict_fresh(record: dict, now: float | None = None) -> bool:
-    """Whether a ready verdict is usable and younger than the age limit.
+    """Whether a ready verdict is usable: younger than the age limit and not of the previous release.
 
     Search: loop verdict fresh, verdict age check, usable cached candidates.
     """
@@ -144,7 +145,8 @@ def tool_loop_verdict_fresh(record: dict, now: float | None = None) -> bool:
     except (TypeError, ValueError):
         return False
     now = float(now or time.time())
-    return bool(computed) and now - computed <= TOOL_LOOP_VERDICT_MAX_AGE_S
+    return (bool(computed) and computed >= clacoto_stats_cache_released_t()
+            and now - computed <= TOOL_LOOP_VERDICT_MAX_AGE_S)
 
 
 def tool_loop_verdict_decisions_state() -> dict:

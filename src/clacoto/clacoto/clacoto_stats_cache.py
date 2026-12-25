@@ -123,11 +123,21 @@ def clacoto_stats_cache_fresh(now: float = 0.0) -> bool:
         st = os.stat(clacoto_stats_cache_paths()[1])
     except OSError:
         return False
+    return st.st_mtime >= clacoto_stats_cache_released_t() and now - st.st_mtime <= CLACOTO_STATS_CACHE_TTL_S
+
+
+def clacoto_stats_cache_released_t() -> float:
+    """When the running environment was released: what was computed before that is stale.
+
+    Search: release time of the running environment, computed before the release is stale
+
+    Returns:
+        float: epoch seconds; 0 — not a released environment, the age of a result decides alone.
+    """
     try:
-        released = os.stat(os.path.join(sys.prefix, CLACOTO_STATS_RELEASE_FILE)).st_mtime
-    except OSError:                                  # not a released environment: the age decides
-        released = 0.0
-    return st.st_mtime >= released and now - st.st_mtime <= CLACOTO_STATS_CACHE_TTL_S
+        return os.stat(os.path.join(sys.prefix, CLACOTO_STATS_RELEASE_FILE)).st_mtime
+    except OSError:
+        return 0.0
 
 
 def clacoto_stats_cache_lock_fresh(now: float = 0.0) -> bool:
