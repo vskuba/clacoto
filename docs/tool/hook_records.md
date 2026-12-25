@@ -98,5 +98,6 @@ not, `name` is unique per event.
 page          1c499e80
 hook          abc6356e  unverified
 hook_cli      873394f9  unverified
+hook_contract f8392eb0  unverified
 hook_record   fc269758  unverified
 -->

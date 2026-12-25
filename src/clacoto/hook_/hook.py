@@ -109,7 +109,7 @@ HOOKS = [
     HookRecord(
         name='tool_stats', events=('UserPromptSubmit',), kind='gate',
         run='claude_hook.claude_hook_tool_stats:claude_hook_tool_stats',
-        budget_ms=100),
+        budget_ms=100, asks='show the statistics report to the human'),
     # The cached stats report refreshes itself: one stat of stats.json's age per prompt; a stale
     # model spawns a detached low-priority recollector and the check answers at once (record —
     # never skipped, never holds the turn). The machinery: clacoto.clacoto.clacoto_stats_cache.
