@@ -178,3 +178,25 @@ def _find(t, query, project='alpha', session='s1', hits=(), best=0.0, cwd='/tmp/
     """One weak search event of the synthetic journal."""
     return {'t': t, 'kind': 'find', 'project': project, 'session': session, 'cwd': cwd,
             'query': query, 'hits': list(hits), 'n': len(hits), 'best': best, 'weak': True}
+
+
+def test_weak_canon_reads_the_synonym_table_once(monkeypatch):
+    """The stats refresh folds millions of words; the table is parsed once per unchanged file pair.
+
+    `_weak_canon_map` is keyed by the (mtime, size) of both table files: the second fold
+    over an unchanged table must not call `tool_find_synonym_lines` again.
+    """
+    from clacoto.tool_ import tool_find, tool_usage_weak
+
+    tool_usage_weak._WEAK_CANON_CACHE.clear()
+    calls = []
+    real = tool_find.tool_find_synonym_lines
+
+    def counting():
+        calls.append(1)
+        return real()
+
+    monkeypatch.setattr(tool_find, 'tool_find_synonym_lines', counting)
+    assert tool_usage_weak._weak_canon('chrome') == tool_usage_weak._weak_canon('browser')
+    assert tool_usage_weak._weak_canon('chrome') == tool_usage_weak._weak_canon('browser')
+    assert len(calls) == 1

@@ -275,20 +275,57 @@ def tool_usage_weak_sections() -> dict:
 
 # ── implementation details ──
 
+_WEAK_CANON_CACHE: dict = {}
+
+
+def _weak_canon_map() -> dict:
+    """Word and stem → synonym-group representative, rebuilt only when the table files change.
+
+    The representative is the smallest stem of the group — deterministic, independent of
+    the table line order. A word outside every group keeps its own stem (absent here).
+    Keyed by the (mtime, size) of both table files, so a learned row retires the map at
+    once and an unchanged table is parsed once per process, not once per word.
+    """
+    from clacoto.tool_.tool_find import (TOOL_FIND_SYNONYMS_CACHE, TOOL_FIND_SYNONYMS_FILE,
+                                         _stem, _synonym_groups)
+
+    key = []
+    for where in (TOOL_FIND_SYNONYMS_FILE, TOOL_FIND_SYNONYMS_CACHE):
+        try:
+            stat = Path(where).stat()
+            key.append((stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            key.append(None)
+    key = tuple(key)
+    cached = _WEAK_CANON_CACHE.get('key')
+    if cached == key and isinstance(_WEAK_CANON_CACHE.get('map'), dict):
+        return _WEAK_CANON_CACHE['map']
+    table: dict = {}
+    for group in _synonym_groups():
+        stems = {_stem(member) for member in group}
+        representative = min(stems)
+        for member in group:
+            table[member] = representative
+            table[_stem(member)] = representative
+    _WEAK_CANON_CACHE.clear()
+    _WEAK_CANON_CACHE['key'] = key
+    _WEAK_CANON_CACHE['map'] = table
+    return table
+
+
 def _weak_canon(word: str) -> str:
     """One token to its canonical form: the stem, folded to the synonym-group representative.
 
     The representative is the smallest stem of the group — deterministic, independent of
     the table line order. A word outside every group keeps its own stem.
     """
-    from clacoto.tool_.tool_find import _stem, _synonym_groups
+    from clacoto.tool_.tool_find import _stem
 
+    table = _weak_canon_map()
+    if word in table:
+        return table[word]
     stem = _stem(word)
-    for group in _synonym_groups():
-        stems = {_stem(member) for member in group}
-        if stem in stems or word in stems:
-            return min(stems)
-    return stem
+    return table.get(stem, stem)
 
 
 def _weak_jaccard(left: frozenset, right: frozenset) -> float:
