@@ -1,4 +1,6 @@
 """Tests for the release check: what it writes, what it leaves alone, and the gate of `deploy_ship`."""
+import subprocess
+
 import pytest
 
 import clacoto.deploy_.deploy_ship as ds
@@ -35,11 +37,31 @@ def test_a_checked_branch_is_released_and_a_changed_one_is_not(tmp_path, _gate):
     assert 'went live' in pipeline_mark_fault(**ask, live='other', refs=['feature'], head=base)
     done = ds.deploy_ship(repo, ['feature'], push=True, worktree_root=tmp_path / 'base',
                           claude_home=tmp_path / 'claude', data_dir=tmp_path / 'data')
-    assert [one['result'] for one in done['steps'] if one['step'] == 'checked'] == ['ok', 'ok'], done['error']
+    assert [one['result'] for one in done['steps'] if one['step'] in ('checked', 'landed')] == ['ok', 'ok'], done['error']
     head = _git(repo, 'rev-parse', 'master')
     assert pipeline_mark_fault(**ask, live='', head=head) == ''
     _commit(repo, 'more.txt', 'x', 'one more')
     assert 'not the checked one' in pipeline_mark_fault(**ask, live='', head=_git(repo, 'rev-parse', 'master'))
+
+
+def test_the_installer_can_fetch_the_checked_commit(tmp_path, monkeypatch):
+    """The picked commit is on no branch, so an installer finds it only at the address of the copy."""
+    repo, _remote = _make_repo(tmp_path)
+    _feature(repo)
+    _git(repo, 'commit', '-q', '--allow-empty', '-m', 'the default branch went on')
+    seen = []
+
+    def build(run):
+        row = next(one for one in run.release['packages'] if one['commit'] == _git(run.copy, 'rev-parse', 'HEAD'))
+        clone = tmp_path / 'clone'
+        subprocess.run(['git', 'clone', '-q', '--no-local', row['source'], str(clone)], check=True)
+        seen.append(_git(clone, 'cat-file', '-t', row['commit']))
+
+    monkeypatch.setattr(pr, 'PIPELINE_RELEASE_STEPS', tuple(
+        pr.PipelineStep(one.name, one.branch, build if one.name == 'environment' else one.action)
+        for one in pr.PIPELINE_RELEASE_STEPS if one.name in ('versions', 'environment')))
+    _check(repo, tmp_path)
+    assert seen == ['commit']
 
 
 def test_both_halves_report_and_no_mark_is_left(tmp_path, monkeypatch):

@@ -35,7 +35,8 @@ def pipeline_step_versions(run) -> str:
         raise PipelineStop(str(fault))
     for row in rows:
         if row.get('commit') == head:
-            row['source'] = run.main.as_uri()            # the state is not pushed yet
+            # Not pushed yet, and on no branch: only the copy, whose HEAD it is, gives it to an installer.
+            row['source'] = run.copy.as_uri()
     stamp = _ship_release_stamp(rows, ready['locked'], _ship_core_version(rows))
     run.release = _ship_new_release(stamp, rows, ready['locked'], run.folder / 'releases' / f'{stamp}.json')
     return f'{len(rows)} packages fit together'

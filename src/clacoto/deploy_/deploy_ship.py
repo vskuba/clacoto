@@ -152,7 +152,7 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
             head = git_ref_rev_parse(main, default)
             profile = deploy_integrate_profile(main)
             res.update(default=default, head=head)
-        if (push or resume) and not _ship_mark_step(res, data, main, head, dry_run):
+        if (push or resume) and not _ship_mark_step(res, data, main, head, dry_run, row='landed'):
             return _ship_end(res, log, None, main, base)
         if not _ship_push_step(
                 res, log, main, default, head, profile, push, dry_run, pins):
@@ -317,18 +317,18 @@ def _ship_deploy_lint_step(res, main, dry_run):
     return True
 
 
-def _ship_mark_step(res, data, main, head, dry_run, refs=()):
+def _ship_mark_step(res, data, main, head, dry_run, refs=(), row='checked'):
     """A release starts only with the mark of `--check` for exactly this state."""
     started = time.monotonic()
     if dry_run or not main:
-        deploy_integrate_shared_row(res, 'checked', started, 'skipped', reason='dry-run' if dry_run else 'no repository')
+        deploy_integrate_shared_row(res, row, started, 'skipped', reason='dry-run' if dry_run else 'no repository')
         return True
     fault = pipeline_mark_fault(data, main.name, main, _ship_current_stamp(data), refs, head)
     if not fault:
-        deploy_integrate_shared_row(res, 'checked', started, 'ok', 'both halves were checked for this state')
+        deploy_integrate_shared_row(res, row, started, 'ok', 'both halves were checked for this state')
         return True
     command = ' '.join(['cct deploy_.deploy_ship', *(shlex.quote(str(one)) for one in (main, *refs)), '--check'])
-    deploy_integrate_shared_row(res, 'checked', started, 'failed', fault, reason='not_checked', error=fault)
+    deploy_integrate_shared_row(res, row, started, 'failed', fault, reason='not_checked', error=fault)
     res['error'], res['tail'] = f'{fault}; first: {command}', command
     return False
 

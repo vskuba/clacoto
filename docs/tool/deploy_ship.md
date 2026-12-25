@@ -21,7 +21,8 @@ cct deploy_.deploy_ship --status <repo>
 ```
 
 `--check` does everything up to the switch on a copy and leaves a mark; a release with `--push` or
-`--resume` starts only with the mark of exactly this state ([pipeline.md](pipeline.md)), row `checked`.
+`--resume` starts only with the mark of exactly this state ([pipeline.md](pipeline.md)): the row
+`checked` before the landing, `landed` after it.
 `--push` is explicit: without it the run stops after the landing and prints the command that
 continues. `--resume` continues an already landed branch; `--update` skips landing and push and
 uses the installed plugin copies. `--dry-run` prints commands and changes nothing. `--status` is read-only. `--pins`
@@ -186,7 +187,7 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a696f128
+page          a5518c7c
 checks        02d169cd
 data          ab850fb4
 deploy_package_checks be4ae629
