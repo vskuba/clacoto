@@ -37,7 +37,9 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_loop_worker --root <project> --projec
 `tool_loop_answer` records the owner's answer: `yes` accepts and prints the ready task, `later`
 snoozes for `loop.answer_later_days` (default 7), `never` rejects for good. It writes one
 `loop.answer` event and one entry in the machine-wide decision state. The hook prints the
-plugin-root `cct-loop-answer` runner so a project's pinned `cct` cannot shadow it.
+plugin-root `cct-loop-answer` runner so a project's pinned `cct` cannot shadow it. The
+human nudge is a widget (`tool_loop_creation_widget`) drawn by the common `widget_terminal`,
+so the loop carries no escape sequences of its own.
 
 `tool_loop_drill` proves the whole chain in a throwaway project: `run` makes a fresh git project
 with the layer laid out, runs `--sessions` headless sessions of the same need and prints a step
@@ -104,9 +106,9 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_loop_drill_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5169db53
+page          463e8368
 tool_loop_answer 99c72976
-tool_loop_creation 60f0e55e
+tool_loop_creation b67fc65c
 tool_loop_drill 1fb04f8a
 tool_loop_universal fa1542a7
 tool_loop_verdict 44b01358

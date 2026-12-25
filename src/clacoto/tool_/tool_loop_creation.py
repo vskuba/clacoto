@@ -361,18 +361,59 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
         return silent('error', detail=f'{type(bad).__name__}: {bad}')
 
 
+def tool_loop_creation_widget(payload: dict) -> Widget:
+    """The Stop nudge as a widget: the (view, text) lines of the hook, mapped view by view to tones.
+
+    Search: tool loop widget, nudge parts without colour, what to show before how it looks
+
+    The lines are the ones of `_tool_loop_human_lines` — header, the distinct queries,
+    the answer or auto line, the warnings — and each view becomes a tone: `dim` is
+    `quiet`, `arrow` is `accent`, the answer choices are `good`/`warn`/`bad`. A quoted
+    query is a `Topic`; every other fragment is a `Span`, and a `Break` ends each line.
+    The widget modules are imported here, not at the top, so a silent nudge imports
+    no more than before.
+    """
+    from clacoto.widget_.widget import Break, Span, Text, Topic, Widget
+
+    payload = payload or {}
+    if payload.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+    if payload.get('silent') or not payload.get('decision'):
+        return Widget(state='silent', parts=())
+    decision = payload.get('decision') or {}
+    improve = bool(payload.get('improve'))
+    ask = bool(payload.get('ask'))
+    warnings = list(payload.get('warnings') or [])
+    tones = {
+        'label': '', 'plain': '', 'number': '', 'command': '',
+        'action': 'good', 'tool_final': 'good', 'answer_good': 'good',
+        'answer_weak': 'warn', 'warning': 'warn', 'answer_miss': 'bad',
+        'dim': 'quiet', 'arrow': 'accent',
+    }
+    parts = []
+    for line in _tool_loop_human_lines(decision, improve, str(payload.get('name') or ''),
+                                       ask, warnings):
+        for view, text in line:
+            if view == 'query':
+                quoted = str(text)
+                parts.append(Topic(text=quoted[1:-1] if len(quoted) >= 2 and quoted.startswith('"') else quoted))
+            else:
+                parts.append(Span(text=str(text), tone=tones.get(view, '')))
+        parts.append(Break())
+    state = 'with-warning' if warnings else f"{'ask' if ask else 'auto'}-{'improve' if improve else 'create'}"
+    return Widget(state=state, parts=tuple(parts))
+
+
 def tool_loop_creation_human_format(payload: dict) -> str:
     """The coloured human `systemMessage` of a fixed nudge payload (the approved look).
 
     Search: render tool loop nudge message, approved tool loop human look
     """
-    payload = payload or {}
-    if payload.get('silent') or not payload.get('decision'):
-        return ''
-    return _tool_loop_human_message(payload.get('decision') or {},
-                                    bool(payload.get('improve')), str(payload.get('name') or ''),
-                                    bool(payload.get('ask')), list(payload.get('warnings') or []),
-                                    color=bool(payload.get('color', True)))
+    from clacoto.widget_.widget_terminal import widget_terminal    # the draw: at call time
+
+    return widget_terminal(tool_loop_creation_widget(payload),
+                           color=bool((payload or {}).get('color', True)))
 
 
 def _tool_loop_verdict_spawn_allowed() -> bool:
@@ -509,15 +550,6 @@ def _tool_loop_answer_command(decision_id, root=None) -> str:
 def _tool_loop_answer_short(decision_id) -> str:
     """The short answer command shown to a human; the agent reason carries the plugin-root path."""
     return f'{TOOL_LOOP_ANSWER_RUNNER_NAME} {decision_id} yes|later|never'
-
-
-def _tool_loop_paint(parts: list, color: bool | None = None) -> str:
-    """Paint `(view, text)` parts with the search-show palette; plain when the hooks floor is absent."""
-    try:
-        from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_paint_parts
-    except ImportError:
-        return ''.join(str(text) for _view, text in parts)
-    return claude_hook_recipe_show_paint_parts(parts, color)
 
 
 def _tool_loop_human_query(decision: dict, improve: bool, tool: str) -> str:
@@ -671,16 +703,6 @@ def _tool_loop_human_lines(decision: dict, improve: bool, name: str, ask: bool,
                                    TOOL_LOOP_HUMAN_LINE_MAX - len('↳ warning: '))
         lines.append([('dim', '↳ warning: '), ('warning', warning)])
     return lines
-
-
-def _tool_loop_human_message(decision: dict, improve: bool, name: str, ask: bool,
-                             warnings: list, color: bool | None = None) -> str:
-    """The short coloured human message: header, query column, answer, never the agent's wall.
-
-    Search: short coloured tool loop nudge, human system message, answer line
-    """
-    return '\n'.join(_tool_loop_paint(parts, color)
-                     for parts in _tool_loop_human_lines(decision, improve, name, ask, warnings))
 
 
 def _tool_loop_event_mine(event: dict, labels: set, root) -> bool:
