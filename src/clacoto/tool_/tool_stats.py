@@ -119,7 +119,10 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stats_base_window`) is published
+TOOL_STATS_MODEL_VERSION = 42  # 42: the report keeps value and change only: the target-threshold tables,
+                               #     per-widget target keys, target references and the install override
+                               #     file/env setting are gone; failures and errors stay as facts.
+                               # 41: the ONE rolling interval window (`tool_stats_base_window`) is published
                                #     in `meta.windows` for the page and the terminal summary; the public
                                #     section API carries the hour/day bucket helpers, the rolling hour
                                #     slots and the 48 h input cut for plugin sections.
@@ -141,7 +144,7 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                                #     tool item meta carries use days and band.
                                # 37: the guard-rail pages (dashboard-ux redesign 21.12): the four
                               #     pages — Tests, Hooks & gates, Code lint, Deploy — speak the same
-                              #     contract as the Overview (verdict + `flags` + goal tiles +
+                              #     contract as the Overview (verdict + `flags` + health tiles +
                               #     declarative charts); `deploy` day buckets carry `reasons`
                               #     (reason code → [count]) from the failing step rows and the
                               #     `reasons` item map; `hooks` gates item meta carries `kind`
@@ -304,9 +307,7 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                               #    (`tool_usage_event_project`, one home in the hub) falls to the
                               #    cwd, so a fake second project no longer marks a create universal
                               # 29: the Overview redesign (dashboard-ux proposal, owner 20.12): the
-                              #    19-KPI list becomes SIX health tiles with per-tile `goal`
-                              #    thresholds (base defaults, overridable per installation through
-                              #    `tool_stats_overview_goals`); a `flags` widget declares the
+                              #    19-KPI list becomes SIX health tiles; a `flags` widget declares the
                               #    "Needs attention" rule list the renderer evaluates over the
                               #    window's item maps; `kpi_list`, `proj_runs` and `proj_note` leave
                               #    the section and the extension-KPI fold stops (About owns the
@@ -326,7 +327,7 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                               #     owner 20.12): every section is a health page now — a section may
                               #     carry `loop` (the About-map steps and parts the page head names),
                               #     its `verdict` may read `mode:'tiles'` (pills count the section's
-                              #     goal tiles, the sentence names the worst row of its `flags`
+                              #     health tiles, the sentence names the worst row of its `flags`
                               #     rules — a flags widget with `bare` feeds verdict and dots without
                               #     a card); the Tools page rides a `failtable` (Red/Amber/Watch
                               #     groups from the ONE `TOOL_STATS_TOOL_FAIL_RULES` the Overview
@@ -352,8 +353,8 @@ TOOL_STATS_MODEL_VERSION = 41  # 41: the ONE rolling interval window (`tool_stat
                               #     each page carries a read-only `knobs` block; the base's own
                               #     legacy renderers skip a widget type they do not know — the
                               #     dashboard draws them all through the kit's component set
-                              # 32: the Time page answers 'what to cut next' — per-category goal flags with a gain
-                              #     bar, watcher loops excluded, hours over goal ranking, command heads;
+                              # 32: the Time page answers 'what to cut next' — per-category flags with a gain
+                              #     bar, watcher loops excluded, ranked hours, command heads;
                               #     extension sections declare the capability keys they answer.
                               # 33: `meta` carries `tools` — the universal side of the coming split
                               #     (`clacoto_versions.clacoto_tools_state`: version, source, the core's
@@ -374,62 +375,6 @@ TOOL_STATS_DEFAULT_INTERVAL = '30d'
 TOOL_STATS_ITEMS_CAP = 100  # text-heavy item maps (queries, misses, recipes): top-N per DAY/hour
                            # bucket, never per horizon — the selected window's items stay present
 
-# The Overview health goals (the redesign, owner 20.12): starting thresholds for the six tiles —
-# good until `good`, amber until `bad`, red beyond (with `dir: 'up'` a rate rising is better, with
-# 'down' a falling one is). Optional per-goal modifiers the renderer reads: `drop_red_pp`
-# (red also when the window lost this many points against the previous one), `rise_red_pp`
-# (amber turns red when a lower-is-better rate gained this many points), `min_den`
-# (the rate only judges when its denominator reaches this size; quieter than that is silence),
-# `red_items` (red when ANY row of a named item map of the source section reaches the count).
-# They are per-installation SETTINGS: `report_goals.json` (the coming Settings page will edit
-# them) layers over these base defaults; the page and the terminal read the merged answer.
-TOOL_STATS_OVERVIEW_GOALS = {
-    'integrate_ok': {'good': 90, 'bad': 75, 'dir': 'up', 'drop_red_pp': 10},
-    'denies_converted': {'good': 25, 'bad': 10, 'dir': 'up', 'min_den': 10},
-    'tests_full_ok': {'good': 95, 'bad': 85, 'dir': 'up', 'drop_red_pp': 5},
-    'tool_fails': {'good': 5, 'bad': 10, 'dir': 'down', 'rise_red_pp': 2},
-    'not_found': {'good': 0, 'bad': 4, 'dir': 'down'},
-    'human_wait': {'good': 30, 'bad': 50, 'dir': 'down'},
-}
-# The Time page's per-category share goals (model 32): a share of the lead COUNTED time. `good`
-# is the approved starting threshold, `bad` the red line (1.5 × good by default); the same merged
-# installation file overrides these as the Overview's (`tool_stats_overview_goals`).
-TOOL_STATS_TIME_GOALS = {
-    'time_human': {'good': 30, 'bad': 45, 'dir': 'down'},
-    'time_poll': {'good': 10, 'bad': 15, 'dir': 'down'},
-    'time_subagent': {'good': 20, 'bad': 30, 'dir': 'down'},
-    'time_land': {'good': 5, 'bad': 7.5, 'dir': 'down'},
-    'time_tests': {'good': 5, 'bad': 7.5, 'dir': 'down'},
-    'time_shell': {'good': 5, 'bad': 7.5, 'dir': 'down'},
-    'time_build': {'good': 5, 'bad': 7.5, 'dir': 'down'},
-    'time_vcs': {'good': 5, 'bad': 7.5, 'dir': 'down'},
-}
-# The guard-rail pages' tile goals (redesign 21.12) — one dict per page, the same mechanism as
-# the Overview's and the Time page's: `report_goals.json` layers over these base defaults by
-# tile id. Proposed goals, marked NEW on the page until the owner sets the real numbers.
-TOOL_STATS_TESTS_GOALS = {
-    'suite_p95': {'good': 300, 'bad': 450, 'dir': 'down'},        # seconds, full-suite runs
-    'mem_vs_cap': {'good': 85, 'bad': 100, 'dir': 'down'},         # %, run peak vs its own cap
-    'coverage': {'good': 90, 'bad': 75, 'dir': 'up'},             # %, modules with a co-located test
-    'suite_slowing': {'good': 0, 'bad': 150, 'dir': 'down'},       # %, last day p50 vs first day
-    'slot_wait': {'good': 0, 'bad': 500, 'dir': 'down'},           # s, sum of slot waits
-}
-TOOL_STATS_HOOKS_GOALS = {
-    'denies_followed': {'good': 25, 'bad': 10, 'dir': 'up', 'min_den': 10},
-    'valve_after_deny': {'good': 0, 'bad': 5, 'dir': 'down'},
-    'hook_over_budget': {'good': 2, 'bad': 5, 'dir': 'down'},      # %, fires over their budget
-}
-TOOL_STATS_LINT_GOALS = {
-    'debt_now': {'good': 0, 'bad': 1, 'dir': 'down'},              # change since first measured
-    'debt_fresh': {'good': 5, 'bad': 2, 'dir': 'up'},              # repos measured in 24 h
-}
-TOOL_STATS_DEPLOY_GOALS = {
-    'land_ok': {'good': 90, 'bad': 75, 'dir': 'up'},               # %, runs that landed a head
-    'deploy_p95': {'good': 600, 'bad': 900, 'dir': 'down'},        # s, p95 of an integrate run
-    'fail_reasoned': {'good': 90, 'bad': 50, 'dir': 'up'},         # %, failures carrying a reason
-}
-TOOL_STATS_GOALS_FILE = 'report_goals.json'         # inside CLACOTO_DIR, beside the report folder
-TOOL_STATS_GOALS_ENV = 'CLACOTO_REPORT_GOALS'       # explicit path override (tests, another box)
 # The Overview opens on 7d while the oldest journal is younger than two 30d windows: a 30d pick
 # has no previous window to compare against before then (the redesign, owner 20.12).
 TOOL_STATS_SHORT_HISTORY_DAYS = 60
@@ -451,49 +396,6 @@ TOOL_STATS_TOOL_FAIL_RULES = {'runs_slot': 0, 'fails_slot': 1, 'nonzero_slot': 2
                               'red_runs': 20, 'red_share': 20, 'red_mult': 2,
                               'amber_share': 10, 'watch_runs': 20, 'watch_fails': 3,
                               'watch_share': 40, 'watch_show': 3}
-
-
-def tool_stats_overview_goals(root: str = '') -> dict:
-    """The merged health goals: the base defaults with this installation's file on top.
-
-    Search: overview health goals, per-installation report goals, report_goals.json
-
-    The installation file (`<root>/.clacoto/report_goals.json`, or the `CLACOTO_REPORT_GOALS`
-    path) names tile ids and the fields to replace ({'integrate_ok': {'good': 92}}); unknown ids
-    and fields pass through unread, unreadable JSON keeps the defaults — a goal file is a setting,
-    never a crash. A plain number replaces the whole `goal` shape ({'good': n, 'bad': b}).
-
-    Args:
-        root: the collection root whose `.clacoto` holds the file; empty — defaults only.
-
-    Returns:
-        dict: {tile_id: goal} — a fresh copy, safe to embed in a model.
-    """
-    goals = {k: dict(v) for k, v in TOOL_STATS_OVERVIEW_GOALS.items()}
-    goals.update({k: dict(v) for k, v in TOOL_STATS_TIME_GOALS.items()})
-    for table in (TOOL_STATS_TESTS_GOALS, TOOL_STATS_HOOKS_GOALS,
-                  TOOL_STATS_LINT_GOALS, TOOL_STATS_DEPLOY_GOALS):
-        goals.update({k: dict(v) for k, v in table.items()})
-    path = str(os.environ.get(TOOL_STATS_GOALS_ENV) or '').strip()
-    if not path and root:
-        path = os.path.join(root, CLACOTO_DIR, TOOL_STATS_GOALS_FILE)
-    if not path or not os.path.isfile(path):
-        return goals
-    try:
-        with open(path, encoding='utf-8') as handle:
-            stored = json.load(handle)
-    except (OSError, ValueError):
-        return goals
-    if not isinstance(stored, dict):
-        return goals
-    for tile_id, one in stored.items():
-        if tile_id not in goals:
-            continue
-        if isinstance(one, dict):
-            goals[tile_id].update(one)
-        elif isinstance(one, (int, float)):
-            goals[tile_id]['good'] = one
-    return goals
 
 
 # The tool origin as the owner reads it (18.12): the base's tools are the UNIVERSAL tools layer, so
@@ -760,7 +662,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                  if e.get('kind') == 'run'}
     used = sum(1 for f in funcs if any(n == f or n.startswith(f + '.') or f.startswith(n + '.')
                                        for n in run_names))
-    sections = _tool_stats_sections(show_queries, goals=tool_stats_overview_goals(root))
+    sections = _tool_stats_sections(show_queries)
     data = {s['id']: {} for s in sections}
     items = {s['id']: {} for s in sections}
     tokens_data: dict = {}      # the transcript-token feed: no page, the terminal line reads it
@@ -1031,13 +933,13 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         if section.get('id') == 'code_lint' and section.get('data_first'):
             # B5: the page documents the first measurement day as the debt baseline (the D page
             # reads it instead of calling a window with no lint data a zero start).
-            goals = next((w for w in section.get('widgets') or []
-                          if w.get('id') == 'lint_goals'), None)
-            if goals is not None:
+            notes = next((w for w in section.get('widgets') or []
+                          if w.get('id') == 'lint_notes'), None)
+            if notes is not None:
                 line = (f"First lint measurement: {section['data_first']} — debt and its rule "
                         'bars read the latest whole snapshot of every repo, and a rule retired '
                         'by that snapshot carries a zero at its timestamp.')
-                lines = goals.setdefault('lines', [])
+                lines = notes.setdefault('lines', [])
                 if line not in lines:
                     lines.append(line)
     windows = tool_stats_base_windows(day_list, hour_slots, now)
@@ -2164,7 +2066,7 @@ def _tool_stats_default_containers(section: dict) -> list:
             for name in names]
 
 
-def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -> list:
+def _tool_stats_sections(show_queries: bool = True) -> list:
     """The section registry: id, title, description, group, order and the widget specs — data only,
     no template code.
 
@@ -2195,8 +2097,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     bucket metric (`[{metric, label, kind}]`); a renderer that does not know an option draws the
     plain chart. Both are data, never template code.
     The Overview redesign (model 29) adds the options the health page is built from: a `kpi` may
-    carry a `goal` ({good, bad, dir} + the optional `drop_red_pp`/`rise_red_pp`/`min_den`/
-    `red_items` modifiers), `page`/`page_label` (the whole tile links to that section), `spark`
+    carry `page`/`page_label` (the whole tile links to that section), `spark`
     (a per-day ratio inside the tile) and `sub` (extra metrics for the sub line); a timeseries may
     carry `compare: true` (the previous window drawn faded behind the current one, one dashed
     divider), `cap` (at most this many bars), `tip_extra` (one more metric in the day tooltip) and
@@ -2208,12 +2109,10 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     (the previous window in parentheses, the delta coloured), `groups: true` (the leftover entries
     under one collapsed grey header, `meta.buckets` names them), `idle_line: true` (real projects
     with no runs in one line) and `phone_hide` on a column. A `flags` widget declares the rule
-    list the renderer evaluates over the window's buckets and item maps (`tile` mirrors a health
-    KPI's goal; the checks carry their own thresholds); the same evaluation feeds the verdict
+    list the renderer evaluates over the window's buckets and item maps (the checks carry their
+    own thresholds); the same evaluation feeds the verdict
     line and the sidebar dots, so an older renderer that does not know the type loses no data.
     A section may set `no_area_titles: true` when its cards already title themselves.
-    `goals` — the merged Overview health goals (`tool_stats_overview_goals`); empty — the base
-    defaults.
     An `eventbars` widget is the per-event bar timeseries: `items` names an item map, `value` and
     `marker` the row slots (the bar height and the tick on it), `value_label`/`marker_label` the
     legend, `kind`/`marker_kind` the palette; the item meta `t` (epoch seconds) orders the bars on
@@ -2243,8 +2142,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     (`stat_lines` with `dur_key`, or one line per key with `dur_from` naming an item map),
     fade a series planned but unmeasured (`series[].planned` — legend text, never a fake 0),
     start its lines at each series' own first value (`delta_from_first`), hatch the days before
-    the first record (`empty: true` reads the model's data-first day), take a reference line at
-    a goal threshold (`refs[].goal`), and `refs[].y` sits at a literal value. A `gauge` widget
+    the first record (`empty: true` reads the model's data-first day), and `refs[].y` sits at
+    a literal value. A `gauge` widget
     is one bar per item against its own cap ({items, slot|stat, limit|limit_meta, fallback,
     look_ratio, unit, top}), a `pipeline` widget is a run's stages in code order ({items,
     order, durs} from a map, or {stages: [{label, metric|planned}]} from metrics), a `planned`
@@ -2259,15 +2158,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
     A new section adds data + specs here, never template code. With `show_queries` False the text
     widgets show top words instead of full query texts (the shareable `--hide-queries` page).
     """
-    goals = {one: dict(TOOL_STATS_OVERVIEW_GOALS[one], **((goals or {}).get(one) or {}))
-             for one in TOOL_STATS_OVERVIEW_GOALS}
-    goals.update({one: dict(TOOL_STATS_TIME_GOALS[one], **((goals or {}).get(one) or {}))
-                  for one in TOOL_STATS_TIME_GOALS})
-    for table in (TOOL_STATS_TESTS_GOALS, TOOL_STATS_HOOKS_GOALS,
-                  TOOL_STATS_LINT_GOALS, TOOL_STATS_DEPLOY_GOALS):
-        goals.update({one: dict(table[one], **((goals or {}).get(one) or {}))
-                      for one in table})
-    # A goal tile answers in five lines — label + state, value, counts, delta, the page link —
+    # A health tile answers in five lines — label + state, value, counts, delta, the page link —
     # so it asks the renderer to grow with its content instead of a fixed pane.
     _TILE_PLACE = {'fit': True}
     memory_fallback_mib = max(1, int(config_setting_get('tests.memory_limit_mb')))
@@ -2290,45 +2181,44 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             # the sidebar links, so the state reads from every page.
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
              'place': {'h': 2, 'fit': True}},
-            # (f)3 — SIX health KPIs (§b block 2). Each tile carries its `goal` (the merged
-            # per-installation thresholds), links to its `page`, and states itself by goal +
-            # trend: the renderer draws the state word + icon, the "x of y · goal" sub line, the
-            # delta vs the previous window, and "no baseline (data from <meta.data_first>)" when
-            # the source journal has no previous window (f)4. `spark` names a per-day ratio
+            # (f)3 — SIX health KPIs (§b block 2). Each tile links to its `page`, shows its
+            # value and its change against the previous window, and "no baseline
+            # (data from <meta.data_first>)" when the source journal has no previous window (f)4.
+            # `spark` names a per-day ratio
             # (num/den over the tile's own source) the tile draws as a tiny bar row; `sub` names
             # extra metrics for the sub line ("of 154 searches · 17 weak").
             {'type': 'kpi', 'id': 'integrate_ok', 'label': 'Integrate runs OK', 'place': _TILE_PLACE,
              'num': 'ok_runs', 'den': 'runs', 'format': 'pct', 'source': 'deploy',
              'page': 'deploy', 'page_label': 'Deploy / integrate',
-             'goal': goals['integrate_ok']},
+             },
             {'type': 'kpi', 'id': 'denies_converted', 'label': 'Denies → search',
              'place': _TILE_PLACE, 'num': 'converted', 'den': 'denies', 'format': 'pct', 'source': 'hooks',
              'invert': True, 'page': 'hooks', 'page_label': 'Hooks & gates',
-             'goal': goals['denies_converted']},
+             },
             {'type': 'kpi', 'id': 'tests_full_ok', 'label': 'Full test runs OK',
              'place': _TILE_PLACE, 'num': 'full_pass', 'den': 'runs_full', 'format': 'pct', 'source': 'clacoto',
-             'page': 'clacoto', 'page_label': 'Tests', 'goal': goals['tests_full_ok']},
+             'page': 'clacoto', 'page_label': 'Tests'},
             {'type': 'kpi', 'id': 'tool_fails', 'label': 'Tool runs failing',
              'place': _TILE_PLACE, 'num': 'failures', 'den': 'runs', 'format': 'pct', 'invert': True,
              'spark': {'num': 'failures', 'den': 'runs'},
-             'page': 'tools', 'page_label': 'Tools', 'goal': goals['tool_fails']},
+             'page': 'tools', 'page_label': 'Tools'},
             # Item 7 (model 34): the tile is the TRUE zero-hit count (4 of 963), not the miss
             # registry's 25 events; the registry has its own Search tile and the miss flags.
             {'type': 'kpi', 'id': 'not_found', 'label': 'Zero-hit searches', 'place': _TILE_PLACE,
              'metric': 'zero',
              'source': 'search', 'invert': True, 'page': 'search', 'page_label': 'Search',
              'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
-             'goal': goals['not_found']},
+             },
             {'type': 'kpi', 'id': 'human_wait', 'label': 'Human wait', 'place': _TILE_PLACE,
              'num': 'hr_human', 'den': 'hr_total', 'format': 'pct', 'invert': True,
              'source': 'time', 'sub_format': 'hour', 'page': 'time', 'page_label': 'Time',
-             'goal': goals['human_wait']},
+             },
             # (f)5/6 — the `flags` widget: the rule list declared here, evaluated by the renderer
             # over the window's buckets and item maps so it re-slices with the interval and the
             # project filter. Every rule names its target `page` (the button and the sidebar
             # dot), the data its sentence reads (`source` + `num`/`den`, or a `check` over item
-            # maps), and the severity: `tile` mirrors a health tile's goal (trend rules included)
-            # while the checks carry their own thresholds. `text`/`was`/`clear` are the line
+            # maps), and the severity: `tile` names a health tile while the checks carry their
+            # own thresholds. `text`/`was`/`clear` are the line
             # templates the renderer fills: {t} {d} {p} {op} (num, den, the rate, the opposite
             # rate), {wt} {wd} {wp} (the previous window), {name} (the named culprit), {top}
             # (the other rows' line), {day} (the window's first data day).
@@ -2454,14 +2344,13 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                       'good': 'No tool fails · {new} new, {updated} updated'},
              'sentence': {'any': '{worst} failed {w_fail} of {w_runs} runs ({w_pct} %). '
                                  '{new} tools were born and {updated} changed this week.'}},
-            # (f)2 — six tiles. Two are health tiles with goals (the failing share, the failing
-            # tools); two report news (`info`, "● REVIEW", never red — a born tool is not a fault);
+            # (f)2 — six tiles. Two are health tiles (the failing share, the failing tools);
+            # two report news (`info`, "● REVIEW", never red — a born tool is not a fault);
             # `Tools in use` is `flat` (idle is never a problem — the rule unused ≠ delete); the run
             # time tile states itself by the p95 trend rule (amber when the p95 doubles).
             {'type': 'kpi', 'id': 't_fails', 'label': 'Tool runs failing', 'place': _TILE_PLACE,
              'num': 'failures', 'den': 'runs', 'format': 'pct', 'invert': True,
              'spark': {'num': 'failures', 'den': 'runs'},
-             'goal': {'good': 5, 'bad': 10, 'dir': 'down', 'rise_red_pp': 2},
              'goto': 'failtable', 'go': 'Failing tools ↓'},
             {'type': 'kpi', 'id': 't_fail_tools', 'label': 'Failing tools', 'place': _TILE_PLACE,
              'agg': 'fail_tools', 'items': 'tools', 'invert': True,
@@ -2482,7 +2371,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'stat': 'median', 'format': 'sec', 'sub_stat': 'p95', 'unit_word': 'median',
              'note': 'median and p95 over measured runs (sec > 0)',
              'scope': {'num': 'measured_runs', 'den': 'runs'},
-             'warn_rule': {'stat': 'p95', 'rise_mult': 2}, 'goto': 'tools_table',
+             'goto': 'tools_table',
              'go': 'All tools ↓'},
             # The bare rule list (model 30): no card, but the verdict, the tile of failing tools
             # and the sidebar dot all read it — and the rules ARE `TOOL_STATS_TOOL_FAIL_RULES`,
@@ -2592,9 +2481,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                          {'label': 'Non-zero exits', 'key': 2}]},
             {'type': 'knobs', 'id': 'tool_knobs', 'title': 'Current thresholds',
              'info': 'read-only · edited on Settings',
-             'items': [{'label': 'Runs failing goal', 'value': '≤ 5 %',
-                        'title': 'the Overview goal, one number for both pages'},
-                       {'label': 'Red tool', 'value': '≥ 20 runs, ≥ 20 %'},
+             'items': [{'label': 'Red tool', 'value': '≥ 20 runs, ≥ 20 %'},
                        {'label': 'Amber tool', 'value': '≥ 20 runs, ≥ 10 %'},
                        {'label': 'Watch', 'value': '< 20 runs, ≥ 3 failed, ≥ 40 %',
                         'title': 'visible, never red'},
@@ -2639,30 +2526,30 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'metric': 'miss_events', 'invert': True,
              # Never over the 963 finds: the registry's events are not zero-hit searches.
              'sub': {'and': 'miss_new', 'and_label': 'distinct queries'},
-             'goal': {'good': 0, 'bad': 4, 'dir': 'down', 'red_items': {'map': 'misses', 'min': 2}},
+             
              'goto': 'needs', 'go': 'Needs without a tool ↓'},
             {'type': 'kpi', 'id': 's_zero', 'label': 'Zero-hit searches', 'place': _TILE_PLACE,
              'metric': 'zero', 'invert': True,
              'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
-             'goal': {'good': 0, 'bad': 4, 'dir': 'down'},
+             
              'goto': 'needs', 'go': 'Needs without a tool ↓'},
             {'type': 'kpi', 'id': 's_weak', 'label': 'Weak result', 'place': _TILE_PLACE,
              'num': 'weak', 'den': 'finds', 'format': 'pct', 'invert': True,
-             'goal': {'good': 10, 'bad': 20, 'dir': 'down'}, 'goto': 'needs',
+             'goto': 'needs',
              'go': 'Needs without a tool ↓'},
             {'type': 'kpi', 'id': 's_used', 'label': 'Tool used after search', 'place': _TILE_PLACE,
              'num': 'outcome_used', 'den': 'finds', 'format': 'pct',
              'spark': {'num': 'outcome_used', 'den': 'finds'},
-             'goal': {'good': 40, 'bad': 20, 'dir': 'up'}, 'goto': 'after',
+             'goto': 'after',
              'go': 'After each search ↓'},
             {'type': 'kpi', 'id': 's_solved', 'label': 'Solved without a tool', 'place': _TILE_PLACE,
              'num': 'outcome_solved', 'den': 'finds', 'format': 'pct', 'invert': True,
-             'goal': {'good': 15, 'bad': 30, 'dir': 'down'}, 'goto': 'after',
+             'goto': 'after',
              'go': 'After each search ↓'},
             {'type': 'kpi', 'id': 's_mem', 'label': 'Memory answered', 'place': _TILE_PLACE,
              'num': 'memory_answered', 'den': 'memory_total', 'format': 'pct',
              'since': 'memory_total', 'tip': {'num': 'memory_answered', 'den': 'memory_total'},
-             'goal': {'good': 20, 'bad': 0.5, 'dir': 'up', 'min_den': 1}, 'na': '—',
+             'na': '—',
              'goto': 'mem_facts', 'go': 'Search memory ↓'},
             {'type': 'kpi', 'id': 's_volume', 'label': 'Searches', 'place': _TILE_PLACE,
              'metric': 'finds', 'state': 'flat', 'per_bucket': True, 'goto': 'after',
@@ -2805,10 +2692,6 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'info': 'read-only · edited on Settings',
              'items': [{'label': 'Outcome window', 'value': '15 min'},
                        {'label': 'Other tool counts within', 'value': '≤ 5 min'},
-                       {'label': 'Weak goal', 'value': '≤ 10 %'},
-                       {'label': 'Tool used goal', 'value': '≥ 40 %'},
-                       {'label': 'Solved without a tool goal', 'value': '≤ 15 %'},
-                       {'label': 'Memory answered', 'value': 'goal > 0'},
                        {'label': 'Trust rule', 'value': 'confirm or 2 repeats'}],
              'settings': {'href': '#settings', 'label': 'Settings →'},
              'place': {'h': 2, 'fit': True}},
@@ -2846,18 +2729,18 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'go': 'Chains per day ↓'},
             {'type': 'kpi', 'id': 'candidates', 'label': 'Repeated, not saved', 'place': _TILE_PLACE,
              'agg': 'candidates', 'items': 'executed', 'invert': True,
-             'goal': {'good': 0, 'bad': 0, 'dir': 'down', 'cap': 'warn'}, 'goto': 'decide',
+             'goto': 'decide',
              'go': 'Decide now ↓'},
             {'type': 'kpi', 'id': 'total', 'label': 'Saved recipes', 'place': _TILE_PLACE,
-             'metric': 'total', 'goal': {'good': 1, 'bad': 0, 'dir': 'up'}, 'goto': 'decide',
+             'metric': 'total', 'goto': 'decide',
              'go': 'Decide now ↓'},
             {'type': 'kpi', 'id': 'assembled', 'label': 'Assembled by search', 'place': _TILE_PLACE,
              'metric': 'assembled', 'state': 'flat', 'state_word': 'LOW', 'goto': 'assembled_table',
              'go': 'Assembled chains ↓'},
             {'type': 'kpi', 'id': 'exec_followed', 'label': 'Run as assembled', 'place': _TILE_PLACE,
              'num': 'exec_followed', 'den': 'assembled', 'format': 'pct',
-             'goal': {'good': 50, 'bad': 0, 'dir': 'up', 'min_den': 5},
-             'min_den_word': 'too few to judge', 'goto': 'assembled_table',
+             
+             'goto': 'assembled_table',
              'go': 'Assembled chains ↓'},
             {'type': 'flags', 'id': 'flags', 'bare': True, 'title': 'Recipe flags',
              'rules': [
@@ -2938,7 +2821,6 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'items': [{'label': 'Chain window', 'value': '10 min, cut at a new search'},
                        {'label': 'Candidate', 'value': '≥ 3 runs'},
                        {'label': 'Scheduled loop', 'value': '≥ 1 run on 5 days'},
-                       {'label': 'Run as assembled goal', 'value': '≥ 50 %'},
                        {'label': 'Displayed steps', 'value': '8, the middle collapses'}],
              'settings': {'href': '#settings', 'label': 'Settings →'},
              'place': {'h': 2, 'fit': True}},
@@ -2959,9 +2841,9 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         {'id': 'time', 'title': 'Time', 'group': 'Usage', 'order': 5,
          'description': 'Where session time goes: tools, tests, waits, thinking',
          # The Time redesign (group 3, model 32): the page answers "where does the lead's time go,
-         # and what should I cut next?" in the approved order — verdict, one volume + four goal
-         # tiles, the cut-next flags with a gain bar, ranked hbars with previous tick and goal
-         # mark, the stacked window, the projects table with sparklines, the heat map of the
+         # and what should I cut next?" in the approved order — verdict, one volume + four share
+         # tiles, the cut-next flags with a gain bar, ranked hbars with previous tick, the stacked
+         # window, the projects table with sparklines, the heat map of the
          # top-ranked category, the longest operations, the current thresholds and the background
          # loops shown apart (watcher sessions excluded from the cut ranking and lead totals).
          'no_area_titles': True,
@@ -2971,41 +2853,41 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                               'time_loops', 'time_knobs']},
          'widgets': [
             {'type': 'verdict', 'id': 'time_verdict', 'flags': 'time_flags',
-             'head': 'Cut next: {name} — {over} h above goal'},
+             'head': 'Cut next: {name} — {over} h'},
             {'type': 'kpi', 'id': 'counted_hours', 'label': 'Counted time',
              'metric': 'hr_total', 'format': 'hour',
-             'goal': {'good': 1000000000, 'bad': 1000000000, 'dir': 'down'},
+             
              'sub': {'sessions': True, 'left_open': 'hr_wait',
                      'left_open_label': 'h open-session wait, not counted (hr_wait)'},
              'spark': {'num': 'hr_total', 'den': 'hr_total'}, 'page': 'time',
              'page_label': 'Time'},
             {'type': 'kpi', 'id': 'time_poll', 'label': 'Waits / polling',
              'num': 'hr_poll', 'den': 'hr_total', 'format': 'pct', 'invert': True,
-             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_poll'],
+             'sub_format': 'hour',
              'page': 'time', 'page_label': 'Heat map'},
             {'type': 'kpi', 'id': 'time_subagent', 'label': 'Blocked on subagents',
              'num': 'hr_subagent', 'den': 'hr_total', 'format': 'pct', 'invert': True,
-             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_subagent'],
+             'sub_format': 'hour',
              'page': 'cards', 'page_label': 'Subagents'},
             {'type': 'kpi', 'id': 'time_human', 'label': 'Human wait',
              'num': 'hr_human', 'den': 'hr_total', 'format': 'pct', 'invert': True,
-             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_human'],
+             'sub_format': 'hour',
              'page': 'sessions', 'page_label': 'Sessions'},
             {'type': 'kpi', 'id': 'time_land', 'label': 'Landing / integrate',
              'num': 'hr_land', 'den': 'hr_total', 'format': 'pct', 'invert': True,
-             'sub_format': 'hour', 'goal': TOOL_STATS_TIME_GOALS['time_land'],
+             'sub_format': 'hour',
              'dur_tip': 'land', 'page': 'deploy', 'page_label': 'Deploy / integrate'},
-            # The one decision line: rank by HOURS over goal (`over(c)`), name the culprit from
-            # the command heads and the top project, and carry the gain bar in the kit feed.
-            {'type': 'flags', 'id': 'time_flags', 'title': 'Cut next', 'clear': 'Within goal',
+            # The one decision line: rank by HOURS, name the culprit from the command heads
+            # and the top project, and carry the gain bar in the kit feed.
+            {'type': 'flags', 'id': 'time_flags', 'title': 'Cut next', 'clear': 'Nothing to cut',
              'rules': [
-                {'id': 'time_cut', 'check': 'over_goal', 'short': 'Cut next',
-                 'text': '{name}: {h} h ({p} %) — {over} h above the {goal} % goal',
-                 'clear': 'Every category is within its goal',
+                {'id': 'time_cut', 'check': 'over_target', 'short': 'Cut next',
+                 'text': '{name}: {h} h ({p} %) — {over} h above the category target',
+                 'clear': 'Every category is in range',
                  'metrics': [
                     {'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
                      'metric': 'hr_' + c,
-                     'goal': TOOL_STATS_TIME_GOALS.get('time_' + c)}
+                     }
                     for c in TOOL_STATS_TIME_ORDER],
                  'den': 'hr_total',
                  # Item 11: cut-next values are seconds; the spec names the unit so a renderer
@@ -3028,11 +2910,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                                  'deploy': 'Deploy / integrate', 'clacoto': 'Tests',
                                  'tools': 'Tools', 'time': 'Time'}},
              ]},
-            # Every category: hours, share, previous tick, goal mark; the long tail collapses.
+            # Every category: hours, share, previous tick; the long tail collapses.
             {'type': 'hbars', 'id': 'time_cats', 'title': 'Where the time goes',
              'metrics': [{'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
                           'metric': 'hr_' + c, 'kind': TOOL_STATS_TIME_CATEGORIES[c]['kind'],
-                          'goal': TOOL_STATS_TIME_GOALS.get('time_' + c)}
+                          }
                          for c in TOOL_STATS_TIME_ORDER],
              'den': 'hr_total', 'format': 'hour', 'min_cur': 0.5, 'min_prev': 2.0,
              'rest_label': 'Rest (smaller categories)'},
@@ -3074,7 +2956,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'den': 'hr_total',
              'categories': [
                 {'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
-                 'metric': 'hr_' + c, 'goal': TOOL_STATS_TIME_GOALS.get('time_' + c)}
+                 'metric': 'hr_' + c}
                 for c in TOOL_STATS_TIME_ORDER],
              'place': {'w': 5}},
             {'type': 'table', 'id': 'time_ops', 'title': 'The longest single operations',
@@ -3095,12 +2977,6 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             {'type': 'knobs', 'id': 'time_knobs', 'title': 'Current thresholds',
              'place': {'w': 12},
              'items': [
-                {'label': 'Human wait', 'value': '\u2264 30 %',
-                 'title': 'share of counted time'},
-                {'label': 'Waits / polling', 'value': '\u2264 10 %'},
-                {'label': 'Subagents & waits', 'value': '\u2264 20 %'},
-                {'label': 'Landing / integrate', 'value': '\u2264 5 %'},
-                {'label': 'Tests / shell / build / git', 'value': '\u2264 5 % each'},
                 {'label': 'Human wait cap', 'value': '30 min',
                  'title': 'an open gap waiting for a person stops counting here'},
                 {'label': 'Model gap cap', 'value': '1 h',
@@ -3161,33 +3037,31 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'place': {'h': 2, 'fit': True}},
             # — 2. five loop-health tiles.
             {'type': 'kpi', 'id': 'last_retro', 'label': 'Last card retro',
-             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'cards_alive',
+             'place': _TILE_PLACE, 'source': 'retro',
              'meta_key': 'last_record_t', 'format': 'last_record',
              'sub': {'text': '{records_n} records from {cards_n} cards'},
              'page': 'retro', 'page_label': 'Retro'},
             {'type': 'kpi', 'id': 'signals_collected', 'label': 'Signals collected',
              'place': _TILE_PLACE, 'source': 'retro', 'metric': 'signals',
-             'rule': 'volume',
              'sub': {'text': '{card_items_n} from cards · {sessions_signals_n} from sessions'},
              'page': 'retro', 'page_label': 'Retro'},
             {'type': 'kpi', 'id': 'signals_decisions', 'label': 'Card signals → decisions',
-             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'card_signals',
+             'place': _TILE_PLACE, 'source': 'retro',
              'report_key': 'counts.by_source.contributed', 'ratio_metric': 'card_items',
              'format': 'pct', 'page': 'retro', 'page_label': 'Retro',
-             'sub': {'text': '{contributed_n} of {card_items_n} · goal > 0 %'},
-             'delta_text': 'goal > 0 %: a card retro must reach a decision'},
+             'sub': {'text': '{contributed_n} of {card_items_n}'}},
             {'type': 'kpi', 'id': 'decisions_waiting', 'label': 'Decisions waiting',
-             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'decisions_wait',
+             'place': _TILE_PLACE, 'source': 'retro',
              'report_key': 'counts.active', 'page': 'retro', 'page_label': 'Retro',
              'sub': {'text': '{new_create_n} create · {new_improve_description_n} improve · '
                               '{new_fix_n} fix · {new_remove_merge_n} remove'},
-             'delta_text': 'oldest waits {oldest_wait_days} d · goal ≤ 7 d'},
+             'delta_text': 'oldest waits {oldest_wait_days} d'},
             {'type': 'kpi', 'id': 'last_settled', 'label': 'Last settled',
-             'place': _TILE_PLACE, 'source': 'retro', 'rule': 'settle_age',
+             'place': _TILE_PLACE, 'source': 'retro',
              'settle_key': 'last', 'format': 'date_short', 'page': 'retro',
              'page_label': 'Retro',
              'sub': {'text': '{settle_last_count_n} settled that day ({settle_last_action})'},
-             'delta_text': '{settle_last_days} d ago · goal ≤ 7 d'},
+             'delta_text': '{settle_last_days} d ago'},
             # — 3. the six-step pipeline, the arrow after step 3 red while signals do not reach.
             {'type': 'pipeline', 'id': 'retro_pipe',
              'title': "How the retro works, with this window's counts",
@@ -3215,8 +3089,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                           {'label': 'Solved without a tool', 'metric': 'own_code'},
                           {'label': 'Gate denies', 'metric': 'denies'}]},
                 {'step': '4', 'title': 'Decisions', 'value_report': 'counts.active',
-                 'unit': 'waiting', 'state_rule': 'card_signals',
-                 'broken_rule': 'card_signals', 'who': 'one decisions engine',
+                 'unit': 'waiting',
+                 'who': 'one decisions engine',
                  'rows': [{'label': 'Evidence: search journal',
                            'report_key': 'counts.by_source.search_journal'},
                           {'label': 'Evidence: card retros',
@@ -3227,13 +3101,13 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                           {'label': 'New: fix · remove',
                            'report_pair': ['counts.new_fix', 'counts.new_remove_merge']}]},
                 {'step': '5', 'title': 'Settled', 'value_settle': 'all', 'unit': 'actions',
-                 'state_rule': 'settle_age', 'who': 'state file',
+                 'who': 'state file',
                  'rows': [{'label': 'Done', 'settle_action': 'done'},
                           {'label': 'Accepted', 'settle_action': 'accept'},
                           {'label': 'Rejected', 'settle_action': 'reject'},
                           {'label': 'Later', 'settle_action': 'later'}]},
                 {'step': '6', 'title': 'Tools changed', 'value_tool_done': 'all',
-                 'unit': 'tools', 'state_rule': 'accepted_not_done',
+                 'unit': 'tools',
                  'who': 'settled done', 'rows': [
                     {'label': 'Created', 'tool_done': 'create'},
                     {'label': 'Description improved', 'tool_done': 'improve_description'},
@@ -3308,8 +3182,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'description': 'Suite runs, pass rate, coverage, memory, slots, slow tests',
          # The guard-rail redesign (owner 21.12, dashboard-ux/tests): the page answers "are the
-         # suites healthy?" in the shared frame — verdict, four goal tiles, the flags feed beside
-         # the runs chart, then speed, memory, the per-repo table, the failing console, goals.
+         # suites healthy?" in the shared frame — verdict, four tiles, the flags feed beside
+         # the runs chart, then speed, memory, the per-repo table, the failing console.
          # The 140-bar memory chart and the Heaviest runs table became ONE gauge bar per repo.
          'no_area_titles': True,
          'loop': {'steps': [{'n': '7', 'label': 'A card builds it'},
@@ -3319,27 +3193,27 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                             {'label': 'isolation plugin', 'kind': 'plugin'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['runs_day'],
                     'below': ['suite_day', 'fast_cmp', 'mem_gauge', 'slow_bars', 'repos_table',
-                              'faillog', 'slots', 'tests_goals']},
+                              'faillog', 'slots', 'tests_notes']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
              'place': {'h': 2, 'fit': True}},
             {'type': 'kpi', 'id': 'tests_full_ok', 'label': 'Full runs OK', 'place': _TILE_PLACE,
              'num': 'full_pass', 'den': 'runs_full', 'format': 'pct',
              'spark': {'num': 'full_pass', 'den': 'runs_full'}, 'anchor': 'repos_table',
-             'goal': goals['tests_full_ok']},
+             },
             {'type': 'kpi', 'id': 'suite_p95', 'label': 'Suite p95', 'place': _TILE_PLACE,
              'stat': 'p95', 'dur_key': 'full', 'format': 'sec', 'invert': True,
              'sub': {'of': 'runs_full', 'of_label': 'full runs'}, 'anchor': 'suite_day',
-             'goal': goals['suite_p95']},
+             },
             {'type': 'kpi', 'id': 'mem_vs_cap', 'label': 'Memory vs cap', 'place': _TILE_PLACE,
              'format': 'pct', 'invert': True, 'anchor': 'mem_gauge',
              'cap': {'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib', 'fallback': memory_fallback_mib,
                      'look_ratio': TESTS_MEM_LOOK_RATIO},
-             'goal': goals['mem_vs_cap']},
+             },
             {'type': 'kpi', 'id': 'coverage', 'label': 'Modules with a test', 'place': _TILE_PLACE,
              'num': 'cov_tested', 'den': 'cov_total', 'format': 'pct',
              'tip': {'num': 'cov_tested', 'den': 'cov_total'}, 'anchor': 'repos_table',
-             'goal': goals['coverage']},
+             },
             {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
              'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
              'clear': 'All clear',
@@ -3386,13 +3260,12 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'tip_extra': {'metric': 'full_fail', 'label': 'failed full runs'},
              'totals': [{'label': 'Runs', 'metric': 'runs', 'delta': 'pct'},
                         {'label': 'Started with `fast`', 'metric': 'runs_fast', 'delta': 'pct'}]},
-            # Speed: p50/p95 lines of the full-suite seconds pooled over repos, the goal line on
-            # top; the run count of the day rides in the tooltip (a one-run day reads honestly).
+            # Speed: p50/p95 lines of the full-suite seconds pooled over repos; the run count
+            # of the day rides in the tooltip (a one-run day reads honestly).
             {'type': 'timeseries', 'id': 'suite_day',
              'title': 'Full-suite seconds per day · p50 · p95',
-             'info': 'all repos pooled · the dashed line is the proposed goal',
+             'info': 'all repos pooled',
              'stat_lines': ['median', 'p95'], 'dur_key': 'full',
-             'refs': [{'goal': 'suite_p95', 'label': 'goal p95'}],
              'tip_extra': {'metric': 'runs_full', 'label': 'full runs'}},
             {'type': 'planned', 'id': 'fast_cmp', 'title': 'Fast vs full, the same day',
              'hidden': True,
@@ -3430,28 +3303,11 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'top': 8, 'newest': True},
             {'type': 'slots', 'id': 'slots', 'title': 'Full-suite slots', 'state': {},
              'wait_born': TOOL_STATS_SLOT_WAIT_BORN},
-            {'type': 'knobs', 'id': 'tests_goals', 'title': 'Current thresholds', 'items': [
-                {'label': 'Full runs OK',
-                 'value': f"goal ≥ {goals['tests_full_ok']['good']} %, red under "
-                          f"{goals['tests_full_ok']['bad']} %",
-                 'title': 'proposed, marked NEW until the owner sets it'},
-                {'label': 'Suite p95',
-                 'value': f"≤ {goals['suite_p95']['good']} s, red over "
-                          f"{goals['suite_p95']['bad']} s",
-                 'title': 'proposed, marked NEW until the owner sets it'},
+            {'type': 'knobs', 'id': 'tests_notes', 'title': 'Current thresholds', 'items': [
                 {'label': 'Memory look line',
                  'value': f"{int(TESTS_MEM_LOOK_RATIO * 100)} % of the run's own cap",
                  'title': 'the deploy precheck ratio; red at the cap itself; a run that recorded '
                           f'no cap reads against {memory_fallback_mib:,} MiB'},
-                {'label': 'Coverage',
-                 'value': f"goal ≥ {goals['coverage']['good']} %, red under "
-                          f"{goals['coverage']['bad']} %",
-                 'title': 'co-located *_test.py files only, no line claim'},
-                {'label': 'Slot wait',
-                 'value': f"red past {goals['slot_wait']['bad']} s summed queue time",
-                 'title': 'amber when any run queued'},
-                {'label': 'Goals file', 'value': '.clacoto/report_goals.json',
-                 'title': 'every tile on every guard-rail page reads the same thresholds'},
              ],
              'settings': {'href': '#settings|tests', 'label': 'Settings →'}},
         ]},
@@ -3468,13 +3324,13 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                             {'label': 'deploy precheck lint lane', 'kind': 'layer'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['debt_day'],
                     'below': ['payoff', 'rule_bars', 'stop_look', 'top_files', 'repos_table',
-                              'lint_goals']},
+                              'lint_notes']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
              'place': {'h': 2, 'fit': True}},
             {'type': 'kpi', 'id': 'debt_now', 'label': 'Lint debt now', 'place': _TILE_PLACE,
              'agg': 'last', 'metric': 'lint_debt_total', 'invert': True,
-             'delta_from': 'window_start', 'anchor': 'payoff', 'goal': goals['debt_now']},
+             'delta_from': 'window_start', 'anchor': 'payoff'},
             {'type': 'kpi', 'id': 'lint_stop', 'label': 'New-code findings (STOP)',
              'place': _TILE_PLACE, 'planned': True,
              'note': 'the precheck gate counts only the --full LOOK sweep today; the STOP count '
@@ -3485,7 +3341,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'tip': 'the rule holding the largest share of the current debt, last value per key'},
             {'type': 'kpi', 'id': 'debt_fresh', 'label': 'Repos measured in 24 h',
              'place': _TILE_PLACE, 'calc': 'fresh_repos', 'items': 'lint_debt', 'within_h': 24,
-             'anchor': 'repos_table', 'goal': goals['debt_fresh']},
+             'anchor': 'repos_table'},
             {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
              'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
              'clear': 'All clear',
@@ -3552,7 +3408,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                           'better': 'down'},
                          {'label': 'Last measured', 'last_seen_of': 'lint_debt'},
                          {'label': 'Debt per day', 'spark': 'lint_debt_total'}]},
-            {'type': 'list', 'id': 'lint_goals', 'title': 'How to read this', 'lines': [
+            {'type': 'list', 'id': 'lint_notes', 'title': 'How to read this', 'lines': [
                 'Debt is a state: an integrate run records lint only for the repos it touched, '
                 'so every day carries each repo’s LAST measurement forward (since 20.12, the '
                 'data bug of the guard-rail review). A repo whose snapshot is older than a day '
@@ -3582,7 +3438,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                             {'label': 'plugin hooks', 'kind': 'plugin'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['denies_day'],
                     'below': ['deny_pipe', 'gates_table', 'events_day', 'events_table',
-                              'checks_gauge', 'valves_bar', 'stray_table', 'hooks_goals']},
+                              'checks_gauge', 'valves_bar', 'stray_table', 'hooks_notes']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
              'place': {'h': 2, 'fit': True}},
@@ -3590,18 +3446,18 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'place': _TILE_PLACE, 'num': 'followed', 'den': 'denies', 'format': 'pct',
              'spark': {'num': 'followed', 'den': 'denies'},
              'sub': {'of': 'searched', 'of_label': 'searched within 10 min'},
-             'anchor': 'deny_pipe', 'goal': goals['denies_followed']},
+             'anchor': 'deny_pipe'},
             {'type': 'kpi', 'id': 'second_try', 'label': 'Second try passes',
              'place': _TILE_PLACE, 'num': 'second_try', 'den': 'cancel_once', 'format': 'pct',
              'spark': {'num': 'second_try', 'den': 'cancel_once'}},
             {'type': 'kpi', 'id': 'valve_after_deny',
              'label': 'Valve right after a deny', 'place': _TILE_PLACE,
              'metric': 'valve_after_deny', 'invert': True, 'anchor': 'gates_table',
-             'goal': goals['valve_after_deny']},
+             },
             {'type': 'kpi', 'id': 'hook_over_budget', 'label': 'Fires over budget',
              'place': _TILE_PLACE, 'num': 'overruns', 'den': 'hook_fires', 'format': 'pct',
              'invert': True, 'spark': {'num': 'overruns', 'den': 'hook_fires'},
-             'anchor': 'events_day', 'goal': goals['hook_over_budget']},
+             'anchor': 'events_day'},
             {'type': 'flags', 'id': 'flags', 'title': 'Needs attention',
              'place': {'h': 10, 'fit': True}, 'info': 'worst first · a line opens its block',
              'clear': 'All clear',
@@ -3686,10 +3542,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
             {'type': 'table', 'id': 'stray_table', 'title': 'Stray-file gate facts',
              'items': 'stray_facts', 'columns': [{'label': 'Fact', 'key': 'key'},
                                                  {'label': 'Count', 'key': 0}]},
-            {'type': 'list', 'id': 'hooks_goals', 'title': 'How to read this', 'lines': [
-                f"Denies followed: goal ≥ {goals['denies_followed']['good']} %, red under "
-                f"{goals['denies_followed']['bad']} % (from {goals['denies_followed']['min_den']} "
-                'denies) — followed applies the gate’s own declared rule, so a delegate-ask deny '
+            {'type': 'list', 'id': 'hooks_notes', 'title': 'How to read this', 'lines': [
+                'Denies followed applies the gate’s own declared rule, so a delegate-ask deny '
                 'is followed when the delegation happened, not when someone searched',
                 'Searched within 10 min is shown as the sub-line only: it is the right measure '
                 'for search gates, the wrong promise for the rest',
@@ -3719,22 +3573,22 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                             {'label': 'extension tests', 'kind': 'plugin'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['runs_day'],
                     'below': ['steps_pipe', 'reasons_bars', 'speed_day', 'repos_table',
-                              'branches_table', 'faillog', 'deploy_goals']},
+                              'branches_table', 'faillog', 'deploy_notes']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
              'place': {'h': 2, 'fit': True}},
             {'type': 'kpi', 'id': 'land_ok', 'label': 'Runs landed', 'place': _TILE_PLACE,
              'num': 'ok_runs', 'den': 'runs', 'format': 'pct',
              'spark': {'num': 'ok_runs', 'den': 'runs'}, 'anchor': 'repos_table',
-             'goal': goals['land_ok']},
+             },
             {'type': 'kpi', 'id': 'run_p95', 'label': 'Run p95', 'place': _TILE_PLACE,
              'stat': 'p95', 'dur_keys_of': 'repos', 'format': 'sec', 'invert': True,
              'sub': {'of': 'runs', 'of_label': 'integrate runs'}, 'anchor': 'speed_day',
-             'goal': goals['deploy_p95']},
+             },
             {'type': 'kpi', 'id': 'fail_reasoned', 'label': 'Failures with a reason',
              'place': _TILE_PLACE, 'num': 'fail_reasoned', 'den': 'steps_fail', 'format': 'pct',
              'sub': {'and': 'fail_plain', 'and_label': 'without a reason'},
-             'anchor': 'reasons_bars', 'goal': goals['fail_reasoned']},
+             'anchor': 'reasons_bars'},
             {'type': 'kpi', 'id': 'runs', 'label': 'Runs', 'place': _TILE_PLACE,
              'metric': 'runs', 'sub': {'and': 'lands', 'and_label': 'land steps'},
              'spark': {'metric': 'runs'}, 'anchor': 'runs_day'},
@@ -3766,7 +3620,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                 {'id': 'slow', 'tile': 'run_p95', 'page': 'deploy', 'short': 'slow runs',
                  'check': 'stat', 'stat': 'p95', 'dur_keys_of': 'repos', 'format': 'sec',
                  'text': 'an integrate run runs {t} s at p95',
-                 'clear': 'integrate runs finish inside the goal ({t} s p95)'}]},
+                 'clear': 'integrate runs finish in {t} s p95'}]},
             {'type': 'timeseries', 'id': 'runs_day', 'title': 'Integrate runs per day',
              'compare': True, 'empty': True,
              'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
@@ -3789,9 +3643,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'note': 'the machine reason codes of the failing step rows — the error tails sit '
                      'in the console below'},
             {'type': 'timeseries', 'id': 'speed_day', 'title': 'Run seconds per day · p95',
-             'info': 'one line per repo, the goal line across the chart',
-             'stat_lines': ['p95'], 'dur_from': 'repos', 'top': 6,
-             'refs': [{'goal': 'deploy_p95', 'label': 'goal p95'}]},
+             'info': 'one line per repo, p95 across the chart',
+             'stat_lines': ['p95'], 'dur_from': 'repos', 'top': 6},
             {'type': 'table', 'id': 'repos_table', 'title': 'Repos', 'items': 'repos',
              'info': 'integrate runs of the window · spark is runs per day',
              'columns': [{'label': 'Repo', 'key': 'key', 'status': True},
@@ -3807,11 +3660,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                          {'label': 'OK', 'key': 1}, {'label': 'Failed', 'key': 2}]},
             {'type': 'console', 'id': 'faillog', 'title': 'Failing steps · reason + error tail',
              'items': 'faillog', 'top': 8, 'newest': True},
-            {'type': 'list', 'id': 'deploy_goals', 'title': 'Current thresholds & honesty',
+            {'type': 'list', 'id': 'deploy_notes', 'title': 'How to read this',
              'lines': [
-                f"Run time: goal p95 ≤ {goals['deploy_p95']['good']} s, red over "
-                f"{goals['deploy_p95']['bad']} s; landed rate: goal ≥ "
-                f"{goals['land_ok']['good']} %, red under {goals['land_ok']['bad']} %",
                 'A run is the step rows of one deploy_integrate call (the run id the journal '
                 'carries since the data fix of 20.12); it is OK when no step failed; skipped '
                 'steps are counted but carry no duration',

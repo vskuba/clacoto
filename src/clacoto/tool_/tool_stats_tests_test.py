@@ -156,7 +156,7 @@ def test_clacoto_kpi_mirror(tmp_path, monkeypatch):
     # the same buckets (the redesign replaced the old suite-run KPI with `tests_full_ok`)
     ov = next(s for s in model['sections'] if s['id'] == 'overview')
     ovw = next(w for w in ov['widgets'] if w.get('id') == 'tests_full_ok')
-    assert ovw['source'] == 'clacoto' and ovw['goal']['good'] == 95
+    assert ovw['source'] == 'clacoto' and 'goal' not in ovw
     assert tool_stats_kpi_value(model, 'overview', ovw, model['days']) == 50.0   # 2 ok of 4
 
 
@@ -439,10 +439,10 @@ def test_slots_widget_state_default_pool(tmp_path, monkeypatch):
 
 
 def test_tests_page_spec_and_title():
-    """The guard-rail Tests page: verdict + four goal tiles + flags left, the stacked trigger bar
+    """The guard-rail Tests page: verdict + four tiles + flags left, the stacked trigger bar
     right; the land split rides the cross-tab the record itself carries, the nightly lane is an
-    honest planned series; speed draws quantile lines with the goal ref; the memory gauge reads
-    the cap the run got; every layout slot names a real widget.
+    honest planned series; speed draws quantile lines; the memory gauge reads the cap the run
+    got; every layout slot names a real widget.
 
     Search: tests page section spec, land cross-tab stacked series, planned nightly series,
     quantile stat lines refs, memory gauge cap limit, layout slots.
@@ -461,7 +461,7 @@ def test_tests_page_spec_and_title():
         any(s['metric'] == 'runs_fast' for s in runs['totals'])   # fast rides the totals, not a bar
     suite = widgets['suite_day']
     assert suite['stat_lines'] == ['median', 'p95'] and suite['dur_key'] == 'full'
-    assert any('goal' in r for r in suite['refs'])
+    assert not any('goal' in r for r in suite.get('refs', []))
     assert widgets['fast_cmp']['type'] == 'planned' and widgets['fast_cmp']['from']
     assert widgets['fast_cmp']['hidden'] is True
     mem = widgets['mem_gauge']
@@ -472,7 +472,7 @@ def test_tests_page_spec_and_title():
     assert widgets['slow_bars']['items'] == 'slowest' and widgets['slow_bars']['stat'] == 'median'
     cov = widgets['coverage']
     assert cov['num'] == 'cov_tested' and cov['den'] == 'cov_total'
-    for sid in ('verdict', 'flags', 'faillog', 'slots', 'tests_goals'):   # kept frame + widgets
+    for sid in ('verdict', 'flags', 'faillog', 'slots', 'tests_notes'):   # kept frame + widgets
         assert sid in widgets
     layout = section['layout']
     slots = [layout['left']] + list(layout['right']) + list(layout['below'])

@@ -194,7 +194,7 @@ def test_home_folder_label_is_not_a_project(tmp_path, monkeypatch):
     """A home-directory label — the account's own name — names no
     project; the shelf goes to 'Other' on both axes, while a home that IS a checkout keeps its name.
 
-    Search: home folder label other bucket, report goals per installation
+    Search: home folder label other bucket, report stats per installation
 
     The journals write the folder a command stood in; a machine-wide read rooted in the home
     directory used to grow a project called after its owner. The rule denies the shelf its name on

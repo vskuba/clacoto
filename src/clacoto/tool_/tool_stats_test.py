@@ -446,8 +446,8 @@ def test_model_meta_carries_the_tools_row(tmp_path):
 def test_model_time_section_ships_the_category_split(tmp_path):
     """Model 31: the Time page answers "what should I cut next" with the approved blocks.
 
-    The verdict, one volume + four goal tiles, the cut-next flag ranked by hours over goal, the
-    hbars with goal marks, the stacked window, the projects table, the heat map, the ops table,
+    The verdict, one volume + four share tiles, the cut-next flag ranked by hours, the hbars
+    with the previous tick, the stacked window, the projects table, the heat map, the ops table,
     the thresholds and the background loops — the donut and the old notes are gone.
     """
     section = next(s for s in _tool_stats_sections() if s['id'] == 'time')
@@ -460,13 +460,11 @@ def test_model_time_section_ships_the_category_split(tmp_path):
                           'time_land'}
     assert tiles['counted_hours']['metric'] == 'hr_total'
     assert tiles['time_poll']['num'] == 'hr_poll' and tiles['time_poll']['den'] == 'hr_total'
-    assert tiles['time_poll']['goal']['good'] == 10
-    assert tiles['time_subagent']['goal']['good'] == 20
-    assert tiles['time_human']['goal']['good'] == 30
-    assert tiles['time_land']['goal']['good'] == 5 and tiles['time_land']['dur_tip'] == 'land'
+    assert tiles['time_land']['dur_tip'] == 'land'
+    assert not any('goal' in w for w in tiles.values())
     flags = widgets['time_flags']
     rule = flags['rules'][0]
-    assert rule['check'] == 'over_goal' and rule['den'] == 'hr_total'
+    assert rule['check'] == 'over_target' and rule['den'] == 'hr_total'
     from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_ORDER,
                                                TOOL_STATS_TIME_SERIES)
     assert [m['metric'] for m in rule['metrics']] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
@@ -484,8 +482,7 @@ def test_model_time_section_ships_the_category_split(tmp_path):
     heat = widgets['time_heat']
     assert heat['type'] == 'heatmap' and heat['items'] == 'profile'
     assert heat['category'] == 'first' and heat['den'] == 'hr_total'
-    assert all(c.get('goal') for c in heat['categories'] if c['id'] in (
-        'human', 'poll', 'subagent', 'land', 'tests', 'shell', 'build', 'vcs'))
+    assert not any('goal' in c for c in heat['categories'])
     assert heat['category'] == 'first' and len(heat['categories']) == len(TOOL_STATS_TIME_ORDER)
     assert widgets['time_ops']['tabs']['order'] == list(TOOL_STATS_TIME_ORDER)
     assert widgets['time_knobs']['type'] == 'knobs'
@@ -606,7 +603,7 @@ def test_overview_activity_chart_splits_runs_into_work_kinds():
              ['widgets'] if w['type'] == 'kpi'}
     assert set(tiles) == {'integrate_ok', 'denies_converted', 'tests_full_ok', 'tool_fails',
                           'not_found', 'human_wait'}
-    assert all(w.get('goal') and w.get('page') for w in tiles.values())
+    assert all(w.get('page') and 'goal' not in w for w in tiles.values())
 
 
 def test_overview_activity_series_read_per_day_buckets(tmp_path):
@@ -1055,7 +1052,7 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
 def test_hooks_page_names_gate_asks_and_puts_a_hook_block_under_denies(tmp_path):
     """The ask column counts gate decisions with verdict=ask only — the creation hook's block is
     journaled deny/cancel-once and stands in the loop row's Denies / Cancel-once, never as an
-    ask; the column label, the table info and the goals say so."""
+    ask; the column label, the table info and the notes say so."""
     model = _model_j(tmp_path)
     hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
     table = next(w for w in hooks['widgets'] if w.get('id') == 'gates_table')
@@ -1063,8 +1060,8 @@ def test_hooks_page_names_gate_asks_and_puts_a_hook_block_under_denies(tmp_path)
     assert not any(c.get('label') == 'Asks' for c in table['columns'])
     assert 'verdict=ask' in table['info'] and 'loop' in table['info']
     assert 'cancel-once' in table['info'] and 'Denies' in table['info']
-    goals = next(w for w in hooks['widgets'] if w.get('id') == 'hooks_goals')
-    assert any('verdict=ask' in line and 'loop' in line for line in goals['lines'])
+    notes = next(w for w in hooks['widgets'] if w.get('id') == 'hooks_notes')
+    assert any('verdict=ask' in line and 'loop' in line for line in notes['lines'])
 
     def gate(name, verdict, t):
         return {'v': 1, 't': t, 'kind': 'gate.decision', 'session': 's1', 'project': 'proj',
@@ -1239,9 +1236,9 @@ def test_model_deploy_branches(tmp_path):
     assert runs_tile['sub'] == {'and': 'lands', 'and_label': 'land steps'}
     runs_day = next(w for w in deploy['widgets'] if w.get('id') == 'runs_day')
     assert runs_day['tip_extra'] == {'metric': 'lands', 'label': 'land steps'}
-    goals = next(w for w in deploy['widgets'] if w.get('id') == 'deploy_goals')
-    assert any('land steps' in line for line in goals['lines'])
-    assert not any('landed heads' in line for line in goals['lines'])
+    notes = next(w for w in deploy['widgets'] if w.get('id') == 'deploy_notes')
+    assert any('land steps' in line for line in notes['lines'])
+    assert not any('landed heads' in line for line in notes['lines'])
 
 
 def test_model_deploy_landed_branches_are_unique_and_ignore_failed_runs(tmp_path):
@@ -1618,10 +1615,10 @@ def test_project_for_cwd_drops_synthetic_temp_paths(tmp_path):
 def test_overview_summarizes_every_section_and_mirror(tmp_path):
     """The six health tiles read the sections they judge; tool_stats_kpi_value mirrors the page.
 
-    The redesign (20.12) replaced the 19-number list with six goal-carrying tiles: integrate
+    The redesign (20.12) replaced the 19-number list with six health tiles: integrate
     lands, gate denies convert, full tests pass, tools fail, searches miss, the human waits.
-    Every tile states its `goal` (the merged base defaults), links to its `page`, and its value
-    mirrors from the source section's buckets — the terminal, the acceptance and the page agree.
+    Every tile links to its `page`, carries value and change without a target threshold, and its
+    value mirrors from the source section's buckets — the terminal, the acceptance and the page.
     """
     model = _model_j(tmp_path)
     days = model['days']
@@ -1632,9 +1629,9 @@ def test_overview_summarizes_every_section_and_mirror(tmp_path):
     # the fold is gone: no per-section KPIs ride the Overview any more
     assert not [w for w in ov['widgets'] if w['type'] == 'kpilist']
     assert not [w for w in ov['widgets'] if str(w.get('id', '')).startswith('ext_')]
-    # goals ride the tiles: the owner's starting values, dir names which way is healthy
-    assert kpis['integrate_ok']['goal'] == {'good': 90, 'bad': 75, 'dir': 'up', 'drop_red_pp': 10}
-    assert kpis['human_wait']['goal']['dir'] == 'down' and kpis['tool_fails']['invert']
+    # no tile carries a target threshold; each states only value and change
+    assert all('goal' not in kpi for kpi in kpis.values())
+    assert kpis['tool_fails']['invert']
     # every tile links to a section the model actually carries
     ids = {s['id'] for s in model['sections']}
     assert all(kpis[k]['page'] in ids for k in kpis)
@@ -2092,41 +2089,17 @@ def test_tool_stats_writer_is_the_public_one(tmp_path, monkeypatch):
     assert not target.exists()          # the fake wrote nothing; the real mechanics are file_'s
 
 
-# --- the Overview redesign (20.12): goals, the default window, the spec data ----------------------
+# --- the Overview redesign (20.12): the default window and the spec data --------------------------
 
-def test_overview_goals_are_settings_with_base_defaults(tmp_path, monkeypatch):
-    """The goals ride the tiles as data; the installation file overrides, unreadable JSON keeps the defaults.
-
-    Search: overview goals per installation, report_goals.json override, goals merge model spec
-    """
-    from clacoto.tool_ import tool_stats
-    defaults = tool_stats.tool_stats_overview_goals('')
-    assert defaults['integrate_ok']['good'] == 90 and defaults['not_found']['good'] == 0
-    spot = tmp_path / 'goals.json'
-    spot.write_text('{"integrate_ok": {"good": 92}, "unknown_tile": {"good": 1}, '
-                    '"human_wait": 40}', encoding='utf-8')
-    monkeypatch.setenv('CLACOTO_REPORT_GOALS', str(spot))
-    goals = tool_stats.tool_stats_overview_goals(str(tmp_path))
-    assert goals['integrate_ok']['good'] == 92 and goals['integrate_ok']['bad'] == 75  # merged
-    assert goals['time_poll']['good'] == 10 and goals['time_human']['good'] == 30
-    assert goals['human_wait']['good'] == 40       # a plain number answers the `good` threshold
-    assert 'unknown_tile' not in goals             # a name the spec has no tile for is unread
-    spot.write_text('{ not json', encoding='utf-8')
-    assert tool_stats.tool_stats_overview_goals(str(tmp_path))['integrate_ok']['good'] == 90
-
-
-def test_overview_spec_carries_the_redesign_data(tmp_path, monkeypatch):
+def test_overview_spec_carries_the_redesign_data(tmp_path):
     """Tiles, flags, verdict-fed dots, the compare chart and the grouped table are all in the spec.
 
     Search: overview redesign spec, flags rules data, projects table columns
 
-    The renderer draws what the spec says: six goal tiles linking to their pages, a flags rule
+    The renderer draws what the spec says: six health tiles linking to their pages, a flags rule
     list naming its target pages and culprits, the activity chart with the previous window, and
     the projects table with per-column sources, the spark/status columns and the group/idle flags.
     """
-    from clacoto.tool_ import tool_stats
-    monkeypatch.setattr(tool_stats, 'tool_stats_overview_goals',
-                        lambda root='': tool_stats.TOOL_STATS_OVERVIEW_GOALS)
     secs = {s['id']: s for s in _tool_stats_sections()}
     ov = secs['overview']
     assert ov.get('no_area_titles') and 'kpi_list' not in json.dumps(ov)
@@ -2139,7 +2112,7 @@ def test_overview_spec_carries_the_redesign_data(tmp_path, monkeypatch):
                 'human_wait'):
         tile = widgets[kid]
         assert tile['page'] in section_ids and tile['page_label']
-        assert {'good', 'bad', 'dir'} <= set(tile['goal']), kid
+        assert 'goal' not in tile, kid
     verdict = widgets['verdict']
     assert verdict['type'] == 'verdict' and verdict['flags'] == 'flags'
     assert widgets['human_wait']['source'] == 'time'

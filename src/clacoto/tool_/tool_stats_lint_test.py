@@ -207,8 +207,8 @@ def test_lint_section_lists_repo_rows_and_documents_first_measurement(tmp_path, 
     assert cl['items']['projects']['clacoto']['first_measured'] == \
         time.strftime('%Y-%m-%d', time.localtime(NOW - 2 * 86400))
     assert cl['data_first']
-    goals = next(w for w in cl['widgets'] if w['id'] == 'lint_goals')
-    assert any('First lint measurement:' in line for line in goals['lines'])
+    notes = next(w for w in cl['widgets'] if w['id'] == 'lint_notes')
+    assert any('First lint measurement:' in line for line in notes['lines'])
     kpis = {w['id']: w for w in cl['widgets'] if w['type'] == 'kpi'}
     share = tool_stats_kpi_value(model, 'code_lint', kpis['biggest_rule'], model['days'])
     assert share == 100.0
