@@ -1336,6 +1336,17 @@ def test_expand_uses_the_current_synonym_table():
     assert tf_module._expand('bureaucratic') == ()       # the shipped table again, not the probe
 
 
+def test_prepared_key_counts_every_field_of_a_record():
+    """The corpus keeps whole records on disk, so a change of any field, printed only or weighted, retires it."""
+    for field, value in (('cli', True), ('imports', ('something_new',)), ('summary', 'Do the quokka thing.')):
+        record = _fake_record()
+        bases = _fake_base(record)
+        before = tf_module._prepared_key(bases, False)
+        assert tf_module._prepared_key(bases, False) == before
+        record[field] = value
+        assert tf_module._prepared_key(bases, False) != before, field
+
+
 @pytest.fixture(autouse=True)
 def _synthetic_layer_has_no_installed_tools(request, monkeypatch):
     """A synthetic corpus is the whole world; only the licensed tests see installed tools."""
@@ -1431,14 +1442,3 @@ def _fake_record(**overrides):
               'documentation': ''}
     record.update(overrides)
     return record
-
-
-def test_prepared_key_ignores_fields_the_corpus_never_reads():
-    """An unused field (`imports`) leaves the fingerprint alone; a weighted one retires it."""
-    record = _fake_record()
-    bases = _fake_base(record)
-    before = tf_module._prepared_key(bases, False)
-    record['imports'] = ('something_new',)
-    assert tf_module._prepared_key(bases, False) == before
-    record['summary'] = 'Do the quokka thing.'
-    assert tf_module._prepared_key(bases, False) != before

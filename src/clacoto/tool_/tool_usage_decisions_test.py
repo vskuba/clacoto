@@ -748,6 +748,24 @@ def test_unrelated_signal_still_needs_its_own_row(monkeypatch, fake_encoder):
     assert len(rows) == 2 and rows[1]['occurrences'] == 1
 
 
+def test_nearest_tools_memoizes_per_query_and_search():
+    """The same intent through the same search answers from the cache: one lookup per pair."""
+    from clacoto.tool_.tool_usage_decisions import _NEAREST_TOOLS_CACHE, _nearest_tools
+    _NEAREST_TOOLS_CACHE.clear()
+    calls = []
+
+    def search(query, limit):
+        calls.append(query)
+        return [{'where': 'layer', 'name': 'email_make', 'summary': 'mail address',
+                 'weight': 3.0, 'confidence': 50.0}]
+
+    first = _nearest_tools('make an email address', search)
+    second = _nearest_tools('make an email address', search)
+    assert first == second and calls == ['make an email address']
+    _nearest_tools('make an email address', lambda query, limit: calls.append('other') or [])
+    assert calls[-1] == 'other'  # a different search is a different lookup
+
+
 def _create_row(title, key='fuzzle quokka wamble'):
     """One bare CREATE row for `_merge_signals` (the token key is unrelated to the title on purpose)."""
     return {'id': f'dec-{title[:8]}', 'kind': TOOL_USAGE_DECISION_CREATE, 'key': key,
@@ -808,23 +826,3 @@ def _git_tool(root, stem, born):
     subprocess.run(['git', 'add', file.name], cwd=root, check=True)
     subprocess.run(['git', 'commit', '-qm', 'add'], cwd=root, env=env, check=True)
     return file
-
-
-
-
-def test_nearest_tools_memoizes_per_query_and_search():
-    """The same intent through the same search answers from the cache: one lookup per pair."""
-    from clacoto.tool_.tool_usage_decisions import _NEAREST_TOOLS_CACHE, _nearest_tools
-    _NEAREST_TOOLS_CACHE.clear()
-    calls = []
-
-    def search(query, limit):
-        calls.append(query)
-        return [{'where': 'layer', 'name': 'email_make', 'summary': 'mail address',
-                 'weight': 3.0, 'confidence': 50.0}]
-
-    first = _nearest_tools('make an email address', search)
-    second = _nearest_tools('make an email address', search)
-    assert first == second and calls == ['make an email address']
-    _nearest_tools('make an email address', lambda query, limit: calls.append('other') or [])
-    assert calls[-1] == 'other'  # a different search is a different lookup

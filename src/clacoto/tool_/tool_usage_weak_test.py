@@ -174,12 +174,6 @@ def test_format_prints_the_candidates_table_instead_of_the_raw_list():
     assert 'no tool' in text and '\n  2 |' in text
 
 
-def _find(t, query, project='alpha', session='s1', hits=(), best=0.0, cwd='/tmp/alpha'):
-    """One weak search event of the synthetic journal."""
-    return {'t': t, 'kind': 'find', 'project': project, 'session': session, 'cwd': cwd,
-            'query': query, 'hits': list(hits), 'n': len(hits), 'best': best, 'weak': True}
-
-
 def test_weak_canon_reads_the_synonym_table_once(monkeypatch):
     """The stats refresh folds millions of words; the table is parsed once per unchanged file pair.
 
@@ -200,3 +194,9 @@ def test_weak_canon_reads_the_synonym_table_once(monkeypatch):
     assert tool_usage_weak._weak_canon('chrome') == tool_usage_weak._weak_canon('browser')
     assert tool_usage_weak._weak_canon('chrome') == tool_usage_weak._weak_canon('browser')
     assert len(calls) == 1
+
+
+def _find(t, query, project='alpha', session='s1', hits=(), best=0.0, cwd='/tmp/alpha'):
+    """One weak search event of the synthetic journal."""
+    return {'t': t, 'kind': 'find', 'project': project, 'session': session, 'cwd': cwd,
+            'query': query, 'hits': list(hits), 'n': len(hits), 'best': best, 'weak': True}
