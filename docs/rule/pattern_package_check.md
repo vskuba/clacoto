@@ -128,7 +128,7 @@ sample-plugin = "sample_plugin.data_.data:DATA"
 | `CheckRecord` fields | stop | discovery | one file `check_/checks.py` with a list through `<package>.check_.checks:CHECKS`; a simple name, console-script command, positive limit and string expectations | a check in another place or with an interpreter cannot be trusted to run from the new environment |
 | `DataRecord` fields | stop | discovery | one file `data_/data.py` with a list through `<package>.data_.data:DATA`; relative paths under `home` or `project`, new write command, old read command | a second declaration or a path outside the root can copy or write the wrong data |
 | old read | stop | check | the previous environment reads the new-written copy with the declared command; a failure says the change must go in two releases | data that the previous version cannot read breaks a rollback |
-| no baseline | report | check | a previous version without a declaration and without the new read command is reported as `no baseline yet` by package and data name, never as green | an old version that predates the declaration has nothing to prove against |
+| no baseline | report | check | a previous version without a declaration and without the new read command (or its subcommand) is reported as `no baseline yet` by package and data name, never as green | an old version that predates the declaration has nothing to prove against |
 
 If an answer is red, a command exceeds its limit, a record cannot be read, a copy fails, or
 the previous environment rejects the copy, the release stops before the switch naming the
@@ -160,5 +160,5 @@ kind; do not declare it to silence the rule.
    `no baseline yet` for that package and record; the next release proves the old read.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          184e9b75
+page          fb064c63
 -->

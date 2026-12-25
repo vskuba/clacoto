@@ -62,6 +62,9 @@ _ENV_DROP_NAMES = frozenset((
 _ENV_DROP_PREFIXES = ('CLACOTO_', 'TOOL_USAGE_', 'TOOL_FIND_', 'CLAUDE_PLUGIN_', 'PYTEST_',
                       'PYTHON')
 
+# The program is there and does not know the subcommand: argparse answers so.
+PACKAGE_COMMAND_UNKNOWN = 'exit code 2: that version does not know the command'
+
 
 def deploy_package_checks_record_discover(env_python, timeout, log=None) -> dict:
     """Read checks and data declarations through the environment's installed entry points.
@@ -261,6 +264,9 @@ def _package_data_one(record: DataRecord, new_python, old_python, project_dir,
         why = _run_package_command(
             old_python, read_command, home=home, cwd=home, timeout=record.timeout,
             expect=read_expect)
+        if old_record is None and why == PACKAGE_COMMAND_UNKNOWN:
+            return {'ok': False, 'kind': 'data', 'label': label, 'error': '',
+                    'no_baseline': label}          # the read command is younger than that release
         if why.startswith('timed out'):
             return {'ok': False, 'kind': 'data', 'label': label,
                     'error': f'package {record.package or "?"} data {record.name}: the previous '
@@ -366,6 +372,8 @@ def _run_package_command(python_path, command, *, home, cwd, timeout, stdin='',
         _kill_process_group(proc)
         return f'timed out after {timeout:g} s'
     if proc.returncode != exit_code:
+        if proc.returncode == 2 and 'invalid choice:' in (stderr or ''):
+            return PACKAGE_COMMAND_UNKNOWN
         return f'exit code {proc.returncode} (expected {exit_code})'
     if expect and expect not in (stdout or ''):
         return 'answer did not contain the expected text'

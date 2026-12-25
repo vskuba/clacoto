@@ -208,6 +208,20 @@ def test_no_previous_declaration_uses_new_read_command_in_old_environment(tmp_pa
     assert out['data'] == ['demo store']
 
 
+def test_a_read_command_younger_than_the_old_release_is_no_baseline(tmp_path):
+    """The old program lacks the subcommand: no baseline, unless that release declared the data itself."""
+    (tmp_path / 'store.txt').write_text('old\n', encoding='utf-8')
+    new_python, _ = _env(tmp_path, 'new', {'tool': 'exit 0\n'})
+    old_python, _ = _env(tmp_path, 'old', {
+        'tool': 'echo "tool: error: argument command: invalid choice: \'check\'" >&2\nexit 2\n'})
+    record = DataRecord(name='store', paths=('store.txt',), root='project',
+                        write='tool install', read='tool check', package='demo')
+    out = deploy_package_checks_run([], [record], new_python, old_python, str(tmp_path), [])
+    assert (out['error'], out['data'], out['no_baseline']) == ('', [], ['demo store'])
+    declared = deploy_package_checks_run([], [record], new_python, old_python, str(tmp_path), [record])
+    assert 'the change must go in two releases' in declared['error']
+
+
 def test_checks_run_in_parallel(tmp_path, monkeypatch):
     """Two checks meet at a barrier, so the run must start both before either can finish."""
     barrier = threading.Barrier(2)
