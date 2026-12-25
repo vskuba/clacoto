@@ -17,55 +17,6 @@ from clacoto.tool_.tool_stats_events import (
     _events_installed_units, tool_stats_events_collect, tool_stats_events_machine_sync)
 
 
-def _entry(t: float, message: str, **fields) -> dict:
-    """One kernel journal entry, shaped like `journalctl -k -o json` answers."""
-    entry = {'__REALTIME_TIMESTAMP': str(int(t * 1e6)), 'MESSAGE': message,
-             '_TRANSPORT': 'kernel', 'SYSLOG_IDENTIFIER': 'kernel'}
-    entry.update(fields)
-    return entry
-
-
-def _user_entry(t: float, message: str, unit: str, message_id: str) -> dict:
-    """One user-journal unit line: `_SYSTEMD_UNIT=user@1000.service`, `_COMM=systemd`, the
-    unit in `USER_UNIT`, and a systemd `MESSAGE_ID`."""
-    return {'__REALTIME_TIMESTAMP': str(int(t * 1e6)), 'MESSAGE': message,
-            'MESSAGE_ID': message_id, 'USER_UNIT': unit, '_SYSTEMD_UNIT': 'user@1000.service',
-            '_COMM': 'systemd'}
-
-
-def _fake_journalctl(kernel: list, user: list, calls: list = None):
-    """A `run(argv)` answering JSON lines for the kernel scope or the user scope."""
-    def run(argv, timeout=10):
-        if calls is not None:
-            calls.append(list(argv))
-        if '-k' in argv:
-            return 0, '\n'.join(json.dumps(one) for one in kernel)
-        return 0, '\n'.join(json.dumps(one) for one in user)
-    return run
-
-
-def _sync(tmp_path, kernel, user, calls=None, now=1_700_000_100.0, since=1_700_000_000.0,
-          units=set()):
-    """One machine sync against the temp journal and temp cache."""
-    return tool_stats_events_machine_sync(journal_path=str(tmp_path / 'journal.jsonl'),
-                                          cache_path=str(tmp_path / 'cache.json'),
-                                          run=_fake_journalctl(kernel, user, calls),
-                                          now=now, since=since, units=units)
-
-
-def _payload(row):
-    """The synced payload without the deterministic key."""
-    return {key: value for key, value in row['payload'].items() if key != 'key'}
-
-
-def _section(tmp_path):
-    """The section collect over the temp journal alone (no journalctl)."""
-    journal = clacoto_journal_load(str(tmp_path / 'journal.jsonl'))
-    data, items = {}, {}
-    tool_stats_events_collect(journal, data, items)
-    return data, items
-
-
 def test_kernel_oom_kill_names_the_process_pid_limit_and_unit(tmp_path):
     """A real group OOM kill line: the task, its pid, `group` limit and the last part of
     `oom_memcg` (the unit that was killed). The other OOM lines of the same kill do not
@@ -167,38 +118,38 @@ def test_user_service_events_match_message_id_and_installed_unit(tmp_path):
     matter, a foreign unit is skipped, and another message id is not a service event."""
     user = [
         _user_entry(1_700_000_000.0,
-                    "clacoto-dashboard.service: Failed with result 'exit-code'.",
-                    'clacoto-dashboard.service', EVENTS_MESSAGE_UNIT_FAILED),
+                    "clacoto-example.service: Failed with result 'exit-code'.",
+                    'clacoto-example.service', EVENTS_MESSAGE_UNIT_FAILED),
         _user_entry(1_700_000_001.0,
-                    'clacoto-dashboard.service: Scheduled restart job, restart counter is at 10.',
-                    'clacoto-dashboard.service', EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED),
-        _user_entry(1_700_000_002.0, 'clacoto-dashboard.service: Started',
-                    'clacoto-dashboard.service', '39f53479d3a045ac8e11786248231fbf'),
+                    'clacoto-example.service: Scheduled restart job, restart counter is at 10.',
+                    'clacoto-example.service', EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED),
+        _user_entry(1_700_000_002.0, 'clacoto-example.service: Started',
+                    'clacoto-example.service', '39f53479d3a045ac8e11786248231fbf'),
         _user_entry(1_700_000_003.0, "other.service: Failed with result 'exit-code'.",
                     'other.service', EVENTS_MESSAGE_UNIT_FAILED),
-        _user_entry(1_700_000_004.0, 'Failed to start clacoto-dashboard.service.',
-                    'clacoto-dashboard.service', ''),
+        _user_entry(1_700_000_004.0, 'Failed to start clacoto-example.service.',
+                    'clacoto-example.service', ''),
     ]
-    found = _sync(tmp_path, [], user, units={'clacoto-dashboard.service'})
+    found = _sync(tmp_path, [], user, units={'clacoto-example.service'})
     assert found[0]['project'] == TOOL_STATS_LAYER_BUCKET
     assert [(one['t'], _payload(one)) for one in found] == [
-        (1_700_000_000.0, {'unit': 'clacoto-dashboard.service', 'state': 'failed'}),
-        (1_700_000_001.0, {'unit': 'clacoto-dashboard.service', 'state': 'restart_scheduled'})]
+        (1_700_000_000.0, {'unit': 'clacoto-example.service', 'state': 'failed'}),
+        (1_700_000_001.0, {'unit': 'clacoto-example.service', 'state': 'restart_scheduled'})]
     _, items = _section(tmp_path)
     rows = sorted(items['events'].values(), key=lambda one: one['t'])
     assert [(one['title'], one['level']) for one in rows] == [
-        ('clacoto-dashboard.service failed', 'bad'),
-        ('clacoto-dashboard.service: restart scheduled', 'warn')]
+        ('clacoto-example.service failed', 'bad'),
+        ('clacoto-example.service: restart scheduled', 'warn')]
 
 
 def test_user_read_asks_journalctl_by_message_id_and_installed_units(tmp_path):
     """The user read filters by the two systemd message ids and by the installed units."""
     calls = []
-    _sync(tmp_path, [], [], calls, units={'clacoto-dashboard.service'})
+    _sync(tmp_path, [], [], calls, units={'clacoto-example.service'})
     user = next(argv for argv in calls if '--user' in argv)
     assert f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_FAILED}' in user
     assert f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED}' in user
-    assert 'USER_UNIT=clacoto-dashboard.service' in user
+    assert 'USER_UNIT=clacoto-example.service' in user
     assert '-n' not in user
 
 
@@ -208,10 +159,10 @@ def test_installed_units_come_from_the_user_unit_directory(tmp_path, monkeypatch
     config = tmp_path / 'config'
     unit_dir = config / 'systemd' / 'user'
     unit_dir.mkdir(parents=True)
-    for name in ('clacoto-dashboard.service', 'ds-watch.service'):
+    for name in ('clacoto-example.service', 'ds-watch.service'):
         (unit_dir / name).write_text('[Unit]\n', encoding='utf-8')
     monkeypatch.setenv('XDG_CONFIG_HOME', str(config))
-    assert {'clacoto-dashboard.service', 'ds-watch.service'} <= _events_installed_units()
+    assert {'clacoto-example.service', 'ds-watch.service'} <= _events_installed_units()
 
 
 def test_the_cursor_is_the_end_of_the_interval_not_the_last_event(tmp_path):
@@ -295,10 +246,6 @@ def test_no_journalctl_is_silently_nothing(tmp_path):
                                           units=set()) == []
 
 
-def _row(t, kind, payload, cwd='', project=''):
-    return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}
-
-
 def test_collect_reads_only_the_journal_and_buckets_by_area_level_project():
     """Each journal row lands in its area/level; machine rows are ordinary journal rows and
     their envelope project is the bucket; buckets count by area and by level."""
@@ -364,3 +311,56 @@ def test_collect_hour_pass_uses_the_hour_bucket_key():
     hour = tool_stats_base_hour_key(1_700_000_000.0)
     assert list(data) == [hour]                     # the epoch's local hour bucket
     assert data[hour][TOOL_STATS_HOST_BUCKET]['events'] == 1
+
+
+def _row(t, kind, payload, cwd='', project=''):
+    return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}
+
+
+def _entry(t: float, message: str, **fields) -> dict:
+    """One kernel journal entry, shaped like `journalctl -k -o json` answers."""
+    entry = {'__REALTIME_TIMESTAMP': str(int(t * 1e6)), 'MESSAGE': message,
+             '_TRANSPORT': 'kernel', 'SYSLOG_IDENTIFIER': 'kernel'}
+    entry.update(fields)
+    return entry
+
+
+def _user_entry(t: float, message: str, unit: str, message_id: str) -> dict:
+    """One user-journal unit line: `_SYSTEMD_UNIT=user@1000.service`, `_COMM=systemd`, the
+    unit in `USER_UNIT`, and a systemd `MESSAGE_ID`."""
+    return {'__REALTIME_TIMESTAMP': str(int(t * 1e6)), 'MESSAGE': message,
+            'MESSAGE_ID': message_id, 'USER_UNIT': unit, '_SYSTEMD_UNIT': 'user@1000.service',
+            '_COMM': 'systemd'}
+
+
+def _fake_journalctl(kernel: list, user: list, calls: list = None):
+    """A `run(argv)` answering JSON lines for the kernel scope or the user scope."""
+    def run(argv, timeout=10):
+        if calls is not None:
+            calls.append(list(argv))
+        if '-k' in argv:
+            return 0, '\n'.join(json.dumps(one) for one in kernel)
+        return 0, '\n'.join(json.dumps(one) for one in user)
+    return run
+
+
+def _sync(tmp_path, kernel, user, calls=None, now=1_700_000_100.0, since=1_700_000_000.0,
+          units=set()):
+    """One machine sync against the temp journal and temp cache."""
+    return tool_stats_events_machine_sync(journal_path=str(tmp_path / 'journal.jsonl'),
+                                          cache_path=str(tmp_path / 'cache.json'),
+                                          run=_fake_journalctl(kernel, user, calls),
+                                          now=now, since=since, units=units)
+
+
+def _payload(row):
+    """The synced payload without the deterministic key."""
+    return {key: value for key, value in row['payload'].items() if key != 'key'}
+
+
+def _section(tmp_path):
+    """The section collect over the temp journal alone (no journalctl)."""
+    journal = clacoto_journal_load(str(tmp_path / 'journal.jsonl'))
+    data, items = {}, {}
+    tool_stats_events_collect(journal, data, items)
+    return data, items

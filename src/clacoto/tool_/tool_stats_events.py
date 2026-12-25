@@ -119,6 +119,32 @@ def tool_stats_events_machine_sync(journal_path: str = '', cache_path: str = '',
     return written
 
 
+def tool_stats_events_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
+    """Fill the Events section's per-day×project buckets and `items.events` from the journal
+    rows alone (machine events were written there by the sync); `data`/`items` are the
+    section's own dicts (filled in place).
+
+    Search: collect events section buckets, events by area and level, items events newest first.
+
+    `bucket_key` — an optional epoch→key callable overriding the day bucket (the rolling-24 h
+    pass passes `tool_stats_base_hour_key`); default: the local day key. `items.events` holds
+    at most `EVENTS_ITEMS_CAP` rows, newest first, each `{t, at, area, level, project, title,
+    detail}`. The hour pass re-runs this on the recent rows, so a row's key is its content:
+    the same event stands as one item in both passes.
+    """
+    _key = bucket_key or tool_stats_base_day_key
+    records = []
+    for event in journal:
+        record = _events_journal_record(event)
+        if record:
+            records.append(record)
+    records.sort(key=lambda rec: rec['t'], reverse=True)
+    for rec in records:
+        _events_bucket(rec, data, _key)
+        _events_item(rec, items)
+    _events_cap_items(items)
+
+
 def _events_machine_calls(floor: float, now: float, units: set) -> list:
     """The `journalctl` calls of one sync: the kernel grep and, with installed units, the user
     lines filtered by the two systemd message ids and those units."""
@@ -335,32 +361,6 @@ def _events_disk_line(message: str) -> dict | None:
     if match and 'error' in message.lower():
         return {'device': match.group(2), 'what': 'filesystem error'}
     return None
-
-
-def tool_stats_events_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
-    """Fill the Events section's per-day×project buckets and `items.events` from the journal
-    rows alone (machine events were written there by the sync); `data`/`items` are the
-    section's own dicts (filled in place).
-
-    Search: collect events section buckets, events by area and level, items events newest first.
-
-    `bucket_key` — an optional epoch→key callable overriding the day bucket (the rolling-24 h
-    pass passes `tool_stats_base_hour_key`); default: the local day key. `items.events` holds
-    at most `EVENTS_ITEMS_CAP` rows, newest first, each `{t, at, area, level, project, title,
-    detail}`. The hour pass re-runs this on the recent rows, so a row's key is its content:
-    the same event stands as one item in both passes.
-    """
-    _key = bucket_key or tool_stats_base_day_key
-    records = []
-    for event in journal:
-        record = _events_journal_record(event)
-        if record:
-            records.append(record)
-    records.sort(key=lambda rec: rec['t'], reverse=True)
-    for rec in records:
-        _events_bucket(rec, data, _key)
-        _events_item(rec, items)
-    _events_cap_items(items)
 
 
 def _events_journal_record(event: dict) -> dict | None:

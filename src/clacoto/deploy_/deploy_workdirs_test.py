@@ -293,6 +293,24 @@ def test_cleanup_sweeps_the_registered_scratch_of_this_process(tmp_path):
     assert wd.deploy_workdirs_cleanup() == []
 
 
+def test_guard_journals_a_machine_disk_row_when_the_volume_is_full(tmp_path, monkeypatch):
+    """A stopped step writes one `machine.disk` row: the repo, the free and the need."""
+    from clacoto.clacoto import clacoto_journal
+    base = tmp_path / 'base'
+    land = base / 'repo-land'
+    land.mkdir(parents=True)
+    seen = []
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kw: seen.append((kind, payload)))
+    monkeypatch.setattr(wd, 'deploy_workdirs_space',
+                        lambda path, min_free_gb=2.0, probe_bytes=0:
+                        {'ok': False, 'free': 5 * 10**8, 'error': 'free space 0.5 GB'})
+    monkeypatch.setattr(wd, 'deploy_workdirs_sizes', lambda root: {'rows': [], 'bytes': 0})
+    with pytest.raises(RuntimeError):
+        wd.deploy_workdirs_guard(land, tool='deploy_integrate', min_free_gb=2.0)
+    assert seen == [('machine.disk', {'repo': 'repo', 'free_gb': 0.5, 'need_gb': 2.0})]
+
+
 def _owner(path: Path, pid: int, started: float) -> None:
     """Write an owner marker as a run would have left it."""
     (path / wd.DEPLOY_WORKDIRS_OWNER_FILE).write_text(
@@ -323,21 +341,3 @@ def _scratch_dirs(root) -> list:
     """
     return sorted(str(one.relative_to(root)) for one in Path(root).rglob('*')
                   if one.is_dir() and re.fullmatch(r'(?:base|matrix)-[A-Za-z0-9_]{8}', one.name))
-
-
-def test_guard_journals_a_machine_disk_row_when_the_volume_is_full(tmp_path, monkeypatch):
-    """A stopped step writes one `machine.disk` row: the repo, the free and the need."""
-    from clacoto.clacoto import clacoto_journal
-    base = tmp_path / 'base'
-    land = base / 'repo-land'
-    land.mkdir(parents=True)
-    seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
-                        lambda kind, payload, **kw: seen.append((kind, payload)))
-    monkeypatch.setattr(wd, 'deploy_workdirs_space',
-                        lambda path, min_free_gb=2.0, probe_bytes=0:
-                        {'ok': False, 'free': 5 * 10**8, 'error': 'free space 0.5 GB'})
-    monkeypatch.setattr(wd, 'deploy_workdirs_sizes', lambda root: {'rows': [], 'bytes': 0})
-    with pytest.raises(RuntimeError):
-        wd.deploy_workdirs_guard(land, tool='deploy_integrate', min_free_gb=2.0)
-    assert seen == [('machine.disk', {'repo': 'repo', 'free_gb': 0.5, 'need_gb': 2.0})]

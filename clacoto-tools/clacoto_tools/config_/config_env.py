@@ -565,6 +565,10 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('HOME', 'the home directory (the OS variable expanduser resolves)', owner='(os)'),
     ConfigEnvVar('XDG_DATA_HOME', 'the freedesktop data home; the plugin cache trash lives '
                  'under its Trash folder', default='~/.local/share', owner='(os)'),
+    ConfigEnvVar('XDG_CACHE_HOME', 'the freedesktop cache home; the machine-event cursor lives '
+                 'under its clacoto folder', default='~/.cache', owner='(os)'),
+    ConfigEnvVar('XDG_CONFIG_HOME', 'the freedesktop config home; the installed user unit files '
+                 'live under its systemd/user folder', default='~/.config', owner='(os)'),
     ConfigEnvVar('PATH', 'the executable search path (the OS variable)', owner='(os)'),
     ConfigEnvVar('TMPDIR', 'the temporary directory the stray-file gate blesses', owner='hooks/claude_hook/gate/'),
     ConfigEnvVar('ANDROID_HOME', 'the Android SDK home the emulator search reads', owner='adb_/adb_emu.py'),

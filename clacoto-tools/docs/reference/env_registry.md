@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 198 exact variables and 14 open families.
+The layer declares 200 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -210,6 +210,8 @@ extension installed (`docs/rule/ecosystem.md`).
 | `SHELL` | the login shell the session switch invokes | `(empty)` | no | claude_/session.py | no | — |
 | `HOME` | the home directory (the OS variable expanduser resolves) | `(empty)` | no | (os) | no | — |
 | `XDG_DATA_HOME` | the freedesktop data home; the plugin cache trash lives under its Trash folder | `~/.local/share` | no | (os) | no | — |
+| `XDG_CACHE_HOME` | the freedesktop cache home; the machine-event cursor lives under its clacoto folder | `~/.cache` | no | (os) | no | — |
+| `XDG_CONFIG_HOME` | the freedesktop config home; the installed user unit files live under its systemd/user folder | `~/.config` | no | (os) | no | — |
 | `PATH` | the executable search path (the OS variable) | `(empty)` | no | (os) | no | — |
 | `TMPDIR` | the temporary directory the stray-file gate blesses | `(empty)` | no | hooks/claude_hook/gate/ | no | — |
 | `ANDROID_HOME` | the Android SDK home the emulator search reads | `(empty)` | no | adb_/adb_emu.py | no | — |

@@ -2140,6 +2140,37 @@ def test_shared_git_state_and_profile_fill(tmp_path):
     assert env['GIT_AUTHOR_NAME'] == env['GIT_COMMITTER_NAME'] == 'A'
 
 
+def test_bump_release_events_write_one_row_per_package(monkeypatch, tmp_path):
+    """A bumped release writes one `deploy.release` row per package, old -> new."""
+    from clacoto.clacoto import clacoto_journal
+    from clacoto.deploy_ import deploy_integrate
+    seen = []
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kw: seen.append((kind, payload)))
+    deploy_integrate._bump_release_events(tmp_path / 'clacoto', {
+        'releases': [{'package': 'core', 'old': '1.0', 'new': '1.1'},
+                     {'package': 'tools', 'old': '2.0', 'new': '2.1'}]})
+    assert seen == [
+        ('deploy.release', {'repo': 'clacoto', 'action': 'release', 'package': 'core',
+                            'version_from': '1.0', 'version_to': '1.1', 'result': 'released'}),
+        ('deploy.release', {'repo': 'clacoto', 'action': 'release', 'package': 'tools',
+                            'version_from': '2.0', 'version_to': '2.1', 'result': 'released'})]
+
+
+def test_bump_release_events_of_a_tag_name_the_declared_version(monkeypatch, tmp_path):
+    """A `--no-bump` tag only names the declared version: from and to are the same."""
+    from clacoto.clacoto import clacoto_journal
+    from clacoto.deploy_ import deploy_integrate
+    seen = []
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kw: seen.append((kind, payload)))
+    deploy_integrate._bump_release_events(tmp_path / 'clacoto', {
+        'releases': [{'package': 'core', 'version': '1.2', 'tag': 'v1.2', 'tagged': True}]})
+    assert seen == [('deploy.release', {'repo': 'clacoto', 'action': 'release', 'package': 'core',
+                                        'version_from': '1.2', 'version_to': '1.2',
+                                        'result': 'tagged'})]
+
+
 def _counters_repo(tmp_path) -> Path:
     """A synthetic repo carrying the two shared-counter files at level 5, names two, version 8."""
     repo = _repo(tmp_path)
@@ -2444,39 +2475,7 @@ def _git(repo, *args) -> str:
 
 
 
-
 def _member_wt(tmp_path):
     """A worktree of the monorepo: the workspace member stands in it."""
     (tmp_path / 'clacoto-tools' / 'clacoto_tools').mkdir(parents=True)
     return tmp_path
-
-
-def test_bump_release_events_write_one_row_per_package(monkeypatch, tmp_path):
-    """A bumped release writes one `deploy.release` row per package, old -> new."""
-    from clacoto.clacoto import clacoto_journal
-    from clacoto.deploy_ import deploy_integrate
-    seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
-                        lambda kind, payload, **kw: seen.append((kind, payload)))
-    deploy_integrate._bump_release_events(tmp_path / 'clacoto', {
-        'releases': [{'package': 'core', 'old': '1.0', 'new': '1.1'},
-                     {'package': 'tools', 'old': '2.0', 'new': '2.1'}]})
-    assert seen == [
-        ('deploy.release', {'repo': 'clacoto', 'action': 'release', 'package': 'core',
-                            'version_from': '1.0', 'version_to': '1.1', 'result': 'released'}),
-        ('deploy.release', {'repo': 'clacoto', 'action': 'release', 'package': 'tools',
-                            'version_from': '2.0', 'version_to': '2.1', 'result': 'released'})]
-
-
-def test_bump_release_events_of_a_tag_name_the_declared_version(monkeypatch, tmp_path):
-    """A `--no-bump` tag only names the declared version: from and to are the same."""
-    from clacoto.clacoto import clacoto_journal
-    from clacoto.deploy_ import deploy_integrate
-    seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
-                        lambda kind, payload, **kw: seen.append((kind, payload)))
-    deploy_integrate._bump_release_events(tmp_path / 'clacoto', {
-        'releases': [{'package': 'core', 'version': '1.2', 'tag': 'v1.2', 'tagged': True}]})
-    assert seen == [('deploy.release', {'repo': 'clacoto', 'action': 'release', 'package': 'core',
-                                        'version_from': '1.2', 'version_to': '1.2',
-                                        'result': 'tagged'})]
