@@ -5,7 +5,7 @@ parse, events items newest first, events cap 2000.
 """
 import json
 
-from clacoto.tool_.tool_stats_base import tool_stats_base_hour_key
+from clacoto.tool_.tool_stats_base import TOOL_STATS_LAYER_BUCKET, tool_stats_base_hour_key
 from clacoto.tool_.tool_stats_events import (EVENTS_ITEMS_CAP, tool_stats_events_collect,
                                              tool_stats_events_machine_collect)
 
@@ -48,7 +48,8 @@ def test_kernel_oom_kill_names_the_process_pid_limit_and_unit(tmp_path):
                                               run=_fake_journalctl(kernel, []),
                                               now=1_700_000_100.0, since=1_700_000_000.0,
                                               units=set())
-    assert found == [{'t': 1_700_000_000.0, 'kind': 'machine.oom', 'project': 'Machine',
+    assert found == [{'t': 1_700_000_000.0, 'kind': 'machine.oom',
+                      'project': TOOL_STATS_LAYER_BUCKET,
                       'payload': {'name': 'chrome', 'pid': 420872, 'limit': 'group',
                                   'unit': 'clacoto-tests-374844-1798156391510477931.scope'}}]
 
@@ -77,6 +78,40 @@ def test_kernel_read_asks_journalctl_for_the_oom_lines_not_the_newest_lines(tmp_
     kernel = next(argv for argv in calls if '-k' in argv)
     assert any(one.startswith('--grep=') and 'oom-kill:' in one for one in kernel)
     assert '-n' not in kernel
+
+
+def test_oom_cause_is_named_in_words_and_the_probe_is_info(tmp_path):
+    """A test-run scope says "a test run" in the layer's bucket; a probe is a deliberate
+    probe at info (no alarm); any other unit is named, bad; the machine itself is the machine."""
+    kernel = [
+        _entry(1_700_000_000.0,
+               'oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/user.slice/user-1000.slice/'
+               'user@1000.service/app.slice/clacoto-tests-1-2.scope,task=chrome,pid=1,uid=1000'),
+        _entry(1_700_000_001.0,
+               'oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/user.slice/user-1000.slice/'
+               'user@1000.service/app.slice/clacoto-probe-oom.scope,task=python,pid=2,uid=1000'),
+        _entry(1_700_000_002.0,
+               'oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg=/user.slice/user-1000.slice/'
+               'user@1000.service/app.slice/run-p99-i1.scope,task=node,pid=3,uid=1000'),
+        _entry(1_700_000_003.0,
+               'oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,'
+               'mems_allowed=0,global_oom,task_memcg=/,task=bash,pid=4,uid=1000'),
+    ]
+    found = tool_stats_events_machine_collect(cache_path=str(tmp_path / 'cache.json'),
+                                              run=_fake_journalctl(kernel, []),
+                                              now=1_700_000_100.0, since=1_700_000_000.0,
+                                              units=set())
+    assert [one['project'] for one in found] == [
+        TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LAYER_BUCKET, 'Machine', 'Machine']
+    data, items = {}, {}
+    tool_stats_events_collect([], data, items, machine=found)
+    rows = sorted(items['events'].values(), key=lambda one: one['t'])
+    assert [(one['title'], one['level']) for one in rows] == [
+        ('chrome was killed: a test run reached the memory limit', 'bad'),
+        ('python was killed: a deliberate probe reached the memory limit', 'info'),
+        ('node was killed: run-p99-i1.scope reached the memory limit', 'bad'),
+        ('bash was killed: the machine ran out of memory', 'bad'),
+    ]
 
 
 def test_kernel_disk_lines_become_disk_events(tmp_path):
@@ -170,7 +205,7 @@ def test_collect_buckets_by_day_and_project_with_area_and_level_counts():
     rows = list(items['events'].values())
     assert [row['title'] for row in rows] == [
         'clacoto-gateway.service failed',
-        'python was killed: its group reached the memory limit',
+        'python was killed: app-foo.service reached the memory limit',
         'the disk ran below its warning line',
         'setting theme changed',
         'rollback to clacoto 1.0',

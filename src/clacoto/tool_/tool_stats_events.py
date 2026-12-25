@@ -26,7 +26,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, tool_stats_base_day_key,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
+                                           tool_stats_base_day_key,
                                            tool_stats_base_hour_key,
                                            _tool_stats_project_for_cwd)
 
@@ -36,6 +37,9 @@ EVENTS_LEVELS = ('bad', 'warn', 'info')
 # The project bucket of a machine fact: no stored fact names a project for a kernel line or a
 # user unit, so the machine speaks for itself.
 EVENTS_MACHINE_BUCKET = 'Machine'
+# The unit prefixes of the layer's own scopes and services: a test run, a probe or a service
+# the layer installed belongs to the layer's bucket, the rest is the host's.
+EVENTS_LAYER_UNIT_PREFIXES = ('clacoto-', 'claude-')
 # How many `items.events` rows the page keeps, newest first.
 EVENTS_ITEMS_CAP = 2000
 # The first machine read looks back this far; later reads start at the stored cursor.
@@ -164,7 +168,8 @@ def _events_machine_entry(scope: str, entry: dict, units: set, failed_units: set
     if scope == 'kernel':
         killed = _events_oom_kill(message)
         if killed:
-            return {'t': t, 'kind': 'machine.oom', 'project': EVENTS_MACHINE_BUCKET,
+            cause = _events_oom_cause(killed['unit'])
+            return {'t': t, 'kind': 'machine.oom', 'project': cause['project'],
                     'payload': killed}
         disk = _events_disk_line(message)
         if disk:
@@ -221,6 +226,19 @@ def _events_oom_kill(message: str) -> dict | None:
     return {'name': name, 'pid': pid,
             'limit': 'group' if fields.get('constraint') == 'CONSTRAINT_MEMCG' else 'machine',
             'unit': unit}
+
+
+def _events_oom_cause(unit: str) -> dict:
+    """Who caused an OOM kill, in words: the layer's test run, the layer's deliberate probe
+    (info, no alarm), or the unit that ran — its name. Returns `{who, level, project}`."""
+    unit = str(unit or '')
+    if unit.startswith('clacoto-tests-'):
+        return {'who': 'a test run', 'level': 'bad', 'project': TOOL_STATS_LAYER_BUCKET}
+    if unit.startswith('clacoto-probe-'):
+        return {'who': 'a deliberate probe', 'level': 'info', 'project': TOOL_STATS_LAYER_BUCKET}
+    if unit:
+        return {'who': unit, 'level': 'bad', 'project': EVENTS_MACHINE_BUCKET}
+    return {'who': 'the machine', 'level': 'bad', 'project': EVENTS_MACHINE_BUCKET}
 
 
 def _events_disk_line(message: str) -> dict | None:
@@ -331,13 +349,20 @@ def _events_machine_record(event: dict) -> dict | None:
         return None
     project = str(event.get('project') or '') or EVENTS_MACHINE_BUCKET
     if kind == 'machine.oom':
+        cause = _events_oom_cause(payload.get('unit'))
+        name = str(payload.get('name') or '')
         if str(payload.get('limit') or '') == 'group':
-            title = f"{payload.get('name') or ''} was killed: its group reached the memory limit"
+            title = f"{name} was killed: {cause['who']} reached the memory limit"
         else:
-            title = f"{payload.get('name') or ''} was killed: the machine ran out of memory"
-        return _events_record(t, 'Memory', 'bad', project, title,
-                              f"unit {payload.get('unit') or 'machine'}" if payload.get('unit')
-                              else 'whole machine')
+            title = f"{name} was killed: the machine ran out of memory"
+            if cause['who'] != 'the machine':
+                title += f" during {cause['who']}"
+        detail = f"pid {payload.get('pid')}" if payload.get('pid') else ''
+        if payload.get('unit'):
+            detail = f"{detail}, unit {payload.get('unit')}" if detail else \
+                f"unit {payload.get('unit')}"
+        return _events_record(t, 'Memory', cause['level'],
+                              str(event.get('project') or '') or cause['project'], title, detail)
     if kind == 'machine.service':
         if str(payload.get('state') or '') == 'failed':
             return _events_record(t, 'Services', 'bad', project,
