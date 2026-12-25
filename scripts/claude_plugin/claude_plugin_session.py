@@ -37,7 +37,8 @@ import shlex
 import shutil
 from pathlib import Path
 
-from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_ROOT,
+from claude_plugin.claude_plugin_launcher import (CLAUDE_PLUGIN_LAUNCHER_MARKS,
+                                                   CLAUDE_PLUGIN_ROOT,
                                                    claude_plugin_launcher_data_dir,
                                                    claude_plugin_launcher_everywhere,
                                                    claude_plugin_launcher_project)
@@ -121,7 +122,7 @@ def claude_plugin_session_say(cwd=None, payload=None) -> str:
     if offer:
         return '\n'.join(part for part in (offer, venv_line) if part)
     _register_project(cwd, registry_data)   # an installed project registers itself, silently
-    root = claude_plugin_launcher_project(cwd)
+    root = _launcher_project(cwd, registry_data)
     if root is None:
         if claude_plugin_launcher_everywhere():       # the checkpoints are on everywhere
             reminder = CLAUDE_PLUGIN_SESSION_REMINDER.replace(
@@ -138,6 +139,22 @@ def claude_plugin_session_say(cwd=None, payload=None) -> str:
 
 
 # ------------------------------------------------------------------ internals
+
+def _launcher_project(cwd, registry_data):
+    """The project root for the hook; a known main checkout answers without the launcher's git call."""
+    if cwd:
+        try:
+            real = str(Path(cwd).resolve())
+        except (OSError, RuntimeError):
+            real = ''
+        if registry_data and (real in registry_data['projects']
+                              or real in registry_data['declined']):
+            here = Path(real)
+            if any((here / mark).is_dir() for mark in CLAUDE_PLUGIN_LAUNCHER_MARKS):
+                return here
+            return None
+    return claude_plugin_launcher_project(cwd)
+
 
 def _registry_data():
     """One read of the machine registry for the whole SessionStart call; None when it is unavailable."""

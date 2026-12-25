@@ -157,7 +157,7 @@ def test_session_common_case_reads_registry_once_without_git(tmp_path, monkeypat
     monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
     monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
     monkeypatch.setattr(claude_plugin_session, 'claude_plugin_launcher_project',
-                        lambda cwd=None: None)
+                        lambda cwd=None: (_ for _ in ()).throw(AssertionError('launcher git')))
     installed = _installed_repo(tmp_path / 'installed')
     reg.project_registry_register(installed)
     declined = _git_repo(tmp_path / 'declined')

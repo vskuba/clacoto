@@ -111,8 +111,8 @@ declined root, an installed project, a linked worktree of a declined repository,
 checkout outside git, the layer or a plugin checkout, and a payload with
 `agent_id`/`agent_type`. The SessionStart payload has no headless field, so headless is
 not filtered. The hook reads the registry once and shares
-the read between registration and the offer check: a registered or declined root needs no
-git call from the registry.
+the read between registration and the offer check: a registered or declined main checkout
+needs no git call at all.
 
 For a project, the text is the four-line `CLAUDE_PLUGIN_SESSION_CONTEXT` (a header and three
 numbered items) unless `CLAUDE.md` already contains `clacoto:begin`, plus the venv line. For
@@ -155,7 +155,7 @@ frees a second release.
   `agent_type` mark a subagent or teammate instead.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2cc94913
+page          08b81313
 claude_plugin_hook 923fc9fb
 claude_plugin_hooks 23b99389
 claude_plugin_launcher 2e69f857

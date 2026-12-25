@@ -85,8 +85,8 @@ git it prints `not a git checkout: <folder>` and exits `2`.
   declined repository; and a session whose hook payload carries `agent_id` or
   `agent_type` (subagent or teammate). The SessionStart payload has no headless field,
   so headless is not distinguished.
-- Speed: the common case — a registered or declined root — is one read of the file and
-  no git call; the hook shares that read between registration and the offer check.
+- Speed: the common case — a registered or declined main checkout — is one read of the
+  file and no git call; the hook shares that read between registration and the offer check.
 
 The report takes its project names from the registry; the glob scan only fills a
 missing registry once, so existing installations appear by themselves. An existing
@@ -103,6 +103,6 @@ registry without an installed project means there are no projects.
 | A headless session still gets the offer | The SessionStart input has no headless field; only `agent_id`/`agent_type` mark a subagent, so headless is not filtered. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          aa8ea5a4
+page          2e5c10f6
 project_registry e6a5f22a  unverified
 -->
