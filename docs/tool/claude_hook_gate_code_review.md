@@ -4,7 +4,7 @@
 > session, and when three unseen files gather it asks the agent to review them against the
 > code rules. It cannot cancel the edit, and it says so.
 
-Search: code review gate, three code files checkpoint, PostToolUse review batch, review items mechanical checks
+Search: code review gate, three code files checkpoint, PostToolUse review batch, review questions after an edit
 
 ## 1. Purpose
 
@@ -58,27 +58,17 @@ The text starts:
 
 It names the rules file, then says `Do not cancel the edit — it succeeded,` and
 `it must be looked at:`, lists up to six files (`CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN`, then
-`… and N more`), and asks what to check for the touched functionality. Items 1–9 cover:
-1. smeared functionality; 2. DDD/SOLID/GRASP and names; 3. Cyrillic in names; 4. tool
-pattern and order; 5. the core/tools boundary; 6. dead code left by the edit; 7. current
-documentation; 8. spelling; 9. overengineering. The remark ends with the instruction to give
+`… and N more`), and asks what to check for the touched functionality. Items 1–6 cover:
+1. smeared functionality; 2. DDD/SOLID/GRASP and names; 3. dead code left by the edit;
+4. current documentation; 5. spelling; 6. overengineering. The remark ends with the instruction to give
 a verdict on every item and the line `release: CLAUDE_GATE_CODE_REVIEW_PASS=1.`
 
-Four items have mechanical checks, counted by the gate before speaking: item 3
-`tool_typo_cyrillic`, item 4 `code_lint(cyrillic=False)`, item 5 `code_deps_layers`, and
-item 9 `code_overengineering`. The first three run on `.py` files; overengineering also
-parses `.php` through the project's PHP parser. `tool_typo_cyrillic` looks at the function
-or key name itself; `code_cyrillic` looks inside the body, so a Cyrillic name over a Latin
-body passes the latter. Findings are capped at five for items 3, 5 and 9
-(`CLAUDE_HOOK_GATE_CODE_REVIEW_FOUND`); item 4 prints the whole `code_lint_format` report
-without a cap. Spelling is not counted: it needs a corpus and costs
-seconds per run, so the remark names the command and leaves the judgment to the editor.
-Overengineering is judged on the whole batch file, not only the edit, because wrapping grows
-through edits. The gate does not judge whether functionality is smeared or dead; it lists
-files and commands, and the editor decides. JavaScript is judged by eye. The remark names
-commands such as `code_.code_impact`, `code_.code_import`, `code_.code_dead`,
-`commit_.commit_scope`, `dictionary_spell_check_ru`, `tool_typo --cyrillic` and
-`code_overengineering`.
+⚠ The gate runs no checks. The mechanical rules (lekalo14, names, layers, Cyrillic) are
+checked once, before the tests of a landing ([`deploy_ship.md`](../guide/deploy_ship.md)); a
+hook that repeated them would slow every edit down and answer twice. The gate does not judge
+either: it lists the files, the questions and the commands `code_.code_impact`,
+`code_.code_import`, `code_.code_dead`, `commit_.commit_scope` and
+`dictionary_spell_check_ru`, and the editor decides.
 
 ## 4. Known problems
 
@@ -93,6 +83,6 @@ commands such as `code_.code_impact`, `code_.code_import`, `code_.code_dead`,
   [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          91f60a50
-claude_hook_gate_code_review aaafd33c
+page          de26a361
+claude_hook_gate_code_review 600be017
 -->

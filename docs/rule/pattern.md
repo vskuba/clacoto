@@ -216,14 +216,13 @@ finds the kind of every file and judges it. These parts exist once, for all patt
 
 ### 6.1 The lint in the tests
 
-Every lint is meant to be checked by the tests, never by a hook. A hook fires on each tool call,
-while the file is still half written, and costs memory and time on every one of them. The tests run
-when the work is ready to be judged.
+`lekalo14` is a check of its own. It runs **before** the tests: a tree with a wrong file is not worth
+a test run. It is never started by a hook, which fires on each tool call while the file is still half
+written, and it is not a part of a test run.
 
-The engine is registered as the lint name `lekalo14` in
-`src/clacoto/clacoto/clacoto_tests_seam.py`, beside `docs`. The shared test runner can call it; this
-repository switches only `docs` on in its `pyproject.toml`, and the landing (`deploy_precheck`) calls the
-check directly. The deploy precheck runs `lekalo14` in the old pattern step's place and calls the
+The landing (`deploy_precheck`) and the release (`deploy_ship`) start it through
+`src/clacoto/deploy_/deploy_lekalo14.py`, and every run leaves one `lekalo14.check` event: the repository, the
+stage, the result, the faults per rule. The deploy precheck calls the
 whole-tree report without `--base`: every declared fault in the tree stops the land, while the
 release stage decides where the ratchet's base stands. To check a file earlier, run
 `lekalo14 check .` by hand.

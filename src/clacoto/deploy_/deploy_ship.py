@@ -37,6 +37,7 @@ from clacoto.deploy_.deploy_integrate import (
 )
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
 from clacoto.deploy_.deploy_precheck import deploy_precheck
+from clacoto.deploy_.deploy_lekalo14 import deploy_lekalo14_command, deploy_lekalo14_run
 from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.deploy_.deploy_ship_audit import (
     _ship_status_format,
@@ -320,16 +321,11 @@ def _ship_pattern_lock_step(res, data, main, claude_home, dry_run):
         if config_root_git(main, 'ls-tree', live, '.lekalo14'):
             return stop('the folder .lekalo14 is gone: put it back')
         return skip('no .lekalo14 folder')
-    command = Path(sys.executable).parent / 'lekalo14'
-    if not command.is_file():
+    if not deploy_lekalo14_command():
         return stop('lekalo14 is not installed beside this python: '
                     'uv pip install -r requirements-dev.txt')
-    env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
-    done = subprocess.run(
-        [str(command), 'check', str(main), '--base', live, '--deploy',
-         f'cct deploy_.deploy_ship {shlex.quote(str(main))} --resume --push'],
-        cwd=str(main), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-        check=False)
+    done = deploy_lekalo14_run(main, 'release', '--base', live, '--deploy',
+                               f'cct deploy_.deploy_ship {shlex.quote(str(main))} --resume --push')
     if done.returncode:
         return stop(f'lekalo14 refuses this state (compared with the live commit {live[:12]})',
                     (done.stdout + done.stderr).strip())

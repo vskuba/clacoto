@@ -159,6 +159,8 @@ from clacoto.deploy_.deploy_smoke import deploy_smoke
 from clacoto.deploy_.deploy_hooks import deploy_hooks
 from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from clacoto.deploy_.deploy_lock import deploy_lock_drift
+from clacoto.deploy_.deploy_lekalo14 import (deploy_lekalo14_command, deploy_lekalo14_faults,
+                                             deploy_lekalo14_run)
 from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_LAYER_DEFAULTS,
                                               deploy_integrate_profile)
@@ -684,27 +686,22 @@ def _check_lekalo14(base: Path, going) -> list[dict]:
     fault the repository still carries stops the land. A repository that never had `.lekalo14`
     skips with a note; one that had it on the base and lost it is stopped, or deleting the
     folder would pass as silence.
-    ⚠ The installed command runs in a child without `PYTHONPATH`: a folder `lekalo14` inside
-    the judged repository must never stand in for the checker.
+    The run and its journal event are `deploy_lekalo14`.
     """
     if not (base / '.lekalo14').is_dir():
         if _show(base, '.lekalo14'):
             return [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': '.lekalo14:1',
                      'what': 'the folder with the rules is gone: put it back'}]
         return [_note('lekalo14', 'no .lekalo14 folder — skipped')]
-    command = Path(sys.executable).parent / 'lekalo14'
-    if not command.is_file():
+    if not deploy_lekalo14_command():
         return [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': '.lekalo14:1',
                  'what': 'lekalo14 is not installed: run `uv pip install -r requirements-dev.txt` '
                              'in the core checkout'}]
-    env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
-    done = subprocess.run([str(command), 'check', str(base)], cwd=str(base), env=env,
-                          capture_output=True, text=True, check=False)
+    done = deploy_lekalo14_run(base, 'land')
     if done.returncode == 0:
         return []
-    lines = [re.match(r'(\S.*?:\d+)  (.+)', line) for line in done.stdout.splitlines()]
-    found = [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP,
-              'where': one.group(1), 'what': one.group(2)} for one in lines if one]
+    found = [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': place, 'what': what}
+             for place, what in deploy_lekalo14_faults(done.stdout)]
     return found or [{'check': 'lekalo14', 'level': DEPLOY_PRECHECK_STOP, 'where': '.lekalo14:1',
                       'what': (done.stderr or done.stdout).strip()[-300:] or 'no answer'}]
 

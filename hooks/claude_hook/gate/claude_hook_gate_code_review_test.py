@@ -1,12 +1,13 @@
 """
 Tests of the code review checkpoint (`claude_hook_gate_code_review`): the batch of edits, the
-threshold of three files, the nit budget, and the mechanical findings — on a fictitious
+threshold of three files, the nit budget — on a fictitious
 transcript in `tmp_path`, without a network and without the owner's live memory.
 
 The memory — a file under `tmp_path`, the clock is real (in the `covered` binding it cannot
 be substituted — there are no rot checks here, they are in `claude_hook_gate_test.py`).
 """
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -87,61 +88,18 @@ def test_three_files_block_once_and_repeat_is_quiet(tmp_path):
     assert claude_hook_gate.claude_hook_gate_asked(SESSION, seen) == 1
 
 
-def test_batch_with_cyrillic_name_shows_finding(tmp_path):
-    """The mechanics speak themselves: Cyrillic in a batch function name — a finding with file and line in the remark."""
-    seen = tmp_path / 'seen.json'
-    dirty = tmp_path / 'ai_face.py'
-    dirty.write_text('def ai_лицо():\n    return 1\n', encoding='utf-8')  # cyrillic-key: Cyrillic-identifier detection under test (gate code review)
-    files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
-    transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
-
-    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=seen)
-
-    assert verdict['block'] is True
-    hits = [one for one in verdict['lint']['cyrillic'] if one['file'] == str(dirty)]
-    assert hits and 'лицо' in hits[0]['word']  # cyrillic-key: Cyrillic-identifier detection under test (gate code review)
-    text = claude_hook_gate_code_review_format(verdict)
-    assert str(dirty) in text and 'лицо' in text  # cyrillic-key: Cyrillic-identifier detection under test (gate code review)
-
-
-def test_batch_with_broken_order_shows_lint_finding(tmp_path):
-    """The `code_lint` half reaches the remark too: a private above a public in a
-    batch file is shown with its kind, not left for the agent to rediscover."""
-    seen = tmp_path / 'seen.json'
+def test_the_hook_runs_no_checks(tmp_path):
+    """A file full of faults is only named: the rules are checked before the tests of a landing, never here."""
     dirty = tmp_path / 'note_book.py'
-    dirty.write_text('def _note_book_hide() -> None:\n    return None\n\n\n'
-                     'def note_book_show() -> None:\n    return None\n', encoding='utf-8')
+    dirty.write_text('def _hidden():\n    return 1\n\n\ndef shown(:\n', encoding='utf-8')
     files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
     transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
 
-    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=seen)
+    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=tmp_path / 'seen.json')
 
-    assert verdict['block'] is True
-    hits = [one for one in verdict['lint']['lint'] if one['file'] == str(dirty)]
-    assert any(one['kind'] == 'public_after_private' and one['level'] == 'stop'
-               for one in hits)
-    text = claude_hook_gate_code_review_format(verdict)
-    assert 'public after private' in text and 'Order and tool pattern' in text
-
-
-def test_batch_with_a_broken_test_file_shows_test_profile_finding(tmp_path):
-    """The test profile reaches the remark with no caller change: a new test function
-    without a docstring in a batch `*_test.py` is shown by its kind."""
-    seen = tmp_path / 'seen.json'
-    (tmp_path / 'note_book.py').write_text('"""A notebook."""\n', encoding='utf-8')
-    dirty = tmp_path / 'note_book_test.py'
-    dirty.write_text('"""Checks for note_book."""\n\n\n'
-                     'def test_note_book_saves():\n    assert 1\n', encoding='utf-8')
-    files = [dirty, _touch(tmp_path, 'beta.py'), _touch(tmp_path, 'gamma.py')]
-    transcript = _transcript(tmp_path, [_call('Edit', one) for one in files])
-
-    verdict = claude_hook_gate_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=seen)
-
-    assert verdict['block'] is True
-    hits = [one for one in verdict['lint']['lint'] if one['file'] == str(dirty)]
-    assert any(one['kind'] == 'test_docstring' and one['level'] == 'stop' for one in hits)
-    text = claude_hook_gate_code_review_format(verdict)
-    assert 'test_docstring' in text and 'Order and tool pattern' in text
+    assert set(verdict) == {'block', 'found', 'why'} and verdict['block'] is True
+    source = Path(gate.__file__).read_text(encoding='utf-8')
+    assert not re.findall(r'^\s*(?:from|import) .*(?:lint|code_deps|overengineering|tool_typo)', source, re.M)
 
 
 def test_budget_three_batches_then_silence(tmp_path):
@@ -194,11 +152,11 @@ def test_valve_releases_without_reading_transcript(tmp_path, monkeypatch):
 def test_format_names_files_and_cuts_after_six(tmp_path):
     """The remark — the first six batch files and an honest "… and N more"; not holding — empty."""
     found = [f'pkg/deep/module_{i}.py' for i in range(8)]
-    text = claude_hook_gate_code_review_format({'block': True, 'found': found, 'lint': {}})
+    text = claude_hook_gate_code_review_format({'block': True, 'found': found})
 
     assert found[5] in text and found[6] not in text and '… and 2 more' in text
     assert 'CLAUDE_GATE_CODE_REVIEW_PASS' in text
-    assert claude_hook_gate_code_review_format({'block': False, 'found': found, 'lint': {}}) == ''
+    assert claude_hook_gate_code_review_format({'block': False, 'found': found}) == ''
 
 
 def test_the_event_passes_on_a_prose_edit(tmp_path):
