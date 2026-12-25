@@ -51,7 +51,7 @@ DEPLOY_LINT_RULE_PAGES = (
     'docs/guide/deploy_ship.md',
 )
 DEPLOY_LINT_SHIP_STEPS = (
-    'integrate', 'push', 'lock', 'release_list', 'build', 'check', 'switch', 'restart',
+    'integrate', 'push', 'pattern_lock', 'lock', 'release_list', 'build', 'check', 'switch', 'restart',
     'live_check', 'publish', 'rollback', 'pins', 'bump', 'data_dir',
 )
 
