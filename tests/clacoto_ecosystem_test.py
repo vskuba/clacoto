@@ -18,7 +18,7 @@ from clacoto.clacoto.code_.code_domain import CODE_DOMAINS
 ECO_REPO = Path(__file__).resolve().parents[1]
 # An extension distribution is named `clacoto-<domain>`; the base itself is plain `clacoto`.
 # `clacoto-tools` is the base's universal-tools dependency, not an extension.
-ECO_EXTENSION_NAME = re.compile(r'clacoto-(?!tools(?:[^a-z0-9_]|$))[a-z0-9_]+')
+ECO_EXTENSION_NAME = re.compile(r'clacoto-(?!(?:tools|hook)(?:[^a-z0-9_]|$))[a-z0-9_]+')
 
 
 def test_base_plugin_manifest_has_no_dependencies():

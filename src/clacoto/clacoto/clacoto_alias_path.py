@@ -25,6 +25,8 @@ CLACOTO_ALIAS_PATH_RENAMED = {
 # Former core hook/plugin module prefixes (statistics keys written by old years).
 CLACOTO_ALIAS_LEGACY_PREFIXES = {
     ('claude_', 'hook'): ('claude_hook',),
+    ('clacoto', 'hook_', 'claude_hook'): ('claude_hook',),       # the statistics keep one name for a hook
+    ('hook_', 'claude_hook'): ('claude_hook',),
     ('claude_', 'plugin'): ('claude_plugin',),
     ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext'),
 }

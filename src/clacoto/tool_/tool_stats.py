@@ -1637,15 +1637,8 @@ def _tool_stats_chain_plain(steps: list) -> str:
 
 
 def _tool_stats_step_parts(step):
-    """The show hook's step marks; without the hooks floor (a wheel) — the plain step text.
-
-    The import is lazy: `claude_hook` lives in `hooks/`, outside the wheel; importing
-    this module must not need it.
-    """
-    try:
-        from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
-    except ImportError:
-        return [('plain', str(step.get('text') or ''))]
+    """The show hook's step marks. The import is lazy: this module must not load a hook to start."""
+    from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
     return claude_hook_recipe_show_step_parts(step)
 
 

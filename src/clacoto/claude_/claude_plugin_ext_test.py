@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import clacoto_tools.path  # noqa: F401,E402  — it lays the floors on the path itself
 
-from claude_plugin import claude_plugin_ext
+from clacoto.claude_ import claude_plugin_ext
 
 
 class TestDiscovery:

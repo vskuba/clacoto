@@ -225,7 +225,7 @@ CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TES
                         CODE_LINT_TEST_NETWORK, CODE_LINT_TEST_DUPLICATE, CODE_LINT_TEST_ASSERT,
                         CODE_LINT_TEST_MODEL, CODE_LINT_TEST_CLOCK)
 
-# The hook profile: rules over a hook module of a `hooks/` tree — the layer's `claude_hook/` and
+# The hook profile: rules over a hook module of a `hooks/` or `hook_/` tree — the layer's `claude_hook/` and
 # a plugin's `claude_dsh/` (`docs/rule/pattern_hook.md`). A hook is not a tool: it answers an event,
 # not a command line, so `cli_help` stands down there and these rules take its place. The shape
 # is fixed now because the next step — one dispatcher process per event, importing every hook of
@@ -872,7 +872,7 @@ def _is_hook_file(path: Path, tree=None) -> bool:
     """
     path = Path(path)
 
-    if 'hooks' not in path.parts or path.name in CODE_LINT_HOOK_PLUMBING:
+    if not {'hooks', 'hook_'} & set(path.parts) or path.name in CODE_LINT_HOOK_PLUMBING:
         return False
 
     if path.name in CODE_LINT_GLUE or path.name == '__init__.py' or _is_test(path):
@@ -2255,7 +2255,7 @@ def _package_checks(root: Path, profile: str, changes) -> list:
             # ones and the plugin manifest's (`_hook_prefixes`).
             subjects = {one.rstrip('_') for one in _hook_prefixes(_hook_base_of(root))}
             bad = name not in CODE_LINT_HOOK_ROLES and name not in subjects
-            why = (f'`{name}/` — under `hooks/` the folders are a subject (`claude_hook`, '
+            why = (f'`{name}/` — under `hooks/` and `hook_/` the folders are a subject (`claude_hook`, '
                    f'`claude_dsh`, or the plugin manifest\'s own `claude_<name>`) or the role '
                    f'below it (`gate`, `hook`)') if bad else ''
         elif profile == 'project':
@@ -2335,8 +2335,11 @@ def _profile_of(path: Path) -> str:
     """Which tree this path belongs to: a hook tree, the layer's `src/clacoto`, a project's `.clacoto`."""
     parts = str(path.resolve()).split('/')
 
-    if 'hooks' in parts[1:]:
-        # Anywhere under a `hooks/` tree — also when the spot is one of its folders. The trailing
+    below = parts[parts.index('hook_') + 1:] if 'hook_' in parts else []
+
+    if 'hooks' in parts[1:] or len(below) > 1 or (below and path.is_dir()):
+        # Anywhere under a `hooks/` tree — also when the spot is one of its folders — and under a
+        # folder of `hook_/`, where the hooks stand beside their registration. The trailing
         # underscore of the project profile would ask for `claude_hook_/`, and the launcher path
         # that reads `claude_hook` would stop working with it.
         return 'hook'

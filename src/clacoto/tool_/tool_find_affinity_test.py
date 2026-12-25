@@ -67,12 +67,12 @@ def test_pip_owner_maps_every_layout(tmp_path):
 
 
 def test_pip_layer_dirs_of_a_src_checkout(tmp_path):
-    """A checkout root lists the src/clacoto packages and the hooks/scripts packages."""
+    """A checkout root lists the src/clacoto packages, the hook folders and the scripts packages."""
     from clacoto.tool_.tool_find_affinity import _pip_layer_dirs
     for path in ('src/clacoto/mysql_', 'src/clacoto/hook_/claude_hook', 'scripts/claude_plugin', 'docs'):
         (tmp_path / path).mkdir(parents=True)
     names = [p.name for p in _pip_layer_dirs(tmp_path)]
-    assert names == ['claude_hook', 'claude_plugin', 'docs', 'mysql_']
+    assert names == ['claude_hook', 'claude_plugin', 'docs', 'hook_', 'mysql_']
 
 
 def test_imports_disk_copy_rebuilds_when_a_file_changes(tmp_path, monkeypatch):

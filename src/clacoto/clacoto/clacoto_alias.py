@@ -345,6 +345,10 @@ CLACOTO_ALIASES = (
                     'hooks/claude_hook/__init__.py:13', '2026-12-25', '2027-03-15',
                     'the core hooks stand in the package next to their registration; the released add-ons '
                     'still import the plumbing by the former address'),
+    DeprecatedAlias('claude_plugin.claude_plugin_ext', 'clacoto.claude_.claude_plugin_ext', 'module',
+                    'scripts/claude_plugin/__init__.py:4', '2026-12-25', '2027-03-15',
+                    'the hooks run from an installed package, where the scripts/ floor does not exist; '
+                    'the released add-ons still import the extension points by the former address'),
     DeprecatedAlias('tools/', 'src/clacoto/', 'layout',
                     'clacoto_tools/path.py:43', '2026-12-11', '2027-03-15',
                     'the former flat layout floor; an old checkout is still found by _MARKER_OLD '

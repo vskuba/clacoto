@@ -772,6 +772,8 @@ def _init_is_code(where) -> bool:
 def _legacy_module_parts(parts: list) -> list:
     """Folded former names for statistics lines (`claude_.hook.*` -> `claude_hook.*`)."""
     legacy = {('claude_', 'hook'): ('claude_hook',),
+              ('clacoto', 'hook_', 'claude_hook'): ('claude_hook',),   # the statistics keep one name for a hook
+              ('hook_', 'claude_hook'): ('claude_hook',),
               ('claude_', 'plugin'): ('claude_plugin',),
               ('claude_', 'claude_ext'): ('claude_plugin', 'claude_plugin_ext')}
     parts = list(parts)

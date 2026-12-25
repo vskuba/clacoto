@@ -64,7 +64,7 @@ def test_four_gate_names_are_layer_origin_and_cancel_once_is_not_deny(tmp_path):
     names = [('claude_.hook.gate.claude_gate_find_first', [(0, 1), (1, 1)]),
              ('claude_.hook.gate.claude_gate_design_review_live', [(0, 1)]),
              ('claude_dsh.gate.claude_dsh_gate_waiter', [(0, 1), (1, 1)]),
-             ('clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_shadow', [(70, 1)])]
+             ('claude_hook.gate.claude_hook_gate_tool_shadow', [(70, 1)])]
     events = []
     for name, counts in names:
         events.extend(_runs(proj, name, counts))

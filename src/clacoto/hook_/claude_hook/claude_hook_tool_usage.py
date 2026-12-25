@@ -43,12 +43,13 @@ if __name__ == '__main__':
     import sys                                                      # noqa: E402 — stdlib, and only for the shim
     from pathlib import Path                                        # noqa: E402
 
-    layer_root = str(Path(__file__).resolve().parents[4])
-    sys.path.insert(0, layer_root)    # the layer root, when no launcher laid it
-    sys.path.insert(0, layer_root + '/src')    # the core package floor
-    sys.path.insert(0, layer_root + '/scripts')    # the plugin package floor
     import os                                                      # noqa: E402 — stdlib, and only for the shim
-    os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)         # the base root around the installed tools
+    if __package__ in (None, ''):         # started by its path: lay the floors of the checkout
+        layer_root = str(Path(__file__).resolve().parents[4])
+        sys.path.insert(0, layer_root)    # the layer root, when no launcher laid it
+        sys.path.insert(0, layer_root + '/src')    # the core package floor
+        sys.path.insert(0, layer_root + '/scripts')    # the plugin package floor
+        os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)         # the base root around the installed tools
     import clacoto_tools.path                                             # noqa: F401,E402 — lays src/, scripts/, hooks/ out
     clacoto_tools.path.clacoto_path_demote(__file__)                      # this directory below the floors: the plumbing is a package
 

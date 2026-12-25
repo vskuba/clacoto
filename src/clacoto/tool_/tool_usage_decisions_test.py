@@ -575,7 +575,7 @@ def test_signals_floors_walk_is_the_checkout_fallback(monkeypatch):
     """No provider discovered — the name-based floors walk still contributes (kept route)."""
     monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers',
                         lambda: [])
-    from claude_plugin import claude_plugin_ext
+    from clacoto.claude_ import claude_plugin_ext
 
     class Ext:
         __name__ = 'claude_hook_ext_fake'
@@ -609,7 +609,7 @@ def test_signals_absent_everywhere_contributes_nothing(monkeypatch):
     """No provider on either route and no floors module — the feed is empty, the probe says why."""
     monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_usage_signal_providers',
                         lambda: [])
-    from claude_plugin import claude_plugin_ext
+    from clacoto.claude_ import claude_plugin_ext
     monkeypatch.setattr(claude_plugin_ext, 'claude_plugin_ext_modules', lambda prefix: [])
     assert tool_usage_decisions_signals() == []
     assert 'no provider discovered' in tool_usage_decisions_signals_text()

@@ -53,7 +53,7 @@ DOCS_ABOUT_HOOK_MODULE = 'src/clacoto/clacoto/clacoto_hook.py'
 DOCS_ABOUT_EXT_MODULE = 'src/clacoto/clacoto/clacoto_extensions.py'
 DOCS_ABOUT_TOOLS_COLLECTIONS_MODULE = 'src/clacoto/tool_/tool_collections.py'
 DOCS_ABOUT_API_MODULE = 'src/clacoto/clacoto/clacoto_api.py'
-DOCS_ABOUT_PLUGIN_EXT_MODULE = 'scripts/claude_plugin/claude_plugin_ext.py'
+DOCS_ABOUT_PLUGIN_EXT_MODULE = 'src/clacoto/claude_/claude_plugin_ext.py'
 DOCS_ABOUT_DISPATCHER = 'src/clacoto/project/project_tools.py'
 
 # The subject families the namespace map groups chips into, in display order. This is a

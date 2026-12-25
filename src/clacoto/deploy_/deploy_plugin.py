@@ -348,8 +348,8 @@ def _deploy_plugin_hook_entry_check(base, event, entry, seen):
 
 def _deploy_plugin_orphan_check(base):
     """An entry-looking hook file no wiring names is a LOOK: written, maybe never called."""
-    hooks_dir = base / 'hooks'
-    if not hooks_dir.is_dir():
+    hook_dirs = [one for one in (base / 'hooks', *sorted(base.glob('src/*/hook_'))) if one.is_dir()]
+    if not hook_dirs:
         return []
 
     wired = _deploy_plugin_wired_text(base)
@@ -357,7 +357,7 @@ def _deploy_plugin_orphan_check(base):
         return [_deploy_plugin_note('hooks/ and scripts/ hold no wiring files — orphan check skipped')]
 
     findings = []
-    for path in sorted(hooks_dir.rglob('*')):
+    for path in sorted(one for spot in hook_dirs for one in spot.rglob('*')):
         if not path.is_file() or '__pycache__' in path.parts:
             continue
         if path.suffix not in ('.py', '.sh') or path.name == '__init__.py' or path.name.endswith('_test.py'):
@@ -368,7 +368,7 @@ def _deploy_plugin_orphan_check(base):
         if rel in wired or path.name in wired or path.stem in wired:
             continue
         findings.append(_deploy_plugin_look(
-            rel, 'looks like a hook entry but no hooks.json line or dispatcher under hooks/ or scripts/ names it'))
+            rel, 'looks like a hook entry but no hooks.json line, hook record or dispatcher names it'))
     return findings
 
 
@@ -471,10 +471,9 @@ def _deploy_plugin_frontmatter(text):
 
 
 def _deploy_plugin_wired_text(base):
-    """Every hooks.json line plus every script under hooks/ and scripts/, as one searchable text."""
+    """Every hooks.json line and hook record plus the scripts beside them, as one searchable text."""
     parts = []
-    for folder in ('hooks', 'scripts'):
-        root = base / folder
+    for root in (base / 'hooks', base / 'scripts', *sorted(base.glob('src/*/hook_'))):
         if not root.is_dir():
             continue
         for path in sorted(root.rglob('*')):

@@ -231,13 +231,11 @@ def _domain_modules(root: Path, packages) -> int:
 
 
 def _domain_hooks(root: Path, hooks) -> list:
-    """Declared hook names that exist as a module somewhere under the root's hooks floor."""
+    """Declared hook names that exist as a module somewhere in the root's `hooks/` and `hook_/`."""
     if not hooks:
         return []
-    floor = root / 'hooks'
-    if not floor.is_dir():
-        return []
-    present = {path.stem for path in file_walk(floor, ('.py',), skip=FILE_WALK_SKIP)}
+    present = {path.stem for floor in (root / 'hooks', *root.glob('src/*/hook_')) if floor.is_dir()
+               for path in file_walk(floor, ('.py',), skip=FILE_WALK_SKIP)}
     return [name for name in hooks if name in present]
 
 

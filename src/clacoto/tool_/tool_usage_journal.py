@@ -81,12 +81,16 @@ def tool_usage_journal_name_key(name, short_map: dict | None = None) -> str:
     Search: one journal key per tool, strip layer prefix and expand short key, normalize a tool key
 
     `clacoto_tools.mysql_.mysql_remote` → `mysql_.mysql_remote`; `db_query` → `db_.db_query` through
-    the inventory map. A name without a dot and without a map entry stays as it is — there is
+    the inventory map. A hook keeps the name of its own folder wherever that folder stands:
+    `clacoto.hook_.claude_hook.x` → `claude_hook.x`. A name without a dot and without a map entry stays as it is — there is
     nothing better to resolve it to.
     """
     name = str(name or '').strip()
     if name.startswith(TOOL_USAGE_LAYER_PREFIX):
         name = name[len(TOOL_USAGE_LAYER_PREFIX):]
+    folder = f'.{name}'.partition('.hook_.')[2]
+    if '.' in folder:
+        name = folder                                  # `<package>.hook_.claude_hook.x` → `claude_hook.x`
     if short_map and '.' not in name:
         return short_map.get(name, name)
     return name

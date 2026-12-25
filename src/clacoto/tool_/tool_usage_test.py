@@ -246,6 +246,13 @@ def test_name_key_normalizes_the_journal_forms():
     assert tool_usage_name_key('') == '' and tool_usage_name_key(None) == ''
 
 
+def test_a_hook_keeps_the_name_of_its_own_folder():
+    """The runs of a hook stay one row of the statistics after its folder moved into the package."""
+    assert tool_usage_name_key('clacoto.hook_.claude_hook.gate.x') == 'claude_hook.gate.x'
+    assert tool_usage_name_key('clacoto_sample.hook_.claude_sample.x') == 'claude_sample.x'
+    assert tool_usage_name_key('clacoto.hook_.hook_record') == 'hook_.hook_record'
+
+
 def test_stats_counts_one_tool_across_name_forms():
     """Runs and shows under different name forms are one tool: one run count, one shown count,
     and a run within the window of a find counts as followed whatever form the hit carries."""

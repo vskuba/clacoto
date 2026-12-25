@@ -182,7 +182,7 @@ def test_hook_route_passes_the_plugin_root(tmp_path, monkeypatch):
     monkeypatch.setattr(hook, 'claude_plugin_launcher_hook_target', lambda arg: True)
     monkeypatch.setattr(hook, '_option_env', lambda *names: '')
     monkeypatch.setattr(hook, 'claude_plugin_launcher_python',
-                        lambda root, need_deps=False: str(fake))
+                        lambda root, need_deps=False, whole_event=False: str(fake))
     payload = json.dumps({'cwd': str(tmp_path)}).encode('utf-8')
     assert hook._route('PostToolUse', payload) == 0
     assert record.read_text(encoding='utf-8') == str(root)

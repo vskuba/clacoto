@@ -930,7 +930,7 @@ def _gather_signals() -> tuple:
 def _gather_signals_harness(seen: set) -> tuple:
     """The name-based floors walk (`claude_plugin_ext`) — the checkout fallback, failure-soft."""
     try:
-        from claude_plugin import claude_plugin_ext
+        from clacoto.claude_ import claude_plugin_ext
     except ImportError:
         return [], []
     out, report = [], []

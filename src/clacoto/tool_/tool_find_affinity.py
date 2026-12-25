@@ -149,6 +149,8 @@ def _pip_layer_dirs(base) -> list:
     dirs = [p for p in base.iterdir()
             if p.is_dir() and p.name not in floors and not p.name.startswith(('__', '.'))]
     dirs += [p for p in src.iterdir() if p.is_dir() and not p.name.startswith(('__', '.'))]
+    if (src / 'hook_').is_dir():             # the hooks beside their registration are packages too
+        dirs += [p for p in (src / 'hook_').iterdir() if p.is_dir() and not p.name.startswith(('__', '.'))]
     for floor in ('hooks', 'scripts'):
         f = base / floor
         if f.is_dir():
@@ -164,6 +166,8 @@ def _pip_owner(base, path) -> str:
     """
     parts = Path(path).relative_to(base).parts
     if parts[:2] == ('src', 'clacoto'):
+        if parts[2:3] == ('hook_',) and len(parts) > 4:
+            return parts[3]                        # the hooks beside their registration
         return parts[2] if len(parts) > 3 else ''
     if parts and parts[0] == 'tools':
         return parts[2] if len(parts) > 3 else ''

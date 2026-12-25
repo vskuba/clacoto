@@ -95,15 +95,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-_layer_root = str(Path(__file__).resolve().parents[4])
-sys.path.insert(0, _layer_root)
-sys.path.insert(0, os.path.join(_layer_root, 'src'))
-sys.path.insert(0, os.path.join(_layer_root, 'scripts'))
-os.environ.setdefault('CLACOTO_PATH_ROOT', _layer_root)  # the base root around the installed tools
+if __package__ in (None, ''):             # started by its path: lay the floors of the checkout
+    _layer_root = str(Path(__file__).resolve().parents[4])
+    sys.path.insert(0, _layer_root)
+    sys.path.insert(0, os.path.join(_layer_root, 'src'))
+    sys.path.insert(0, os.path.join(_layer_root, 'scripts'))
+    os.environ.setdefault('CLACOTO_PATH_ROOT', _layer_root)  # the base root around the installed tools
 import clacoto_tools.path  # noqa: E402,F401  — it lays out hooks/, scripts/ and src/ on the path itself
 clacoto_tools.path.clacoto_path_demote(__file__)  # noqa: E402 — own directory below the floors: claude_hook.py does not shadow the package
 
-from claude_plugin import claude_plugin_ext  # noqa: E402
+from clacoto.claude_ import claude_plugin_ext  # noqa: E402
 
 # Exit codes per the Claude Code contract. ⚠ Not `1`: one means "the hook itself broke",
 # and the call passes with it — that is the remark never reaches the agent.

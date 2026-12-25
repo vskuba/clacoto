@@ -509,15 +509,12 @@ def _clacoto_hook_load_hooks() -> list:
 
     Search: load core hook records, HOOKS from clacoto.hook_.hook
     """
-    try:
-        from clacoto.hook_.hook import HOOKS
-        return HOOKS
-    except ImportError:
+    if __package__ in (None, ''):
         src_root = str(Path(__file__).resolve().parents[2])
         if src_root not in sys.path:
             sys.path.insert(0, src_root)
-        from clacoto.hook_.hook import HOOKS
-        return HOOKS
+    from clacoto.hook_.hook import HOOKS
+    return HOOKS
 
 
 def _clacoto_hook_checks_from_hooks(hooks: list) -> dict:

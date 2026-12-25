@@ -752,7 +752,7 @@ _PROJECT_MIGRATE_CORE_RULES = [
     (re.compile(r'(?m)(\[submodule ")clacoto(")\]', re.M), r'\1.clacoto/core\2]'),  # .gitmodules, the name
     (re.compile(r'(?<=PYTHONPATH=)clacoto\b'), '.clacoto/core'),
     (re.compile(r'(?<=\./)clacoto(?=["\'`\s)/,;:]|$)'), '.clacoto/core'),        # ./clacoto in scripts
-    (re.compile(r'(?<![\w.-])clacoto/'), '.clacoto/core/'),                       # paths, including /app/…
+    (re.compile(r'(?<![\w.-])(?<!src/)clacoto/'), '.clacoto/core/'),   # paths, including /app/…; `src/clacoto/` is the package
     (re.compile(r'(?<=/)clacoto(?=["\'`\s),;:]|$)'), '.clacoto/core'),              # path tail: /app/clacoto
     (re.compile(r'(?<=["\'])clacoto(?=["\'])'), '.clacoto/core'),                   # ROOT / 'clacoto' in code
     (re.compile(r'((?:\s-C|\badd|\bcd|\bls|\bCOPY|\bADD|--init|--remote|\s--)\s+)clacoto(?=["\'`\s);&|]|$)'),
@@ -1813,7 +1813,7 @@ def _project_migrate_floor_map(root) -> dict:
     # (see the sorting in `_project_migrate_floor_rules`).
     for old_name, new_path in (('claude_/hook', 'src/clacoto/hook_/claude_hook'),
                                ('claude_/plugin', 'scripts/claude_plugin'),
-                               ('claude_/claude_ext', 'scripts/claude_plugin/claude_plugin_ext')):
+                               ('claude_/claude_ext', 'src/clacoto/claude_/claude_plugin_ext')):
         # the address exists: the package directory or at least its parent floor;
         # rewriting to a nonexistent address is not allowed
         if (core / new_path).is_dir() or (core / new_path).parent.is_dir():

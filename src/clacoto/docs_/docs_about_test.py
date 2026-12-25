@@ -27,7 +27,7 @@ def test_glance_counts_namespaces_modules_tests_tables_skills(tmp_path):
     """The stat strip counts every lane of the fake tree."""
     out = da.docs_about_glance(_fake_tree(tmp_path))
     assert '<div class="stats">' in out
-    assert '<b>5</b><span>namespaces</span>' in out
+    assert '<b>6</b><span>namespaces</span>' in out
     assert '<b>2</b><span>tools namespaces</span>' in out
     assert '<b>10</b><span>modules</span>' in out
     assert '<b>1</b><span>tests</span>' in out
@@ -52,7 +52,7 @@ def test_namespaces_map_chips_carry_reliable_subjects_and_escape(tmp_path):
     # a namespace with no reliable source shows only its name — never a guessed subject
     assert '>weird_</button>' in out
     assert 'Another `subject` line.' not in out  # the arbitrary module is not read
-    assert '5 namespaces' in out
+    assert '6 namespaces' in out
     assert 'Show all 5 namespaces' in out
 
 
@@ -452,8 +452,8 @@ def _fake_tree(root: Path) -> Path:
         "        return 0\n"
         "    if command == 'list':\n"
         "        return 0\n", encoding='utf-8')
-    plugin = root / 'scripts' / 'claude_plugin'
-    plugin.mkdir(parents=True)
+    plugin = root / 'src' / 'clacoto' / 'claude_'
+    plugin.mkdir(parents=True, exist_ok=True)
     (plugin / 'claude_plugin_ext.py').write_text(
         "CLAUDE_PLUGIN_EXT_SESSION = 'claude_session_ext_'\n"
         "CLAUDE_PLUGIN_EXT_HOOK = 'claude_hook_ext_'\n", encoding='utf-8')

@@ -8,7 +8,7 @@ Search: plugin extension points, session extension modules, hook extension modul
 
 ## 1. Purpose
 
-`scripts/claude_plugin/claude_plugin_ext.py` is the discovery and call plumbing for
+`src/clacoto/claude_/claude_plugin_ext.py` is the discovery and call plumbing for
 harness extensions. A session extension contributes panels, tables, calibration and
 badges; a hook extension contributes pause, awaiting, journal, scratch and usage-signal
 answers. The module finds extension modules by name prefix on `sys.path`, imports them,
@@ -20,8 +20,8 @@ point answers neutrally.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:scripts:. python3 -m claude_plugin.claude_plugin_ext
-PYTHONPATH=src:scripts:. python3 -m pytest scripts/claude_plugin/claude_plugin_ext_test.py
+PYTHONPATH=src:scripts:. python3 -m clacoto.claude_.claude_plugin_ext
+PYTHONPATH=src:scripts:. python3 -m pytest src/clacoto/claude_/claude_plugin_ext_test.py
 ```
 
 The first command prints every visible extension module and its file; when none is visible it
@@ -111,6 +111,6 @@ over a duplicate from the walker. The base walker does not know the entry-point 
   hook is a short-lived process, so an extension must stay cheap.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c25ff343
+page          b3beb1ca
 claude_plugin_ext 664e8636
 -->

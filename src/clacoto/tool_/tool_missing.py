@@ -429,7 +429,7 @@ def _context_of(session: str, cwd: str, before=None) -> str:
     `before` — unix time: transcript lines newer than it do not count (needed for `--backfill`).
     """
     try:
-        from clacoto.hook_.claude_hook.claude_hook import claude_hook_transcript_rows  # lazy: hooks/ is outside the wheel
+        from clacoto.hook_.claude_hook.claude_hook import claude_hook_transcript_rows  # lazy: only this path reads a transcript
         path = claude_session_transcript_path(session, cwd)
         if not path:
             return ''
