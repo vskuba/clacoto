@@ -55,7 +55,8 @@ The tree is compared, not the commit: a landing picks commits anew and adds the 
 ## 4. A new step
 
 1. A file `pipeline_step_<name>.py` with `pipeline_step_<name>(run) -> str`: return one line for the
-   report, raise `PipelineStop` to say no.
+   report, raise `PipelineStop` to say no, with an optional reason code for the row; raise
+   `PipelineSkip` with a reason and a line when the branch does not need the step, and the branch goes on.
 2. One line in `PIPELINE_RELEASE_STEPS` of `pipeline_release`: its name, half and function.
 
 What the steps share stands in `PipelineRelease`; a step writes only its own fields. The design pattern
@@ -69,8 +70,8 @@ What the steps share stands in `PipelineRelease`; a step writes only its own fie
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0ca6c458
-pipeline      65ae68b4  unverified
+page          6e0abc5a
+pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
 pipeline_step_data 15ff701d  unverified

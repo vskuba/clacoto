@@ -1,7 +1,7 @@
 """Tests for the pipeline: branches side by side, every failure at once, a stop only in its own branch."""
 import threading
 
-from clacoto.pipeline_.pipeline import PipelineStep, PipelineStop, pipeline_run
+from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStep, PipelineStop, pipeline_run
 
 
 def test_a_failed_branch_ends_and_the_other_goes_on():
@@ -25,6 +25,30 @@ def test_the_branches_run_at_the_same_time():
     rows = pipeline_run([PipelineStep('left', 'one', lambda _run: meet.wait() * 0),
                          PipelineStep('right', 'two', lambda _run: meet.wait() * 0)], None)
     assert [one['result'] for one in rows] == ['ok', 'ok']
+
+
+def test_a_stop_carries_its_reason_code():
+    """A failed step keeps its text and tail and also names the code of the row."""
+    def refuse(_run):
+        raise PipelineStop('does not fit', 'line one', reason='no_room')
+    rows = pipeline_run([PipelineStep('merge', 'one', refuse),
+                         PipelineStep('tests', 'one', lambda _run: 'tests')], 'x')
+    assert (rows[0]['result'], rows[0]['reason'], rows[0]['error'], rows[0]['tail']) == (
+        'failed', 'no_room', 'does not fit', 'line one')
+    assert (rows[1]['result'], rows[1]['reason']) == ('skipped', 'after merge')
+
+
+def test_a_step_may_skip_with_a_reason_and_the_branch_goes_on():
+    """A skipped answer keeps the branch running, names its reason and leaves no error."""
+    seen = []
+    def skip(_run):
+        raise PipelineSkip('dry-run', 'commands only')
+    rows = pipeline_run([PipelineStep('build', 'one', skip),
+                         PipelineStep('check', 'one', seen.append)], 'x')
+    assert (rows[0]['result'], rows[0]['reason'], rows[0]['detail'], rows[0]['error']) == (
+        'skipped', 'dry-run', 'commands only', '')
+    assert seen == ['x']
+    assert rows[1]['result'] == 'ok'
 
 
 def _stop(_run):

@@ -15,9 +15,18 @@ from typing import Callable
 class PipelineStop(Exception):
     """A step says no: the text is for a person, `tail` holds the lines of the program behind it."""
 
-    def __init__(self, text: str, tail: str = ''):
+    def __init__(self, text: str, tail: str = '', reason: str = ''):
         super().__init__(text)
         self.tail = tail
+        self.reason = reason
+
+
+class PipelineSkip(Exception):
+    """A step says the branch does not need it: `reason` is the row code, `text` is its line."""
+
+    def __init__(self, reason: str, text: str = ''):
+        super().__init__(text or reason)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -40,7 +49,8 @@ def pipeline_run(steps, run) -> list:
 
     Returns:
         list: rows `{'step', 'result', 'sec', 'detail', 'reason', 'error', 'tail'}`; `result` is `ok`,
-        `failed`, or `skipped` for a step behind a failed one.
+        `failed`, `skipped` for a step that raised `PipelineSkip`, or `skipped` with the reason of the
+        failed step for a step behind it.
     """
     steps = list(steps)
     branches: dict = {}
@@ -64,8 +74,12 @@ def _branch_run(steps, run) -> dict:
         started = time.monotonic()
         try:
             row['detail'] = str(step.action(run) or '')
+        except PipelineSkip as skip:
+            row.update(result='skipped', detail=str(skip), reason=skip.reason)
         except PipelineStop as stop:
             row.update(result='failed', error=str(stop), detail=str(stop), tail=stop.tail)
+            if stop.reason:
+                row['reason'] = stop.reason
         except Exception as bad:                         # noqa: BLE001 — a crash of a step is its answer
             row.update(result='failed', error=f'{type(bad).__name__}: {bad}', detail=f'{type(bad).__name__}: {bad}')
         row['sec'] = round(time.monotonic() - started, 3)
