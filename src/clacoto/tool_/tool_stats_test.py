@@ -435,6 +435,23 @@ def test_model_shape_and_sections(tmp_path):
         assert len(desc) <= 60 and not desc.endswith('.'), (section['id'], len(desc))
 
 
+def test_model_meta_carries_project_roots(tmp_path, monkeypatch):
+    """`meta.project_roots` maps each registered name to its root; empty when none is registered."""
+    from clacoto.project import project_registry as reg
+    import subprocess
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    root = tmp_path / 'acme'
+    root.mkdir()
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    for rel in reg.PROJECT_REGISTRY_REQUIRED_FILES:
+        file = root / rel
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text('', encoding='utf-8')
+    reg.project_registry_register(root)
+    model = _model(tmp_path)
+    assert model['meta']['project_roots'] == {'acme': str(root.resolve())}
+
+
 def test_model_meta_carries_the_tools_row(tmp_path):
     """Model 33: the universal tools row rides in meta — pages show it without reading the core."""
     tools = _model(tmp_path)['meta']['tools']

@@ -148,6 +148,35 @@ def test_offered_projects_come_from_the_registry_not_the_labels(tmp_path, monkey
     assert offered[-1] == TOOL_STATS_EXTERNAL_BUCKET
 
 
+def test_offered_takes_names_from_the_registry_and_fills_it_once(tmp_path, monkeypatch):
+    """A missing registry is filled from the glob scan once; then names come from the file.
+
+    Search: offered from projects registry, fill empty registry once, quiet project offered.
+    """
+    from clacoto.project import project_registry as reg
+    work = _homes(tmp_path, monkeypatch)
+    registry_file = tmp_path / 'projects.json'
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(registry_file))
+    for name in ('reg-acme', 'reg-quiet'):
+        _checkout(tmp_path / name, 'current')
+        for rel in reg.PROJECT_REGISTRY_REQUIRED_FILES:
+            file = tmp_path / name / rel
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text('', encoding='utf-8')
+    _checkout(tmp_path / 'reg-plain')                     # a repository, no layer at all
+    assert not registry_file.exists()
+    offered = _tool_stats_projects_offered(work, ['reg-acme', TOOL_STATS_LAYER_BUCKET])
+    assert {'reg-acme', 'reg-quiet'} <= set(offered), offered   # quiet one via the registry
+    assert 'reg-plain' not in offered
+    assert registry_file.exists()                          # the scan filled it once
+    # a second call reads the file: delete a checkout, its row stays but it drops off
+    import shutil
+    shutil.rmtree(tmp_path / 'reg-quiet')
+    offered = _tool_stats_projects_offered(work, ['reg-acme'])
+    assert 'reg-quiet' not in offered and 'reg-acme' in offered
+    assert reg.project_registry_read()['projects']         # the row is still in the file
+
+
 def test_repo_axis_names_the_repository_not_the_version(tmp_path, monkeypatch):
     """The Tests/Lint pages group by repository: a path inside the checkout still names it."""
     work = _homes(tmp_path, monkeypatch)

@@ -1022,6 +1022,13 @@ def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = 
     seen = {str(one) for one in names or [] if one}
     bucket_names = (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
                     TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_OTHER_BUCKET)
+    registry_names = _tool_stats_registry_names(index)
+    if registry_names:
+        # The machine registry answers: names from the file, the buckets from the window.
+        projects = sorted(one for one in registry_names if one not in bucket_names)
+        buckets = [one for one in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
+                                   TOOL_STATS_EXTERNAL_BUCKET) if one in seen]
+        return projects + buckets
     out = set()
     for one in seen:
         if one in bucket_names or _tool_stats_not_a_project_name(one):
@@ -1048,6 +1055,43 @@ def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = 
     buckets = [one for one in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
                                TOOL_STATS_EXTERNAL_BUCKET) if one in seen]
     return projects + buckets
+
+
+def _tool_stats_registry_names(index: dict) -> list:
+    """The offered project names from the machine registry; [] — the glob scan answers.
+
+    Search: registry offered names, fill registry from glob scan once, projects from registry file.
+
+    A registry file that exists answers from `project_registry_list` (installed check
+    repeated, so a deleted folder drops out). A missing file is filled once from the
+    glob scan: every 'current' checkout is registered, existing installations appear
+    by themselves, and later calls read the file. A scan that registers nothing (a
+    `.clacoto/tools` floor without init's files) leaves the file missing, so the
+    caller keeps the scan's own answer for this collection.
+    """
+    try:
+        from clacoto.project import project_registry  # noqa: PLC0415
+    except Exception:                    # noqa: BLE001 — no registry module: the scan answers
+        return []
+    if project_registry.project_registry_file().exists():
+        return [row['name'] for row in project_registry.project_registry_list()]
+    names = []
+    for name, (path, state) in (index or {}).items():
+        if state == 'current' and project_registry.project_registry_register(path):
+            names.append(name)
+    return sorted(names)
+
+
+def _tool_stats_project_roots() -> list:
+    """The registry's `[{name, root, registered}]` rows for `meta.project_roots`; [] when unreadable.
+
+    Search: meta project roots, registry name to root, project_roots meta.
+    """
+    try:
+        from clacoto.project import project_registry  # noqa: PLC0415
+        return project_registry.project_registry_list()
+    except Exception:                    # noqa: BLE001 — the report never waits on the registry
+        return []
 
 
 def _tool_stats_tool_label(key: str) -> str:

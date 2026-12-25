@@ -93,6 +93,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_known_roots,
                                            _tool_stats_norm, _tool_stats_project_for_cwd,
+                                           _tool_stats_project_roots,
                                            _tool_stats_projects_offered, _tool_stats_quantile,
                                            _tool_stats_repo_name, _tool_stats_root,
                                            _tool_stats_session_cwds, _tool_stats_slot,
@@ -958,6 +959,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # layer/plugins entry and the one legacy entry. `project_keys` stays every bucket the
             # collection produced, so a page that lists what the window held still tells the truth.
             'projects': _tool_stats_projects_offered(root, project_keys),
+            # The registry's name → root map (same shape as `projects`, roots included);
+            # empty when no project is registered yet.
+            'project_roots': {row['name']: row['root']
+                              for row in _tool_stats_project_roots()},
             'project_keys': project_keys,
             # The key+label pair of every bucket (the one function), so a page filters by
             # key and shows the label without re-deriving either from the other.
