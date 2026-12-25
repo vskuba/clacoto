@@ -13,7 +13,8 @@ Search: deploy gate, was the commit checked before the push, deploy command mark
 `src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy.py` stops a `Bash` command that is about to
 deploy or push when nobody checked the commit, or when the check of it found `stop` findings. It runs no
 check, no test, no program but git, and does not touch the database. A deploy is repeated until success,
-so this gate has no nitpick budget or memory: only the release valve works.
+so this gate has no nitpick budget or memory: only the release valve works. The held note is
+built by `claude_hook_gate_deploy_widget` and drawn with `widget_plain`.
 
 ## 2. Commands
 
@@ -94,6 +95,6 @@ The environment form is silent. A clean deploy returns `{}`.
 - The shared valve and memory policy are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7d04e6f2
-claude_hook_gate_deploy dec91c58
+page          bb3e4673
+claude_hook_gate_deploy 9fd6e770
 -->

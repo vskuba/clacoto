@@ -287,31 +287,54 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     return {**passed, 'stopped': kept['stopped'], 'why': why, 'report': kept.get('report') or '', 'checked': True}
 
 
+def claude_hook_gate_deploy_widget(verdict) -> Widget:
+    """The deploy note as a widget: the held lines and the report as Text parts.
+
+    Search: deploy widget, held note parts without colour
+
+    The wording is the one the note always carried; the report rides as its own
+    Text lines. The widget modules are imported here, not at the top, so a silent
+    gate imports no more than before.
+    """
+    from clacoto.widget_.widget import Gap, Text, Widget
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if not verdict.get('stopped'):
+        return Widget(state='silent', parts=())
+    check = CLAUDE_HOOK_GATE_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
+    if verdict.get('checked'):
+        body = [f"Deploy held by the gate: stop findings — {verdict['stopped']}.",
+                f"({verdict['why']})", '']
+        if verdict.get('report'):
+            body.extend(str(verdict['report']).split('\n'))
+        body += ['', 'Fix the findings, commit, and check the commit again:']
+    else:
+        body = ['Deploy held by the gate: nobody checked this commit.', f"({verdict['why']})", '',
+                'Commit all changes and check the commit; the outcome is kept, and the deploy goes through:']
+    parts = [Gap() if line == '' else Text(text=line) for line in body]
+    parts += [
+        Text(text=f'  {check}'),
+        Gap(),
+        Text(text='If the deploy is urgent and the check must wait — '
+                  f'prefix the deploy command itself with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 '
+                  '(on the same segment as the deploy) and tell the human: the hook reads the valve '
+                  'from the command text, a prefix never reaches its environment. '
+                  'Set in the session environment, the variable works too.'),
+    ]
+    return Widget(state='report' if verdict.get('checked') else 'unchecked', parts=tuple(parts))
+
+
 def claude_hook_gate_deploy_format(verdict) -> str:
-    """The note for the agent: why the deploy did not go and what to do.
+    """The note for the agent: why the deploy did not go and what to do, drawn plain.
 
     Search: deploy held note what to fix, commit is not checked note, valve named
     """
-    if not verdict.get('stopped'):
-        return ''
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    check = CLAUDE_HOOK_GATE_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
-    if verdict.get('checked'):
-        body = (f"Deploy held by the gate: stop findings — {verdict['stopped']}.", f"({verdict['why']})", '',
-                verdict.get('report') or '', '', 'Fix the findings, commit, and check the commit again:')
-    else:
-        body = ('Deploy held by the gate: nobody checked this commit.', f"({verdict['why']})", '',
-                'Commit all changes and check the commit; the outcome is kept, and the deploy goes through:')
-    return '\n'.join((
-        *body,
-        f'  {check}',
-        '',
-        'If the deploy is urgent and the check must wait — '
-        f'prefix the deploy command itself with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 '
-        '(on the same segment as the deploy) and tell the human: the hook reads the valve '
-        'from the command text, a prefix never reaches its environment. '
-        'Set in the session environment, the variable works too.',
-    ))
+    return widget_plain(claude_hook_gate_deploy_widget(verdict))
 
 
 def claude_hook_gate_deploy_marks(command) -> str:
