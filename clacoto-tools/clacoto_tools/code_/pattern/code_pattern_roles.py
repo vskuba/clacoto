@@ -110,6 +110,11 @@ def code_pattern_roles_check(pattern_id: str, inst: dict, ctx) -> dict:
 
 # --- role lines and finders --------------------------------------------------------------------
 
+def _code_pattern_roles_symbol(inst: dict) -> str:
+    """The class an instance stands for; a pattern made of functions alone stands for its file."""
+    return next(iter(inst['classes']), '') or inst['file']
+
+
 def _code_pattern_roles_role(name, expect, symbols, required=True, drift=''):
     """One role line: name, expectation, the symbols that fill it (empty list — the role is open)."""
     return {'role': name, 'expect': expect, 'required': required, 'found': bool(symbols),
@@ -222,7 +227,7 @@ def _code_pattern_roles_roles_carrier_only(ctx, inst):
     carrier = _code_pattern_roles_carrier(ctx, inst)
     symbols = ([_code_pattern_roles_sym(carrier)] if carrier else
                [{'symbol': inst['funcs'][0], 'file': inst['file'], 'line': inst['line']}] if inst['funcs'] else
-               [{'symbol': inst['classes'][0] or inst['file'], 'file': inst['file'], 'line': inst['line']}])
+               [{'symbol': _code_pattern_roles_symbol(inst), 'file': inst['file'], 'line': inst['line']}])
     return [_code_pattern_roles_role('carrier', 'the class or function the instance stands on', symbols)], []
 
 
@@ -725,7 +730,7 @@ def _code_pattern_roles_check_service_layer(ctx, inst):
     carrier = _code_pattern_roles_carrier(ctx, inst)
     api = [_code_pattern_roles_method_sym(carrier, name) for name in carrier['method_names'][:6]] if carrier else \
         ([{'symbol': name, 'file': inst['file'], 'line': inst['line']} for name in inst['funcs'][:6]] or
-         [{'symbol': inst['classes'][0] or inst['file'], 'file': inst['file'], 'line': inst['line']}])
+         [{'symbol': _code_pattern_roles_symbol(inst), 'file': inst['file'], 'line': inst['line']}])
     deps = sorted(ctx.typed_deps(carrier)) if carrier else []
     collaborators = [_code_pattern_roles_dep_sym(carrier, dep) for dep in deps] if len(deps) >= 2 else \
         (([] if carrier else _code_pattern_roles_one(_code_pattern_roles_cue_sym(inst, 'return data')) or _code_pattern_roles_one(_code_pattern_roles_cue_sym(inst, 'coordinates'))))

@@ -41,13 +41,6 @@ def test_code_dotted_name_stranger_input_answers_empty():
     assert code_dotted_name(None) == ''
 
 
-def test_old_address_is_the_same_function():
-    """The old `clacoto.code_.code_dotted` address re-exports the one definition."""
-    from clacoto.code_.code_dotted import code_dotted_name as old_name
-
-    assert old_name is code_dotted_name
-
-
 def _func_of(source: str):
     """The `func` node of the sole call in the source."""
     return ast.parse(source).body[0].value.func

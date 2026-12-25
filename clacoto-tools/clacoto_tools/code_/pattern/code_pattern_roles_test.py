@@ -56,6 +56,17 @@ def verdicts(tmp_path: Path) -> list:
     return _verdicts(root)
 
 
+def test_an_instance_without_a_class_stands_for_its_file(tmp_path):
+    """A pattern found in plain functions has no class: its carrier role names the file, the check does not crash."""
+    (tmp_path / 'a.py').write_text('def run():\n    return 1\n', encoding='utf-8')
+    facts = code_tree_facts([str(tmp_path)])
+    ctx = CodePatternCtx(facts, code_pattern_texts(facts))
+    inst = {'file': 'a.py', 'line': 1, 'classes': [], 'funcs': [], 'cues': [], 'evidence': []}
+    shapes = [one['id'] for one in CODE_PATTERN_CATALOG]
+    found = [code_pattern_roles_check(one, {'id': one, **inst}, ctx) for one in shapes]
+    assert any(sym['symbol'] == 'a.py' for one in found for role in one['roles'] for sym in role['symbols'])
+
+
 def test_resolve_dialect_to_parent_shape():
     """A dialect is measured against its parent shape; every catalog id resolves to a shape."""
     assert code_pattern_roles_resolve('strategy_via_tagged_services') == 'strategy'

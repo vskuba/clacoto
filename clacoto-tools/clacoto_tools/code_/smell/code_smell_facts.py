@@ -294,7 +294,10 @@ class _CodeSmellFactsWalker:
         func = self._context('func')
         if func is None:
             return   # a field initializer, not a method body
-        name, own = self._member_of(node)
+        member = self._member_of(node)
+        if member is None:                          # a computed name, `$obj->$name`
+            return
+        name, own = member
         if name is None:
             return
         if own:

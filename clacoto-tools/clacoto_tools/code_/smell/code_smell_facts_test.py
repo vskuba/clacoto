@@ -84,6 +84,13 @@ interface Taggable {
     assert facts['key_families'][0]['keys'] == ['id', 'meta', 'rows']
 
 
+def test_a_computed_php_member_name_does_not_stop_the_walk(tmp_path):
+    """`$obj->$name` has no name to count; the other uses of the method are still counted."""
+    _write(tmp_path, 'Bag.php', "<?php\nclass Bag {\n  function read($o, $n) { $o->$n; return $o->$n() + $o->size(); }\n}\n")
+    facts = code_smell_facts_map(tmp_path)
+    assert facts['errors'] == [] and facts['classes'][0]['methods'][0]['foreign_uses'] == 1
+
+
 def test_js_class_methods_arrow_and_object_keys(tmp_path):
     """A JS class counts its methods; a paren-less arrow function still counts its one parameter."""
     _write(tmp_path, 'app.js', """
