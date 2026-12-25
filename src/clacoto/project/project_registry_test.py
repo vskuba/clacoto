@@ -150,6 +150,28 @@ def test_cct_init_registers_at_its_end(tmp_path, registry, capsys):
     assert rows[0]['root'] == str(root.resolve())
 
 
+def test_cct_projects_decline_prints_one_line_and_remembers(tmp_path, registry, capsys):
+    """`cct projects decline` remembers the no and prints one line."""
+    from clacoto.project.project_tools import project_tools_main
+    root = _git_checkout(tmp_path / 'plain')
+    assert project_tools_main(['--root', str(root), 'projects', 'decline']) == 0
+    out = capsys.readouterr().out
+    assert len(out.strip().splitlines()) == 1
+    assert str(root.resolve()) in out
+    assert reg.project_registry_is_declined(root) is True
+
+
+def test_cct_projects_decline_defaults_to_the_current_folder(tmp_path, registry,
+                                                              monkeypatch, capsys):
+    """No folder argument means the current folder."""
+    from clacoto.project.project_tools import project_tools_main
+    root = _git_checkout(tmp_path / 'plain')
+    monkeypatch.chdir(root)
+    assert project_tools_main(['projects', 'decline']) == 0
+    assert len(capsys.readouterr().out.strip().splitlines()) == 1
+    assert reg.project_registry_is_declined(root) is True
+
+
 def test_decline_records_the_main_root_and_old_files_read(tmp_path, registry):
     """Decline stamps `asked` on the main root; a file without `declined` reads as empty."""
     root = _git_checkout(tmp_path / 'plain')

@@ -860,7 +860,16 @@ def project_tools_main(argv=None) -> int:
               'a search — find "<what you need>", statistics — usage)', file=sys.stderr)
         return 2
     if command == 'projects':
-        from clacoto.project.project_registry import project_registry_text  # noqa: PLC0415
+        from clacoto.project.project_registry import (  # noqa: PLC0415
+            project_registry_decline, project_registry_text)
+        if rest and rest[0] == 'decline':
+            folder = rest[1] if len(rest) > 1 else root
+            main = project_registry_decline(folder)
+            if main:
+                print(f'declined: {main}')
+                return 0
+            print(f'not a git checkout: {folder}')
+            return 2
         text = project_registry_text()
         print(text) if text else print('no projects registered yet — `cct init` registers one')
         return 0
