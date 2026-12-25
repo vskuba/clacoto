@@ -132,6 +132,17 @@ def test_a_test_file_that_does_not_parse_says_so_and_blocks(tmp_path):
     assert 'does not parse' in found[0]['what']
 
 
+def test_a_markdown_file_named_like_a_test_is_not_a_test(tmp_path):
+    """`docs/rule/pattern_test.md` is prose: only `.py` files are parsed as test modules."""
+    repo = _repo(tmp_path, {
+        'docs/rule/pattern_test.md': '# A rule\n\nSome prose.\n',
+    })
+    _write(repo, 'docs/rule/pattern_test.md', '# A rule\n\nOther prose.\n')
+    _commit(repo, 'edit a rule page')
+
+    assert tr.deploy_test_removed_findings(repo, base='main') == []
+
+
 def test_no_test_file_touched_costs_nothing(tmp_path, monkeypatch):
     """A change touching no test file returns no rows without walking or parsing the tree."""
     repo = _repo(tmp_path, {

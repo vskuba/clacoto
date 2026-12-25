@@ -76,7 +76,7 @@ def deploy_test_removed_findings(root='.', base=None) -> list:
         return [_test_removed_note('HEAD is not visible — test removals not checked')]
 
     touched = [one for one in _test_removed_touched(root, resolved)
-               if code_deps_is_test(Path(one))]
+               if _test_removed_is_test(one)]
     if not touched:
         return []
 
@@ -116,6 +116,14 @@ def deploy_test_removed_findings(root='.', base=None) -> list:
             out.append(_test_removed_row(rel, _test_removed_what(root, rel, name)))
 
     return out
+
+
+def _test_removed_is_test(rel: str) -> bool:
+    """Is this a Python test file by the tool pattern (`*_test.py`, `test_*.py`, `tests/`).
+
+    ⚠ The `.py` suffix is required: `docs/rule/pattern_test.md` is documentation, not a test.
+    """
+    return rel.endswith('.py') and code_deps_is_test(Path(rel))
 
 
 def _test_removed_base(root: Path, base) -> str:
@@ -172,7 +180,7 @@ def _test_removed_head_names(root: Path, touched) -> tuple:
             rel = path.relative_to(root).as_posix()
         except ValueError:
             continue
-        if code_deps_is_test(Path(rel)):
+        if _test_removed_is_test(rel):
             spots.add(rel)
     for rel in touched:
         if (root / rel).is_file():
