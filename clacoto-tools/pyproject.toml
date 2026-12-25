@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clacoto-tools"
-version = "1.0.6"
+version = "1.0.7"
 description = "Universal tools layer for the Clacoto core: a core-free Python library"
 readme = "README.md"
 license = { file = "LICENSE" }
