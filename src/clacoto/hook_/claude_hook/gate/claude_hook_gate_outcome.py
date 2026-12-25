@@ -49,7 +49,7 @@ def claude_hook_gate_outcome(event: dict) -> dict:
     if _outcome_gate_dsh(session, cwd):
         return {}
     from clacoto.tool_.outcome.outcome_draft import (                       # the layer: at call time
-        outcome_draft_block_with_lines)
+        outcome_draft_block_with_lines, outcome_draft_widget)
     try:
         reason, lines = outcome_draft_block_with_lines(root=cwd or None, session=session)
     except Exception:                                                  # noqa: BLE001 — failure-soft
@@ -57,7 +57,8 @@ def claude_hook_gate_outcome(event: dict) -> dict:
     if not reason:
         return {}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, {'lines': lines}, 'draft')
+    payload = {'lines': lines}
+    clacoto_hook_widgets_stage(__name__, payload, outcome_draft_widget(payload).state)
     return {'decision': 'block', 'reason': reason}
 
 

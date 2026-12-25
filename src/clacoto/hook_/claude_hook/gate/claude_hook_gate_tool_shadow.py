@@ -81,8 +81,7 @@ def claude_hook_gate_tool_shadow(event: dict) -> dict:
         return {}
 
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    from clacoto.hook_.claude_hook.claude_hook_widget_states import claude_hook_widget_tool_shadow_state
-    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_widget_tool_shadow_state(verdict))
+    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_tool_shadow_widget(verdict).state)
     return {'permissionDecision': 'deny',
             'permissionDecisionReason': claude_hook_gate_tool_shadow_format(verdict)}
 

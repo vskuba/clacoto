@@ -118,8 +118,7 @@ def claude_hook_recipe_show(event: dict) -> dict:
     color = _color_enabled()
     payload = {'shown': shown, 'total': total, 'color': color, 'width': _terminal_width()}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    from clacoto.hook_.claude_hook.claude_hook_widget_states import claude_hook_widget_recipe_show_state
-    clacoto_hook_widgets_stage(__name__, payload, claude_hook_widget_recipe_show_state(payload))
+    clacoto_hook_widgets_stage(__name__, payload, claude_hook_recipe_show_widget(payload).state)
     answer = {'systemMessage': claude_hook_recipe_show_format(payload)}
     if contexts:
         answer['hookSpecificOutput'] = {'hookEventName': 'PostToolUse',
@@ -269,7 +268,7 @@ def claude_hook_recipe_show_widget(payload: dict) -> 'Widget':
     the draw decides it. The widget modules are imported here, not at the top, so a silent
     hook imports no more than before.
     """
-    from clacoto.widget_.widget import Gap, Note, Text, Title, Widget
+    from clacoto.widget_.widget import Gap, Note, Text, Widget
 
     payload = payload or {}
     if payload.get('func'):
@@ -280,21 +279,18 @@ def claude_hook_recipe_show_widget(payload: dict) -> 'Widget':
         return Widget(state='silent', parts=())
     width = int(payload.get('width')) if payload.get('width') else _terminal_width()
     parts = [Gap()]
-    first_tone = ''
     started = False
     for record in shown:
         for block in _widget_record_blocks(record, width):
             if started:
                 parts.append(Gap())
             started = True
-            if not first_tone and block and isinstance(block[0], Title):
-                first_tone = block[0].tone
             parts.extend(block)
     total = int(payload.get('total') or len(shown))
     if total > len(shown):
         parts.append(Gap())
         parts.append(Note(text=f'… {total - len(shown)} more'))
-    state = 'mixed-chain' if len(shown) > 1 else _widget_verdict_state(first_tone)
+    state = _widget_recipe_state(payload, shown, parts)
     return Widget(state=state, parts=tuple(parts))
 
 
@@ -313,9 +309,58 @@ def claude_hook_recipe_show_format(payload: dict) -> str:
     return widget_terminal(claude_hook_recipe_show_widget(payload), color=color)
 
 
-def _widget_verdict_state(tone: str) -> str:
-    """The state name of a recipe block by its tone."""
-    return {'good': 'found', 'warn': 'weak', 'bad': 'none'}.get(tone, 'silent')
+def _widget_recipe_state(payload: dict, shown: list, parts: list) -> str:
+    """The state the old resolver decided from the same decision fields."""
+    from clacoto.widget_.widget import Text
+
+    if _widget_old_data(payload):
+        return 'old-data'
+    rows = _widget_rows(payload)
+    if any(row.get('agent') or row.get('verdict') == 'agent' for row in rows):
+        return 'agent-step'
+    if any(record.get('saved_recipe') for record in shown):
+        return 'saved-recipe'
+    if payload.get('color') is False:
+        return 'plain'
+    if any(isinstance(part, Text) and part.text.strip() == '…' for part in parts):
+        return 'cut'
+    if int(payload.get('total') or 0) > len(shown):
+        return 'more'
+    if len(rows) > 1:
+        return 'mixed-chain'
+    verdict = str(rows[0].get('verdict') or '') if rows else ''
+    if verdict == 'confident':
+        return 'found'
+    if verdict == 'weak':
+        return 'weak'
+    return 'none'
+
+
+def _widget_old_data(value: dict) -> bool:
+    """Whether any shown choice came from an old layer without weight or confidence."""
+    for record in value.get('shown') or []:
+        if not isinstance(record, dict):
+            continue
+        for step in record.get('steps') or []:
+            if not isinstance(step, dict):
+                continue
+            choices = step.get('choices')
+            if isinstance(choices, list) and choices:
+                for choice in choices:
+                    if isinstance(choice, dict) and ('weight' not in choice or 'confidence' not in choice):
+                        return True
+            elif step.get('lexical') and step.get('confidence') is None and step.get('lexical_score') is None:
+                return True
+    return False
+
+
+def _widget_rows(value: dict) -> list:
+    """The steps of every shown record, as the resolver counted them."""
+    rows = []
+    for record in value.get('shown') or []:
+        if isinstance(record, dict):
+            rows.extend(one for one in record.get('steps') or [] if isinstance(one, dict))
+    return rows
 
 
 def _widget_record_blocks(record: dict, width: int) -> list[list]:

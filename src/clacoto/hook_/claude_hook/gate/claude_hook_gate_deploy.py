@@ -211,8 +211,7 @@ def claude_hook_gate_deploy(event: dict) -> dict:
 
     if verdict['stopped']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-        from clacoto.hook_.claude_hook.claude_hook_widget_states import claude_hook_widget_deploy_state
-        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_widget_deploy_state(verdict))
+        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_deploy_widget(verdict).state)
         return {'permissionDecision': 'deny',
                 'permissionDecisionReason': claude_hook_gate_deploy_format(verdict)}
 

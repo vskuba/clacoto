@@ -175,7 +175,7 @@ def claude_hook_gate_stray_file(event: dict) -> dict:
     variant = 'import' if any(item.get('kind') == 'import' for item in found) else 'target'
     staged = {**verdict, 'scratch': scratch, 'variant': variant}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, staged, variant)
+    clacoto_hook_widgets_stage(__name__, staged, claude_hook_gate_stray_file_widget(staged).state)
     return {'permissionDecision': 'deny',
             'permissionDecisionReason': claude_hook_gate_stray_file_format(staged)}
 
@@ -289,6 +289,8 @@ def claude_hook_gate_stray_file_widget(verdict) -> 'Widget':
     if verdict.get('func'):
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
         return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if 'root' in verdict and 'fresh' in verdict:
+        return claude_hook_gate_stray_file_stop_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     scratch = str(verdict.get('scratch') or os.environ.get(
@@ -425,9 +427,10 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
     claude_hook_gate_remember(key, seen, now=now)
     _journal('reminder', key, fresh, root=root)
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    clacoto_hook_widgets_stage(__name__, {'root': root, 'fresh': fresh}, 'stop')
+    staged = {'root': root, 'fresh': fresh}
+    clacoto_hook_widgets_stage(__name__, staged, claude_hook_gate_stray_file_stop_widget(staged).state)
 
-    return claude_hook_gate_stray_file_stop_format({'root': root, 'fresh': fresh})
+    return claude_hook_gate_stray_file_stop_format(staged)
 
 
 def claude_hook_gate_stray_file_stop_widget(payload) -> 'Widget':

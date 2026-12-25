@@ -88,8 +88,7 @@ def claude_hook_tool_stats(event: dict) -> dict:
 
     payload = {'stats': stats, 'suffix': suffix}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    from clacoto.hook_.claude_hook.claude_hook_widget_states import claude_hook_widget_tool_stats_state
-    clacoto_hook_widgets_stage(__name__, payload, claude_hook_widget_tool_stats_state(payload))
+    clacoto_hook_widgets_stage(__name__, payload, claude_hook_tool_stats_widget(payload).state)
     return {'decision': 'block', 'reason': claude_hook_tool_stats_format(payload)}
 
 
@@ -112,8 +111,15 @@ def claude_hook_tool_stats_widget(payload) -> 'Widget':
     if not payload.get('stats') and not payload.get('suffix'):
         return Widget(state='silent', parts=())
     from clacoto.tool_.tool_stats import tool_stats_report    # the layer: at call time
-    text = tool_stats_report(payload.get('stats') or {}) + str(payload.get('suffix') or '')
-    return Widget(state='text', parts=[Text(text=line) for line in text.split('\n')])
+    suffix = str(payload.get('suffix') or '')
+    text = tool_stats_report(payload.get('stats') or {}) + suffix
+    if 'Report saved:' in suffix:
+        state = 'file'
+    elif suffix:
+        state = 'renderer-hint'
+    else:
+        state = 'text'
+    return Widget(state=state, parts=[Text(text=line) for line in text.split('\n')])
 
 
 def claude_hook_tool_stats_format(payload) -> str:

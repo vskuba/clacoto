@@ -343,8 +343,7 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
         try:
             from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
             try:
-                from clacoto.hook_.claude_hook.claude_hook_widget_states import claude_hook_widget_loop_state
-                widget_state = claude_hook_widget_loop_state(payload)
+                widget_state = tool_loop_creation_widget(payload).state
             except Exception:                                       # noqa: BLE001 — the old variant is enough
                 widget_state = 'ask' if ask else 'auto'
             clacoto_hook_widgets_stage(stage_module or __name__, payload, widget_state)
@@ -401,7 +400,14 @@ def tool_loop_creation_widget(payload: dict) -> 'Widget':
             else:
                 parts.append(Span(text=str(text), tone=tones.get(view, '')))
         parts.append(Break())
-    state = 'with-warning' if warnings else f"{'ask' if ask else 'auto'}-{'improve' if improve else 'create'}"
+    if warnings:
+        state = 'with-warning'
+    elif _tool_loop_widget_queries(decision) > 10:
+        state = 'more-queries'
+    elif payload.get('color') is False:
+        state = 'plain'
+    else:
+        state = f"{'ask' if ask else 'auto'}-{'improve' if improve else 'create'}"
     return Widget(state=state, parts=tuple(parts))
 
 
@@ -414,6 +420,18 @@ def tool_loop_creation_human_format(payload: dict) -> str:
 
     return widget_terminal(tool_loop_creation_widget(payload),
                            color=bool((payload or {}).get('color', True)))
+
+
+def _tool_loop_widget_queries(decision: dict) -> int:
+    """The query count the old resolver used for `more-queries`."""
+    rows = []
+    for item in (decision.get('evidence') or {}).get('search_journal') or []:
+        if not isinstance(item, dict):
+            continue
+        candidates = item.get('search_queries') or item.get('queries') or item.get('examples') or []
+        if isinstance(candidates, (list, tuple)):
+            rows.extend(one for one in candidates if one)
+    return len(rows)
 
 
 def _tool_loop_verdict_spawn_allowed() -> bool:
