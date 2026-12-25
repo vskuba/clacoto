@@ -171,8 +171,34 @@ def claude_hook_gate_test_sandbox_runs(command) -> bool:
     return any(_tests_sandbox_segment_runs(segment) for segment in claude_hook_argv_split(command))
 
 
+def claude_hook_gate_test_sandbox_widget(verdict) -> Widget:
+    """The sandbox note as a widget: the warning, the wrapper command, and the opt-out.
+
+    Search: test sandbox widget, wrapper note parts without colour
+
+    The wording is the one the note always carried. The widget modules are
+    imported here, not at the top, so a silent gate imports no more than before.
+    """
+    from clacoto.widget_.widget import Command, Gap, Text, Widget
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    return Widget(state='plain', parts=[
+        Text(text=f'{verdict["why"]}. Run the suite through the sandbox wrapper — it gives the run a fresh '
+                  'HOME (the real home stays read-only) and re-executes the same arguments:'),
+        Gap(),
+        Command(text='python -m clacoto_tools.tests_.tests_sandbox -- <your pytest command>'),
+        Gap(),
+        Text(text=f'To opt out for one run, prefix the command with {CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF}=1.'),
+    ])
+
+
 def claude_hook_gate_test_sandbox_format(verdict) -> str:
-    """The note for the agent: why the pytest run was held and what to run instead.
+    """The note for the agent: why the pytest run was held and what to run instead, drawn plain.
 
     Args:
         verdict: the verdict of `claude_hook_gate_test_sandbox_check`.
@@ -182,16 +208,9 @@ def claude_hook_gate_test_sandbox_format(verdict) -> str:
 
     Search: test sandbox format deny reason, the wrapper command note for the agent
     """
-    if not verdict.get('block'):
-        return ''
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return (
-        f'{verdict["why"]}. Run the suite through the sandbox wrapper — it gives the run a fresh '
-        'HOME (the real home stays read-only) and re-executes the same arguments:\n'
-        '\n'
-        '    python -m clacoto_tools.tests_.tests_sandbox -- <your pytest command>\n'
-        '\n'
-        f'To opt out for one run, prefix the command with {CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF}=1.')
+    return widget_plain(claude_hook_gate_test_sandbox_widget(verdict))
 
 
 def _tests_sandbox_segment_runs(segment) -> bool:

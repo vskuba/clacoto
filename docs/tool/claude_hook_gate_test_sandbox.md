@@ -12,7 +12,8 @@ Search: test sandbox gate, pytest outside sandbox, sandbox wrapper command, pyte
 through `python -m clacoto_tools.tests_.tests_sandbox`. The gate does not run the suite, does
 not inspect results and does not choose the sandbox shape. It only recognises a run and
 shows the wrapper command. A mention of pytest in a package name, a grep pattern, a comment
-or a heredoc body is not a run.
+or a heredoc body is not a run. The note is a widget
+(`claude_hook_gate_test_sandbox_widget`) drawn plain by `widget_plain`.
 
 ## 2. Commands
 
@@ -66,6 +67,6 @@ The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
   [`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5dbcaaa1
-claude_hook_gate_test_sandbox 40f7627e
+page          f1ec3d13
+claude_hook_gate_test_sandbox 61b3ce02
 -->
