@@ -166,30 +166,66 @@ def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=N
     return {'block': True, 'found': found, 'why': 'the candidates are shown for the first time'}
 
 
-def claude_hook_gate_tool_exists_check_format(verdict) -> str:
-    """The remark for the agent: what the layer already knows and what to do now.
+def claude_hook_gate_tool_exists_check_widget(verdict) -> Widget:
+    """The duplication remark as a widget: the candidate block and the what-to-do as parts.
 
-    Search: checkpoint note with candidates, what the layer already knows note
+    Search: tool exists widget, candidate note parts without colour
+
+    The wording is the one the remark always carried — the candidate block is the
+    one `tool_instead_format` draws in words, as parts now. The widget modules are
+    imported here, not at the top, so a silent checkpoint imports no more than before.
     """
-    if not verdict.get('block'):
-        return ''
+    from clacoto.widget_.widget import Command, Gap, Text, Widget
 
-    from clacoto.tool_.tool_instead import tool_instead_format                    # the layer: at call time
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
     from clacoto.project.project import project_exec, project_find_cmd            # the layer: at call time
 
     find_cmd = str(verdict.get('find_cmd') or project_find_cmd())
     exec_cmd = str(verdict.get('exec_cmd') or project_exec('clacoto.tool_.tool_find_steps'))
-    return '\n'.join((
-        'The write is cancelled by the checkpoint of the common layer — one time only.',
-        '',
-        tool_instead_format(verdict['found'], find_cmd=find_cmd),
-        '',
-        'What to do: read the docstring of a fitting candidate in full (half of the',
-        '"wrong ones" turn out to be the right ones) and either take it or repeat the write — the second',
-        'attempt passes. Nothing fitting — ask in words:',
-        f'    {find_cmd} "<what you are doing>"',
-        f'    {exec_cmd} "<step>, then <step>; otherwise <step>"',
-    ))
+    parts = [
+        Text(text='The write is cancelled by the checkpoint of the common layer — one time only.'),
+        Gap(),
+    ]
+    found = verdict.get('found') or []
+    if not found:
+        parts += [
+            Text(text='No marks found. ⚠ This does not mean "there is nothing ready" — it means the'),
+            Text(text=f'mark is not in the list. Ask in words: {find_cmd} "<what you do>"'),
+        ]
+    else:
+        parts.append(Text(text='Looks like this is already done:'))
+        for one in found:
+            parts.append(Gap())
+            parts.append(Text(text=f"  {one['line']}"))
+            for tool in one.get('tools') or []:
+                parts.append(Command(text=f"→ {tool['where']}:{tool['name']}"))
+                parts.append(Text(text=f"       {tool['summary']}"))
+        parts += [Gap(),
+                  Text(text='⚠ These are candidates, not a verdict: whether one fits is up to you.')]
+    parts += [
+        Gap(),
+        Text(text='What to do: read the docstring of a fitting candidate in full (half of the'),
+        Text(text='"wrong ones" turn out to be the right ones) and either take it or repeat the write — the second'),
+        Text(text='attempt passes. Nothing fitting — ask in words:'),
+        Command(text=f'{find_cmd} "<what you are doing>"'),
+        Command(text=f'{exec_cmd} "<step>, then <step>; otherwise <step>"'),
+    ]
+    return Widget(state='candidates', parts=tuple(parts))
+
+
+def claude_hook_gate_tool_exists_check_format(verdict) -> str:
+    """The remark for the agent: what the layer already knows and what to do now, drawn plain.
+
+    Search: checkpoint note with candidates, what the layer already knows note
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(claude_hook_gate_tool_exists_check_widget(verdict))
 
 
 @lru_cache(maxsize=1)

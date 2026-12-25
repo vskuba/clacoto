@@ -12,7 +12,8 @@ Search: tool exists gate, layer candidates before write, one-time write cancel, 
 the common layer before adding a tool or wrapper. It sees the code about to be written,
 asks `tool_instead` for candidates, and if there are any, cancels the write once with the
 candidate list. It does not decide whether the code is duplication; the human or the agent
-decides. The second write to the same file passes.
+decides. The second write to the same file passes. The candidate remark is a widget
+(`claude_hook_gate_tool_exists_check_widget`) drawn plain by `widget_plain`.
 
 ## 2. Commands
 
@@ -75,6 +76,6 @@ policy: [`claude_hook_gate.md`](claude_hook_gate.md).
   directory selection is the fallback.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2da71ad3
-claude_hook_gate_tool_exists_check 06db02be
+page          f50b83ab
+claude_hook_gate_tool_exists_check a0123038
 -->
