@@ -79,9 +79,9 @@ checks receive a copy of the input with the canonical spelling. An add-on that s
 only `hooks/registry.json` keeps working through the old path; an add-on present in both is
 run once, through the group.
 
-`hook_contract_check(records)` proves a package's declaration before the suite ships it:
-`run` imports and is callable, `kind`/`budget_ms` are known, a gate has a valve or says why
-not, `name` is unique per event.
+The `hook_contract` module's `hook_contract_check(records)` proves a package's declaration
+before the suite ships it: `run` imports and is callable, `kind`/`budget_ms` are known, a gate
+has a valve or says why not, `name` is unique per event.
 
 ## 5. Known problems
 
@@ -95,7 +95,7 @@ not, `name` is unique per event.
    group entry is ready.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1c499e80
+page          0d18c296
 hook          abc6356e  unverified
 hook_cli      873394f9  unverified
 hook_contract f8392eb0  unverified
