@@ -1943,7 +1943,7 @@ def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
     """The repository switched a lint on: a docs-only landing runs `pyproject.toml`, not the suite.
 
     The sample repository has no documentation of its own, so the lint stops the landing: its
-    findings in the error are the proof that it really ran.
+    name in the error is the proof that it really ran.
     """
     repo = _repo(tmp_path)
     runs = tmp_path / 'runs.txt'
@@ -1958,7 +1958,7 @@ def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
     res = _run(repo, ['docs'], tmp_path, fast=True)
 
     assert not res['ok']
-    assert ' pyproject.toml' in res['error'] and 'documentation_line' in res['error']
+    assert 'FAILED pyproject.toml::docs' in res['error']      # the last line: the error keeps only the tail
     assert not runs.exists()                        # the profile command is data, never run
     cmd, _, applied = di._fast_test_command('python -m pytest -q', {'tests': []}, repo)
     assert cmd == 'python -m pytest -q pyproject.toml' and applied
