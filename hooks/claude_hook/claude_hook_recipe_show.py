@@ -58,6 +58,7 @@ block shows the candidate rows without paths, run commands, or the instruction.
 """
 import os
 import re
+import time
 
 HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 100}
 
@@ -106,6 +107,7 @@ _MARKS = {_ARROW: ('→', RECIPE_SHOW_ORANGE), _CHECK_FINAL: ('✓', RECIPE_SHOW
           _CHECK_WEAK: ('?', RECIPE_SHOW_YELLOW)}
 HEADER_MAX_CHARS = 110          # the header — one terminal line
 LABEL_MAX_CHARS = 70            # the step text in the message line
+RECIPE_SHOW_BACK_S = 3600       # an older search is not news; the journal behind it is never read
 NOTHING_TEXT = 'nothing found'                         # the search found nothing at all — a red line, no check
 NOT_FOUND_TEXT = 'not found ⚠'                         # the top is below the confidence floor — never a check
 
@@ -300,7 +302,8 @@ def _new_records(data) -> tuple:
     from clacoto.tool_.tool_find_journal import tool_find_journal_load    # the layer: at call time
 
     session = _session_of(data)
-    records = tool_find_journal_load(session=session, since=_cursor_read(session))
+    since = max(_cursor_read(session), time.time() - RECIPE_SHOW_BACK_S)
+    records = tool_find_journal_load(session=session, since=since)
 
     return records[:RECIPE_SHOW_MAX_RECIPES], len(records)
 

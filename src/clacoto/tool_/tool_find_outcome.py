@@ -73,6 +73,9 @@ TOOL_FIND_OUTCOME_ACTIONS_CAP = 4000
 # Bound the cached tool-use line offsets too: the offsets are small, but a long session still must
 # not grow the cache without a ceiling. Only timestamps/offsets are kept, never a tool input.
 TOOL_FIND_OUTCOME_TOOL_LINES_CAP = 20000
+# One slice of a transcript: the cache is saved after each, so a reader stopped by the hook's time
+# ceiling continues from the last slice the next time instead of starting from byte zero.
+TOOL_FIND_OUTCOME_SLICE_BYTES = 16 * 1024 * 1024
 # Bytes hashed at the start and at the cached offset to tell an append from a rewrite.
 _OUTCOME_FINGERPRINT_BYTES = 256
 
@@ -169,9 +172,7 @@ def tool_find_outcome_actions(find: dict, events: list, cache_path: str = '') ->
     if not path:
         return end, []
     cache = _outcome_cache_load(cache_path)
-    state, changed = _outcome_cached_state(cache, path)
-    if changed:
-        _outcome_cache_save(cache, cache_path)
+    state = _outcome_cached_state(cache, path, cache_path)
     if not state:
         return end, []
     rows = [(float(t), int(off)) for t, off in (state.get('tool_lines') or [])
@@ -289,7 +290,7 @@ def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
         path = index.get(sid)
         if not path:
             continue
-        state, _changed = _outcome_cached_state(cache, path)
+        state = _outcome_cached_state(cache, path, cache_path)
         if not state:
             continue
         rows = [(float(t), str(c)) for t, c in state['actions'] if not since or float(t) >= since]
@@ -301,27 +302,31 @@ def _outcome_actions(sessions: set, since: float, cache_path: str) -> dict:
     return out
 
 
-def _outcome_cached_state(cache: dict, path: str) -> tuple:
+def _outcome_cached_state(cache: dict, path: str, cache_path: str = '') -> dict:
     """The cached parse state of one transcript, refreshed only for appended/new bytes.
 
-    Returns (state, changed): a missing/unreadable file gives ({}, False); an unchanged file
-    reuses its cached actions and tool-line offsets; an append scans only the bytes past the
-    saved offset; a rewrite/truncation falls back to a full read.
+    A missing/unreadable file gives {}; an unchanged file reuses its cached actions and tool-line
+    offsets; an append scans only the bytes past the saved offset; a rewrite/truncation falls back
+    to a full read. New bytes are read by slices and the cache is saved after each one: whoever
+    stops this reader in the middle loses one slice, never the whole work.
     """
     try:
         info = os.stat(path)
     except OSError:
-        return {}, False
+        return {}
     state = cache.get(path) or {}
     unchanged = (state.get('dev') == info.st_dev and state.get('ino') == info.st_ino
                  and state.get('mtime') == info.st_mtime and state.get('size') == info.st_size
                  and isinstance(state.get('actions'), list)
                  and isinstance(state.get('tool_lines'), list))
     if unchanged:
-        return state, False
-    state = _outcome_cache_read(path, info, state)
-    cache[path] = state
-    return state, True
+        return state
+    while True:
+        before = state.get('offset')
+        state = cache[path] = _outcome_cache_read(path, info, state)
+        _outcome_cache_save(cache, cache_path)
+        if state['mtime'] is not None or state['offset'] == before:
+            return state
 
 
 def _outcome_cache_read(path: str, info, old: dict) -> dict:
@@ -329,7 +334,8 @@ def _outcome_cache_read(path: str, info, old: dict) -> dict:
 
     An append is trusted only when the device/inode still match, the new size did not shrink and
     the bytes around the old offset still hash to the old head/tail fingerprints. Anything else is
-    a rewrite and is read from byte zero.
+    a rewrite and is read from byte zero. One call reads one slice; a record that has not reached
+    the end carries no `mtime`, so it is never taken for a finished one.
     """
     offset = old.get('offset')
     can_append = (
@@ -342,11 +348,12 @@ def _outcome_cache_read(path: str, info, old: dict) -> dict:
     )
     start = offset if can_append else 0
     prior = old.get('actions') if can_append else []
-    actions, new_offset, head, tail, new_lines = _outcome_scan(path, start, prior)
+    actions, new_offset, head, tail, new_lines = _outcome_scan(path, start, prior, TOOL_FIND_OUTCOME_SLICE_BYTES)
+    whole = new_offset - start < TOOL_FIND_OUTCOME_SLICE_BYTES
     lines = (list(old.get('tool_lines') or []) if can_append else []) + list(new_lines)
     lines.sort(key=lambda row: row[0])
-    return {'v': 2, 'dev': info.st_dev, 'ino': info.st_ino, 'mtime': info.st_mtime,
-            'size': info.st_size, 'offset': new_offset, 'head': head, 'tail': tail,
+    return {'v': 2, 'dev': info.st_dev, 'ino': info.st_ino,
+            'mtime': info.st_mtime if whole else None, 'size': info.st_size, 'offset': new_offset, 'head': head, 'tail': tail,
             'actions': actions, 'tool_lines': lines[-TOOL_FIND_OUTCOME_TOOL_LINES_CAP:]}
 
 
@@ -368,13 +375,13 @@ def _outcome_append_matches(path: str, offset: int, head: str | None, tail: str 
         return False
 
 
-def _outcome_scan(path: str, start: int, prior: list) -> tuple:
+def _outcome_scan(path: str, start: int, prior: list, limit: int = 0) -> tuple:
     """Read complete lines from ``start``; answer (actions, offset, head, tail, tool_lines).
 
     The actions are categories only; `tool_lines` is the byte offset of each assistant line with a
     tool_use block paired with its timestamp — never a tool input. A trailing line without a
     newline is left for the next read: the new offset points at its first byte, so a later append
-    completes it without duplicating or losing it.
+    completes it without duplicating or losing it. `limit` stops after so many bytes; 0 — the whole file.
     """
     actions = list(prior)
     tool_lines: list = []
@@ -383,7 +390,7 @@ def _outcome_scan(path: str, start: int, prior: list) -> tuple:
     try:
         with open(path, 'rb') as handle:
             handle.seek(start)
-            while True:
+            while not limit or offset - start < limit:
                 line_start = handle.tell()
                 line = handle.readline()
                 if not line:

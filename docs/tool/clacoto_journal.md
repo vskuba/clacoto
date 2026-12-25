@@ -29,7 +29,8 @@ envelopes back into the legacy shapes. A plugin or tool should append through
 live=False)` adds one event and returns whether it was written. `live=True` marks a machine
 fact: the session and cwd stay as given (empty stays empty) and the synthetic rules are not
 applied, so a stats refresh run from a DSH card or a worktree still writes live. `clacoto_journal_load(path='', days=0, kind='',
-session='', project='', prefix='')` returns envelopes oldest first; `clacoto_journal_tail` and
+session='', project='', prefix='', since=0.0)` returns envelopes oldest first and reads the files only from
+the edge of that window (`since` is an epoch, `days` counts back from now); `clacoto_journal_tail` and
 `clacoto_journal_window_text` are the cheap window readers; `clacoto_journal_rotate` enforces
 the cap and retention; `clacoto_journal_legacy` and `clacoto_journal_merge` bridge the old
 files. The file is `events.jsonl`; rotated segments are `events-<stamp>.jsonl`.
@@ -82,7 +83,7 @@ write it once); `machine.service` — an installed user service failed or schedu
    time order. Do not rename segments by hand.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b17fb660
-clacoto_journal 1bfb4868
+page          fe92c690
+clacoto_journal 3f6a687b
 event         a4a418fa  unverified
 -->

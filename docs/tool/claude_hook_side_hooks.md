@@ -90,7 +90,8 @@ registers it as a `gate` with no valve.
 The `PostToolUse` hook on `Bash` reads the search journal through `tool_find_journal_load`:
 unified `find.show` events are merged with `~/.cache/claude_recipe_show/recipes.jsonl` (or the
 path in `TOOL_FIND_JOURNAL_FILE`) unless `CLACOTO_JOURNAL_READ=0`; it also keeps a per-session
-cursor `~/.cache/claude_recipe_show/cursor-<sanitized session>`. It shows new
+cursor `~/.cache/claude_recipe_show/cursor-<sanitized session>`, one hour back at most
+(`RECIPE_SHOW_BACK_S`), so its work does not grow with the journal. It shows new
 recipes only, up to `RECIPE_SHOW_MAX_RECIPES` (8), in blocks of up to
 `MESSAGE_MAX_LINES` (15) lines. The human
 message is a `systemMessage`: `TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"`
@@ -111,11 +112,11 @@ dispatcher also registers it as `show`.
 - `tool_stats` consumes the prompt before the model sees it; the original prompt stays in
   the session history.
 - The recipe cursor is per session, always under the default cache directory even when
-  `TOOL_FIND_JOURNAL_FILE` moves the journal; deleting the cursor replays old recipes.
+  `TOOL_FIND_JOURNAL_FILE` moves the journal; deleting the cursor replays the recipes of the last hour.
 - The shared valve rules for gate hooks are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          05838ee3
+page          35e7603b
 claude_hook_outcome_draft ef994cf7
 claude_hook_recipe_show 339aab74
 claude_hook_retro_in 6d56748b

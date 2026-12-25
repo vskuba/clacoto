@@ -29,6 +29,7 @@ import clacoto.tool_.tool_find_journal as journal
 from claude_hook import claude_hook_recipe_show as gate
 from claude_hook.claude_hook import claude_hook_cli
 
+NOW = float(int(time.time()))   # the records are fresh: the hook reads one hour back
 SESSION = 's-1'          # the default records session: the same as in `CLAUDE_CODE_SESSION_ID`
 RECIPES = 'recipes.jsonl'   # the journal name in the tests: the path is set by the fixture below
 HOOK = os.path.join(os.path.dirname(os.path.abspath(gate.__file__)), 'claude_hook_recipe_show.py')
@@ -84,8 +85,8 @@ def test_paint_parts_uses_the_search_palette_and_color_switch(monkeypatch):
 
 def test_only_this_session_records_are_shown(tmp_path):
     """Shows the records of its session: foreign records pass by, the cursor of each session is its own."""
-    _add(_journal(tmp_path), 'query of the first session', when=1.0)
-    _add(_journal(tmp_path), 'query of the second session', when=2.0, session='s-2')
+    _add(_journal(tmp_path), 'query of the first session', when=NOW + 1.0)
+    _add(_journal(tmp_path), 'query of the second session', when=NOW + 2.0, session='s-2')
 
     said = _text({'session_id': SESSION})
     other = _text({'session_id': 's-2'})
@@ -97,12 +98,12 @@ def test_only_this_session_records_are_shown(tmp_path):
 def test_shown_once_then_silence_and_the_cursor_moves(tmp_path):
     """Shown once: the message outward, the cursor at the time of the last shown, then — silence."""
     path = _journal(tmp_path)
-    _add(path, 'first query', when=1.0)
-    _add(path, 'second query', when=2.0)
+    _add(path, 'first query', when=NOW + 1.0)
+    _add(path, 'second query', when=NOW + 2.0)
 
     said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
-    assert _cursor(tmp_path, SESSION) == 2.0                # the cursor — the time of the last show
-    _add(path, 'third query', when=3.0)
+    assert _cursor(tmp_path, SESSION) == NOW + 2.0                # the cursor — the time of the last show
+    _add(path, 'third query', when=NOW + 3.0)
     rest = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
 
     assert said['systemMessage'].startswith('\n')           # the beginning — from a new line, without a sign
@@ -110,7 +111,7 @@ def test_shown_once_then_silence_and_the_cursor_moves(tmp_path):
         'TOOL SEARCH  [NOT FOUND]  "first query"', '',
         'TOOL SEARCH  [NOT FOUND]  "second query"']
     assert rest['systemMessage'].splitlines()[1:] == ['TOOL SEARCH  [NOT FOUND]  "third query"']
-    assert _cursor(tmp_path, SESSION) == 3.0                # the cursor went further after the next show
+    assert _cursor(tmp_path, SESSION) == NOW + 3.0                # the cursor went further after the next show
     assert _text({'session_id': SESSION}) == ''   # and there is nothing more
     assert gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
 
@@ -118,10 +119,10 @@ def test_shown_once_then_silence_and_the_cursor_moves(tmp_path):
 def test_cursor_skips_older_and_survives_garbage(tmp_path):
     """The cursor older than the record — already shown, pass by; garbage in the cursor — like "nothing shown yet"."""
     path = _journal(tmp_path)
-    _add(path, 'old query', when=1.0)
-    _add(path, 'new query', when=3.0)
-    _add(path, 'query of a foreign session', when=4.0, session='s-2')
-    (tmp_path / f'cursor-{SESSION}').write_text('2.0\n', encoding='utf-8')
+    _add(path, 'old query', when=NOW + 1.0)
+    _add(path, 'new query', when=NOW + 3.0)
+    _add(path, 'query of a foreign session', when=NOW + 4.0, session='s-2')
+    (tmp_path / f'cursor-{SESSION}').write_text(f'{NOW + 2.0}\n', encoding='utf-8')
     (tmp_path / 'cursor-s-2').write_text('garbage\n', encoding='utf-8')
 
     mine = _text({'session_id': SESSION}).splitlines()
@@ -138,15 +139,15 @@ def test_hint_blocks_follow_the_approved_design(tmp_path):
         _choice_row('dsh_board_retro', 'One retrospective report over the cards', 12.3, 55.0),
         _choice_row('tool_stats_tokens_collect', 'Count transcript tokens per session', 8.9, 40.0),
     ]
-    _add(_journal(tmp_path), query_weak, kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+    _add(_journal(tmp_path), query_weak, kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step(query_weak, lexical='dsh_board_retro', weight=12.3, confidence=55.0,
                       verdict='weak', choices=choices, shown=choices)])
     found = [_choice_row('web_shot', 'A web page screenshot with headless Chrome', 18.4, 92.0)]
     _add(_journal(tmp_path), 'take a screenshot of a page',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=2.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 2.0,
          steps=[_step('take a screenshot of a page', lexical='web_shot', weight=18.4,
                       confidence=92.0, verdict='confident', shown=found)])
-    _add(_journal(tmp_path), 'no such tool', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=3.0,
+    _add(_journal(tmp_path), 'no such tool', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 3.0,
          steps=[_step('no such tool', lexical='other_tool', weight=1.0, confidence=10.0,
                       verdict='none')])
 
@@ -164,7 +165,7 @@ def test_hint_blocks_follow_the_approved_design(tmp_path):
 
 def test_chain_record_shows_one_block_per_step_and_the_saved_recipe(tmp_path):
     """The chain: one block per step with the dim step marker, then the saved recipe line."""
-    _add(_journal(tmp_path), 'check the rollout in prod, then look at errors in the logs', when=1.0,
+    _add(_journal(tmp_path), 'check the rollout in prod, then look at errors in the logs', when=NOW + 1.0,
          steps=[_step('check the rollout in prod', lexical='logs_rollout'),
                 _step('look at errors in the logs', lexical='logs_count', moved=True),
                 _step('write a comment in Jira', lexical='jira_api_comment', weight=0.05,
@@ -186,7 +187,7 @@ def test_chain_record_shows_one_block_per_step_and_the_saved_recipe(tmp_path):
 def test_flat_record_is_one_block_without_step_numbering(tmp_path):
     """The flat search: one block, the query as the phrase, the top tool as a row — no step marker."""
     _add(_journal(tmp_path), 'take a page screenshot',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('take a page screenshot', lexical='browser_capture_shot')])
 
     assert _text({'session_id': SESSION}).splitlines() == [
@@ -196,7 +197,7 @@ def test_flat_record_is_one_block_without_step_numbering(tmp_path):
 
 def test_step_without_any_choice_is_not_found_without_rows(tmp_path):
     """No lexical choice: the step is NOT FOUND and has no rows under it."""
-    _add(_journal(tmp_path), 'an unclear query', when=1.0,
+    _add(_journal(tmp_path), 'an unclear query', when=NOW + 1.0,
          steps=[_step('an unclear query'), _step('second step', lexical='db_query')])
 
     assert _text({'session_id': SESSION}).splitlines() == [
@@ -210,7 +211,7 @@ def test_weak_step_gets_the_not_sure_label_and_its_percent(tmp_path, monkeypatch
     """A weak output — the honest miss: NOT SURE, a yellow bar and the row's own percent."""
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '5.0')
     _add(_journal(tmp_path), 'resolve git merge conflict markers',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('resolve git merge conflict markers', lexical='confluence_apm',
                       weight=0.31, confidence=10.0, weak=True)])
 
@@ -222,7 +223,7 @@ def test_weak_step_gets_the_not_sure_label_and_its_percent(tmp_path, monkeypatch
 def test_weak_chain_step_asks_with_its_bar(tmp_path, monkeypatch):
     """A weak step in a chain: its own block and its own percent."""
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '5.0')
-    _add(_journal(tmp_path), 'parse the logs and file a task', when=1.0,
+    _add(_journal(tmp_path), 'parse the logs and file a task', when=NOW + 1.0,
          steps=[_step('parse the logs', lexical='logs_rollout',
                       weight=0.31, confidence=10.0, moved=True, weak=True)])
 
@@ -234,7 +235,7 @@ def test_weak_chain_step_asks_with_its_bar(tmp_path, monkeypatch):
 def test_confident_step_shows_found_with_the_full_bar(tmp_path):
     """A confident step: FOUND and the row's 100% bar."""
     _add(_journal(tmp_path), 'capture a page screenshot',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('capture a page screenshot', lexical='browser_capture_shot',
                       weight=30.0, confidence=100.0, verdict='confident')])
 
@@ -245,7 +246,7 @@ def test_confident_step_shows_found_with_the_full_bar(tmp_path):
 
 def test_verdict_none_reads_not_found_without_rows(tmp_path):
     """The verdict `none` — NOT FOUND with no rows, even when an old record kept a lexical name."""
-    _add(_journal(tmp_path), 'zyx wvu query', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+    _add(_journal(tmp_path), 'zyx wvu query', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('zyx wvu query', verdict='none')])
 
     assert _text({'session_id': SESSION}).splitlines() == [
@@ -255,7 +256,7 @@ def test_verdict_none_reads_not_found_without_rows(tmp_path):
 def test_weak_verdict_asks_even_when_a_tool_was_chosen(tmp_path, monkeypatch):
     """The `weak` verdict is NOT SURE and shows the candidate row with its percent."""
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '10.0')
-    _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+    _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('page screenshot', lexical='deposit_page',
                       weight=2.2, confidence=10.0, verdict='weak')])
 
@@ -268,7 +269,7 @@ def test_confidence_below_the_floor_is_not_found_without_rows(tmp_path):
     """The owner's case: a stored confident verdict below the current confidence floor is
     clamped — NOT FOUND and no candidate rows, so the miss stays measurable."""
     _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('headless chrome screenshot of a page with console errors',
                       lexical='web_drive_eval', weight=24.65, confidence=41.0,
                       verdict='confident')])
@@ -285,7 +286,7 @@ def test_confidence_floor_follows_the_setting(tmp_path, monkeypatch):
     """One setting is the source of truth: the same record reads FOUND above the floor, NOT SURE
     in the weak band, and NOT FOUND only when the weak band is closed."""
     _add(_journal(tmp_path), 'capture a page screenshot',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('capture a page screenshot', lexical='browser_capture_shot',
                       weight=30.0, confidence=82.0, verdict='confident')])
 
@@ -304,7 +305,7 @@ def test_confidence_floor_follows_the_setting(tmp_path, monkeypatch):
 def test_weak_band_is_optional_and_comes_from_the_setting(tmp_path, monkeypatch):
     """The default 50.0 weak band keeps a confidence below it a miss; setting
     `search.weak_min_percent` lower opens NOT SURE without touching the found floor."""
-    _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+    _add(_journal(tmp_path), 'page screenshot', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('page screenshot', lexical='deposit_page',
                       weight=10.0, confidence=10.0, verdict='weak')])
 
@@ -319,8 +320,8 @@ def test_weak_band_is_optional_and_comes_from_the_setting(tmp_path, monkeypatch)
 def test_legacy_record_without_kind_renders_as_chain(tmp_path):
     """The old journal record (without `kind` and without the recipe) — the chain: one block per step; no steps — only the header."""
     path = _journal(tmp_path)
-    _add(path, 'query of an old record', when=1.0, kind=None, steps=[_step('query of an old record')])
-    _add(path, 'query without steps', when=2.0, steps=[])
+    _add(path, 'query of an old record', when=NOW + 1.0, kind=None, steps=[_step('query of an old record')])
+    _add(path, 'query without steps', when=NOW + 2.0, steps=[])
 
     lines = _text({'session_id': SESSION}).splitlines()
 
@@ -331,7 +332,7 @@ def test_legacy_record_without_kind_renders_as_chain(tmp_path):
 
 def test_long_recipe_shows_every_step_block(tmp_path):
     """Every step gets its block, separated by an empty line; the record itself is not cut."""
-    _add(_journal(tmp_path), 'long query', when=1.0,
+    _add(_journal(tmp_path), 'long query', when=NOW + 1.0,
          steps=[_step(f'step number {n}', lexical=f'tool_{n}') for n in range(1, 21)])
 
     lines = _text({'session_id': SESSION}).splitlines()
@@ -346,7 +347,7 @@ def test_long_recipe_shows_every_step_block(tmp_path):
 def test_a_block_with_many_rows_is_cut_to_the_line_cap(tmp_path):
     """One block keeps `MESSAGE_MAX_LINES`: too many rows end with "…"."""
     choices = [_choice_row(f'tool_{n}', f'Description {n}.', 10.0, 60.0) for n in range(1, 21)]
-    _add(_journal(tmp_path), 'many rows', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+    _add(_journal(tmp_path), 'many rows', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('many rows', lexical='tool_1', weight=10.0, confidence=60.0,
                       verdict='weak', choices=choices, shown=choices)])
 
@@ -360,7 +361,7 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
     """The recipes are more than `RECIPE_SHOW_MAX_RECIPES`: that many are shown, then the counter; the cursor — by the shown."""
     path = _journal(tmp_path)
     for n in range(1, 11):
-        _add(path, f'query number {n}', when=float(n))
+        _add(path, f'query number {n}', when=NOW + n)
 
     blocks = _text({'session_id': SESSION}).split('\n\n')
 
@@ -369,7 +370,7 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
     assert _cursor(tmp_path, SESSION) == 0.0                # `_text` — a pure show, the cursor does not move
 
     said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
-    assert _cursor(tmp_path, SESSION) == float(gate.RECIPE_SHOW_MAX_RECIPES)   # beyond the show — they wait
+    assert _cursor(tmp_path, SESSION) == NOW + gate.RECIPE_SHOW_MAX_RECIPES   # beyond the show — they wait
     assert said['systemMessage'].split('\n\n')[-1] == '… 2 more'
     rest = _text({'session_id': SESSION}).split('\n\n')
 
@@ -380,7 +381,7 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
 def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
     """The color: `CLAUDE_RECIPE_SHOW_COLOR=0` — plain text; otherwise — ANSI by the segments."""
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '5.0')
-    _add(_journal(tmp_path), 'colored query', when=1.0,
+    _add(_journal(tmp_path), 'colored query', when=NOW + 1.0,
          steps=[_step('step confirmed', lexical='logs_rollout', weight=10.0,
                       confidence=90.0, verdict='confident'),
                 _step('step weak', lexical='logs_count', moved=True, weight=0.3,
@@ -409,7 +410,7 @@ def test_no_color_uses_bracketed_labels_and_plain_rows(tmp_path, monkeypatch):
     """`NO_COLOR` wins over the color switch: brackets and no ANSI at all."""
     choices = [_choice_row('web_shot', 'A web page screenshot with headless Chrome', 18.4, 92.0)]
     _add(_journal(tmp_path), 'take a screenshot of a page',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('take a screenshot of a page', lexical='web_shot', weight=18.4,
                       confidence=92.0, verdict='confident', shown=choices)])
     monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV)
@@ -430,7 +431,7 @@ def test_missing_weight_row_has_no_bar_and_no_percent(tmp_path):
     """A row without a weight keeps its name and description but has no bar and no percent."""
     weighed = _choice_row('weighed_tool', 'Has evidence.', 10.0, 60.0)
     missing = {'name': 'plain_tool', 'summary': 'No evidence row.'}
-    _add(_journal(tmp_path), 'two rows', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+    _add(_journal(tmp_path), 'two rows', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('two rows', lexical='weighed_tool', weight=10.0, confidence=60.0,
                       verdict='weak', choices=[weighed, missing], shown=[weighed, missing])])
 
@@ -448,7 +449,7 @@ def test_each_row_uses_its_own_confidence_not_the_top_one(tmp_path):
     rows = [_choice_row('first_tool', 'First.', 12.0, 55.0),
             _choice_row('second_tool', 'Second.', 8.0, 40.0),
             _choice_row('third_tool', 'Third.', 4.0, 25.0)]
-    _add(_journal(tmp_path), 'per row confidence', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+    _add(_journal(tmp_path), 'per row confidence', kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('per row confidence', lexical='first_tool', weight=12.0, confidence=55.0,
                       verdict='weak', choices=rows, shown=rows)])
 
@@ -464,7 +465,7 @@ def test_narrow_width_shortens_descriptions_and_never_wraps(tmp_path, monkeypatc
     monkeypatch.setenv('COLUMNS', '60')
     rows = [_choice_row('a_very_long_tool_name_for_narrow', 'A long description that has to be shortened to fit the width', 12.0, 75.0)]
     _add(_journal(tmp_path), 'narrow width query with a long phrase that also has to be shortened',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('narrow width query with a long phrase that also has to be shortened',
                       lexical='a_very_long_tool_name_for_narrow', weight=12.0, confidence=75.0,
                       verdict='weak', choices=rows, shown=rows)])
@@ -481,7 +482,7 @@ def test_ansi_colors_override_host_blue_and_reset_every_segment(tmp_path, monkey
     monkeypatch.delenv(gate.RECIPE_SHOW_NO_COLOR_ENV, raising=False)
     rows = [_choice_row('web_shot', 'A web page screenshot with headless Chrome', 18.4, 92.0)]
     _add(_journal(tmp_path), 'take a screenshot of a page',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('take a screenshot of a page', lexical='web_shot', weight=18.4,
                       confidence=92.0, verdict='confident', shown=rows)])
 
@@ -523,7 +524,7 @@ def test_malformed_stdin_exits_zero_without_output(tmp_path):
 
 def test_other_tool_stays_silent(tmp_path):
     """The foreign tool (not Bash) — there is no gap: the journal does not read, the cursor does not move."""
-    _add(_journal(tmp_path), 'search query', when=1.0)
+    _add(_journal(tmp_path), 'search query', when=NOW + 1.0)
 
     got = subprocess.run([sys.executable, HOOK], input=json.dumps(
         {'session_id': SESSION, 'tool_name': 'Read', 'tool_input': {'file_path': 'README.md'}}).encode(),
@@ -534,16 +535,28 @@ def test_other_tool_stays_silent(tmp_path):
     assert not cursor.exists() or not list(cursor.glob('cursor-*'))
 
 
+def test_an_old_search_is_neither_shown_nor_read(tmp_path, monkeypatch):
+    """Without a cursor the hook asks the journal for the last hour only: its work does not grow with history."""
+    path = _journal(tmp_path)
+    _add(path, 'yesterday', when=NOW - 86400)
+    asked = []
+    real = journal.tool_find_journal_load
+    monkeypatch.setattr(journal, 'tool_find_journal_load',
+                        lambda **named: asked.append(named['since']) or real(**named))
+    assert _text({'session_id': SESSION}) == ''
+    assert asked and min(asked) >= NOW - gate.RECIPE_SHOW_BACK_S
+
+
 def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
     """By a live process with HOME in a temporary house: the journal by the home path, the show outward, the cursor moves."""
     home = tmp_path / '.cache' / 'claude_recipe_show'
     home.mkdir(parents=True)
     with (home / RECIPES).open('w', encoding='utf-8') as out:
-        out.write(json.dumps({'t': 1.0, 'session': SESSION, 'cwd': '/work/project',
+        out.write(json.dumps({'t': NOW + 1.0, 'session': SESSION, 'cwd': '/work/project',
                               'kind': journal.TOOL_FIND_JOURNAL_KIND_FLAT, 'query': 'take a page screenshot',
                               'steps': [_step('take a page screenshot', lexical='browser_capture_shot')],
                               'saved_recipe': None}, ensure_ascii=False) + '\n')
-        out.write(json.dumps({'t': 2.0, 'session': SESSION, 'cwd': '/work/project',
+        out.write(json.dumps({'t': NOW + 2.0, 'session': SESSION, 'cwd': '/work/project',
                               'kind': journal.TOOL_FIND_JOURNAL_KIND_CHAIN,
                               'query': 'check the rollout, then write in Jira',
                               'steps': [_step('check the rollout', lexical='db_query')],
@@ -564,7 +577,7 @@ def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
                                  '', 'TOOL SEARCH  step 1/1  [FOUND]  "check the rollout"',
                                  '  db_query',
                                  '📒 saved recipe found: check the rollout (similarity 0.51)']
-    assert _cursor(home, SESSION) == 2.0                 # the cursor — by the home path, for the time of the show
+    assert _cursor(home, SESSION) == NOW + 2.0                 # the cursor — by the home path, for the time of the show
 
 
 def test_choices_ride_additional_context_inside_hook_specific_output(tmp_path):
@@ -657,7 +670,7 @@ def test_public_message_renderer_is_the_shared_human_hint(tmp_path):
     """One public renderer gives the same hint the hook puts into `systemMessage`."""
     rows = [_choice_row('web_shot', 'A web page screenshot with headless Chrome', 18.4, 92.0)]
     _add(_journal(tmp_path), 'take a screenshot of a page',
-         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=1.0,
+         kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('take a screenshot of a page', lexical='web_shot', weight=18.4,
                       confidence=92.0, verdict='confident', shown=rows)])
     shown, total = gate._new_records({'session_id': SESSION})

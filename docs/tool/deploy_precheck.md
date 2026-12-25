@@ -86,6 +86,11 @@ Release-only rules (`release_tree_clean`, tags, cross-repository core pins and a
 changelog entry) stay in `deploy_ship`, so a local commit, an unpushed branch or an unlanded
 dependency never blocks a land. Machine rules run in `deploy_ship`, not here.
 
+**`lekalo14` is a check of its own.** `deploy_lekalo14` starts the installed command for the landing (stage
+`land`) and for the release (stage `release`, called by `deploy_ship`), before the tests and never from a hook or a
+test run. Every run leaves one `lekalo14.check` event: the repository, the stage, the result, the seconds, the
+faults per rule and the numbers of the report (files, patterns, validators, rules, lost).
+
 **The debt ratchet (`debt`).** The departing selection keeps a deploy from demanding the whole
 debt at once — but it also lets the debt grow unseen, because an old file's new violation can
 ride in as `look`, and an untracked new file is outside the diff entirely. The `debt` check is
@@ -241,9 +246,10 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bb0df24c
+page          a9dcd0f3
 deploy_conflict 423c44fe
 deploy_hooks  cdfe317e
+deploy_lekalo14 7b85f03f  unverified
 deploy_lock   45723047
 deploy_plugin 52bdd5e3
 deploy_precheck 4fc5b0b0

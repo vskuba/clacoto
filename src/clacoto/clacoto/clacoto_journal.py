@@ -299,14 +299,8 @@ def clacoto_journal_events(kind: str, *, path: str = '', days: int = 0, since: f
     is yielded without an error, and a row with no `check` mark (written before the
     record check) yields as-is. Needs no hook and no running service: it reads files.
     """
-    if since:
-        window_days = max(1, int((time.time() - since) // 86400) + 1)
-    elif days:
-        window_days = int(days)
-    else:
-        window_days = 0
-    for event in clacoto_journal_load(path, days=window_days, kind=str(kind or ''),
-                                      session=session, project=project):
+    for event in clacoto_journal_load(path, days=int(days or 0), kind=str(kind or ''),
+                                      session=session, project=project, since=since):
         stamp = event.get('t', 0)
         if since and stamp < since:
             continue
@@ -547,7 +541,8 @@ def clacoto_journal_window_text(path: str, since: float) -> str:
 
 
 def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
-                         session: str = '', project: str = '', prefix: str = '') -> list:
+                         session: str = '', project: str = '', prefix: str = '',
+                         since: float = 0.0) -> list:
     """Journal events in time order across all segments; broken lines pass by.
 
     Search: load journal events, read the event journal by kind and session, journal events with filters.
@@ -566,6 +561,7 @@ def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
         session: only this session id; empty — all sessions.
         project: only this project label; empty — all projects.
         prefix: only kinds starting with it (`tool.` — the usage family); empty — no prefix filter.
+        since: the window's edge as an epoch instead of `days`; 0 — `days` decides.
 
     Returns:
         list: the envelope dicts, oldest first; no file or a read failure — an empty list.
@@ -574,7 +570,7 @@ def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
     target = _target(path)
     if target is None:
         return []
-    since = time.time() - days * 86400 if days else 0
+    since = since or (time.time() - days * 86400 if days else 0)
     events = []
     for spot in _segments(target):
         try:

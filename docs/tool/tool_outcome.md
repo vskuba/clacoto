@@ -169,6 +169,8 @@ device, inode, mtime and size; it stores categories, tool names, timestamps and 
 never prompts, arguments or a learned record. `tool_find_outcome_actions` reads the window's
 tool_use actions (name + input) in memory only for the draft mask; it seeks the tool_use line
 byte offsets saved in the parse cache instead of re-reading from the start.
+New bytes are read by slices of 16 MB and the cache is saved after each: a hook stopped by its time ceiling
+continues from the last slice the next time.
 
 ## 7. Report rows and improvement proposals
 
@@ -223,7 +225,7 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_outcome_draft_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bb7f5775
+page          d6111235
 outcome       26792a8e
 outcome_base  62cd9f1e
 outcome_draft 1c7074d5

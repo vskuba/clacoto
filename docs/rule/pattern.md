@@ -221,8 +221,7 @@ a test run. It is never started by a hook, which fires on each tool call while t
 written, and it is not a part of a test run.
 
 The landing (`deploy_precheck`) and the release (`deploy_ship`) start it through
-`src/clacoto/deploy_/deploy_lekalo14.py`, and every run leaves one `lekalo14.check` event: the repository, the
-stage, the result, the faults per rule. The deploy precheck calls the
+`src/clacoto/deploy_/deploy_lekalo14.py`, and each run is counted in the journal as `lekalo14.check`. The deploy precheck calls the
 whole-tree report without `--base`: every declared fault in the tree stops the land, while the
 release stage decides where the ratchet's base stands. To check a file earlier, run
 `lekalo14 check .` by hand.
@@ -283,5 +282,5 @@ Open:
 - `code_lint` and `docs_lint` remain separate linters.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          dac37940
+page          04d393e4
 -->

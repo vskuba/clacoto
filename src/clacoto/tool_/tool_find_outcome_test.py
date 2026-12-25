@@ -170,9 +170,9 @@ def test_cache_incremental_append_reads_new_lines_only(transcripts, tmp_path, mo
     starts = []
     real_scan = O._outcome_scan
 
-    def _scan(path_arg, start, prior):
+    def _scan(path_arg, start, prior, limit=0):
         starts.append(start)
-        return real_scan(path_arg, start, prior)
+        return real_scan(path_arg, start, prior, limit)
 
     monkeypatch.setattr(O, '_outcome_scan', _scan)
     with open(path, 'ab') as out:
@@ -184,6 +184,33 @@ def test_cache_incremental_append_reads_new_lines_only(transcripts, tmp_path, mo
     after = json.loads(open(cache, encoding='utf-8').read())[path]
     assert after['offset'] == os.path.getsize(path)
     assert len(after['actions']) == 2
+
+
+def test_a_stopped_reader_continues_from_the_last_slice(transcripts, tmp_path, monkeypatch):
+    """A reader cut by the time ceiling keeps the slices it read; the next one never starts from byte zero."""
+    path = tmp_path / 'long.jsonl'
+    path.write_text(''.join(json.dumps(_use('Edit', 1000 + one)) + '\n' for one in range(40)), encoding='utf-8')
+    cache = str(tmp_path / 'slices.json')
+    monkeypatch.setattr(O, 'TOOL_FIND_OUTCOME_SLICE_BYTES', path.stat().st_size // 4)
+    real, starts = O._outcome_scan, []
+
+    class Cut(BaseException):
+        """The ceiling of the dispatcher."""
+
+    def scan(where, start, prior, limit=0):
+        starts.append(start)
+        if len(starts) == 3:
+            raise Cut
+        return real(where, start, prior, limit)
+
+    monkeypatch.setattr(O, '_outcome_scan', scan)
+    with pytest.raises(Cut):
+        O._outcome_cached_state({}, str(path), cache)
+    state = O._outcome_cached_state(O._outcome_cache_load(cache), str(path), cache)
+    assert starts[3] == starts[2] > starts[1] > starts[0] == 0
+    assert len(state['actions']) == len(state['tool_lines']) == 40 and state['offset'] == path.stat().st_size
+    O._outcome_cached_state(O._outcome_cache_load(cache), str(path), cache)
+    assert len(starts) == 6                                    # a finished transcript is not read again
 
 
 def test_cache_rewrite_falls_back_to_a_full_read(transcripts, tmp_path):
@@ -290,9 +317,9 @@ def test_actions_large_transcript_reads_incrementally(transcripts, tmp_path, mon
     starts = []
     real_scan = O._outcome_scan
 
-    def _scan(path_arg, start, prior):
+    def _scan(path_arg, start, prior, limit=0):
         starts.append(start)
-        return real_scan(path_arg, start, prior)
+        return real_scan(path_arg, start, prior, limit)
 
     monkeypatch.setattr(O, '_outcome_scan', _scan)
     end, actions = O.tool_find_outcome_actions(find, [find], cache_path=cache)
