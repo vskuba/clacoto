@@ -160,7 +160,8 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
         if not _ship_release_flow(
                 res, log, main, head, profile, data, claude_home, update, dry_run):
             return _ship_end(res, log, None, main, base)
-        _ship_machine_lint_after(res, data, claude_home, dry_run)
+        if not res.get('pinned_library'):
+            _ship_machine_lint_after(res, data, claude_home, dry_run)
         if not _ship_pins_stage(
                 res, log, main, head, worktree_root, pins, dry_run):
             return _ship_end(res, log, None, main, base)

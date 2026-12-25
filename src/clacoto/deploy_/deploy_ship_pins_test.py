@@ -151,3 +151,52 @@ def test_dry_run_uv_commands_match_the_real_run(tmp_path, monkeypatch):
     assert '--no-emit-package clacoto' in dry_uv[1]
     assert str(worktree_root) not in dry_uv[1]
 
+
+def _pin_git_files(repo, name, url, rev, version='0.1.0'):
+    """Write one git pin into the three files deploy_lint keeps in agreement."""
+    repo = Path(repo)
+    pyproject = repo / 'pyproject.toml'
+    pyproject.write_text(
+        pyproject.read_text(encoding='utf-8') +
+        f'\n[tool.uv.sources]\n{name} = {{ git = "{url}", rev = "{rev}" }}\n',
+        encoding='utf-8')
+    (repo / 'requirements-pinned.txt').write_text(
+        f'{name} @ git+{url}@{rev}\n', encoding='utf-8')
+    (repo / 'uv.lock').write_text(
+        f'version = 1\n\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
+        f'source = {{ git = "{url}?rev={rev}" }}\n', encoding='utf-8')
+
+
+def _replace_pin_git_files(repo, old, new):
+    """Move the pin in all three files from the old revision to the new one."""
+    for rel in ('pyproject.toml', 'requirements-pinned.txt', 'uv.lock'):
+        path = Path(repo) / rel
+        path.write_text(path.read_text(encoding='utf-8').replace(old, new), encoding='utf-8')
+
+
+def test_pinned_library_pushes_but_does_not_build_switch_or_restart(tmp_path, monkeypatch):
+    """An installed consumer still on the old pin leaves only the library push and checks."""
+    library, library_remote = _make_repo(tmp_path, name='clacoto')
+    old = _git(library, 'rev-parse', 'master')
+    _feature(library)
+    consumer, _consumer_remote = _make_consumer(
+        tmp_path, name='consumer', old=old, base_url=str(library_remote))
+    claude = tmp_path / 'claude'
+    _add_registry_entry(claude, 'consumer@consumer',
+                        _git(consumer, 'rev-parse', 'master'), '1.0.0', consumer)
+    _fake_bins(tmp_path, monkeypatch)
+
+    res = ds.deploy_ship(library, ['feature'], push=True,
+                         worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert res['ok'], res['error']
+    assert _git(library_remote, 'rev-parse', 'master') == res['head']
+    assert _git(library_remote, 'tag', '--points-at', res['head'])
+    data = Path(res['data_dir'])
+    assert not (data / 'venvs' / 'current').exists()
+    assert not any(one['step'] in ('build', 'check', 'switch', 'restart', 'publish')
+                   for one in res['steps'])
+    line = res['next']
+    assert 'consumer' in line and old in line and 'clacoto' in line
+    assert 'brings clacoto live' in line
+    assert line in ds.deploy_ship_format(res)

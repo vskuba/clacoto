@@ -74,6 +74,8 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_current_stamp,
     _ship_lock_release,
     _ship_package_roots,
+    _ship_pinned_consumer_conflicts,
+    _ship_pinned_library_line,
     _ship_read_release,
     _ship_registry_entries,
     _ship_release_lock_acquire,
@@ -1450,6 +1452,24 @@ def _ship_release_flow(res, log, main, head, profile, data_dir, claude_home, upd
         return False
 
 
+def _ship_pinned_library_skip(res, log, main, head, prepared):
+    """End green when an installed consumer pins this library at another revision.
+
+    The library itself is already pushed and checked; building or switching the shared
+    environment now would leave that consumer on a library it was not built for. The
+    consumer's own release takes the library revision it pins.
+    """
+    conflicts = _ship_pinned_consumer_conflicts(
+        main, head, prepared.get('roots') or {}, prepared.get('merged') or [])
+    if not conflicts:
+        return False
+    line = _ship_pinned_library_line(main, head, conflicts)
+    res['next'] = line
+    res['pinned_library'] = conflicts
+    log.write(f'# library pinned by an installed consumer: {line}')
+    return True
+
+
 def _ship_flow_dry(res, log, main, profile, data_dir, claude_home, update, roots):
     started = time.monotonic()
     prepared = _ship_release_prepare(data_dir, main, res.get('head', ''), claude_home, update)
@@ -1457,6 +1477,8 @@ def _ship_flow_dry(res, log, main, profile, data_dir, claude_home, update, roots
         return _ship_release_fail(
             res, log, 'release_list', started,
             'no packages in the release list and no repository to update', reason='release_empty')
+    if _ship_pinned_library_skip(res, log, main, res.get('head', ''), prepared):
+        return True
     payload = prepared['payload']
     res['release'] = {'stamp': prepared['stamp'], 'path': str(prepared['release_path']),
                       'result': payload.get('result', ''), 'state': prepared['state'],
@@ -1479,6 +1501,8 @@ def _ship_flow_locked(res, log, main, head, profile, data_dir, claude_home, upda
         return _ship_release_fail(
             res, log, 'release_list', started,
             'no packages in the release list and no repository to update', reason='release_empty')
+    if _ship_pinned_library_skip(res, log, main, head, prepared):
+        return True
     payload, stamp = prepared['payload'], prepared['stamp']
     release_path, existing = prepared['release_path'], prepared['existing']
     previous_stamp, state = prepared['previous_stamp'], prepared['state']
