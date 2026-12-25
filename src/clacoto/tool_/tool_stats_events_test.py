@@ -6,15 +6,25 @@ parse, events items newest first, events cap 2000.
 import json
 
 from clacoto.tool_.tool_stats_base import TOOL_STATS_LAYER_BUCKET, tool_stats_base_hour_key
-from clacoto.tool_.tool_stats_events import (EVENTS_ITEMS_CAP, tool_stats_events_collect,
-                                             tool_stats_events_machine_collect)
+from clacoto.tool_.tool_stats_events import (
+    EVENTS_ITEMS_CAP, EVENTS_MESSAGE_UNIT_FAILED, EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED,
+    _events_installed_units, tool_stats_events_collect, tool_stats_events_machine_collect)
 
 
-def _entry(t: float, message: str, unit: str = '') -> dict:
-    entry = {'__REALTIME_TIMESTAMP': str(int(t * 1e6)), 'MESSAGE': message}
-    if unit:
-        entry['_SYSTEMD_UNIT'] = unit
+def _entry(t: float, message: str, **fields) -> dict:
+    """One kernel journal entry, shaped like `journalctl -k -o json` answers."""
+    entry = {'__REALTIME_TIMESTAMP': str(int(t * 1e6)), 'MESSAGE': message,
+             '_TRANSPORT': 'kernel', 'SYSLOG_IDENTIFIER': 'kernel'}
+    entry.update(fields)
     return entry
+
+
+def _user_entry(t: float, message: str, unit: str, message_id: str) -> dict:
+    """One user-journal unit line: `_SYSTEMD_UNIT=user@1000.service`, `_COMM=systemd`, the
+    unit in `USER_UNIT`, and a systemd `MESSAGE_ID`."""
+    return {'__REALTIME_TIMESTAMP': str(int(t * 1e6)), 'MESSAGE': message,
+            'MESSAGE_ID': message_id, 'USER_UNIT': unit, '_SYSTEMD_UNIT': 'user@1000.service',
+            '_COMM': 'systemd'}
 
 
 def _fake_journalctl(kernel: list, user: list, calls: list = None):
@@ -127,22 +137,57 @@ def test_kernel_disk_lines_become_disk_events(tmp_path):
         {'device': 'nvme0n1p2', 'what': 'filesystem error'}]
 
 
-def test_user_service_failure_then_started_is_a_restart(tmp_path):
-    """A failure of an installed unit is `failed`; a later `Started` of it is `restarted`;
-    a `Started` with no failure before it is just a start, a foreign unit is skipped."""
-    user = [_entry(1_700_000_000.0, 'Started clacoto-gateway.service.', unit='clacoto-gateway.service'),
-            _entry(1_700_000_001.0, 'Failed to start clacoto-gateway.service.',
-                   unit='clacoto-gateway.service'),
-            _entry(1_700_000_002.0, 'Started clacoto-gateway.service.',
-                   unit='clacoto-gateway.service'),
-            _entry(1_700_000_003.0, 'Failed to start other.service.', unit='other.service')]
+def test_user_service_events_match_message_id_and_installed_unit(tmp_path):
+    """A service line is matched by the systemd MESSAGE_ID ("unit failed" or "restart
+    scheduled") and by USER_UNIT in the installed units; the English MESSAGE text does not
+    matter, a foreign unit is skipped, and another message id is not a service event."""
+    user = [
+        _user_entry(1_700_000_000.0,
+                    "clacoto-dashboard.service: Failed with result 'exit-code'.",
+                    'clacoto-dashboard.service', EVENTS_MESSAGE_UNIT_FAILED),
+        _user_entry(1_700_000_001.0,
+                    'clacoto-dashboard.service: Scheduled restart job, restart counter is at 10.',
+                    'clacoto-dashboard.service', EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED),
+        _user_entry(1_700_000_002.0, 'clacoto-dashboard.service: Started',
+                    'clacoto-dashboard.service', '39f53479d3a045ac8e11786248231fbf'),
+        _user_entry(1_700_000_003.0, "other.service: Failed with result 'exit-code'.",
+                    'other.service', EVENTS_MESSAGE_UNIT_FAILED),
+        _user_entry(1_700_000_004.0, 'Failed to start clacoto-dashboard.service.',
+                    'clacoto-dashboard.service', ''),
+    ]
     found = tool_stats_events_machine_collect(cache_path=str(tmp_path / 'cache.json'),
                                               run=_fake_journalctl([], user),
                                               now=1_700_000_100.0, since=1_700_000_000.0,
-                                              units={'clacoto-gateway.service'})
+                                              units={'clacoto-dashboard.service'})
     assert [(one['t'], one['payload']) for one in found] == [
-        (1_700_000_001.0, {'unit': 'clacoto-gateway.service', 'state': 'failed'}),
-        (1_700_000_002.0, {'unit': 'clacoto-gateway.service', 'state': 'restarted'})]
+        (1_700_000_000.0, {'unit': 'clacoto-dashboard.service', 'state': 'failed'}),
+        (1_700_000_001.0, {'unit': 'clacoto-dashboard.service', 'state': 'restart_scheduled'})]
+
+
+def test_user_read_asks_journalctl_by_message_id_and_installed_units(tmp_path):
+    """The user read filters by the two systemd message ids and by the installed units."""
+    calls = []
+    tool_stats_events_machine_collect(cache_path=str(tmp_path / 'cache.json'),
+                                      run=_fake_journalctl([], [], calls),
+                                      now=1_700_000_100.0, since=1_700_000_000.0,
+                                      units={'clacoto-dashboard.service'})
+    user = next(argv for argv in calls if '--user' in argv)
+    assert f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_FAILED}' in user
+    assert f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED}' in user
+    assert 'USER_UNIT=clacoto-dashboard.service' in user
+    assert '-n' not in user
+
+
+def test_installed_units_come_from_the_user_unit_directory(tmp_path, monkeypatch):
+    """The installed unit files are what systemd has, even when the service record was
+    declared by a plugin installed outside this Python environment."""
+    config = tmp_path / 'config'
+    unit_dir = config / 'systemd' / 'user'
+    unit_dir.mkdir(parents=True)
+    for name in ('clacoto-dashboard.service', 'ds-watch.service'):
+        (unit_dir / name).write_text('[Unit]\n', encoding='utf-8')
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(config))
+    assert {'clacoto-dashboard.service', 'ds-watch.service'} <= _events_installed_units()
 
 
 def test_the_cursor_starts_the_next_read_where_the_last_ended(tmp_path):

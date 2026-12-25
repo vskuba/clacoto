@@ -44,17 +44,21 @@ EVENTS_LAYER_UNIT_PREFIXES = ('clacoto-', 'claude-')
 EVENTS_ITEMS_CAP = 2000
 # The first machine read looks back this far; later reads start at the stored cursor.
 EVENTS_MACHINE_FIRST_LOOKBACK_S = 24 * 3600
-# One `journalctl` call never takes longer than this, and never reads more than this many lines.
+# One `journalctl` call never takes longer than this.
 EVENTS_MACHINE_TIMEOUT_S = 10
-EVENTS_MACHINE_MAX_LINES = 2000
 # The kernel lines the machine read asks journalctl for: the OOM kill report and the disk
 # trouble lines. `--grep` filters inside journalctl; reading the newest N lines of everything
 # would silently miss an old kill behind a chatty boot.
 EVENTS_MACHINE_KERNEL_GREP = r'^oom-kill:|No space left on device|-fs \([^)]+\): error'
 # A filesystem error line: `EXT4-fs (sda1): error: ...`.
 _EVENTS_FS_ERROR = re.compile(r'([A-Z]{2,}\d*-fs) \(([^)]+)\)')
-# The unit a user-journal line speaks for, from its `_SYSTEMD_UNIT` field.
-_EVENTS_UNIT = re.compile(r'^(.+)\.service$')
+# The systemd message ids from the machine's catalog (`/usr/lib/systemd/catalog/systemd.catalog`,
+# `sd-messages.h`): "Unit failed" and "Automatic restarting of a unit has been scheduled". A
+# service line is matched by the id, never by the English text of MESSAGE.
+EVENTS_MESSAGE_UNIT_FAILED = 'd9b373ed55a64feb8242e02dbe79a49c'
+EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED = '5eb03494b6584870a536b337290809b3'
+EVENTS_SERVICE_STATE = {EVENTS_MESSAGE_UNIT_FAILED: 'failed',
+                        EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED: 'restart_scheduled'}
 
 
 def tool_stats_events_machine_collect(cache_path: str = '', run=None, now: float = 0.0,
@@ -80,15 +84,19 @@ def tool_stats_events_machine_collect(cache_path: str = '', run=None, now: float
     if units is None:
         units = _events_installed_units()
     found = []
-    failed_units = set()          # units seen failed in this read; a later `Started` is a restart
-    for scope in (('kernel', ['journalctl', '-k', '-o', 'json', '--no-pager',
-                              f'--since=@{int(floor)}', f'--until=@{int(now)}',
-                              f'--grep={EVENTS_MACHINE_KERNEL_GREP}']),
-                  ('user', ['journalctl', '--user', '-o', 'json', '--no-pager',
-                            f'-n', str(EVENTS_MACHINE_MAX_LINES),
-                            f'--since=@{int(floor)}', f'--until=@{int(now)}'])):
-        for entry in _events_journalctl_entries(scope[1], run):
-            event = _events_machine_entry(scope[0], entry, units, failed_units)
+    calls = [('kernel', ['journalctl', '-k', '-o', 'json', '--no-pager',
+                         f'--since=@{int(floor)}', f'--until=@{int(now)}',
+                         f'--grep={EVENTS_MACHINE_KERNEL_GREP}'])]
+    if units:
+        user = ['journalctl', '--user', '-o', 'json', '--no-pager',
+                f'--since=@{int(floor)}', f'--until=@{int(now)}',
+                f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_FAILED}',
+                f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED}']
+        user += [f'USER_UNIT={unit}' for unit in sorted(units)]
+        calls.append(('user', user))
+    for scope, argv in calls:
+        for entry in _events_journalctl_entries(argv, run):
+            event = _events_machine_entry(scope, entry, units)
             if event:
                 found.append(event)
     found.sort(key=lambda one: one['t'])
@@ -121,13 +129,29 @@ def _events_machine_cursor_save(cache: Path, since: float) -> None:
 
 
 def _events_installed_units() -> set:
-    """The unit names (`<name>.service`) of the installed service records; empty when none."""
+    """The installed user service unit names (`<name>.service`).
+
+    The service-record discovery (`clacoto.services` entry points) only sees distributions
+    installed in this Python environment; the layer's plugins live in their own installs, so
+    the core venv saw no records while a dashboard service was installed. The unit files in
+    the user unit directory (`$XDG_CONFIG_HOME/systemd/user`, default
+    `~/.config/systemd/user`) are what systemd has installed, so they are the base of the
+    set; the declared records add any unit that is not installed as a file.
+    """
+    names = set()
+    try:
+        config = Path(os.environ.get('XDG_CONFIG_HOME') or (Path.home() / '.config'))
+        for path in (config / 'systemd' / 'user').glob('*.service'):
+            names.add(path.name)
+    except OSError:
+        pass
     try:
         from clacoto_tools.systemd_.systemd_service_record import systemd_service_record_discover
-        return {f'{record.name}.service'
-                for record in (systemd_service_record_discover().get('records') or [])}
-    except Exception:                              # noqa: BLE001 — no tools package: no units
-        return set()
+        names.update(f'{record.name}.service'
+                     for record in (systemd_service_record_discover().get('records') or []))
+    except Exception:                              # noqa: BLE001 — no tools package: only the files
+        pass
+    return names
 
 
 def _events_journalctl_entries(argv: list, run) -> list:
@@ -153,13 +177,14 @@ def _events_journalctl_entries(argv: list, run) -> list:
     return entries
 
 
-def _events_machine_entry(scope: str, entry: dict, units: set, failed_units: set) -> dict | None:
+def _events_machine_entry(scope: str, entry: dict, units: set) -> dict | None:
     """One journal entry as a machine event; None when the line names nothing the page keeps.
 
     Search: parse journalctl entry, OOM kill event from kernel line, service failure event.
 
-    A `Started` line is a restart only when a failure of the same unit was seen earlier in
-    this read (`failed_units`, updated here); a first `Started` is just a start.
+    Kernel: an `oom-kill:` report or a disk trouble line. User: a unit-installed service line
+    whose systemd MESSAGE_ID is "Unit failed" or "restart scheduled" and whose USER_UNIT is
+    one of the installed units — never matched by the English MESSAGE text.
     """
     t = _events_entry_time(entry)
     if not t:
@@ -176,19 +201,12 @@ def _events_machine_entry(scope: str, entry: dict, units: set, failed_units: set
             return {'t': t, 'kind': 'machine.disk', 'project': EVENTS_MACHINE_BUCKET,
                     'payload': disk}
         return None
-    unit = str(entry.get('_SYSTEMD_UNIT') or '')
-    match = _EVENTS_UNIT.match(unit)
-    if not match or unit not in units:
+    unit = str(entry.get('USER_UNIT') or '')
+    state = EVENTS_SERVICE_STATE.get(str(entry.get('MESSAGE_ID') or ''))
+    if not state or unit not in units:
         return None
-    state = _events_service_state(message)
-    if state == 'failed':
-        failed_units.add(unit)
-    elif state == 'restarted' and unit not in failed_units:
-        return None
-    if state:
-        return {'t': t, 'kind': 'machine.service', 'project': EVENTS_MACHINE_BUCKET,
-                'payload': {'unit': unit, 'state': state}}
-    return None
+    return {'t': t, 'kind': 'machine.service', 'project': EVENTS_MACHINE_BUCKET,
+            'payload': {'unit': unit, 'state': state}}
 
 
 def _events_entry_time(entry: dict) -> float:
@@ -254,15 +272,6 @@ def _events_disk_line(message: str) -> dict | None:
         return {'device': match.group(2), 'what': 'filesystem error'}
     return None
 
-
-def _events_service_state(message: str) -> str:
-    """The state of one user-journal line for an installed unit: `failed` or `restarted`."""
-    if 'Failed to start' in message or 'Failed with result' in message \
-            or 'Main process exited' in message or 'Scheduled restart job' in message:
-        return 'failed'
-    if message.startswith('Started ') and message.rstrip('.').endswith('.service'):
-        return 'restarted'
-    return ''
 
 
 def tool_stats_events_collect(journal: list, data: dict, items: dict, machine: tuple = (),
@@ -364,11 +373,11 @@ def _events_machine_record(event: dict) -> dict | None:
         return _events_record(t, 'Memory', cause['level'],
                               str(event.get('project') or '') or cause['project'], title, detail)
     if kind == 'machine.service':
+        unit = str(payload.get('unit') or '')
         if str(payload.get('state') or '') == 'failed':
-            return _events_record(t, 'Services', 'bad', project,
-                                  f"{payload.get('unit') or ''} failed", '')
+            return _events_record(t, 'Services', 'bad', project, f'{unit} failed', '')
         return _events_record(t, 'Services', 'warn', project,
-                              f"{payload.get('unit') or ''} restarted", '')
+                              f'{unit}: restart scheduled', '')
     if kind == 'machine.disk':
         return _events_record(t, 'Disk', 'warn', project,
                               'the disk ran out of space' if payload.get('what') == 'no space left'
