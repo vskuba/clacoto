@@ -231,7 +231,25 @@ minutes of a deny of the same gate in the same session. The section reports valu
 change against the previous interval; no target threshold is attached to followed denies, valve
 after deny or hook over budget.
 
-## 10. Deploy / integrate
+## 10. Events
+
+What happened to the machine and the project in the interval, in one place. `tool_stats_events`
+reads the journal rows that already name an event (`tests.home_write`, `deploy.release`,
+`setting.set`, `machine.disk`) and, fresh from the system journal, the machine itself:
+`journalctl -k` for OOM kills and disk trouble, `journalctl --user` for the failures and restarts
+of installed services. The machine read keeps a cursor in `~/.cache/clacoto/stats-machine.json`
+(the first read looks back 24 h); no `journalctl` or no user bus means silently nothing. A
+machine event names only a process name, never a process command line (it may hold secrets).
+
+Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level
+(bad: killed process, failed service, rollback, home write; warn: disk above its warning,
+restarted service; info: release done, setting changed, cleanup). `items.events` holds the
+rows newest first, at most 2000, each `{t, at, area, level, project, title, detail}` with one
+short plain English sentence as the title and never the value of a secret setting. Machine
+facts land under the `Machine` project bucket: no stored fact names a project for a kernel line
+or a user unit.
+
+## 11. Deploy / integrate
 
 The integrate runs, landing and deploy health, failure reasons, run duration and stuck repos. The
 section is collected by the base from the deploy journal events. The same events feed the
@@ -242,7 +260,7 @@ id group by it. Failure reasons are the machine codes in `DEPLOY_INTEGRATE_REASO
 change against the previous interval; no target threshold is attached to landing, deploy duration
 or reasoned failures.
 
-## 11. Extensions and privacy
+## 12. Extensions and privacy
 
 An extension registers a section in the `clacoto.stats_sections` entry-point group. Its collector
 is time-boxed and failure-soft; a broken section degrades to one "unavailable" line and does not
@@ -250,7 +268,7 @@ sink the rest. A base-owned id stays the base's page. The report is local: query
 model unless `--hide-queries`; prompt text, command bodies and the miss human context are never
 included.
 
-## 12. Check and known problems
+## 13. Check and known problems
 
 ```bash
 cct stats 7d --json > /tmp/clacoto-sections.json
@@ -267,7 +285,8 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8eddf662
+page          8203c7a2
+tool_stats_events 2eaf6ac5  unverified
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
