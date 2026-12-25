@@ -14,7 +14,7 @@ its row stays in the file for a later return.
 
 "Installed" is one function: `.clacoto/` in the root of a git checkout (a linked
 worktree answers with its main checkout) plus the required files `cct init` creates
-(`PROJECT_REGISTRY_REQUIRED_FILES`, the same list `project_files`' scaffold lays out).
+(`PROJECT_REGISTRY_REQUIRED_FILES`, a part of what `project_files`' scaffold lays out).
 `.clacoto/core` alone (the old core), the checkouts of the layer and of its plugins,
 and a home folder are not projects — none of them carries the required files.
 """
@@ -26,18 +26,14 @@ import subprocess
 import time
 from pathlib import Path
 
-# The files `cct init` lays out that prove the project is installed: the `clacoto_`
-# namespace of the project tools. The scaffold in `project_files` creates every one
-# of them; `project_registry_is_installed` demands every one of them.
+# The files `cct init` lays out that prove the project is installed: the namespace of the project
+# tools with its search and its environments. The scaffold in `project_files` creates more, but a
+# project installed earlier, or one that dropped a part it does not use (logs, a release, a report),
+# is installed all the same.
 PROJECT_REGISTRY_REQUIRED_FILES = (
+    '.clacoto/tools/clacoto_/__init__.py',
     '.clacoto/tools/clacoto_/clacoto_find.py',
     '.clacoto/tools/clacoto_/clacoto_env.py',
-    '.clacoto/tools/clacoto_/clacoto_services.py',
-    '.clacoto/tools/clacoto_/clacoto_doctor.py',
-    '.clacoto/tools/clacoto_/clacoto_logs.py',
-    '.clacoto/tools/clacoto_/clacoto_report.py',
-    '.clacoto/tools/clacoto_/clacoto_release.py',
-    '.clacoto/tools/clacoto_/__init__.py',
 )
 
 PROJECT_REGISTRY_VERSION = 1
@@ -216,7 +212,7 @@ def project_registry_session_start(cwd) -> str:
         return ''
 
 
-def project_registry_list_text(path=None) -> str:
+def project_registry_text(path=None) -> str:
     """The `cct projects` answer: `name  root` lines, sorted; '' when the registry is empty.
 
     Search: cct projects output, print registered projects.

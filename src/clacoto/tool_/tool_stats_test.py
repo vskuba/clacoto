@@ -1868,9 +1868,7 @@ def test_confident_rate_denominator_is_verdict_carrying_shows_only(tmp_path):
 def test_learned_alias_maps_legacy_label_to_the_session_project(tmp_path):
     """A legacy label ('old-label') with no cwd joins the project another record of its session resolved to."""
     acme = tmp_path / 'acme-service-ai'
-    acme.mkdir()
-    (acme / '.clacoto' / 'tools').mkdir(parents=True)              # a current owned project
-    subprocess.run(['git', 'init', '-q', str(acme)], check=True)   # a real checkout resolves
+    _installed_project(acme)                                       # a current owned project
     usage = _write(tmp_path, 'usage.jsonl', [
         # a modern record of session s1 carries a cwd that resolves to acme-service-ai
         {'t': NOW - 3600, 'kind': 'run', 'project': 'acme-service-ai', 'session': 's1',
@@ -1898,9 +1896,7 @@ def test_legacy_label_the_machine_does_not_know_is_other(tmp_path):
     "All projects" but is never offered — and the label of a real project on disk still resolves.
     """
     shop = tmp_path / 'shop-api'               # a connected owned project: the label answers itself
-    shop.mkdir()
-    (shop / '.clacoto' / 'tools').mkdir(parents=True)
-    subprocess.run(['git', 'init', '-q', str(shop)], check=True)
+    _installed_project(shop)
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 3600, 'kind': 'run', 'project': 'shop-api', 'session': 's9',
          'cwd': '', 'name': 'clacoto.tool_.tool_stats', 'rc': 0},
@@ -2346,3 +2342,12 @@ def _no_renderer(monkeypatch):
     monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer_page',
                         lambda model, path='': '')
     monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_renderer_legacy', lambda data: '')
+
+
+def _installed_project(root):
+    """A real git checkout with the files that prove Clacoto is installed in it."""
+    from clacoto.project.project_registry import PROJECT_REGISTRY_REQUIRED_FILES
+    for rel in PROJECT_REGISTRY_REQUIRED_FILES:
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text('', encoding='utf-8')
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)

@@ -148,6 +148,21 @@ def test_offered_projects_come_from_the_registry_not_the_labels(tmp_path, monkey
     assert offered[-1] == TOOL_STATS_EXTERNAL_BUCKET
 
 
+def test_an_empty_registry_offers_the_buckets_alone(tmp_path, monkeypatch):
+    """No project is installed: the registry answers so, the folders are not scanned again.
+
+    Search: offered projects of an empty registry, dashboard without projects.
+    """
+    from clacoto.project import project_registry as reg
+    work = _homes(tmp_path, monkeypatch)
+    registry_file = tmp_path / 'projects.json'
+    registry_file.write_text('{"version": 1, "projects": {}}', encoding='utf-8')
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(registry_file))
+    _checkout(tmp_path / 'none-acme', 'current')
+    assert _tool_stats_projects_offered(work, ['none-acme', TOOL_STATS_LAYER_BUCKET]) == [
+        TOOL_STATS_LAYER_BUCKET]
+
+
 def test_offered_takes_names_from_the_registry_and_fills_it_once(tmp_path, monkeypatch):
     """A missing registry is filled from the glob scan once; then names come from the file.
 

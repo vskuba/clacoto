@@ -12,22 +12,6 @@ from clacoto.project.project_files import PROJECT_TOOLS_SCAFFOLD
 from clacoto.project import project_registry as reg
 
 
-def _git_checkout(path):
-    path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['git', 'init', '-q', str(path)], check=True)
-    return path
-
-
-def _installed(path, *, required=reg.PROJECT_REGISTRY_REQUIRED_FILES):
-    """A git checkout with the files init lays out — an installed project."""
-    _git_checkout(path)
-    for rel in required:
-        file = path / rel
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text('', encoding='utf-8')
-    return path
-
-
 @pytest.fixture
 def registry(tmp_path, monkeypatch):
     monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
@@ -49,6 +33,14 @@ def test_is_installed_needs_git_and_the_required_files(tmp_path):
     assert reg.project_registry_is_installed(partial) == ''
     plain = _git_checkout(tmp_path / 'plain')
     assert reg.project_registry_is_installed(plain) == ''
+
+
+def test_a_project_without_the_optional_files_of_init_is_installed(tmp_path):
+    """Installed long ago, or logs and a release dropped: the search and the environments are enough."""
+    root = _installed(tmp_path / 'older', required=(
+        '.clacoto/tools/clacoto_/__init__.py', '.clacoto/tools/clacoto_/clacoto_find.py',
+        '.clacoto/tools/clacoto_/clacoto_env.py'))
+    assert reg.project_registry_is_installed(root) == str(root.resolve())
 
 
 def test_linked_worktree_answers_with_its_main_checkout(tmp_path):
@@ -174,3 +166,19 @@ def test_session_start_registers_once_without_git_on_repeat(tmp_path, registry,
     monkeypatch.setattr(reg, 'project_registry_main_root', original)
     assert reg.project_registry_session_start(str(tmp_path / 'beta')) != ''
     assert 'beta' in [row['name'] for row in reg.project_registry_list()]
+
+
+def _git_checkout(path):
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+    return path
+
+
+def _installed(path, *, required=reg.PROJECT_REGISTRY_REQUIRED_FILES):
+    """A git checkout with the files init lays out — an installed project."""
+    _git_checkout(path)
+    for rel in required:
+        file = path / rel
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text('', encoding='utf-8')
+    return path

@@ -8,16 +8,17 @@ Search: project registry, installed projects list, register a project, cct proje
 ## 1. What it is for
 
 The dashboard is installed once and is common to all projects, so it must know them
-without guessing by folder globs. The plugin is installed, the first session in a
-project finds its root and runs the project init by itself, and the init registers
-the project. The registry is that list.
+without guessing by folder globs. `cct init` lays out the project files and registers
+the project; a session in an installed project registers it too. The registry is that list.
 
 ## 2. Installed
 
 One function, `project_registry_is_installed`: `.clacoto/` in the root of a git
 checkout (a linked worktree answers with its main checkout) plus the required files
-`cct init` creates (`PROJECT_REGISTRY_REQUIRED_FILES` — the `clacoto_` namespace of
-the project tools, the same list the scaffold lays out). `.clacoto/core` alone (the
+that prove the project tools stand (`PROJECT_REGISTRY_REQUIRED_FILES`: `__init__.py`,
+`clacoto_find.py` and `clacoto_env.py` of the `clacoto_` namespace). `cct init` lays out
+more, but a project installed earlier or without the optional parts is installed all
+the same. `.clacoto/core` alone (the
 old core), the checkouts of the layer and of its plugins, and a home folder are not
 projects.
 
@@ -57,8 +58,9 @@ cct projects
   checkout; a first-session hint or a person typing `cct init` calls init, and the
   registration follows.
 
-The report takes its project names from the registry; the glob scan only fills an
-empty or missing registry once, so existing installations appear by themselves.
+The report takes its project names from the registry; the glob scan only fills a
+missing registry once, so existing installations appear by themselves. An existing
+registry without an installed project means there are no projects.
 `meta.project_roots` maps each offered name to its root.
 
 ## 6. Known problems
@@ -70,6 +72,6 @@ empty or missing registry once, so existing installations appear by themselves.
 | Two projects show as `name (parent)` | Same folder name under different parents — the parent disambiguates them. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5f33cbdf
-project_registry 62290ed3  unverified
+page          01abe651
+project_registry 69d75b52  unverified
 -->

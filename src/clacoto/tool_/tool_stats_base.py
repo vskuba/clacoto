@@ -1023,7 +1023,7 @@ def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = 
     bucket_names = (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
                     TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_OTHER_BUCKET)
     registry_names = _tool_stats_registry_names(index)
-    if registry_names:
+    if registry_names is not None:
         # The machine registry answers: names from the file, the buckets from the window.
         projects = sorted(one for one in registry_names if one not in bucket_names)
         buckets = [one for one in (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
@@ -1057,8 +1057,8 @@ def _tool_stats_projects_offered(root: str = '', names=(), index: dict | None = 
     return projects + buckets
 
 
-def _tool_stats_registry_names(index: dict) -> list:
-    """The offered project names from the machine registry; [] — the glob scan answers.
+def _tool_stats_registry_names(index: dict) -> list | None:
+    """The offered project names from the machine registry; None — the glob scan answers.
 
     Search: registry offered names, fill registry from glob scan once, projects from registry file.
 
@@ -1072,14 +1072,14 @@ def _tool_stats_registry_names(index: dict) -> list:
     try:
         from clacoto.project import project_registry  # noqa: PLC0415
     except Exception:                    # noqa: BLE001 — no registry module: the scan answers
-        return []
+        return None
     if project_registry.project_registry_file().exists():
         return [row['name'] for row in project_registry.project_registry_list()]
     names = []
     for name, (path, state) in (index or {}).items():
         if state == 'current' and project_registry.project_registry_register(path):
             names.append(name)
-    return sorted(names)
+    return sorted(names) or None
 
 
 def _tool_stats_project_roots() -> list:
