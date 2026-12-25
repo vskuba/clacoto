@@ -110,7 +110,10 @@ import sys
 # kinds beside its writer (`event_/event.py`).
 # Level 24 moved `code_dotted_name` to `clacoto_tools.code_.code_dotted`; the old
 # `clacoto.code_.code_dotted` address stays working through a re-export shim.
-CLACOTO_API_LEVEL = 24
+# Level 25 froze the hook records: `HookRecord`, `hook_record_discover` and the
+# `clacoto.hooks` group name, plus `hook_contract_check` — an add-on declares its hooks
+# in `hook_/hook.py` as records and proves them with the contract, like the core.
+CLACOTO_API_LEVEL = 25
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -251,6 +254,11 @@ CLACOTO_API_NAMES = (
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_text_from',
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_write_from',
     'clacoto.project.project:project_exec',
+    # Level 25: the hook records — declare in `hook_/hook.py`, prove with the contract.
+    'clacoto.hook_.hook_record:HookRecord',
+    'clacoto.hook_.hook_record:HOOK_RECORD_EXTENSION_GROUP',
+    'clacoto.hook_.hook_record:hook_record_discover',
+    'clacoto.hook_.hook_contract:hook_contract_check',
 )
 
 

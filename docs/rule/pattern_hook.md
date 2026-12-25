@@ -37,10 +37,12 @@ extension uses its manifest's own subject `claude_<name>_` with the same grammar
 
 The layer's hooks are under `hooks/claude_hook/**` (gates in `gate/`), the plugin's under
 `hooks/claude_dsh/**`, and an extension keeps its own `hooks/` tree and dispatcher. The next-door
-test is `<stem>_test.py`. The dispatcher and registration tables are in
-`src/clacoto/clacoto/clacoto_hook.py`; `hooks/hooks.json` is generated from them and must not be
-edited by hand. The live check is `python -m clacoto.deploy_.deploy_hooks .`; the page of the
-`deploy_precheck` `hooks` line is `docs/tool/deploy_precheck.md` § 5; the live `hooks` rows of the shape are in § 5.
+test is `<stem>_test.py`. The dispatcher is in `src/clacoto/clacoto/clacoto_hook.py`; the
+registration is `HOOKS` in `src/clacoto/hook_/hook.py` — one `HookRecord` per `(name, event)`,
+discovered through the `clacoto.hooks` entry point — and the dispatcher tables are derived from
+it. `hooks/hooks.json` is generated from them and must not be edited by hand. The live check is
+`python -m clacoto.deploy_.deploy_hooks .`; the page of the `deploy_precheck` `hooks` line is
+`docs/tool/deploy_precheck.md` § 5; the live `hooks` rows of the shape are in § 5.
 
 ## 4. The shape
 
@@ -170,7 +172,8 @@ is advisory. A hook is moved when someone opens it:
    patch the core function, not a name in the hook module.
 7. Run `PYTHONPATH=src:. python -m clacoto.deploy_.deploy_hooks .` and the hook's test.
 
-The registration moves with the hook: its event row lands in `CLACOTO_HOOK_EVENTS`, and the
-generated `hooks.json` names the dispatcher for that event. How to register a new one is on
+The registration moves with the hook: a `HookRecord` for its `(name, event)` lands in `HOOKS`
+(`src/clacoto/hook_/hook.py`), the `clacoto.hooks` entry point names the module, and the
+`CLACOTO_HOOK_EVENTS` row is derived from the records. How to register a new one is on
 [`docs/guide/hook_dispatcher.md`](../guide/hook_dispatcher.md); how to choose its budget is on
 [`pattern_hook_budget.md`](pattern_hook_budget.md).

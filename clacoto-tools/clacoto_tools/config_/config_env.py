@@ -301,6 +301,9 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_HOOK_PLUGINS', 'the plugin roots whose hooks one launch per event asks, '
                  '`:` between them; empty — the switched-on plugins, `:` alone — none',
                  owner='clacoto/clacoto_hook_event.py'),
+    ConfigEnvVar('CLACOTO_HOOK_HOST', 'the host that started the process: empty — `claude` (an '
+                 'add-on must be switched on), any other host needs only an installed package',
+                 owner='clacoto/clacoto_hook_event.py'),
     ConfigEnvVar('CLACOTO_HOOK_RECORD_CAP_MS',
                  'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
                  'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),

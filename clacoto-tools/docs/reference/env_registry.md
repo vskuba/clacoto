@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 201 exact variables and 14 open families.
+The layer declares 202 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -106,6 +106,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLACOTO_RETRO_OUT` | the retro contract the OUT hook put on a shell channel's command environment; empty — no configured channel marked the call | `(empty)` | no | clacoto/clacoto_retro.py | no | — |
 | `CLACOTO_HOOK_TIMING` | the hook dispatcher timing: unset — journal the hook.timing events (default on), 0 — off, any other value — also print the timing line on stderr | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_HOOK_PLUGINS` | the plugin roots whose hooks one launch per event asks, `:` between them; empty — the switched-on plugins, `:` alone — none | `(empty)` | no | clacoto/clacoto_hook_event.py | no | — |
+| `CLACOTO_HOOK_HOST` | the host that started the process: empty — `claude` (an add-on must be switched on), any other host needs only an installed package | `(empty)` | no | clacoto/clacoto_hook_event.py | no | — |
 | `CLACOTO_HOOK_RECORD_CAP_MS` | wall-time ceiling of one record check in ms, 0 — no ceiling: a record must never delay the tool it watches | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_HOOK_CANCEL_FILE` | where the dispatcher remembers the calls a cancel-once gate already stopped; empty — the cache home | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_TOOL_USAGE_DETACH` | the tool_usage recording: 0 — record in process; unset — a detached child writes the journal, the caller answers at once (under pytest the recording always stays in process) | `(empty)` | no | clacoto/tool_/tool_usage_bash.py | no | — |
