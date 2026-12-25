@@ -25,6 +25,7 @@ terminal looks of the hooks and the bounded record of what they really printed a
 | show the registered targets | `python -m clacoto.clacoto.clacoto_hook -h` |
 | per-check milliseconds on stderr | `CLACOTO_HOOK_TIMING=1 …` (off: `=0`) |
 | the approved widgets catalog | `clacoto_hook_widgets_catalog()` |
+| the newest printed text of every registered hook | `clacoto_hook_widgets_shown()` |
 
 `clacoto_hook_main(argv=None, checks=None, events=None, target_env='', timeouts=None)` is the
 public entry an extension calls with its own tables; `clacoto_hook_run(event, matcher, data,
@@ -75,8 +76,8 @@ output record lives under `~/.cache/clacoto/hook_widgets/` and is skipped for pr
    A `differs` result names the differing lines; approve and bless, or fix the renderer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d27561dc
+page          d092ef28
 clacoto_hook  f0395ada
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets e28baf72
+clacoto_hook_widgets 91fe5534
 -->

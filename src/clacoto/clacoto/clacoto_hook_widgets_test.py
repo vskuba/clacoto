@@ -1,5 +1,7 @@
 """Tests of the hook widgets contract reader, the bounded local record and the comparison marks."""
 import importlib
+import json
+from types import SimpleNamespace
 
 from clacoto.clacoto import clacoto_hook_widgets as widgets
 
@@ -131,3 +133,72 @@ def test_compare_names_the_old_layer_when_old_data_has_no_bars(tmp_path, monkeyp
     assert 'older project layer' in answer['reason']
     assert 'no weight/confidence' in answer['reason']
     assert answer['versions']['wrote'] == '0.1.120'
+
+
+def test_shown_keeps_the_newest_entry_of_each_variant_newest_first(tmp_path, monkeypatch):
+    """A stale entry of a variant loses to the newest, other variants stay, newest first."""
+    rows = _shown_store(tmp_path, monkeypatch, {
+        'clacoto_addon.hook_.gate.addon_gate_delegate.json': {
+            'module': 'clacoto_addon.hook_.gate.addon_gate_delegate',
+            'entries': [_entry(100.0, 'delegate', 'auto-improve', text='old'),
+                        _entry(200.0, 'delegate', 'auto-improve', text='new'),
+                        _entry(150.0, 'delegate', 'plain', text='other variant')]},
+    }, [('clacoto-addon', 'delegate')])
+    assert [(row['package'], row['name'], row['variant'], row['at']) for row in rows] == [
+        ('clacoto-addon', 'delegate', 'auto-improve', 200.0),
+        ('clacoto-addon', 'delegate', 'plain', 150.0)]
+    assert rows[0]['texts'] == [{'field': 'systemMessage', 'text': 'new'}]
+    assert rows[0]['event'] == 'Stop'
+
+
+def test_shown_drops_packages_and_names_the_registry_does_not_know(tmp_path, monkeypatch):
+    """A retired module name and an unregistered check drop out, the known hook stays."""
+    rows = _shown_store(tmp_path, monkeypatch, {
+        'old_addon.gate.addon_gate_delegate.json': {
+            'module': 'old_addon.gate.addon_gate_delegate',
+            'entries': [_entry(300.0, 'delegate', text='retired')]},
+        'clacoto.hook_.claude_hook.gate.claude_hook_gate_loop.json': {
+            'module': 'clacoto.hook_.claude_hook.gate.claude_hook_gate_loop',
+            'entries': [_entry(100.0, 'loop', 'auto-improve', text='kept'),
+                        _entry(200.0, 'ghost', text='not registered')]},
+    }, [('clacoto', 'loop')])
+    assert [(row['package'], row['name'], row['variant']) for row in rows] == [
+        ('clacoto', 'loop', 'auto-improve')]
+
+
+def test_shown_skips_a_broken_file_and_keeps_the_good_ones(tmp_path, monkeypatch):
+    """A file that is not JSON, not an object or has no entries list is skipped silently."""
+    rows = _shown_store(tmp_path, monkeypatch, {
+        'broken.json': '{not json',
+        'not_object.json': '[1, 2]',
+        'no_entries.json': {'module': 'clacoto.hook_.claude_hook.gate.claude_hook_gate_loop',
+                            'entries': 'loop'},
+        'good.json': {'module': 'clacoto.hook_.claude_hook.gate.claude_hook_gate_loop',
+                      'entries': [_entry(100.0, 'loop', text='kept')]},
+    }, [('clacoto', 'loop')])
+    assert [(row['package'], row['name'], row['at']) for row in rows] == [('clacoto', 'loop', 100.0)]
+
+
+def test_shown_without_a_store_folder_is_empty(tmp_path, monkeypatch):
+    """No store folder yet means no rows, not an error."""
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path / 'missing'))
+    assert widgets.clacoto_hook_widgets_shown() == []
+
+
+def _shown_store(tmp_path, monkeypatch, files, registry):
+    """An invented store in tmp_path with a fixed registry; returns the shown() rows."""
+    import clacoto.hook_.hook_record as hook_record
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    monkeypatch.setattr(hook_record, 'hook_record_discover',
+                        lambda: {'records': [SimpleNamespace(package=p, name=n) for p, n in registry],
+                                 'errors': []})
+    for name, content in files.items():
+        (tmp_path / name).write_text(content if isinstance(content, str) else json.dumps(content),
+                                     encoding='utf-8')
+    return widgets.clacoto_hook_widgets_shown()
+
+
+def _entry(at, check, variant='', event='Stop', text='line'):
+    """One store entry as the dispatcher writes it."""
+    return {'at': at, 'event': event, 'check': check, 'variant': variant,
+            'texts': [{'field': 'systemMessage', 'text': text}]}

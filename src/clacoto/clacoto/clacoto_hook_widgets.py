@@ -164,6 +164,69 @@ def clacoto_hook_widgets_records(module: str) -> list:
     return _clacoto_hook_widgets_read(_clacoto_hook_widgets_path(module))
 
 
+def clacoto_hook_widgets_shown() -> list:
+    """The newest printed text of every registered hook, newest first.
+
+    Reads every JSON file of the store folder; a broken file is skipped and a missing
+    folder gives []. The package is the first part of the module path with `_` turned
+    into `-` (`my_addon` -> `my-addon`) and the name is the entry's `check`; only
+    the newest entry of each `(package, name, variant)` is kept, and only when
+    `(package, name)` is in the common hook registry — records of retired module names
+    drop out by this rule. A row carries `package`, `name`, `variant`, `event`, `at`
+    and `texts`.
+
+    Search: last printed hook texts, hook widgets shown rows, terminal texts for the page
+    """
+    try:
+        from clacoto.hook_.hook_record import hook_record_discover    # noqa: PLC0415
+    except ImportError:
+        return []
+    try:
+        found = hook_record_discover() or {}
+    except Exception:                                             # noqa: BLE001 — a registry break keeps the page empty
+        return []
+    known = set()
+    for record in found.get('records') or []:
+        get = record.get if isinstance(record, dict) else lambda key, default='': getattr(record, key, default)
+        package = str(get('package', '') or '').split('.')[0].replace('_', '-')
+        if package and get('name'):
+            known.add((package, str(get('name'))))
+    folder = Path(clacoto_hook_widgets_store_dir())
+    if not folder.is_dir():
+        return []
+    best = {}
+    try:
+        paths = sorted(folder.glob('*.json'))
+    except OSError:
+        return []
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not data.get('module') or not isinstance(data.get('entries'), list):
+            continue
+        package = str(data['module']).split('.')[0].replace('_', '-')
+        for entry in data['entries']:
+            if not isinstance(entry, dict) or not entry.get('check'):
+                continue
+            name = str(entry['check'])
+            if (package, name) not in known:
+                continue
+            try:
+                at = float(entry.get('at') or 0)
+            except (TypeError, ValueError):
+                at = 0.0
+            key = (package, name, str(entry.get('variant') or ''))
+            if key in best and best[key]['at'] >= at:
+                continue
+            texts = [{'field': str(one.get('field') or ''), 'text': str(one.get('text') or '')}
+                     for one in entry.get('texts') or [] if isinstance(one, dict)]
+            best[key] = {'package': package, 'name': name, 'variant': str(entry.get('variant') or ''),
+                         'event': str(entry.get('event') or ''), 'at': at, 'texts': texts}
+    return sorted(best.values(), key=lambda row: (-row['at'], row['package'], row['name'], row['variant']))
+
+
 def clacoto_hook_widgets_plain(text: str) -> str:
     """Text without ANSI control sequences (line comparison and previews' fallback).
 
