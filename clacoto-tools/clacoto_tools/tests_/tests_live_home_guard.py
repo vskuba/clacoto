@@ -112,6 +112,47 @@ def tests_live_home_guard_overflow() -> int:
         return int(_state['overflow'])
 
 
+def tests_live_home_guard_summary() -> dict:
+    """The run's home-write fact: the total violation count and the first paths, `~`-relative.
+
+    Search: home write summary for the journal, first violation paths with tilde, total
+    home violations count.
+
+    The `tests.home_write` journal row is built from this: `count` is every violation
+    (the kept list plus the overflow), `paths` the first five distinct paths the kept
+    lines name, with the real home spelled `~` — never an absolute home path. Lines
+    that name no path (a subprocess env without HOME) contribute to the count only.
+    """
+    with _lock:
+        violations = list(_state['violations'])
+        home = str(_state['real_home'] or '')
+        overflow = int(_state['overflow'])
+    paths, seen = [], set()
+    for line in violations:
+        path = _live_home_violation_path(line, home)
+        if path and path not in seen:
+            seen.add(path)
+            paths.append(path)
+            if len(paths) >= 5:
+                break
+    return {'count': len(violations) + overflow, 'paths': paths}
+
+
+def _live_home_violation_path(line: str, home: str) -> str:
+    """The first home path one violation line names, `~`-relative; '' when it names none."""
+    if not home:
+        return ''
+    for token in str(line or '').split():
+        token = token.strip('\'"')
+        if token.startswith('HOME='):
+            token = token[len('HOME='):].strip('\'"')
+        if token == home:
+            return '~'
+        if token.startswith(home + os.sep):
+            return '~' + token[len(home):]
+    return ''
+
+
 def tests_live_home_guard_reset() -> None:
     """Forget recorded violations — only the guard's own test calls it, to leave the session
     verdict clean after demonstrating a detection (a suite run never reaches this).

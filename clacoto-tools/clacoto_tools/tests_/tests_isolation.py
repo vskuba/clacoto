@@ -433,6 +433,7 @@ def tests_isolation_sessionfinish(session, exitstatus):
         config._clacoto_mem_peaks['main'] = peak_kb
         _tests_isolation_mem_merge(config, _tests_isolation_mem_tagged(config))
     _clacoto_tests_run_emit(session, exitstatus)
+    _clacoto_tests_home_write_emit(session)
     _clacoto_tests_memory_emit(session)
     # Restore the process to its pre-session state: the switch and the import hook are session
     # affairs (a long-lived process that ran pytest must not keep forbidding real models after).
@@ -1143,6 +1144,32 @@ def _clacoto_tests_run_emit(session, exitstatus) -> None:
     except Exception:                    # noqa: BLE001 — the journal must not break the suite report
         return
     _clacoto_tests_emit(session, 'tests.run', payload)
+
+
+def _clacoto_tests_home_write_emit(session) -> None:
+    """Write the one `tests.home_write` event of a real session, when a test wrote the real home.
+
+    Search: emit tests home write event, journal run wrote into the home folder.
+
+    One row for the whole run (not one per violation): the total count, the first five
+    `~`-relative paths, the run's caller (its trigger) and its repository — the same
+    hand-off as `tests.run`, so the tools package names no core module. A clean run
+    writes nothing. Failure-soft: the journal must not break the suite report.
+    """
+    try:
+        summary = tests_live_home_guard.tests_live_home_guard_summary()
+        if not summary.get('count'):
+            return
+        config = session.config
+        cwd = getattr(config, '_clacoto_tests_cwd', '') or str(config.rootpath)
+        main = _clacoto_tests_main_root(cwd)
+        payload = {'repo': main.name if main else Path(cwd).name,
+                   'caller': getattr(config, '_clacoto_tests_trigger', 'manual'),
+                   'count': int(summary['count']),
+                   'paths': list(summary.get('paths') or [])}
+        _clacoto_tests_emit(session, 'tests.home_write', payload)
+    except Exception:                    # noqa: BLE001 — the journal must not break the suite report
+        return
 
 
 # ── the per-worker memory watch ──

@@ -204,6 +204,43 @@ def _seed_violations(decoy_home, count):
     # the fixture's teardown purges the 'decoy' lines; the overflow resets with the next seed
 
 
+def test_the_summary_counts_all_and_names_the_first_five_paths(decoy_home):
+    """count is every violation (kept plus overflow); paths are the first five distinct,
+    `~`-relative — a repeated path counts once, a pathless line counts only."""
+    live_home_guard.tests_live_home_guard_reset()
+    live_home_guard.tests_live_home_guard_window_open('decoy')
+    try:
+        with live_home_guard._lock:
+            home = str(decoy_home)
+            lines = [f"deco: open('w') {home}/.cache/first.log",
+                     f'deco: os.rename -> {home}/.local/second.log',
+                     f"deco: subprocess python: HOME={home!r} is the real home",
+                     f"deco: open('w') {home}/.cache/first.log",
+                     'deco: subprocess python: an env without HOME (the child resolves ~ at the real home)',
+                     f"deco: open('w') {home}/.config/third.log",
+                     f"deco: open('w') {home}/.cache/fourth.log",
+                     f"deco: open('w') {home}/.cache/fifth.log",
+                     f"deco: open('w') {home}/.cache/sixth.log"]
+            live_home_guard._state['violations'] = lines
+            live_home_guard._state['overflow'] = 7
+        summary = live_home_guard.tests_live_home_guard_summary()
+        assert summary['count'] == 16
+        assert summary['paths'] == ['~/.cache/first.log', '~/.local/second.log', '~',
+                                    '~/.config/third.log', '~/.cache/fourth.log']
+    finally:
+        live_home_guard.tests_live_home_guard_reset()
+        live_home_guard.tests_live_home_guard_window_close()
+
+
+def test_the_summary_of_a_clean_run_is_zero(decoy_home):
+    """No violations: count 0 and no paths — the session emits no `tests.home_write` row."""
+    live_home_guard.tests_live_home_guard_reset()
+    try:
+        assert live_home_guard.tests_live_home_guard_summary() == {'count': 0, 'paths': []}
+    finally:
+        live_home_guard.tests_live_home_guard_reset()
+
+
 def _person_home():
     import pwd
     return pwd.getpwuid(os.getuid()).pw_dir

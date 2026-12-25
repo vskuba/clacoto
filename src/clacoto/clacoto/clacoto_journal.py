@@ -183,6 +183,9 @@ CLACOTO_JOURNAL_KINDS = {
     # and the failing test ids). No test output, no people's words — the ids are repo-relative node ids.
     'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id', 'failing.*.id'),
                   'human_fields': ()},
+    # One run that wrote into the real home (the live-HOME guard): the count, the first
+    # `~`-relative paths, the caller and the repository. Paths are machine facts, no people's words.
+    'tests.home_write': {'text_fields': ('repo', 'caller', 'paths'), 'human_fields': ()},
     # The same session's memory watch: per-worker peaks, the summed total, the run's cgroup cap,
     # the top RSS-growth ids. Machine facts only — ids and numbers, no test output.
     'tests.memory': {'text_fields': ('repo', 'suite', 'run', 'top.*.id'), 'human_fields': ()},

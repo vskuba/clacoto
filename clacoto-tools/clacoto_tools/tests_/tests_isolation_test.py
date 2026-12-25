@@ -734,3 +734,44 @@ def _retention_printed(run):
     return {word: rest for word, _, rest in
             (line.partition(' ') for line in run.stdout.splitlines())
             if word in ('RETENTION', 'BASETEMP', 'TMPPATH')}
+
+
+def test_home_write_emit_carries_count_first_paths_caller_and_repo(monkeypatch, tmp_path):
+    """One `tests.home_write` row for a run that wrote the real home: the total, the first
+    `~`-relative paths, the run's caller (its trigger) and its repository."""
+    from clacoto_tools.tests_ import tests_isolation, tests_live_home_guard
+    home = tmp_path / 'fakehome'
+    with tests_live_home_guard._lock:
+        tests_live_home_guard._state['real_home'] = str(home)
+        tests_live_home_guard._state['violations'] = [
+            f"deco: open('w') {home}/.cache/first.log",
+            f"deco: open('w') {home}/.local/second.log"]
+        tests_live_home_guard._state['overflow'] = 3
+    seen = []
+    monkeypatch.setattr(tests_isolation, '_clacoto_tests_emit',
+                        lambda session, kind, payload: seen.append((kind, payload)))
+    config = type('Config', (), {'_clacoto_tests_cwd': str(Path(__file__).resolve().parents[2]),
+                                  '_clacoto_tests_trigger': 'precheck',
+                                  'rootpath': Path(__file__).resolve().parents[2]})()
+    try:
+        tests_isolation._clacoto_tests_home_write_emit(type('Session', (), {'config': config})())
+    finally:
+        with tests_live_home_guard._lock:
+            tests_live_home_guard._state['violations'] = []
+            tests_live_home_guard._state['overflow'] = 0
+    assert seen == [('tests.home_write', {'repo': 'clacoto', 'caller': 'precheck', 'count': 5,
+                                          'paths': ['~/.cache/first.log', '~/.local/second.log']})]
+
+
+def test_home_write_emit_is_silent_for_a_clean_run(monkeypatch):
+    """No violations: the session writes no `tests.home_write` row at all."""
+    from clacoto_tools.tests_ import tests_isolation, tests_live_home_guard
+    tests_live_home_guard.tests_live_home_guard_reset()
+    seen = []
+    monkeypatch.setattr(tests_isolation, '_clacoto_tests_emit',
+                        lambda session, kind, payload: seen.append((kind, payload)))
+    config = type('Config', (), {'_clacoto_tests_cwd': str(Path(__file__).resolve().parents[2]),
+                                  '_clacoto_tests_trigger': 'manual',
+                                  'rootpath': Path(__file__).resolve().parents[2]})()
+    tests_isolation._clacoto_tests_home_write_emit(type('Session', (), {'config': config})())
+    assert seen == []

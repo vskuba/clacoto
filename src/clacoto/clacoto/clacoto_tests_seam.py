@@ -166,7 +166,7 @@ def clacoto_tests_seam_record(kind, payload, context) -> None:
 
 
 # The suite event kinds the seam records — the only ones the relay moves out of a sandbox home.
-_CLACOTO_TESTS_SEAM_KINDS = ('tests.run', 'tests.memory')
+_CLACOTO_TESTS_SEAM_KINDS = ('tests.run', 'tests.memory', 'tests.home_write')
 
 
 def clacoto_tests_seam_relay(child_home, context) -> None:

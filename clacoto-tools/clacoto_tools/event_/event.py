@@ -133,6 +133,17 @@ EVENTS = [
         ),
     ),
     EventRecord(
+        kind='tests.home_write',
+        meaning='One pytest session that wrote into the real home: the count, the first paths, the caller.',
+        version=1,
+        fields=(
+            EventField('repo', 'str', required=True),
+            EventField('caller', 'str', required=True),
+            EventField('count', 'int', required=True),
+            EventField('paths', 'list', required=True),
+        ),
+    ),
+    EventRecord(
         kind='tests.memory',
         meaning='One pytest session memory watch: per-worker peaks, the summed total, the cap.',
         version=1,
