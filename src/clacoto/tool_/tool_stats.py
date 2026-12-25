@@ -120,8 +120,10 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
 TOOL_STATS_MODEL_VERSION = 42  # 42: the report keeps value and change only: the target-threshold tables,
-                               #     per-widget target keys, target references and the install override
-                               #     file/env setting are gone; failures and errors stay as facts.
+                               #     per-widget target keys, target references, the install override
+                               #     file/env setting, the cut-next time flag/verdict, the read-only limit
+                               #     knobs and the limit-comparing flag rules are gone; failures and
+                               #     errors stay as facts.
                                # 41: the ONE rolling interval window (`tool_stats_base_window`) is published
                                #     in `meta.windows` for the page and the terminal summary; the public
                                #     section API carries the hour/day bucket helpers, the rolling hour
@@ -857,9 +859,9 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # six health tiles, not with a number per plugin; every extension's KPI stays on its own page.
     project_keys = sorted({p for section in sections for day in section['data'].values() for p in day})
     # Retro (design 20.12): the section embeds the ONE decisions report (the same engine and state
-    # as `cct usage --decisions`), its project-scoped copies for the page's project filter, the
-    # last-record stamp and the thresholds the knobs draw. The report is built here once per
-    # model; the rolling-hour pass reuses it through the collector's memo.
+    # as `cct usage --decisions`), its project-scoped copies for the page's project filter and the
+    # last-record stamp. The report is built here once per model; the rolling-hour pass reuses it
+    # through the collector's memo.
     retro_section = next((s for s in sections if s.get('id') == 'retro'), None)
     if retro_section:
         retro_meta = (items.get('retro') or {}).get('meta') or {}
@@ -885,24 +887,6 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             except Exception:  # noqa: BLE001 — one scope failure leaves its report absent
                 continue
         retro_section['decisions_by_scope'] = scope_reports
-        weights = all_report.get('weights') or {}
-        knobs = [
-            {'label': 'Recency half-life',
-             'value': f"{weights.get('half_life', 14.0)} d"},
-            {'label': 'Project bonus',
-             'value': str(weights.get('project_bonus', 0.5))},
-            {'label': 'Lost-minute weight',
-             'value': str(weights.get('minutes_weight', 0.1))},
-            {'label': 'Same-intent overlap', 'value': str(all_report.get('jaccard', 0.6))},
-            {'label': 'Retire after unused', 'value': f"{all_report.get('remove_days', 60)} d"},
-            {'label': 'Later returns after',
-             'value': f"{all_report.get('later_days', 7)} d or weight × "
-                      f"{all_report.get('later_growth', 1.5)}"},
-            {'label': 'Probes & bench', 'value': 'excluded'},
-        ]
-        for widget in retro_section.get('widgets') or []:
-            if widget.get('id') == 'retro_thresholds':
-                widget['items'] = knobs
     start = (datetime.fromtimestamp(since_ts).date() if days
            else _tool_stats_first_date(events, recipes, miss_rows, now, journal, tokens,
                                        time_sessions))
@@ -2321,8 +2305,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         ]},
         # The redesign (dashboard-ux, owner 20.12): the page answers "what runs, what fails, what is
         # new or updated?" — a verdict line, six state-carrying tiles, the failing-tools table, the
-        # load chart, the change roster, the use bands and the thresholds. The retired KPI row, the
-        # origin bar, the top-failures bars and the CHARTS/DETAIL labels are gone (§3 of the design).
+        # load chart, the change roster and the use bands. The retired KPI row, the origin bar, the
+        # top-failures bars and the CHARTS/DETAIL labels are gone (§3 of the design).
         {'id': 'tools', 'title': 'Tools', 'group': 'Usage', 'order': 2,
          'description': 'What runs, what fails, what is new or changed',
          'loop': {'steps': [{'n': '9', 'label': 'The dashboard shows it'},
@@ -2333,7 +2317,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
          'no_area_titles': True,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'failtable',
                     'right': ['runs_day', 'fail_tools'],
-                    'below': ['changes', 'usebands', 'tools_table', 'core_gates', 'tool_knobs']},
+                    'below': ['changes', 'usebands', 'tools_table', 'core_gates']},
          'widgets': [
             # The verdict line reads the SECTION's own tiles (mode 'tiles'): the pills count tile
             # states, the head names the failing tools and the fresh ones, the sentence the worst
@@ -2480,15 +2464,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                          {'label': 'Origin', 'key': 'origin', 'labels': TOOL_STATS_ORIGIN_LABELS},
                          {'label': 'Runs', 'key': 0}, {'label': 'Failures (crashes)', 'key': 1},
                          {'label': 'Non-zero exits', 'key': 2}]},
-            {'type': 'knobs', 'id': 'tool_knobs', 'title': 'Current thresholds',
-             'info': 'read-only · edited on Settings',
-             'items': [{'label': 'Red tool', 'value': '≥ 20 runs, ≥ 20 %'},
-                       {'label': 'Amber tool', 'value': '≥ 20 runs, ≥ 10 %'},
-                       {'label': 'Watch', 'value': '< 20 runs, ≥ 3 failed, ≥ 40 %',
-                        'title': 'visible, never red'},
-                       {'label': 'Bulk change', 'value': '≥ 20 tools in one commit'}],
-             'settings': {'href': '#settings', 'label': 'Settings →'},
-             'place': {'h': 2, 'fit': True}},
         ]},
         # The redesign (dashboard-ux, owner 20.12): the page answers "does a need find its tool? is
         # memory answering repeats?" — six tiles, the after-search pipeline, the outcome mix, the
@@ -2506,7 +2481,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
          'layout': {'kind': 'chart-left-stack-right', 'above': ['after'],
                     'left': 'outcomes_day', 'right': ['outcomes_share'],
                     'below': ['needs', 'mem_facts', 'mem_day', 'memory_list',
-                              'searchlog', 'search_knobs']},
+                              'searchlog']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'mode': 'tiles', 'area': 'kpis',
              'place': {'h': 2, 'fit': True},
@@ -2527,12 +2502,10 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'metric': 'miss_events', 'invert': True,
              # Never over the 963 finds: the registry's events are not zero-hit searches.
              'sub': {'and': 'miss_new', 'and_label': 'distinct queries'},
-             
              'goto': 'needs', 'go': 'Needs without a tool ↓'},
             {'type': 'kpi', 'id': 's_zero', 'label': 'Zero-hit searches', 'place': _TILE_PLACE,
              'metric': 'zero', 'invert': True,
              'sub': {'of': 'finds', 'of_label': 'searches', 'and': 'weak', 'and_label': 'weak'},
-             
              'goto': 'needs', 'go': 'Needs without a tool ↓'},
             {'type': 'kpi', 'id': 's_weak', 'label': 'Weak result', 'place': _TILE_PLACE,
              'num': 'weak', 'den': 'finds', 'format': 'pct', 'invert': True,
@@ -2689,13 +2662,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'items': 'searchlog', 'top': 40, 'drawer': True,
              'label_tool': 'Offered top hit', 'label_used': 'Other tool used',
              'label_outcome': 'Outcome', 'mark_left': 'confidence', 'mark_right': 'outcome'},
-            {'type': 'knobs', 'id': 'search_knobs', 'title': 'Current thresholds',
-             'info': 'read-only · edited on Settings',
-             'items': [{'label': 'Outcome window', 'value': '15 min'},
-                       {'label': 'Other tool counts within', 'value': '≤ 5 min'},
-                       {'label': 'Trust rule', 'value': 'confirm or 2 repeats'}],
-             'settings': {'href': '#settings', 'label': 'Settings →'},
-             'place': {'h': 2, 'fit': True}},
         ]},
         # The redesign (dashboard-ux, owner 20.12): the page answers "which chains of tools are
         # assembled and run, and are they followed?" — five tiles, the recipe-loop pipeline, the
@@ -2711,7 +2677,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
          'no_area_titles': True,
          'layout': {'kind': 'chart-left-stack-right', 'above': ['after_r', 'decide'],
                     'left': 'assembled_table', 'right': ['chains_day'],
-                    'below': ['exec_list', 'recipe_knobs']},
+                    'below': ['exec_list']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'mode': 'tiles', 'area': 'kpis',
              'place': {'h': 2, 'fit': True},
@@ -2740,7 +2706,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'go': 'Assembled chains ↓'},
             {'type': 'kpi', 'id': 'exec_followed', 'label': 'Run as assembled', 'place': _TILE_PLACE,
              'num': 'exec_followed', 'den': 'assembled', 'format': 'pct',
-             
              'goto': 'assembled_table',
              'go': 'Assembled chains ↓'},
             {'type': 'flags', 'id': 'flags', 'bare': True, 'title': 'Recipe flags',
@@ -2817,14 +2782,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             # stay the same console lines the page always had.
             {'type': 'execlog', 'id': 'exec_list', 'title': 'Chains actually executed',
              'items': 'executed', 'top': 40, 'drawer': True},
-            {'type': 'knobs', 'id': 'recipe_knobs', 'title': 'Current thresholds',
-             'info': 'read-only · edited on Settings',
-             'items': [{'label': 'Chain window', 'value': '10 min, cut at a new search'},
-                       {'label': 'Candidate', 'value': '≥ 3 runs'},
-                       {'label': 'Scheduled loop', 'value': '≥ 1 run on 5 days'},
-                       {'label': 'Displayed steps', 'value': '8, the middle collapses'}],
-             'settings': {'href': '#settings', 'label': 'Settings →'},
-             'place': {'h': 2, 'fit': True}},
         ]},
         # Owner 18.12: Retro — ONE base-owned section merging the session's tool gaps (searches
         # answered nothing or weakly, tasks solved without a found tool, gate denies) with the
@@ -2841,23 +2798,18 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
         # category columns; `ops` is the longest single operations with their seconds.
         {'id': 'time', 'title': 'Time', 'group': 'Usage', 'order': 5,
          'description': 'Where session time goes: tools, tests, waits, thinking',
-         # The Time redesign (group 3, model 32): the page answers "where does the lead's time go,
-         # and what should I cut next?" in the approved order — verdict, one volume + four share
-         # tiles, the cut-next flags with a gain bar, ranked hbars with previous tick, the stacked
-         # window, the projects table with sparklines, the heat map of the
-         # top-ranked category, the longest operations, the current thresholds and the background
-         # loops shown apart (watcher sessions excluded from the cut ranking and lead totals).
+         # The Time redesign (group 3, model 32): the page answers "where does the lead's time go?"
+         # in the approved order — one volume + four share tiles, ranked hbars with previous tick,
+         # the stacked window, the projects table with sparklines, the heat map of the
+         # top-ranked category, the longest operations and the background loops shown apart
+         # (watcher sessions excluded from the lead totals).
          'no_area_titles': True,
-         'layout': {'kind': 'chart-left-stack-right', 'left': 'time_flags',
-                    'right': ['time_cats'],
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'time_cats',
                     'below': ['time_day', 'time_projects', 'time_heat', 'time_ops',
-                              'time_loops', 'time_knobs']},
+                              'time_loops']},
          'widgets': [
-            {'type': 'verdict', 'id': 'time_verdict', 'flags': 'time_flags',
-             'head': 'Cut next: {name} — {over} h'},
             {'type': 'kpi', 'id': 'counted_hours', 'label': 'Counted time',
              'metric': 'hr_total', 'format': 'hour',
-             
              'sub': {'sessions': True, 'left_open': 'hr_wait',
                      'left_open_label': 'h open-session wait, not counted (hr_wait)'},
              'spark': {'num': 'hr_total', 'den': 'hr_total'}, 'page': 'time',
@@ -2878,39 +2830,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'num': 'hr_land', 'den': 'hr_total', 'format': 'pct', 'invert': True,
              'sub_format': 'hour',
              'dur_tip': 'land', 'page': 'deploy', 'page_label': 'Deploy / integrate'},
-            # The one decision line: rank by HOURS, name the culprit from the command heads
-            # and the top project, and carry the gain bar in the kit feed.
-            {'type': 'flags', 'id': 'time_flags', 'title': 'Cut next', 'clear': 'Nothing to cut',
-             'rules': [
-                {'id': 'time_cut', 'check': 'over_target', 'short': 'Cut next',
-                 'text': '{name}: {h} h ({p} %) — {over} h above the category target',
-                 'clear': 'Every category is in range',
-                 'metrics': [
-                    {'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
-                     'metric': 'hr_' + c,
-                     }
-                    for c in TOOL_STATS_TIME_ORDER],
-                 'den': 'hr_total',
-                 # Item 11: cut-next values are seconds; the spec names the unit so a renderer
-                 # formats them as durations instead of printing raw seconds with no unit.
-                 'culprits': {'map': 'heads', 'filter_by': 'cat_id', 'strip': True, 'top': 2,
-                              'unit': 'sec', 'format': 'dur'},
-                 # Item 11: two honest top-project ratios need their denominators named.
-                 # `num`/`den` keep the legacy comparison (category hours over project total);
-                 # `category_den` is the category share, and the labels say which is which.
-                 'projects': {'num': 'hr_poll', 'den': 'hr_total',
-                              'num_label': 'top project category hours',
-                              'den_label': 'project total counted hours',
-                              'category_den': 'category',
-                              'category_label': 'category share',
-                              'category_den_label': 'category total counted hours'},
-                 'page_map': {'poll': 'time', 'subagent': 'cards', 'human': 'sessions',
-                              'land': 'deploy', 'tests': 'clacoto', 'shell': 'tools',
-                              'build': 'tools', 'vcs': 'tools'},
-                 'page_labels': {'cards': 'Subagents', 'sessions': 'Sessions',
-                                 'deploy': 'Deploy / integrate', 'clacoto': 'Tests',
-                                 'tools': 'Tools', 'time': 'Time'}},
-             ]},
             # Every category: hours, share, previous tick; the long tail collapses.
             {'type': 'hbars', 'id': 'time_cats', 'title': 'Where the time goes',
              'metrics': [{'id': c, 'label': TOOL_STATS_TIME_CATEGORIES[c]['label'],
@@ -2975,15 +2894,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'columns': [{'label': 'Loop session', 'key': 'key'},
                          {'label': 'Hours', 'key': 0, 'format': 'hour'},
                          {'label': 'Polling share', 'key': 1, 'format': 'pct'}]},
-            {'type': 'knobs', 'id': 'time_knobs', 'title': 'Current thresholds',
-             'place': {'w': 12},
-             'items': [
-                {'label': 'Human wait cap', 'value': '30 min',
-                 'title': 'an open gap waiting for a person stops counting here'},
-                {'label': 'Model gap cap', 'value': '1 h',
-                 'title': 'an open gap of model work stops counting here'},
-             ],
-             'settings': {'href': '#settings', 'label': 'Settings \u2192'}},
          ]},
         {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 6,
          'description': 'What the retro loop took in, decided and changed',
@@ -2992,7 +2902,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                     'right': ['retro_out_states', 'retro_settled', 'retro_tools'],
                     'below': ['retro_decide', 'retro_card_kinds', 'retro_card_totals',
                               'retro_gates', 'retro_sinks_day', 'retro_suggestions',
-                              'retro_sinks', 'retro_thresholds']},
+                              'retro_sinks']},
          'areas': [
             {'id': 'kpis', 'title': 'Loop health', 'widgets': [
                 'retro_verdict', 'last_retro', 'signals_collected', 'signals_decisions',
@@ -3005,7 +2915,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'retro_out_states', 'retro_settled', 'retro_tools']},
             {'id': 'wide', 'title': 'Decide and friction', 'widgets': [
                 'retro_decide', 'retro_card_kinds', 'retro_card_totals', 'retro_gates',
-                'retro_sinks_day', 'retro_suggestions', 'retro_sinks', 'retro_thresholds']},
+                'retro_sinks_day', 'retro_suggestions', 'retro_sinks']},
          ],
          'footer': {'text': 'How the retro block, the signals and the weights work: ',
                     'href': 'about.html#retro-loop', 'label': 'About Clacoto → Retro loop'},
@@ -3175,10 +3085,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'title': 'Time sinks', 'map': 'sinks', 'key': 'text',
              'drawer': True, 'group': 'project', 'full': True, 'top': 200,
              'place': {'w': 6, 'h': 8}},
-            # — 7. the knobs go to Settings.
-            {'type': 'knobs', 'id': 'retro_thresholds', 'title': 'Current thresholds',
-             'items': [], 'place': {'w': 12, 'h': 3},
-             'settings': {'href': '#settings', 'label': 'Settings →'}},
          ]},
         {'id': 'clacoto', 'title': 'Tests', 'group': 'Quality', 'order': 5,
          'description': 'Suite runs, pass rate, coverage, memory, slots, slow tests',
@@ -3194,7 +3100,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                             {'label': 'isolation plugin', 'kind': 'plugin'}]},
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['runs_day'],
                     'below': ['suite_day', 'fast_cmp', 'mem_gauge', 'slow_bars', 'repos_table',
-                              'faillog', 'slots', 'tests_notes']},
+                              'faillog', 'slots']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
              'place': {'h': 2, 'fit': True}},
@@ -3224,22 +3130,12 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                  'text': '{t} of {d} full test runs failed ({op} % pass)',
                  'clear': 'Tests: {op} % of {d} full runs passed',
                  'projects': {'num': 'full_fail', 'den': 'runs_full'}},
-                {'id': 'memory', 'tile': 'mem_vs_cap', 'page': 'clacoto', 'short': 'memory',
-                 'check': 'cap_share', 'items': 'mem_runs', 'slot': 0, 'limit': 'mem_cap_mib',
-                 'fallback': memory_fallback_mib, 'look_ratio': TESTS_MEM_LOOK_RATIO,
-                 'text': '{name} peaked at {t} MiB — {p} % of its {d} MiB cap',
-                 'clear': 'No suite run crossed its memory cap'},
                 {'id': 'slowing', 'page': 'clacoto', 'short': 'the suite slows',
                  'check': 'trend', 'stat': 'median', 'dur_key': 'full',
                  'red_mult': 2, 'amber_mult': 1.5,
                  'text': 'the median full run went from {t} s to {d} s in this window',
                  'clear': 'Suite time is steady ({t} s to {d} s)',
                  'clear_moved': 'Suite time went from {t} s to {d} s'},
-                {'id': 'wait', 'tile': 'slot_wait', 'page': 'clacoto',
-                 'short': 'runs waiting for a slot', 'num': 'wait_runs', 'den': 'runs_full',
-                 'sum': 'wait_sum', 'red_sum': 600,
-                 'text': '{t} of {d} full runs queued for a slot ({s} of queue time)',
-                 'clear': 'No run waited for a full-suite slot'},
                 {'id': 'coverage', 'tile': 'coverage', 'page': 'clacoto', 'short': 'coverage',
                  'num': 'cov_tested', 'den': 'cov_total',
                  'text': '{t} of {d} tool modules have a co-located test ({p} %)',
@@ -3304,13 +3200,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'top': 8, 'newest': True},
             {'type': 'slots', 'id': 'slots', 'title': 'Full-suite slots', 'state': {},
              'wait_born': TOOL_STATS_SLOT_WAIT_BORN},
-            {'type': 'knobs', 'id': 'tests_notes', 'title': 'Current thresholds', 'items': [
-                {'label': 'Memory look line',
-                 'value': f"{int(TESTS_MEM_LOOK_RATIO * 100)} % of the run's own cap",
-                 'title': 'the deploy precheck ratio; red at the cap itself; a run that recorded '
-                          f'no cap reads against {memory_fallback_mib:,} MiB'},
-             ],
-             'settings': {'href': '#settings|tests', 'label': 'Settings →'}},
         ]},
         # The lint-debt trail lives in its own "Core" group (guard-rail redesign, owner 21.12):
         # debt is a STATE, not a daily rate — every day carries each repo's last measurement
@@ -3362,11 +3251,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                  'delta_from': 'window_start',
                  'text': 'lint debt grew {t} since {day} (now {d})',
                  'clear': 'lint debt {d}, {t} since {day}'},
-                {'id': 'repo_grew', 'page': 'code_lint', 'short': 'a repo grew',
-                 'check': 'map_grew', 'by': 'project', 'metric': 'lint_debt_total',
-                 'red_above': 50,
-                 'text': '{name} added {t} findings since its first measurement',
-                 'clear': 'no repo grew since its first measurement'}]},
+]},
             # Debt as a state: one carried stack bar per day split by repo — the height is the
             # debt that EXISTS, a quiet day keeps its slice at the last measured height.
             {'type': 'timeseries', 'id': 'debt_day', 'title': 'Lint debt per day by repo',
@@ -3469,21 +3354,11 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                  'clear': 'gate denies: {t} of {d} followed',
                  'culprits': [{'items': 'gates', 'slot': 0, 'label': 'Top gates',
                                'extra_slot': 7, 'extra': '{e} followed'}]},
-                {'id': 'budget', 'page': 'hooks', 'short': 'checks over budget',
-                 'check': 'stat_map', 'items': 'checks', 'stat': 'p95', 'budget': 'budget_ms',
-                 'amber_mult': 1, 'red_mult': 2, 'red_count': 3,
-                 'text': '{name} runs at p95 {t} ms against its {d} ms budget',
-                 'clear': 'checks keep to their budgets'},
                 {'id': 'valve', 'tile': 'valve_after_deny', 'page': 'hooks',
                  'short': 'a valve right after a deny', 'metric': 'valve_after_deny',
                  'text': '{t} valve release(s) came minutes after a deny of the same gate — the '
                          'gate was stepped around, not heeded',
                  'clear': 'no valve was used right after a deny'},
-                {'id': 'slow_event', 'page': 'hooks', 'short': 'an event over budget',
-                 'check': 'stat_map', 'items': 'events', 'stat': 'p95', 'budget': 'budget_ms',
-                 'amber_mult': 1, 'red_mult': 2,
-                 'text': '{name} runs at p95 {t} ms against its {d} ms budget',
-                 'clear': 'every hook event stays inside its budget'},
                 {'id': 'stray', 'page': 'hooks', 'short': 'stray-file facts',
                  'metric': 'stray_events', 'amber_any': 1,
                  'text': '{t} stray-file facts: writes landing outside any project folder',

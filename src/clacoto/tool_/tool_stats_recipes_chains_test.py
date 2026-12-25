@@ -281,9 +281,9 @@ def test_recipes_section_vocab():
     """The Recipes section carries the three console widgets and the five card KPIs; candidates cap at 10."""
     rec = next(s for s in _tool_stats_sections(True) if s['id'] == 'recipes')
     types = {w['type'] for w in rec['widgets']}
-    # model 30 (the Recipes redesign): pipeline + decide-now + assembled + drawer + knobs;
+    # model 30 (the Recipes redesign): pipeline + decide-now + assembled + drawer;
     # the raw chainlog/recipelog are gone (memory records were recipes — bug 6)
-    assert {'pipeline', 'assembled', 'candidates', 'execlog', 'knobs'} <= types
+    assert {'pipeline', 'assembled', 'candidates', 'execlog'} <= types
     assert 'recipelog' not in types and 'chainlog' not in types
     kids = {w['id'] for w in rec['widgets'] if w['type'] == 'kpi'}
     assert {'assembled', 'exec_total', 'total', 'candidates',

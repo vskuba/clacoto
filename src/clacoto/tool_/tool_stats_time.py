@@ -239,7 +239,7 @@ TOOL_STATS_TIME_OPS_PER_DAY = 10
 TOOL_STATS_TIME_HEADS_KEEP = 20
 # The labelled bucket for a command whose first word is shell syntax, not an operation: `:`,
 # `for`, `date`, a function definition, a variable expansion. Such a head says nothing about
-# what the session did, so the Time cut-next culprit names the bucket rather than pretending
+# what the session did, so the Time operation head names the bucket rather than pretending
 # a control token is the work.
 TOOL_STATS_TIME_SHELL_TOKEN = 'shell token'
 # The first words that are shell structure, setup or bare utilities: the bucket label above.
@@ -256,7 +256,7 @@ _TIME_SHELL_EXPANSION = re.compile(r'^(?:\$|#\{|\$\()')
 _TIME_ASSIGNMENT = re.compile(r'^[A-Za-z_]\w*=')
 # A background loop ("watcher"): a session whose counted time is at least 6 h and whose polling
 # share is at least 70 %. Its hours ride the `hr_loop`/`loops` metrics and stay out of the lead
-# totals, the cut-next ranking and the heat map (lead decision 20.12).
+# totals, the category ranking and the heat map (lead decision 20.12).
 TOOL_STATS_TIME_WATCHER_MIN_H = 6.0
 TOOL_STATS_TIME_WATCHER_SHARE = 0.7
 # The parse cache: keyed per transcript by device/inode/mtime/size + the read offset, so an

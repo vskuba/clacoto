@@ -1,6 +1,7 @@
 """The report has values and their change only: no goal key, no status by a threshold."""
 
 import ast
+import json
 from pathlib import Path
 
 from clacoto.tool_.tool_stats import _tool_stats_sections
@@ -55,6 +56,34 @@ def test_report_modules_carry_no_goal_key_or_removed_goal_helpers():
         assert not [line for key, line in _dict_keys(tree) if key == 'goal'], path
         for name in REMOVED_GOAL_NAMES:
             assert name not in source, (path, name)
+
+
+def test_time_has_no_cut_target_flag_or_verdict_sentence():
+    """The Time page has no cut-next flag, target check or verdict sentence reading one."""
+    sections = _tool_stats_sections()
+    time = next(section for section in sections if section['id'] == 'time')
+    widgets = {widget['id']: widget for widget in time['widgets']}
+    assert 'time_flags' not in widgets and 'time_verdict' not in widgets
+    blob = json.dumps(sections)
+    for gone in ('time_cut', 'over_target', 'Cut next', 'above the category target'):
+        assert gone not in blob, gone
+
+
+def test_report_has_no_limit_knobs_and_no_limit_comparing_flag_checks():
+    """No widget shows a read-only limit table; flag checks that compared with our limits are gone."""
+    sections = _tool_stats_sections()
+    widgets = [widget for section in sections for widget in section.get('widgets') or []]
+    assert not [widget for widget in widgets if widget.get('type') == 'knobs']
+    blob = json.dumps(sections)
+    for gone in ('Current thresholds', 'tool_knobs', 'search_knobs', 'recipe_knobs',
+                 'time_knobs', 'retro_thresholds', 'tests_notes'):
+        assert gone not in blob, gone
+    rules = [rule for widget in widgets if widget.get('type') == 'flags'
+             for rule in widget.get('rules') or []]
+    assert not ({rule.get('check') for rule in rules}
+                & {'over_target', 'cap_share', 'map_grew', 'stat_map'})
+    assert not ({rule['id'] for rule in rules}
+                & {'time_cut', 'memory', 'repo_grew', 'budget', 'slow_event'})
 
 
 def test_env_registry_has_no_report_goals_setting():

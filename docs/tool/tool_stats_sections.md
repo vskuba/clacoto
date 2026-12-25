@@ -18,16 +18,18 @@ a tile, so a red section is visible without opening it. The flags name the page 
 Overview is base-owned data; it has no collector module of its own.
 
 Every tile and widget states a value and its change against the previous interval; there is no
-target threshold and no install override, and no status is computed from one. Facts such as a
-failed run, a killed process, a broken file or an error stay explicit. The Overview opens on 7d while the
-history is younger than `TOOL_STATS_SHORT_HISTORY_DAYS` (60), because a 30d pick has no previous
-window to compare.
+target threshold and no install override, and no status is computed from one. The flags report
+facts only: a failed run or landing, a killed process, a stray disk write, a missed upkeep
+run, days without a full run and a test suite 1.5 times slower than before. Rules that
+compared a value with a limit of ours and the read-only current-threshold tables are gone. The
+Overview opens on 7d while the history is younger than `TOOL_STATS_SHORT_HISTORY_DAYS` (60),
+because a 30d pick has no previous window to compare.
 
 ## 2. Tools
 
 What runs, what fails, what is new or changed. Widgets: tool runs per day, failing tools, failed
-runs by tool, new and updated tools, use bands, the all-tools table, core gates and current
-thresholds. `tool_stats_changes` supplies the git provenance: the first commit of the file in the
+runs by tool, new and updated tools, use bands, the all-tools table and core gates.
+`tool_stats_changes` supplies the git provenance: the first commit of the file in the
 window, the commits that touched it, and the tracked flag. Where git has nothing, the tool's
 first run is the fallback. `tool_stats_tokens` counts transcript tokens per day, session and
 project and the hook overhead share of the session span. It reads only the four `message.usage`
@@ -47,7 +49,7 @@ positive value reads `new` (`TOOL_STATS_DELTA_MIN_BASE`, `_MIN_SHARE`, `_MAX_PCT
 How searches end and what was learned. Widgets: misses, zero-hit and weak searches, the tool used
 after search, solved without a tool, memory answered, search volume, the outcome pipeline, outcome
 share, needs that did not get their tool, the memory store facts, memory events per day, the
-current learned-outcome list, the raw search log and current thresholds.
+current learned-outcome list and the raw search log.
 
 The learned-outcome rows come from `tool_stats_memory`: it lists trusted records machine-wide,
 read-only, with reads, the exact/similar/draft split and the `redundant` and `relearn` marks.
@@ -109,10 +111,9 @@ a stable id; the page's [Save] button calls `tool_recipe_save --candidate <id>`,
 writes the forget mark. Every save also writes a `recipe.saved` journal event (intent, task,
 why, step count), and the collector buckets `saved` on the event's day — a save now has a
 dated fact beside the store snapshot. Widgets: chain runs, repeated-not-saved candidates, saved recipes,
-assembled chains, run-as-assembled, the candidates table, chains per day, executed chains and
-current thresholds.
+assembled chains, run-as-assembled, the candidates table, chains per day and executed chains.
 
-The thresholds are `TOOL_STATS_RECIPE_CHAIN_GAP_MIN` (10 minutes), `TOOL_STATS_RECIPE_CANDIDATE_MIN`
+The collector uses `TOOL_STATS_RECIPE_CHAIN_GAP_MIN` (10 minutes), `TOOL_STATS_RECIPE_CANDIDATE_MIN`
 (3 executions), `TOOL_STATS_RECIPE_SEARCHES_CAP` (5 search rows per candidate), a nested parent
 after 30 s, a saved recipe with 2+ steps, and a scheduled recipe shown for 5 days. The empty list
 names the three sources; a candidate that has not run enough is not shown.
@@ -123,8 +124,8 @@ Where the time of Claude Code sessions goes. The collector `tool_stats_time` rea
 and turns gaps and tool calls into a fixed category set: model, human, tests, land, poll,
 subagent, and the rest of the palette. It buckets seconds per day, hour of day, project and
 operation. Widgets: counted hours, waits and polling, blocked on subagents, human wait, landing
-and integrate, cut-next flags, the where-the-time-goes ranking (`hbars`), time across the window,
-when the top cut happens and the longest operations. The category
+and integrate, the where-the-time-goes ranking (`hbars`), time across the window, when the top
+cut happens and the longest operations. The category
 order and labels are `TOOL_STATS_TIME_ORDER` and `TOOL_STATS_TIME_CATEGORIES`; the full order is
 `model`, `human`, `tests`, `land`, `subagent`, `poll`, `build`, `files`, `web`, `vcs`, `tools`,
 `shell`, `other`. The tail rides the categorical ramp `cat7`…`cat13` so no two donut slices share
@@ -151,8 +152,8 @@ only for the stretch the session blocked on it, via `tool_result` or a `<task-no
 naming its `tool-use-id`; a subagent's own rows (`isSidechain`) are skipped. A human wait counts up
 to the wait cap per gap and the rest lands in `hr_wait`; `hr_total` is the time the session spent.
 `AskUserQuestion` is a human wait by its tool name; `job_output` and `job_kill` are classified by
-their argument head. The widget kinds are `verdict`, `kpi`, `flags`, `hbars`, `timeseries`, `table`,
-`heatmap` and `knobs`; a 24 h window reads the `profile`
+their argument head. The widget kinds are `verdict`, `kpi`, `flags`, `hbars`, `timeseries`, `table`
+and `heatmap`; a 24 h window reads the `profile`
 hour map (`'00'`…`'23'`) and labels ticks `HH:00` or `HH:MM`.
 
 ## 6. Retro
@@ -188,7 +189,8 @@ It reads every event, the ones of cards too, while the other numbers of the sect
 largest ones, each with its counts, memory, workers and the names of its failed tests.
 
 The section reports values and their change against the previous interval; no target threshold is
-attached to suite duration, memory, coverage, slowing or slot wait. Coverage is counted from the
+attached to suite duration, memory, coverage, slowing or slot wait; the flags report only the
+failed full suites, the slowdown and coverage. Coverage is counted from the
 repo's own `.py` tree and
 rides `tests.coverage`; `tool_durs.partial` and `tool_durs.fast` separate partial and fast runs.
 The `deploy_tests` trigger counts as a full run of its own repo under its own name (never folded
@@ -265,7 +267,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          03dfdf7f
+page          8eddf662
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252

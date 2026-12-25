@@ -48,7 +48,7 @@ def test_tools_run_time_label_measured_and_crash_columns():
 
 
 def test_time_labels_units_idle_and_top_project_denominators():
-    """Item 11: open-session wait is named, cut-next is seconds/duration, denominators are labelled."""
+    """Item 11: open-session wait is named, Time keeps its duration labels, denominators are labelled."""
     secs = {s['id']: s for s in _tool_stats_sections()}
     time_sec = secs['time']
     widgets = {w['id']: w for w in time_sec['widgets']}
@@ -56,14 +56,11 @@ def test_time_labels_units_idle_and_top_project_denominators():
     assert counted['sub']['left_open'] == 'hr_wait'
     assert 'not counted' in counted['sub']['left_open_label']
     assert 'hr_wait' in counted['sub']['left_open_label']
-    rule = widgets['time_flags']['rules'][0]
-    assert rule['culprits']['unit'] == 'sec' and rule['culprits']['format'] == 'dur'
-    projects = rule['projects']
-    assert projects['num'] == 'hr_poll' and projects['den'] == 'hr_total'
-    assert projects['num_label'] and projects['den_label']
-    assert projects['category_den'] == 'category'
-    assert projects['category_label'] and projects['category_den_label']
-    assert widgets['time_projects']['idle_label'] == 'no counted time'
+    assert 'time_flags' not in widgets and 'time_verdict' not in widgets
+    assert widgets['time_cats']['format'] == 'hour'
+    projects = widgets['time_projects']
+    assert projects['idle_label'] == 'no counted time'
+    assert projects['activity_metric'] == 'hr_total' and projects['sort_metric'] == 'hr_total'
     overview = secs['overview']
     proj_table = next(w for w in overview['widgets'] if w.get('id') == 'proj_table')
     assert proj_table['idle_label'] == 'no runs or searches'

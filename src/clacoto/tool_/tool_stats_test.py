@@ -444,17 +444,16 @@ def test_model_meta_carries_the_tools_row(tmp_path):
 
 
 def test_model_time_section_ships_the_category_split(tmp_path):
-    """Model 31: the Time page answers "what should I cut next" with the approved blocks.
+    """Model 31: the Time page answers "where does the session time go" with the approved blocks.
 
-    The verdict, one volume + four share tiles, the cut-next flag ranked by hours, the hbars
-    with the previous tick, the stacked window, the projects table, the heat map, the ops table,
-    the thresholds and the background loops — the donut and the old notes are gone.
+    One volume + four share tiles, the ranked hbars with the previous tick, the stacked window,
+    the projects table, the heat map, the ops table and the background loops; the cut-next verdict
+    and flags and the threshold table are gone, as are the donut and the old notes.
     """
     section = next(s for s in _tool_stats_sections() if s['id'] == 'time')
     widgets = {w['id']: w for w in section['widgets']}
     assert section['group'] == 'Usage' and section['order'] == 5
-    assert widgets['time_verdict']['type'] == 'verdict'
-    assert widgets['time_verdict']['flags'] == 'time_flags'
+    assert 'time_verdict' not in widgets and 'time_flags' not in widgets
     tiles = {w['id']: w for w in section['widgets'] if w['type'] == 'kpi'}
     assert set(tiles) == {'counted_hours', 'time_poll', 'time_subagent', 'time_human',
                           'time_land'}
@@ -462,12 +461,8 @@ def test_model_time_section_ships_the_category_split(tmp_path):
     assert tiles['time_poll']['num'] == 'hr_poll' and tiles['time_poll']['den'] == 'hr_total'
     assert tiles['time_land']['dur_tip'] == 'land'
     assert not any('goal' in w for w in tiles.values())
-    flags = widgets['time_flags']
-    rule = flags['rules'][0]
-    assert rule['check'] == 'over_target' and rule['den'] == 'hr_total'
     from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_ORDER,
                                                TOOL_STATS_TIME_SERIES)
-    assert [m['metric'] for m in rule['metrics']] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
     hbars = widgets['time_cats']
     assert hbars['type'] == 'hbars' and hbars['den'] == 'hr_total'
     assert [m['metric'] for m in hbars['metrics']] == ['hr_' + c for c in TOOL_STATS_TIME_ORDER]
@@ -485,8 +480,11 @@ def test_model_time_section_ships_the_category_split(tmp_path):
     assert not any('goal' in c for c in heat['categories'])
     assert heat['category'] == 'first' and len(heat['categories']) == len(TOOL_STATS_TIME_ORDER)
     assert widgets['time_ops']['tabs']['order'] == list(TOOL_STATS_TIME_ORDER)
-    assert widgets['time_knobs']['type'] == 'knobs'
+    assert 'time_knobs' not in widgets and 'time_flags' not in widgets
     assert widgets['time_loops']['items'] == 'loops_map'
+    layout = section['layout']
+    slots = [layout['left']] + list(layout.get('right') or []) + list(layout.get('below') or [])
+    assert set(slots) <= set(widgets), slots
     assert not [w for w in section['widgets'] if w['type'] in ('donut', 'hourbars')]
     assert 'time_note' not in widgets
     # the day chart stacks the same rows

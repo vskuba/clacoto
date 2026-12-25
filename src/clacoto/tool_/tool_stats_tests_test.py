@@ -472,7 +472,7 @@ def test_tests_page_spec_and_title():
     assert widgets['slow_bars']['items'] == 'slowest' and widgets['slow_bars']['stat'] == 'median'
     cov = widgets['coverage']
     assert cov['num'] == 'cov_tested' and cov['den'] == 'cov_total'
-    for sid in ('verdict', 'flags', 'faillog', 'slots', 'tests_notes'):   # kept frame + widgets
+    for sid in ('verdict', 'flags', 'faillog', 'slots'):   # kept frame + widgets
         assert sid in widgets
     layout = section['layout']
     slots = [layout['left']] + list(layout['right']) + list(layout['below'])
