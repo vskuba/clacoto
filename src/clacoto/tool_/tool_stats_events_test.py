@@ -290,6 +290,13 @@ def test_collect_reads_only_the_journal_and_buckets_by_area_level_project():
     assert rows[0]['detail'] == '' and rows[0]['project'] == TOOL_STATS_LAYER_BUCKET
 
 
+def test_a_setting_row_without_a_name_is_not_an_event():
+    """An old journal row cut to its size alone has nothing to tell."""
+    data, items = {}, {}
+    tool_stats_events_collect([_row(1_700_000_300.0, 'setting.set', {'truncated': True, 'bytes': 20000})], data, items)
+    assert not items.get('events') and not data
+
+
 def test_collect_caps_items_at_two_thousand_newest_first():
     """`items.events` keeps at most 2000 rows, the newest first."""
     journal = [_row(1_700_000_000.0 + i, 'setting.set', {'key': f'k{i}', 'old': '', 'new': 'x'})

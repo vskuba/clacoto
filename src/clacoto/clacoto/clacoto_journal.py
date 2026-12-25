@@ -99,9 +99,11 @@ CLACOTO_JOURNAL_FILE = CLACOTO_JOURNAL_DIR / 'events.jsonl'
 CLACOTO_JOURNAL_MAX_BYTES = 8 * 1024 * 1024
 CLACOTO_JOURNAL_KEEP = 40
 CLACOTO_JOURNAL_DAYS = 90
-# One event line is bounded: a bigger payload is replaced by a truncation marker, so an
-# O_APPEND write stays atomic-ish and one event cannot bloat the file.
+# One event line is bounded: a bigger payload keeps its short fields beside a truncation marker, so
+# an O_APPEND write stays atomic-ish and one event cannot bloat the file.
 CLACOTO_JOURNAL_LINE_BYTES = 16 * 1024
+CLACOTO_JOURNAL_SHORT_CHARS = 120
+CLACOTO_JOURNAL_SHORT_FIELDS = 20
 # The prose cap for payload strings — the `TOOL_MISSING_CONTEXT_CHARS` precedent.
 CLACOTO_JOURNAL_TEXT_CHARS = 400
 CLACOTO_JOURNAL_ELLIPSIS = '…'
@@ -453,7 +455,7 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
         line = json.dumps(event, ensure_ascii=False)
         size = len(line.encode('utf-8'))
         if size > CLACOTO_JOURNAL_LINE_BYTES:
-            event['payload'] = {'truncated': True, 'bytes': size}
+            event['payload'] = {**_journal_short_fields(clean), 'truncated': True, 'bytes': size}
             line = json.dumps(event, ensure_ascii=False)
         created = not target.parent.exists()
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1002,6 +1004,14 @@ def _load_event_records():
 
 
 _load_event_records()
+
+
+def _journal_short_fields(payload: dict) -> dict:
+    """What a too long payload still says about its row: the first flags, numbers and short words."""
+    short = [(key, value) for key, value in payload.items()
+             if value is None or isinstance(value, (bool, int, float))
+             or (isinstance(value, str) and len(value) <= CLACOTO_JOURNAL_SHORT_CHARS)]
+    return dict(short[:CLACOTO_JOURNAL_SHORT_FIELDS])
 
 
 def _main(argv=None) -> int:

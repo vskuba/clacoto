@@ -377,8 +377,11 @@ def _events_journal_record(event: dict) -> dict | None:
     if kind == 'deploy.release':
         return _events_release_record(event, payload, t)
     if kind == 'setting.set':
+        key = str(payload.get('key') or '')
+        if not key:                          # an old row cut to its size alone: nothing to tell
+            return None
         return _events_record(t, 'Settings', 'info', _events_project('', event),
-                              f"setting {payload.get('key') or ''} changed", '')
+                              f'setting {key} changed', '')
     if kind in ('machine.oom', 'machine.service', 'machine.disk'):
         return _events_machine_record(event)
     return None

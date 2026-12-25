@@ -218,6 +218,21 @@ def test_line_cap_replaces_oversize_payload_with_marker(tmp_path, monkeypatch):
     assert len(line.encode('utf-8')) <= CLACOTO_JOURNAL_LINE_BYTES
     event = json.loads(line)
     assert event['payload']['truncated'] is True and event['payload']['bytes'] > CLACOTO_JOURNAL_LINE_BYTES
+    assert 'blob' not in event['payload']
+
+
+def test_a_cut_row_still_names_its_setting(tmp_path, monkeypatch):
+    """The short fields stay beside the marker, the long ones go: the row still says which setting changed."""
+    _live(monkeypatch)
+    path = tmp_path / 'e.jsonl'
+    many = {f'word{i}': '\u044f' * 120 for i in range(500)}
+    clacoto_journal_append('setting.set', {'key': 'page.layout', 'who': 'dashboard', 'new': {'panels': ['x' * 300] * 200}}, path=str(path))
+    clacoto_journal_append('tool.run', many, path=str(path))
+    first, second = path.read_text(encoding='utf-8').splitlines()
+    kept = json.loads(first)['payload']
+    assert kept['key'] == 'page.layout' and kept['who'] == 'dashboard' and kept['truncated'] is True
+    assert 'new' not in kept
+    assert len(second.encode('utf-8')) <= CLACOTO_JOURNAL_LINE_BYTES
 
 
 def test_load_filters_and_skips_broken_lines(tmp_path, monkeypatch):

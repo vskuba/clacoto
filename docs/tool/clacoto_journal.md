@@ -43,7 +43,7 @@ python -m clacoto.clacoto.clacoto_journal --kinds
 The envelope is the only validated part: `v`, float `t`, `kind`, `session`, `project`, `cwd`,
 `payload`, and optional `synthetic`/`origin` or `refused`. Payload strings are secret-scrubbed
 and capped; prompt/answer/transcript/run arguments are refused and listed, and an over-cap line
-becomes a truncation marker. Append is one bounded `O_APPEND` write; rotation runs under a
+keeps its short fields beside a truncation marker. Append is one bounded `O_APPEND` write; rotation runs under a
 `flock` sidecar and keeps the newest `CLACOTO_JOURNAL_KEEP` segments (default 40), dropping
 older than `CLACOTO_JOURNAL_DAYS` (default 90); the live cap is `CLACOTO_JOURNAL_MAX_BYTES`
 (8 MiB). `CLACOTO_JOURNAL_DIR`/`CLACOTO_JOURNAL_FILE` override the target, `TOOL_USAGE_OFF=1`
@@ -82,7 +82,7 @@ write it once); `machine.service` — an installed user service failed or schedu
    time order. Do not rename segments by hand.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          88ef40d3
+page          b17fb660
 clacoto_journal 1bfb4868
 event         a4a418fa  unverified
 -->
