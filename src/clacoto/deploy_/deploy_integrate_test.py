@@ -1940,22 +1940,15 @@ def test_fast_lane_skips_the_suite_for_a_docs_only_branch(tmp_path):
 
 
 def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
-    """The repository switched a lint on: a docs-only landing runs `pyproject.toml`, not the suite."""
+    """The repository switched a lint on: a docs-only landing runs `pyproject.toml`, not the suite.
+
+    The sample repository has no documentation of its own, so the lint stops the landing: its
+    findings in the error are the proof that it really ran.
+    """
     repo = _repo(tmp_path)
     runs = tmp_path / 'runs.txt'
     _profile(repo, test=f'echo pytest >> {runs} && echo')
-    (repo / '.lekalo14').mkdir()
-    _commit(repo, '.lekalo14/project.yaml', 'format: 1\n', 'a minimal project pattern set')
-    _commit(repo, '.lekalo14/patterns.yaml',
-            'python:\n  description: Python files\n  files: "**/*.py"\n'
-            'markdown:\n  description: Markdown files\n  files: "**/*.md"\n'
-            'toml:\n  description: TOML files\n  files: "**/*.toml"\n'
-            'yaml:\n  description: YAML files\n  files: "**/*.yaml"\n'
-            'text:\n  description: Text files\n  files: "**/*.txt"\n'
-            'json:\n  description: JSON files\n  files: "**/*.json"\n'
-            'pyc:\n  description: Bytecode files\n  files: "**/*.pyc"\n',
-            'patterns covering every file type')
-    _commit(repo, 'pyproject.toml', '[tool.clacoto.tests]\nlints = ["lekalo14"]\n',
+    _commit(repo, 'pyproject.toml', '[tool.clacoto.tests]\nlints = ["docs"]\n',
             'switch the lint on')
     (repo / 'docs').mkdir()
     _git(repo, 'checkout', '-qb', 'docs')
@@ -1964,9 +1957,8 @@ def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
 
     res = _run(repo, ['docs'], tmp_path, fast=True)
 
-    assert res['ok'], res['error']
-    test_row = next(one for one in res['steps'] if one['step'] == 'test')
-    assert test_row['result'] == 'ok' and '1 selected test file(s)' in test_row['detail']
+    assert not res['ok']
+    assert ' pyproject.toml' in res['error'] and 'documentation_line' in res['error']
     assert not runs.exists()                        # the profile command is data, never run
     cmd, _, applied = di._fast_test_command('python -m pytest -q', {'tests': []}, repo)
     assert cmd == 'python -m pytest -q pyproject.toml' and applied
