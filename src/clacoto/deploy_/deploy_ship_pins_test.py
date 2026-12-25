@@ -153,28 +153,6 @@ def test_dry_run_uv_commands_match_the_real_run(tmp_path, monkeypatch):
     assert str(worktree_root) not in dry_uv[1]
 
 
-def _pin_git_files(repo, name, url, rev, version='0.1.0'):
-    """Write one git pin into the three files deploy_lint keeps in agreement."""
-    repo = Path(repo)
-    pyproject = repo / 'pyproject.toml'
-    pyproject.write_text(
-        pyproject.read_text(encoding='utf-8') +
-        f'\n[tool.uv.sources]\n{name} = {{ git = "{url}", rev = "{rev}" }}\n',
-        encoding='utf-8')
-    (repo / 'requirements-pinned.txt').write_text(
-        f'{name} @ git+{url}@{rev}\n', encoding='utf-8')
-    (repo / 'uv.lock').write_text(
-        f'version = 1\n\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
-        f'source = {{ git = "{url}?rev={rev}" }}\n', encoding='utf-8')
-
-
-def _replace_pin_git_files(repo, old, new):
-    """Move the pin in all three files from the old revision to the new one."""
-    for rel in ('pyproject.toml', 'requirements-pinned.txt', 'uv.lock'):
-        path = Path(repo) / rel
-        path.write_text(path.read_text(encoding='utf-8').replace(old, new), encoding='utf-8')
-
-
 def test_pinned_library_pushes_but_does_not_build_switch_or_restart(tmp_path, monkeypatch):
     """An installed consumer still on the old pin leaves only the library push and checks."""
     library, library_remote = _make_repo(tmp_path, name='clacoto')
@@ -255,6 +233,33 @@ def test_library_then_consumer_switch_once_with_the_new_pin(tmp_path, monkeypatc
     assert ds._ship_current_stamp(second['data_dir']) == switches[0]
 
 
+def test_a_plugin_goes_live_while_its_extensions_pin_an_older_one(tmp_path, monkeypatch):
+    """The core is installed on its own: an extension built on an older core does not hold it."""
+    core, core_remote = _make_release_repo(tmp_path, profile={})
+    (core / '.claude-plugin').mkdir(exist_ok=True)
+    if not (core / '.claude-plugin' / 'plugin.json').exists():
+        (core / '.claude-plugin' / 'plugin.json').write_text(
+            '{"name": "clacoto", "version": "0.1.0"}\n', encoding='utf-8')
+        _git(core, 'add', '-A')
+        _git(core, 'commit', '-qm', 'a plugin')
+        _git(core, 'push', '-q', 'origin', 'master')
+    old = _git(core, 'rev-parse', 'master')
+    _feature(core)
+    consumer, _consumer_remote = _make_consumer(
+        tmp_path, name='consumer', old=old, base_url=str(core_remote))
+    claude = tmp_path / 'claude'
+    _add_registry_entry(claude, 'consumer@consumer',
+                        _git(consumer, 'rev-parse', 'master'), '1.0.0', consumer)
+    _fake_bins(tmp_path, monkeypatch)
+
+    res = ds.deploy_ship(core, ['feature'], push=True,
+                         worktree_root=tmp_path / 'base', claude_home=claude)
+
+    assert res['ok'], res['error']
+    assert 'pinned_library' not in res
+    assert _row(res, 'switch')['result'] == 'ok'
+
+
 def test_library_nobody_pins_ships_as_today(tmp_path, monkeypatch):
     """A library with no installed consumer pin builds and switches in the same run."""
     library, _remote = _make_repo(tmp_path, name='clacoto')
@@ -288,3 +293,25 @@ def test_a_consumer_package_ships_as_today_while_it_pins_a_library(tmp_path, mon
     assert res['ok'], res['error']
     assert _row(res, 'switch')['result'] == 'ok'
     assert 'pinned_library' not in res
+
+
+def _pin_git_files(repo, name, url, rev, version='0.1.0'):
+    """Write one git pin into the three files deploy_lint keeps in agreement."""
+    repo = Path(repo)
+    pyproject = repo / 'pyproject.toml'
+    pyproject.write_text(
+        pyproject.read_text(encoding='utf-8') +
+        f'\n[tool.uv.sources]\n{name} = {{ git = "{url}", rev = "{rev}" }}\n',
+        encoding='utf-8')
+    (repo / 'requirements-pinned.txt').write_text(
+        f'{name} @ git+{url}@{rev}\n', encoding='utf-8')
+    (repo / 'uv.lock').write_text(
+        f'version = 1\n\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
+        f'source = {{ git = "{url}?rev={rev}" }}\n', encoding='utf-8')
+
+
+def _replace_pin_git_files(repo, old, new):
+    """Move the pin in all three files from the old revision to the new one."""
+    for rel in ('pyproject.toml', 'requirements-pinned.txt', 'uv.lock'):
+        path = Path(repo) / rel
+        path.write_text(path.read_text(encoding='utf-8').replace(old, new), encoding='utf-8')

@@ -54,7 +54,8 @@ Third-party versions come from the packages' pinned exports and are resolved onc
 list; an incompatible pair stops before any build and names both demands. A package absent from
 the list is absent from the new environment: the builder carries nothing over.
 
-When the shipped repository is a library and an installed package of the environment pins it at
+When the shipped repository is a library (not a plugin: the core is one, and the pins of its
+extensions never hold it back) and an installed package of the environment pins it at
 a revision other than the one being shipped, the release publishes the library only: push, tag
 and all the checks still run, while build, switch and restart are skipped. A library nobody pins,
 and a package that is not a library, release as before. The green run ends with one plain line

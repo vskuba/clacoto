@@ -379,9 +379,13 @@ def _ship_pinned_consumer_conflicts(main, head, roots, packages=()):
     Reads each installed package root's `pyproject.toml` and `requirements-pinned.txt`
     through the same pin reader the consumer pin step uses. The shipping checkout is not
     a consumer of itself, so its own root and subdirectory are skipped.
+
+    A plugin (the core is one) is installed on its own and its extensions declare the versions
+    they work with, so their pins never hold it back: only a library that enters the environment
+    through the pin of a consumer can be held.
     """
     from clacoto.deploy_.deploy_ship_pins import _ship_pin_revs
-    if not main:
+    if not main or (Path(main) / '.claude-plugin' / 'plugin.json').is_file():
         return []
     urls = deploy_integrate_shared_repo_urls(main)
     if not urls:
