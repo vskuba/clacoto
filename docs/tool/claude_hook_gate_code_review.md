@@ -13,9 +13,8 @@ Search: code review gate, three code files checkpoint, PostToolUse review batch,
 in names, privates below publics, dead code removed, overengineering removed, documentation
 current. One file is visible together with the edit; three files are more than one edit shows.
 The gate speaks once per batch of three unseen code files, at most three times per session
-per day. It stands after the write, so its answer is a remark, not a cancellation. The
-remark is a widget (`claude_hook_gate_code_review_widget`) drawn plain by `widget_plain`,
-so the gate carries no escape sequences of its own.
+per day. It stands after the write, so its answer is a remark, not a cancellation. Its
+checklist is built by `claude_hook_gate_code_review_widget` and drawn with `widget_plain`.
 
 ## 2. Commands
 
@@ -85,6 +84,6 @@ either: it lists the files, the questions and the commands `code_.code_impact`,
   [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6b4c8bf5
+page          f0737e60
 claude_hook_gate_code_review b69671eb
 -->
