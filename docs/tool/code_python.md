@@ -87,5 +87,5 @@ No second interpreter is started, and no other module is touched.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          d89a0c16
-code_python   fb89f489  unverified
+code_python   fb89f489
 -->

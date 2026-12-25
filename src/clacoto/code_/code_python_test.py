@@ -117,6 +117,21 @@ def test_nested_function_sees_enclosing_function_names(tmp_path):
     assert code_python(tmp_path) == []
 
 
+def test_function_inside_a_method_does_not_see_class_names(tmp_path):
+    """A class body binds names for its own methods only, not for a function inside a method."""
+    _repo(tmp_path, {'a.py': '''
+        class Box:
+            Item = int
+            def put(self, one: Item):
+                def inner(two: Item):
+                    return two
+                return inner(one)
+    '''})
+    found = code_python(tmp_path)
+    assert len(found) == 1
+    assert found[0].startswith('a.py:4  ') and "'Item'" in found[0]
+
+
 def test_nested_function_unbound_name_is_found(tmp_path):
     """A nested function does not gain a name nobody bound around it."""
     _repo(tmp_path, {'a.py': '''

@@ -40,6 +40,9 @@ _CODE_PYTHON_BUILTINS = frozenset(dir(builtins)) | {
 # `requires-python` bounds that name a lower limit: `>=`, `>`, `==`, `~=`, `===`.
 _CODE_PYTHON_LOWER = re.compile(r'(?:>=|>|==|~=|===)\s*(\d+)\.(\d+)')
 
+# A file without an f-string prefix is not read token by token.
+_CODE_PYTHON_FSTRING = re.compile(r"""\b(?:[fF][rR]?|[rR][fF])['"]""")
+
 
 def code_python(root) -> list:
     """Findings for code that cannot load on the oldest promised Python.
@@ -171,23 +174,34 @@ def _code_python_future_annotations(tree) -> bool:
 
 
 def _code_python_annotations(tree, rel: str) -> list:
-    """Unquoted annotation names not bound where the annotation is evaluated."""
-    parents = _code_python_parents(tree)
+    """Unquoted annotation names not bound where the annotation is evaluated.
+
+    Only statements are visited: a function or a class never hides inside an expression. An
+    annotation sees the module, the enclosing functions and the class it stands in directly.
+    """
     module_bound = _CODE_PYTHON_BUILTINS | _code_python_collect(tree.body)
-    scope_cache = {}
-    out = []
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            scope, in_class = _code_python_function_scope(node, parents, module_bound,
-                                                          scope_cache)
-            for annotation in _code_python_function_annotations(node):
-                out.extend(_code_python_annotation_names(annotation, scope, rel, in_class))
-        elif isinstance(node, ast.AnnAssign) and node.annotation is not None:
-            scope, in_class = _code_python_variable_scope(node, parents, module_bound,
-                                                          scope_cache)
-            if scope is not None:
-                out.extend(_code_python_annotation_names(node.annotation, scope, rel, in_class))
-    return out
+    found = []
+    stack = [(tree.body, (), None, True)]        # body, enclosing functions, the class, variables are evaluated
+    while stack:
+        body, functions, owner, evaluated = stack.pop()
+        for node in body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                annotations = _code_python_function_annotations(node)
+                stack.append((node.body, (*functions, node), None, False))
+            elif isinstance(node, ast.ClassDef):
+                annotations = []
+                stack.append((node.body, functions, node, True))
+            else:
+                annotations = [node.annotation] if evaluated and isinstance(node, ast.AnnAssign) else []
+                for field in ('body', 'orelse', 'finalbody'):
+                    if getattr(node, field, None):
+                        stack.append((getattr(node, field), functions, owner, evaluated))
+                for part in (*getattr(node, 'handlers', ()), *getattr(node, 'cases', ())):
+                    stack.append((part.body, functions, owner, evaluated))
+            for annotation in annotations:
+                found += _code_python_annotation_names(annotation, module_bound, functions, owner)
+    fix = 'quote the annotation or bind the name at module level'
+    return [f'{rel}:{line}  unbound annotation name {name!r}: {fix}' for line, _column, name in sorted(set(found))]
 
 
 def _code_python_function_annotations(fn) -> list:
@@ -203,66 +217,16 @@ def _code_python_function_annotations(fn) -> list:
     return found
 
 
-def _code_python_function_scope(node, parents: dict, module_bound: set,
-                                scope_cache: dict) -> tuple:
-    """The names an annotation of `node` can see: module, enclosing classes and functions.
-
-    A nested function is defined inside its enclosing function, so that
-    function's bindings and parameters are in scope; a method sees the
-    bindings of its class body too. The function's own parameters are not in
-    scope — its annotations run before the call.
-    """
-    scope = set(module_bound)
-    in_class = False
-    parent = parents.get(node)
-    while parent is not None:
-        if isinstance(parent, ast.ClassDef):
-            in_class = True
-            scope |= scope_cache.setdefault(id(parent), _code_python_collect(parent.body))
-        elif isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            scope |= scope_cache.setdefault(id(parent), _code_python_collect(parent.body))
-            scope |= _code_python_params(parent)
-        parent = parents.get(parent)
-    return scope, in_class
-
-
-def _code_python_variable_scope(node, parents: dict, module_bound: set,
-                                scope_cache: dict) -> tuple:
-    """The scope of a variable annotation, or `(None, False)` for a local one.
-
-    Local annotations are not evaluated, so only a module-level or a class
-    body annotation is checked. A class body annotation also sees the
-    enclosing functions, when the class is defined inside one.
-    """
-    scope = set(module_bound)
-    in_class = False
-    parent = parents.get(node)
-    while parent is not None:
-        if isinstance(parent, ast.ClassDef):
-            in_class = True
-            scope |= scope_cache.setdefault(id(parent), _code_python_collect(parent.body))
-        elif isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if not in_class:
-                return None, False          # a local annotation: not evaluated
-            scope |= scope_cache.setdefault(id(parent), _code_python_collect(parent.body))
-            scope |= _code_python_params(parent)
-        elif isinstance(parent, ast.Module):
-            break
-        parent = parents.get(parent)
-    return scope, in_class
-
-
-def _code_python_annotation_names(annotation, scope: set, rel: str, in_class: bool) -> list:
-    """One finding per distinct unbound name in an annotation; quoted names are constants."""
-    fix = ('quote the annotation or bind the name in the class or at module level'
-           if in_class else 'quote the annotation or bind the name at module level')
-    out, seen = [], set()
-    for node in ast.walk(annotation):
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) \
-                and node.id not in scope and node.id not in seen:
-            seen.add(node.id)
-            out.append(f'{rel}:{node.lineno}  unbound annotation name {node.id!r}: {fix}')
-    return out
+def _code_python_annotation_names(annotation, module_bound: set, functions: tuple, owner) -> set:
+    """`(line, column, name)` of the names nothing binds; outer scopes are read only for a name the module lacks."""
+    missing = {(node.lineno, node.col_offset, node.id) for node in ast.walk(annotation)
+               if isinstance(node, ast.Name) and node.id not in module_bound}
+    if not missing:
+        return missing
+    bound = _code_python_collect(owner.body) if owner else set()
+    for function in functions:
+        bound |= _code_python_collect(function.body) | _code_python_params(function)
+    return {one for one in missing if one[2] not in bound}
 
 
 def _code_python_params(fn) -> set:
@@ -273,18 +237,6 @@ def _code_python_params(fn) -> set:
         if arg is not None:
             names.add(arg.arg)
     return names
-
-
-def _code_python_parents(tree) -> dict:
-    """Each node's parent in the tree, in one stack walk."""
-    parents = {}
-    stack = [tree]
-    while stack:
-        node = stack.pop()
-        for child in ast.iter_child_nodes(node):
-            parents[child] = node
-            stack.append(child)
-    return parents
 
 
 def _code_python_collect(body) -> set:
@@ -336,7 +288,7 @@ def _code_python_fstrings(source: str, rel: str) -> list:
     count. On an older running Python the file would not have parsed at all,
     and the parse error already reported it.
     """
-    if not hasattr(tokenize, 'FSTRING_START'):
+    if not hasattr(tokenize, 'FSTRING_START') or not _CODE_PYTHON_FSTRING.search(source):
         return []
     try:
         tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
