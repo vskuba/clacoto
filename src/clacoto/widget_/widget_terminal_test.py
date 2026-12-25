@@ -1,0 +1,163 @@
+"""Tests of the terminal draw: headers, fragment lines, bars, and the colour rule."""
+
+import pytest
+
+from clacoto.widget_.widget import Bar, Break, Command, Gap, Note, Span, Text, Title, Topic, Widget
+from clacoto.widget_.widget_terminal import widget_terminal
+
+
+def test_empty_widget_draws_nothing():
+    """A widget without parts draws as an empty string, whatever its state."""
+    assert widget_terminal(Widget(state='found'), color=True) == ''
+    assert widget_terminal(Widget(state='silent'), color=False) == ''
+
+
+def test_header_plain_draws_title_step_badge_and_topic():
+    """The plain header keeps title, step marker, badge and quoted phrase in order."""
+    widget = Widget(state='found', parts=[
+        Title(text='TOOL SEARCH', step='step 1/3', label='FOUND', tone='good'),
+        Topic(text='find tools'),
+    ])
+    assert widget_terminal(widget, color=False) == 'TOOL SEARCH  step 1/3  [FOUND]  "find tools"'
+
+
+def test_header_colour_wraps_each_segment_in_a_reset():
+    """The coloured header wraps title, badge and phrase in reset-first segments."""
+    widget = Widget(state='found', parts=[
+        Title(text='TOOL SEARCH', label='FOUND', tone='good'),
+        Topic(text='find tools'),
+    ])
+    drawn = widget_terminal(widget, color=True)
+    assert drawn.startswith('\x1b[0m\x1b[2m\x1b[38;5;245mTOOL SEARCH\x1b[0m')
+    assert '\x1b[0m\x1b[1m\x1b[38;5;16m\x1b[48;5;41m[FOUND]\x1b[0m' in drawn
+    assert '\x1b[0m\x1b[1m\x1b[38;5;231m"find tools"\x1b[0m' in drawn
+
+
+def test_fragment_line_restores_base_after_coloured_fragment():
+    """A fragment line emits the base colour once and restores it after colours."""
+    widget = Widget(state='ask-create', parts=[
+        Span(text='Tool loop: ', tone=''),
+        Span(text='create', tone='good'),
+        Span(text=' ', tone=''),
+        Span(text='browser_shot', tone='good'),
+        Span(text=' ', tone=''),
+        Span(text='\u2190', tone='accent'),
+        Span(text=' ', tone=''),
+        Topic(text='capture a page'),
+    ])
+    drawn = widget_terminal(widget, color=True)
+    assert drawn == (
+        '\x1b[38;5;75mTool loop: '
+        '\x1b[38;5;41mcreate\x1b[38;5;75m '
+        '\x1b[38;5;41mbrowser_shot\x1b[38;5;75m '
+        '\x1b[38;5;208m\u2190\x1b[38;5;75m '
+        '"capture a page"\x1b[0m'
+    )
+
+
+def test_fragment_line_plain_concatenates_the_fragments():
+    """A plain fragment line is the fragments joined, quotes included."""
+    widget = Widget(state='ask-create', parts=[
+        Span(text='Tool loop: ', tone=''),
+        Span(text='create', tone='good'),
+        Topic(text='capture a page'),
+    ])
+    assert widget_terminal(widget, color=False) == 'Tool loop: create"capture a page"'
+
+
+def test_quiet_fragment_uses_dim_over_base():
+    """A quiet fragment is dim over the base colour, then the base is restored."""
+    widget = Widget(state='auto-create', parts=[
+        Span(text='\u21b3 auto: ', tone='quiet'),
+        Span(text='create', tone='good'),
+        Span(text=' the tool now', tone=''),
+    ])
+    drawn = widget_terminal(widget, color=True)
+    assert drawn.startswith('\x1b[2m\x1b[38;5;75m\u21b3 auto: \x1b[0m\x1b[38;5;75m')
+    assert drawn.endswith(' the tool now\x1b[0m')
+
+
+def test_bar_block_aligns_percent_and_name():
+    """A block of bars right-justifies percents and pads names to the longest."""
+    widget = Widget(state='found', parts=[
+        Bar(percent=92.0, name='web_shot', note='Take a shot.', tone='good'),
+        Bar(percent=8.0, name='longer_name_here', note='Other.', tone='warn'),
+    ])
+    drawn = widget_terminal(widget, color=False).splitlines()
+    assert drawn[0].startswith('  ' + '\u25fc' * 9)
+    assert '  92%' in drawn[0] and '  8%' in drawn[1]
+    assert drawn[0].index('Take a shot.') == drawn[1].index('Other.')
+
+
+def test_bar_without_percent_keeps_blank_slots():
+    """A row without a percent keeps blank bar and percent slots of its block."""
+    widget = Widget(state='found', parts=[
+        Bar(percent=80.0, name='web_shot', note='Take a shot.', tone='good'),
+        Bar(percent=None, name='old_data', note='Old row.', tone='good'),
+    ])
+    drawn = widget_terminal(widget, color=False).splitlines()
+    assert drawn[1].startswith('  ' + ' ' * 10 + '  ' + ' ' * 3 + '  ')
+    assert 'old_data' in drawn[1] and 'Old row.' in drawn[1]
+
+
+def test_bar_only_without_percent_draws_no_bar():
+    """A block with no percents at all draws names and notes, no bar or percent."""
+    widget = Widget(state='found', parts=[
+        Bar(percent=None, name='web_shot', note='Take a shot.', tone='good'),
+    ])
+    assert widget_terminal(widget, color=False) == '  web_shot  Take a shot.'
+
+
+def test_bar_percent_zero_and_hundred_fill_the_bar_as_they_stand():
+    """0% draws an empty bar and 100% a full one, with no clamping to one or nine."""
+    assert '\u25fc\u25fc\u25fc\u25fc\u25fc\u25fc\u25fc\u25fc\u25fc\u25fc' in widget_terminal(
+        Widget(state='found', parts=[Bar(percent=100.0, name='t', tone='good')]), color=False)
+    assert '\u25fc' not in widget_terminal(
+        Widget(state='found', parts=[Bar(percent=0.0, name='t', tone='good')]), color=False)
+
+
+def test_note_command_text_and_gap_lines():
+    """Note draws quiet, Command indented, Text as-is, Gap as a blank line."""
+    widget = Widget(state='code', parts=[
+        Text(text='Ask what you do.'),
+        Gap(),
+        Command(text='cct find "edit"'),
+        Note(text='saved recipe found: x'),
+    ])
+    drawn = widget_terminal(widget, color=False)
+    assert drawn == 'Ask what you do.\n\n    cct find "edit"\nsaved recipe found: x'
+
+
+def test_break_ends_a_fragment_line_without_a_blank_line():
+    """A Break ends the open fragment line; the next fragments start a new line."""
+    widget = Widget(state='ask-create', parts=[
+        Span(text='Tool loop: ', tone=''),
+        Break(),
+        Span(text='↳ auto: ', tone='quiet'),
+    ])
+    drawn = widget_terminal(widget, color=False).splitlines()
+    assert drawn == ['Tool loop: ', '↳ auto: ']
+
+
+def test_leading_gap_draws_a_leading_newline():
+    """A leading Gap is the leading newline the search-hint message starts with."""
+    widget = Widget(state='found', parts=[Gap(), Text(text='TOOL SEARCH')])
+    assert widget_terminal(widget, color=False).startswith('\nTOOL SEARCH')
+
+
+def test_color_none_follows_the_no_color_rule(monkeypatch):
+    """color=None follows NO_COLOR and CLAUDE_RECIPE_SHOW_COLOR=0 like the painters."""
+    widget = Widget(state='found', parts=[Text(text='x')])
+    monkeypatch.setenv('NO_COLOR', '1')
+    assert widget_terminal(widget) == 'x'
+    monkeypatch.delenv('NO_COLOR')
+    monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '0')
+    assert widget_terminal(widget) == 'x'
+
+
+def test_color_none_draws_colours_without_the_env(monkeypatch):
+    """color=None draws colours when neither env switch is set."""
+    widget = Widget(state='found', parts=[Note(text='saved recipe found: x')])
+    monkeypatch.delenv('NO_COLOR', raising=False)
+    monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
+    assert '\x1b[' in widget_terminal(widget)
