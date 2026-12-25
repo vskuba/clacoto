@@ -151,6 +151,33 @@ def test_session_does_not_offer_a_linked_worktree_of_a_declined_repository(tmp_p
         claude_plugin_session.claude_plugin_session_say(str(card))
 
 
+def test_session_common_case_reads_registry_once_without_git(tmp_path, monkeypatch):
+    """A registered or declined root: one registry read for the whole hook, no git call from it."""
+    from clacoto.project import project_registry as reg
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    monkeypatch.setattr(claude_plugin_session, 'claude_plugin_launcher_project',
+                        lambda cwd=None: None)
+    installed = _installed_repo(tmp_path / 'installed')
+    reg.project_registry_register(installed)
+    declined = _git_repo(tmp_path / 'declined')
+    reg.project_registry_decline(declined)
+    reads = []
+    original = reg.project_registry_read
+
+    def counted(path=None):
+        reads.append(path)
+        return original(path)
+
+    monkeypatch.setattr(reg, 'project_registry_read', counted)
+    monkeypatch.setattr(reg, 'project_registry_main_root',
+                        lambda p: (_ for _ in ()).throw(AssertionError('git called')))
+    for root in (installed, declined):
+        reads.clear()
+        claude_plugin_session.claude_plugin_session_say(str(root))
+        assert len(reads) == 1
+
+
 def test_session_never_fails(monkeypatch):
     """Any input — 0: broken JSON and a foreign cwd have no right to break the session."""
     _spawner(monkeypatch)
