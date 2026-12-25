@@ -149,16 +149,16 @@ def test_surface_committed_production_stops_committed_test_line_looks(tmp_path):
 def test_surface_top_level_core_imports_are_judged(tmp_path):
     """A core-in-place package reached top-level is judged too: frozen passes, the rest does not."""
     _surface_file(tmp_path, 'src/app.py',
-                  'import claude_hook.claude_hook\n'                                # module level
-                  'from claude_hook.claude_hook import claude_hook_cli\n'           # frozen
-                  'from claude_hook.gate.claude_hook_gate import claude_hook_gate_off\n'   # frozen
-                  'from claude_hook.claude_hook import _hook_internals\n'           # private
-                  'from claude_hook.claude_hook import a_public_unfrozen_name\n'    # unfrozen
+                  'import clacoto.hook_.claude_hook.claude_hook\n'                                # module level
+                  'from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli\n'           # frozen
+                  'from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off\n'   # frozen
+                  'from clacoto.hook_.claude_hook.claude_hook import _hook_internals\n'           # private
+                  'from clacoto.hook_.claude_hook.claude_hook import a_public_unfrozen_name\n'    # unfrozen
                   'from tool_.ghost_tool import thing\n')                           # phantom
     found = code_surface.code_surface_findings(tmp_path)
     assert [(one['kind'], one['name'], one['level']) for one in found] == [
-        ('private', 'claude_hook.claude_hook:_hook_internals', 'stop'),
-        ('unfrozen', 'claude_hook.claude_hook:a_public_unfrozen_name', 'stop'),
+        ('private', 'clacoto.hook_.claude_hook.claude_hook:_hook_internals', 'stop'),
+        ('unfrozen', 'clacoto.hook_.claude_hook.claude_hook:a_public_unfrozen_name', 'stop'),
         ('phantom', 'tool_.ghost_tool', 'stop')]
 
 

@@ -3,7 +3,7 @@ tool:
   files:
     - "src/clacoto/**/{name}.py"
     - "clacoto-tools/clacoto_tools/**/{name}.py"
-    - "hooks/claude_hook/**/{name}.py"
+    - "src/clacoto/hook_/claude_hook/**/{name}.py"
     - "scripts/claude_plugin/{name}.py"
   except:
     - "**/__init__.py"

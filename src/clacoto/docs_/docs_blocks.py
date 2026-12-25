@@ -144,7 +144,7 @@ def docs_blocks_tools_table(tools_dir) -> str:
 
 
 def docs_blocks_gate_table(root) -> str:
-    """The gate table of `hooks/claude_hook/gate/`: one row per gate module.
+    """The gate table of `src/clacoto/hook_/claude_hook/gate/`: one row per gate module.
 
     Search: hook gate table, gates from the hook registry, gate inventory with tools
 
@@ -154,7 +154,7 @@ def docs_blocks_gate_table(root) -> str:
     when that page exists. A missing gate directory renders a single note row.
     """
     root = Path(root)
-    gate_dir = root / 'hooks' / 'claude_hook' / 'gate'
+    gate_dir = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / 'gate'
     checks = _docs_blocks_hook_checks(root)
     rows = []
     if gate_dir.is_dir():
@@ -162,7 +162,7 @@ def docs_blocks_gate_table(root) -> str:
                         if p.name != '__init__.py' and not p.stem.endswith('_test')),
                        key=lambda p: p.name)
         for gate in gates:
-            row = checks.get(f'hooks/claude_hook/gate/{gate.name}', {})
+            row = checks.get(f'src/clacoto/hook_/claude_hook/gate/{gate.name}', {})
             tools = ', '.join(f'`{t}`' for t in row.get('tools', ()))
             page = (root / CLACOTO_DOCS_DIR / 'tool' / f'{gate.stem}.md').is_file()
             label = f'[`{gate.name}`](../tool/{gate.stem}.md)' if page else f'`{gate.name}`'

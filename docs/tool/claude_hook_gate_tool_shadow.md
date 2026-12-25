@@ -8,7 +8,7 @@ Search: tool shadow gate, hidden twin package, same-named python file, layer mer
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py` checks a `.py` write against the
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_shadow.py` checks a `.py` write against the
 package directories the import machinery will see. It asks
 `clacoto_tools.path.clacoto_path_shadowing` for rows where the written file is the hidden
 copy or the winner of a same-named module, or where a new `__init__.py` would hide a living
@@ -18,8 +18,8 @@ listed. It reports the file tree, not the file's text.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_shadow_test.py
-echo '{"tool_name":"Write","tool_input":{"file_path":"/project/pkg/mod.py"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_shadow_test.py
+echo '{"tool_name":"Write","tool_input":{"file_path":"/project/pkg/mod.py"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_shadow.py
 ```
 
 Card values: event `PreToolUse`, matcher `Write|Edit|MultiEdit|NotebookEdit`, budget
@@ -33,7 +33,7 @@ The roots are the project's tool directories from `clacoto_tool_dirs(Path.cwd())
 layer root from `clacoto_path_layer_root()`, then the topic directories and the extension
 floor directories when available. Only `.py` files are checked. Blind paths are those
 containing `scratchpad/`, `/.venv/` or `node_modules/`, the `CLACOTO_SUBMODULE_HOME` prefix,
-the layer's `hooks/claude_hook/gate/` directory, and path components equal to the layer
+the layer's `src/clacoto/hook_/claude_hook/gate/` directory, and path components equal to the layer
 submodule directories (`CLACOTO_SUBMODULE_DIR`, `PROJECT_LEGACY_SUBMODULE_DIR`). The
 project floors and the project's own tools are not blind.
 
@@ -71,6 +71,6 @@ that a repeat write passes. The answer is
 - A memory write that fails can leave every attempt looking like the first.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          10861143
+page          273661ca
 claude_hook_gate_tool_shadow f55b621d
 -->

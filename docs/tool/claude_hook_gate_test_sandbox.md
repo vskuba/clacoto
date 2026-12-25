@@ -8,7 +8,7 @@ Search: test sandbox gate, pytest outside sandbox, sandbox wrapper command, pyte
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` makes a plain pytest run go
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox.py` makes a plain pytest run go
 through `python -m clacoto_tools.tests_.tests_sandbox`. The gate does not run the suite, does
 not inspect results and does not choose the sandbox shape. It only recognises a run and
 shows the wrapper command. A mention of pytest in a package name, a grep pattern, a comment
@@ -17,8 +17,8 @@ or a heredoc body is not a run.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test_sandbox_test.py
-echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox.py
 ```
 
 Card: `PreToolUse` on `Bash`, budget 100 ms, valve
@@ -66,6 +66,6 @@ The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
   [`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          19943482
-claude_hook_gate_test_sandbox e10a3620
+page          5dbcaaa1
+claude_hook_gate_test_sandbox 40f7627e
 -->

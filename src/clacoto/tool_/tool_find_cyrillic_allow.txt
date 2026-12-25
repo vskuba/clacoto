@@ -14,9 +14,9 @@
 # Russian search chain that depend on tool_find_steps carry such marks ("handled elsewhere").
 # A new file with Russian prose is NOT allowed: translate it, do not add it here.
 
-# ── hooks/claude_hook ──
-hooks/claude_hook/claude_hook_tool_stats.py:*  # the 'статистика инструментов' live trigger, its regex and docstring references
-hooks/claude_hook/claude_hook_tool_stats_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
+# ── src/clacoto/hook_/claude_hook ──
+src/clacoto/hook_/claude_hook/claude_hook_tool_stats.py:*  # the 'статистика инструментов' live trigger, its regex and docstring references
+src/clacoto/hook_/claude_hook/claude_hook_tool_stats_test.py:*  # hook fixtures: RU triggers, Cyrillic names, detection samples
 
 # ── src/clacoto ──
 

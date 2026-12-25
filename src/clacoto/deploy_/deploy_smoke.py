@@ -41,7 +41,7 @@ human's session), inside a total budget of 120 seconds:
 ## How it answers
 
 The check applies when the pushed repository IS the clacoto layer (structural signs:
-`src/clacoto/cct.py` and `hooks/claude_hook`) or a Claude Code plugin repo (`.claude-plugin/`
+`src/clacoto/cct.py` and `src/clacoto/hook_/claude_hook`) or a Claude Code plugin repo (`.claude-plugin/`
 `plugin.json`). A layer root runs the probes above; a plugin root runs `plugin_installed` — the
 day dsh-board ran from a stale plugin copy went unnoticed because nothing ever compared the
 installed commit with the repo's. Elsewhere the check is skipped with a note, like the other
@@ -74,7 +74,7 @@ DEPLOY_SMOKE_BUDGET = 120.0
 # One probe gets at most this; the remaining budget of the whole run caps it further.
 DEPLOY_SMOKE_PROBE_TIMEOUT = 45.0
 # The structural signs of the layer repository — no git, no manifest: the shape alone.
-DEPLOY_SMOKE_MARKERS = ('src/clacoto/cct.py', 'hooks/claude_hook')
+DEPLOY_SMOKE_MARKERS = ('src/clacoto/cct.py', 'src/clacoto/hook_/claude_hook')
 # The structural sign of any Claude Code plugin repository — the smoke applies there too.
 DEPLOY_SMOKE_PLUGIN_MARKER = '.claude-plugin/plugin.json'
 # The env names a probe starts from a clean place: exact names, then the `CLACOTO_` prefix.

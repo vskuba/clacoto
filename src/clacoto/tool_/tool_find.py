@@ -1320,6 +1320,8 @@ def _where_text(where: str) -> str:
     parts = str(where).split('/')
     if parts[:2] == ['src', 'clacoto'] and len(parts) > 2:
         parts = parts[2:]                           # src/clacoto/<package>/<file> → package and file
+        if parts[0] == 'hook_' and len(parts) > 2:
+            parts = parts[1:]                       # the hooks beside their registration: `hook_/claude_hook/…`
     elif parts[:2] == ['clacoto-tools', 'clacoto_tools'] and len(parts) > 2:
         parts = parts[2:]              # the monorepo member floor: same shape as src/clacoto folds
     elif parts and parts[0] == 'tools' and len(parts) > 2:

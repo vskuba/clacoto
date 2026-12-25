@@ -223,7 +223,7 @@ class Sandbox:
                               text=True, capture_output=True, timeout=90)
 
     def hook(self, rel, event, now, session=None):
-        script = WORKTREE / 'hooks' / 'claude_hook' / rel
+        script = WORKTREE / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / rel
         return subprocess.run([PYTHON, str(script)], cwd=str(self.project),
                               input=json.dumps(event), env=self.env(now, session),
                               text=True, capture_output=True, timeout=90)
@@ -405,14 +405,14 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     for rel in ('src/clacoto/clacoto/clacoto_retro.py',
                 'src/clacoto/tool_/tool_retro_signal.py',
                 'src/clacoto/tool_/tool_loop_creation.py',
-                'hooks/claude_hook/claude_hook_retro_in.py',
-                'hooks/claude_hook/gate/claude_hook_gate_retro_out.py',
-                'hooks/claude_hook/gate/claude_hook_gate_loop.py'):
+                'src/clacoto/hook_/claude_hook/claude_hook_retro_in.py',
+                'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_retro_out.py',
+                'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_loop.py'):
         assert 'dsh' not in (WORKTREE / rel).read_text(encoding='utf-8').lower(), rel
     retro_spec = importlib.util.find_spec('clacoto_tools.config_.config_retro')
     assert retro_spec and retro_spec.origin
     assert 'dsh' not in Path(retro_spec.origin).read_text(encoding='utf-8').lower(), retro_spec.origin
-    in_hook = (WORKTREE / 'hooks/claude_hook/claude_hook_retro_in.py').read_text(encoding='utf-8')
+    in_hook = (WORKTREE / 'src/clacoto/hook_/claude_hook/claude_hook_retro_in.py').read_text(encoding='utf-8')
     assert 'outcome_from_retro' not in in_hook and 'usage_signals' not in in_hook
 
     # 6. Stop creates directly by default: the default auto path needs no human ask and

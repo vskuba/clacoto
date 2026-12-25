@@ -8,7 +8,7 @@ Search: Claude hook protocol, hook stdin and exit code, hook transcript tail, St
 
 ## 1. Purpose
 
-`hooks/claude_hook/claude_hook.py` is the shared plumbing of the hook layer. A gate or a
+`src/clacoto/hook_/claude_hook/claude_hook.py` is the shared plumbing of the hook layer. A gate or a
 show hook supplies one function `<stem>(event) -> dict`; this module turns its answer into
 Claude Code's protocol: a denial goes to stderr with code `2`, every other answer is JSON on
 stdout with code `0`. It also parses the input, decides whether the tool name is the gate's,
@@ -22,8 +22,8 @@ hook stays silent before this contract runs; its rules are in
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -c 'import claude_hook.claude_hook'
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/claude_hook_test.py
+PYTHONPATH=src:hooks:. python3 -c 'import clacoto.hook_.claude_hook.claude_hook'
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_test.py
 ```
 
 The module has no CLI of its own: the command above only imports it and reads no stdin.
@@ -109,6 +109,6 @@ state table are in [`claude_hook_plumbing.md`](claude_hook_plumbing.md).
   is not visible in that answer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5ddf7f0d
+page          1a689458
 claude_hook   415ea7d8
 -->

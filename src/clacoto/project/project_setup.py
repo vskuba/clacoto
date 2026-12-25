@@ -118,7 +118,7 @@ if missing:
 # The retired group dispatcher: its file stands only as a notice for projects that have not
 # re-run `cct setup --claude-hooks` yet. Setup recognizes its commands by this path and sweeps
 # them — the checks behind them answer from the core dispatcher now.
-PROJECT_SETUP_RETIRED_DISPATCH_FILE = 'hooks/claude_hook/claude_hook_dispatch.py'
+PROJECT_SETUP_RETIRED_DISPATCH_FILE = 'src/clacoto/hook_/claude_hook/claude_hook_dispatch.py'
 PROJECT_SETUP_RETIRED_GROUPS = ('pre-write', 'pre-bash', 'post-bash')
 
 # The read permission setup grants together with the hooks: searching and listing tools change
@@ -1167,7 +1167,7 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) 
 
     The layout move goes with it: the submodule updated but the command calls the old address
     `harness/claude_/hook/`, `plugin/claude_/hook/` or the flat `claude_/hook/` — if that file is
-    gone and the new one (`hooks/claude_hook/`) is in place, the path is fixed. In foreign
+    gone and the new one (`src/clacoto/hook_/claude_hook/`) is in place, the path is fixed. In foreign
     commands our path is not ours — hands off. Gate names moved with the layout
     (`gate/claude_gate_*` → `gate/claude_hook_gate_*`): the old name becomes the new one in the
     same place — when the old file is already gone and the new one is in place.
@@ -1183,9 +1183,9 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) 
         return ''
     moved = False
     for i, token in enumerate(tokens):
-        better = token.replace('/harness/claude_/hook/', '/hooks/claude_hook/')
-        better = better.replace('/plugin/claude_/hook/', '/hooks/claude_hook/')
-        better = better.replace(f'{modules}/claude_/hook/', f'{modules}/hooks/claude_hook/')
+        better = token.replace('/harness/claude_/hook/', '/src/clacoto/hook_/claude_hook/')
+        better = better.replace('/plugin/claude_/hook/', '/src/clacoto/hook_/claude_hook/')
+        better = better.replace(f'{modules}/claude_/hook/', f'{modules}/src/clacoto/hook_/claude_hook/')
         better = better.replace('/gate/claude_gate_', '/gate/claude_hook_gate_')
         if token != better and not Path(token).exists() and Path(better).exists():
             tokens[i] = better

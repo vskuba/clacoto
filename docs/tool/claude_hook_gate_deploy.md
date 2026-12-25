@@ -10,7 +10,7 @@ Search: deploy gate, was the commit checked before the push, deploy command mark
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_deploy.py` stops a `Bash` command that is about to
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy.py` stops a `Bash` command that is about to
 deploy or push when nobody checked the commit, or when the check of it found `stop` findings. It runs no
 check, no test, no program but git, and does not touch the database. A deploy is repeated until success,
 so this gate has no nitpick budget or memory: only the release valve works.
@@ -18,9 +18,9 @@ so this gate has no nitpick budget or memory: only the release valve works.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -c "from claude_hook.gate.claude_hook_gate_deploy import claude_hook_gate_deploy_marks as m; print(m('git push'))"
-echo '{"tool_name":"Bash","tool_input":{"command":"git push"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_deploy.py
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_deploy_test.py
+PYTHONPATH=src:hooks:. python3 -c "from clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy import claude_hook_gate_deploy_marks as m; print(m('git push'))"
+echo '{"tool_name":"Bash","tool_input":{"command":"git push"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy_test.py
 ```
 
 The first command prints the matching mark pattern, or nothing. Declared as
@@ -94,6 +94,6 @@ The environment form is silent. A clean deploy returns `{}`.
 - The shared valve and memory policy are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7de008c7
-claude_hook_gate_deploy 473c59d3
+page          7d04e6f2
+claude_hook_gate_deploy dec91c58
 -->

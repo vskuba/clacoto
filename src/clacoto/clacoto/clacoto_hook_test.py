@@ -35,7 +35,7 @@ def test_parse_target_splits_event_and_matcher():
     assert ch.clacoto_hook_parse_target('Stop') == ('Stop', '')
     assert ch.clacoto_hook_parse_target('PostToolUse:Write|Edit|MultiEdit') \
         == ('PostToolUse', 'Write|Edit|MultiEdit')
-    for foreign in ('', 'pre-bash', 'hooks/claude_hook/x.py', 'A:b:c', 'Bash!'):   # 'session' fits the shape, the table rejects it — see `is_target`
+    for foreign in ('', 'pre-bash', 'src/clacoto/hook_/claude_hook/x.py', 'A:b:c', 'Bash!'):   # 'session' fits the shape, the table rejects it — see `is_target`
         assert ch.clacoto_hook_parse_target(foreign) is None, foreign
 
 
@@ -269,7 +269,7 @@ def test_record_never_skipped_even_when_the_budget_is_spent(fake):
     setattr(slow_module, 'check_slow', slow)
     fake._monkeypatch.setitem(sys.modules, 'fake_check_slow', slow_module)
     fake._monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'slow',
-                              {'file': 'hooks/claude_hook/fake/slow.py', 'module': 'fake_check_slow',
+                              {'file': 'src/clacoto/hook_/claude_hook/fake/slow.py', 'module': 'fake_check_slow',
                                'func': 'check_slow', 'tools': ('Write',), 'kind': 'gate', 'budget_ms': 0})
     fake.add('journal', kind='record', budget_ms=0, tools=('Write',)) \
         .add('speaker', kind='show', answers={'systemMessage': 'late wisdom'}, budget_ms=0,
@@ -330,7 +330,7 @@ def test_valve_releases_the_check_before_import(monkeypatch, fake, capsys):
 
     Search: valve before import released check costs nothing
     """
-    entry = {'file': 'hooks/claude_hook/fake/valved.py', 'module': 'no_such_module_zz9',
+    entry = {'file': 'src/clacoto/hook_/claude_hook/fake/valved.py', 'module': 'no_such_module_zz9',
              'func': 'check_valved', 'tools': (), 'kind': 'gate', 'budget_ms': 100,
              'valve': 'CLAUDE_GATE_VALVED_FAKE_PASS'}
     monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'valved', entry)
@@ -345,7 +345,7 @@ def test_valve_releases_the_check_before_import(monkeypatch, fake, capsys):
 
 def test_command_valve_form_releases_too(monkeypatch, fake):
     """The `NAME=1 command` prefix releases the check — the same valve, the command form."""
-    entry = {'file': 'hooks/claude_hook/fake/valved.py', 'module': 'no_such_module_zz9',
+    entry = {'file': 'src/clacoto/hook_/claude_hook/fake/valved.py', 'module': 'no_such_module_zz9',
              'func': 'check_valved', 'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
              'valve': 'CLAUDE_GATE_VALVED_FAKE_PASS'}
     monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'valved', entry)
@@ -504,7 +504,7 @@ def test_a_record_over_its_ceiling_is_stopped_and_said(fake, monkeypatch, capsys
     setattr(module, 'check_sleepy', sleepy)
     monkeypatch.setitem(sys.modules, 'fake_check_sleepy', module)
     monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'sleepy',
-                        {'file': 'hooks/claude_hook/fake/sleepy.py', 'module': 'fake_check_sleepy',
+                        {'file': 'src/clacoto/hook_/claude_hook/fake/sleepy.py', 'module': 'fake_check_sleepy',
                          'func': 'check_sleepy', 'tools': ('Bash',), 'kind': 'record', 'budget_ms': 100})
     monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '50')
     fake.event('PostToolUse', 'Bash', 'sleepy')
@@ -534,7 +534,7 @@ def test_a_record_under_an_off_ceiling_runs_to_its_end(fake, monkeypatch):
     setattr(module, 'check_slowish', slowish)
     monkeypatch.setitem(sys.modules, 'fake_check_slowish', module)
     monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'slowish',
-                        {'file': 'hooks/claude_hook/fake/slowish.py', 'module': 'fake_check_slowish',
+                        {'file': 'src/clacoto/hook_/claude_hook/fake/slowish.py', 'module': 'fake_check_slowish',
                          'func': 'check_slowish', 'tools': ('Bash',), 'kind': 'record', 'budget_ms': 1000})
     monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '0')
     fake.event('PostToolUse', 'Bash', 'slowish')
@@ -563,7 +563,7 @@ def test_the_ceiling_of_a_record_never_cuts_a_gate(fake, monkeypatch):
     setattr(module, 'check_thoughtful', thoughtful)
     monkeypatch.setitem(sys.modules, 'fake_check_thoughtful', module)
     monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'thoughtful',
-                        {'file': 'hooks/claude_hook/fake/thoughtful.py', 'module': 'fake_check_thoughtful',
+                        {'file': 'src/clacoto/hook_/claude_hook/fake/thoughtful.py', 'module': 'fake_check_thoughtful',
                          'func': 'check_thoughtful', 'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 1000})
     monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '20')
     fake.event('PreToolUse', 'Bash', 'thoughtful')
@@ -596,7 +596,7 @@ def test_a_cut_record_check_leaves_a_journal_record(monkeypatch, tmp_path):
     module = types.ModuleType('fake_check_dropped')
     setattr(module, 'check_dropped', sleepy)
     monkeypatch.setitem(sys.modules, 'fake_check_dropped', module)
-    checks = {'dropped': {'file': 'hooks/claude_hook/fake/dropped.py',
+    checks = {'dropped': {'file': 'src/clacoto/hook_/claude_hook/fake/dropped.py',
                           'module': 'fake_check_dropped', 'func': 'check_dropped',
                           'tools': (), 'kind': 'record', 'budget_ms': 100}}
     events = {('Stop', ''): ('dropped',)}
@@ -691,17 +691,17 @@ def test_events_rows_match_the_hooks_json():
 # against this table and not against a memory of it: if a row of `CLACOTO_HOOK_CHECKS` starts
 # calling another function, or answers a tool the group never answered, the move changed a gate.
 RETIRED_ROUTE_CALLS = {
-    'find_first': ('claude_hook.gate.claude_hook_gate_find_first',
+    'find_first': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first',
                    'claude_hook_gate_find_first', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')),
-    'tool_exists': ('claude_hook.gate.claude_hook_gate_tool_exists_check',
+    'tool_exists': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_exists_check',
                     'claude_hook_gate_tool_exists_check', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
-    'tool_shadow': ('claude_hook.gate.claude_hook_gate_tool_shadow',
+    'tool_shadow': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_shadow',
                     'claude_hook_gate_tool_shadow', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
-    'deploy': ('claude_hook.gate.claude_hook_gate_deploy', 'claude_hook_gate_deploy', ('Bash',)),
-    'stray_file': ('claude_hook.gate.claude_hook_gate_stray_file',
+    'deploy': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy', 'claude_hook_gate_deploy', ('Bash',)),
+    'stray_file': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file',
                    'claude_hook_gate_stray_file', ('Bash',)),
-    'recipe_show': ('claude_hook.claude_hook_recipe_show', 'claude_hook_recipe_show', ('Bash', 'bash')),
-    'tool_usage': ('claude_hook.claude_hook_tool_usage', 'claude_hook_tool_usage', ('Bash', 'bash')),
+    'recipe_show': ('clacoto.hook_.claude_hook.claude_hook_recipe_show', 'claude_hook_recipe_show', ('Bash', 'bash')),
+    'tool_usage': ('clacoto.hook_.claude_hook.claude_hook_tool_usage', 'claude_hook_tool_usage', ('Bash', 'bash')),
 }
 
 
@@ -723,14 +723,14 @@ def test_parity_find_first_holds_the_write_the_group_route_held(tmp_path, monkey
 
     Search: parity search first gate write deny same words code 2
     """
-    from claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
 
     monkeypatch.delenv(CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Write',
                'tool_input': {'file_path': '/p/src/a.py', 'content': 'x = 1\n'},
                'session_id': 't', 'transcript_path': _transcript(tmp_path, [('Bash', {'command': 'ls'}, 30)])}
 
-    said = _old_route('claude_hook.gate.claude_hook_gate_find_first',
+    said = _old_route('clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first',
                       'claude_hook_gate_find_first', payload)
     # The derived wiring stands `find_first` in its own row of all its tools.
     answer = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit|Bash',
@@ -746,7 +746,7 @@ def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path
 
     Search: parity search first bash heredoc write code deny order first deny
     """
-    from claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
 
     monkeypatch.delenv(CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
@@ -755,7 +755,7 @@ def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path
                'session_id': 't', 'cwd': str(tmp_path),
                'transcript_path': _transcript(tmp_path, [('Bash', {'command': 'ls'}, 30)])}
 
-    said = _old_route('claude_hook.gate.claude_hook_gate_find_first',
+    said = _old_route('clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first',
                       'claude_hook_gate_find_first', payload)
     # The derived wiring stands `find_first` in its own row of all its tools; the
     # every: run keeps it ahead of the Bash gates, as the group route held it.
@@ -776,8 +776,8 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
     import shutil
     import subprocess
     import tempfile
-    from claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
-    from claude_hook.gate.claude_hook_gate_stray_file import CLAUDE_HOOK_GATE_STRAY_FILE_PASS
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file import CLAUDE_HOOK_GATE_STRAY_FILE_PASS
 
     monkeypatch.delenv(CLAUDE_HOOK_GATE_STRAY_FILE_PASS, raising=False)
     # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/rule/pattern_hook.md).
@@ -796,7 +796,7 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
         first = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
         second = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
         monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(base / 'route'))
-        said = _old_route('claude_hook.gate.claude_hook_gate_stray_file',
+        said = _old_route('clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file',
                           'claude_hook_gate_stray_file', payload)
 
         assert said, 'the retired route cancelled this command — the payload lost its power to cancel'
@@ -812,7 +812,7 @@ def test_parity_the_deploy_segment_valve_releases_only_the_deploy_gate(monkeypat
 
     Search: parity deploy command prefix valve segment releases one gate bash
     """
-    from claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
 
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(tmp_path / 'gates'))
@@ -1138,7 +1138,7 @@ class _Fake:
 
     def add(self, name, kind='gate', answers=None, raises=None, budget_ms=100, tools=(), valve='',
             cancel_once=False):
-        entry = {'file': f'hooks/claude_hook/fake/{name}.py', 'module': f'fake_check_{name}',
+        entry = {'file': f'src/clacoto/hook_/claude_hook/fake/{name}.py', 'module': f'fake_check_{name}',
                  'func': f'check_{name}', 'tools': tuple(tools), 'kind': kind,
                  'budget_ms': budget_ms}
         if valve:
@@ -1189,7 +1189,7 @@ def _old_route(module_name: str, func_name: str, payload: dict) -> str:
 
     Search: old group route decision rule said stderr code 2
     """
-    from claude_hook.claude_hook import claude_hook_said
+    from clacoto.hook_.claude_hook.claude_hook import claude_hook_said
 
     return claude_hook_said(getattr(importlib.import_module(module_name), func_name)(payload))
 

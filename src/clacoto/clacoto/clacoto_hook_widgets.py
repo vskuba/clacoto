@@ -613,9 +613,9 @@ def _clacoto_hook_widgets_decl_file(root) -> list:
     """The `hook_widgets.json` declarations under a plugin root, stable order."""
     base = Path(root)
     found = []
-    hooks = base / 'hooks'
-    if hooks.is_dir():
-        found.extend(sorted(hooks.rglob('hook_widgets.json')))
+    for hooks in (base / 'hooks', *sorted(base.glob('src/*/hook_'))):
+        if hooks.is_dir():
+            found.extend(sorted(hooks.rglob('hook_widgets.json')))
     return found
 
 

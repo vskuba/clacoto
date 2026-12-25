@@ -8,7 +8,7 @@ Search: code review gate, three code files checkpoint, PostToolUse review batch,
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_code_review.py` guards the code rules of
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_code_review.py` guards the code rules of
 `docs/rule/code.md`: one functionality in one place, DDD/SOLID/GRASP and prefix names, Latin
 in names, privates below publics, dead code removed, overengineering removed, documentation
 current. One file is visible together with the edit; three files are more than one edit shows.
@@ -18,8 +18,8 @@ per day. It stands after the write, so its answer is a remark, not a cancellatio
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_code_review_test.py
-CLAUDE_GATE_CODE_REVIEW_PASS=1 python3 hooks/claude_hook/gate/claude_hook_gate_code_review.py < event.json
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_code_review_test.py
+CLAUDE_GATE_CODE_REVIEW_PASS=1 python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_code_review.py < event.json
 ```
 
 Its card declares `PostToolUse` with matcher `Write|Edit|MultiEdit`, a 100 ms budget
@@ -83,6 +83,6 @@ either: it lists the files, the questions and the commands `code_.code_impact`,
   [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          de26a361
-claude_hook_gate_code_review 600be017
+page          6ff4ede6
+claude_hook_gate_code_review ab242ad2
 -->

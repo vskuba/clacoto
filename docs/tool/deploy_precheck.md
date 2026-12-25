@@ -118,7 +118,7 @@ deploy, not just the ones in changed files (`tool/code_lint.md`).
 The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
 run them — in a subprocess, with a clean environment, from a temp dir, inside a 120-second
 budget (`DEPLOY_SMOKE_BUDGET`, one probe at most 45 s). It applies when the repository IS the
-layer (structural signs: `src/clacoto/cct.py` and `hooks/claude_hook`) or any Claude Code plugin
+layer (structural signs: `src/clacoto/cct.py` and `src/clacoto/hook_/claude_hook`) or any Claude Code plugin
 repo (`.claude-plugin/plugin.json`); elsewhere it is skipped with a note. A repository that is
 a plugin but not the layer runs the `plugin_installed` probe only: the copy installed under the
 Claude home must not be a stale commit of the repo.
@@ -252,14 +252,14 @@ record: its key is the repository and the tree of `HEAD`.
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          364926ed
+page          1128865e
 deploy_conflict 423c44fe
-deploy_hooks  53a54fa1
+deploy_hooks  3c1f0d03
 deploy_lekalo14 7b85f03f  unverified
 deploy_lock   45723047
 deploy_plugin 52bdd5e3
 deploy_precheck 4fc5b0b0
-deploy_smoke  72040e55
+deploy_smoke  45af0781
 deploy_test_removed ff14e6ac  unverified
 deploy_verdict 61e991da  unverified
 -->

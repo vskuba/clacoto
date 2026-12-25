@@ -20,10 +20,10 @@ failure-soft and answer an empty dict except the two that speak to the human or 
 ## 2. Commands
 
 ```bash
-echo '{"hook_event_name":"UserPromptSubmit","prompt":"hello","cwd":"."}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/claude_hook_stats_refresh.py
-echo '{"prompt":"/tool-stats 30 html","cwd":"."}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/claude_hook_tool_stats.py
-echo '{"session_id":"s","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/claude_hook_tool_usage.py
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/claude_hook_recipe_show_test.py
+echo '{"hook_event_name":"UserPromptSubmit","prompt":"hello","cwd":"."}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_stats_refresh.py
+echo '{"prompt":"/tool-stats 30 html","cwd":"."}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_tool_stats.py
+echo '{"session_id":"s","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_tool_usage.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_recipe_show_test.py
 ```
 
 Each module has the same `__main__` shim and is normally called by the dispatcher, not by
@@ -116,11 +116,11 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          35e7603b
+page          13519001
 claude_hook_outcome_draft ef994cf7
-claude_hook_recipe_show 339aab74
+claude_hook_recipe_show 7bcf8128
 claude_hook_retro_in 6d56748b
-claude_hook_stats_refresh 3c08c772
-claude_hook_tool_stats d0583b97
-claude_hook_tool_usage fc6d17f9
+claude_hook_stats_refresh 61cf7841
+claude_hook_tool_stats 5d4b6cb2
+claude_hook_tool_usage 052bd2b5
 -->

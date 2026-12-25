@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
-from claude_hook import claude_hook_recipe_show as show
+from clacoto.hook_.claude_hook import claude_hook_recipe_show as show
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 from clacoto.tool_ import tool_loop_creation as L
 from clacoto.tool_ import tool_loop_verdict as V

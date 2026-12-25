@@ -39,7 +39,7 @@ def test_derived_checks_match_the_old_shape():
     checks = ch.CLACOTO_HOOK_CHECKS
     assert checks['stray_file']['kind'] == 'record'
     assert checks['stray_file']['kind_by_event'] == {'PreToolUse': 'gate'}
-    assert checks['stray_file']['file'] == 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py'
+    assert checks['stray_file']['file'] == 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stray_file.py'
     assert checks['find_first']['tools'] == ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')
     assert checks['tool_usage']['budget_ms'] == 400
     assert checks['loop']['budget_ms'] == 200
@@ -84,4 +84,4 @@ def test_every_record_run_points_at_a_real_file():
     root = Path(__file__).resolve().parents[3]
     for record in HOOKS:
         module = record.run.partition(':')[0]
-        assert (root / 'hooks' / (module.replace('.', '/') + '.py')).is_file(), record.run
+        assert (root / 'src' / (module.replace('.', '/') + '.py')).is_file(), record.run

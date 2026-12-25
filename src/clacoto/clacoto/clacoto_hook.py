@@ -26,7 +26,7 @@ generated from it, `project_setup` writes its settings entries from it, `deploy_
 the wiring against it, `code_lint` counts registered files through it. A row here is a
 migration: adding a row wires the event, removing one hands it back to the group route.
 M3 moved the last of the routes — every hook event the layer registers answers from this
-module, and the old group dispatcher (`hooks/claude_hook/claude_hook_dispatch.py`) is gone
+module, and the old group dispatcher (`src/clacoto/hook_/claude_hook/claude_hook_dispatch.py`) is gone
 with its `pre-write`/`pre-bash`/`post-bash` arguments.
 
 The tables are **parameters**, not constants: `clacoto_hook_run` and the public entry
@@ -95,7 +95,7 @@ and a dispatcher that crashed itself exits `0` in silence — the session is nev
 ## The direction rule
 
 The core may import tools; universal tools never import the core. The checks live on the
-`hooks/claude_hook` floor, which is core where it stands (`code_deps`), so the floor is
+`src/clacoto/hook_/claude_hook` floor, which is core where it stands (`code_deps`), so the floor is
 importable from here; the floor imports the core, never the other way at module top. Heavy
 floor imports go inside the run, the module top is stdlib only — `project_setup` and
 `deploy_hooks` read these tables without dragging the hook floors in.
@@ -537,7 +537,7 @@ def _clacoto_hook_checks_from_hooks(hooks: list) -> dict:
         module, _, func = str(records[0].run).partition(':')
         kinds = [one.kind for one in records]
         base = max(dict.fromkeys(kinds), key=kinds.count)
-        entry = {'file': 'hooks/' + module.replace('.', '/') + '.py',
+        entry = {'file': 'src/' + module.replace('.', '/') + '.py',
                  'module': module, 'func': func,
                  'tools': tuple(dict.fromkeys(one for record in records for one in record.tools)),
                  'kind': base, 'budget_ms': records[0].budget_ms}
@@ -626,7 +626,7 @@ def _clacoto_hook_target_from_payload(data: dict, events: dict = None):
 def _clacoto_hook_gate_off():
     """The floor's valve reader, or None where the floor is unreachable (a wheel install)."""
     try:
-        from claude_hook.gate.claude_hook_gate import claude_hook_gate_off      # noqa: PLC0415
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off      # noqa: PLC0415
         return claude_hook_gate_off
     except ImportError:
         return None
@@ -635,7 +635,7 @@ def _clacoto_hook_gate_off():
 def _clacoto_hook_wanted():
     """The floor's tool matcher, or None: without it the dispatcher trusts the event's matcher."""
     try:
-        from claude_hook.claude_hook import claude_hook_wanted                  # noqa: PLC0415
+        from clacoto.hook_.claude_hook.claude_hook import claude_hook_wanted                  # noqa: PLC0415
         return claude_hook_wanted
     except ImportError:
         return None

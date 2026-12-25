@@ -458,8 +458,8 @@ def _docs_tie_namespace(root: Path, path: Path, walk_root: Path) -> str:
     """The namespace folder of a tool after stripping every layout prefix.
 
     Layout is never a namespace: `src/<package>/`, `hooks/`, `scripts/`, `etc/`,
-    `.clacoto/tools/`, a web package's `static/` and a plugin's `plugins/<name>/src/` are
-    stripped from the front.
+    `.clacoto/tools/`, `hook_/` above a hook folder, a web package's `static/` and a plugin's
+    `plugins/<name>/src/` are stripped from the front.
     The first remaining folder ending with `_` names the namespace, or, when there is none,
     the first remaining folder; a file standing directly in the layout has none.
     """
@@ -482,6 +482,9 @@ def _docs_tie_namespace(root: Path, path: Path, walk_root: Path) -> str:
             changed = True
         elif parts[:2] == ['clacoto-tools', 'clacoto_tools']:
             parts = parts[2:]
+            changed = True
+        elif parts[0] == 'hook_' and len(parts) >= 3:
+            parts = parts[1:]       # the hooks beside their registration: their own folder is the topic
             changed = True
         elif parts[0] == 'static' and len(parts) >= 2:
             parts = parts[1:]       # served files of a web package: a layout folder, not a topic

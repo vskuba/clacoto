@@ -260,16 +260,16 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
         {{"hooks": {{
           "PreToolUse": [
             {{"matcher": "Write|Edit", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/gate/claude_hook_gate_find_first.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_dispatch.py'} pre-write"}}]}},
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_dispatch.py'} pre-write"}}]}},
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/gate/claude_hook_gate_deploy.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_dispatch.py'} pre-bash"}},
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_dispatch.py'} pre-bash"}},
               {{"type": "command", "command": "bash -c 'python3 /foreign/deploy_wrapper.py'"}}]}}],
           "PostToolUse": [
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_tool_usage.py'}"}},
-              {{"type": "command", "command": "python3 {REPO / 'hooks/claude_hook/claude_hook_dispatch.py'} post-bash"}}]}}]}}}}
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_tool_usage.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_dispatch.py'} post-bash"}}]}}]}}}}
     ''')
 
     report = project_setup_claude_hooks(root, 'project')

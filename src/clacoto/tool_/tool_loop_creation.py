@@ -343,7 +343,7 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
         try:
             from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
             try:
-                from claude_hook.claude_hook_widget_states import claude_hook_widget_loop_state
+                from clacoto.hook_.claude_hook.claude_hook_widget_states import claude_hook_widget_loop_state
                 widget_state = claude_hook_widget_loop_state(payload)
             except Exception:                                       # noqa: BLE001 — the old variant is enough
                 widget_state = 'ask' if ask else 'auto'
@@ -514,7 +514,7 @@ def _tool_loop_answer_short(decision_id) -> str:
 def _tool_loop_paint(parts: list, color: bool | None = None) -> str:
     """Paint `(view, text)` parts with the search-show palette; plain when the hooks floor is absent."""
     try:
-        from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_paint_parts
+        from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_paint_parts
     except ImportError:
         return ''.join(str(text) for _view, text in parts)
     return claude_hook_recipe_show_paint_parts(parts, color)

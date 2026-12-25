@@ -971,7 +971,7 @@ def test_migrate_floor_rewrites_layer_addresses(tmp_path):
     """A project on `.clacoto/core`: flat package addresses in texts move to floors; SQL does not; a repeat is empty."""
     root = _skeleton(tmp_path / 'lay', CLACOTO_DIR)
     core = root / CLACOTO_SUBMODULE_HOME
-    for d in ('tools/dev/tool_', 'hooks/claude_hook', 'scripts/claude_plugin', 'skills'):
+    for d in ('tools/dev/tool_', 'src/clacoto/hook_/claude_hook', 'scripts/claude_plugin', 'skills'):
         (core / d).mkdir(parents=True)
     (core / 'report_').mkdir()                       # the flat folder still stands — the layer has not moved
     _write(root / 'run.sh', """
@@ -985,7 +985,7 @@ def test_migrate_floor_rewrites_layer_addresses(tmp_path):
     assert rc == 0, text
     run = (root / 'run.sh').read_text(encoding='utf-8')
     assert 'core/tools/dev/tool_/tool_find.py' in run and 'core/skills/clacoto-first' in run
-    assert 'core/hooks/claude_hook/claude_hook_files.py' in run and 'harness_skills' not in run
+    assert 'core/src/clacoto/hook_/claude_hook/claude_hook_files.py' in run and 'harness_skills' not in run
     assert 'core/scripts/claude_plugin/claude_plugin_ext.py' in run and 'claude_ext' not in run
     assert '.clacoto/core/report_/x.md' in run       # where to move is unknown — hands off
     assert "'/app/.clacoto/core/tool_'" in (root / 'migrations' / '0001_init.sql').read_text()

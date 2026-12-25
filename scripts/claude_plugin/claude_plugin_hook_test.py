@@ -76,7 +76,7 @@ def test_hook_of_a_stale_group_entry_is_not_silenced(tmp_path, monkeypatch):
     (root / '.claude').mkdir()
     (root / '.claude' / 'settings.json').write_text(json.dumps(
         {'hooks': {'PreToolUse': [{'hooks': [{'type': 'command',
-                                              'command': 'python3 /x/hooks/claude_hook/'
+                                              'command': 'python3 /x/src/clacoto/hook_/claude_hook/'
                                                          'claude_hook_dispatch.py pre-write'}]}]}}),
         encoding='utf-8')
     monkeypatch.setenv('CLACOTO_PYTHON', sys.executable)
@@ -95,7 +95,7 @@ def test_hook_silent_on_legacy_direct_call(tmp_path, monkeypatch):
                                                          'claude_hook_gate_find_first.py'}]}]}}),
         encoding='utf-8')
     calls = _spawner(monkeypatch, code=2)
-    assert claude_plugin_hook.claude_plugin_hook_main('hooks/claude_hook/gate/'
+    assert claude_plugin_hook.claude_plugin_hook_main('src/clacoto/hook_/claude_hook/gate/'
                                                       'claude_hook_gate_find_first.py',
                                                       stdin=_payload(root)) == 0
     assert calls == []

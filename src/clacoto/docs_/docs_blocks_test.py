@@ -378,7 +378,7 @@ def test_pattern_entities_table_starts_with_the_pattern_itself(tmp_path):
 
 def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
-    gates = root / 'hooks' / 'claude_hook' / 'gate'
+    gates = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / 'gate'
     gates.mkdir(parents=True)
     (gates / 'claude_hook_gate_demo.py').write_text(
         '"""\nThe demo gate: stands in the path of a write.\n\nLonger policy below.\n"""\n', encoding='utf-8')
@@ -387,8 +387,8 @@ def _fake_tree(root: Path) -> Path:
     hook.mkdir(parents=True)
     (hook / 'clacoto_hook.py').write_text(
         "CLACOTO_HOOK_CHECKS = {\n"
-        "    'demo': {'file': 'hooks/claude_hook/gate/claude_hook_gate_demo.py', 'tools': ('Write', 'Edit')},\n"
-        "    'other': {'file': 'hooks/claude_hook/gate/claude_hook_gate_other.py', 'tools': ()},\n"
+        "    'demo': {'file': 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_demo.py', 'tools': ('Write', 'Edit')},\n"
+        "    'other': {'file': 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_other.py', 'tools': ()},\n"
         "}\n", encoding='utf-8')
     tools = root / 'tools' / 'demo_'
     tools.mkdir(parents=True)

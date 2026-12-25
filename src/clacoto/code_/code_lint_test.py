@@ -2519,7 +2519,7 @@ def test_hook_tree_folders_follow_the_hook_grammar(tmp_path):
 def test_hook_plumbing_is_judged_as_a_tool_not_as_a_hook(tmp_path):
     """`claude_hook.py` reads the pipe and chooses the exit code — that is its work; the card
     rules belong to the hooks it calls."""
-    spot = tmp_path / 'hooks' / 'claude_hook'
+    spot = tmp_path / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
     spot.mkdir(parents=True)
     _file(spot, 'claude_hook.py', GOOD)
 
@@ -2545,8 +2545,8 @@ def test_hook_new_file_blocks_and_old_debt_advises(tmp_path):
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, 'commit', '-q', '-m', 'hooks before the shape')
     _file(spot, 'claude_hook_gate_new.py', _hook_src('', '        return {}\n'))
-    _hook_registry(tmp_path, 'hooks/claude_hook/claude_hook_tool_usage.py',
-                   'hooks/claude_hook/claude_hook_gate_new.py')
+    _hook_registry(tmp_path, 'src/clacoto/hook_/claude_hook/claude_hook_tool_usage.py',
+                   'src/clacoto/hook_/claude_hook/claude_hook_gate_new.py')
 
     old = [one for one in _hook(spot) if 'tool_usage' in one['file']]
     new = [one for one in _hook(spot) if 'gate_new' in one['file']]
@@ -2599,7 +2599,7 @@ def test_hook_card_without_registration_is_still_a_hook(tmp_path):
     """The card is the module's own registration: a hook nothing wires yet is judged by the hook
     rules all the same — here the name says a show while the card says a gate, a contradiction
     only the hook profile speaks about. A tool routing would say nothing."""
-    spot = tmp_path / 'hooks' / 'claude_hook'
+    spot = tmp_path / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
     spot.mkdir(parents=True)
     _file(spot, 'claude_hook_orphan.py', _hook_src(
         "HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 150}",
@@ -2678,7 +2678,7 @@ def _hook_src(card: str, body: str, entry: str = '', args: str = 'event: dict',
     """
     name = entry or 'claude_hook_tool_usage'
     shim = (textwrap.indent(textwrap.dedent(shim).strip('\n'), '    ') if shim else
-            f'    from claude_hook.claude_hook import claude_hook_cli\n'
+            f'    from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli\n'
             f'\n'
             f'    claude_hook_cli({name}, HOOK)')
     lines = ['"""Answers one Claude Code event and says what it saw.',
@@ -2707,7 +2707,7 @@ def _hook_src(card: str, body: str, entry: str = '', args: str = 'event: dict',
 
 
 def _hook_tree(tmp_path, name: str, code: str) -> Path:
-    """The module plus the test next door, under a `hooks/claude_hook/` tree, and the wiring
+    """The module plus the test next door, under a `src/clacoto/hook_/claude_hook/` tree, and the wiring
     that registers it: a hook is what `hooks.json` names or what carries a card, so the fixture
     says both — the module is registered even when its card is the thing under test.
 
@@ -2715,10 +2715,10 @@ def _hook_tree(tmp_path, name: str, code: str) -> Path:
 
     Search: hook module fixture with its test next door
     """
-    spot = tmp_path / 'hooks' / 'claude_hook'
+    spot = tmp_path / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
     spot.mkdir(parents=True, exist_ok=True)
     (spot / name).write_text(code, encoding='utf-8')
-    _hook_registry(tmp_path, f'hooks/claude_hook/{name}')
+    _hook_registry(tmp_path, f'src/clacoto/hook_/claude_hook/{name}')
     _file(spot, f"{name.removesuffix('.py')}_test.py", '''
         """Checks for the hook: the event in, the answer out.
 

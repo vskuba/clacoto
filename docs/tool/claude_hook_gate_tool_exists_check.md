@@ -8,7 +8,7 @@ Search: tool exists gate, layer candidates before write, one-time write cancel, 
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py` makes the agent look at
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_exists_check.py` makes the agent look at
 the common layer before adding a tool or wrapper. It sees the code about to be written,
 asks `tool_instead` for candidates, and if there are any, cancels the write once with the
 candidate list. It does not decide whether the code is duplication; the human or the agent
@@ -17,8 +17,8 @@ decides. The second write to the same file passes.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_tool_exists_check_test.py
-echo '{"tool_name":"Write","tool_input":{"file_path":"/project/a.py","content":"def x(): pass"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_exists_check_test.py
+echo '{"tool_name":"Write","tool_input":{"file_path":"/project/a.py","content":"def x(): pass"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_exists_check.py
 ```
 
 The gate is wired for `PreToolUse` on
@@ -30,7 +30,7 @@ The gate is wired for `PreToolUse` on
 ### 3.1 What is looked at
 
 Only `.py`, `.sh`, `.sql` and `.js` files. Blind paths are those containing `scratchpad/`,
-`/.venv/`, `node_modules/` or `migrations/`, the layer's own `hooks/claude_hook/gate/`
+`/.venv/`, `node_modules/` or `migrations/`, the layer's own `src/clacoto/hook_/claude_hook/gate/`
 directory, and paths whose components include the layer submodule directories. For `Edit`
 the gate looks at `new_string` (or the new pieces of a `MultiEdit`), not the whole file;
 a mark from existing code would cancel any later edit. The text is passed to `tool_instead`,
@@ -75,6 +75,6 @@ policy: [`claude_hook_gate.md`](claude_hook_gate.md).
   directory selection is the fallback.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9f400342
+page          2da71ad3
 claude_hook_gate_tool_exists_check 06db02be
 -->

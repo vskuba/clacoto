@@ -115,6 +115,6 @@ not loaded in a production process.
 page          92215726
 clacoto_settings_source_plugin 925efa86
 docs_about    a5262948
-docs_blocks   6ea24a53
+docs_blocks   a12e03dc
 docs_paths    dcd2a7b8
 -->

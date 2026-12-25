@@ -29,9 +29,9 @@ _RERANK_FALLBACK = [
      'summary': 'Run the whole integration loop over `repo`; the first failure stops it with a '
                 'report.',
      'run': 'python3 -m clacoto.deploy_.deploy_integrate'},
-    {'tool': 'claude_hook.gate.claude_hook_gate_deploy', 'label': 'claude_hook_gate_deploy',
+    {'tool': 'clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy', 'label': 'claude_hook_gate_deploy',
      'summary': "The gate's answer on the command about to run.",
-     'run': 'python3 -m claude_hook.gate.claude_hook_gate_deploy'},
+     'run': 'python3 -m clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy'},
 ]
 
 
@@ -432,7 +432,7 @@ def _flat_record(query, step):
 def _hook_rows(record):
     """The human hint's lines from the hook's one shared renderer, with the block's tone."""
     try:
-        from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_message
+        from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_message
         message = claude_hook_recipe_show_message([record], 0, width=100, color=False)
     except Exception:                                       # noqa: BLE001 — an old hook must not break the page
         return [{'kind': 'out',

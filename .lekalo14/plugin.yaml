@@ -38,14 +38,14 @@ plugin:
 
 hook_sample_input:
   description: The data a hook gets in one approved sample
-  files: "hooks/claude_hook/widgets/{sample}.json"
+  files: "src/clacoto/hook_/claude_hook/widgets/{sample}.json"
 
 
 hook_sample_output:
   description: The text the hook must print for these data, byte for byte
-  files: "hooks/claude_hook/widgets/{sample}.ans"
+  files: "src/clacoto/hook_/claude_hook/widgets/{sample}.ans"
 
 
 hook_sample_list:
   description: The hooks a person sees, each with its samples
-  files: "hooks/claude_hook/hook_widgets.json"
+  files: "src/clacoto/hook_/claude_hook/hook_widgets.json"

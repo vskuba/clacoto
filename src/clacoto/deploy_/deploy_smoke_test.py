@@ -177,12 +177,12 @@ def test_verdict_carries_the_command_and_the_stderr_tail():
 
 
 def test_applies_only_to_the_layer_structure(tmp_path):
-    """The structural signs: `src/clacoto/cct.py` and `hooks/claude_hook` — a plain dir is not the layer."""
+    """The structural signs: `src/clacoto/cct.py` and `src/clacoto/hook_/claude_hook` — a plain dir is not the layer."""
     assert not deploy_smoke_applies(tmp_path)
     (tmp_path / 'src' / 'clacoto').mkdir(parents=True)
     (tmp_path / 'src' / 'clacoto' / 'cct.py').write_text('')
     assert not deploy_smoke_applies(tmp_path)                 # one sign is not enough
-    (tmp_path / 'hooks' / 'claude_hook').mkdir(parents=True)
+    (tmp_path / 'src' / 'clacoto' / 'hook_' / 'claude_hook').mkdir(parents=True)
     assert deploy_smoke_applies(tmp_path)
 
 
@@ -219,7 +219,7 @@ def test_cli_on_a_broken_layer_reports_and_exits_one(tmp_path, monkeypatch, caps
     """A layer-shaped dir without the entry points: the CLI prints the stops and exits 1."""
     (tmp_path / 'src' / 'clacoto').mkdir(parents=True)
     (tmp_path / 'src' / 'clacoto' / 'cct.py').write_text('')
-    (tmp_path / 'hooks' / 'claude_hook').mkdir(parents=True)
+    (tmp_path / 'src' / 'clacoto' / 'hook_' / 'claude_hook').mkdir(parents=True)
     monkeypatch.setattr(sys, 'argv', ['deploy_smoke', str(tmp_path)])
 
     assert _main() == 1

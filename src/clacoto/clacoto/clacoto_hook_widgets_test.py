@@ -24,7 +24,7 @@ def test_human_texts_never_mix_additional_context_and_dropped_allow():
 def test_record_keeps_the_last_three_and_compare_marks_every_state(tmp_path, monkeypatch):
     """The local store is bounded to three entries; comparison says match, differs, never, no sample."""
     monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
-    spec = 'claude_hook.gate.claude_hook_gate_test_sandbox:claude_hook_gate_test_sandbox_format'
+    spec = 'clacoto.hook_.claude_hook.gate.claude_hook_gate_test_sandbox:claude_hook_gate_test_sandbox_format'
     value = {'block': True, 'why': 'a pytest run outside the sandbox'}
     rendered = str(getattr(importlib.import_module(spec.split(':')[0]),
                            spec.split(':')[1])(value))
@@ -94,11 +94,10 @@ def test_discovered_tables_classify_gate_human_and_additional_context_agent_only
 def test_stage_records_both_versions_and_compare_explains_plugin_skew(tmp_path, monkeypatch):
     """The record keeps the plugin and layer versions; an old printed plugin is a plain-word skew."""
     monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
-    module = 'claude_hook.gate.claude_hook_gate_test_sandbox'
+    module = 'clacoto.hook_.claude_hook.gate.claude_hook_gate_test_sandbox'
     spec = module + ':claude_hook_gate_test_sandbox_format'
     value = {'block': True, 'why': 'a pytest run outside the sandbox'}
-    golden = str(getattr(importlib.import_module(module.split('.')[0] + '.' + module.split('.')[1]
-                                                  + '.' + module.split('.')[2]), 'claude_hook_gate_test_sandbox_format')(value))
+    golden = str(getattr(importlib.import_module(module), 'claude_hook_gate_test_sandbox_format')(value))
     widgets.clacoto_hook_widgets_stage(module, value, 'plain')
     widgets.clacoto_hook_widgets_record(module, [{'field': 'permissionDecisionReason', 'text': golden}],
                                         event='PreToolUse', check='demo')
@@ -118,7 +117,7 @@ def test_stage_records_both_versions_and_compare_explains_plugin_skew(tmp_path, 
 def test_compare_names_the_old_layer_when_old_data_has_no_bars(tmp_path, monkeypatch):
     """An old project-layer record differs on data even when the current renderer paints it as-is."""
     monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
-    spec = 'claude_hook.claude_hook_recipe_show:claude_hook_recipe_show_format'
+    spec = 'clacoto.hook_.claude_hook.claude_hook_recipe_show:claude_hook_recipe_show_format'
     old_input = {'shown': [{'kind': 'flat', 'query': 'take a page screenshot', 'steps': [
         {'text': 'take a page screenshot', 'lexical': 'web_shot', 'verdict': 'confident',
          'choices': [{'name': 'web_shot', 'summary': 'Take a screenshot of a page.'}]}]}],

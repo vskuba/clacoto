@@ -33,7 +33,7 @@ journal) and `show` (speaks, last and skippable). The first deny wins; records s
 
    ```python
    HookRecord(name='note_show', events=('PostToolUse',), kind='show',
-              run='claude_hook.claude_hook_note_show:claude_hook_note_show',
+              run='clacoto.hook_.claude_hook.claude_hook_note_show:claude_hook_note_show',
               tools=('Bash',), budget_ms=200)
    ```
 

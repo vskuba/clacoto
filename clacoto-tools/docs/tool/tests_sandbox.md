@@ -193,7 +193,7 @@ Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_
 * `clacoto_tools/tests_/tests_budget.py` — the run plan: selection, the full-suite slots, the workers.
 * `src/clacoto/clacoto/code_/code_deps_tests.py` — the selector behind the seam answer.
 * `clacoto_tools/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
-* `hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.
+* `src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.
 
 The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/deploy_integrate.md) § 3
 (the fast lane), § 1 (the `test` step).
@@ -209,7 +209,7 @@ The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/d
   through unchanged.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7f311689
+page          37e080d4
 tests_budget  051518d5
 tests_sandbox 795045a9
 -->

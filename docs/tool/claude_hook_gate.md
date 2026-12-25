@@ -8,7 +8,7 @@ Search: hook gate interruption policy, gate release valve, gate nitpick budget, 
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate.py` is the common policy of the gate family.
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate.py` is the common policy of the gate family.
 It answers whether a checkpoint is released by its valve, how many times the checkpoint
 already spoke about one episode today, and where the memory can actually be written.
 Every gate calls these helpers instead of keeping its own counter or its own file.
@@ -16,8 +16,8 @@ Every gate calls these helpers instead of keeping its own counter or its own fil
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -c "from claude_hook.gate.claude_hook_gate import claude_hook_gate_off; print(claude_hook_gate_off('CLAUDE_GATE_DEPLOY_PASS', command='CLAUDE_GATE_DEPLOY_PASS=1 ./deploy.sh'))"
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_test.py
+PYTHONPATH=src:hooks:. python3 -c "from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off; print(claude_hook_gate_off('CLAUDE_GATE_DEPLOY_PASS', command='CLAUDE_GATE_DEPLOY_PASS=1 ./deploy.sh'))"
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test.py
 ```
 
 The first command prints `True`: the valve is read from the command segment.
@@ -73,6 +73,6 @@ file reads as an empty record.
 - The module keeps the older `claude_gate_*` spelling as a read fallback for memory files.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0b2ba320
-claude_hook_gate 3b01942d
+page          87c02e22
+claude_hook_gate 149e720a
 -->

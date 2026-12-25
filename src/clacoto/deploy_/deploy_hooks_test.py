@@ -30,8 +30,8 @@ CARD_MS = 590
 
 def test_a_hook_that_answers_is_not_a_finding(tmp_path):
     """The green case: a registered hook that exits 0 silently leaves the check with nothing to say."""
-    found = deploy_hooks(_repo(tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
-                               {'hooks/claude_hook/claude_hook_stub_ok.py':
+    found = deploy_hooks(_repo(tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py')],
+                               {'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py':
                                 _stub(_card('PostToolUse'), 'raise SystemExit(0)')}))
     assert found == []
 
@@ -39,7 +39,7 @@ def test_a_hook_that_answers_is_not_a_finding(tmp_path):
 def test_a_registered_path_that_is_not_there_is_a_stop(tmp_path):
     """The wiring points at a file that is not in the tree — the check it names guards no call."""
     found = deploy_hooks(_repo(tmp_path, [('PostToolUse', 'Bash',
-                                          'hooks/claude_hook/claude_hook_stub_gone.py')], {}))
+                                          'src/clacoto/hook_/claude_hook/claude_hook_stub_gone.py')], {}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'the file is not there' in found[0]['what']
     assert 'PostToolUse (Bash)' in found[0]['what']
@@ -73,9 +73,9 @@ def test_the_session_argument_runs_no_hook(tmp_path):
 def test_a_hook_file_nothing_registers_is_a_look(tmp_path):
     """A hook on disk no registry calls does nothing; it is debt, and it is named."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
-        {'hooks/claude_hook/claude_hook_stub_ok.py': _stub(_card('PostToolUse')),
-         'hooks/claude_hook/claude_hook_stub_orphan.py': _stub(_card('Stop'))}))
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py': _stub(_card('PostToolUse')),
+         'src/clacoto/hook_/claude_hook/claude_hook_stub_orphan.py': _stub(_card('Stop'))}))
     assert _levels(found) == [DEPLOY_HOOKS_LOOK]
     assert 'claude_hook_stub_orphan.py' in found[0]['where']
     assert 'a hook file no registry calls' in found[0]['what']
@@ -84,8 +84,8 @@ def test_a_hook_file_nothing_registers_is_a_look(tmp_path):
 def test_a_card_of_another_event_than_the_registry_is_a_stop(tmp_path):
     """The card and the wiring disagree about where the hook stands — the answer lands unread."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
-        {'hooks/claude_hook/claude_hook_stub_ok.py': _stub(_card('Stop'))}))
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py': _stub(_card('Stop'))}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'its card says `Stop`' in found[0]['what']
 
@@ -93,10 +93,10 @@ def test_a_card_of_another_event_than_the_registry_is_a_stop(tmp_path):
 def test_the_files_without_a_card_are_counted_once(tmp_path):
     """A card is the hook's own registration; a pile of files without one is a single debt."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_one.py'),
-                   ('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_two.py')],
-        {'hooks/claude_hook/claude_hook_stub_one.py': _stub(),
-         'hooks/claude_hook/claude_hook_stub_two.py': _stub()}))
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_one.py'),
+                   ('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_two.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_one.py': _stub(),
+         'src/clacoto/hook_/claude_hook/claude_hook_stub_two.py': _stub()}))
     assert _levels(found) == [DEPLOY_HOOKS_LOOK]
     assert '2 registered hook files carry no HOOK card' in found[0]['what']
 
@@ -104,11 +104,11 @@ def test_the_files_without_a_card_are_counted_once(tmp_path):
 def test_a_hook_that_raises_is_one_finding_and_the_check_goes_on(tmp_path):
     """A broken hook is a row, not a crashed check: the run continues to the next file."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_boom.py'),
-                   ('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_ok.py')],
-        {'hooks/claude_hook/claude_hook_stub_boom.py': _stub(_card('PostToolUse'),
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_boom.py'),
+                   ('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_boom.py': _stub(_card('PostToolUse'),
                                                              'raise RuntimeError("no field")'),
-         'hooks/claude_hook/claude_hook_stub_ok.py': _stub(_card('PostToolUse'))}))
+         'src/clacoto/hook_/claude_hook/claude_hook_stub_ok.py': _stub(_card('PostToolUse'))}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'claude_hook_stub_boom.py' in found[0]['where']
     assert 'RuntimeError' in found[0]['what']
@@ -117,8 +117,8 @@ def test_a_hook_that_raises_is_one_finding_and_the_check_goes_on(tmp_path):
 def test_exit_code_one_is_a_stop(tmp_path):
     """Exit 1 is the code the protocol has no meaning for — a hook that dies on its own."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_one.py')],
-        {'hooks/claude_hook/claude_hook_stub_one.py':
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_one.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_one.py':
          _stub(_card('PostToolUse'), 'raise SystemExit(1)')}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'the protocol allows 0 and 2' in found[0]['what']
@@ -127,8 +127,8 @@ def test_exit_code_one_is_a_stop(tmp_path):
 def test_a_gate_that_blocks_the_sample_event_is_not_a_finding(tmp_path):
     """A gate that stops the made-up call works: it read the event and answered."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PreToolUse', 'Write|Edit', 'hooks/claude_hook/gate/claude_hook_gate_stub.py')],
-        {'hooks/claude_hook/gate/claude_hook_gate_stub.py':
+        tmp_path, [('PreToolUse', 'Write|Edit', 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stub.py')],
+        {'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stub.py':
          _stub(_card('PreToolUse', kind='gate'), _block('deny'))}))
     assert found == []
 
@@ -136,8 +136,8 @@ def test_a_gate_that_blocks_the_sample_event_is_not_a_finding(tmp_path):
 def test_a_show_that_exits_two_is_a_stop(tmp_path):
     """A `show` has nothing to stop; exiting 2 means it tried to be a gate."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_show.py')],
-        {'hooks/claude_hook/claude_hook_stub_show.py':
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_show.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_show.py':
          _stub(_card('PostToolUse'), _block('deny'))}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'a show has nothing to stop' in found[0]['what']
@@ -146,8 +146,8 @@ def test_a_show_that_exits_two_is_a_stop(tmp_path):
 def test_an_answer_that_is_not_json_is_a_stop(tmp_path):
     """Claude Code parses stdout as JSON; a hook that prints prose is a hook that breaks the call."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_text.py')],
-        {'hooks/claude_hook/claude_hook_stub_text.py':
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_text.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_text.py':
          _stub(_card('PostToolUse'), 'print("do this differently")\n    raise SystemExit(0)')}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'what is not JSON' in found[0]['what']
@@ -156,8 +156,8 @@ def test_an_answer_that_is_not_json_is_a_stop(tmp_path):
 def test_a_hook_over_its_budget_is_a_finding(tmp_path):
     """The card says how long the hook may take; the fake clock is past twice it on every run."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_slow.py')],
-        {'hooks/claude_hook/claude_hook_stub_slow.py':
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_slow.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_slow.py':
          _stub(_card('PostToolUse', ms=20), 'raise SystemExit(0)')}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'of its budget' in found[0]['what']
@@ -184,8 +184,8 @@ def test_a_stop_under_load_is_a_look_naming_the_load_and_spending_nothing_more(t
     all be loaded, the reason is already named."""
     monkeypatch.setattr('clacoto.deploy_.deploy_hooks._load_per_cpu', lambda: 2.0)
     monkeypatch.setenv('RUNS_HERE', str(tmp_path / 'runs.txt'))
-    spot = _repo(tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_loud.py')],
-                 {'hooks/claude_hook/claude_hook_stub_loud.py':
+    spot = _repo(tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_loud.py')],
+                 {'src/clacoto/hook_/claude_hook/claude_hook_stub_loud.py':
                   _tally_stub(_card('PostToolUse', ms=20))})
     found = deploy_hooks(spot)
     assert _levels(found) == [DEPLOY_HOOKS_LOOK]
@@ -198,8 +198,8 @@ def test_a_clean_hook_still_costs_the_three_runs_it_always_costed(tmp_path, monk
     """The robustness money is spent only where a stop is being made: the healthy path runs
     the hook exactly as many times as it did before, and says nothing."""
     monkeypatch.setenv('RUNS_HERE', str(tmp_path / 'runs.txt'))
-    _repo(tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_count.py')],
-          {'hooks/claude_hook/claude_hook_stub_count.py': _tally_stub(_card('PostToolUse'))})
+    _repo(tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_count.py')],
+          {'src/clacoto/hook_/claude_hook/claude_hook_stub_count.py': _tally_stub(_card('PostToolUse'))})
     found = deploy_hooks(tmp_path)
     assert found == []
     assert len((tmp_path / 'runs.txt').read_text(encoding='utf-8')) == 3
@@ -209,8 +209,8 @@ def test_a_budget_looser_than_the_measurement_is_a_look(tmp_path):
     """The other direction of the same ruler: a card that budgets ten times what the hook
     measured could wave through any regression — a `look`, with both numbers named."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_loose.py')],
-        {'hooks/claude_hook/claude_hook_stub_loose.py':
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_loose.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_loose.py':
          _stub(_card('PostToolUse', ms=60000), 'raise SystemExit(0)')}))
     assert _levels(found) == [DEPLOY_HOOKS_LOOK]
     assert 'budget too loose to detect regressions' in found[0]['what']
@@ -224,8 +224,8 @@ def test_the_event_arrives_as_the_matcher_names_it(tmp_path):
             '        raise SystemExit(3)\n'
             '    raise SystemExit(0)')
     found = deploy_hooks(_repo(
-        tmp_path, [('PreToolUse', 'Write|Edit', 'hooks/claude_hook/claude_hook_stub_read.py')],
-        {'hooks/claude_hook/claude_hook_stub_read.py': _stub(_card('PreToolUse', 'Write|Edit'), body)}))
+        tmp_path, [('PreToolUse', 'Write|Edit', 'src/clacoto/hook_/claude_hook/claude_hook_stub_read.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_read.py': _stub(_card('PreToolUse', 'Write|Edit'), body)}))
     assert _levels(found) == [DEPLOY_HOOKS_STOP]
     assert 'exited 3' in found[0]['what']
 
@@ -237,8 +237,8 @@ def test_the_hooks_run_under_a_home_of_their_own(tmp_path):
     body = '(Path.home() / "deploy-hooks-probe-marker").write_text("x", encoding="utf-8")\n' \
            '    raise SystemExit(0)'
     found = deploy_hooks(_repo(
-        tmp_path, [('PostToolUse', 'Bash', 'hooks/claude_hook/claude_hook_stub_home.py')],
-        {'hooks/claude_hook/claude_hook_stub_home.py': _stub(_card('PostToolUse'), body)}))
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_stub_home.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_stub_home.py': _stub(_card('PostToolUse'), body)}))
     assert found == []
     assert not marker.exists()
 

@@ -28,8 +28,8 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 
 # What stands for the core: the nested namespace `clacoto.clacoto.*` by prefix, plus the
 # core-in-place packages where they stand — `tool_`, `project`, `code_`, `deploy_`, `cct`,
-# `commit_`, `claude_` — the floors that are core in place (hooks/claude_hook and
-# scripts/claude_plugin do not move), and the self-documentation engine `docs_` (the
+# `commit_`, `claude_`, `hook_` — the floors that are core in place (scripts/claude_plugin
+# does not move; `claude_hook` is the former address of `hook_.claude_hook`), and the self-documentation engine `docs_` (the
 # About-page generator and the docs-blocks engine render the layer's own facts — core by
 # nature, so their reads of core constants and discovery helpers are core reading core, not
 # a tool reaching in).
@@ -39,7 +39,7 @@ from clacoto.code_.code_import_prefix import (CODE_IMPORT_PREFIX_DOTTED,
 # import it (universal → universal), and the core uses it too (core → universal, allowed).
 CODE_DEPS_CORE = ('tool_', 'project', 'code_', 'deploy_', 'cct', 'commit_', 'claude_',
                   'claude_hook', 'claude_plugin', 'docs_', 'event_', 'settings_',
-                  'check_', 'data_')
+                  'check_', 'data_', 'hook_')
 
 # The consumer project's adapter to the layer: the fixed-name package in
 # `.clacoto/tools/` (env registry, services registry, the find wrapper). In a project
@@ -271,7 +271,7 @@ def _namespace_of(path, spots, keep=()) -> str:
     `src/clacoto/pkg/…` → `pkg`, the nested `src/clacoto/clacoto/pkg/…` →
     `clacoto.pkg`, a project's `.clacoto/tools/pkg/…` → `pkg`, the monorepo member
     `clacoto-tools/clacoto_tools/pkg/…` → `clacoto_tools.pkg`,
-    `hooks/claude_hook/…` → `claude_hook`, a walked directory → its first child part. The fold matches
+    `src/clacoto/hook_/claude_hook/…` → `claude_hook`, a walked directory → its first child part. The fold matches
     `tool_catalog_namespace`. The tools floor is read by place so a single project
     file (the edit gate's per-file call) names its package too, not an empty owner.
     A `keep` subpackage (`pkg/sub`) stays unfolded as `pkg.sub` instead of `pkg`.
@@ -285,6 +285,8 @@ def _namespace_of(path, spots, keep=()) -> str:
                 if len(rest) > 1 and rest[1] != '__init__':
                     return f'clacoto.{rest[1]}'
                 return 'clacoto'
+            if len(rest) > 2 and rest[0] == 'hook_':
+                rest = rest[1:]                    # the hooks beside their registration
             kept = _kept_namespace(rest, keep)
             return kept or (rest[0] if rest else 'clacoto')
 

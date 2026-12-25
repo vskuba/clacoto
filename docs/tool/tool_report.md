@@ -220,13 +220,13 @@ cct stats 7d --json > /tmp/clacoto-stats.json
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_base_test.py src/clacoto/tool_/tool_stats_tokens_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_changes_test.py -q
-PYTHONPATH=. python3 -m pytest -q src/clacoto/clacoto/clacoto_stats_cache_test.py hooks/claude_hook/claude_hook_stats_refresh_test.py hooks/claude_hook/claude_hook_tool_stats_test.py
+PYTHONPATH=. python3 -m pytest -q src/clacoto/clacoto/clacoto_stats_cache_test.py src/clacoto/hook_/claude_hook/claude_hook_stats_refresh_test.py src/clacoto/hook_/claude_hook/claude_hook_tool_stats_test.py
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_test.py src/clacoto/tool_/tool_stats_tokens_test.py -q
 PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          222e75fe
+page          20d4767d
 tool_stable_test_clock 48b296a7
 tool_stats    b7893567
 tool_stats_changes bec162a6

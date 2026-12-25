@@ -91,7 +91,7 @@ class TestDotFolderIsVisible:
 
     def test_gate_tool_exists_is_blind_to_layer_but_not_to_dot_folder(self, tmp_path,
                                                                       monkeypatch):
-        from claude_hook.gate import claude_hook_gate_tool_exists_check as gate
+        from clacoto.hook_.claude_hook.gate import claude_hook_gate_tool_exists_check as gate
 
         def fake(code, root=None):
             return [{'module': 'hello_.hello_world', 'funcs': ['hello_world_greet']}]
@@ -111,7 +111,7 @@ class TestDotFolderIsVisible:
             assert got['block'] is True and got['found'], path
 
     def test_gate_find_first_recognizes_legacy_entry(self):
-        from claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH
 
         for command in (f'{CLACOTO_ENTRY} find x', f'{CLACOTO_LEGACY_ENTRY} find x',
                         f'{PROJECT_LEGACY_ENTRY} find x', 'bin/cct find x'):

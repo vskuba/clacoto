@@ -93,7 +93,7 @@ own `weight`, `confidence` and `perfect_weight`), `ambiguous`, `affinity_moved`,
 assembled from what the search already counted: no external reranker is called and the inventory is
 not rebuilt. `TOOL_USAGE_OFF=1` stops the writing; a write failure is silent.
 
-The `PostToolUse` hook (`hooks/claude_hook/claude_hook_recipe_show.py`) reads records of its own
+The `PostToolUse` hook (`src/clacoto/hook_/claude_hook/claude_hook_recipe_show.py`) reads records of its own
 session fresher than the cursor `~/.cache/claude_recipe_show/cursor-<session>`, in one
 `systemMessage` (up to 8 recipes, then `… N more`; a block up to 15 lines, then `…`). One
 `TOOL SEARCH` block per search step, a blank line between blocks; a flat search is one block
@@ -176,14 +176,14 @@ search-hook pages are [claude_hook_gate_find_first.md](claude_hook_gate_find_fir
 ```bash
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_journal_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_missing_test.py -q
-PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_recipe_show_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_recipe_show_test.py -q
 ```
 
 Known problems: a broken journal line is skipped; a cursor write failure repeats the show; the miss
 registry understates synonyms and can lack context in long sessions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7b51292d
+page          003e5808
 tool_find_choices 6714d34c
 tool_find_journal d111ca35
 tool_instead  79a9e703

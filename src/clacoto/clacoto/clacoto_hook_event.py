@@ -262,7 +262,7 @@ def _answer_of_records(package: str, event: str, data: dict, chosen: list) -> di
     checks = {}
     for record in chosen:
         module, _, func = str(record.run).partition(':')
-        entry = {'file': 'hooks/' + module.replace('.', '/') + '.py',
+        entry = {'file': 'src/' + module.replace('.', '/') + '.py',
                  'module': module, 'func': func,
                  'tools': tuple(record.tools), 'kind': record.kind,
                  'budget_ms': record.budget_ms}

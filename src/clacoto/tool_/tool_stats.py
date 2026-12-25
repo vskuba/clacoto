@@ -1643,7 +1643,7 @@ def _tool_stats_step_parts(step):
     this module must not need it.
     """
     try:
-        from claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
+        from clacoto.hook_.claude_hook.claude_hook_recipe_show import claude_hook_recipe_show_step_parts
     except ImportError:
         return [('plain', str(step.get('text') or ''))]
     return claude_hook_recipe_show_step_parts(step)
@@ -3757,7 +3757,7 @@ def _tool_stats_is_gate(key: str) -> bool:
     Search: gate not a tool, core gates separated, hook machinery module shape.
 
     The shape names it, no module list is hard-coded: the run address runs THROUGH a `gate`
-    package — `claude_dsh.gate.…`, `claude_hook.gate.…`, `claude_.hook.gate.…` are the verdict
+    package — `claude_dsh.gate.…`, `clacoto.hook_.claude_hook.gate.…`, `claude_.hook.gate.…` are the verdict
     processes of the hook chain, launched on the event path, never picked by a person. They ride
     the Tools page as the separate 'Core gates' group, out of the tool counts and rates.
     """

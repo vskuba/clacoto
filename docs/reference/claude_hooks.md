@@ -15,7 +15,7 @@ by `code_lint` (profile `hook`) and run live by the `hooks` line of `deploy_prec
 moving a hook to that shape — and [`tool/claude_hook_protocol.md`](../tool/claude_hook_protocol.md) — the hook contract: stdin JSON,
 the decision by return code, input parsing and the transcript tail.
 
-The gate table below is generated from `hooks/claude_hook/gate/` and the hook registry —
+The gate table below is generated from `src/clacoto/hook_/claude_hook/gate/` and the hook registry —
 regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`docs_blocks.md`](../tool/docs_blocks.md)):
 
 <!-- generated:hook-gates -->

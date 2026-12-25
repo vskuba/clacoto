@@ -38,7 +38,7 @@ exits `2` is one: a show has nothing to stop.
 
 One temporary directory plays the whole world: it is the event's `cwd`, the `HOME` the hooks write
 to, and the place the transcript lies. Nothing of the checked run reaches the real `HOME` — the
-same contract `hooks/claude_hook/claude_hook_files_test.py` holds the suite to. The environment is
+same contract `src/clacoto/hook_/claude_hook/claude_hook_files_test.py` holds the suite to. The environment is
 the smoke's clean one (`deploy_smoke_env_clean`: no `PYTHONPATH`, no `CLACOTO_*`, no session ids,
 the probe mark on), with `PYTHONPATH` set to the checkout, as `hook.sh` sets it. Events are made
 from the matcher, so a hook registered on `Write|Edit` is handed a `Write`. The sample never names

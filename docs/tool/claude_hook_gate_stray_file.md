@@ -8,7 +8,7 @@ Search: stray file gate, temp output in project, output target parser, untracked
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_stray_file.py` makes the "temp files always go
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stray_file.py` makes the "temp files always go
 to /tmp" rule stand in the path. The command is parsed for redirects, `tee`, tool output
 flags and the ImageMagick `import` screen grabber. A target that would appear untracked and
 not ignored in a git work tree is cancelled once. A session root can collect `it.txt` from
@@ -19,8 +19,8 @@ not ignored in a git work tree is cancelled once. A session root can collect `it
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_stray_file_test.py
-echo '{"tool_name":"Bash","tool_input":{"command":"echo hi > out.txt"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_stray_file.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stray_file_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"echo hi > out.txt"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stray_file.py
 ```
 
 The hook card is `PreToolUse`, matcher `Bash`, budget 100 ms, valve
@@ -87,6 +87,6 @@ The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gat
 - The reminder is a `Stop` block, not a hard hold; the next stop is released.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0e750ef2
+page          9e313034
 claude_hook_gate_stray_file cb84e401
 -->

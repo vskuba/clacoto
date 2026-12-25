@@ -333,7 +333,7 @@ def clacoto_path_owner(base, path) -> str:
     Search: which package area a file belongs to, package-area name of a layer file, area owner by path
 
     `clacoto_tools/config_/config_env.py` -> `config_`, `src/clacoto/tool_/tool_find.py` ->
-    `tool_`, `hooks/claude_hook/...` -> `claude_hook`. A flat path -> the first component.
+    `tool_`, `src/clacoto/hook_/claude_hook/...` -> `claude_hook`. A flat path -> the first component.
     """
     text = str(path).replace(os.sep, '/')
     rel = os.path.relpath(text, str(base)).replace(os.sep, '/')

@@ -35,7 +35,7 @@ extension uses its manifest's own subject `claude_<name>_` with the same grammar
 
 ## 3. Where it lives
 
-The layer's hooks are under `hooks/claude_hook/**` (gates in `gate/`), the plugin's under
+The layer's hooks are under `src/clacoto/hook_/claude_hook/**` (gates in `gate/`), the plugin's under
 `hooks/claude_dsh/**`, and an extension keeps its own `hooks/` tree and dispatcher. The next-door
 test is `<stem>_test.py`. The dispatcher is in `src/clacoto/clacoto/clacoto_hook.py`; the
 registration is `HOOKS` in `src/clacoto/hook_/hook.py` — one `HookRecord` per `(name, event)`,
@@ -46,7 +46,7 @@ it. `hooks/hooks.json` is generated from them and must not be edited by hand. Th
 
 ## 4. The shape
 
-Complete sample — `hooks/claude_hook/claude_hook_tool_usage.py` and its next-door test:
+Complete sample — `src/clacoto/hook_/claude_hook/claude_hook_tool_usage.py` and its next-door test:
 
 ```python
 """`PostToolUse` hook on Bash: tool launches from the command — into the statistics journal.
@@ -80,7 +80,7 @@ if __name__ == '__main__':
     os.environ.setdefault('CLACOTO_PATH_ROOT', layer_root)
     import clacoto_tools.path
     clacoto_tools.path.clacoto_path_demote(__file__)
-    from claude_hook.claude_hook import claude_hook_cli
+    from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli
 
     raise SystemExit(claude_hook_cli(claude_hook_tool_usage, HOOK))
 ```

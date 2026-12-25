@@ -984,7 +984,7 @@ def test_map_namespaces_collapse_floors(tmp_path):
             \"\"\"Открыть вкладку.\"\"\"
             return x
     """)
-    _write(base / 'hooks/claude_hook/claude_hook_boot.py', """
+    _write(base / 'src/clacoto/hook_/claude_hook/claude_hook_boot.py', """
         \"\"\"Запуск хука.\"\"\"
         def claude_hook_boot_hook(x):
             \"\"\"Сработает.\"\"\"

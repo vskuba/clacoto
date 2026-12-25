@@ -8,7 +8,7 @@ Search: retro OUT hook, append retro contract, configured subagent channel, upda
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_retro_out.py` puts the retro contract on the way
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_retro_out.py` puts the retro contract on the way
 out. A subagent receiving a task through a configured channel is asked to end its answer
 with the fenced `retro` JSON block. For a prompt-carrying tool the instruction joins the
 channel's `out_field` (default `prompt`); for a shell command it is exported as
@@ -19,7 +19,7 @@ channel's `out_field` (default `prompt`); for a shell command it is exported as
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_retro_out_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_retro_out_test.py
 PYTHONPATH=src:hooks:. python3 -c "from clacoto.clacoto.clacoto_retro import CLACOTO_RETRO_ASK; print(CLACOTO_RETRO_ASK.splitlines()[0])"
 ```
 
@@ -63,6 +63,6 @@ returns `{}`. A missing tool name or a non-dict `tool_input` also passes.
 - The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1353f8bd
+page          83289288
 claude_hook_gate_retro_out 2ae86185
 -->

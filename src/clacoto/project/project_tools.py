@@ -1807,11 +1807,11 @@ def _project_migrate_floor_map(root) -> dict:
     if not core.is_dir():
         return {}
     mapping = {}
-    # Packages of the new layout: `claude_` moved whole — the gates into `hooks/claude_hook`,
+    # Packages of the new layout: `claude_` moved whole — the gates into `src/clacoto/hook_/claude_hook`,
     # the launcher into `scripts/claude_plugin`, the sessions stayed in `claude_` (topics `tools/`).
     # Rules with `/` inside the name are more specific than the general ones, so they come first
     # (see the sorting in `_project_migrate_floor_rules`).
-    for old_name, new_path in (('claude_/hook', 'hooks/claude_hook'),
+    for old_name, new_path in (('claude_/hook', 'src/clacoto/hook_/claude_hook'),
                                ('claude_/plugin', 'scripts/claude_plugin'),
                                ('claude_/claude_ext', 'scripts/claude_plugin/claude_plugin_ext')):
         # the address exists: the package directory or at least its parent floor;

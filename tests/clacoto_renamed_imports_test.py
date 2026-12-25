@@ -59,7 +59,7 @@ def test_guard_catches_old_addresses_in_both_shapes(tmp_path):
     (pkg / 'data.py').write_text("RULES = {'sqllite3.sqllite3_': 'sqlite3_.sqlite3_'}\n",
                                  encoding='utf-8')
     (pkg / 'old_test.py').write_text('import clacoto.sqllite3.sqllite3_\n', encoding='utf-8')
-    hook = tmp_path / 'hooks' / 'claude_hook'
+    hook = tmp_path / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
     hook.mkdir(parents=True)
     (hook / 'claude_hook_old.py').write_text('import sqllite3\n', encoding='utf-8')
 
@@ -70,7 +70,7 @@ def test_guard_catches_old_addresses_in_both_shapes(tmp_path):
         ('src/clacoto/toy/old_bare.py', 'sqllite3.sqllite3_'),
         ('src/clacoto/toy/old_lazy.py', 'clacoto.translator_.translator_'),
         ('src/clacoto/toy/old_dynamic.py', 'clacoto.sqllite3.sqllite3_'),
-        ('hooks/claude_hook/claude_hook_old.py', 'sqllite3'),
+        ('src/clacoto/hook_/claude_hook/claude_hook_old.py', 'sqllite3'),
     }
     prefixed = next(one for one in sites if one['file'].endswith('old_prefixed.py'))
     assert prefixed['old'] == 'sqllite3.sqllite3_'          # the longest registered prefix wins

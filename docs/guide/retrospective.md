@@ -67,7 +67,7 @@ Answer every point, referencing a fact from §2:
 | The search does not assemble a chain of several tools itself | a recipe with a `why` reason: `python3 -m clacoto.tool_.recipe.tool_recipe_save …` (`tool/tool_recipe.md`) | `<project>/.clacoto/memory/<intent>.json` |
 | Rakes you stepped on | the "If it fails" section of the module's page; a comment in the code with a date: `(retrospective DD.MM)` | the tool page under `docs/tool/`, the place in the code |
 | A human's correction about behavior | a `feedback` record into memory | the project's `memory/` |
-| A rule memory already failed to hold twice | a gate instead of a reminder | `hooks/claude_hook/gate/` |
+| A rule memory already failed to hold twice | a gate instead of a reminder | `src/clacoto/hook_/claude_hook/gate/` |
 | A one-off script | leave in the scratchpad; in the summary, one line — why it is not a tool | the review's summary |
 
 **The session itself decides:** a docstring edit, a tested synonym, a parameter with a default, a fix with

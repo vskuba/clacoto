@@ -27,7 +27,7 @@ its commands and the search are skipped by the hook so as not to count twice.
 ⚠ Command arguments do not enter the journal — only the module name, function and project.
 
     echo '{"session_id":"s","cwd":".","tool_name":"Bash","tool_input":{"command":"python3 -m code_.code_import a.py"}}' \\
-        | python3 hooks/claude_hook/claude_hook_tool_usage.py
+        | python3 src/clacoto/hook_/claude_hook/claude_hook_tool_usage.py
 """
 import os
 import re

@@ -7,7 +7,7 @@ Documentation: tool_outcome
 
 After each find the window closes at the next find of the session, a new user prompt, or 15
 minutes (design §8, the classifier's own window). The cheap Stop-hook record check
-(`hooks/claude_hook/claude_hook_outcome_draft.py`) calls `outcome_draft_refresh` incrementally
+(`src/clacoto/hook_/claude_hook/claude_hook_outcome_draft.py`) calls `outcome_draft_refresh` incrementally
 from a per-session watermark: it classifies through `tool_find_outcome` (one source of truth),
 builds a DRAFT — Do (the run argv masked to `<snake_case>` placeholders), Look (paths read),
 worked (rc 0, no re-search) — and writes it to the project's local store. Heavy transcript
@@ -33,7 +33,7 @@ search hub imports the confirmation route — that circle is what the leaf break
 re-bound here under its historical name, so `outcome_draft_explicit` keeps answering from this
 module for the retro feed and for the tests.
 
-The Stop confirmation gate (`hooks/claude_hook/gate/claude_hook_gate_outcome.py`) blocks the turn
+The Stop confirmation gate (`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome.py`) blocks the turn
 once with `outcome_draft_block` — the unconfirmed-draft lines plus the exact `--note` commands — so
 the agent (not only the human) sees the confirmation ask; `--note "<query>" skip` dismisses a draft.
 

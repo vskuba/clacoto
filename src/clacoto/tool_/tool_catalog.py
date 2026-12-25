@@ -214,7 +214,7 @@ def tool_catalog_namespace(where: str) -> str:
     """The namespace of a record: the package, not the layout floor.
 
     `src/clacoto/pkg/…`, the nested core `src/clacoto/clacoto/pkg/…`, the former
-    `tools/<topic>/pkg/…`, `hooks/claude_hook/…`, `scripts/claude_plugin/…` and the
+    `tools/<topic>/pkg/…`, `src/clacoto/hook_/claude_hook/…`, `scripts/claude_plugin/…` and the
     plugin floor fold into `pkg` — the map, the filters and the area affinity stay
     the same across moves. The core's own `__init__.py` belongs to `clacoto`.
     The floor words `hooks`/`scripts` fold only behind their own package: the project's
@@ -233,13 +233,15 @@ def tool_catalog_namespace(where: str) -> str:
             if len(parts) < 4 or parts[3] == '__init__.py':
                 return 'clacoto'
             return parts[3][:-3] if parts[3].endswith('.py') else parts[3]
+        if parts[2] == 'hook_' and len(parts) > 4:
+            return parts[3]                        # the hooks beside their registration: `hook_/claude_hook/…`
         return parts[2]
     if parts[:2] == ['clacoto-tools', 'clacoto_tools'] and len(parts) > 2:
         return parts[2]                  # the monorepo member floor: the package lives one floor deeper
     if parts[0] == 'tools' and len(parts) > 2:
         return parts[2]
     if parts[0] in ('hooks', 'scripts') and tuple(parts[1:2]) == _NAMESPACE_FLOORS.get(parts[0]):
-        return parts[1]                            # floor of the new layout: `hooks/claude_hook/…`
+        return parts[1]                            # floor of the new layout: `scripts/claude_plugin/…`
     if parts[0] in ('harness', 'plugin') and len(parts) > 1:
         return parts[1]                        # the old floors — for the sake of old records
     return parts[0]

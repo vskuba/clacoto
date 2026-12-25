@@ -269,7 +269,7 @@ CLACOTO_ALIASES = (
                     'no reader of the old name anywhere (2026-12-19); the twins stay with the fold'),
     # — cct command short names —
     DeprecatedAlias('/tool-stats', 'cct stats', 'cct-command',
-                    'hooks/claude_hook/claude_hook_tool_stats.py:41', '2026-12-17', '2027-02-15',
+                    'src/clacoto/hook_/claude_hook/claude_hook_tool_stats.py:41', '2026-12-17', '2027-02-15',
                     'the hook slash command stays live; cct stats is the canonical short entry. The cut: '
                     'the /tool-stats hook command goes, and with it the dashboard legacy render path'),
     # — constants re-exported under the old name —
@@ -298,7 +298,7 @@ CLACOTO_ALIASES = (
                     'consumer code names it via mysql_.backup_engine; it goes with that fold'),
     # — hook renames —
     DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
-                    'hooks/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '2027-02-15',
+                    'src/clacoto/hook_/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '2027-02-15',
                     'one release read-old-write-new (_seen_legacy). Old-name `*_seen.json` files are still '
                     'under the hook cache today, so the lift goes once a release has rewritten them — the '
                     'cost is one re-ask per project'),
@@ -341,6 +341,10 @@ CLACOTO_ALIASES = (
                     'config_/config_root.py:157', '2026-12-11', '2027-03-15',
                     'CLACOTO_SUBMODULE_DIR; the rename-era submodule home, still the address of a pinned '
                     'copy in the sibling repos — it goes with the same layout sweep as py_modules'),
+    DeprecatedAlias('claude_hook', 'clacoto.hook_.claude_hook', 'module',
+                    'hooks/claude_hook/__init__.py:13', '2026-12-25', '2027-03-15',
+                    'the core hooks stand in the package next to their registration; the released add-ons '
+                    'still import the plumbing by the former address'),
     DeprecatedAlias('tools/', 'src/clacoto/', 'layout',
                     'clacoto_tools/path.py:43', '2026-12-11', '2027-03-15',
                     'the former flat layout floor; an old checkout is still found by _MARKER_OLD '
@@ -779,7 +783,7 @@ def _clacoto_alias_path_rows() -> list:
                                    'former address folded for statistics keys (clacoto_path_module_alias); '
                                    'the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the '
                                    'last record written under the old address by 2027-03-13'))
-    out.append(DeprecatedAlias('claude_hook.gate.claude_gate_*', 'claude_hook.gate.claude_hook_gate_*',
+    out.append(DeprecatedAlias('clacoto.hook_.claude_hook.gate.claude_gate_*', 'clacoto.hook_.claude_hook.gate.claude_hook_gate_*',
                                'hook', 'clacoto_tools/path.py:43', '2026-12-13', _CLACOTO_ALIAS_STATS_UNTIL,
                                'the gates moved once; folded to saturation in statistics — the same '
                                'journal window retires the fold'))

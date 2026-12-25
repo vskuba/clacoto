@@ -16,10 +16,10 @@ sample for each state.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 hooks/claude_hook/claude_hook_dispatch.py pre-bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/claude_hook_argv_test.py
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/claude_hook_dispatch_test.py
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/tests/claude_hook_widgets_test.py
+PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_dispatch.py pre-bash
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_argv_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_dispatch_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/tests/claude_hook_widgets_test.py
 ```
 
 The retired dispatcher reads stdin and writes one notice to stderr; it always exits `0`.
@@ -72,8 +72,8 @@ detect the `…` cut line. The remaining states do not depend on rendered prose.
 - A widget state that no sample reaches is a contract-test failure, not a runtime error.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          75d4b3d2
+page          031bf633
 claude_hook_argv 62dddad1
-claude_hook_dispatch ae3af840
+claude_hook_dispatch f1e41dd8
 claude_hook_widget_states d48f9a3a
 -->

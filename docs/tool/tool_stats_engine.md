@@ -91,7 +91,7 @@ second copy); the background refresh is started by the prompt tick, not by the c
 cache. A stale lock is recovered; a lock naming a dead process is stale. A missing or broken renderer is a message, not a
 crash. A failed section collector leaves the rest of the report intact.
 
-The prompt tick is `hooks/claude_hook/claude_hook_stats_refresh.py` (the `UserPromptSubmit` row),
+The prompt tick is `src/clacoto/hook_/claude_hook/claude_hook_stats_refresh.py` (the `UserPromptSubmit` row),
 calling `clacoto.clacoto.clacoto_stats_cache.clacoto_stats_cache_tick` on every prompt. The common
 case is a `stat` of `stats.json` and one of the release mark (about a millisecond) and an immediate answer; it never
 holds the prompt. When the model is older than an hour or than the running release and no fresh lock stands, it spawns a
@@ -118,10 +118,10 @@ project persist in `localStorage` across that reload.
 ```bash
 PYTHONPATH=. python3 -c "from clacoto.tool_.tool_stats import tool_stats_model; import json; json.dumps(tool_stats_model(days=7))" && echo model intact
 PYTHONPATH=. python3 -m pytest src/clacoto/clacoto/clacoto_stats_cache_test.py -q
-PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stats_refresh_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          27aa8930
+page          d28506b1
 tool_stats_base 99baa6e6
 -->

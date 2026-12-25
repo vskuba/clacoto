@@ -7,7 +7,7 @@ Search: find first gate, search before code write, foreign machine command gate,
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_find_first.py` makes the "search first" rule
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first.py` makes the "search first" rule
 mechanical. It stands before `Write`, `Edit`, `NotebookEdit` and `Bash` (the matcher also
 lists `MultiEdit`). It cancels a code write or a command to a foreign machine when the
 session transcript shows no `tool_find`, `cct find`, project `bin/… find`, or
@@ -20,8 +20,8 @@ through a Bash heredoc or run `ssh … docker exec mysql` with zero searches.
 ## 2. Commands
 
 ```bash
-echo '{"tool_name":"Edit","tool_input":{"file_path":"/project/a.py"},"transcript_path":"/tmp/t.jsonl","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_find_first.py
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_find_first_test.py
+echo '{"tool_name":"Edit","tool_input":{"file_path":"/project/a.py"},"transcript_path":"/tmp/t.jsonl","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first_test.py
 ```
 
 The module card asks `PreToolUse` on
@@ -76,6 +76,6 @@ rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 - A missing transcript means silence, not a refusal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5849300d
+page          3bd6798a
 claude_hook_gate_find_first ffd3425d
 -->

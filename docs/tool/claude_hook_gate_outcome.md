@@ -8,7 +8,7 @@ Search: outcome confirmation gate, Stop block unconfirmed draft, search memory n
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_outcome.py` is the confirmation half of the
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome.py` is the confirmation half of the
 search memory. After a search that ended without a settled outcome, an outcome draft waits
 in the project's local store. This gate returns the draft lines to the agent and asks it to
 confirm or correct them, or to answer `skip`. A draft is marked shown before the reason is
@@ -17,8 +17,8 @@ returned, so each draft blocks once only.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_outcome_test.py
-echo '{"hook_event_name":"Stop","cwd":".","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_outcome.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome_test.py
+echo '{"hook_event_name":"Stop","cwd":".","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome.py
 ```
 
 Card: event `Stop` with empty matcher, budget 100 ms, valve
@@ -63,6 +63,6 @@ returns `{'decision': 'block', 'reason': reason}`.
 - The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2004365b
+page          83ffc149
 claude_hook_gate_outcome 1d55f601
 -->

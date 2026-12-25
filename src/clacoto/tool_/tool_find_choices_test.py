@@ -339,7 +339,7 @@ def test_search_path_makes_no_model_subprocess_or_network_call(env, monkeypatch)
                root / 'src/clacoto/tool_/tool_find_journal.py',
                root / 'src/clacoto/tool_/tool_find_choices.py',
                root / 'src/clacoto/tool_/recipe/tool_recipe_search.py',
-               root / 'hooks/claude_hook/claude_hook_recipe_show.py']
+               root / 'src/clacoto/hook_/claude_hook/claude_hook_recipe_show.py']
     for source in sources:
         text = source.read_text(encoding='utf-8')
         assert 'ai_llm_rerank' not in text, source

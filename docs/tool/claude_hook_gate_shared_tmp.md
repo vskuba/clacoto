@@ -8,7 +8,7 @@ Search: shared temp gate, delete test roots, /tmp family delete, temp scratch ga
 
 ## 1. Purpose
 
-`hooks/claude_hook/gate/claude_hook_gate_shared_tmp.py` protects the shared temp roots
+`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_shared_tmp.py` protects the shared temp roots
 from a cleanup that reaches another session's live runs. The families are
 `clacoto-tests-sandbox-*` and `pytest-of-*`; the roots are `/tmp`, `/var/tmp` and the
 machine's `tempfile.gettempdir()`. The gate shows the session's own scratch instead of
@@ -17,8 +17,8 @@ sweeping the shared one.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest hooks/claude_hook/gate/claude_hook_gate_shared_tmp_test.py
-echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/clacoto-tests-sandbox-*"}}' | PYTHONPATH=src:hooks:. python3 hooks/claude_hook/gate/claude_hook_gate_shared_tmp.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_shared_tmp_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/clacoto-tests-sandbox-*"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_shared_tmp.py
 ```
 
 On the hook card: event `PreToolUse`, matcher `Bash`, 100 ms, valve
@@ -29,7 +29,7 @@ On the hook card: event `PreToolUse`, matcher `Bash`, 100 ms, valve
 ### 3.1 A delete is an argv fact
 
 The command is read through `claude_hook_argv_split` from
-`hooks/claude_hook/claude_hook_argv.py`: heredoc bodies are cut, segments are
+`src/clacoto/hook_/claude_hook/claude_hook_argv.py`: heredoc bodies are cut, segments are
 split on shell separators with quotes honoured, and the program word skips options,
 assignments, redirections and launchers. A delete is `rm`, `rmdir` or `unlink`; `find`
 with `-delete` or `-exec`; a shell's `-c` text; or interpreter `-c` code containing
@@ -77,6 +77,6 @@ block. The shared valve and memory policy are in
   environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          73c90694
-claude_hook_gate_shared_tmp 7776422c
+page          d02cf6bf
+claude_hook_gate_shared_tmp 428d31c7
 -->
