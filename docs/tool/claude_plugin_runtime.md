@@ -14,8 +14,8 @@ These modules are the host side of the Claude plugin. The hook entry reads stdin
 routes `session`, a retired group, an event target or a hook file. The launcher answers
 whether a directory is a Clacoto project, whether the same hook is already in settings,
 and which interpreter can import the layer. The generator writes the event table into
-`hooks/hooks.json`. The session module prints the layer hint and starts a first venv build
-in the background.
+`hooks/hooks.json`. The session module prints the layer hint, offers Clacoto once in a
+repository without it, and starts a first venv build in the background.
 
 ## 2. Commands
 
@@ -97,9 +97,22 @@ file. The module command writes the base file and prints its path.
 
 ### 3.4 `claude_plugin_session.py`
 
-`claude_plugin_session_run(payload)` parses `cwd`, calls `claude_plugin_session_say` and
-prints `{'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext':
-text}}` when the text is non-empty. It always returns `0`; its own failure is silent.
+`claude_plugin_session_run(payload)` parses `cwd` and optional `agent_id`/`agent_type`,
+calls `claude_plugin_session_say(cwd, payload)` and prints `{'hookSpecificOutput':
+{'hookEventName': 'SessionStart', 'additionalContext': text}}` when the text is non-empty.
+It always returns `0`; its own failure is silent.
+
+For a git checkout without Clacoto that is not declined and is not the layer, a plugin or
+an old `.clacoto/core` checkout, the text is the once-only offer: it says the repository
+has no Clacoto, asks "Connect Clacoto to this project?", gives the yes command (`cct init`
+in the main checkout and say which files were made), the no command (`cct projects
+decline`), and says not to run `cct init` without the person's yes. Not offered are a
+declined root, an installed project, a linked worktree of a declined repository, a
+checkout outside git, the layer or a plugin checkout, and a payload with
+`agent_id`/`agent_type`. The SessionStart payload has no headless field, so headless is
+not filtered. The hook reads the registry once and shares
+the read between registration and the offer check: a registered or declined root needs no
+git call from the registry.
 
 For a project, the text is the four-line `CLAUDE_PLUGIN_SESSION_CONTEXT` (a header and three
 numbered items) unless `CLAUDE.md` already contains `clacoto:begin`, plus the venv line. For
@@ -137,12 +150,15 @@ frees a second release.
   call and a hook that needs dependencies uses `need_deps=True`.
 - The venv sync policy and its failure lines are on
   [`claude_plugin_venv.md`](claude_plugin_venv.md).
+- A headless session is not distinguished: the SessionStart payload has no headless field,
+  so the offer cannot be skipped for `claude -p` without guessing; `agent_id` and
+  `agent_type` mark a subagent or teammate instead.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8781f619
+page          2cc94913
 claude_plugin_hook 923fc9fb
 claude_plugin_hooks 23b99389
 claude_plugin_launcher 2e69f857
 claude_plugin_release_lock cde513f0
-claude_plugin_session 01af0222
+claude_plugin_session df6780d8
 -->
