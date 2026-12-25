@@ -80,9 +80,9 @@ over. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spaw
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          d1122a55
-clacoto_background 131eabfb
+clacoto_background 690bc7ca
 clacoto_report a3f22450
-clacoto_stats_cache fd9ab5ab
+clacoto_stats_cache 6976dce3
 clacoto_stats_renderer 0355a0ca
 clacoto_stats_sections 0e3a8061
 -->

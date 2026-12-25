@@ -140,11 +140,11 @@ def clacoto_stats_cache_lock_fresh(now: float = 0.0) -> bool:
 
     Returns:
         bool: True — a refresher is at work (or was, within the stale window); False — no lock
-        or a stale one (a crashed refresher's, takeable).
+        or a stale one (past the window, or its process is gone: takeable at once).
     """
     now = float(now or time.time())
     return clacoto_background_lock_fresh(clacoto_stats_cache_paths()[2],
-                                         CLACOTO_STATS_LOCK_STALE_S, now)
+                                         CLACOTO_STATS_LOCK_STALE_S, now, check_pid=True)
 
 
 def clacoto_stats_cache_due(now: float = 0.0) -> bool:
@@ -172,8 +172,8 @@ def clacoto_stats_cache_lock_acquire(now: float = 0.0) -> bool:
 
     Search: acquire the stats refresh lock, atomic lock creation
 
-    A stale lock (older than the stale window) is unlinked and retaken — the refresher that left
-    it is gone. The lock carries this process's pid and the timestamp; the spawn rewrote it with
+    A stale lock (older than the stale window, or of a process that is gone) is unlinked and
+    retaken. The lock carries this process's pid and the timestamp; the spawn rewrote it with
     the child's pid, so the child owns it and releases it at the end.
 
     Args:
@@ -184,7 +184,7 @@ def clacoto_stats_cache_lock_acquire(now: float = 0.0) -> bool:
         unwritable — the refresh simply does not happen, never an exception).
     """
     return clacoto_background_lock_acquire(clacoto_stats_cache_paths()[2],
-                                           CLACOTO_STATS_LOCK_STALE_S, now)
+                                           CLACOTO_STATS_LOCK_STALE_S, now, check_pid=True)
 
 
 def clacoto_stats_cache_lock_own() -> bool:
@@ -208,7 +208,7 @@ def clacoto_stats_cache_lock_release() -> None:
     still at work. A stale lock is dropped anyway: its owner is gone.
     """
     clacoto_background_lock_release(clacoto_stats_cache_paths()[2],
-                                    CLACOTO_STATS_LOCK_STALE_S)
+                                    CLACOTO_STATS_LOCK_STALE_S, check_pid=True)
 
 
 def clacoto_stats_cache_spawn() -> bool:

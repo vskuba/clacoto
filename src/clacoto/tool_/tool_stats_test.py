@@ -313,7 +313,8 @@ def test_a_spawned_refresh_does_not_wait_for_itself(tmp_path, monkeypatch, late)
         assert len(naps) < 3, 'it waits for itself'
         lock.write_text(f'{os.getpid()} 0\n')
 
-    monkeypatch.setattr(stats.time, 'sleep', nap)
+    # only the clock of this module: other threads of the process sleep on the shared one
+    monkeypatch.setattr(stats, 'time', types.SimpleNamespace(**{**vars(time), 'sleep': nap}))
     assert tool_stats_refresh()
     assert len(calls) == 1 and len(naps) == int(late) and not lock.exists()
 

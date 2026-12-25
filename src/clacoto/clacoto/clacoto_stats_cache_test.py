@@ -8,6 +8,7 @@ hold the spawn; the common fresh case is one stat and an immediate answer.
 Search: stats cache freshness test, stats refresh lock takeover, detached spawn never twice, tick guards
 """
 import os
+import sys
 import subprocess
 import time
 
@@ -94,10 +95,21 @@ def test_a_stale_lock_is_taken_over(report):
     assert str(os.getpid()) in lock.read_text()
 
 
+def test_a_lock_of_a_dead_process_holds_nobody(report):
+    """A refresher that ended without its release leaves a young lock: the next tick retakes it at once."""
+    _model(report, age_s=cache.CLACOTO_STATS_CACHE_TTL_S + 60)
+    ended = subprocess.Popen([sys.executable, '-c', ''])
+    ended.wait()
+    (report / 'stats.lock').write_text(f'{ended.pid} {time.time()}\n')
+    assert cache.clacoto_stats_cache_lock_fresh() is False
+    assert cache.clacoto_stats_cache_due() is True
+    assert cache.clacoto_stats_cache_lock_acquire() is True
+
+
 def test_release_leaves_a_foreign_fresh_lock_but_drops_a_stale_one(report):
     """Release leaves another pid's fresh lock alone but drops a stale one."""
     lock = report / 'stats.lock'
-    lock.write_text('999999 0\n')                           # another pid, fresh mtime
+    lock.write_text('1 0\n')                                # another living process, fresh mtime
     cache.clacoto_stats_cache_lock_release()
     assert lock.exists()                                    # not ours and fresh — left alone
     old = time.time() - cache.CLACOTO_STATS_LOCK_STALE_S - 60
@@ -132,7 +144,7 @@ def test_spawn_never_twice_while_the_lock_is_fresh(report, monkeypatch):
     """A second spawn while the first lock is fresh does not fork again."""
     calls = []
     monkeypatch.setattr(subprocess, 'Popen',
-                        lambda argv, **kw: calls.append(argv) or _Child(4242))
+                        lambda argv, **kw: calls.append(argv) or _Child(1))              # a living process
     assert cache.clacoto_stats_cache_spawn() is True
     assert cache.clacoto_stats_cache_spawn() is False       # the fresh lock holds the second
     assert len(calls) == 1

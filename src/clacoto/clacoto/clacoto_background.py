@@ -25,8 +25,7 @@ def clacoto_background_lock_fresh(lock: str, stale_s: float, now: float = 0.0,
         stale_s: seconds after which a lock is a dead worker's, whatever its pid says.
         now: "now" in epoch seconds; 0 — `time.time()`.
         check_pid: when true, a lock naming a pid that is no longer alive is stale even if its
-            timestamp is young. The stats lock keeps its historical age-only rule; the loop
-            worker wants a crashed child recovered on the next due tick.
+            timestamp is young: a crashed child is recovered on the next due tick.
 
     Returns:
         bool: True — a live worker owns the lock; False — missing or stale.
