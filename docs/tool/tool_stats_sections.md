@@ -248,9 +248,8 @@ already in the journal). The first read looks back 10 days; later reads start at
 (`record_coverage`); a filtered read is a pure read.
 
 `tool_stats_events` collects the journal alone (`tool_stats_events_collect`): machine events are
-ordinary rows (`tests.home_write`,
-`deploy.release`, `setting.set`, `machine.disk`, `machine.oom`, `machine.service`). A machine
-event names only a process name, never a process command line (it may hold secrets).
+ordinary rows (`tests.home_write`, `deploy.release`, `setting.set`, `machine.disk`, `machine.oom`,
+`machine.service`), naming a process name only, never a command line (it may hold secrets).
 
 Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level
 (bad: killed process, failed service, rollback, home write; warn: disk trouble, scheduled
@@ -262,7 +261,8 @@ newest first, at most 2000, each `{t, at, area, level, project, title, detail}` 
 plain English sentence as the title and never the value of a secret setting. No new project
 "Machine": a machine fact that belongs to the layer — a test run, a probe, a `clacoto-*` or
 `claude-*` service — lands in the layer's bucket, and the rest lands in the existing `(host)`
-bucket, the parenthesised sentinel the dashboard keeps with every project choice.
+bucket, the parenthesised sentinel the dashboard keeps with every project choice. The "How to
+read this" list (`events_notes`) explains the areas, levels, buckets and sources.
 
 ## 11. Deploy / integrate
 
@@ -300,7 +300,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a8a46c2b
+page          b3c84bc4
 tool_stats_events bd22b696  unverified
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d

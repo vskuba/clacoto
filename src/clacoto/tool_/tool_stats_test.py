@@ -2208,6 +2208,8 @@ def test_events_page_sits_after_hooks_in_quality():
         'area_Settings']
     assert widgets['events_list']['map'] == 'events' and widgets['events_list']['key'] == 'title'
     assert widgets['events_list']['value'] == 'detail'
+    assert 'events_notes' in widgets and 'events_goals' not in widgets
+    assert section['layout']['below'] == ['events_list', 'events_notes']
 
 
 def test_machine_events_sync_only_on_the_machine_wide_refresh(tmp_path, monkeypatch):

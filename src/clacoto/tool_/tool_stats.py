@@ -3458,7 +3458,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
          'description': 'What happened to the machine and the project',
          'no_area_titles': True,
          'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['events_day'],
-                    'below': ['events_list', 'events_goals']},
+                    'below': ['events_list', 'events_notes']},
          'widgets': [
             {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
              'place': {'h': 2, 'fit': True}},
@@ -3486,16 +3486,17 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
             {'type': 'list', 'id': 'events_list', 'title': 'Events', 'map': 'events',
              'key': 'title', 'value': 'detail', 'drawer': True, 'group': 'project',
              'full': True, 'top': 200},
-            {'type': 'list', 'id': 'events_goals', 'title': 'How to read this', 'lines': [
+            {'type': 'list', 'id': 'events_notes', 'title': 'How to read this', 'lines': [
                 'Areas: Tests, Memory, Disk, Services, Releases, Settings. Levels: bad (killed '
-                'process, failed service, rollback, home write), warn (disk above its warning, '
-                'restarted service), info (release done, setting changed, cleanup)',
-                'Machine facts come from journalctl (-k and --user) with a cursor in the cache; '
-                'no journalctl means silently nothing. A machine event names a process name, '
-                'never a process command line, and lands in the layer bucket for a test run, a '
-                'probe or a layer service, else in (host)',
+                'process, failed service, rollback, home write), warn (disk trouble, scheduled '
+                'restart), info (release done, setting changed, a deliberate probe)',
+                'Machine facts are synced once into the journal (machine.oom, machine.service, '
+                'machine.disk) with a deterministic key; the cursor is the end of the read '
+                'interval and the section reads the journal alone. No journalctl means silently '
+                'nothing. A machine event names a process name, never a command line; a test '
+                'run, a probe or a layer service lands in the layer bucket, the rest in (host)',
                 'Source: the unified event journal (tests.home_write, deploy.release, setting.set, '
-                'machine.disk) and the system journal; live events only']},
+                'machine.disk, machine.oom, machine.service); live events only']},
          ]},
         {'id': 'deploy', 'title': 'Deploy / integrate', 'group': 'Operations', 'order': 8,
          'description': 'Deploy and integrate runs, steps, branches, timings',
