@@ -53,6 +53,7 @@ every deploy, and it is needed exactly every time.
 | `hooks`       | `deploy_hooks`     | a registered hook that is gone, a card naming another event than the wiring, a hook that dies on the event it is handed, a hook over its budget or a budget over five times the measured median |
 | `private`     | `code_private`    | traces of the private machine — public repositories only; private repos skip the words; routable IPv4, real-domain e-mail still run |
 | `commits`     | `git log` + `code_private` | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer |
+| `test_removed` | `deploy_test_removed` | a test function that stood in the base and stands in no test file of the head any more, unless a commit of the range names it in `Removes test:` |
 | `plugin`      | `deploy_plugin`   | a hooks.json entry points at a file that does not exist, or a skill without frontmatter — the plugin loads with a hole in it |
 | `memory`      | journal `tests.memory` | the last full suite's peak RSS took more than 85 % of `tests.memory_limit_mb` — the next run risks the OOM wall (`look`, never a stop) |
 
@@ -171,6 +172,7 @@ from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK
                                            deploy_report_format as deploy_precheck_format,
                                            deploy_report_stopped as deploy_precheck_stopped)
 from clacoto.deploy_.deploy_conflict import deploy_conflict_findings
+from clacoto.deploy_.deploy_test_removed import deploy_test_removed_findings
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                         code_private_file, code_private_tracked_files,
                                         code_private_word_file, code_private_word_hits,
@@ -2047,6 +2049,17 @@ def _check_private(base: Path, going) -> list[dict]:
     return out
 
 
+def _check_test_removed(base: Path, going) -> list[dict]:
+    """A test that disappeared from the head without a commit message naming it.
+
+    ⚠ The check is universal and always looks at the diff against the selected base: a
+    removed test is not a house rule of the layer, it is a sign that work landed earlier was
+    silently taken back. The commit messages of the range are read from git, so the landing
+    runs the same check from its clean detached worktree.
+    """
+    return deploy_test_removed_findings(base, base=_base_ref(base))
+
+
 def _check_commits(base: Path, going) -> list[dict]:
     """The commits ahead of the upstream: author addresses, message shape, required trailer.
 
@@ -2383,7 +2396,8 @@ _CHECKS = {'cyrillic': _check_cyrillic, 'lint': _check_lint, 'docs_lint': _check
            'pages': _check_pages, 'dead': _check_dead, 'instead': _check_instead,
            'keys': _check_keys, 'smoke': _check_smoke, 'conflict': _check_conflict,
            'private': _check_private,
-           'commits': _check_commits, 'plugin': _check_plugin,
+           'commits': _check_commits, 'test_removed': _check_test_removed,
+           'plugin': _check_plugin,
            'hooks': _check_hooks, 'memory': _check_memory}
 
 

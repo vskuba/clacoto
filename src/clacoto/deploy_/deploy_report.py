@@ -31,7 +31,7 @@ DEPLOY_PRECHECK_ORDER = ('conventions',
                          'layers', 'eco', 'channels', 'surface', 'tools_face',
                          'js', 'migrations', 'collate',
                          'pages', 'dead', 'instead', 'keys', 'smoke', 'conflict', 'private',
-                         'commits', 'plugin', 'hooks', 'memory')
+                         'commits', 'test_removed', 'plugin', 'hooks', 'memory')
 
 # Report sections that carry a message about the set itself and never a finding of their own.
 DEPLOY_PRECHECK_NOTE_SECTIONS = ('conventions',)

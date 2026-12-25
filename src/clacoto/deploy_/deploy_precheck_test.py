@@ -1297,7 +1297,7 @@ def test_universal_checks_are_the_rest_of_the_order():
     assert universal == ['docs_lint', 'lekalo14', 'deploy_lint', 'lock', 'js',
                          'migrations', 'collate',
                          'pages', 'dead', 'keys', 'smoke', 'conflict', 'private', 'commits',
-                         'plugin']
+                         'test_removed', 'plugin']
     assert 'isolation' not in universal and 'private' in universal
 
 
