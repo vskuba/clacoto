@@ -298,6 +298,21 @@ def claude_hook_recipe_show_widget(payload: dict) -> Widget:
     return Widget(state=state, parts=tuple(parts))
 
 
+def claude_hook_recipe_show_format(payload: dict) -> str:
+    """The `systemMessage` of a fixed `{shown, total, color, width}` input — the approved look.
+
+    Search: render recipe show message, approved search hint look
+    """
+    payload = payload or {}
+    if not (payload.get('shown') or []):
+        return ''
+    from clacoto.widget_.widget_terminal import widget_terminal    # the draw: at call time
+
+    color = payload.get('color')
+    color = True if color is None else bool(color)
+    return widget_terminal(claude_hook_recipe_show_widget(payload), color=color)
+
+
 def _widget_verdict_state(tone: str) -> str:
     """The state name of a recipe block by its tone."""
     return {'good': 'found', 'warn': 'weak', 'bad': 'none'}.get(tone, 'silent')
@@ -396,21 +411,6 @@ def _widget_bar_units(rows: list, verdict: str, width: int) -> list:
         desc = _short(summary, desc_width) if summary and desc_width > 0 else ''
         units.append(Bar(percent=percent, name=name, note=desc, tone=tone))
     return units
-
-
-def claude_hook_recipe_show_format(payload: dict) -> str:
-    """The `systemMessage` of a fixed `{shown, total, color, width}` input — the approved look.
-
-    Search: render recipe show message, approved search hint look
-    """
-    payload = payload or {}
-    if not (payload.get('shown') or []):
-        return ''
-    from clacoto.widget_.widget_terminal import widget_terminal    # the draw: at call time
-
-    color = payload.get('color')
-    color = True if color is None else bool(color)
-    return widget_terminal(claude_hook_recipe_show_widget(payload), color=color)
 
 
 def _session_of(data) -> str:

@@ -32,7 +32,7 @@ widget_escape:
     - "src/clacoto/widget_/widget_terminal.py"
     - "src/clacoto/widget_/widget_terminal_test.py"
     - "src/clacoto/widget_/widget_plain_test.py"
-    - "src/clacoto/widget_/widget_proof_test.py"
+    - "src/clacoto/widget_/tests/widget_proof_test.py"
     - "clacoto-tools/clacoto_tools/circleci_/circleci_api.py"
     - "clacoto-tools/clacoto_tools/file_/file_replace.py"
     - "clacoto-tools/clacoto_tools/file_/file_replace_test.py"

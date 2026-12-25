@@ -15,7 +15,7 @@ the colour. This card lands the base only; no hook is migrated yet.
 The proof is the test that draws every sample of the four hooks byte for byte:
 
 ```bash
-python -m pytest -q src/clacoto/widget_/widget_proof_test.py
+python -m pytest -q src/clacoto/widget_/tests/widget_proof_test.py
 ```
 
 ## 2. The two steps
@@ -66,9 +66,8 @@ draws byte for byte against its `.ans` file.
   `hook_widgets.json` are the proof, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          72e11a1e
+page          04ff4aa8
 widget        edebaf2e  unverified
 widget_plain  246fec95  unverified
-widget_proof_test 21e4069d  unverified
 widget_terminal 5934abfd  unverified
 -->

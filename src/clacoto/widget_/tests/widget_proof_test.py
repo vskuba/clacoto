@@ -34,7 +34,7 @@ from clacoto.widget_.widget_plain import widget_plain
 from clacoto.widget_.widget_terminal import widget_terminal
 
 
-ROOT = Path(__file__).resolve().parents[1] / 'hook_' / 'claude_hook'
+ROOT = Path(__file__).resolve().parents[2] / 'hook_' / 'claude_hook'
 CONTRACT = json.loads((ROOT / 'hook_widgets.json').read_text(encoding='utf-8'))
 HOOKS = ('find_first', 'tool_exists', 'tool_shadow', 'code_review', 'shared_tmp',
          'test_sandbox', 'deploy', 'stray_file', 'recipe_show', 'loop', 'outcome', 'tool_stats')
@@ -46,16 +46,12 @@ SAMPLES = [
 ]
 
 
-def _sample_ids():
-    return [f'{hook_id}-{sample["id"]}' for hook_id, sample in SAMPLES]
-
-
 def test_proof_covers_every_sample_of_the_twelve_hooks():
     """The proof lists all 85 samples of the twelve core hooks."""
     assert len(SAMPLES) == 85
 
 
-@pytest.mark.parametrize(('hook_id', 'sample'), SAMPLES, ids=_sample_ids())
+@pytest.mark.parametrize(('hook_id', 'sample'), SAMPLES, ids=[f'{hook_id}-{one["id"]}' for hook_id, one in SAMPLES])
 def test_sample_draws_byte_for_byte(hook_id, sample):
     """The widget of one sample draws exactly the bytes of its .ans file."""
     payload = json.loads((ROOT / sample['input']).read_text(encoding='utf-8'))
