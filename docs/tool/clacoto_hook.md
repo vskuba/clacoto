@@ -24,7 +24,6 @@ terminal looks of the hooks and the bounded record of what they really printed a
 | the same with add-ons of your choice | `CLACOTO_HOOK_PLUGINS=/path/one:/path/two …` |
 | show the registered targets | `python -m clacoto.clacoto.clacoto_hook -h` |
 | per-check milliseconds on stderr | `CLACOTO_HOOK_TIMING=1 …` (off: `=0`) |
-| the approved widgets catalog | `clacoto_hook_widgets_catalog()` |
 | the newest printed text of every registered hook | `clacoto_hook_widgets_shown()` |
 
 `clacoto_hook_main(argv=None, checks=None, events=None, target_env='', timeouts=None)` is the
@@ -52,11 +51,11 @@ fits, then the tables of every switched-on add-on with a `hooks/registry.json`, 
 own time limit, and joins the answers; all stop reasons are shown together. The core's own
 approved looks are declared by file name beside its widgets: `<hook id>_<state>.json` with
 the exact `<hook id>_<state>.ans`, and one `<hook id>_silent.json` with an empty `.ans`;
-`widget_proof(folder, widgets)` proves those samples. An add-on still declares its looks in
-`hooks/**/hook_widgets.json`; the widgets reader discovers that declaration, renders the
-fixed input with the current renderer and compares it with the golden output: `match`,
-`differs`, `never shown yet` or `no approved sample`. `CLACOTO_HOOK_WIDGETS_BLESS=1`
-regenerates a speaking golden after an approved change; the real output record lives under
+`widget_proof(folder, widgets)` proves those samples. An add-on declares its looks the same
+way, by file name in the package that owns the hook, and proves them with `widget_proof` in
+its own tests; there is no `hook_widgets.json` declaration and no runtime comparison of
+declared samples against installed renderers. `CLACOTO_HOOK_WIDGETS_BLESS=1` regenerates a
+speaking `.ans` after an approved change; the real output record lives under
 `~/.cache/clacoto/hook_widgets/` and is skipped for probes/tests.
 
 ## 4. Known problems
@@ -75,13 +74,12 @@ regenerates a speaking golden after an approved change; the real output record l
 5. **The merged output loses context** — only one form is emitted; a hand-written flat
    `additionalContext` next to `hookSpecificOutput` is not the dispatcher's shape. Let the
    checks answer through their contract.
-6. **A widget shows "no approved sample"** — an add-on has no `hook_widgets.json`, or its
-   hook tables could not be read without importing; add the declaration and a golden sample.
-   A core sample that breaks is a `widget_proof` problem naming the hook and state. A
-   `differs` result names the differing lines; approve and bless, or fix the renderer.
+6. **A sample breaks in `widget_proof`** — the problem names the hook and the state: the
+   `<hook id>_<state>.json` does not draw to its `.ans`, or a speaking or silent sample is
+   missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          683dbd12
+page          0cb45a50
 clacoto_hook  f0395ada
 clacoto_hook_event 6af93b9e  unverified
 clacoto_hook_widgets 683f5ab6

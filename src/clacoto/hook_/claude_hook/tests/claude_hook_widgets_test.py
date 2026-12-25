@@ -43,7 +43,7 @@ WIDGETS = {
 
 
 def test_the_twelve_core_hook_samples_are_proven():
-    """All twelve hooks' speaking and silent samples pass `widget_proof`; the skew samples stay named."""
+    """All twelve hooks' speaking and silent samples pass `widget_proof`; the old-data sample stays named."""
     assert widget_proof(HERE / 'widgets', WIDGETS) == []
     primary = json.loads((HERE / 'widgets' / 'recipe_show_mixed-chain.json').read_text(encoding='utf-8'))
     steps = primary['shown'][0]['steps']
