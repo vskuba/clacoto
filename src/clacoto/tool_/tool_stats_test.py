@@ -1677,6 +1677,17 @@ def test_summary_dash_when_previous_interval_empty(tmp_path):
     assert 'Runs: 1 (—)' in text
 
 
+def test_summary_prints_value_and_change_without_a_goal_verdict(tmp_path):
+    """The terminal summary stays to `name: value (delta)`; it lights no status by a target."""
+    text = tool_stats_summary(_model_j(tmp_path), 'all')
+    lines = text.splitlines()
+    assert lines[0].startswith('Clacoto dashboard —')
+    assert lines[1:]
+    for line in lines[1:]:
+        assert ': ' in line, line
+        assert 'goal' not in line.lower(), line
+
+
 def test_summary_new_when_metric_new_but_section_had_data(tmp_path):
     """A metric that is itself new reads 'new' while the section did carry other data before."""
     usage = _write(tmp_path, 'usage.jsonl', [

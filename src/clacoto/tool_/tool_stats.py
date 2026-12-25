@@ -1054,6 +1054,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     sea_empty = sea_old is not None and not _tool_stats_agg_has_data(sea_old)
 
     def add(name, value, before, invert=False, pp=False, empty_prev=False):
+        # Each line is `name: value` plus its delta against the previous interval — no target verdict.
         if value is None:  # an empty section has no rate to show
             lines.append(f'{name}: —')
             return
