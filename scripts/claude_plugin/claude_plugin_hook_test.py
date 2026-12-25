@@ -231,7 +231,8 @@ def _every(monkeypatch, capsys, event, root, answer, said='', py=None):
     from clacoto.clacoto import clacoto_hook_event
     monkeypatch.setattr(claude_plugin_hook, 'claude_plugin_launcher_project', lambda cwd: root)
     monkeypatch.setattr(claude_plugin_hook, 'claude_plugin_launcher_everywhere', lambda: False)
-    monkeypatch.setattr(claude_plugin_hook, '_python_of', lambda root, need_deps: py or sys.executable)
+    monkeypatch.setattr(claude_plugin_hook, '_python_of',
+                        lambda root, need_deps, whole_event=False: py or sys.executable)
     monkeypatch.setattr(session, 'claude_plugin_session_say', lambda cwd, payload: said)
     monkeypatch.setattr(clacoto_hook_event, 'clacoto_hook_event_run', lambda *_: answer)
     payload = json.dumps({'hook_event_name': event, 'cwd': '/x'}).encode()

@@ -187,7 +187,24 @@ def claude_plugin_launcher_data_dir() -> Path:
     return root / f'{CLAUDE_PLUGIN_LAUNCHER_NAME}-{CLAUDE_PLUGIN_LAUNCHER_NAME}'
 
 
-def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
+def claude_plugin_launcher_plugin_python() -> str:
+    """The interpreter of the plugin environment only: `<data>/venvs/current`, then `<data>/venv`; '' — none.
+
+    Search: plugin venv python, interpreter of the plugin environment, add-ons installed only there
+
+    Add-ons are installed only into the plugin environment, so a whole event — where every
+    add-on joins — runs on it before the project's `.venv`, which may not have them.
+    """
+    data = claude_plugin_launcher_data_dir()
+    for venv in (data / 'venvs' / 'current' / 'bin', data / 'venv' / 'bin'):
+        for name in ('python', 'python3'):
+            one = venv / name
+            if one.is_file() and os.access(one, os.X_OK):
+                return str(one)
+    return ''
+
+
+def claude_plugin_launcher_python(root=None, need_deps=True, whole_event: bool = False) -> str:
     """The interpreter for the layer code: env, the project's `.venv`, the plugin venv; none — ''.
 
     Search: which python should the hook use, pick the interpreter for the plugin hook, project venv else plugin venv interpreter
@@ -195,6 +212,8 @@ def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
     Args:
         root: the project root; empty — the current directory.
         need_deps: demand a venv (`''` if there is no venv) or settle for this process.
+        whole_event: a whole `every:<Event>` run — the plugin environment first, so the add-ons
+            installed only there join; a single row keeps the project's `.venv` first.
 
     Returns:
         str: the path to python or '' — meaning "on your own": `need_deps` and nothing is there.
@@ -204,18 +223,19 @@ def claude_plugin_launcher_python(root=None, need_deps=True) -> str:
         if value and Path(value).is_file() and os.access(value, os.X_OK):
             _launcher_alias_warn(name)
             return value
+    if whole_event:
+        plugin = claude_plugin_launcher_plugin_python()
+        if plugin:
+            return plugin
     bases = _launcher_bases(Path(root or Path.cwd()))
     for base in bases:
         for name in ('python', 'python3'):
             one = base / '.venv' / 'bin' / name
             if one.is_file() and os.access(one, os.X_OK):
                 return str(one)
-    data = claude_plugin_launcher_data_dir()
-    for venv in (data / 'venvs' / 'current' / 'bin', data / 'venv' / 'bin'):
-        for name in ('python', 'python3'):
-            one = venv / name
-            if one.is_file() and os.access(one, os.X_OK):
-                return str(one)
+    plugin = claude_plugin_launcher_plugin_python()
+    if plugin:
+        return plugin
     return '' if need_deps else sys.executable
 
 

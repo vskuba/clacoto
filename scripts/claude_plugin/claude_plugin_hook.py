@@ -136,7 +136,7 @@ def _route_every(arg: str, payload: bytes, data: dict) -> int:
     root = claude_plugin_launcher_project(cwd)
     if root is None and claude_plugin_launcher_everywhere():
         root = Path(cwd or Path.cwd())
-    py = _python_of(root, need_deps=True) if root is not None else ''
+    py = _python_of(root, need_deps=True, whole_event=True) if root is not None else ''
     answer = _every_answer(py, event, payload, data, root) if py else {}
     if said:
         specific = answer.setdefault('hookSpecificOutput', {'hookEventName': event})
@@ -168,12 +168,14 @@ def _every_answer(py: str, event: str, payload: bytes, data: dict, root) -> dict
     return answer if isinstance(answer, dict) else {}
 
 
-def _python_of(root, need_deps: bool) -> str:
+def _python_of(root, need_deps: bool, whole_event: bool = False) -> str:
     """The interpreter of the checks; '' — there is no venv, the checkpoint has no way to work."""
     # A checkpoint without dependencies has nothing to do: the layer import and dotenv are the launch condition.
+    # Explicit overrides (userConfig python, env) always win; a whole event then takes the
+    # plugin environment, where the add-ons live, before the project's `.venv`.
     own = _option_env(CLAUDE_PLUGIN_HOOK_PYTHON_OPTION_ENV, CLAUDE_PLUGIN_HOOK_PYTHON_ENV)
     return own if own and os.access(own, os.X_OK) else \
-        claude_plugin_launcher_python(root, need_deps=need_deps)
+        claude_plugin_launcher_python(root, need_deps=need_deps, whole_event=whole_event)
 
 
 def _venv_answers(py: str) -> bool:

@@ -122,6 +122,46 @@ def test_python_order_option_wins(monkeypatch, tmp_path):
     assert claude_plugin_launcher.claude_plugin_launcher_python(tmp_path) == sys.executable
 
 
+def _fake_venv(path: Path) -> Path:
+    """An executable `python` under `path/bin`, standing for a venv."""
+    (path / 'bin').mkdir(parents=True)
+    one = path / 'bin' / 'python'
+    one.write_text('#!/bin/sh\n', encoding='utf-8')
+    one.chmod(0o755)
+    return one
+
+
+def test_whole_event_takes_the_plugin_environment_before_the_project_venv(monkeypatch, tmp_path):
+    """A whole event runs on `<data>/venvs/current` (the add-ons live there); a row keeps the project's `.venv`."""
+    project = tmp_path / 'project'
+    project_venv = _fake_venv(project / '.venv')
+    data = tmp_path / 'data'
+    plugin_venv = _fake_venv(data / 'venvs' / 'current')
+    for name in claude_plugin_launcher.CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(data))
+    assert claude_plugin_launcher.claude_plugin_launcher_python(
+        project, whole_event=True) == str(plugin_venv)
+    assert claude_plugin_launcher.claude_plugin_launcher_python(
+        project) == str(project_venv)
+    assert claude_plugin_launcher.claude_plugin_launcher_plugin_python() == str(plugin_venv)
+
+
+def test_whole_event_without_the_plugin_environment_falls_back_to_the_project_venv(
+        monkeypatch, tmp_path):
+    """Only when the plugin environment is absent does the whole event take today's choice."""
+    project = tmp_path / 'project'
+    project_venv = _fake_venv(project / '.venv')
+    data = tmp_path / 'data'
+    data.mkdir()
+    for name in claude_plugin_launcher.CLAUDE_PLUGIN_LAUNCHER_PYTHON_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(data))
+    assert claude_plugin_launcher.claude_plugin_launcher_python(
+        project, whole_event=True) == str(project_venv)
+    assert claude_plugin_launcher.claude_plugin_launcher_plugin_python() == ''
+
+
 def test_plugin_enabled_reads_enabled_plugins(tmp_path):
     """enabledPlugins: clacoto@… true — enabled; false and foreign plugins — no."""
     settings = Path.home() / '.claude'
