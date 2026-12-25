@@ -903,8 +903,12 @@ def _clacoto_live_home_watch():
     yield
     violations = tests_live_home_guard.tests_live_home_guard_violations()
     if violations and not _clacoto_live_home_foreign_guard():
+        lines = list(violations)
+        overflow = tests_live_home_guard.tests_live_home_guard_overflow()
+        if overflow:
+            lines.append(f'and {overflow} more')
         raise RuntimeError('tests wrote outside the sandbox HOME (owner rule, incident 17.12):\n  '
-                           + '\n  '.join(violations))
+                           + '\n  '.join(lines))
 
 
 @pytest.fixture(autouse=True, scope='session')

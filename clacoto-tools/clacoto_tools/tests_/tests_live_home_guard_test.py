@@ -170,6 +170,40 @@ def test_the_watch_anchors_at_the_passwd_home_not_the_redirected_env():
     assert Path(os.environ['HOME']) != Path(real)
 
 
+def test_the_verdict_keeps_exactly_two_hundred_violations(decoy_home):
+    """200 violations fit whole: the kept list holds all of them, the overflow stays zero."""
+    _seed_violations(decoy_home, 200)
+    assert len(_mine()) == 200
+    assert live_home_guard.tests_live_home_guard_overflow() == 0
+
+
+def test_the_two_hundred_and_first_violation_becomes_the_count(decoy_home):
+    """201 violations: the first 200 stay whole, the 201st is only counted."""
+    _seed_violations(decoy_home, 201)
+    assert len(_mine()) == 200
+    assert live_home_guard.tests_live_home_guard_overflow() == 1
+
+
+def test_a_huge_run_keeps_the_list_at_two_hundred(decoy_home):
+    """100000 violations: the list never grows past 200, the rest are one count."""
+    _seed_violations(decoy_home, 100000)
+    assert len(_mine()) == 200
+    assert live_home_guard.tests_live_home_guard_overflow() == 100000 - 200
+
+
+def _seed_violations(decoy_home, count):
+    """Drive the audit hook `count` times with a write under the decoy home; fresh state first."""
+    live_home_guard.tests_live_home_guard_reset()
+    live_home_guard.tests_live_home_guard_window_open('decoy')
+    try:
+        path = str(decoy_home / '.cache' / 'seeded.write')
+        for _ in range(count):
+            live_home_guard._live_home_guard_audit('open', (path, 'w', None, None, None))
+    finally:
+        live_home_guard.tests_live_home_guard_window_close()
+    # the fixture's teardown purges the 'decoy' lines; the overflow resets with the next seed
+
+
 def _person_home():
     import pwd
     return pwd.getpwuid(os.getuid()).pw_dir

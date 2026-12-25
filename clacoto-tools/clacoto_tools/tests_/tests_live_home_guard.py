@@ -16,7 +16,9 @@ The one exemption is the toolchain's own bytecode traffic (see ``_live_home_byte
 when a suite runs from a copy that sits under the watched home — the base's dependent step runs
 a plugin from ``~/.claude/plugins/cache/`` and 2026-12-20 showed every ``__pycache__`` compile
 landing in the verdict — the interpreter's and pytest's assertion-rewrite caches are not test
-behaviour.
+behaviour. The verdict keeps the first `TESTS_LIVE_HOME_KEEP` violations whole and counts the
+rest, so a run that leaked everywhere still answers in bounded memory and the message ends
+with "and N more".
 
 This is a **universal tool** (rule 8): it imports no core module. ``tests_isolation`` adopts it
 as autouse fixtures in the shared plugin: the watch installs with the plugin import (collection
@@ -43,6 +45,9 @@ TESTS_LIVE_HOME_WATCH = ('.cache', '.local', '.claude', '.claude.json', '.claude
 
 # The one deliberate opt-out, for a run that must face the machine (the lead's, not the suite's).
 TESTS_LIVE_HOME_ALLOW_ENV = 'CLACOTO_TESTS_ALLOW_REAL_HOME'
+# How many violations the verdict keeps whole; the rest are one count, so a run that leaked
+# everywhere still answers in bounded memory (the first 200 are the incident report).
+TESTS_LIVE_HOME_KEEP = 200
 
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
@@ -56,7 +61,7 @@ _PYC_TEMP_SUFFIX = re.compile(r'\.pyc\.\d+$')
 
 _lock = threading.RLock()
 _state = {'roots': (), 'real_home': '', 'allow': False, 'installed': False,
-          'test_allow': False, 'current': '(suite setup)', 'violations': []}
+          'test_allow': False, 'current': '(suite setup)', 'violations': [], 'overflow': 0}
 
 
 def tests_live_home_guard_real_home() -> str:
@@ -90,9 +95,21 @@ def tests_live_home_guard_violations() -> list:
     """The recorded writes outside the sandbox, one line each — empty means the suite stayed home.
 
     Search: test violations of the real HOME, guard report lines for the session teardown.
+
+    At most `TESTS_LIVE_HOME_KEEP` lines: the first ones whole, the rest as one count
+    (`tests_live_home_guard_overflow`) — a run that leaked everywhere answers in bounded memory.
     """
     with _lock:
         return list(_state['violations'])
+
+
+def tests_live_home_guard_overflow() -> int:
+    """How many violations the kept list dropped past `TESTS_LIVE_HOME_KEEP` — 0 when all fit.
+
+    Search: live HOME guard overflow count, violations beyond the kept list.
+    """
+    with _lock:
+        return int(_state['overflow'])
 
 
 def tests_live_home_guard_reset() -> None:
@@ -103,6 +120,7 @@ def tests_live_home_guard_reset() -> None:
     """
     with _lock:
         _state['violations'] = []
+        _state['overflow'] = 0
 
 
 def tests_live_home_guard_purge(attribution: str) -> list:
@@ -245,6 +263,9 @@ def _live_home_guard_audit(event, args) -> None:
                 return
             line = tests_live_home_guard_classify(event, args)
             if line:
-                _state['violations'].append(f"{_state['current']}: {line}")
+                if len(_state['violations']) < TESTS_LIVE_HOME_KEEP:
+                    _state['violations'].append(f"{_state['current']}: {line}")
+                else:
+                    _state['overflow'] += 1
     except Exception:  # noqa: BLE001 — a broken observer must never break the run it watches
         pass
