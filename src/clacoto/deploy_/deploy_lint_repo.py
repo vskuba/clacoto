@@ -18,8 +18,9 @@ from packaging.version import InvalidVersion, Version
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
 from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_normalize_name
 from clacoto.deploy_.deploy_version import deploy_version_places
+from clacoto_tools.config_.config_root import config_root_main_root
 from clacoto_tools.file_.file_walk import file_walk
-from clacoto_tools.git_.git_command import git_command_ask
+from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 from clacoto_tools.git_.git_ref import (
     git_ref_default_branch,
     git_ref_is_ancestor,
@@ -1165,34 +1166,45 @@ _LINT_API_LEVELS = {
 # ── more repository rules ──
 
 def _lint_rule_core_pins_agree(context):
-    """Every add-on pins the same core commit: the set of repositories, not one."""
+    """No add-on falls behind: it pins the newest core commit that any other add-on pins, or a newer one.
+
+    One add-on is released at a time, so the first of a set may go ahead and the others catch up at their
+    own release. An installed copy of the repository itself is its past, not another add-on.
+    """
     root = context['repo']
-    pins = {}
-    for candidate in [root, *deploy_dependent_roots()]:
-        try:
-            candidate = Path(candidate).resolve()
-        except OSError:
-            continue
-        if candidate == root:
-            continue
-        rev = _lint_core_pin(candidate)
-        if rev:
-            pins[str(candidate)] = rev
     own = _lint_core_pin(root)
-    if own:
-        pins[str(root)] = own
-    if len(pins) < 2:
+    if not own:
         return []
-    revs = sorted(set(pins.values()))
-    if len(revs) == 1:
-        return []
-    wanted = revs[0]
+    core = _lint_core_checkout(root)
+    behind = {}
+    for candidate in deploy_dependent_roots():
+        rev = _lint_core_pin(candidate)
+        if not rev or rev == own or _lint_project_name(candidate) == _lint_project_name(root):
+            continue
+        if not core or git_command_run(core, 'merge-base', '--is-ancestor', rev, own)[0] != 0:
+            behind[_lint_project_name(candidate)] = rev
     return [_lint_finding(
-        str(Path(path) / 'pyproject.toml'),
-        f'add-on {Path(path).name} pins clacoto at {rev}, while another add-on pins '
-        f'{wanted} — the set of add-ons must pin one core commit',
-        'pin every add-on to the same core commit and regenerate its lock')
-        for path, rev in sorted(pins.items()) if rev != wanted]
+        str(Path(root) / 'pyproject.toml'),
+        f'pins clacoto at {own}, while the add-on {name} pins {rev}, which is not older',
+        f'pin clacoto at {rev} or newer and regenerate the lock')
+        for name, rev in sorted(behind.items())]
+
+
+def _lint_project_name(root):
+    """The name an add-on gives itself, the name of its folder without one."""
+    data = _lint_pyproject(root, 'pyproject.toml')
+    name = (data.get('project') or {}).get('name') if isinstance(data, dict) else ''
+    return deploy_integrate_shared_normalize_name(name or Path(root).name)
+
+
+def _lint_core_checkout(root):
+    """The checkout of the core beside the main checkout of `root`; None when there is none."""
+    try:
+        beside = config_root_main_root(Path(root)).parent
+    except (RuntimeError, OSError):
+        return None
+    return next((one for one in sorted(beside.glob('*'))
+                 if (one / 'src' / 'clacoto' / 'clacoto').is_dir() and (one / '.git').exists()), None)
 
 
 def _lint_rule_declared_version_has_tag(context):

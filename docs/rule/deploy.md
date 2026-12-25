@@ -111,7 +111,7 @@ pattern page links here and does not repeat the rules.
 | repo-version-agrees | all declared versions agree | deploy_lint:version_agrees |
 | repo-floors | declared floors cover every pin and export | deploy_lint:floors_cover_pins |
 | repo-git-pins | git pins are full commits and agree in pyproject, lock and export | deploy_lint:git_pins_agree |
-| repo-core-pins | core pins agree across repositories that depend on it | deploy_lint:core_pins_agree |
+| repo-core-pins | no repository pins an older core than another one that depends on it | deploy_lint:core_pins_agree |
 | repo-version-tag | the declared version has its tag | deploy_lint:declared_version_has_tag |
 | repo-script-names | console script names are unique | deploy_lint:script_names_unique |
 | repo-entry-points | every declared entry point module and named attribute exists | deploy_lint:entry_points_exist |
@@ -127,5 +127,5 @@ pattern page links here and does not repeat the rules.
 | tests-started-uniformly | no test command in the profile and no worker or memory literal in a command, conftest or pytest options | deploy_lint:tests_started_uniformly |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6cb26e7b
+page          50a6d849
 -->

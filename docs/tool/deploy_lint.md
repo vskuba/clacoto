@@ -68,7 +68,7 @@ cause. The waiting row is printed as `wait`, never as `ok`.
 | `services_declare_cleanly` | land | each `service_/service.py` loads, names and ports are unique, and `replaces` names no declared service | the record and the duplicate or replacement |
 | `runtime_paths_only_current` | land | no unit template, shell/launcher script, service record field or setting default names a runtime environment outside `venvs/current`; a project `.venv` is legitimate. The named exception is the legacy plugin `venv/bin/python` and `venv/bin/python3[.X]` fallback in launcher scripts, required by `rule/deploy_env.md` §2–§3 | the file, line or field and the path |
 | `unreleased_version_has_entry` | release | a version behind the newest local tag has a changelog or release entry **only where the repository already keeps one** | the package and the missing version |
-| `core_pins_agree` | release | every add-on pins the same core commit — the set of repositories (dependent roots and the repository itself), not one | the add-on and both commits |
+| `core_pins_agree` | land | the add-on does not fall behind: it pins the newest core commit any other installed add-on pins, or a newer one, so a set moves one release at a time | the add-on ahead and both commits |
 | `declared_version_has_tag` | release | once the repository has any tags, every declared version has its git tag (`v<version>` or `<name>-v<version>`, by package); with no tags the rule is silent | the package and the missing tag |
 | `script_names_unique` | land | no console script name is declared by two packages of the repository | the script and both packages |
 | `entry_points_exist` | land | every entry point leads to an existing module and, when it names one, to a name the module defines; module lookup reads `pyproject.toml` package-dir and packages.find.where, then `src/` and the repository root | the entry point, the missing module or name |
@@ -236,7 +236,7 @@ the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint 
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fc1be237
+page          80da2e7d
 deploy_lint   05a17241
 deploy_lint_machine 3598ad1e
 deploy_lint_repo 187d10ec

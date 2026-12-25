@@ -169,7 +169,7 @@ _DEPLOY_LINT_RULES = (
     ('version_agrees', 'repo', 'land', _lint_rule_version_agrees, ''),
     ('floors_cover_pins', 'repo', 'land', _lint_rule_floors_cover_pins, ''),
     ('git_pins_agree', 'repo', 'land', _lint_rule_git_pins_agree, ''),
-    ('core_pins_agree', 'repo', 'release', _lint_rule_core_pins_agree, ''),
+    ('core_pins_agree', 'repo', 'land', _lint_rule_core_pins_agree, ''),
     ('declared_version_has_tag', 'repo', 'release', _lint_rule_declared_version_has_tag, ''),
     ('script_names_unique', 'repo', 'land', _lint_rule_script_names_unique, ''),
     ('entry_points_exist', 'repo', 'land', _lint_rule_entry_points_exist, ''),
