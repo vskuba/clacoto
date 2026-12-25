@@ -231,6 +231,9 @@ minutes of a deny of the same gate in the same session. The section reports valu
 change against the previous interval; no target threshold is attached to followed denies, valve
 after deny or hook over budget.
 
+`tool_stats_lekalo14` fills the section `lekalo14` from the `lekalo14.check` events (`deploy_lekalo14`): runs,
+failed runs, errors and seconds of a day are sums, the size of a description is the last run's; `items.runs` holds the newest 500.
+
 ## 10. Events
 
 What happened to the machine and the project in the interval, in one place.
@@ -247,9 +250,8 @@ already in the journal). The first read looks back 10 days; later reads start at
 `journalctl`, no user bus — silently nothing. The sync runs only on the machine-wide refresh
 (`record_coverage`); a filtered read is a pure read.
 
-`tool_stats_events` collects the journal alone (`tool_stats_events_collect`): machine events are
-ordinary rows (`tests.home_write`, `deploy.release`, `setting.set`, `machine.disk`, `machine.oom`,
-`machine.service`), naming a process name only, never a command line (it may hold secrets).
+`tool_stats_events` reads the journal alone: `tests.home_write`, `deploy.release`, `setting.set` and
+the `machine.*` rows, which name a process, never a command line (it may hold secrets).
 
 Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level
 (bad: killed process, failed service, rollback, home write; warn: disk trouble; info: restarted
@@ -258,10 +260,8 @@ or "a deliberate probe" (info) of the layer, "a command with a limit" for a `run
 or the machine. The layer's services (`clacoto-*`, `claude-*`) are in its bucket, others in the leftover
 one; `(host)` is what touches the whole machine. `items.events` holds the rows
 newest first, at most 2000, each `{t, at, area, level, project, title, detail}` with one short
-plain English sentence as the title and never the value of a secret setting. No new project
-"Machine": a machine fact that belongs to the layer — a test run, a probe, a `clacoto-*` or
-`claude-*` service — lands in the layer's bucket, and the rest lands in the existing `(host)`
-bucket, the parenthesised sentinel the dashboard keeps with every project choice. The "How to
+plain English sentence as the title and never the value of a secret setting. The dashboard keeps `(host)`
+with every project choice. The "How to
 read this" list (`events_notes`) explains the areas, levels, buckets and sources.
 
 ## 11. Deploy / integrate
@@ -300,8 +300,9 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5fbf6667
+page          7032f851
 tool_stats_events d2f30d2b  unverified
+tool_stats_lekalo14 a76a2252  unverified
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252

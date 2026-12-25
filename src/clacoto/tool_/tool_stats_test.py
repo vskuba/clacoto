@@ -419,7 +419,7 @@ def test_model_shape_and_sections(tmp_path):
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'time', 'retro', 'clacoto',
-                   'code_lint', 'hooks', 'events', 'deploy']  # Events right after Hooks & gates
+                   'code_lint', 'lekalo14', 'hooks', 'events', 'deploy']  # Events right after Hooks & gates
     # the transcript-token feed rides outside the sections: no page draws it, the summary reads it
     assert set(model['feeds']) == {'tokens'}
     assert {'data', 'items'} <= set(model['feeds']['tokens'])

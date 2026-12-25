@@ -86,6 +86,7 @@ from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_remarkable_collect,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
+from clacoto.tool_.tool_stats_lekalo14 import tool_stats_lekalo14_collect
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_events import (tool_stats_events_collect,
                                              tool_stats_events_machine_sync)
@@ -770,6 +771,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # Events: the maintenance journal — the machine facts (OOM kills, disk trouble, service
     # failures) were synced into it above, so the section reads the journal rows alone.
     tool_stats_events_collect(journal, data['events'], items['events'])
+    # lekalo14: the runs of the pattern check, a check of its own beside the tests.
+    tool_stats_lekalo14_collect(journal, data['lekalo14'], items['lekalo14'])
     # The roots the stats knows: repos whose tool files the Tests page counts coverage over.
     # (The Development page that also read them is gone — owner 19.12.)
     known_roots = _tool_stats_known_roots(root)
@@ -834,6 +837,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                             bucket_key=tool_stats_base_hour_key)
     tool_stats_events_collect(hjournal, hdata['events'], items['events'],
                               bucket_key=tool_stats_base_hour_key)
+    tool_stats_lekalo14_collect(hjournal, hdata['lekalo14'], items['lekalo14'],
+                                bucket_key=tool_stats_base_hour_key)
     # Coverage: recorded snapshots only, bucketed by their event hour; the fresh walk is a
     # day-shaped act (roots empty, pending dropped — the model never records on this pass).
     tool_stats_tests_coverage_collect([], hjournal, hdata['clacoto'], now=now,
@@ -3327,6 +3332,18 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'Rules with a zero at the window’s end are hidden; the bar top-12 hides the '
                 'long tail, the table never silently dropped a nonzero rule.']},
         ]},
+        {'id': 'lekalo14', 'title': 'lekalo14', 'group': 'Quality', 'order': 5,
+         'description': 'The pattern check: its runs and what it found',
+         'no_area_titles': True,
+         'layout': {'kind': 'chart-left-stack-right', 'left': 'runs_day', 'right': ['runs_list']},
+         'widgets': [
+            {'type': 'timeseries', 'id': 'runs_day', 'title': 'Runs per day', 'compare': True,
+             'style': 'stack', 'cap': 60,
+             'series': [{'label': 'Runs', 'metric': 'runs', 'kind': 'neutral'},
+                        {'label': 'Failed', 'metric': 'failed', 'kind': 'failure'}],
+             'totals': [{'label': 'Errors', 'metric': 'errors', 'delta': 'pct'}]},
+            {'type': 'list', 'id': 'runs_list', 'title': 'Runs', 'map': 'runs', 'key': 'project',
+             'value': 'errors', 'group': 'project', 'full': True, 'top': 200}]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
          'description': 'Hook fires, gate denies, valves and event timings',
          'tabs': [

@@ -8,18 +8,6 @@ from clacoto.deploy_ import deploy_lekalo14
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def _answers(tmp_path, monkeypatch, text: str, code: int) -> list:
-    """Stand a command with a fixed answer in for the installed one; give the list the events go to."""
-    command = tmp_path / 'lekalo14'
-    command.write_text(f"#!/bin/sh\ncat <<'END'\n{text}\nEND\nexit {code}\n", encoding='utf-8')
-    command.chmod(0o755)
-    monkeypatch.setattr(deploy_lekalo14, 'deploy_lekalo14_command', lambda: command)
-    seen = []
-    monkeypatch.setattr(deploy_lekalo14, 'clacoto_journal_append',
-                        lambda kind, payload, **_rest: seen.append((kind, payload)))
-    return seen
-
-
 def test_a_clean_run_is_counted(tmp_path, monkeypatch):
     """The numbers of the report go to the event."""
     seen = _answers(tmp_path, monkeypatch, 'OK      2100 files, 24 patterns, 22 validators, 4.4 s\n'
@@ -56,3 +44,15 @@ def test_neither_hooks_nor_test_runs_start_the_check():
         words = {node.value for node in ast.walk(ast.parse(path.read_text(encoding='utf-8')))
                  if isinstance(node, ast.Constant) and isinstance(node.value, str) and '\n' not in node.value}
         assert not [one for one in words if 'lekalo14' in one], path
+
+
+def _answers(tmp_path, monkeypatch, text: str, code: int) -> list:
+    """Stand a command with a fixed answer in for the installed one; give the list the events go to."""
+    command = tmp_path / 'lekalo14'
+    command.write_text(f"#!/bin/sh\ncat <<'END'\n{text}\nEND\nexit {code}\n", encoding='utf-8')
+    command.chmod(0o755)
+    monkeypatch.setattr(deploy_lekalo14, 'deploy_lekalo14_command', lambda: command)
+    seen = []
+    monkeypatch.setattr(deploy_lekalo14, 'clacoto_journal_append',
+                        lambda kind, payload, **_rest: seen.append((kind, payload)))
+    return seen
