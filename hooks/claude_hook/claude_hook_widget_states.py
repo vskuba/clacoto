@@ -21,7 +21,7 @@ CORE_WIDGET_STATES = {
     'shared_tmp': ('default', 'scratch', 'silent-no-delete', 'silent-valve', 'failure'),
     'test_sandbox': ('plain', 'silent-not-pytest', 'silent-wrapper', 'silent-opted-out',
                      'silent-valve', 'failure'),
-    'deploy': ('findings', 'report', 'silent-clean', 'silent-valve', 'failure'),
+    'deploy': ('unchecked', 'report', 'silent-clean', 'silent-valve', 'failure'),
     'stray_file': ('target', 'import', 'stop', 'silent-no-target', 'silent-second',
                    'silent-stop', 'silent-valve', 'failure'),
     'recipe_show': ('mixed-chain', 'found', 'weak', 'none', 'saved-recipe', 'agent-step',
@@ -154,7 +154,7 @@ def _deploy_state(value):
         return 'failure'
     if not value.get('stopped'):
         return 'silent-valve' if value.get('valve') else 'silent-clean'
-    return 'report' if value.get('report') else 'findings'
+    return 'report' if value.get('checked') else 'unchecked'
 
 
 def _stray_file_state(value):

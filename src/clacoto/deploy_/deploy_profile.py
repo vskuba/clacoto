@@ -8,10 +8,8 @@ A repository's check profile (`<repo>/.clacoto/dsh.json`, keys `precheck`, `lint
 `smoke`) carries its commands as a shell string or an argv list. This module is the one place
 that turns such a command into a runnable argv — with the path tokens substituted — and builds
 the environment it runs in: the caller's environment without the variables that would redirect
-the command or answer as the caller. Two consumers sit here: the integration loop
-(`deploy_integrate`) runs the profile's checks before a landing, and the deploy gate
-(`claude_hook_gate_deploy`) runs the `precheck` command in-process. The profile reader stays in
-`deploy_integrate` — the format lives in one place.
+the command or answer as the caller. The integration loop (`deploy_integrate`) runs the profile's
+checks before a landing, and the profile reader stays there — the format lives in one place.
 
 The tokens a caller fills are `{python}`, `{repo}`, `{worktree}`, `{layer_src}` and
 `{regen_python}` (the interpreter that runs the tree's own generators); every other brace in

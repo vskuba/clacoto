@@ -1,20 +1,18 @@
-# Deploy gate — hold a deploy command until its precheck is clean
+# Deploy gate — hold a deploy command until its commit is checked
 
 > There is no `pre_deploy` event. The gate stands on every `Bash`, looks at the command in
-> command position, and wakes only for a deploy sign. It runs the repository's own
-> `deploy_precheck` (see [`deploy_precheck.md`](deploy_precheck.md), the table in
-> [`deploy_checks.md`](../reference/deploy_checks.md)), or the installed one when the
-> repository has none. How gates answer in general — the valve, the budget, the memory — is
-> in [`claude_hook_gate.md`](claude_hook_gate.md), said once there.
+> command position, and wakes only for a deploy sign. It runs no check: it reads the outcome that
+> a landing or `deploy_precheck` ([`deploy_precheck.md`](deploy_precheck.md)) kept for the commit. How
+> gates answer in general — the valve, the budget, the memory — is in
+> [`claude_hook_gate.md`](claude_hook_gate.md), said once there.
 
-Search: deploy gate, precheck before push, deploy command marks, deploy verdict cache, deploy release valve
+Search: deploy gate, was the commit checked before the push, deploy command marks, deploy verdict record, deploy release valve
 
 ## 1. Purpose
 
 `hooks/claude_hook/gate/claude_hook_gate_deploy.py` stops a `Bash` command that is about to
-deploy or push when the precheck still reports `stop` findings. It does not run the test
-suite, does not inspect production and does not touch the database. It answers in seconds
-for a non-deploy and only then pays for the precheck. A deploy is repeated until success,
+deploy or push when nobody checked the commit, or when the check of it found `stop` findings. It runs no
+check, no test, no program but git, and does not touch the database. A deploy is repeated until success,
 so this gate has no nitpick budget or memory: only the release valve works.
 
 ## 2. Commands
@@ -52,48 +50,31 @@ a submodule's `.git` file is handled. A `--git-dir` without a work tree points a
 repository itself: a `.git` directory means its parent is the tree, a bare `repo.git` is
 taken as it stands. A relative directory resolves against the session `cwd`. When the command is not a deploy, the gate returns immediately and silently.
 
-### 3.3 Who judges
+### 3.3 The record of the commit
 
-The order is: the machine-local profile `<root>/.clacoto/dsh.json`, key `precheck`, run
-with the repository root as cwd; then, when the checked repository is the clacoto layer
-itself (the structural markers of `deploy_smoke`), its own `src/` via
-`python -m clacoto.deploy_.deploy_precheck`; finally the installed clacoto precheck in
-process. The profile reader is `deploy_integrate_profile`, reused from `deploy_integrate`.
-The profile is gitignored and trusted like the user's shell; a precheck command is never
-read from a tracked file. The installed fallback lives in the plugin cache
-`~/.claude/plugins/cache/clacoto/clacoto/<ver>`; the repository's own code runs first so a
-push cannot be judged by an older cached precheck. A profile command runs under a 120-second
-hang guard
-(`CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT`); a timeout holds with the partial output. Its report
-tail is 60 lines (`CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES`).
+The gate reads the record of [`deploy_precheck.md`](deploy_precheck.md) (`deploy_verdict_get`):
 
-The stop count is the last `N stop findings` in the output; a non-zero exit holds even
-without a count, and a count holds even beside a zero exit. On a non-Clacoto repository
-`deploy_precheck` drops the layer's house rules and says
-`not a Clacoto project — conventions skipped`; the repository's profile may set
-`clacoto_conventions`.
+| The record of the commit | The gate |
+|---|---|
+| no `stop` findings | passes in silence |
+| `stop` findings | holds and shows them |
+| none | holds and names the command `cct deploy_.deploy_precheck <repository>` |
 
-### 3.4 The verdict cache
+A push carries commits, so uncommitted changes do not matter to it. Every other deploy sign carries the
+folder, and there uncommitted changes of tracked files count as "nobody checked it".
 
-A clean verdict on a committed tree is cached under `~/.cache/clacoto/deploy-gate` (or
-`CLACOTO_DEPLOY_GATE_CACHE_DIR`) by repository, HEAD tree, judge and judge version. A dirty
-tracked tree is never cached; untracked files do not make it dirty. A held verdict lives
-only 600 seconds (`CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S`). A verdict held by a hook-timing
-stop is never cached, so a retry re-measures. Without a git tree there is no cache.
+A repository outside the Clacoto ecosystem (`project_is_clacoto`) has nobody to write records: the gate
+lets it through, and nothing looks for secrets in its push.
 
-### 3.5 The answer and the valve
+### 3.4 The answer and the valve
 
-A held deploy returns a denial. The text starts:
+A held deploy returns a denial. The text starts with one of two lines:
 
 `Deploy held by the gate: stop findings — N.`
 
-`(<why>)`
+`Deploy held by the gate: nobody checked this commit.`
 
-`Judged by: <judge>. The check took <s> s.`
-
-A cached verdict replaces the third line with `The check took no time: the verdict of this
-committed tree is cached, the findings are from its last run.` It then prints the precheck
-body, the fix instruction, and the valve sentence. The command
+Then come the reason, the kept findings, the command that checks the commit, and the valve sentence. The command
 valve is read on the deploy segment only: `CLAUDE_GATE_DEPLOY_PASS=1 git push` releases
 the push, while `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` does not. A command-valve
 release returns an `allow` answer with
@@ -110,11 +91,9 @@ The environment form is silent. A clean deploy returns `{}`.
 - Under a foreign harness the gate still catches lowercase `bash`: `claude_hook_is_tool`
   filters the name, and the bridge passes the command's text as is; the sign list needs no
   change.
-- The profile command is trusted machine-local configuration. A command that needs
-  `PYTHONPATH` must set it itself because the gate sanitizes the inherited value.
 - The shared valve and memory policy are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3f4f9072
-claude_hook_gate_deploy d8115d79
+page          7de008c7
+claude_hook_gate_deploy 473c59d3
 -->

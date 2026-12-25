@@ -167,6 +167,7 @@ from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_LAYER_DEFAULTS,
 # The report vocabulary and renderer live in the leaf `deploy_report`: the smoke and hooks
 # CLIs import them there, never back from this module (it imports their checks at load).
 # The historical public addresses stay here — the names are re-exported, not renamed.
+from clacoto.deploy_.deploy_verdict import deploy_verdict_put
 from clacoto.deploy_.deploy_regen import deploy_regen_output
 from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_NOTE_SECTIONS,
                                            DEPLOY_PRECHECK_ORDER, DEPLOY_PRECHECK_SHOW,
@@ -482,6 +483,10 @@ def deploy_precheck_main() -> int:
     text = deploy_precheck_format(found, show=10_000 if ns.full
                                   else DEPLOY_PRECHECK_SHOW)
     print(_report_with_base(text, found, chosen, sha))
+    if not (ns.only or ns.skip or ns.whole):             # a part of the set says nothing about the commit
+        kept = deploy_verdict_put(root_path, stopped=deploy_precheck_stopped(found), report=text, by='deploy_precheck')
+        print('The outcome is kept for this commit: the push reads it.' if kept else
+              'The outcome is not kept: there are uncommitted changes, the push will ask for a check.')
 
     return 1 if deploy_precheck_stopped(found) else 0
 

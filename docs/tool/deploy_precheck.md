@@ -1,7 +1,7 @@
 # Deploy Precheck — what holds a deploy
 
 > Fast static checks over the code that **leaves** with the edit, not over the whole project.
-> Called from the gate `claude_hook_gate_deploy` (how gates work — `tool/claude_hook_protocol.md`), and the
+> Its outcome is read by the gate `claude_hook_gate_deploy` (how gates work — `tool/claude_hook_protocol.md`), and the
 > same module is used by hand. Half of the checks are the layer's house rules, asked of a Clacoto
 > repository only (§ 2). The table of every check is `docs/reference/deploy_checks.md`.
 
@@ -220,6 +220,12 @@ Exit code 0 with no stops means the deploy is not held, 1 means stops, and 2 mea
 with `--base` does not exist. The deploy gate runs the same module
 (`tool/claude_hook_gate_deploy.md`).
 
+The outcome of a whole run is kept for the commit (`deploy_verdict`, `~/.cache/clacoto/deploy-gate`): the
+hook before `git push` ([`claude_hook_gate_deploy.md`](claude_hook_gate_deploy.md)) reads it and runs no
+check itself. A landing keeps it too. A run with `--only`, `--skip` or `--whole`, or with uncommitted
+changes of tracked files, keeps nothing and says so. A linked worktree and an empty commit share the
+record: its key is the repository and the tree of `HEAD`.
+
 ## 10. Known problems
 
 * Precheck does not run the test suite — it is seconds, not minutes; the suite is the landing's
@@ -246,7 +252,7 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a9dcd0f3
+page          364926ed
 deploy_conflict 423c44fe
 deploy_hooks  cdfe317e
 deploy_lekalo14 7b85f03f  unverified
@@ -255,4 +261,5 @@ deploy_plugin 52bdd5e3
 deploy_precheck 4fc5b0b0
 deploy_smoke  72040e55
 deploy_test_removed ff14e6ac  unverified
+deploy_verdict 61e991da  unverified
 -->

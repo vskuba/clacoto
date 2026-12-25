@@ -45,7 +45,7 @@ returns `2` with a remark on stderr to cancel a call, and returns `0` to let it 
 `PostToolUse` the tool has already run, so `2` is a remark, not a cancellation.
 
 The search gate looks for a recorded search in the session. Run a plain `cct find "<words>"`; the
-search is recorded by the search itself, not by a wrapper. A deploy gate runs the precheck before
+search is recorded by the search itself, not by a wrapper. A deploy gate asks for a checked commit before
 the command. If the plugin is enabled, it already brings the same hooks; setup writes no second
 copy and the checklist marks them registered.
 

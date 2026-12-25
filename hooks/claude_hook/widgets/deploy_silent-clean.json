@@ -1,7 +1,6 @@
 {
   "deploy": true,
   "stopped": 0,
-  "found": [],
   "why": "",
   "root": "/tmp/acme",
   "valve": ""

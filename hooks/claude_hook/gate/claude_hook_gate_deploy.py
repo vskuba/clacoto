@@ -1,5 +1,5 @@
 """
-The gate before a deploy: recognize the deploy command and not let it through with failed checks.
+The gate before a deploy: recognize the deploy command and not let an unchecked commit through.
 
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
@@ -24,9 +24,11 @@ short and checkable: `claude_hook_gate_deploy_marks` shows which one fired.
 | Outcome | Code | What the agent sees |
 |-------|-----|-----------------|
 | not a deploy | 0 | nothing |
-| a deploy, the checks are clean | 0 | nothing |
+| a deploy, the commit is recorded as checked and clean | 0 | nothing |
+| a deploy, the repository is not a Clacoto project | 0 | nothing |
 | a deploy, the command valve released it | 0 | an `allow` answer naming the valve — the transcript shows the bypass |
-| a deploy, there is a `stop` | 2 | a report in stderr — and **the command does not run** |
+| a deploy, the record holds findings | 2 | the findings in stderr — and **the command does not run** |
+| a deploy, nobody checked this commit | 2 | the command that checks it — and **the command does not run** |
 
 Code `2` is the Claude Code contract: the call is cancelled, and stderr goes to the agent as
 a note. Not `1`: a one for a hook means "the hook itself broke", and the call goes through.
@@ -45,80 +47,28 @@ prefix never arrives through `os.environ` — the gate reads it from the command
 (`claude_hook_gate_command_valve`), on the same segment as the matched deploy. A release by the
 command valve is reported in the hook's `allow` output, so the transcript shows it.
 
-⚠ What the gate does not do: it does not run the suite, does not look at prod, does not go to the database.
-It is obliged to answer in seconds — otherwise it will be taken down together with its use.
+## ⚠⚠ The gate runs no checks
 
-## ⚠⚠ Who judges: the repo's own code first, the plugin cache last
+A hook reads, the checks are run by a landing (`deploy_integrate`) or by hand
+(`cct deploy_.deploy_precheck`); both keep their outcome for the commit in `clacoto.deploy_.deploy_verdict`.
+Until 25.12.2026 the gate ran the whole set itself at every push, up to 43 seconds for checks the landing
+had just finished.
 
-The precheck used to be imported from the INSTALLED clacoto (the plugin cache
-`~/.claude/plugins/cache/clacoto/clacoto/<ver>`). When a push changes the checks themselves,
-the old cached code judged the new code — a stale-gate loop: a valid push was held by findings
-the new code no longer reports, and the plugin only updates after the push, so the only way
-out was a bypass. The order now:
+A record belongs to the content of a commit, so an amended commit has to be checked again. A push carries
+commits, and uncommitted changes in the folder do not matter to it; every other deploy command carries
+the folder itself, so there they count as unchecked.
 
-1. the checked repo's machine-local profile `<root>/.clacoto/dsh.json`, key `precheck`
-   (the same profile `deploy_integrate` reads — its reader is reused, not rewritten):
-   the command runs with cwd = the repo root, under a timeout, output captured; the exit
-   code and the stop count in the output decide. ⚠ The profile is gitignored and
-   machine-local, trusted like the user's own shell — a precheck command is NEVER read
-   from a tracked file.
-2. no profile, but the checked repo IS the clacoto layer itself (the structural markers of
-   `deploy_smoke`): run the repo's OWN precheck, `python -m clacoto.deploy_.deploy_precheck`
-   with `PYTHONPATH=<root>/src:<root>` — the new code judges itself.
-3. neither — the former in-process path: the precheck of the installed clacoto.
+⚠ A repository outside the Clacoto ecosystem has nobody to write such records: the gate lets it through.
 
-The held note names which code judged (profile command / repo's own code / plugin cache
-`<ver>`) and the seconds the check took: the gate already spends seconds on a deploy, and
-the price must be visible, not guessed.
-
-⚠⚠ **Which checks run at all is decided by the repository, not by the gate.** On a tree that is
-not a Clacoto project (`clacoto.project.project.project_is_clacoto` — the layer's checkout, a project
-with tools on the layer, the layer among its dependencies; `.clacoto/dsh.json` may overrule),
-`deploy_precheck` returns the universal half only: secrets and private names, the author's
-identity, merge markers, parseable modules, migrations, locks, the repo's own wiring. A
-repository that never asked for the layer is not held for not adopting its isolation plugin —
-that hold cost a valid push once, and a gate that enrols foreign repositories is a gate that
-gets bypassed. The note in the report is one line: `not a Clacoto project — conventions skipped`.
-
-⚠ Memory of nitpicks this gate has deliberately none: a deploy is repeated until success, and
-"the second time we let it through" would mean "deploy unchecked from the second attempt".
-
-## The verdict cache: the same HEAD tree answers the same answer
-
-Re-running a full precheck for a push that moved nothing cost 792 s of hook time over 36 h
-(journal recon 2026-12-18, worst single call 43 s). A verdict is therefore remembered under
-`~/.cache/clacoto/deploy-gate` per **(repository, HEAD tree, code of the checks)**: the check
-runs again when a commit moves the HEAD tree, when the checks themselves change, or when the
-working tree carries uncommitted changes — a deploy of a dirty tree is checked every time,
-cache or no cache. A HELD verdict is remembered only for
-`CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S`: a check that failed for a moment (a timeout, a
-service that was down) must not hold the next push for as long as the tree stands. A verdict
-whose stops include a hook-timing finding is never cached at all: timing is the one number
-taken from the machine of the moment, and after a false hold the retry must re-measure, not
-re-read the same line (`_timing_held`; 2026-12-18, two test suites beside a push). Where git
-cannot name the tree — not a repo, a stubbed `git` — there is no cache, and the gate works
-exactly as before: recheck on every push.
-
-Search: deploy gate before push precheck stop findings, bash command deploy marks, deploy verdict cache
+Search: deploy gate before push, was the commit checked before the push, bash command deploy marks
 Documentation: claude_hook_gate_deploy
 """
-import hashlib
-import json
-import os
 import re
 import subprocess
-import sys
-import time
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
         'budget_ms': 100, 'valve': 'CLAUDE_GATE_DEPLOY_PASS'}
-
-# The check names — in place only after the first real deploy: `deploy_precheck`
-# drags `tool_find` with httpx along for 0.11 s, and the gate stands on EVERY `Bash`, and
-# on a non-deploy these checks are never called. The test substitutes the names right here —
-# the loader touches only the unfilled.
-deploy_precheck = deploy_precheck_stopped = deploy_precheck_format = None
 
 # The environment variable that lifts the gate. ⚠ The name is its own and long: the valve is a contract
 # with the human, it is written in the documentation and needed at three in the morning. A foreign short name
@@ -239,46 +189,8 @@ CLAUDE_HOOK_GATE_DEPLOY_PLACE = re.compile(
     r'|--git-dir(?:=|\s+)(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
     r'|--work-tree(?:=|\s+)(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')')
 
-# Checks the gate does not run. ⚠ `pages` demands parsing all the routers, and
-# on untouched templates answers with noise; on a deploy it is called by hand.
-CLAUDE_HOOK_GATE_DEPLOY_SKIP = ()
-
-# The ceiling of one own-code precheck run, seconds. ⚠ Not the budget but the hang guard:
-# the gate already spends seconds on a deploy precheck, and a command that never comes
-# back must not hold the hook forever — a timeout holds the deploy with its partial output.
-CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT = 120.0
-
-# The stop count in a precheck report: `✗ Deploy is held: 8 stop findings.` — the last
-# match wins (a profile command may print its own progress lines before the report).
-CLAUDE_HOOK_GATE_DEPLOY_STOPS = re.compile(r'(\d+)\s+stop findings')
-
-# How many tail lines of the captured output the held note carries: a profile command is
-# the user's own and may print anything, and the note goes to the agent whole.
-CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES = 60
-
-# ── the verdict cache ──
-#
-# The same repo, the same committed tree, the same code of the checks — the same answer. The
-# gate spent 792 s of hook time over 36 h re-running full prechecks for pushes that moved
-# nothing (journal recon 2026-12-18, worst call 43 s); a verdict is stored per
-# (repo, HEAD tree, check code) under `~/.cache/clacoto/deploy-gate`.
-CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR_ENV = 'CLACOTO_DEPLOY_GATE_CACHE_DIR'
-CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR = '~/.cache/clacoto/deploy-gate'
-
-# How long a HELD verdict may answer from the cache: a check that failed for a moment — a
-# timeout, a service that was down — must not hold the next push for as long as the tree
-# stands; after the TTL the check runs again. A clean verdict has no expiry: it moves with
-# the HEAD tree and the code of the checks, not with the clock.
-CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S = 600.0
-
-# ⚠ The cache is consulted only on a CLEAN tracked working tree. The HEAD tree alone is not
-# the whole picture of what a deploy carries: `./deploy.sh` carries what stands in the
-# directory, and the precheck reads the directory too — an uncommitted fix would be answered
-# by a stale verdict. A dirty tree — recheck every time, exactly as before the cache;
-# untracked files (`??`) do not dirty it — logs and notes change nothing the checks read.
-#
-# ⚠⚠ No cache is the normal state, not an error: not a git repo, git cannot answer, a test
-# run without an explicit cache directory — the gate rechecks every push, as it did before.
+# The command that checks a commit and keeps the outcome; the note names it when there is no record.
+CLAUDE_HOOK_GATE_DEPLOY_CHECK = 'cct deploy_.deploy_precheck {root}'
 
 
 def claude_hook_gate_deploy(event: dict) -> dict:
@@ -288,7 +200,7 @@ def claude_hook_gate_deploy(event: dict) -> dict:
         event: the hook input — `tool_input.command` and the session `cwd`.
 
     Returns:
-        dict: a `deny` answer with the findings report on a held deploy; an `allow` answer
+        dict: a `deny` answer with the kept findings, or with the command that checks the commit; an `allow` answer
         naming the command valve when the command itself released the gate; `{}` — silent pass.
 
     Search: deploy gate hook answer, deny the deploy command with findings
@@ -325,17 +237,11 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
         root: the directory it runs from — for the hook this is the **session** directory.
 
     Returns:
-        dict: `{deploy, stopped, found, why, root, valve, judged, report, sec}` — whether it
-        is a deploy, how many findings hold it, the findings themselves, the decision line,
-        the repository actually checked, which valve form released the gate (`'env'`,
-        `'command'`, `''` — not released), which code judged (`judged`), the captured output
-        of an own-code run (`report`, empty on the in-process path), and the seconds the
-        check took (`sec`). `deploy` false — the other fields are empty, and this is the
-        most common answer. `cached` — True when the verdict came from the cache and no
-        check ran (the note says so); absent or False on a fresh run.
-
-    ⚠ The checks run **only** on deploy marks: the gate stands on every `Bash`, and two
-    extra seconds on `ls` would be noticed at once by both the human and the agent.
+        dict: `{deploy, stopped, why, root, valve, report, checked}` — whether it is a deploy, how many
+        findings hold it, the decision line, the repository the command runs in, which valve form
+        released the gate (`'env'`, `'command'`, `''` — not released), the kept text of the findings, and
+        whether the commit has a record at all. No record holds the deploy with `stopped` 1. `deploy`
+        false — the other fields are empty, and this is the most common answer.
 
     ⚠⚠ The repository checked is the one the command **actually runs in**, not the session
     directory. The hook gets the session `cwd`, and a step into a submodule before a push
@@ -345,12 +251,7 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     ⚠⚠ The command valve is read on the **deploy segment only**: `CLAUDE_GATE_DEPLOY_PASS=1 ls
     && git push` does not release the push — the assignment leads another command, not this one.
 
-    ⚠⚠ The checks are run by the repo's OWN code when it has any (the profile's `precheck`
-    command, else the layer checkout's own `src/`); the installed plugin cache judges only
-    when the repo offers nothing of its own — otherwise a push that changes the checks
-    themselves is held by the stale cached code (see the module docstring).
-
-    Search: deploy command verdict precheck stop findings
+    Search: deploy command verdict, kept findings of the commit
     """
     from claude_hook.gate.claude_hook_gate import (claude_hook_gate_command_valve,  # the plumbing: at call time
                                                    claude_hook_gate_off)
@@ -359,92 +260,53 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     mark = _mark_of(text)
 
     if not mark:
-        return {'deploy': False, 'stopped': 0, 'found': [], 'why': '', 'root': '', 'valve': '',
-                'judged': '', 'report': '', 'sec': 0.0}
+        return {'deploy': False, 'stopped': 0, 'why': '', 'root': '', 'valve': '', 'report': '', 'checked': False}
 
     where = _root_of(text, root)
+    passed = {'deploy': True, 'stopped': 0, 'root': where, 'valve': '', 'report': '', 'checked': False}
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS):
-        return {'deploy': True, 'stopped': 0, 'found': [], 'root': where, 'valve': 'env',
-                'why': f'gate released via {CLAUDE_HOOK_GATE_DEPLOY_PASS}',
-                'judged': '', 'report': '', 'sec': 0.0}
+        return {**passed, 'valve': 'env', 'why': f'gate released via {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
 
     if claude_hook_gate_command_valve(CLAUDE_HOOK_GATE_DEPLOY_PASS, _deploy_segment(text)):
-        return {'deploy': True, 'stopped': 0, 'found': [], 'root': where, 'valve': 'command',
-                'why': f'gate released by the command valve {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1',
-                'judged': '', 'report': '', 'sec': 0.0}
+        return {**passed, 'valve': 'command',
+                'why': f'gate released by the command valve {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1'}
 
-    started = time.monotonic()
-    own = _own_check(where)
+    from clacoto.deploy_.deploy_verdict import deploy_verdict_get            # the layer: only for a deploy
+    from clacoto.project.project import project_is_clacoto
 
-    if own is not None:
-        # The repo's own code judges: the profile command, else the layer's own src/.
-        argv, env, cwd, judged = own
-        version = _run_version(argv, cwd)
-    else:
-        # The fallback: the installed clacoto's precheck, in process — as before.
-        _precheck()  # only a deploy reaches here: the names are not needed on the other exits
-        judged, version = _judged_installed(), _installed_version()
+    if not project_is_clacoto(where):
+        return {**passed, 'why': f'{where} is not a Clacoto project'}
 
-    key = _verdict_key(where, judged, version)
-    cached = _verdict_cache_get(key)
-    if cached:
-        return cached
+    why = f'deploy mark: {mark} (repository {where})'
+    kept = deploy_verdict_get(where)
+    folder = not CLAUDE_HOOK_GATE_DEPLOY_PUSH.match(_deploy_segment(text))
+    if not kept or (folder and not kept['clean']):
+        return {**passed, 'stopped': 1, 'why': why}
 
-    if own is not None:
-        rc, out = _run_check(argv, cwd, env)
-        stopped = _stops_of(rc, out)
-        found, report = [], _report_tail(out)
-        # A timeout or a stillborn command names no verdict; a verdict held by a hook-timing
-        # stop is not frozen either — see `_timing_held`.
-        cacheable = rc in (0, 1) and not _timing_held([], out)
-    else:
-        found = deploy_precheck(where, skip=CLAUDE_HOOK_GATE_DEPLOY_SKIP)
-        stopped = deploy_precheck_stopped(found)
-        report = ''
-        cacheable = not _timing_held(found, '')
-
-    verdict = {'deploy': True, 'stopped': stopped, 'found': found, 'root': where, 'valve': '',
-               'why': f'deploy mark: {mark} (checked {where})',
-               'judged': judged, 'report': report, 'sec': round(time.monotonic() - started, 2)}
-
-    if cacheable:
-        _verdict_cache_put(key, verdict)
-
-    return verdict
+    return {**passed, 'stopped': kept['stopped'], 'why': why, 'report': kept.get('report') or '', 'checked': True}
 
 
 def claude_hook_gate_deploy_format(verdict) -> str:
-    """The note for the agent: why the deploy did not go, which code judged, and what to do.
+    """The note for the agent: why the deploy did not go and what to do.
 
-    ⚠ The note names the judge (profile command / repo's own code / plugin cache `<ver>`)
-    and the seconds the check took: a held deploy whose judge is the stale plugin cache
-    is a different problem than a real finding, and the agent must be able to tell them apart.
-
-    Search: deploy held note what to fix valve named
+    Search: deploy held note what to fix, commit is not checked note, valve named
     """
     if not verdict.get('stopped'):
         return ''
 
-    if verdict.get('report'):
-        body = verdict['report']            # an own-code run: its captured output is the report
+    check = CLAUDE_HOOK_GATE_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
+    if verdict.get('checked'):
+        body = (f"Deploy held by the gate: stop findings — {verdict['stopped']}.", f"({verdict['why']})", '',
+                verdict.get('report') or '', '', 'Fix the findings, commit, and check the commit again:')
     else:
-        _precheck()  # stop findings present — a deploy; load the formatter
-        body = deploy_precheck_format(verdict['found'])
-
-    judged = verdict.get('judged') or 'the installed clacoto precheck'
-    sec = verdict.get('sec') or 0.0
-    took = (f'The check took {sec:.1f} s.' if not verdict.get('cached') else
-            'The check took no time: the verdict of this committed tree is cached, '
-            'the findings are from its last run.')
+        body = ('Deploy held by the gate: nobody checked this commit.', f"({verdict['why']})", '',
+                'Commit all changes and check the commit; the outcome is kept, and the deploy goes through:')
     return '\n'.join((
-        f"Deploy held by the gate: stop findings — {verdict['stopped']}.",
-        f"({verdict['why']})",
-        f'Judged by: {judged}. {took}',
+        *body,
+        f'  {check}',
         '',
-        body,
-        '',
-        'Fix the findings and retry. If the deploy is urgent and the fix must wait — '
+        'If the deploy is urgent and the check must wait — '
         f'prefix the deploy command itself with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 '
         '(on the same segment as the deploy) and tell the human: the hook reads the valve '
         'from the command text, a prefix never reaches its environment. '
@@ -460,278 +322,6 @@ def claude_hook_gate_deploy_marks(command) -> str:
         Search: deploy command marks patterns, recognise a deploy command
     """
     return _mark_of(str(command or ''))
-
-
-def _precheck() -> None:
-    """Fill in the check names; what is substituted (by a test) is not touched."""
-    if all(one is not None for one in (deploy_precheck, deploy_precheck_stopped,
-                                       deploy_precheck_format)):
-        return
-
-    import clacoto.deploy_.deploy_precheck as dp                         # the layer: at call time
-
-    for name in ('deploy_precheck', 'deploy_precheck_stopped', 'deploy_precheck_format'):
-        if globals()[name] is None:
-            globals()[name] = getattr(dp, name)
-
-
-def _own_check(where):
-    """The repo's own judge as `(argv, env, cwd, judged)`, or None — the in-process fallback.
-
-    Two sources, in order: the machine-local profile's `precheck` command (the reader of
-    `deploy_integrate` is reused — the profile format lives in one place), then the checked
-    repo being the clacoto layer itself, whose own `src/` judges via
-    `python -m clacoto.deploy_.deploy_precheck`.
-
-    ⚠ The profile is gitignored and machine-local — trusted like the user's shell; a
-    precheck command is never read from a tracked file. The command is prepared and the
-    environment sanitized by `deploy_profile` — the same helper the integration loop uses:
-    an inherited `PYTHONPATH` pointing at another checkout must not redirect the checks; a
-    command that needs one sets it itself.
-    """
-    from clacoto.deploy_.deploy_integrate import (DEPLOY_INTEGRATE_PROFILE,  # the layer: at call time
-                                                  deploy_integrate_profile)
-    from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
-    from clacoto.deploy_.deploy_smoke import DEPLOY_SMOKE_MARKERS
-
-    base = Path(where or '.').resolve()
-    cmd = deploy_integrate_profile(base).get('precheck')
-
-    if cmd:
-        fill = {'python': sys.executable, 'repo': str(base), 'worktree': str(base)}
-        return (deploy_profile_command(cmd, fill), deploy_profile_env(), str(base),
-                f'the profile precheck command ({DEPLOY_INTEGRATE_PROFILE})')
-
-    if all((base / one).exists() for one in DEPLOY_SMOKE_MARKERS):
-        env = {**deploy_profile_env(), 'PYTHONPATH': f'{base / "src"}:{base}'}
-        return ([sys.executable, '-m', 'clacoto.deploy_.deploy_precheck', str(base)],
-                env, str(base), "the repo's own code (src/)")
-
-    return None
-
-
-def _run_check(argv, cwd, env) -> tuple:
-    """One own-code precheck run: `(return code, whole output)`; a hang or a stillborn command
-    is a failure with its partial output, never an exception into the hook."""
-    try:
-        done = subprocess.run(argv, cwd=str(cwd), env=env, capture_output=True, text=True,
-                              timeout=CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT)
-    except subprocess.TimeoutExpired as bad:
-        part = ''.join(one for one in (bad.stdout, bad.stderr) if isinstance(one, str))
-        return None, part + f'\ntimed out after {CLAUDE_HOOK_GATE_DEPLOY_TIMEOUT:g} s'
-    except OSError as bad:
-        return 127, f'could not run: {bad}'
-    return done.returncode, (done.stdout or '') + (done.stderr or '')
-
-
-def _stops_of(rc, out) -> int:
-    """The stop count of an own-code run: the report's count, and a failed exit holds anyway.
-
-    The precheck CLI ends its report with `N stop findings` and exits 1 when N > 0; a
-    profile command is the user's own, so both signals are read: a non-zero exit holds
-    even when the output names no count, and a named count holds even beside a zero exit.
-    """
-    counts = CLAUDE_HOOK_GATE_DEPLOY_STOPS.findall(out or '')
-    count = int(counts[-1]) if counts else 0
-    return max(count, 0 if rc == 0 else 1)
-
-
-def _report_tail(out: str) -> str:
-    """The captured output's tail for the held note — a profile command may print anything."""
-    lines = (out or '').splitlines()
-    if len(lines) <= CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES:
-        return '\n'.join(lines)
-    return '\n'.join([f'… {len(lines) - CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES} line(s) above cut',
-                      *lines[-CLAUDE_HOOK_GATE_DEPLOY_REPORT_LINES:]])
-
-
-def _timing_held(found, text) -> bool:
-    """Whether this verdict is held by a hook-timing `stop` — and then it is not for the cache.
-
-    Timing is the one number taken from the machine of the moment, not from the code on the
-    tree: the cache keys on the tree, and a tree that did not move did not re-measure — after
-    a false hold the retry would hit the very line that held it (2026-12-18: two test suites
-    beside the deploy held the push at `2.0 of its budget`, the retry read the cached verdict,
-    and the human reached for the valve). Re-measuring is also the cheaper half of the fix:
-    a timing stop was never worth seconds of cache.
-
-    The in-process judge hands structure — `deploy_hooks` marks its timing findings; the
-    subprocess judge hands only its report, scanned with `DEPLOY_HOOKS_TIMING_STOP_RE`, the
-    line contract of that same check.
-    """
-    if found:
-        return any(one.get('timing') and one.get('level') == 'stop' for one in found)
-    if not text:
-        return False                             # the in-process judge, nothing found at all
-
-    from clacoto.deploy_.deploy_hooks import DEPLOY_HOOKS_TIMING_STOP_RE  # noqa: PLC0415 — the line contract, at use
-    return bool(DEPLOY_HOOKS_TIMING_STOP_RE.search(text))
-
-
-def _judged_installed() -> str:
-    """Which installed clacoto judges on the in-process path: the plugin cache version when
-    the module lives there, else the module's own place — the note must name the judge."""
-    import clacoto.deploy_.deploy_precheck as dp                         # the layer: at call time
-
-    ver = _cache_ver(dp.__file__)
-    return f'plugin cache {ver}' if ver else f'the installed clacoto ({dp.__file__})'
-
-
-def _cache_ver(path) -> str:
-    """The version directory of a plugin-cache module path, empty when it lives elsewhere.
-
-    The cache layout is `…/plugins/cache/<marketplace>/<plugin>/<ver>/…` — the version is
-    the third component after `cache`.
-    """
-    parts = Path(str(path)).parts
-    for i, one in enumerate(parts):
-        if one == 'cache' and i > 0 and parts[i - 1] == 'plugins' and len(parts) > i + 3:
-            return parts[i + 3]
-    return ''
-
-
-def _git_state(where) -> tuple:
-    """(the HEAD tree hash, whether the tracked working tree is clean); ('', …) — git can't say.
-
-    The tree, not the commit hash: an empty commit and a content-free rebase must not run
-    checks that did not change — and two commits of the same content are one verdict. The
-    clean flag is the tracked tree only (`--untracked-files=no`): logs and notes lying next
-    to the code change nothing the checks read.
-
-    Search: git head tree hash rev-parse, working tree clean flag status porcelain
-    """
-    try:
-        head = subprocess.run(['git', '-C', str(where), 'rev-parse', 'HEAD^{tree}'],
-                              capture_output=True, text=True, check=False)
-        if head.returncode != 0:
-            return '', False
-
-        work = subprocess.run(['git', '-C', str(where), 'status', '--porcelain',
-                               '--untracked-files=no'],
-                              capture_output=True, text=True, check=False)
-    except OSError:
-        return '', False
-
-    if work.returncode != 0:
-        return '', False
-
-    return head.stdout.strip(), not work.stdout.strip()
-
-
-def _verdict_key(where, judged, version) -> str:
-    """The identity of the verdict: repo + committed tree + the code of the checks; '' — none.
-
-    No tree, or a dirty tracked tree — no key, and with it no cache: the check runs every
-    time, exactly as before the cache existed.
-
-    Search: deploy verdict cache key head tree check version dirty tree
-    """
-    tree, clean = _git_state(where)
-    if not tree or not clean:
-        return ''
-
-    blob = json.dumps({'root': str(Path(str(where)).resolve()), 'tree': tree,
-                       'judge': str(judged), 'version': str(version)}, sort_keys=True)
-
-    return hashlib.sha256(blob.encode('utf-8')).hexdigest()
-
-
-def _run_version(argv, cwd) -> str:
-    """The identity of an own-code run: its command line and directory — the profile's text
-    and the paths it carries are inside argv; an edited profile changes the key by itself.
-
-    Search: check version identity, precheck command line and cwd
-    """
-    blob = json.dumps([str(o) for o in argv] + [str(cwd)])
-
-    return hashlib.sha256(blob.encode('utf-8')).hexdigest()[:16]
-
-
-def _installed_version() -> str:
-    """The identity of the in-process judge: its place (the plugin cache version) and its
-    stamp on disk — an updated install changes the key, a cached verdict of the old code dies.
-
-    Search: installed clacoto version stamp mtime, plugin cache identity
-    """
-    import clacoto.deploy_.deploy_precheck as dp                         # the layer: at call time
-
-    try:
-        stamp = str(Path(dp.__file__).stat().st_mtime_ns)
-    except OSError:
-        stamp = ''
-
-    return f'{_cache_ver(dp.__file__)}:{stamp}'
-
-
-def _verdict_cache_dir() -> Path:
-    """Where the verdict files live; None — no cache for this call.
-
-    The env name wins; under pytest without it there is no cache — tests do not write into
-    the home `~/.cache` (the journal rule, the same reasoning). The home is read at call
-    time, so a temporary home redirects the cache.
-
-    Search: deploy verdict cache directory, pytest guard temporary home redirect
-    """
-    override = os.environ.get(CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR_ENV)
-    if override:
-        return Path(override)
-
-    if 'PYTEST_CURRENT_TEST' in os.environ:
-        return None
-
-    return Path(os.path.expanduser(CLAUDE_HOOK_GATE_DEPLOY_CACHE_DIR))
-
-
-def _verdict_cache_get(key: str, now: float | None = None) -> dict:
-    """The stored verdict of this key; {} — nothing cached, or it aged out.
-
-    A held verdict answers from the cache only within the TTL — a transient check failure
-    must not hold the next push forever; a clean verdict stands until the key moves. The
-    file carries its own key: a stale or foreign file answers nothing.
-
-    Search: cached deploy verdict read held verdict ttl expiry
-    """
-    folder = _verdict_cache_dir()
-    if not key or folder is None:
-        return {}
-
-    try:
-        raw = json.loads((folder / (key[:24] + '.json')).read_text(encoding='utf-8'))
-        verdict = raw['verdict']
-        if raw['key'] != key or not isinstance(verdict, dict) or not verdict.get('deploy'):
-            return {}
-        if (verdict.get('stopped')
-                and (time.time() if now is None else now) - float(raw.get('at') or 0.0)
-                > CLAUDE_HOOK_GATE_DEPLOY_CACHE_HELD_S):
-            return {}
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
-
-    return {**verdict, 'cached': True, 'sec': 0.0,
-            'why': str(verdict.get('why') or '') + ' (verdict cached — the committed tree'
-                                                   ' and the checks have not moved)'}
-
-
-def _verdict_cache_put(key: str, verdict: dict) -> None:
-    """Store the verdict; whatever the cache runs into, the gate goes on — a cache is never
-    a reason to hold or to skip a deploy check.
-
-    Search: deploy verdict cache write atomic replace tmp
-    """
-    folder = _verdict_cache_dir()
-    if not key or folder is None:
-        return
-
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        body = {one: verdict.get(one) for one in ('deploy', 'stopped', 'found', 'why', 'root',
-                                                  'valve', 'judged', 'report', 'sec')}
-        tmp = folder / (key[:24] + f'.{os.getpid()}.tmp')
-        tmp.write_text(json.dumps({'at': time.time(), 'key': key, 'verdict': body}),
-                       encoding='utf-8')
-        os.replace(tmp, folder / (key[:24] + '.json'))
-    except (OSError, TypeError, ValueError):
-        pass
 
 
 def _root_of(text: str, cwd) -> str:

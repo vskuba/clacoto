@@ -23,7 +23,7 @@ regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`docs_bloc
 |------|-------------|-------|
 | [`claude_hook_gate.py`](../tool/claude_hook_gate.md) | — | When to let the checkpoint stay quiet: the memory of nits and the release valve — one place for all checkpoints. |
 | [`claude_hook_gate_code_review.py`](../tool/claude_hook_gate_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
-| [`claude_hook_gate_deploy.py`](../tool/claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let it through with failed checks. |
+| [`claude_hook_gate_deploy.py`](../tool/claude_hook_gate_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let an unchecked commit through. |
 | [`claude_hook_gate_find_first.py`](../tool/claude_hook_gate_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |
 | [`claude_hook_gate_loop.py`](../tool/claude_hook_gate_loop.md) | — | Stop hook: offer matured tool candidates at a turn end, at most hourly. |
 | [`claude_hook_gate_outcome.py`](../tool/claude_hook_gate_outcome.md) | — | The search-memory confirmation gate on Stop: an unconfirmed outcome draft holds the turn once, |

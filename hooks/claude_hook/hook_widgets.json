@@ -404,7 +404,7 @@
     {
       "id": "deploy",
       "title": "Deploy gate",
-      "what": "Holds a deploy command when the precheck has stop findings and shows the findings report.",
+      "what": "Holds a deploy command when nobody checked the commit or the check of it found faults.",
       "events": [
         "PreToolUse"
       ],
@@ -414,23 +414,23 @@
       "state_of": "claude_hook.claude_hook_widget_states:claude_hook_widget_deploy_state",
       "samples": [
         {
-          "id": "findings",
-          "label": "Held deploy with findings",
-          "note": "The deploy stopped on findings from the precheck, so the gate shows the findings and the fix.",
-          "input": "widgets/deploy_findings.json",
-          "golden": "widgets/deploy_findings.ans"
+          "id": "unchecked",
+          "label": "Held deploy of an unchecked commit",
+          "note": "Nobody checked this commit, so the gate names the command that checks it.",
+          "input": "widgets/deploy_unchecked.json",
+          "golden": "widgets/deploy_unchecked.ans"
         },
         {
           "id": "report",
           "label": "Held deploy with a captured report",
-          "note": "The deploy stopped on findings from the repo own check and its captured report is shown.",
+          "note": "The check of this commit found faults, so the gate shows the kept report.",
           "input": "widgets/deploy_report.json",
           "golden": "widgets/deploy_report.ans"
         },
         {
           "id": "silent-clean",
           "label": "Clean deploy",
-          "note": "The deploy passed the check with no stop findings, so the gate stays silent.",
+          "note": "The commit is recorded as checked with no stop findings, so the gate stays silent.",
           "input": "widgets/deploy_silent-clean.json",
           "golden": "widgets/deploy_silent-clean.ans",
           "kind": "silent"

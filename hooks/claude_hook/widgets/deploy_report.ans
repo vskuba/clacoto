@@ -1,8 +1,10 @@
 Deploy held by the gate: stop findings — 1.
-(deploy mark: make deploy (checked /tmp/acme))
-Judged by: the repo own code. The check took no time: the verdict of this committed tree is cached, the findings are from its last run.
+(deploy mark: make deploy (repository /tmp/acme))
 
 ✗ smoke — 1 findings, of them stop 1
     stop   tests/test_demo.py: entry point returns None
 
-Fix the findings and retry. If the deploy is urgent and the fix must wait — prefix the deploy command itself with CLAUDE_GATE_DEPLOY_PASS=1 (on the same segment as the deploy) and tell the human: the hook reads the valve from the command text, a prefix never reaches its environment. Set in the session environment, the variable works too.
+Fix the findings, commit, and check the commit again:
+  cct deploy_.deploy_precheck /tmp/acme
+
+If the deploy is urgent and the check must wait — prefix the deploy command itself with CLAUDE_GATE_DEPLOY_PASS=1 (on the same segment as the deploy) and tell the human: the hook reads the valve from the command text, a prefix never reaches its environment. Set in the session environment, the variable works too.
