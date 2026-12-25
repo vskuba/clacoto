@@ -83,7 +83,8 @@ it, an existing legacy `project_ai/report/` when `.clacoto/report/` is absent, e
 a renderer, the text report is followed by `TOOL_STATS_RENDERER_HINT`. An exception is left
 to the hook plumbing: the CLI prints `hook failed, call allowed: <error>` and exits `0`; the
 dispatcher records the skipped check. The hook card says `show`, while the dispatcher
-registers it as a `gate` with no valve.
+registers it as a `gate` with no valve. The report text is a widget
+(`claude_hook_tool_stats_widget`) drawn plain by `widget_plain`.
 
 ### 3.6 `claude_hook_recipe_show.py`
 
@@ -118,11 +119,11 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d270234c
+page          6a5d070e
 claude_hook_outcome_draft ef994cf7
 claude_hook_recipe_show 32552a11
 claude_hook_retro_in 6d56748b
 claude_hook_stats_refresh 61cf7841
-claude_hook_tool_stats 5d4b6cb2
+claude_hook_tool_stats 1418a984
 claude_hook_tool_usage 052bd2b5
 -->

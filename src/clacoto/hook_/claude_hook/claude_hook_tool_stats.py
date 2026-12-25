@@ -93,16 +93,37 @@ def claude_hook_tool_stats(event: dict) -> dict:
     return {'decision': 'block', 'reason': claude_hook_tool_stats_format(payload)}
 
 
+def claude_hook_tool_stats_widget(payload) -> Widget:
+    """The tool stats report as a widget: the report text as Text lines, nothing else.
+
+    Search: tool stats widget, report text parts without colour
+
+    The report is markdown with tables — a Text line per line of the report
+    (plus the suffix) is the whole of it; the widget carries no structure of
+    its own. The widget modules are imported here, not at the top, so a silent
+    hook imports no more than before.
+    """
+    from clacoto.widget_.widget import Text, Widget
+
+    payload = payload or {}
+    if payload.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+    if not payload.get('stats') and not payload.get('suffix'):
+        return Widget(state='silent', parts=())
+    from clacoto.tool_.tool_stats import tool_stats_report    # the layer: at call time
+    text = tool_stats_report(payload.get('stats') or {}) + str(payload.get('suffix') or '')
+    return Widget(state='text', parts=[Text(text=line) for line in text.split('\n')])
+
+
 def claude_hook_tool_stats_format(payload) -> str:
-    """The report text for a fixed `{stats, suffix}` input (the approved look).
+    """The report text for a fixed `{stats, suffix}` input (the approved look), drawn plain.
 
     Search: render tool stats report text, approved tool stats look
     """
-    from clacoto.tool_.tool_stats import tool_stats_report    # the layer: at call time
-    payload = payload or {}
-    if not payload.get('stats') and not payload.get('suffix'):
-        return ''
-    return tool_stats_report(payload.get('stats') or {}) + str(payload.get('suffix') or '')
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(claude_hook_tool_stats_widget(payload))
 
 
 def _claude_hook_tool_stats_save(page: str, fmt: str) -> str:
