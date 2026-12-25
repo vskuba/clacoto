@@ -83,5 +83,5 @@ clacoto_background fe06dc8a
 clacoto_report a3f22450
 clacoto_stats_cache 218698f3
 clacoto_stats_renderer 0355a0ca
-clacoto_stats_sections 98e138a5
+clacoto_stats_sections 80ec8767
 -->

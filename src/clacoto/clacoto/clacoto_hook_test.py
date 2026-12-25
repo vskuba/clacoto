@@ -973,6 +973,27 @@ class TestJournaling:
         assert outcome['answer']                                  # the answer goes on, unbothered
         assert _journal_rows(journal) == []                       # nothing of this is a verdict
 
+    def test_cancel_once_second_try_journals_as_second_try(self, fake, tmp_path, monkeypatch):
+        """The silent pass after a cancel-once of the same call lands as `second_try`, and a
+        third silent pass (state spent) writes nothing again."""
+        journal = tmp_path / 'events.jsonl'
+        monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+        monkeypatch.setenv(ch.CLACOTO_HOOK_CANCEL_FILE, str(tmp_path / 'cancel.json'))
+        fake.add('stopper', cancel_once=True, tools=('Bash',),
+                 answers={'permissionDecision': 'deny', 'permissionDecisionReason': 'once'}) \
+            .event('PreToolUse', 'Bash', 'stopper')
+        data = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'session_id': 'sess-1',
+                'tool_input': {'command': 'git push'}}
+        ch.clacoto_hook_run('PreToolUse', 'Bash', data)
+        fake.add('stopper', cancel_once=True, tools=('Bash',), answers={})  # second try: silent
+        other = {**data, 'tool_input': {'command': 'git status'}}
+        ch.clacoto_hook_run('PreToolUse', 'Bash', other)              # another command is no retry
+        assert len(_journal_rows(journal)) == 1
+        ch.clacoto_hook_run('PreToolUse', 'Bash', data)
+        ch.clacoto_hook_run('PreToolUse', 'Bash', data)
+        got = [(one['payload']['verdict'], one['payload']['key']) for one in _journal_rows(journal)]
+        assert got == [('cancel_once', 'git'), ('second_try', 'git')]
+
     def test_the_timing_switch_journals_what_the_line_prints(self, fake, tmp_path, monkeypatch):
         journal = tmp_path / 'events.jsonl'
         monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))

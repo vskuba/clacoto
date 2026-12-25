@@ -103,6 +103,22 @@ def test_save_writes_trusted_outcome_record(tmp_path):
         assert legacy not in data
 
 
+def test_save_journals_a_recipe_saved_event(tmp_path, monkeypatch):
+    """A save writes one `recipe.saved` journal event with the task, why and step count — the
+    day's fact the report reads, dated by the event itself."""
+    journal = tmp_path / 'events.jsonl'
+    monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    recipe = _recipe('recipe-1')
+    tool_recipe_store_save(recipe)
+    rows = [json.loads(line) for line in journal.read_text(encoding='utf-8').splitlines()]
+    saved = [one for one in rows if one['kind'] == 'recipe.saved']
+    assert len(saved) == 1
+    assert saved[0]['payload']['task'] == recipe['task']
+    assert saved[0]['payload']['why'] == 'hidden_step'
+    assert saved[0]['payload']['steps'] == 2
+    assert saved[0]['cwd'] == str(tmp_path)
+
+
 def test_save_rides_legacy_view_as_local_evidence(tmp_path):
     """The legacy view (exact fn refs, id, reason) rides as machine-local evidence, gitignored."""
     recipe = _recipe('recipe-1')

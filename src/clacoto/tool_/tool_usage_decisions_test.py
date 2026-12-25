@@ -18,6 +18,25 @@ NOW = 1_900_000_000
 DAY = 86400
 
 
+def test_decision_carries_its_project_names_and_settled_day():
+    """A decision names the projects its evidence came from (not just a count), and a settled
+    decision carries the day it was settled."""
+    from datetime import datetime
+    events = [_find(NOW - 3 * DAY, 'send a fax to email', project='alpha', session='s1'),
+              _find(NOW - 2 * DAY, 'fax to email', project='beta', session='s2')]
+    report = _report(events)
+    creates = _by_kind(report, 'create')
+    assert creates, 'the weak pair must cluster into a create decision'
+    assert creates[0]['project_names'] == ['alpha', 'beta']
+    settle_t = NOW - DAY
+    report2 = _report(events, state={creates[0]['id']: {'action': 'accept', 'ts': settle_t,
+                                                        'note': '', 'weight': 0.0, 'name': '',
+                                                        'done': False}})
+    settled = [d for d in report2['settled'] if d['id'] == creates[0]['id']]
+    assert settled and settled[0]['settled'] == datetime.fromtimestamp(settle_t).strftime('%Y-%m-%d')
+    assert settled[0]['settled_t'] == settle_t
+
+
 def test_weak_cluster_becomes_a_create_decision():
     report = _report(_weak_pair())
     creates = _by_kind(report, TOOL_USAGE_DECISION_CREATE)

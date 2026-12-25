@@ -97,7 +97,11 @@ passes — paying debt down is optional, adding it is not. The base counts are c
 (`~/.cache/clacoto/lint_debt/`), so linting the base revision runs only when the base moves; with no
 visible base the check is a silent note, never a hold. Each run records its per-rule counts as a
 `lint.debt` journal event, which the stats report's Clacoto "Lint debt" table reads (rule × repo,
-latest count, change vs the previous interval).
+latest count, change vs the previous interval). The event also carries the run's STOP findings
+count (`stop`) and the files with the most findings (`top_files`, capped at 10); the collector
+marks the day as measured (`lint_measured`, with `lint_measured_repos`) so a day that only
+carries an older snapshot is never read as a fresh measurement, and an old event without the
+new fields reads as not recorded — never as zero.
 
 **The severity switch.** The ratchet holds growth; it does not turn old debt into a wall. That is
 a separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the rules that stop
@@ -223,7 +227,7 @@ with `--base` does not exist. The deploy gate runs the same module
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f3cf5e21
+page          42bae21e
 deploy_conflict 423c44fe
 deploy_hooks  cdfe317e
 deploy_lock   45723047

@@ -421,6 +421,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest'):
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
                                                           decision['projects'])
+    for decision in decisions:
+        decision['project_names'] = _decision_project_names(decision)
     rank = lambda d: (-d['weight'], _kind_order(d['kind']), -d['last_t'], d['key'])  # noqa: E731
     active = sorted((d for d in decisions if d['status'] == 'new'), key=rank)
     ready = sorted((d for d in decisions if d['status'] == 'ready_to_close'), key=rank)
@@ -2036,6 +2038,24 @@ def _intent_matches(key: str, text: str, jaccard: float) -> bool:
         return ' '.join(str(text or '').split()).casefold() == key[4:]
     tokens = tool_usage_weak_tokens(text)
     return bool(tokens) and _jaccard(tokens, frozenset(key.split())) >= jaccard
+
+
+def _decision_project_names(decision: dict) -> list:
+    """The project names a decision's evidence came from — the names behind the `projects` count.
+
+    Search: decision project names, attribute decision to project, marks projects list
+
+    The marks stamp every piece of evidence with its project and the evidence families carry
+    their own `projects` lists; both answer, sorted and deduplicated, so a per-project scope
+    filters by name instead of repeating every decision for every project.
+    """
+    names = {str(mark[1]) for mark in (decision.get('marks') or [])
+             if isinstance(mark, (list, tuple)) and len(mark) > 1 and mark[1]}
+    for family in (decision.get('evidence') or {}).values():
+        for item in family or []:
+            if isinstance(item, dict):
+                names.update(str(p) for p in (item.get('projects') or []) if p)
+    return sorted(names)
 
 
 def _counts(decisions: list) -> dict:

@@ -125,6 +125,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
     # level from `tool_stats_base` (a leaf), so no late import back into `tool_stats` is needed.
     data: dict = {}
     items: dict = {'areas': {}, 'reasons': {}, 'recipes': {}, 'chains': {}, 'executed': {},
+                   'saved': {},
                    'split': {'pre_split': 0, 'multi_action': 0}}
     _key = bucket_key or tool_stats_base_day_key
     now_bucket = _key(now)  # the snapshot rows (saved stores) ride on the current bucket
@@ -315,6 +316,24 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
             if added:
                 new_slot = slot(added, proj)
                 new_slot['new'] = new_slot.get('new', 0) + 1
+
+    # The save day itself: `recipe.saved` events from the unified journal, bucketed on the
+    # event's day — a saved recipe now has a day fact beside the store snapshot.
+    for event in journal or []:
+        if event.get('kind') != 'recipe.saved':
+            continue
+        t = float(event.get('t') or 0)
+        proj = proj_of_cwd(str(event.get('cwd') or ''))
+        if proj is None:
+            continue
+        slot(day_of(t), proj)['saved'] = slot(day_of(t), proj).get('saved', 0) + 1
+        payload = event.get('payload') or {}
+        intent = str(payload.get('intent') or '')
+        if intent:
+            items['saved'][intent] = {'task': label_of(payload.get('task')),
+                                      'why': label_of(payload.get('why')),
+                                      'steps': int(payload.get('steps') or 0),
+                                      'project': proj}
 
     # Recipe runs from the usage journal (kind == 'recipe'), bucketed on the run day.
     for event in events:

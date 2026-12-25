@@ -21,8 +21,7 @@ The value it resolves to is a **registration object** — a dict, or a callable 
 ```python
 # dsh_/dsh_stats.py
 def collect(window):
-    # window = {since, until, days, now, project, root, project_of} — the interval/project
-    # collected; project_of(folder) names the project of a folder by the rule of the report.
+    # window = {since, until, days, now, project, root} — the interval/project collected.
     # Read the extension's OWN stores; return per-day buckets in the report model's shapes.
     return {"data": {day: {project: {"metric": value}}},   # day = "YYYY-MM-DD"
             "items": {map_name: {key: {...}}}}              # static metadata for table/list/funnel

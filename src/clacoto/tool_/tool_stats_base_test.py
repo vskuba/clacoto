@@ -18,7 +18,22 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                           _tool_stats_cwd_bucket, _tool_stats_event_project,
                                           _tool_stats_not_a_project_name,
                                           _tool_stats_project_index, _tool_stats_projects_offered,
-                                          _tool_stats_repo_name, _tool_stats_root)
+                                          _tool_stats_repo_name, _tool_stats_root,
+                                          tool_stats_base_project_key)
+
+
+def test_project_key_label_maps_buckets_and_slugifies_names():
+    """The one function: shared buckets get fixed slugs, a concrete name slugifies, the label
+    comes back untouched — a filter never guesses a key from a label by itself."""
+    assert tool_stats_base_project_key('External / other') == ('external', 'External / other')
+    assert tool_stats_base_project_key('Clacoto (layer & plugins)') == \
+        ('layer', 'Clacoto (layer & plugins)')
+    assert tool_stats_base_project_key('Legacy (old core)') == ('legacy', 'Legacy (old core)')
+    assert tool_stats_base_project_key('Other') == ('other', 'Other')
+    assert tool_stats_base_project_key('Shop Service AI') == \
+        ('shop-service-ai', 'Shop Service AI')
+    assert tool_stats_base_project_key('店') == ('店', '店')          # never the group `other`
+    assert tool_stats_base_project_key('') == ('other', '')
 
 
 def test_current_layer_checkout_is_a_project_worktree_and_subfolder_included(tmp_path, monkeypatch):

@@ -48,6 +48,34 @@ def test_repos_do_not_collide():
     assert items['lint_debt']['search_line|other'] == {'short': 'search_line', 'project': 'other'}
 
 
+def test_stop_top_files_and_measured_land_from_a_new_event():
+    """A run with STOP findings and top files ships them, and the day says it was measured."""
+    data, items = {}, {}
+    event = _debt(NOW - 3600, {'search_line': 5})
+    event['payload']['stop'] = 3
+    event['payload']['top_files'] = [{'file': 'a_/a.py', 'count': 4},
+                                     {'file': 'b_/b.py', 'count': 1}]
+    tsl.tool_stats_lint_collect([event], data, items)
+    from clacoto.tool_.tool_stats_base import tool_stats_base_day_key
+    bucket = data[tool_stats_base_day_key(NOW - 3600)]['clacoto']
+    assert bucket['lint_stop'] == 3
+    assert bucket['lint_top_files'] == {'a_/a.py': 4, 'b_/b.py': 1}
+    assert bucket['lint_measured'] == 1
+    assert bucket['lint_measured_repos'] == ['clacoto']
+
+
+def test_old_event_without_stop_or_top_files_reads_as_not_recorded():
+    """An old journal row carries no STOP or top-files field: no invented zero, no top files —
+    the day still reads, the new facts stay absent."""
+    data, items = {}, {}
+    tsl.tool_stats_lint_collect([_debt(NOW - 3600, {'search_line': 5})], data, items)
+    from clacoto.tool_.tool_stats_base import tool_stats_base_day_key
+    bucket = data[tool_stats_base_day_key(NOW - 3600)]['clacoto']
+    assert bucket['lint_debt']['search_line|clacoto'][0] == 5
+    assert 'lint_stop' not in bucket and 'lint_top_files' not in bucket
+    assert bucket['lint_measured'] == 1
+
+
 def test_empty_journal_no_buckets():
     """No lint.debt events: nothing is written, no crash."""
     data, items = {}, {}

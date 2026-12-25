@@ -40,6 +40,20 @@ def test_no_store_anywhere_is_no_rows(tmp_path, only_temp_roots):
     assert items['memory'] == {}
 
 
+def test_memory_row_carries_reads_by_day(tmp_path, only_temp_roots):
+    """A record's per-day read split rides the row beside the lifetime totals — a day with no
+    split in the state reads as an empty map, never as a guessed zero day."""
+    proj = tmp_path / 'proj'
+    _seed(proj, 'send a notification', reads={'reads': 3, 'reads_by_day': {'2026-12-20': 2,
+                                                                           '2026-12-21': 1}})
+    items = {'memory': {}}
+    assert tool_stats_memory_collect([], str(proj), items) >= 1
+    intent = outcome_intent_id('send a notification')
+    row = items['memory'][f'{proj}|{intent}']
+    assert row['reads'] == 3
+    assert row['reads_by_day'] == {'2026-12-20': 2, '2026-12-21': 1}
+
+
 def test_configured_project_roots_with_memory_are_scanned_and_labelled(tmp_path, monkeypatch):
     """A configured checkout with a memory store appears without any event, under its own project name."""
     here, other = tmp_path / 'here', tmp_path / 'acme-dashboard'

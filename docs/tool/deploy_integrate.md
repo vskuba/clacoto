@@ -106,7 +106,9 @@ neighbouring checkouts; a fresh clone of the core therefore lands on the default
   `PYTHONPATH=<snapshot>/src:<snapshot>` and `CLACOTO_PATH_ROOT=<snapshot>`; the other checks keep the main interpreter. The
   test step detail starts `base <repo> @ <sha>` (and names the lock hash when pins are
   installed), and every `deploy.integrate` journal event carries `base_sha`, `base_branch`,
-  `base_repo` and `base_lock`. A dependency with no resolvable base checkout, or a pinned
+  `base_repo` and `base_lock`. Every step row also carries `commits` (the
+  run's ahead count), `seconds`, `reason` and `error`, the last two empty when the step has none — so the collector reads the first failed step and its first error line per run,
+  and old rows without the new fields read as not recorded, never as zero. A dependency with no resolvable base checkout, or a pinned
   install that cannot complete, fails the test step with reason `base_dependency` instead of
   testing an old snapshot.
 * The checks (`precheck`, `lint`, `smoke`) run **against the integration worktree's clean
@@ -289,7 +291,7 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ef882617
+page          b9a80888
 deploy_baseland af9861e8
 deploy_dependent 58a07ebc
 deploy_integrate f80ae331

@@ -2241,12 +2241,12 @@ def _run_id() -> str:
 
 def _row(res: dict, step: str, started: float, result: str, detail: str = '',
          reason: str = '', error: str = '') -> None:
-    """One step row of the report: the result, the seconds the step took and, for a failure,
-    the machine reason code and the error tail the journal keeps."""
+    """One step row of the report: the result, the seconds the step took and the machine
+    reason code and error tail the journal keeps — present on every row, empty when the step
+    has no reason, so one shape covers ok, fail and skip alike."""
     res['steps'].append({'step': step, 'result': result,
                          'sec': round(time.monotonic() - started, 2), 'detail': detail,
-                         **({'reason': reason, 'error': error[:DEPLOY_INTEGRATE_ERROR_CHARS]}
-                            if reason else {})})
+                         'reason': reason, 'error': error[:DEPLOY_INTEGRATE_ERROR_CHARS]})
 
 
 def _journal_run(res: dict) -> None:
@@ -2280,8 +2280,10 @@ def _journal_run(res: dict) -> None:
                                     'fast': bool(row.get('fast')),
                                     'reason': row.get('reason', ''),
                                     'error': row.get('error', ''),
-                                    'summary': row.get('summary', ''), **source, **base,
-                                    **batch})
+                                    'summary': row.get('summary', ''),
+                                    # The run's size, on every step row.
+                                    'commits': len(res.get('ahead') or []),
+                                    **source, **base, **batch})
     except Exception:                                       # noqa: BLE001 — the journal must not break the report
         pass
 

@@ -87,7 +87,11 @@ or `—`. The namespace is the tool key's prefix before the first dot (`whatsapp
 `whatsapp_`); a zero-result search has no affinity, so a later run is `unclear`. A collapsed row
 shows the most frequent outcome with the full breakdown in its tooltip. The row is `[count, used,
 other, unclear, own_code, shell, web, subagent, answer, nothing, last_t]`; the client's `mergeLog`
-sums counts and keeps the newest timestamp.
+sums counts and keeps the newest timestamp. A ranking miss (found X, ran a different Y) keeps
+its day: the bucket counts `ranking_misses` per day, and the item meta carries `day` (first
+occurrence) and `last_day` (newest). Memory reads keep the same day discipline: `_mark_read`
+splits `reads` into `reads_by_day` (one `tool_stats_base_day_key` per read), and the memory
+collector ships that split beside the lifetime totals.
 
 `find.show` carries `cache: hit|miss` and `memory: trusted|similar|draft|none`. A chain cache counts
 as a hit only when all its steps hit; its memory is the strongest step read (`similar` outranks
@@ -103,7 +107,9 @@ search assembled (find show journal rows with two or more steps), chains actuall
 journal runs in one session within the gap, cut at a new find), and saved recipes plus candidates
 (executed sequences seen the threshold times that the search does not assemble). A candidate has
 a stable id; the page's [Save] button calls `tool_recipe_save --candidate <id>`, [Not needed]
-writes the forget mark. Widgets: chain runs, repeated-not-saved candidates, saved recipes,
+writes the forget mark. Every save also writes a `recipe.saved` journal event (intent, task,
+why, step count), and the collector buckets `saved` on the event's day — a save now has a
+dated fact beside the store snapshot. Widgets: chain runs, repeated-not-saved candidates, saved recipes,
 assembled chains, run-as-assembled, the candidates table, chains per day, executed chains and
 current thresholds.
 
@@ -129,8 +135,8 @@ A wait gap is capped at `TOOL_STATS_TIME_WAIT_CAP` (1800 s) and a model gap at
 `TOOL_STATS_TIME_MODEL_CAP` (3600 s); a longer model gap is a hole in a resumed session, not
 thinking. The cache is `~/.cache/clacoto/stats-time.json` (version 12, `TOOL_STATS_TIME_CACHE_V`); the op table
 keeps `TOOL_STATS_TIME_OPS_PER_SESSION` (8) operations per session and
-`TOOL_STATS_TIME_OPS_KEEP` (60) in the model, and the normalized command heads keep 20 per session
-day and category. Background loops are counted when the watcher covers at least 6 hours and 70%
+`TOOL_STATS_TIME_OPS_PER_DAY` (10) longest operations per day in the model, and the normalized
+command heads keep 20 per session day and category. Background loops are counted when the watcher covers at least 6 hours and 70%
 of the session; they move to `loops_map` and leave the lead metrics. `heads` is the per-day top-five `<category>|<normalised head>` map; the classifier rules are
 `TOOL_STATS_TIME_RULES`; `__clacoto_retro_channel__` marks a configured subagent channel. Time
 goals live in `TOOL_STATS_TIME_GOALS`: `time_poll` <= 10, `time_subagent` <= 20, `time_human` <= 30,
@@ -159,7 +165,11 @@ carries `nearest`, `suggest` and the task text an accept copies), the same engin
 `cct usage --decisions`. The section owns no second candidate engine. It also carries the day
 counters (misses, weak searches, own code, denies, records, sink minutes) and the secondary blocks
 (gate friction, time sinks, suggestions). Candidate rows carry the decision ids, so a pass and the
-rolling-hour pass settle the same metadata. `tool_stats_retro` owns the section; the feeds are
+rolling-hour pass settle the same metadata. Every decision carries `project_names` — the
+projects its evidence (marks, evidence families) came from, beside the `projects` count — and
+a settled decision carries `settled` (the day it was settled) and `settled_t`; a per-project
+scope keeps only the rows whose `project_names` name it, re-deriving the counts. `tool_stats_retro`
+owns the section; the feeds are
 the weak clusters, the crashes, the inventory, the retro-store signals and the search-memory
 proposals.
 
@@ -174,7 +184,10 @@ a partial run never lowers the full-suite memory trend.
 
 Goals: suite p95 300/450 s, memory 85/100% of cap, coverage 90/75%, suite slowing 0/150%, slot
 wait 0/500 s (`TOOL_STATS_TESTS_GOALS`). Coverage is counted from the repo's own `.py` tree and
-rides `tests.coverage`; `tool_durs.partial` and `tool_durs.fast` separate partial and fast runs. The fast marker was born on `TOOL_STATS_FAST_BORN`
+rides `tests.coverage`; `tool_durs.partial` and `tool_durs.fast` separate partial and fast runs.
+The `deploy_tests` trigger counts as a full run of its own repo under its own name (never folded
+into `manual`), and a coverage snapshot whose label is not in the project registry still lands
+under the repo its cwd resolves to — a version-dir or foreign label never drops the day. The fast marker was born on `TOOL_STATS_FAST_BORN`
 (2026-12-18); a window wholly before it reads `—`, not a bare 0. Slot wait was born on
 `TOOL_STATS_SLOT_WAIT_BORN` (2026-12-19); a window without a waited run reads its honest zero.
 
@@ -199,8 +212,11 @@ cannot compute still releases the turn; its failure is a visible event, not a mi
 `TOOL_STATS_GATE_WINDOW_MIN` (10) minutes and the same action then passes: an explicit `allow` of
 the same gate on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within
 10 minutes of the search. A silent gate pass writes no `gate.decision`, so the successful-run
-branch is what makes a find-first conversion observable. Each gate row carries `[deny, ask,
-cancel_once, allow, valve, searched, converted, followed]`; `dur_from` names the event durations for
+branch is what makes a find-first conversion observable — except the second try of a
+`cancel_once` gate, which the dispatcher remembers in its pending-cancel state and journals
+as a `second_try` verdict (the `Second try passes` KPI is `second_try` over `cancel_once`).
+Each gate row carries `[deny, ask, cancel_once, allow, valve, searched, converted, followed,
+second_try]`; `dur_from` names the event durations for
 the median/p95 chart, and `gate.stray_file` is the stray-facts row; a gate with no declared follow shows
 silence, never a 0% score. "Valve right after deny" flags an `allow` released by a valve within 10
 minutes of a deny of the same gate in the same session. Goals: denies followed 25/10% with at
@@ -241,7 +257,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          24c53279
+page          352e0513
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252

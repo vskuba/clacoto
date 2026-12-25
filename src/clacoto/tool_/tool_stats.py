@@ -99,7 +99,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            tool_stats_base_hour_key, tool_stats_base_hour_slots,
                                            tool_stats_base_is_hour_key, tool_stats_base_previous_keys,
                                            tool_stats_base_recent_rows, tool_stats_base_window,
-                                           tool_stats_base_windows)
+                                           tool_stats_base_windows, tool_stats_base_project_key)
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
 from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
                                       TOOL_USAGE_WINDOW_MIN, tool_usage_event_live,
@@ -882,7 +882,6 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # their input cut the base uses, so a plugin section offers real hourly 24 h buckets instead of
     # falling back to the whole calendar days the window touches.
     window.update({
-        'project_of': lambda cwd: _tool_stats_project_for_cwd(cwd, root),
         'day_key': tool_stats_base_day_key,
         'hour_key': tool_stats_base_hour_key,
         'is_hour_key': tool_stats_base_is_hour_key,
@@ -1067,6 +1066,11 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # collection produced, so a page that lists what the window held still tells the truth.
             'projects': _tool_stats_projects_offered(root, project_keys),
             'project_keys': project_keys,
+            # The key+label pair of every bucket (the one function), so a page filters by
+            # key and shows the label without re-deriving either from the other.
+            'project_key_labels': {label: {'key': tool_stats_base_project_key(label)[0],
+                                           'label': tool_stats_base_project_key(label)[1]}
+                                   for label in project_keys},
             # The not-a-project entries the window may carry (model 29): the Overview's projects
             # table groups exactly these under its collapsed bucket header (the redesign §b5).
             'buckets': [TOOL_STATS_LAYER_BUCKET, TOOL_STATS_LEGACY_BUCKET,
@@ -3584,9 +3588,8 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'sub': {'of': 'searched', 'of_label': 'searched within 10 min'},
              'anchor': 'deny_pipe', 'goal': goals['denies_followed']},
             {'type': 'kpi', 'id': 'second_try', 'label': 'Second try passes',
-             'place': _TILE_PLACE, 'planned': True, 'hidden': True,
-             'note': 'a silent pass writes no decision row, so the retry that finally worked is '
-                     'invisible (implementation: journal the second allow of a cancel-once gate)'},
+             'place': _TILE_PLACE, 'num': 'second_try', 'den': 'cancel_once', 'format': 'pct',
+             'spark': {'num': 'second_try', 'den': 'cancel_once'}},
             {'type': 'kpi', 'id': 'valve_after_deny',
              'label': 'Valve right after a deny', 'place': _TILE_PLACE,
              'metric': 'valve_after_deny', 'invert': True, 'anchor': 'gates_table',
@@ -3640,7 +3643,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
              'stages': [{'label': 'Denied', 'metric': 'denies'},
                         {'label': 'Searched within 10 min', 'metric': 'searched'},
                         {'label': 'Followed the gate', 'metric': 'followed'},
-                        {'label': 'Second try passes', 'planned': 'journal the second allow'}],
+                        {'label': 'Second try passes', 'metric': 'second_try'}],
              'note': 'searching is the RIGHT answer only for a search gate; "Followed" applies '
                      'each gate’s own declared rule — delegate, wait and deploy ask for their '
                      'own action'},
@@ -3656,6 +3659,7 @@ def _tool_stats_sections(show_queries: bool = True, goals: dict | None = None) -
                          {'label': 'Cancel-once', 'key': 2, 'phone_hide': True},
                          {'label': 'Valves', 'key': 4},
                          {'label': 'Followed', 'key': 7},
+                         {'label': 'Second try', 'key': 8, 'phone_hide': True},
                          {'label': 'Denies per day', 'spark': 0}]},
             {'type': 'timeseries', 'id': 'events_day', 'title': 'Event time per day · p95 ms',
              'info': 'one line per hook event, busiest first',
@@ -4357,8 +4361,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                     found = outcome['found'] or tool
                     used = outcome['used']
                     rkey = qkey + '|' + found + '|' + used
-                    items['search'].setdefault('ranking', {}).setdefault(
-                        rkey, {'query': label, 'found': found, 'used': used, 'project': proj})
+                    # The miss keeps its day(s): `day` is the first occurrence, `last_day`
+                    # the newest — a ranking row without a day cannot be dated at all.
+                    meta = items['search'].setdefault('ranking', {}).setdefault(
+                        rkey, {'query': label, 'found': found, 'used': used, 'project': proj,
+                               'day': tool_stats_base_day_key(t), 'last_day': ''})
+                    day_key = tool_stats_base_day_key(t)
+                    if day_key > str(meta.get('last_day') or ''):
+                        meta['last_day'] = day_key
+                    sb['ranking_misses'] = sb.get('ranking_misses', 0) + 1
                     rrow = sb.setdefault('ranking', {}).setdefault(rkey, [0])
                     rrow[0] += 1
         elif kind == 'recipe':
@@ -4584,7 +4595,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         # the last three ride the funnel below (data bug 7: the funnel was per day×project
         # only, never per gate; owner 20.12: each gate declares what it ASKS, `followed`
         # measures exactly that ask, gate by gate).
-        grow = bucket.setdefault('gates', {}).setdefault(gate, [0, 0, 0, 0, 0, 0, 0, 0])
+        grow = bucket.setdefault('gates', {}).setdefault(gate, [0, 0, 0, 0, 0, 0, 0, 0, 0])
         if gate not in hitems.setdefault('gates', {}):
             spec = CLACOTO_HOOK_CHECKS.get(gate) or {}
             follow_spec = str(spec.get('follow') or '')
@@ -4608,6 +4619,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         elif verdict == 'cancel_once':
             bucket['cancel_once'] = bucket.get('cancel_once', 0) + 1
             grow[2] += 1
+        elif verdict == 'second_try':
+            bucket['second_try'] = bucket.get('second_try', 0) + 1
+            grow[8] += 1
         elif verdict == 'ask':
             bucket['asks'] = bucket.get('asks', 0) + 1
             grow[1] += 1
@@ -4801,6 +4815,27 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             rrow[1 if ok else 2] += 1
             repo_meta = ditems.setdefault('repos', {}).setdefault(repo, {})
             bucket.setdefault('tool_durs', {}).setdefault(repo, []).append(round(seconds, 2))
+            # The run's shape, read once per run (every step row carries it): the commit count
+            # is the run's own, never a sum over its steps.
+            commits = max(int((e.get('payload') or {}).get('commits') or 0) for e in rn)
+            if commits:
+                bucket['commits'] = bucket.get('commits', 0) + commits
+            # The first failure in run order: the step and its first error line, so a failed
+            # run reads as a reason, not just a red row. Runs without the error field keep
+            # their step, with an empty line — never an invented one.
+            first_fail = next((e for e in rn
+                               if (e.get('payload') or {}).get('result') == 'fail'), None)
+            if first_fail:
+                fstep = str((first_fail.get('payload') or {}).get('step') or '') or '(unknown)'
+                ferr = str((first_fail.get('payload') or {}).get('error') or '').strip()
+                fkey = f'{fstep}|{repo}'
+                brow = bucket.setdefault('fail_steps', {}).setdefault(fkey, [0])
+                brow[0] += 1
+                failed_at = float(first_fail.get('t') or 0)
+                fmeta = ditems.setdefault('fail_steps', {}).setdefault(
+                    fkey, {'short': fstep, 'project': repo, 'error': '', 'error_t': 0.0})
+                if ferr and failed_at >= fmeta['error_t']:      # the newest error of this step
+                    fmeta.update(error=ferr.splitlines()[0][:120], error_t=failed_at)
             for branch in _deploy_branches(rn):
                 ditems.setdefault('branches', {}).setdefault(branch, {})
                 brow = bucket.setdefault('branches', {}).setdefault(branch, [0, 0, 0])

@@ -301,6 +301,9 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLACOTO_HOOK_RECORD_CAP_MS',
                  'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
                  'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),
+    ConfigEnvVar('CLACOTO_HOOK_CANCEL_FILE', 'where the dispatcher remembers the calls a '
+                 'cancel-once gate already stopped; empty — the cache home',
+                 owner='clacoto/clacoto_hook.py'),
     ConfigEnvVar('CLACOTO_TOOL_USAGE_DETACH', 'the tool_usage recording: 0 — record in process; '
                  'unset — a detached child writes the journal, the caller answers at once '
                  '(under pytest the recording always stays in process)',

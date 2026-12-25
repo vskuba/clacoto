@@ -222,6 +222,15 @@ def _tool_recipe_write_record(recipe: dict) -> Path:
                                                     'query': str(recipe.get('task') or '')})
     except OSError:
         pass    # the trusted record is written; the local evidence is courtesy for the readers
+    try:
+        from clacoto.clacoto.clacoto_journal import clacoto_journal_append  # noqa: PLC0415
+        clacoto_journal_append('recipe.saved',
+                               {'intent': intent, 'task': str(recipe.get('task') or ''),
+                                'why': str(recipe.get('why') or ''),
+                                'steps': len(record.do)},
+                               project=str(root.name or ''), cwd=str(root))
+    except Exception:                                  # noqa: BLE001 — the save stands without its day mark
+        pass
     return root / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
 
 

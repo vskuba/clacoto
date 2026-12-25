@@ -250,6 +250,29 @@ TOOL_STATS_LEGACY_BUCKET = 'Legacy (old core)'
 TOOL_STATS_EXTERNAL_BUCKET = 'External / other'
 TOOL_STATS_OTHER_BUCKET = 'Other'
 
+
+def tool_stats_base_project_key(label: str) -> tuple:
+    """The (key, label) pair of one project bucket: the ONE place a label becomes a filter key.
+
+    Search: project key label, project bucket key, filter key for project label
+
+    Buckets are keyed in the model data by their readable LABEL (`External / other`,
+    `Clacoto (layer & plugins)`), so a filter on a label must go through this function to
+    get the slug the page filters by — the four shared buckets map to fixed slugs and a
+    concrete project name slugifies (lowercase, non-alphanumeric runs to `-`). The label
+    comes back untouched, so callers ship both and never re-derive either.
+    """
+    known = {TOOL_STATS_LAYER_BUCKET: 'layer', TOOL_STATS_LEGACY_BUCKET: 'legacy',
+             TOOL_STATS_EXTERNAL_BUCKET: 'external', TOOL_STATS_OTHER_BUCKET: 'other'}
+    text = str(label or '').strip()
+    if text in known:
+        return known[text], text
+    key = re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-')
+    # A name without Latin letters has no slug: it stays its own key, never the `other` group's.
+    key = key or text.lower() or 'other'
+    return key, text
+
+
 # The cache roots of the plugin installs: `~/.claude/plugins/` (and `CLAUDE_CONFIG_DIR`), the
 # former `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/` dirs the report read as
 # projects. A path with one of these as a prefix is machinery whatever it is named.

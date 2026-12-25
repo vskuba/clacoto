@@ -12,7 +12,9 @@ The hub is `tool_stats`: `tool_stats_model`, `tool_stats_summary`, `tool_stats_c
 `tool_stats_report`, `tool_stats_render_page`, `tool_stats_render_legacy_html`,
 `tool_stats_report_path`, `tool_stats_cached_model`, `tool_stats_refresh`, `tool_stats_reports_dir`.
 `tool_stats_base` holds the text, cwd, project-bucket and quantile helpers shared by the hub and
-the collectors. `_tool_stats_quantile` mirrors the layout's `quantile`, `_tool_stats_aggregate`
+the collectors. `tool_stats_base_project_key` is the one function that turns a project bucket
+label into its filter key (shared buckets to fixed slugs, a concrete name slugified), and the
+model ships the pair for every bucket as `project_key_labels`. `_tool_stats_quantile` mirrors the layout's `quantile`, `_tool_stats_aggregate`
 rolls up buckets, `forSource` picks the day family of a source, `tool_stats_kpi_value` renders one
 tile value and the plugin's `kpiCompute` mirrors it; `dur_key` and `dur_keys_of` name duration
 columns, `top_share` folds `rule|repo` keys onto a rule, `fresh_repos` counts fresh repos, and
@@ -120,6 +122,6 @@ PYTHONPATH=. python3 -m pytest hooks/claude_hook/claude_hook_stats_refresh_test.
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          82b44caf
-tool_stats_base 6a250016
+page          e8259f76
+tool_stats_base 99baa6e6
 -->

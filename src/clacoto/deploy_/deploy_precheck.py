@@ -268,6 +268,9 @@ _BASE_REF_ACTIVE = None
 # goes into the count. Rows of `code_lint` are shared between the `lint` check and the
 # ratchet in one run — the second full lint of the same tree would be smearing.
 DEPLOY_PRECHECK_DEBT_SHOW = 5
+# The `lint.debt` event's top-files list: the files with the most findings, capped so the
+# event stays a fact, not a dump of the tree.
+DEPLOY_PRECHECK_DEBT_TOP_FILES = 10
 _LINT_ROWS_CACHE: dict = {}                # (root, tree fingerprint) -> deduped code_lint rows
 
 # The gh visibility answer is asked at most once per precheck run: `private` and `commits`
@@ -863,17 +866,28 @@ def _code_rows(root: Path, rels, base_ref: str) -> list[dict]:
 
 
 def _debt_snapshot(rows, root) -> dict:
-    """Counts per rule and `{kind: {relpath::name}}` from `code_lint` rows, paths under `root`."""
-    counts, ids = {}, {}
+    """Counts per rule and `{kind: {relpath::name}}` from `code_lint` rows, paths under `root`.
+
+    The snapshot also counts the STOP findings (a row without a level is a stop, as in
+    `code_lint`) and the files with the most findings, capped — the `lint.debt` event's
+    extra facts the report reads beside the per-rule counts.
+    """
+    counts, ids, files = {}, {}, {}
+    stop = 0
     for one in rows:
         kind = one['kind']
         counts[kind] = counts.get(kind, 0) + 1
+        if str(one.get('level', 'stop')) == 'stop':
+            stop += 1
         try:
             where = os.path.relpath(str(one['file']), str(root))
         except ValueError:               # a foreign drive (Windows) — the absolute path is the id
             where = str(one['file'])
         ids.setdefault(kind, set()).add(f"{where}::{one['name']}")
-    return {'counts': counts, 'ids': ids}
+        files[where] = files.get(where, 0) + 1
+    top_files = [{'file': file, 'count': n} for file, n in
+                 sorted(files.items(), key=lambda one: -one[1])[:DEPLOY_PRECHECK_DEBT_TOP_FILES]]
+    return {'counts': counts, 'ids': ids, 'stop': stop, 'top_files': top_files}
 
 
 def _debt_record(base: Path, now: dict, before) -> None:
@@ -894,7 +908,11 @@ def _debt_record(base: Path, now: dict, before) -> None:
         try:
             if main.is_dir():
                 os.chdir(main)
-            clacoto_journal_append('lint.debt', {'repo': name, 'counts': counts}, project=name)
+            clacoto_journal_append('lint.debt',
+                                   {'repo': name, 'counts': counts,
+                                    'stop': int(now.get('stop') or 0),
+                                    'top_files': list(now.get('top_files') or [])},
+                                   project=name)
         finally:
             os.chdir(was)
     except Exception:                    # noqa: BLE001 — the record must not break the checks

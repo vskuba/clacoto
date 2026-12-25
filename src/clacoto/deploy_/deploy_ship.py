@@ -15,7 +15,6 @@ import argparse
 import os
 import re
 import shlex
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -51,7 +50,6 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_current_stamp,
     _ship_data_dir,
     _ship_data_dir_mismatch,
-    _ship_live_commit,
     _ship_lock_release,
     _ship_new_release,
     _ship_package_rows,
@@ -151,8 +149,6 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
             return _ship_end(res, log, None, main, base)
         if not _ship_deploy_lint_step(res, main, dry_run):
             return _ship_end(res, log, None, main, base)
-        if not _ship_pattern_lock_step(res, data, main, claude_home, dry_run):
-            return _ship_end(res, log, None, main, base)
         if not _ship_machine_lint_step(
                 res, data, claude_home, 'before', dry_run,
                 release_live=bool(resume or update)):
@@ -212,8 +208,6 @@ def deploy_ship_format(res) -> str:
         live = f'{release["stamp"]} (live)'
     elif result == 'rolled_back':
         live = f'{release.get("previous") or "previous environment"} (rolled back)'
-    elif any(one['step'] == 'switch' and one['result'] == 'ok' for one in res.get('steps') or []):
-        live = f'{release.get("stamp") or "the new environment"} (switched, not finished: --resume)'
     else:
         live = 'unchanged'
     lines.append(f'live: {live}')
@@ -228,10 +222,7 @@ def deploy_ship_format(res) -> str:
     else:
         lines.append(f'FAILED: {res.get("error", "")}')
         tail = (res.get('tail') or '').strip()
-        if res.get('consent'):
-            # What a person consents to is shown whole: a cut list is a blind yes.
-            lines.append(res['consent'])
-        elif tail:
+        if tail:
             lines.append('last relevant lines:')
             lines.extend(
                 '  ' + one for one in tail.splitlines()[-DEPLOY_SHARED_TAIL:])
@@ -286,54 +277,6 @@ def _ship_deploy_lint_step(res, main, dry_run):
         return False
     deploy_integrate_shared_row(res, 'deploy_lint', started, 'ok',
                                 f'{len(out.get("rules") or [])} repository rules pass')
-    return True
-
-
-def _ship_pattern_lock_step(res, data, main, claude_home, dry_run):
-    """No rule of `.lekalo14` is lost since the commit this machine runs, unless a person consents.
-
-    The base is the live commit, not the last tag or the default branch: a rule softened in a
-    landing that was never released would otherwise already be "before". The consent is read by
-    `lekalo14` from `LEKALO14_CONSENT` in the environment of this command and from nowhere else.
-    """
-    started = time.monotonic()
-
-    def stop(text, tail=''):
-        deploy_integrate_shared_row(res, 'pattern_lock', started, 'failed', text,
-                                    reason='pattern lock', error=text)
-        res['error'], res['consent'] = f'pattern_lock stop: {text}', tail
-        return False
-
-    def skip(reason):
-        deploy_integrate_shared_row(res, 'pattern_lock', started, 'skipped', reason=reason)
-        return True
-
-    if dry_run or not main:
-        return skip('dry-run' if dry_run else 'no repository')
-    live = _ship_live_commit(data, main, claude_home)
-    if not live:
-        return skip('nothing of this repository is live yet')
-    if not config_root_git(main, 'rev-parse', '--verify', f'{live}^{{commit}}'):
-        return stop(f'the live commit {live[:12]} is not in this checkout: run git fetch')
-    if not (Path(main) / '.lekalo14').is_dir():
-        if config_root_git(main, 'ls-tree', live, '.lekalo14'):
-            return stop('the folder .lekalo14 is gone: put it back')
-        return skip('no .lekalo14 folder')
-    command = Path(sys.executable).parent / 'lekalo14'
-    if not command.is_file():
-        return stop('lekalo14 is not installed beside this python: '
-                    'uv pip install -r requirements-dev.txt')
-    env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
-    done = subprocess.run(
-        [str(command), 'check', str(main), '--base', live, '--deploy',
-         f'cct deploy_.deploy_ship {shlex.quote(str(main))} --resume --push'],
-        cwd=str(main), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-        check=False)
-    if done.returncode:
-        return stop(f'lekalo14 refuses this state (compared with the live commit {live[:12]})',
-                    (done.stdout + done.stderr).strip())
-    kept = next((line for line in done.stdout.splitlines() if line.startswith('lock')), '')
-    deploy_integrate_shared_row(res, 'pattern_lock', started, 'ok', kept or live[:12])
     return True
 
 

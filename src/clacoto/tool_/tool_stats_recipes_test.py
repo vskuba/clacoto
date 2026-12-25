@@ -175,6 +175,22 @@ def test_store_backed_recipe_reads_from_outcome_store(tmp_path, monkeypatch):
     assert '.clacoto/memory/' in chain['path']
 
 
+def test_recipe_saved_event_buckets_on_its_day(tmp_path):
+    """A `recipe.saved` journal event counts `saved` on its own day, under the cwd's project,
+    with its intent in the item meta — no store scan needed to date a save."""
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    saved = {'v': 1, 't': NOW - 86400 * 2, 'kind': 'recipe.saved', 'session': 's1',
+             'project': 'proj', 'cwd': str(proj),
+             'payload': {'intent': 'abc123', 'task': 'capture then check', 'why': 'order',
+                         'steps': 2}}
+    data, items = tool_stats_recipes_collect([], [], str(proj), NOW, journal=[saved])
+    day = datetime.fromtimestamp(NOW - 86400 * 2).strftime('%Y-%m-%d')
+    assert any(b.get('saved') == 1 for b in data[day].values())
+    assert items['saved']['abc123']['task'] == 'capture then check'
+    assert items['saved']['abc123']['project'] in ('proj', 'Other')
+
+
 def test_memory_record_is_not_a_saved_recipe(tmp_path):
     """Bug 6 (owner 20.12): a trusted OUTCOME record whose steps do not resolve to 2+ tools is
     outcome memory — it never counts as a saved recipe, never enters areas or the roster. The 25

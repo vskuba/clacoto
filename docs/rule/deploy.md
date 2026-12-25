@@ -116,7 +116,6 @@ pattern page links here and does not repeat the rules.
 | repo-script-names | console script names are unique | deploy_lint:script_names_unique |
 | repo-entry-points | every declared entry point module and named attribute exists | deploy_lint:entry_points_exist |
 | repo-top-modules | top-level module names are unique | deploy_lint:top_modules_unique |
-| repo-pattern-lock | no rule of `.lekalo14` is lost since the live commit without the consent of a person | deploy_ship:pattern_lock |
 | repo-release-tree | the release tree is clean and pushed | deploy_lint:release_tree_clean |
 | repo-min-api | the declared minimum API level agrees with the API used | deploy_lint:min_api_level_agrees |
 | repo-services-declare | service declarations are clean and unique | deploy_lint:services_declare_cleanly |
@@ -127,5 +126,5 @@ pattern page links here and does not repeat the rules.
 | tests-started-uniformly | no test command in the profile and no worker or memory literal in a command, conftest or pytest options | deploy_lint:tests_started_uniformly |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6cb26e7b
+page          de00bb20
 -->

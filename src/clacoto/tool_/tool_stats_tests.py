@@ -45,16 +45,18 @@ pid) and, over the interval, the slot-wait the `tests.run` events recorded (`slo
 p95, the waited runs). The live part is a read of the pool at collection time (`tool_stats_tests_-
 slots_state`), the history part rides the day×repo buckets like every other metric.
 """
+import os
 import re
 from pathlib import Path
 
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_is_repo,
+                                           _tool_stats_main_root,
                                            _tool_stats_not_a_project_name, _tool_stats_project_index,
                                            _tool_stats_quantile, _tool_stats_repo_name,
                                            tool_stats_base_day_key)
 
 # The trigger labels a suite run carries; the per-day run counts split by them.
-TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
+TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual', 'deploy_tests')
 # The share of the run's memory cap at which the precheck says `look` — the same ratio
 # (`DEPLOY_PRECHECK_MEMORY_RATIO`), drawn here as the threshold line of the memory chart.
 TESTS_MEM_LOOK_RATIO = 0.85
@@ -203,11 +205,23 @@ def tool_stats_tests_coverage_collect(roots: list, journal: list, data: dict,
         if label and keep(label):
             repo = label
         elif label:
-            for one in roots:
-                if Path(str(one)).name == label \
-                        and keep(_tool_stats_repo_name(str(one), root=root)):
-                    repo = _tool_stats_repo_name(str(one), root=root)
-                    break
+            # A real checkout the registry does not know (a foreign repo) still answers
+            # through its folder: the event's cwd main root is a git repo, so its name is
+            # the repo — dropping it left whole projects out of the coverage percent.
+            cwd = str(event.get('cwd') or '')
+            main = _tool_stats_main_root(cwd) if cwd else ''
+            if not main and cwd and _tool_stats_is_repo(cwd):
+                main = cwd
+            if main and _tool_stats_is_repo(main):
+                # The repo's own name is its main checkout's basename — a version-dir label
+                # (an install floor) or an unregistered foreign name both resolve to it.
+                repo = os.path.basename(main.rstrip(os.sep))
+            else:
+                for one in roots:
+                    if Path(str(one)).name == label \
+                            and keep(_tool_stats_repo_name(str(one), root=root)):
+                        repo = _tool_stats_repo_name(str(one), root=root)
+                        break
         elif event.get('cwd'):
             repo = _tool_stats_repo_name(str(event.get('cwd') or ''))
             repo = repo if keep(repo) else ''

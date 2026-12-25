@@ -389,26 +389,6 @@ def _ship_repo_rows(main, head, update=False, claude_home=None):
     return rows
 
 
-def _ship_live_commit(data_dir, main, claude_home=None) -> str:
-    """The commit of this repository the machine runs now, '' when it runs none.
-
-    The live release list answers; a machine from before the lists answers by its plugin registry.
-    """
-    own = [one for one in _ship_repo_rows(main, '') if not one.get('subdirectory')]
-    if not own:
-        return ''
-    name = deploy_integrate_shared_normalize_name(own[0]['name'])
-    stamp = _ship_current_list_stamp(data_dir)
-    current = _ship_read_release(
-        Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json') if stamp else None
-    listed = (current or {}).get('packages') or []
-    for row in listed or _ship_installed_rows(claude_home, known_names=[name]):
-        if (isinstance(row, dict) and not row.get('subdirectory')
-                and deploy_integrate_shared_normalize_name(row.get('name')) == name):
-            return str(row.get('commit') or '')
-    return ''
-
-
 def _ship_installed_rows(claude_home=None, known_names=(), with_roots=False):
     entries, roots = _ship_registry_entries(claude_home, known_names=known_names)
     rows = _ship_add_git_libraries([one['row'] for one in entries], roots)

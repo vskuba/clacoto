@@ -113,6 +113,19 @@ def _lint_debt_bucket(event: dict, data: dict, items: dict,
         key = f'{rule}|{repo}'
         debt[key] = [0, t]
         metas.setdefault(key, {'short': str(rule), 'project': repo})
+    # The day's measurement facts ride the event itself, not the carry: a carried day was not
+    # measured, so it keeps no `lint_measured`/`lint_stop`/`lint_top_files` (not recorded, never
+    # a carried zero). An old event without `stop`/`top_files` reads the same way.
+    bucket['lint_measured'] = 1
+    measured = bucket.setdefault('lint_measured_repos', [])
+    raw_repo = str(payload.get('repo') or '').strip()
+    if raw_repo and raw_repo not in measured:
+        measured.append(raw_repo)
+    if 'stop' in payload:
+        bucket['lint_stop'] = int(payload.get('stop') or 0)
+    if payload.get('top_files'):
+        bucket['lint_top_files'] = {str(one.get('file')): int(one.get('count') or 0)
+                                    for one in payload['top_files'] if one.get('file')}
 
 
 def _lint_debt_carry(data: dict, now: float) -> None:

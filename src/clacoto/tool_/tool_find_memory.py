@@ -964,6 +964,13 @@ def _mark_read(root, intent: str, level: str) -> None:
             key = f'reads_{level}'
             state[key] = int(state.get(key) or 0) + 1
             state['last_read'] = time.time()
+            # The lifetime total alone cannot date a read: the same day bucket the report
+            # uses (one place, `tool_stats_base_day_key`) keeps a per-day split beside it.
+            from clacoto.tool_.tool_stats_base import tool_stats_base_day_key  # noqa: PLC0415
+            by_day = state.setdefault('reads_by_day', {})
+            if isinstance(by_day, dict):
+                day = tool_stats_base_day_key(state['last_read'])
+                by_day[day] = int(by_day.get(day) or 0) + 1
             outcome_store_local_save(root, intent, state)
     except (OSError, TypeError, ValueError):
         pass

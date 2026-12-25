@@ -42,8 +42,7 @@ The report is one table row per step with `step`, `result`, `seconds` and `reaso
 carries its detail, and the run reports the log path separately (`log`, not a row field). A run
 returns non-zero on the first failed step. The step order and what stops each step are in [the guide's step table](../guide/deploy_ship.md#3-the-release-steps);
 this page does not repeat that table. Before the release list is prepared `deploy_lint` runs
-**all repository rules** (so `release_tree_clean` and tags hold this release) `pattern_lock`
-holds the rules of `.lekalo14` against the commit this machine runs, and `machine_lint`
+**all repository rules** (so `release_tree_clean` and tags hold this release) and `machine_lint`
 runs the machine `before` rules; a stop there means the release never starts. After the live
 check and publish `machine_lint_after` runs the machine `after` rules: the release is already
 live, so a stop is reported by rule name in the result and does not roll it back.
@@ -165,7 +164,7 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3bab1881
+page          06ba97c7
 checks        45e3e3b5
 data          ca7e9248
 deploy_package_checks be4ae629

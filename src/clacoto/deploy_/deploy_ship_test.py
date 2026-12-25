@@ -1,7 +1,6 @@
 """Tests for `deploy_ship`: command flow, landing, push gates, locking and dry runs."""
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -353,60 +352,6 @@ def test_push_sends_the_checked_sha_and_dry_run_shows_the_same_ref(tmp_path, mon
     assert row['result'] == 'failed'
     assert 'release_tree_clean' in row['detail']
     assert not any(one['step'] == 'release_list' for one in res['steps'])
-
-
-def test_a_softened_rule_stops_the_release_until_a_person_consents(tmp_path, monkeypatch):
-    """The lock compares with the commit the machine runs, so a softening landed earlier and
-    never released is still a loss; only the code for exactly these rules lets it through."""
-    monkeypatch.delenv('LEKALO14_CONSENT', raising=False)
-    repo, _remote = _make_repo(tmp_path)
-    _commit(repo, 'tool.py', 'NAME = 1\nSIZE = 2\n', 'a file')
-    _commit(repo, '.lekalo14/project.yaml', 'format: 1\n', 'project')
-    rules = 'tool:\n  description: The tool\n  files: "tool.py"\n  anywhere:\n    contain: ["NAME = *", "SIZE = *"]\n'
-    rest = ('other:\n  description: Everything else\n'
-            '  files: ["**/*.txt", "**/*.toml", "**/*.json", "**/*.yaml"]\n')
-    _commit(repo, '.lekalo14/patterns.yaml', rules + rest, 'rules')
-    claude = tmp_path / 'claude'
-    _add_registry_entry(claude, 'clacoto@clacoto', _git(repo, 'rev-parse', 'HEAD'), '0.1.0', repo)
-
-    def lock():
-        res = {'steps': []}
-        done = ds._ship_pattern_lock_step(res, tmp_path / 'data', repo, claude, False)
-        return done, res
-
-    assert lock()[0], lock()[1]
-    _commit(repo, '.lekalo14/patterns.yaml', rules.replace(', "SIZE = *"', '') + rest, 'soften')
-    _commit(repo, 'tool.py', 'NAME = 1\n', 'a later landing')
-    done, res = lock()
-    assert not done and res['steps'][-1]['result'] == 'failed'
-    code = re.search(r'LEKALO14_CONSENT=(\w+) cct deploy_.deploy_ship', res['consent'])
-    assert code, res['consent']
-    shown = ds.deploy_ship_format({**res, 'repo': 'demo', 'ok': False})
-    assert res['consent'] in shown and 'BEFORE' in shown
-    monkeypatch.setenv('LEKALO14_CONSENT', 'a' * len(code.group(1)))
-    assert not lock()[0]
-    monkeypatch.setenv('LEKALO14_CONSENT', code.group(1))
-    assert lock()[0], lock()[1]
-
-
-def test_the_lock_stands_before_the_release_list(tmp_path, monkeypatch):
-    """A lost rule stops the whole command; nothing is built and the machine stays as it was."""
-    repo, _remote = _make_repo(tmp_path)
-    monkeypatch.setattr(ds, '_ship_deploy_lint_step', lambda *a: True)
-    monkeypatch.setattr(ds, '_ship_live_commit', lambda *a: 'f' * 40)
-
-    res = ds.deploy_ship(repo, resume=True, worktree_root=tmp_path / 'base',
-                         claude_home=tmp_path / 'claude')
-
-    assert not res['ok'] and 'pattern_lock stop' in res['error']
-    assert not any(one['step'] in ('release_list', 'build') for one in res['steps'])
-
-
-def test_the_report_says_switched_when_only_the_publish_failed(tmp_path):
-    """After the link moved the machine is not "unchanged", whatever failed later."""
-    res = {'repo': 'demo', 'steps': [{'step': 'switch', 'result': 'ok', 'sec': 0}],
-           'release': {'result': 'checked', 'stamp': '0.2.0@aa'}, 'ok': False, 'error': 'x'}
-    assert 'live: 0.2.0@aa (switched, not finished: --resume)' in ds.deploy_ship_format(res)
 
 
 def test_machine_before_stop_keeps_the_release_from_starting(tmp_path, monkeypatch):

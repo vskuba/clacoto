@@ -158,7 +158,7 @@ EVENTS = [
         fields=(
             EventField('gate', 'str', required=True),
             EventField('verdict', 'str', required=True,
-                       allowed=('deny', 'cancel_once', 'allow', 'ask')),
+                       allowed=('deny', 'cancel_once', 'allow', 'ask', 'second_try')),
             EventField('event', 'str', required=True),
             EventField('key', 'str', required=True),
             EventField('valve_used', 'str', required=True),
@@ -174,6 +174,17 @@ EVENTS = [
             EventField('root', 'str', required=True),
             EventField('n', 'int', required=True),
             EventField('files', 'list', required=True),
+        ),
+    ),
+    EventRecord(
+        kind='recipe.saved',
+        meaning='One recipe written to the store: its intent, the task, the reason, the step count.',
+        version=1,
+        fields=(
+            EventField('intent', 'str', required=True),
+            EventField('task', 'str', required=True),
+            EventField('why', 'str', required=True),
+            EventField('steps', 'int', required=True),
         ),
     ),
     EventRecord(
@@ -233,6 +244,7 @@ EVENTS = [
             EventField('base_repo', 'str', required=True),
             EventField('base_lock', 'str', required=True),
             EventField('batch', 'bool', required=True),
+            EventField('commits', 'int'),
             EventField('runs', 'int', required=True),
             EventField('culprits', 'str', required=True),
             EventField('skipped', 'str', required=True),
@@ -289,6 +301,8 @@ EVENTS = [
         fields=(
             EventField('repo', 'str', required=True),
             EventField('counts', 'dict', required=True),
+            EventField('stop', 'int'),
+            EventField('top_files', 'list'),
         ),
     ),
     EventRecord(

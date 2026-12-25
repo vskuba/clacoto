@@ -89,7 +89,8 @@ from pathlib import Path
 from clacoto.claude_.session.claude_session_transcript import claude_session_transcript_index
 from clacoto.clacoto.clacoto_retro import _clacoto_retro_channel_command_match
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_project_for_cwd,
-                                           _tool_stats_slot, _tool_stats_top_words)
+                                           _tool_stats_slot, _tool_stats_top_words,
+                                           tool_stats_base_day_key)
 
 # The fixed category set. EVERY tuple the model carries is aligned to these positions: the day
 # buckets, the hour buckets and the collector's cache all read `TOOL_STATS_TIME_ORDER.index(cat)`.
@@ -230,8 +231,9 @@ _TIME_NORM_TWO = ('git', 'gh', 'cct', 'cargo', 'docker', 'npm', 'npx', 'uv',
                   'pip', 'pip3', 'poetry', 'kubectl', 'systemctl', 'service', 'composer', 'make')
 # Ops kept per session in the cache — the page's table takes the longest of these over the window.
 TOOL_STATS_TIME_OPS_PER_SESSION = 8
-# Ops kept in the model at all (the top table is 10 rows; the interval switch needs a reserve).
-TOOL_STATS_TIME_OPS_KEEP = 60
+# Ops kept in the model per DAY (the top table is 10 rows; a quiet day's longest must survive
+# beside a busy day's — one lifetime top list starves every period but the busiest).
+TOOL_STATS_TIME_OPS_PER_DAY = 10
 # The normalized command heads kept per session day and category (model 32): the top rows per
 # day×project×category are 5, the cache keeps a small reserve so a later window can re-rank.
 TOOL_STATS_TIME_HEADS_KEEP = 20
@@ -678,15 +680,18 @@ def _time_cached_project(state: dict, root: str = '') -> str:
 
 
 def _time_longest(sessions: dict) -> dict:
-    """The op keys worth shipping: the `TOOL_STATS_TIME_OPS_KEEP` longest calls, by session."""
-    every = []
+    """The op keys worth shipping: the `TOOL_STATS_TIME_OPS_PER_DAY` longest calls OF EACH DAY,
+    by session — the shipping loop buckets each op on its own day, so a period shows its own
+    longest, not the busiest day's."""
+    by_day: dict = {}
     for sid, info in sessions.items():
         for op in info.get('ops') or []:
-            every.append((float(op[1]), sid, op))
-    every.sort(key=lambda one: -one[0])
+            by_day.setdefault(tool_stats_base_day_key(float(op[0])), []).append((sid, op))
     out: dict = {}
-    for _sec, sid, op in every[:TOOL_STATS_TIME_OPS_KEEP]:
-        out.setdefault(sid, []).append(op)
+    for day_ops in by_day.values():
+        day_ops.sort(key=lambda one: -float(one[1][1]))
+        for sid, op in day_ops[:TOOL_STATS_TIME_OPS_PER_DAY]:
+            out.setdefault(sid, []).append(op)
     return out
 
 

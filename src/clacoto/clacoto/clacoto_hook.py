@@ -292,6 +292,12 @@ _CLACOTO_HOOK_JOURNAL_ASSIGN = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=\S*\s+')
 CLACOTO_HOOK_RECORD_CAP_ENV = 'CLACOTO_HOOK_RECORD_CAP_MS'
 CLACOTO_HOOK_RECORD_CAP_MS = 500
 
+# Where a cancel-once gate remembers it already cancelled this session's call: the second
+# attempt passes silently, and only this state lets the dispatcher tell "the second try" from
+# an ordinary silent pass — without it the converted fraction has no numerator.
+CLACOTO_HOOK_CANCEL_FILE = 'CLACOTO_HOOK_CANCEL_FILE'
+CLACOTO_HOOK_CANCEL_KEEP = 200
+
 
 
 def clacoto_hook_parse_target(arg: str):
@@ -679,6 +685,57 @@ def _clacoto_hook_check_one(entry: dict, event: str, kind: str, data: dict, gate
     return answer, '', (time.monotonic() - began) * 1000
 
 
+def _clacoto_hook_cancel_path():
+    """The pending-cancel state file: `CLACOTO_HOOK_CANCEL_FILE` or the cache home."""
+    from pathlib import Path
+    named = str(os.environ.get(CLACOTO_HOOK_CANCEL_FILE) or '').strip()
+    return Path(named) if named else Path.home() / '.cache' / 'clacoto' / 'hook_cancel_once.json'
+
+
+def _clacoto_hook_cancel_read() -> dict:
+    """The pending cancels by `session\\0gate\\0key` → epoch; `{}` when absent or unreadable."""
+    try:
+        return json.loads(_clacoto_hook_cancel_path().read_text(encoding='utf-8')) \
+            if _clacoto_hook_cancel_path().is_file() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _clacoto_hook_cancel_write(state: dict) -> None:
+    """Persist the pending cancels, newest first and capped — the state is a hint, not a log."""
+    try:
+        path = _clacoto_hook_cancel_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        trimmed = dict(sorted(state.items(), key=lambda one: -one[1])[:CLACOTO_HOOK_CANCEL_KEEP])
+        path.write_text(json.dumps(trimmed), encoding='utf-8')
+    except OSError:
+        pass
+
+
+def _clacoto_hook_cancel_mark(name: str, data: dict) -> str:
+    """One call of one gate in one session: the written path, or the digest of the whole command.
+
+    The journal key of a command is its first word, so two different `git` commands share it; a
+    second try is the SAME command again. The digest keeps the command itself out of the file.
+    """
+    import hashlib
+    tool_input = (data or {}).get('tool_input')
+    command = str(tool_input.get('command') or '') if isinstance(tool_input, dict) else ''
+    target = hashlib.sha256(command.encode('utf-8', 'replace')).hexdigest() if command \
+        else _clacoto_hook_journal_key(data)
+    return f"{str((data or {}).get('session_id') or '')}\x00{name}\x00{target}"
+
+
+def _clacoto_hook_cancel_spend(mark: str) -> bool:
+    """Whether this call was cancelled before; the memory of it is used up by the answer."""
+    state = _clacoto_hook_cancel_read()
+    if mark not in state:
+        return False
+    del state[mark]
+    _clacoto_hook_cancel_write(state)
+    return True
+
+
 def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
                                data: dict, answer, why: str) -> None:
     """One `gate.decision` journal event beside the merged answer — the verdict, never the body.
@@ -686,11 +743,13 @@ def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
     The dispatcher is the one place that sees every check's raw answer, so the journaling
     lives here instead of in each gate. What lands: the check's name, the verdict
     (`deny`; `cancel_once` for a row whose deny is the one cancel of the episode; `allow`;
-    `ask`), the event, the decision target (`key`: a written path, or a command reduced to
+    `ask`; `second_try` for the silent pass that follows a `cancel_once` on the same call),
+    the event, the decision target (`key`: a written path, or a command reduced to
     its first token — never a prompt, never the rest of a command), and the valve that
-    released the gate, if a valve decided. A silent pass and a check's own crash write
-    nothing — one is the absence of a decision, the other is on `stderr`. The gate's reason
-    text never rides along: the reason a call stopped is readable from the gate by name.
+    released the gate, if a valve decided. A silent pass on a gate that never cancelled
+    writes nothing — the absence of a decision; a check's own crash is on `stderr`. The
+    gate's reason text never rides along: the reason a call stopped is readable from the
+    gate by name.
 
     Failure-soft and import-lazy: the common no-decision path stays a few dict reads.
     """
@@ -712,8 +771,21 @@ def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
                 valve = str(entry['valve'])                 # the answer names its own release
     elif why.startswith('valve '):                          # the valve decided in the gate's place
         verdict, valve = 'allow', str(entry.get('valve') or '')
+    elif not why and entry.get('cancel_once'):
+        # A silent pass: the second try of a call this gate already cancelled once — only
+        # the pending state (written at the `cancel_once` below) tells it from a plain pass.
+        if not _clacoto_hook_cancel_spend(_clacoto_hook_cancel_mark(name, data)):
+            return
+        verdict = 'second_try'
     else:
         return
+
+    if verdict == 'cancel_once':
+        state = _clacoto_hook_cancel_read()
+        state[_clacoto_hook_cancel_mark(name, data)] = time.time()
+        _clacoto_hook_cancel_write(state)
+    elif verdict in ('deny', 'allow', 'ask') and entry.get('cancel_once'):
+        _clacoto_hook_cancel_spend(_clacoto_hook_cancel_mark(name, data))
 
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append

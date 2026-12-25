@@ -118,6 +118,9 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
                 'avoid': str(record.avoid or ''), 'guard': str(record.guard or ''),
                 'queries': [str(q) for q in wordings if q],
                 'reads': int(state.get('reads') or 0),
+                'reads_by_day': {str(day): int(n or 0) for day, n in
+                                 (state.get('reads_by_day') or {}).items()
+                                 if isinstance(state.get('reads_by_day'), dict)},
                 'reads_exact': int(state.get('reads_exact') or 0),
                 'reads_similar': int(state.get('reads_similar') or 0),
                 'reads_draft': int(state.get('reads_draft') or 0),

@@ -29,6 +29,27 @@ NOW = tool_stable_test_clock_now()
 DAY = '2026-12-10'
 
 
+def test_time_longest_keeps_the_top_ops_of_each_day():
+    """The longest ops ship per DAY, not as one lifetime top list: a quiet day's longest
+    survive beside a busy day's, capped per day, in descending seconds."""
+    from clacoto.tool_.tool_stats_time import _time_longest, TOOL_STATS_TIME_OPS_PER_DAY
+    from clacoto.tool_.tool_stats_base import tool_stats_base_day_key
+    day1 = NOW - 86400 * 2
+    day2 = NOW - 86400
+    sessions = {'sess-1': {'ops': [[day1 + 100 * i, 100.0 + i, 0, f'cmd-{i}']
+                                   for i in range(15)]
+                           + [[day2 + 100 * i, 200.0 + i, 0, f'busy-{i}'] for i in range(15)]}}
+    kept = _time_longest(sessions)['sess-1']
+    by_day = {}
+    for op in kept:
+        by_day.setdefault(tool_stats_base_day_key(op[0]), []).append(op)
+    assert set(by_day) == {tool_stats_base_day_key(day1), tool_stats_base_day_key(day2)}
+    for day, ops in by_day.items():
+        assert len(ops) == TOOL_STATS_TIME_OPS_PER_DAY
+        assert [op[1] for op in ops] == sorted((op[1] for op in ops), reverse=True)
+    assert by_day[tool_stats_base_day_key(day1)][0][3] == 'cmd-14'  # the day's own longest survives
+
+
 # ── the classifier table ─────────────────────────────────────────────────────────────────────────
 
 def test_classify_the_named_shapes():

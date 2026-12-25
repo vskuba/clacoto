@@ -57,7 +57,7 @@ kind fallback.
 report model's shapes: `data[day][project]` holds the day's numeric metrics (`day` is `YYYY-MM-DD`),
 `items` the static item metadata a `table`/`list`/`funnel` widget reads. `window` carries
 `{since, until, days, now, project, root}` so the section filters to the same interval and project
-as the base, and `project_of(folder)`, the report's own rule that names the project of a folder. The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`) is the
+as the base. The widget vocabulary (`kpi`, `timeseries`, `bar`, `table`, `list`, `funnel`) is the
 discovered report page's one layout (the `clacoto.stats_renderer` page's `tool_report.html`); a
 section is data + widget specs, never template code, so a new section inherits the layout, the
 interval switch, the comparison and the project filter for free.

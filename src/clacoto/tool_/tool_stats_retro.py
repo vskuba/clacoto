@@ -346,6 +346,11 @@ def tool_stats_retro_decisions(events: list, root: str = '', until: float = 0.0,
     report = tool_usage_decisions(scoped_events, tool_usage_decisions_inventory(root), signals,
                                   tool_usage_decisions_state_load(), days=0, scope=scope,
                                   projects=projects, light=False)
+    if scope == 'project' and project:
+        # The engine still clusters machine-wide (a decision is one need across projects);
+        # the scope keeps the rows whose evidence names this project — by name, not by count —
+        # and re-derives the counts from the kept rows.
+        report = _retro_scope_report(report, project)
     if not universal:
         report = _retro_drop_universal(report)
     if not show_queries:
@@ -404,6 +409,34 @@ def tool_stats_retro_propose(projects, text: str = '') -> tuple:
 
 
 _RETRO_DECISIONS_MEMO: dict = {}   # one slot: {key, ids, report} — the day and hour passes share
+
+
+def _retro_scope_report(report: dict, project: str) -> dict:
+    """One project's slice of a machine-wide decisions report: rows whose evidence names it.
+
+    Search: retro scope report, decisions by project, scope report counts
+
+    `project_names` (engine) names the projects behind every row; rows that do not name the
+    project drop out of every list and the counts are re-derived from what stays — a scope
+    never repeats another project's decisions.
+    """
+    from clacoto.tool_.tool_usage_decisions import _counts
+    keep = lambda rows: [d for d in rows if project in (d.get('project_names') or [])]  # noqa: E731
+    active = keep(report.get('decisions') or [])
+    ready = keep(report.get('ready_to_close') or [])
+    settled = keep(report.get('settled') or [])
+    archived = keep(report.get('archived') or [])
+    counts = _counts(active)
+    counts['ready_to_close'] = len(ready)
+    counts['accepted'] = sum(1 for d in settled if d['status'] == 'accepted')
+    counts['done'] = sum(1 for d in settled if d['status'] == 'done')
+    counts['settled'] = len(settled)
+    counts['archived'] = len(archived)
+    counts['by_source'] = {
+        key: sum(1 for d in active if key in ((d.get('evidence') or {})))
+        for key in ('search_journal', 'contributed', 'run_journal', 'inventory', 'memory')}
+    return {**report, 'decisions': active, 'ready_to_close': ready, 'settled': settled,
+            'archived': archived, 'counts': counts}
 
 
 def _retro_hide_text(text: str) -> str:

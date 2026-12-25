@@ -301,6 +301,34 @@ def test_slot_waits_bucket_from_the_run_events():
     assert sorted(totals['durs']) == [15.4, 62.0]
 
 
+def test_deploy_tests_trigger_counts_as_a_full_run_of_its_repo():
+    """A `deploy_tests` run is a full run of the repo it ran in, under its own trigger — not
+    folded into manual, and its fast/slot facts ride the same bucket."""
+    data, items = {}, {}
+    tst.tool_stats_tests_collect([_run(NOW - 3600, trigger='deploy_tests', fast=True,
+                                       slot_wait_s=5.0, seconds=42.0)], data, items)
+    bucket = data[sorted(data)[-1]]['clacoto']
+    assert bucket['runs_deploy_tests'] == 1 and bucket['runs_full'] == 1
+    assert bucket.get('runs_manual', 0) == 0
+    assert bucket['tool_durs']['full'] == [42.0] and bucket['tool_durs']['fast'] == [42.0]
+    assert bucket['wait_runs'] == 1
+
+
+def test_coverage_event_lands_via_its_cwd_repo_when_the_label_is_not_in_the_index(tmp_path):
+    """A coverage snapshot for a real checkout the registry does not know (a foreign repo)
+    lands under the repo its cwd resolves to — the label alone would have dropped it."""
+    repo = tmp_path / 'shop-service'
+    repo.mkdir()
+    (repo / '.git').mkdir()
+    event = {'v': 1, 't': NOW - 86400, 'kind': 'tests.coverage', 'session': 's1',
+             'project': 'shop-service', 'cwd': str(repo),
+             'payload': {'repo': 'shop-service', 'tested': 59, 'total': 64, 'pct': 92.2}}
+    data, items = {}, {}
+    tst.tool_stats_tests_coverage_collect([], [event], data, now=NOW, root=str(tmp_path))
+    day = sorted(data)[0]
+    assert data[day]['shop-service'] == {'cov_tested': 59, 'cov_total': 64}
+
+
 def test_slots_widget_spec_and_live_pool_state(tmp_path, monkeypatch):
     """The Tests section carries the `slots` widget; its `state` is the live pool: the cap with
     its source, the busy holders (repo, branch, pid, age) — read at collection, machine-wide.
@@ -502,7 +530,7 @@ def test_review_named_planned_blocks_are_hidden_by_default():
             if w.get('hidden') is True:
                 hidden.append((sid, w['id']))
     assert set(hidden) == {('clacoto', 'fast_cmp'), ('code_lint', 'stop_look'),
-                           ('code_lint', 'top_files'), ('hooks', 'second_try')}
+                           ('code_lint', 'top_files')}
     for sid, wid in hidden:
         assert any(w['id'] == wid for w in sections[sid]['widgets']), wid
 

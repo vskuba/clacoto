@@ -1021,7 +1021,7 @@ def test_model_hooks_verdicts_and_valves(tmp_path):
     assert m['denies'] == 2 and m['asks'] == 1 and m['cancel_once'] == 1 and m['valves'] == 1
     assert m['stray_events'] == 1
     # row: deny, ask, cancel, allow, valve, searched, converted, followed (data bug 7 widened it)
-    assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0]
+    assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]
     assert agg['items']['valve_names']['CLAUDE_GATE_DEPLOY_PASS'] == [1]
     assert agg['items']['stray_facts']['reminder'] == [1]
 
@@ -1037,15 +1037,14 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     deny_pipe = next(w for w in next(s for s in model['sections'] if s['id'] == 'hooks')['widgets']
                      if w['id'] == 'deny_pipe')
     assert [s['metric'] for s in deny_pipe['stages'] if 'metric' in s] == \
-        ['denies', 'searched', 'followed']
-    assert deny_pipe['stages'][-1].get('planned')     # the second try: an honest NEW DATA stage
+        ['denies', 'searched', 'followed', 'second_try']
     # Data bug 7 (owner 20.12): the funnel counts stand on the GATE row, and every base gate
     # declares what it asks for; the same gate's denies that were searched/converted/paid-for
     # by its own ask no longer hide inside a day-only number.
     g = _tool_stats_aggregate(model, 'hooks', model['days'])['items']['gates']
-    assert g['find_first'] == [1, 0, 0, 0, 0, 1, 1, 1]     # the search gate: searched and answered
-    assert g['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0]         # redirect: its tool never ran after the deny
-    assert g['tool_exists'] == [0, 0, 1, 0, 0, 0, 0, 0]    # cancel-once is its own slot, not a deny
+    assert g['find_first'] == [1, 0, 0, 0, 0, 1, 1, 1, 0]  # the search gate: searched and answered
+    assert g['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]      # redirect: its tool never ran after the deny
+    assert g['tool_exists'] == [0, 0, 1, 0, 0, 0, 0, 0, 0] # cancel-once is its own slot, not a deny
     meta = next(s for s in model['sections'] if s['id'] == 'hooks')['items']['gates']
     assert meta['find_first'] == {'asks': 'ask the search before acting', 'follow': 'search',
                                   'owner': 'clacoto', 'kind': 'search', 'budget_ms': 100,
@@ -1075,12 +1074,15 @@ def test_hooks_page_names_gate_asks_and_puts_a_hook_block_under_denies(tmp_path)
 
     journal = _write(tmp_path, 'loop_journal.jsonl', [
         gate('loop', 'deny', NOW - 300),
-        gate('loop', 'cancel_once', NOW - 200)])
+        gate('loop', 'cancel_once', NOW - 200),
+        gate('loop', 'second_try', NOW - 100)])
     model = _model_j(tmp_path, journal_path=journal)
     agg = _tool_stats_aggregate(model, 'hooks', model['days'])
     # model 34: a cancel-once is the gate's one cancel, not a deny — it never joins slot 0.
     assert agg['items']['gates']['loop'][:3] == [1, 0, 1]     # deny, ask, cancel-once
+    assert agg['items']['gates']['loop'][8] == 1              # the second try, its own slot
     assert agg['metrics'].get('asks', 0) == 0
+    assert agg['metrics']['second_try'] == 1
 
 
 def test_model_deploy_run_ids_split_back_to_back_runs(tmp_path):
@@ -1118,6 +1120,64 @@ def test_model_deploy_run_ids_split_back_to_back_runs(tmp_path):
                                tokens_cache_path=str(tmp_path / 't2.json'))
     ml = _tool_stats_aggregate(model_l, 'deploy', model_l['days'])['metrics']
     assert ml['runs'] == 1 and ml['lands'] == 2            # the merged-run contradiction, kept for history
+
+
+def test_model_ranking_miss_carries_its_day(tmp_path):
+    """A ranking miss (found X, ran a different Y in the same namespace) lands in its day bucket
+    and its item meta names the day it first appeared and the last day it appeared."""
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    usage = _write(tmp_path, 'usage-rank.jsonl', [
+        {'t': NOW - 7200, 'kind': 'find', 'project': 'proj', 'session': 's1',
+         'cwd': str(proj), 'query': 'ranking miss query',
+         'hits': ['clacoto.tool_.alpha'], 'shown': ['clacoto.tool_.alpha'], 'n': 1,
+         'weak': False},
+        {'t': NOW - 7100, 'kind': 'run', 'project': 'proj', 'session': 's1',
+         'cwd': str(proj), 'name': 'clacoto.tool_.beta', 'rc': 0, 'sec': 1.0},
+    ])
+    model = _model(tmp_path, usage_path=usage, root=str(proj))
+    search = next(s for s in model['sections'] if s['id'] == 'search')
+    day = tool_stats_base_day_key(NOW - 7200)
+    buckets = search['data'][day]
+    assert any(b.get('ranking_misses') == 1 for b in buckets.values())
+    rows = search['items']['ranking']
+    assert len(rows) == 1
+    meta = next(iter(rows.values()))
+    assert meta['day'] == day and meta['last_day'] == day
+    assert meta['found'] == 'clacoto.tool_.alpha' and meta['used'] == 'tool_.beta'
+
+
+def test_model_deploy_run_carries_commits_and_first_failure(tmp_path):
+    """A run with `commits` and a failed step names its first failure and its first
+    error line. Old rows without the fields read
+    the same way minus the facts — no invented commit count."""
+    rows = [
+        {'v': 1, 't': NOW - 600, 'kind': 'deploy.integrate', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'repo': 'proj', 'run': 'r1', 'step': 'pick', 'result': 'ok', 'seconds': 1.0,
+                     'ok': True, 'log': '', 'commits': 3, 'reason': '', 'error': ''}},
+        {'v': 1, 't': NOW - 590, 'kind': 'deploy.integrate', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'repo': 'proj', 'run': 'r1', 'step': 'test', 'result': 'fail', 'seconds': 40.0,
+                     'ok': False, 'log': '', 'commits': 3, 'reason': 'suite',
+                     'error': 'FAILED tests_x.py::test_it - boom\nsecond line'}},
+        {'v': 1, 't': NOW - 580, 'kind': 'deploy.integrate', 'session': 's1', 'project': 'proj',
+         'cwd': str(tmp_path / 'proj'),
+         'payload': {'repo': 'proj', 'run': 'r1', 'step': 'land', 'result': 'skip', 'seconds': 0.0,
+                     'ok': False, 'log': '', 'commits': 3, 'reason': '', 'error': ''}},
+    ]
+    journal = _write(tmp_path, 'j-commits.jsonl', rows)
+    model = tool_stats_model(days=7, root=str(tmp_path / 'proj'), now=NOW, catalog=CATALOG,
+                             usage_path=_write(tmp_path, 'u-c.jsonl', []),
+                             recipes_path=_write(tmp_path, 'r-c.jsonl', []),
+                             missing_path=_write(tmp_path, 'm-c.jsonl', []),
+                             journal_path=journal, roster=[],
+                             tokens_cache_path=str(tmp_path / 't-c.json'))
+    agg = _tool_stats_aggregate(model, 'deploy', model['days'])
+    assert agg['metrics']['commits'] == 3
+    assert agg['items']['fail_steps']['test|proj'][0] == 1
+    deploy = next(s for s in model['sections'] if s['id'] == 'deploy')
+    assert deploy['items']['fail_steps']['test|proj']['error'] == 'FAILED tests_x.py::test_it - boom'
 
 
 def test_model_deploy_runs_steps_lands(tmp_path):
@@ -1258,19 +1318,6 @@ def test_model_tool_short_label_and_tooltip_key(tmp_path):
     meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
     assert 'logs_.logs_' in meta
     assert meta['logs_.logs_']['short'] == 'logs_'
-
-
-def test_an_extension_section_is_handed_the_rule_that_names_a_project(tmp_path, monkeypatch):
-    """The window carries `project_of`: an extension files its rows under the same project names
-    as the report and imports nothing private of the core."""
-    seen = {}
-    monkeypatch.setattr('clacoto.tool_.tool_stats.clacoto_stats_sections_collect',
-                        lambda window: seen.update(window) or [])
-    _model(tmp_path)
-    folder = tmp_path / 'shop'
-    folder.mkdir()
-    subprocess.run(['git', 'init', '-q', str(folder)], check=True)
-    assert seen['project_of'](str(folder)) == _tool_stats_project_for_cwd(str(folder), seen['root'])
 
 
 def test_model_origin_three_valued(tmp_path, monkeypatch):

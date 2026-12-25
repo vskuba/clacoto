@@ -135,10 +135,11 @@ tests_install_guard.tests_install_guard_install()
 CLACOTO_BENCH_MARKER = 'clacoto_bench'
 # The env switch running the bench level inside a full run; read at configure, before the drop.
 TESTS_BENCH_ENV = 'CLACOTO_TESTS_BENCH'
-# The launcher marks who started the suite: integrate / precheck set it when they run pytest;
-# a bare `pytest` carries nothing and reads 'manual'. Captured at configure, before the env drop.
+# The launcher marks who started the suite: integrate / precheck / deploy_tests set it when
+# they run pytest; a bare `pytest` carries nothing and reads 'manual'. Captured at configure,
+# before the env drop.
 TESTS_RUN_TRIGGER_ENV = 'CLACOTO_TESTS_TRIGGER'
-TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual')
+TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual', 'deploy_tests')
 # The launcher marks a SELECTED run: `deploy_integrate --fast` sets it only when its
 # `code_deps_tests` selection actually reached the command (paths appended); a FULL decision
 # falls back to the whole suite and carries no mark. Read at configure, before the env drop.
