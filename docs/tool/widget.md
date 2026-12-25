@@ -18,6 +18,8 @@ The proof is the test that draws every sample of the four hooks byte for byte:
 python -m pytest -q src/clacoto/widget_/tests/widget_proof_test.py
 ```
 
+`widget_proof.py` proves samples declared by file name; its own test uses invented hooks.
+
 ## 2. The two steps
 
 **Step 1 — the widget.** A hook builds a `Widget` from ready parts (`widget.py`): a `Title`
@@ -66,8 +68,9 @@ draws byte for byte against its `.ans` file.
   `hook_widgets.json` are the proof, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          04ff4aa8
+page          1f52a9e5
 widget        edebaf2e  unverified
 widget_plain  246fec95  unverified
+widget_proof  7b544e2d  unverified
 widget_terminal 5934abfd  unverified
 -->
