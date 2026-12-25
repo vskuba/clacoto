@@ -56,7 +56,7 @@ The hook decides the verdict, the percent and the wording; the parts say what to
 widget's `state` records the approved speaking state or `silent`; the draw decides the colour.
 
 `widget_proof(folder, widgets)` declares samples by file name: `<hook id>_<state>.json`
-beside `<hook id>_<state>.ans`, and one `<hook id>_silent.json` without an `.ans`. It checks
+beside `<hook id>_<state>.ans`, and one `<hook id>_silent.json` with an empty `.ans`. It checks
 the widget state matches the file name, the drawn text matches `.ans` byte for byte, every
 `.json` has its `.ans` and every `.ans` its `.json`, every file belongs to a hook of the map,
 and every hook has at least one speaking sample and exactly one silent sample without parts.
@@ -75,9 +75,9 @@ hook decision, not a look.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          55750d20
+page          4efab6bf
 widget        edebaf2e  unverified
 widget_plain  246fec95  unverified
-widget_proof  7b544e2d  unverified
+widget_proof  8ef4143a  unverified
 widget_terminal 5934abfd  unverified
 -->

@@ -4,7 +4,7 @@ Search: widget proof, hook widget sample proof, approved look byte for byte, sil
 Documentation: widget
 
 A sample is `<hook id>_<state>.json` beside its expected draw `<hook id>_<state>.ans`.
-The silent sample is `<hook id>_silent.json` without an `.ans`; its widget has no parts.
+The silent sample is `<hook id>_silent.json` with an empty `.ans`; its widget has no parts.
 `widget_proof(folder, widgets)` returns the list of problems, empty when every sample is proven.
 """
 
@@ -54,14 +54,10 @@ def widget_proof(folder, widgets) -> list:
     for (hook, state), paths in sorted(rows.items()):
         json_path = paths.get('json')
         ans_path = paths.get('ans')
-        if state == 'silent':
-            if ans_path is not None:
-                problems.append(f'{hook}/{state}: silent sample must not have an .ans')
-        else:
-            if json_path is None:
-                problems.append(f'{hook}/{state}: .ans has no .json')
-            if ans_path is None:
-                problems.append(f'{hook}/{state}: .json has no .ans')
+        if json_path is None:
+            problems.append(f'{hook}/{state}: .ans has no .json')
+        if ans_path is None:
+            problems.append(f'{hook}/{state}: .json has no .ans')
         if json_path is None:
             continue
         try:
@@ -77,11 +73,8 @@ def widget_proof(folder, widgets) -> list:
         got_state = str(getattr(widget, 'state', ''))
         if got_state != state:
             problems.append(f'{hook}/{state}: widget state is {got_state!r}, expected {state!r}')
-        if state == 'silent':
-            parts = getattr(widget, 'parts', ())
-            if parts:
-                problems.append(f'{hook}/{state}: silent sample has parts')
-            continue
+        if state == 'silent' and getattr(widget, 'parts', ()):
+            problems.append(f'{hook}/{state}: silent sample has parts')
         if ans_path is None:
             continue
         color = payload.get('color') if isinstance(payload, dict) and 'color' in payload else False

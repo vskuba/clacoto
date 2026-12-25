@@ -1,7 +1,7 @@
 """Proof of the approved core hook looks: one sample family per hook, declared by file name.
 
 Every sample is `widgets/<hook id>_<state>.json` beside its expected draw `.ans`; the single
-silent sample is `<hook id>_silent.json` without an `.ans`. `widget_proof` checks the file
+silent sample is `<hook id>_silent.json` with an empty `.ans`. `widget_proof` checks the file
 names, the widget states, the exact bytes and that every hook has both a speaking and a silent
 sample. The owner-approved three-step recipe and the old data without bars are still named here.
 

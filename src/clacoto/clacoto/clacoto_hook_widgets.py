@@ -5,7 +5,7 @@ was approved? The pieces live here, in the core, and never name an extension:
 
 * the **core samples** — the core declares an approved look by file name beside its widgets:
   `<hook id>_<state>.json` with `<hook id>_<state>.ans`, and one `<hook id>_silent.json`
-  without an `.ans`. `widget_proof` proves those samples byte for byte.
+  with an empty `.ans`. `widget_proof` proves those samples byte for byte.
 * the **contract** — a small JSON declaration in an add-on's own repository, beside its hook
   renderers (`hooks/**/hook_widgets.json`). One declaration per plugin: the hooks a human sees,
   the renderer function of each, and its samples (a fixed input file and an exact golden output

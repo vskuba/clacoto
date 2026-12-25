@@ -78,13 +78,13 @@ def test_every_hook_needs_a_speaking_and_exactly_one_silent_sample(tmp_path):
                for one in widget_proof(folder2, _widgets()))
 
 
-def test_a_silent_sample_has_no_parts_and_no_ans(tmp_path):
-    """A silent sample whose widget has parts or whose .ans exists is a problem."""
+def test_a_silent_sample_has_no_parts_and_an_empty_ans(tmp_path):
+    """A silent sample whose widget has parts, or whose .ans carries a text, is a problem."""
     folder = _folder(tmp_path)
     _write_silent(folder, 'demo')
     _write(folder, 'demo_plain', {'state': 'plain', 'text': 'hello'}, 'hello')
-    (folder / 'demo_silent.ans').write_text('', encoding='utf-8')
-    assert any('must not have an .ans' in one for one in widget_proof(folder, _widgets()))
+    (folder / 'demo_silent.ans').write_text('noise', encoding='utf-8')
+    assert any('drawn text differs from demo_silent.ans' in one for one in widget_proof(folder, _widgets()))
     widgets = _widgets()
     widgets['demo'] = lambda payload: Widget(state='silent', parts=(Text(text='noise'),))
     folder2 = _folder(tmp_path / 'second')
@@ -131,6 +131,7 @@ def _write(folder, stem, payload, expected):
 
 
 def _write_silent(folder, hook):
-    """Write the single silent sample of `hook`, without an .ans file."""
+    """Write the single silent sample of `hook`, with its empty .ans file."""
     (folder / f'{hook}_silent.json').write_text(json.dumps({'silent': True}), encoding='utf-8')
+    (folder / f'{hook}_silent.ans').write_text('', encoding='utf-8')
 

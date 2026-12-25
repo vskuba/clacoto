@@ -51,7 +51,7 @@ record, which always leaves one). `every:<Event>` is what `hooks/hooks.json` sta
 fits, then the tables of every switched-on add-on with a `hooks/registry.json`, each under its
 own time limit, and joins the answers; all stop reasons are shown together. The core's own
 approved looks are declared by file name beside its widgets: `<hook id>_<state>.json` with
-the exact `<hook id>_<state>.ans`, and one `<hook id>_silent.json` without an `.ans`;
+the exact `<hook id>_<state>.ans`, and one `<hook id>_silent.json` with an empty `.ans`;
 `widget_proof(folder, widgets)` proves those samples. An add-on still declares its looks in
 `hooks/**/hook_widgets.json`; the widgets reader discovers that declaration, renders the
 fixed input with the current renderer and compares it with the golden output: `match`,
@@ -81,8 +81,8 @@ regenerates a speaking golden after an approved change; the real output record l
    `differs` result names the differing lines; approve and bless, or fix the renderer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ba34627c
+page          683dbd12
 clacoto_hook  f0395ada
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets b2213324
+clacoto_hook_widgets ffa2a51a
 -->
