@@ -105,22 +105,32 @@ def project_registry_is_installed(root) -> str:
 
 
 def project_registry_read(path=None) -> dict:
-    """The registry file as `{version, projects: {root: {name, registered}}}`; missing or broken — empty.
+    """The registry file as `{version, projects, declined}`; missing or broken — empty.
 
-    Search: read projects registry, registry file shape, version projects.
+    Search: read projects registry, registry file shape, version projects, declined projects.
+
+    An old file without `declined` reads as an empty declined map; a malformed row is
+    ignored in both maps so one bad entry does not hide the rest.
     """
+    empty = {'version': PROJECT_REGISTRY_VERSION, 'projects': {}, 'declined': {}}
     try:
         data = json.loads(project_registry_file(path).read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        return {'version': PROJECT_REGISTRY_VERSION, 'projects': {}}
+        return empty
     if not isinstance(data, dict) or not isinstance(data.get('projects'), dict):
-        return {'version': PROJECT_REGISTRY_VERSION, 'projects': {}}
+        return empty
     projects = {}
     for root, row in data['projects'].items():
         if isinstance(row, dict) and row.get('name'):
             projects[str(root)] = {'name': str(row['name']),
                                    'registered': row.get('registered', 0)}
-    return {'version': PROJECT_REGISTRY_VERSION, 'projects': projects}
+    declined = {}
+    raw_declined = data.get('declined')
+    if isinstance(raw_declined, dict):
+        for root, row in raw_declined.items():
+            if isinstance(row, dict):
+                declined[str(root)] = {'asked': row.get('asked', 0)}
+    return {'version': PROJECT_REGISTRY_VERSION, 'projects': projects, 'declined': declined}
 
 
 def project_registry_register(root, path=None, now=None) -> str:
@@ -144,10 +154,58 @@ def project_registry_register(root, path=None, now=None) -> str:
                 'registered': row['registered'] if row and row.get('registered') else
                 (float(now) if now is not None else time.time()),
             }
+            data['declined'].pop(main, None)   # an init answer wins over an old no
             _project_registry_write(target, data)
     except OSError:
         return ''
     return main
+
+
+def project_registry_decline(root, path=None, now=None) -> str:
+    """Keep a person's no for a git checkout outside the repository; return its main root or ''.
+
+    Search: decline clacoto project, remember no answer, never offer this repository again.
+
+    The row lives in the machine file under the main checkout, so a linked worktree of
+    the same repository is declined too. A folder outside git answers '' and writes
+    nothing. The stamp is `asked`, the moment the answer was recorded.
+    """
+    main = project_registry_main_root(root)
+    if not main:
+        return ''
+    target = project_registry_file(path)
+    try:
+        with project_registry_lock(target):
+            data = project_registry_read(path)
+            data['declined'][main] = {
+                'asked': float(now) if now is not None else time.time(),
+            }
+            _project_registry_write(target, data)
+    except OSError:
+        return ''
+    return main
+
+
+def project_registry_is_declined(root, path=None) -> bool:
+    """Whether the main checkout of `root` is in the declined map.
+
+    Search: is this repository declined, declined clacoto check, no answer remembered.
+
+    A root that is itself the declined main checkout answers from one read of the file
+    without a git call; a linked worktree or a subfolder resolves its main checkout first.
+    """
+    given = str(root or '').strip()
+    if not given:
+        return False
+    try:
+        real = str(Path(given).resolve())
+    except (OSError, RuntimeError):
+        return False
+    declined = project_registry_read(path)['declined']
+    if real in declined:
+        return True
+    main = project_registry_main_root(given)
+    return bool(main and main in declined)
 
 
 def project_registry_list(path=None) -> list:
@@ -191,13 +249,14 @@ def project_registry_prepare(root) -> str:
     return main
 
 
-def project_registry_session_start(cwd) -> str:
+def project_registry_session_start(cwd, path=None, data=None) -> str:
     """Register the session's project if installed and not registered; '' when nothing was done.
 
     Search: session start register project, hook registers project silently, one read no git.
 
     Common case — the session starts in the project root and the registry already
-    knows it: one read of the file, no git call. Otherwise the main checkout is
+    knows it: one read of the file, no git call. A declined root is skipped the same
+    way: the person's no is final for this session. Otherwise the main checkout is
     resolved and registered when installed. Failure-soft and silent: a hook that
     cannot register does not break the session.
     """
@@ -205,9 +264,10 @@ def project_registry_session_start(cwd) -> str:
         return ''
     try:
         real = str(Path(cwd).resolve())
-        if real in project_registry_read()['projects']:
+        data = project_registry_read(path) if data is None else data
+        if real in data['projects'] or real in data['declined']:
             return ''
-        return project_registry_register(cwd) or ''
+        return project_registry_register(cwd, path) or ''
     except (OSError, RuntimeError):
         return ''
 

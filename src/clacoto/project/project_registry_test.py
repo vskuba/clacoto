@@ -150,6 +150,42 @@ def test_cct_init_registers_at_its_end(tmp_path, registry, capsys):
     assert rows[0]['root'] == str(root.resolve())
 
 
+def test_decline_records_the_main_root_and_old_files_read(tmp_path, registry):
+    """Decline stamps `asked` on the main root; a file without `declined` reads as empty."""
+    root = _git_checkout(tmp_path / 'plain')
+    assert reg.project_registry_decline(root, now=123) == str(root.resolve())
+    data = json.loads(registry.read_text(encoding='utf-8'))
+    assert data['declined'] == {str(root.resolve()): {'asked': 123.0}}
+    assert reg.project_registry_is_declined(root) is True
+    registry.write_text(json.dumps({'version': 1, 'projects': {}}), encoding='utf-8')
+    assert reg.project_registry_read()['declined'] == {}
+    assert reg.project_registry_is_declined(root) is False
+
+
+def test_decline_answers_a_linked_worktree_and_ignores_non_git(tmp_path, registry):
+    """A worktree of a declined repository is declined; a folder outside git writes nothing."""
+    main = _git_checkout(tmp_path / 'acme')
+    subprocess.run(['git', '-C', str(main), 'worktree', 'add', '-q', '-b', 'card-1',
+                    str(tmp_path / 'card-1')], check=True, capture_output=True)
+    assert reg.project_registry_decline(main, now=1) == str(main.resolve())
+    assert reg.project_registry_is_declined(tmp_path / 'card-1') is True
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    assert reg.project_registry_decline(outside) == ''
+    assert reg.project_registry_is_declined(outside) is False
+
+
+def test_cct_init_removes_a_declined_row(tmp_path, registry):
+    """`cct init` in a declined repository registers it and drops the no answer."""
+    from clacoto.project.project_tools import project_tools_main
+    root = _git_checkout(tmp_path / 'fresh-app')
+    reg.project_registry_decline(root, now=10)
+    assert reg.project_registry_is_declined(root) is True
+    assert project_tools_main(['--root', str(root), 'init']) == 0
+    assert reg.project_registry_is_declined(root) is False
+    assert [row['name'] for row in reg.project_registry_list()] == ['fresh-app']
+
+
 def test_session_start_registers_once_without_git_on_repeat(tmp_path, registry,
                                                              monkeypatch):
     """Common case: already registered — one file read, no git call, no output."""
