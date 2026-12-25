@@ -69,7 +69,7 @@ the outcome hues `used`/`other`/`unclear`/`solved`/`nothing`, and the categorica
 `cat7`…`cat13`); the renderer picks the palette token by meaning, never by series index. Each of the
 Time page's thirteen categories gets one distinct kind — six ride the semantic kinds, the tail of
 seven rides the categorical ramp — so no two slices share a colour. The guard-rail pages (Tests,
-Hooks & gates, Code lint, Deploy) share one frame: verdict, goal tiles, flags and a section header
+Hooks & gates, Code lint, Deploy) share one frame: verdict, value tiles, flags and a section header
 carrying the loop number and parts.
 
 The Search section's outcome KPIs are `outcome_used` (found tool used), `outcome_other` (other tool
@@ -224,9 +224,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5747b7c8
+page          2c74aea5
 tool_stable_test_clock 48b296a7
-tool_stats    394ccfd6
+tool_stats    1fdeca4d
 tool_stats_changes bec162a6
 tool_stats_tokens 02af7c97
 -->

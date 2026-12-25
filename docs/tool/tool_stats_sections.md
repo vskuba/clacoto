@@ -17,12 +17,11 @@ Verdict, health tiles, flags, the daily load and projects. One key KPI per secti
 a tile, so a red section is visible without opening it. The flags name the page to open. The
 Overview is base-owned data; it has no collector module of its own.
 
-Goals come from the base defaults merged with `<root>/.clacoto/report_goals.json` (or the path in
-`CLACOTO_REPORT_GOALS`); a plain number replaces the whole goal shape, an unreadable or unknown
-entry keeps the defaults. The overview goals are `TOOL_STATS_OVERVIEW_GOALS` (integrate runs OK
->= 90%, denies -> search >= 25% when denies >= 10, full test runs OK >= 95%, tool runs failing
-<= 5%, not found 0, human wait <= 30%), merged by `tool_stats_overview_goals`. The Overview opens on 7d while the history is younger than
-`TOOL_STATS_SHORT_HISTORY_DAYS` (60), because a 30d pick has no previous window to compare.
+Every tile and widget states a value and its change against the previous interval; there is no
+target threshold and no install override, and no status is computed from one. Facts such as a
+failed run, a killed process, a broken file or an error stay explicit. The Overview opens on 7d while the
+history is younger than `TOOL_STATS_SHORT_HISTORY_DAYS` (60), because a 30d pick has no previous
+window to compare.
 
 ## 2. Tools
 
@@ -56,7 +55,7 @@ The `Fix` and `Forget` controls write to the record's project store. The event c
 `tool_find_outcome` and the unified journal.
 
 The memory widget rides in the `search` section; the base hands the model out (report schema
-version 41) and the plugin layout draws it. The `#search_memory` link lands on `#search` at the
+version 42) and the plugin layout draws it. The `#search_memory` link lands on `#search` at the
 card. Rows are a snapshot of trusted records, not a day flow. `tool_stats_memory_collect` walks
 `tool_usage_memory_records` of each store: the search cwds and collection root, plus the
 collection root's main checkout, the layer checkout and extensions, each resolved by
@@ -138,10 +137,9 @@ keeps `TOOL_STATS_TIME_OPS_PER_SESSION` (8) operations per session and
 `TOOL_STATS_TIME_OPS_PER_DAY` (10) longest operations per day in the model, and the normalized
 command heads keep 20 per session day and category. Background loops are counted when the watcher covers at least 6 hours and 70%
 of the session; they move to `loops_map` and leave the lead metrics. `heads` is the per-day top-five `<category>|<normalised head>` map; the classifier rules are
-`TOOL_STATS_TIME_RULES`; `__clacoto_retro_channel__` marks a configured subagent channel. Time
-goals live in `TOOL_STATS_TIME_GOALS`: `time_poll` <= 10, `time_subagent` <= 20, `time_human` <= 30,
-`time_land` <= 5, tests/shell/build/vcs <= 5, each with an amber value at 1.5x. Goals merge with
-`report_goals.json` through `tool_stats_overview_goals`.
+`TOOL_STATS_TIME_RULES`; `__clacoto_retro_channel__` marks a configured subagent channel. Each
+time tile states its value and its change against the previous interval; no target threshold is
+attached to poll, subagent, human wait, landing or the other categories.
 
 The categories and the day chart are generated from `TOOL_STATS_TIME_RULES`; `TOOL_STATS_TIME_SERIES`
 and `TOOL_STATS_TIME_CATS` name the series and categories, and a rule change raises
@@ -189,8 +187,9 @@ It reads every event, the ones of cards too, while the other numbers of the sect
 `tool_stats_tests_remarkable_collect` lists runs one by one: the latest that did not pass and the
 largest ones, each with its counts, memory, workers and the names of its failed tests.
 
-Goals: suite p95 300/450 s, memory 85/100% of cap, coverage 90/75%, suite slowing 0/150%, slot
-wait 0/500 s (`TOOL_STATS_TESTS_GOALS`). Coverage is counted from the repo's own `.py` tree and
+The section reports values and their change against the previous interval; no target threshold is
+attached to suite duration, memory, coverage, slowing or slot wait. Coverage is counted from the
+repo's own `.py` tree and
 rides `tests.coverage`; `tool_durs.partial` and `tool_durs.fast` separate partial and fast runs.
 The `deploy_tests` trigger counts as a full run of its own repo under its own name (never folded
 into `manual`), and a coverage snapshot whose label is not in the project registry still lands
@@ -207,8 +206,8 @@ interval. Each bucket also carries the total debt so the section can draw the tr
 linted on a day still stands with its last whole measurement; `last_seen_of` names the last lint
 seen, and `series_by` over `lint_debt_total` splits the carried debt by repo. The legend's window
 sums are labelled by `sum_note` — debt summed over days, not the current debt. The payoff line
-uses `delta_from_first`. Goals: debt change since first measure 0/1, fresh repos 5/2%
-(`TOOL_STATS_LINT_GOALS`).
+uses `delta_from_first`. The section reports values and their change against the previous
+interval; no target threshold is attached to debt change or fresh repos.
 
 ## 9. Hooks & gates
 
@@ -226,8 +225,9 @@ Each gate row carries `[deny, ask, cancel_once, allow, valve, searched, converte
 second_try]`; `dur_from` names the event durations for
 the median/p95 chart, and `gate.stray_file` is the stray-facts row; a gate with no declared follow shows
 silence, never a 0% score. "Valve right after deny" flags an `allow` released by a valve within 10
-minutes of a deny of the same gate in the same session. Goals: denies followed 25/10% with at
-least 10 denies, valve after deny 0/5%, hook over budget 2/5% (`TOOL_STATS_HOOKS_GOALS`).
+minutes of a deny of the same gate in the same session. The section reports values and their
+change against the previous interval; no target threshold is attached to followed denies, valve
+after deny or hook over budget.
 
 ## 10. Deploy / integrate
 
@@ -236,8 +236,9 @@ section is collected by the base from the deploy journal events. The same events
 Overview's integrate tile and the deploy flags. Legacy `deploy.integrate` step rows of one repo
 within `TOOL_STATS_DEPLOY_RUN_GAP` (600 s) group into one run; rows with the writer's own `run`
 id group by it. Failure reasons are the machine codes in `DEPLOY_INTEGRATE_REASONS` (`ref_expand`, `pick_conflict`,
-`check_failed`, `timeout`, …), with one capped error tail. Goals: land 90/75%, deploy p95
-600/900 s, fail reasoned 90/50% (`TOOL_STATS_DEPLOY_GOALS`).
+`check_failed`, `timeout`, …), with one capped error tail. The section reports values and their
+change against the previous interval; no target threshold is attached to landing, deploy duration
+or reasoned failures.
 
 ## 11. Extensions and privacy
 
@@ -264,7 +265,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          59c83e98
+page          03dfdf7f
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
