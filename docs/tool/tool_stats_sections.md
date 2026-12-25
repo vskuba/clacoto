@@ -259,9 +259,10 @@ it in words: a `clacoto-tests-*` scope is "a test run" (the layer's bucket), a
 `clacoto-probe-*` scope is "a deliberate probe" (info, no alarm, the layer's bucket), any other
 unit is its name (level bad), a kill with no unit is the machine. `items.events` holds the rows
 newest first, at most 2000, each `{t, at, area, level, project, title, detail}` with one short
-plain English sentence as the title and never the value of a secret setting. Machine facts land
-under the `Machine` project bucket: no stored fact names a project for a kernel line or a user
-unit.
+plain English sentence as the title and never the value of a secret setting. No new project
+"Machine": a machine fact that belongs to the layer — a test run, a probe, a `clacoto-*` or
+`claude-*` service — lands in the layer's bucket, and the rest lands in the existing `(host)`
+bucket, the parenthesised sentinel the dashboard keeps with every project choice.
 
 ## 11. Deploy / integrate
 
@@ -299,7 +300,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1e53f683
+page          a8a46c2b
 tool_stats_events bd22b696  unverified
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d

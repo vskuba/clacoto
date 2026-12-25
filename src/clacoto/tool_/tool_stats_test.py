@@ -2223,6 +2223,24 @@ def test_machine_events_sync_only_on_the_machine_wide_refresh(tmp_path, monkeypa
     assert len(calls) == 1
 
 
+def test_host_machine_events_stay_when_a_project_is_selected(tmp_path):
+    """`(host)` is a parenthesised sentinel: its machine events stay with every project choice;
+    rows of another non-project bucket are filtered like any foreign project."""
+    rows = [
+        {'v': 1, 't': NOW - 30, 'kind': 'machine.oom', 'session': '', 'project': '(host)',
+         'cwd': '', 'payload': {'name': 'node', 'pid': 55, 'limit': 'group', 'unit': '',
+                                'key': 'host-key'}},
+        {'v': 1, 't': NOW - 20, 'kind': 'machine.oom', 'session': '', 'project': 'Other',
+         'cwd': '', 'payload': {'name': 'bash', 'pid': 56, 'limit': 'group', 'unit': '',
+                                'key': 'other-key'}},
+    ]
+    model = _model(tmp_path, journal_path=_write(tmp_path, 'j-host.jsonl', rows),
+                   project='proj', roster=[])
+    section = next(s for s in model['sections'] if s['id'] == 'events')
+    titles = [row['title'] for row in section['items']['events'].values()]
+    assert titles == ['node was killed: the machine reached the memory limit']
+
+
 def _write(tmp_path, name, rows):
     path = str(tmp_path / name)
     with open(path, 'w', encoding='utf-8') as out:

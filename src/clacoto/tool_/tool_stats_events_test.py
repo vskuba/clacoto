@@ -10,7 +10,8 @@ from datetime import datetime
 import pytest
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
-from clacoto.tool_.tool_stats_base import TOOL_STATS_LAYER_BUCKET, tool_stats_base_hour_key
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET,
+                                           tool_stats_base_hour_key)
 from clacoto.tool_.tool_stats_events import (
     EVENTS_ITEMS_CAP, EVENTS_MESSAGE_UNIT_FAILED, EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED,
     _events_installed_units, tool_stats_events_collect, tool_stats_events_machine_sync)
@@ -144,8 +145,9 @@ def test_oom_cause_is_named_in_words_and_the_probe_is_info(tmp_path):
          TOOL_STATS_LAYER_BUCKET),
         ('python was killed: a deliberate probe reached the memory limit', 'info',
          TOOL_STATS_LAYER_BUCKET),
-        ('node was killed: run-p99-i1.scope reached the memory limit', 'bad', 'Machine'),
-        ('bash was killed: the machine ran out of memory', 'bad', 'Machine'),
+        ('node was killed: run-p99-i1.scope reached the memory limit', 'bad',
+         TOOL_STATS_HOST_BUCKET),
+        ('bash was killed: the machine ran out of memory', 'bad', TOOL_STATS_HOST_BUCKET),
     ]
 
 
@@ -178,6 +180,7 @@ def test_user_service_events_match_message_id_and_installed_unit(tmp_path):
                     'clacoto-dashboard.service', ''),
     ]
     found = _sync(tmp_path, [], user, units={'clacoto-dashboard.service'})
+    assert found[0]['project'] == TOOL_STATS_LAYER_BUCKET
     assert [(one['t'], _payload(one)) for one in found] == [
         (1_700_000_000.0, {'unit': 'clacoto-dashboard.service', 'state': 'failed'}),
         (1_700_000_001.0, {'unit': 'clacoto-dashboard.service', 'state': 'restart_scheduled'})]
@@ -252,7 +255,7 @@ def test_two_syncs_in_a_row_write_each_event_once_and_keep_the_section(tmp_path)
     assert len(items['events']) == 2
     day = next(iter(data))
     assert data[day][TOOL_STATS_LAYER_BUCKET]['area_Memory'] == 1
-    assert data[day]['Machine']['area_Memory'] == 1
+    assert data[day][TOOL_STATS_HOST_BUCKET]['area_Memory'] == 1
 
 
 def test_a_kill_between_the_write_and_the_cursor_loses_nothing_and_duplicates_nothing(
@@ -312,18 +315,20 @@ def test_collect_reads_only_the_journal_and_buckets_by_area_level_project():
         _row(1_700_000_400.0, 'machine.disk', {'repo': 'clacoto', 'free_gb': 0.5, 'need_gb': 2.0}),
         _row(1_700_000_500.0, 'machine.oom',
              {'name': 'python', 'pid': 7, 'limit': 'group', 'unit': 'app-foo.service', 'key': 'a'},
-             project='Machine'),
+             project=TOOL_STATS_HOST_BUCKET),
         _row(1_700_000_600.0, 'machine.service',
              {'unit': 'clacoto-gateway.service', 'state': 'failed', 'key': 'b'},
-             project='Machine'),
+             project=TOOL_STATS_LAYER_BUCKET),
     ]
     data, items = {}, {}
     tool_stats_events_collect(journal, data, items)
     (bucket,) = data.values()
     assert bucket['clacoto'] == {'events': 4, 'events_bad': 2, 'events_warn': 1, 'events_info': 1,
                                   'area_Tests': 1, 'area_Releases': 2, 'area_Disk': 1}
-    assert bucket['Machine'] == {'events': 3, 'events_bad': 2, 'events_info': 1,
-                                 'area_Memory': 1, 'area_Services': 1, 'area_Settings': 1}
+    assert bucket[TOOL_STATS_LAYER_BUCKET] == {'events': 1, 'events_bad': 1,
+                                               'area_Services': 1}
+    assert bucket[TOOL_STATS_HOST_BUCKET] == {'events': 2, 'events_bad': 1, 'events_info': 1,
+                                              'area_Memory': 1, 'area_Settings': 1}
     rows = list(items['events'].values())
     assert [row['title'] for row in rows] == [
         'clacoto-gateway.service failed',
@@ -335,7 +340,7 @@ def test_collect_reads_only_the_journal_and_buckets_by_area_level_project():
         'tests wrote into the real home: 3 writes']
     assert rows[0]['at'] == datetime.fromtimestamp(rows[0]['t']).strftime('%Y-%m-%dT%H:%M')
     assert rows[0]['area'] == 'Services' and rows[0]['level'] == 'bad'
-    assert rows[0]['detail'] == '' and rows[0]['project'] == 'Machine'
+    assert rows[0]['detail'] == '' and rows[0]['project'] == TOOL_STATS_LAYER_BUCKET
 
 
 def test_collect_caps_items_at_two_thousand_newest_first():
@@ -358,4 +363,4 @@ def test_collect_hour_pass_uses_the_hour_bucket_key():
     tool_stats_events_collect(journal, data, items, bucket_key=tool_stats_base_hour_key)
     hour = tool_stats_base_hour_key(1_700_000_000.0)
     assert list(data) == [hour]                     # the epoch's local hour bucket
-    assert data[hour]['Machine']['events'] == 1
+    assert data[hour][TOOL_STATS_HOST_BUCKET]['events'] == 1

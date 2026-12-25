@@ -29,7 +29,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET,
+                                           TOOL_STATS_LAYER_BUCKET,
+                                           TOOL_STATS_OTHER_BUCKET,
                                            tool_stats_base_day_key,
                                            tool_stats_base_hour_key,
                                            _tool_stats_project_for_cwd)
@@ -37,9 +39,6 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_LAYER_BUCKET, TOOL_STATS_O
 # The areas of the Events page, in display order; a level is bad, warn or info.
 EVENTS_AREAS = ('Tests', 'Memory', 'Disk', 'Services', 'Releases', 'Settings')
 EVENTS_LEVELS = ('bad', 'warn', 'info')
-# The project bucket of a machine fact: no stored fact names a project for a kernel line or a
-# user unit, so the machine speaks for itself.
-EVENTS_MACHINE_BUCKET = 'Machine'
 # The unit prefixes of the layer's own scopes and services: a test run, a probe or a service
 # the layer installed belongs to the layer's bucket, the rest is the host's.
 EVENTS_LAYER_UNIT_PREFIXES = ('clacoto-', 'claude-')
@@ -255,14 +254,16 @@ def _events_machine_entry(scope: str, entry: dict, units: set) -> dict | None:
         disk = _events_disk_line(message)
         if disk:
             disk['key'] = _events_machine_key('machine.disk', entry)
-            return {'t': t, 'kind': 'machine.disk', 'project': EVENTS_MACHINE_BUCKET,
+            return {'t': t, 'kind': 'machine.disk', 'project': TOOL_STATS_HOST_BUCKET,
                     'payload': disk}
         return None
     unit = str(entry.get('USER_UNIT') or '')
     state = EVENTS_SERVICE_STATE.get(str(entry.get('MESSAGE_ID') or ''))
     if not state or unit not in units:
         return None
-    return {'t': t, 'kind': 'machine.service', 'project': EVENTS_MACHINE_BUCKET,
+    project = (TOOL_STATS_LAYER_BUCKET if _events_unit_is_layer(unit)
+               else TOOL_STATS_HOST_BUCKET)
+    return {'t': t, 'kind': 'machine.service', 'project': project,
             'payload': {'unit': unit, 'state': state,
                         'key': _events_machine_key('machine.service', entry)}}
 
@@ -304,6 +305,11 @@ def _events_oom_kill(message: str) -> dict | None:
             'unit': unit}
 
 
+def _events_unit_is_layer(unit: str) -> bool:
+    """Whether a user unit is the layer's own (`clacoto-*`, `claude-*` services)."""
+    return str(unit or '').startswith(EVENTS_LAYER_UNIT_PREFIXES)
+
+
 def _events_oom_cause(unit: str) -> dict:
     """Who caused an OOM kill, in words: the layer's test run, the layer's deliberate probe
     (info, no alarm), or the unit that ran — its name. Returns `{who, level, project}`."""
@@ -313,8 +319,8 @@ def _events_oom_cause(unit: str) -> dict:
     if unit.startswith('clacoto-probe-'):
         return {'who': 'a deliberate probe', 'level': 'info', 'project': TOOL_STATS_LAYER_BUCKET}
     if unit:
-        return {'who': unit, 'level': 'bad', 'project': EVENTS_MACHINE_BUCKET}
-    return {'who': 'the machine', 'level': 'bad', 'project': EVENTS_MACHINE_BUCKET}
+        return {'who': unit, 'level': 'bad', 'project': TOOL_STATS_HOST_BUCKET}
+    return {'who': 'the machine', 'level': 'bad', 'project': TOOL_STATS_HOST_BUCKET}
 
 
 def _events_disk_line(message: str) -> dict | None:
@@ -446,7 +452,7 @@ def _events_machine_record(event: dict) -> dict | None:
 def _events_record(t: float, area: str, level: str, project: str, title: str,
                    detail: str) -> dict:
     """One events record: the bucket dimensions plus the item's title and detail."""
-    return {'t': t, 'area': area, 'level': level, 'project': project or EVENTS_MACHINE_BUCKET,
+    return {'t': t, 'area': area, 'level': level, 'project': project or TOOL_STATS_HOST_BUCKET,
             'title': title, 'detail': detail}
 
 
@@ -458,7 +464,7 @@ def _events_home_write_detail(payload: dict) -> str:
 
 def _events_repo(payload: dict, event: dict) -> str:
     """The project of a journal row: its payload repo, else the envelope project, else the
-    cwd bucket, else the machine bucket."""
+    cwd bucket, else the host bucket."""
     repo = str(payload.get('repo') or '')
     if repo:
         return repo
@@ -470,9 +476,9 @@ def _events_repo(payload: dict, event: dict) -> str:
 
 def _events_project(cwd: str, event: dict) -> str:
     """The project bucket of a journal row without a payload repo: its cwd bucket, else the
-    machine bucket (a setting changed on the machine, not in a project)."""
+    host bucket (a setting changed on the machine, not in a project)."""
     project = _tool_stats_project_for_cwd(str(event.get('cwd') or cwd or ''))
-    return project or EVENTS_MACHINE_BUCKET
+    return project or TOOL_STATS_HOST_BUCKET
 
 
 def _events_bucket(rec: dict, data: dict, _key) -> None:

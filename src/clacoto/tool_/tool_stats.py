@@ -89,9 +89,9 @@ from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 from clacoto.tool_.tool_stats_events import (tool_stats_events_collect,
                                              tool_stats_events_machine_sync)
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOUR_BUCKETS,
-                                           TOOL_STATS_LEGACY_BUCKET, TOOL_STATS_LAYER_BUCKET,
-                                           TOOL_STATS_OTHER_BUCKET,
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOST_BUCKET,
+                                           TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LEGACY_BUCKET,
+                                           TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_event_project, _tool_stats_known_roots,
                                            _tool_stats_norm, _tool_stats_project_for_cwd,
@@ -663,7 +663,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         journal = [e for e in journal
                    if _tool_stats_is_dir(e.get('cwd', ''), root)
                    or str(e.get('cwd', '')).rstrip(os.sep).rsplit(os.sep, 1)[-1] == short
-                   or str(e.get('project') or '') == short]
+                   or str(e.get('project') or '') == short
+                   or str(e.get('project') or '') == TOOL_STATS_HOST_BUCKET]
         tokens = {sid: info for sid, info in tokens.items() if info.get('project') == short}
     machine_catalog = catalog is None
     catalog = tool_catalog(TOOL_CATALOG_ROOT) if catalog is None else catalog
@@ -3491,7 +3492,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
                 'restarted service), info (release done, setting changed, cleanup)',
                 'Machine facts come from journalctl (-k and --user) with a cursor in the cache; '
                 'no journalctl means silently nothing. A machine event names a process name, '
-                'never a process command line, and lands under the Machine project bucket',
+                'never a process command line, and lands in the layer bucket for a test run, a '
+                'probe or a layer service, else in (host)',
                 'Source: the unified event journal (tests.home_write, deploy.release, setting.set, '
                 'machine.disk) and the system journal; live events only']},
          ]},

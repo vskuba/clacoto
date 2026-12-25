@@ -246,6 +246,9 @@ _tool_stats_cwd_project_cache: dict = {}
 # * anything left over is `TOOL_STATS_OTHER_BUCKET` — a bucket that is counted inside "All
 #   projects" and never offered as a project.
 TOOL_STATS_LAYER_BUCKET = 'Clacoto (layer & plugins)'
+# The machine's own bucket: a parenthesised sentinel, like the older `(sessions)`, so the
+# dashboard's project filter keeps it with every project choice.
+TOOL_STATS_HOST_BUCKET = '(host)'
 TOOL_STATS_LEGACY_BUCKET = 'Legacy (old core)'
 TOOL_STATS_EXTERNAL_BUCKET = 'External / other'
 TOOL_STATS_OTHER_BUCKET = 'Other'
