@@ -1,0 +1,150 @@
+"""Tests for the hook record: validation, spelling and discovery.
+
+Search: hook record validation test, hook record discovery test, clacoto.hooks entry point.
+"""
+import importlib.metadata
+from types import SimpleNamespace
+
+import pytest
+
+from clacoto.hook_.hook_record import HookRecord, hook_record_discover
+
+
+def _record(**overrides):
+    row = {'name': 'demo', 'events': ('PreToolUse',), 'kind': 'gate',
+           'run': 'demo_hooks:demo_hook'}
+    row.update(overrides)
+    return HookRecord(**row)
+
+
+def test_record_holds_defaults_for_the_optional_fields():
+    """A minimal declaration gets the defaults: no tools, every host, 100 ms, 10 s."""
+    record = _record()
+    assert record.tools == () and record.hosts == ()
+    assert record.budget_ms == 100 and record.timeout == 10.0
+    assert record.cancel_once is False
+    assert record.valve == '' and record.asks == '' and record.follow == ''
+    assert record.package == ''
+
+
+def test_record_refuses_bad_name_kind_and_run():
+    """A bad name, an unknown kind or a run that is not '<module>:<function>' is refused."""
+    with pytest.raises(ValueError, match='hook .*name'):
+        _record(name='bad name')
+    with pytest.raises(ValueError, match='hook .*kind'):
+        _record(kind='speak')
+    for run in ('demo_hooks', 'demo_hooks:', ':demo_hook', 'demo_hooks:demo:extra',
+                'demo_hooks:demo-hook', 'demo..hooks:demo_hook', 'demo_hooks:9lives'):
+        with pytest.raises(ValueError, match='hook .*run'):
+            _record(run=run)
+
+
+def test_record_refuses_bad_events_tools_hosts_and_limits():
+    """Empty, unknown or repeated events, bad tools/hosts, bad limits are refused."""
+    with pytest.raises(ValueError, match='hook .*events'):
+        _record(events=())
+    with pytest.raises(ValueError, match='hook .*events'):
+        _record(events=('PreToolUse', 'PreToolUse'))
+    with pytest.raises(ValueError, match='hook .*events'):
+        _record(events=('PreToolUse', 'NoSuchEvent'))
+    with pytest.raises(ValueError, match='hook .*events'):
+        _record(events='PreToolUse')
+    with pytest.raises(ValueError, match='hook .*tools'):
+        _record(tools=('Bash', 'Bash'))
+    with pytest.raises(ValueError, match='hook .*tools'):
+        _record(tools=(' ',))
+    with pytest.raises(ValueError, match='hook .*hosts'):
+        _record(hosts='claude')
+    with pytest.raises(ValueError, match='hook .*budget_ms'):
+        _record(budget_ms=0)
+    with pytest.raises(ValueError, match='hook .*budget_ms'):
+        _record(budget_ms=True)
+    with pytest.raises(ValueError, match='hook .*timeout'):
+        _record(timeout=0)
+    with pytest.raises(ValueError, match='hook .*cancel_once'):
+        _record(cancel_once='yes')
+    with pytest.raises(ValueError, match='hook .*valve'):
+        _record(valve=1)
+    with pytest.raises(ValueError, match='hook .*package'):
+        _record(package='bad package')
+
+
+def test_record_normalises_lists_to_tuples():
+    """Lists are accepted as declarations and stored as tuples."""
+    record = _record(events=['Stop'], tools=['Bash'], hosts=['claude'])
+    assert record.events == ('Stop',) and record.tools == ('Bash',)
+    assert record.hosts == ('claude',)
+
+
+def test_discovery_attaches_distribution_name_and_reports_bad_spelling(monkeypatch):
+    """Discovery attaches point.dist.name and reports an entry point with the wrong spelling."""
+    good = [_record(name='one')]
+    bad = [_record(name='two')]
+    points = [
+        _Point('sample_pkg.hook_.hook:HOOKS', good, dist='sample-pkg'),
+        _Point('other_pkg.hook_.hook:WRONG', bad, dist='other-pkg'),
+    ]
+    monkeypatch.setattr(importlib.metadata, 'entry_points',
+                        lambda group: points if group == 'clacoto.hooks' else [])
+    got = hook_record_discover()
+    assert [one.name for one in got['records']] == ['one']
+    assert got['records'][0].package == 'sample-pkg'
+    assert got['errors'][0]['package'] == 'other-pkg'
+    assert 'entry point must be' in got['errors'][0]['reason']
+
+
+def test_discovery_without_dist_falls_back_to_the_module(monkeypatch):
+    """Without a distribution, the package is read from the entry point's module path."""
+    points = [_Point('legacy_pkg.hook_.hook:HOOKS', [_record(name='one')])]
+    monkeypatch.setattr(importlib.metadata, 'entry_points',
+                        lambda group: points if group == 'clacoto.hooks' else [])
+    got = hook_record_discover()
+    assert got['records'][0].package == 'legacy_pkg'
+    assert got['errors'] == []
+
+
+def test_discovery_names_an_unreadable_record(monkeypatch):
+    """A malformed row is reported by package and by its own hook name."""
+    points = [_Point('sample_pkg.hook_.hook:HOOKS', [{'name': 'broken-row'}], dist='sample-pkg')]
+    monkeypatch.setattr(importlib.metadata, 'entry_points',
+                        lambda group: points if group == 'clacoto.hooks' else [])
+    got = hook_record_discover()
+    assert got['records'] == []
+    assert got['errors'][0]['package'] == 'sample-pkg'
+    assert 'broken-row' in got['errors'][0]['reason']
+
+
+def test_discovery_keeps_the_first_of_a_repeated_name_event(monkeypatch):
+    """A repeated (name, event) inside one package keeps the first record and is an error."""
+    first = _record(name='one', events=('PreToolUse',))
+    again = _record(name='one', events=('PreToolUse',), kind='record')
+    other = _record(name='one', events=('Stop',), kind='record')
+    points = [_Point('sample_pkg.hook_.hook:HOOKS', [first, again, other], dist='sample-pkg')]
+    monkeypatch.setattr(importlib.metadata, 'entry_points',
+                        lambda group: points if group == 'clacoto.hooks' else [])
+    got = hook_record_discover()
+    assert [(one.name, one.kind) for one in got['records']] == \
+        [('one', 'gate'), ('one', 'record')]
+    assert got['errors'] == [{'package': 'sample-pkg',
+                              'reason': "hook 'one' repeats event 'PreToolUse'"}]
+
+
+def test_discovery_keeps_list_order(monkeypatch):
+    """The order of a list is the order of running: discovery preserves it."""
+    points = [_Point('sample_pkg.hook_.hook:HOOKS',
+                     [_record(name='second'), _record(name='first')], dist='sample-pkg')]
+    monkeypatch.setattr(importlib.metadata, 'entry_points',
+                        lambda group: points if group == 'clacoto.hooks' else [])
+    got = hook_record_discover()
+    assert [one.name for one in got['records']] == ['second', 'first']
+
+
+class _Point:
+    def __init__(self, value, payload, dist=''):
+        self.value = value
+        self.name = value.partition(':')[0]
+        self.dist = SimpleNamespace(name=dist) if dist else None
+        self._payload = payload
+
+    def load(self):
+        return self._payload
