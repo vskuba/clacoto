@@ -87,6 +87,19 @@ def test_the_row_adds_the_suites_and_names_the_file_of_the_second_one(tmp_path, 
     assert row['faults'][0]['where'] == 'tools/x_/a_test.py:1'
 
 
+def test_the_neighbours_that_declare_tests_are_found(tmp_path):
+    """No list and no switch: a repository beside the core enters by its own declaration."""
+    for name, text in (('core', ''), ('declares', '[tool.clacoto.tests]\nworkers = 2\n'),
+                       ('silent', '[project]\nname = "x"\n'),
+                       ('copy', '[tool.clacoto.tests]\nworkers = 2\n')):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / 'pyproject.toml').write_text(text)
+        if name != 'copy':
+            (tmp_path / name / '.git').mkdir()
+    (tmp_path / 'link').symlink_to(tmp_path / 'declares')
+    assert dt.deploy_tests_roots(tmp_path / 'core') == [tmp_path / 'core', tmp_path / 'declares']
+
+
 def test_schedule_runs_side_by_side_only_what_fits():
     """Workers must fit the processors and the limit the free memory; else one after another."""
     needs = [('a', 10, 100), ('b', 6, 100), ('c', 4, 100)]

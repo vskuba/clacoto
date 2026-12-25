@@ -160,7 +160,6 @@ def test_dependent_skips_when_no_extension_declares(tmp_path, monkeypatch):
     """No discovered extension names test files in [tool.clacoto.tests] — the step skips."""
     repo = _base_repo(tmp_path)
     _profile(repo)
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -179,7 +178,6 @@ def test_dependent_runs_the_declared_files_against_the_worktree(tmp_path, monkey
     _git(repo, 'commit', '-qm', 'base marker')
     ext = _dependent_extension(
         tmp_path, 'from clacoto.base_marker import MARK\n\n\ndef test_base():\n    assert MARK == \'one\'\n')
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -194,7 +192,6 @@ def test_dependent_runs_all_the_declared_files(tmp_path, monkeypatch):
     _profile(repo)
     ext = _dependent_extension(tmp_path, 'def test_one():\n    assert True\n',
                                extra='def test_two():\n    assert True\n')
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -208,7 +205,6 @@ def test_dependent_uses_a_land_owned_environment_without_an_extension_venv(tmp_p
     repo = _base_repo(tmp_path)
     _profile(repo)
     ext = _dependent_extension(tmp_path, 'def test_no_venv():\n    assert True\n')
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -222,7 +218,6 @@ def test_dependent_fails_when_the_extension_tests_report_red(tmp_path, monkeypat
     repo = _base_repo(tmp_path)
     _profile(repo)
     ext = _dependent_extension(tmp_path, 'def test_red():\n    assert False\n')
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -239,7 +234,6 @@ def test_dependent_failure_stops_the_run_and_saves_the_log(tmp_path, monkeypatch
         tmp_path,
         'import sys\n\n\ndef test_red():\n    sys.stderr.write("broken-contract\\n")\n'
         '    assert False\n')
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [ext])
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -255,8 +249,7 @@ def test_dependent_skips_when_the_repo_is_not_the_base(tmp_path, monkeypatch):
     """Integrating an extension or a project never runs the extensions' dependent tests."""
     repo = _repo(tmp_path)
     _profile(repo)
-    monkeypatch.setattr(di, 'deploy_dependent_roots',
-                        lambda: [_dependent_extension(tmp_path, 'def test_x():\n    assert False\n')])
+    _dependent_extension(tmp_path, 'def test_x():\n    assert False\n')
 
     res = _run(repo, ['HEAD'], tmp_path)
 
@@ -1525,7 +1518,6 @@ def test_fast_selector_works_in_a_bare_repo(tmp_path, monkeypatch):
     repo = _base_repo(tmp_path)
     _profile(repo, test='true')
     monkeypatch.setattr(di, 'project_setup_python', lambda root: sys.executable)
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
@@ -1540,7 +1532,6 @@ def test_the_landing_leaves_the_interpreter_to_the_launcher(tmp_path, monkeypatc
     repo = _base_repo(tmp_path)
     _profile(repo, test='true')
     monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_PYTHON', '/nowhere/python')
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
     asked, real = [], di.deploy_baseland_launch
     monkeypatch.setattr(di, 'deploy_baseland_launch', lambda *a, **k: (
         asked.append(k) or real(*a, **k)))
@@ -1565,7 +1556,6 @@ def test_fast_base_worktree_with_one_changed_file_selects_tests(tmp_path, monkey
     _commit(repo, 'src/clacoto/clacoto/mod.py', '"""Mod."""\nX = 2\n', 'one file change')
     _git(repo, 'checkout', '-q', 'master')
     _profile(repo)
-    monkeypatch.setattr(di, 'deploy_dependent_roots', lambda: [])
 
     res = _run(repo, ['feature'], tmp_path, fast=True)
 

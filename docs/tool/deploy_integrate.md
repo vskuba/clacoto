@@ -23,7 +23,9 @@ The shared command, git, timeout, log and profile-token mechanics live in this m
 The tool is the landing itself: it cherry-picks the refs onto the default branch in a scratch
 worktree, runs the steps (§ 4–7) and merges the result; nothing of it touches your checkout.
 
-The checks and tests of every release repository are built by one launcher and reported in one
+A repository takes part when its checkout stands beside the core and its own `pyproject.toml` has
+the table `[tool.clacoto.tests]`; whether its plugin is switched on in the assistant changes nothing.
+The checks and tests of all of them are built by one launcher and reported in one
 table by `deploy_tests`; the landing prints its faults through the same formatter.
 
 A repository says in its own `pyproject.toml` what its suite needs, under `[tool.clacoto.tests]`:
@@ -43,7 +45,7 @@ run, and the table shows both counts.
 | `lint` | the core's `deploy_lint` in the core's own environment; a profile `lint` command is ignored the same way | the same |
 | `test` | one launcher runs the judged repository's suite in its own land environment; a single-branch land runs **fast by default** — only the selected tests (§ 3); `--full` forces the suite, a batch always runs it. A profile `test` command is data, named once as ignored, never run. An extension that depends on the base runs this step against the base at its CURRENT default-branch commit through a land-owned overlay (§ 2). With `matrix_deps` in the profile it runs each suite cell at the declared dependency's floor and newest (`tool/deploy_matrix.md`) | the same |
 | `smoke` | the core's `deploy_smoke` in the core's own environment; a profile `smoke` command is ignored the same way; `--no-smoke` skips | the same |
-| `dependent` | only when the integrated repo is the base: the `dependent_tests` commands of the discovered extensions (plugin mode + entry points, `deploy_.deploy_dependent`), run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path, an env-var name, or `{land_python}` for a land-owned venv carrying its pins), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
+| `dependent` | only when the integrated repo is the base: the test files the repositories beside the base name under `dependent_tests` in `[tool.clacoto.tests]`, run against the integration worktree on an interpreter resolved **against the extension** — its `dependent_python` profile key (a path, an env-var name, or `{land_python}` for a land-owned venv carrying its pins), its `.venv`, or the `.venv` of the checkout behind a worktree copy, each probed to carry the extension's declared deps | the first red command stops the run like any check, with its log saved; an extension whose deps no found interpreter carries is a `skip` row with that reason, never a false failure |
 | `downstream` | only with a `downstream` list in the profile: the suites of the named repositories run against the candidate build (`tool/deploy_matrix.md`); no list — a `skip` row | the first red suite stops the run, with its log saved and the repository named |
 | `identity` | every new commit's author and committer e-mail matches the profile's `identity_email` (and `identity_name`, when set) | the mismatching commits are named |
 | `land` | with `--land`: `git merge --ff-only` of the integration branch into the default branch of the **main** checkout; the row names every landed commit with its subject | refused when the checkout has tracked changes, is on another branch, or the default branch moved during the run (§ 5) |
@@ -286,7 +288,7 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          78fe9c1d
+page          beded027
 deploy_baseland af9861e8
 deploy_dependent 58a07ebc
 deploy_integrate f80ae331
@@ -294,7 +296,7 @@ deploy_plugin_cache 59a71567
 deploy_profile 70aed0b6
 deploy_regen  d66ad1c7
 deploy_report d898878e
-deploy_tests  14631c3f  unverified
+deploy_tests  54c2f541  unverified
 deploy_version 68f40906
 deploy_workdirs fc6b9605
 -->

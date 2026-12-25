@@ -84,13 +84,19 @@ def deploy_tests_config(root) -> dict:
 
 
 def deploy_tests_roots(main=None) -> list:
-    """The release's repository roots, found by the release's own discovery function.
+    """The main checkout and every repository beside it that declares `[tool.clacoto.tests]`.
 
-    Search: repositories of the release, test every repository, same list as release.
+    Search: repositories of the ecosystem, test every repository, neighbours that declare tests.
+
+    A repository enters by its own `pyproject.toml`, so no list names it. Whether its plugin is
+    switched on in the assistant changes nothing: a switched-off plugin is still a repository
+    whose tests a change of the core can break.
     """
-    from clacoto.deploy_.deploy_ship_release import deploy_ship_release_roots
-    found = Path(main) if main else config_root_main_root(Path.cwd())
-    return [Path(one).resolve() for one in deploy_ship_release_roots(found)]
+    first = Path(main) if main else config_root_main_root(Path.cwd())
+    first = first.resolve()
+    beside = sorted({one.parent.resolve() for one in first.parent.glob('*/pyproject.toml')})
+    return [first] + [one for one in beside if one != first and (one / '.git').is_dir()
+                      and deploy_tests_config(one)]
 
 
 def deploy_tests_faults(faults) -> str:

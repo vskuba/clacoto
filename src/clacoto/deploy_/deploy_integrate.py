@@ -196,7 +196,7 @@ from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN, deplo
                                             deploy_baseland_launch, deploy_baseland_prepare,
                                             deploy_baseland_repo, deploy_baseland_sha)
 from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
-                                              deploy_dependent_plans, deploy_dependent_roots)
+                                              deploy_dependent_plans)
 from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_deps_run,
                                              deploy_matrix_downstream,
                                              deploy_matrix_downstream_run)
@@ -1718,24 +1718,20 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
     Search: integration dependent tests step, run extension dependent tests against the worktree,
     catch an extension contract break before landing.
 
-    Each plan's command runs in the extension root with `{base}` filled to the integration
-    worktree, so the extension's tests import the integrated base, not the installed snapshot.
-    `{python}` is the interpreter the extension itself resolved (`deploy_dependent_python`: its
-    own `.venv`, its declared pointer — never the base's or the system python by default),
-    because a dependent test imports the extension's code and ITS dependencies, which the base's
-    venv does not carry. An extension whose deps no found interpreter carries is reported as a
-    skip with that reason — running there would only produce an import error that proves nothing
-    about the base. No extension declares `dependent_tests` — the step skips with a note. The
-    first failing command stops the run with its saved log; the discovery itself is generic
-    (no extension named in the base).
+    The repositories are the neighbours of the base that declare `[tool.clacoto.tests]`
+    (`deploy_tests_roots`), each with the files it lists under `dependent_tests`. They run in an
+    environment the landing builds: the repository's pinned dependencies with the integrated
+    worktree in front, never the installed snapshot. Nobody declares files — the step skips with
+    a note. The first red repository stops the run with its saved log.
     """
     if not (main / 'src' / 'clacoto' / 'clacoto').is_dir():
         # Dependent tests pin an extension against the BASE; integrating any other repo (an
         # extension, a project) cannot break that contract, so the step stays out of its way.
         _row(res, 'dependent', time.monotonic(), 'skip', 'not the clacoto base: no dependent tests')
         return
-    from clacoto.deploy_.deploy_tests import deploy_tests_config  # noqa: PLC0415
-    roots = deploy_dependent_roots()
+    from clacoto.deploy_.deploy_tests import (  # noqa: PLC0415
+        deploy_tests_config, deploy_tests_roots)
+    roots = deploy_tests_roots(main)[1:]
     declared = [(root, deploy_tests_config(root).get('files') or []) for root in roots]
     declared = [(root, files) for root, files in declared if files]
     if not declared:
