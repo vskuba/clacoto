@@ -971,6 +971,11 @@ def _project_tools_init_cmd(root: Path, rest: list) -> int:
     ap.add_argument('--root', default=str(root))
     ns = ap.parse_args(rest)
     print(project_tools_init_text(project_tools_init(ns.root)))
+    try:                                    # the registry is machine state, not a scaffold file
+        from clacoto.project.project_registry import project_registry_register  # noqa: PLC0415
+        project_registry_register(ns.root)
+    except Exception:                       # noqa: BLE001 — init succeeded; the row comes on a session
+        pass
     print('done: cct list; check with — cct hello_world && pytest .', file=sys.stderr)
     return 0
 

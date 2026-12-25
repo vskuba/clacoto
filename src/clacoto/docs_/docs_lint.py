@@ -71,7 +71,7 @@ DOCS_LINT_FILE_SECTION_RE = re.compile(
     r'((?:\s*,\s*§\s*\d+(?:\.\d+)*)*)')
 DOCS_LINT_BARE_SECTION_RE = re.compile(r'§\s*(\d+(?:\.\d+)*)')
 DOCS_LINT_CCT_BUILTINS = frozenset(('find', 'list', 'usage', 'stats', 'status', 'settings',
-                                   'init', 'setup', 'migrate', 'help'))
+                                   'init', 'setup', 'migrate', 'help', 'projects'))
 DOCS_LINT_GENERATED_BLOCK_RE = re.compile(
     r'<!--\s*generated:[^>]*-->.*?<!--\s*/generated:[^>]*-->', re.S)
 DOCS_LINT_TABLE_SEP_RE = re.compile(

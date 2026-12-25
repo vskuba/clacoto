@@ -55,6 +55,27 @@ def test_changed_requirements_reinstall(tmp_path, monkeypatch):
     assert calls == []                                         # and starts no background build
 
 
+def test_register_project_registers_an_installed_checkout(tmp_path, monkeypatch):
+    """SessionStart registers an installed project once, silently; a plain repo stays out."""
+    import subprocess
+    from clacoto.project import project_registry as reg
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    root = tmp_path / 'acme'
+    root.mkdir()
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    for rel in reg.PROJECT_REGISTRY_REQUIRED_FILES:
+        file = root / rel
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text('', encoding='utf-8')
+    claude_plugin_session._register_project(str(root))
+    assert [row['name'] for row in reg.project_registry_list()] == ['acme']
+    plain = tmp_path / 'plain'
+    plain.mkdir()
+    subprocess.run(['git', 'init', '-q', str(plain)], check=True)
+    claude_plugin_session._register_project(str(plain))
+    assert [row['name'] for row in reg.project_registry_list()] == ['acme']
+
+
 def test_session_never_fails(monkeypatch):
     """Any input — 0: broken JSON and a foreign cwd have no right to break the session."""
     _spawner(monkeypatch)

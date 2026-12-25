@@ -37,6 +37,8 @@ returns `[{name, root, registered}]` sorted by name and re-runs the installed ch
 on reading — a deleted folder is not listed, its row stays. Two roots with one name
 stay distinguishable as `name (parent folder)`.
 
+## 4. Commands
+
 `cct projects` prints the list (`name  root`):
 
 ```bash
@@ -45,7 +47,7 @@ cct projects
 # beta  /path/to/beta
 ```
 
-## 4. Who writes
+## 5. Who writes
 
 - `cct init` registers at its end.
 - The SessionStart hook registers an installed project that is not in the registry
@@ -59,7 +61,7 @@ The report takes its project names from the registry; the glob scan only fills a
 empty or missing registry once, so existing installations appear by themselves.
 `meta.project_roots` maps each offered name to its root.
 
-## 5. Known problems
+## 6. Known problems
 
 | Symptom | Cause and fix |
 |---------|---------------|
@@ -68,6 +70,6 @@ empty or missing registry once, so existing installations appear by themselves.
 | Two projects show as `name (parent)` | Same folder name under different parents — the parent disambiguates them. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d74bc0eb
+page          5f33cbdf
 project_registry 62290ed3  unverified
 -->

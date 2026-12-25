@@ -113,6 +113,7 @@ def claude_plugin_session_say(cwd=None) -> str:
     Returns:
         str: the `additionalContext` text (empty — nothing to print).
     """
+    _register_project(cwd)                  # an installed project registers itself, silently
     # The data-directory venv is built in any session — the hooks and `cct` take it from any project.
     venv_line = _ensure_venv()
     root = claude_plugin_launcher_project(cwd)
@@ -132,6 +133,25 @@ def claude_plugin_session_say(cwd=None) -> str:
 
 
 # ------------------------------------------------------------------ internals
+
+def _register_project(cwd) -> None:
+    """Register an installed project that is not in the registry yet — silently, failure-soft.
+
+    Search: session start register installed project, hook registers project silently.
+
+    The common case is one read of the registry file (already registered — no git
+    call); a first session in an installed project registers it. A repository
+    without Clacoto does nothing: running init there creates files, so the caller
+    that would run init is `cct init` itself, or a first-session hint.
+    """
+    if not cwd:
+        return
+    try:
+        from clacoto.project.project_registry import project_registry_session_start
+        project_registry_session_start(str(cwd))
+    except Exception:                       # noqa: BLE001 — the session is not broken
+        pass
+
 
 def _has_claude_section(root: Path) -> bool:
     """Whether CLAUDE.md has the layer tools section (then nothing to repeat)."""

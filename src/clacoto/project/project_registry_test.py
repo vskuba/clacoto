@@ -148,6 +148,16 @@ def test_cct_projects_prints_the_registry(tmp_path, registry, capsys):
     assert str((tmp_path / 'alpha').resolve()) in out
 
 
+def test_cct_init_registers_at_its_end(tmp_path, registry, capsys):
+    """`cct init` lays the scaffold and registers the project in the machine file."""
+    from clacoto.project.project_tools import project_tools_main
+    root = _git_checkout(tmp_path / 'fresh-app')
+    assert project_tools_main(['--root', str(root), 'init']) == 0
+    rows = reg.project_registry_list()
+    assert [row['name'] for row in rows] == ['fresh-app']
+    assert rows[0]['root'] == str(root.resolve())
+
+
 def test_session_start_registers_once_without_git_on_repeat(tmp_path, registry,
                                                              monkeypatch):
     """Common case: already registered — one file read, no git call, no output."""
