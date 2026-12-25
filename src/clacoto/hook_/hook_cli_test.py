@@ -82,10 +82,6 @@ def test_event_mode_never_breaks_the_session(tmp_path, monkeypatch, capsys):
     assert captured.out == '' and 'the run fell' in captured.err
 
 
-def _discovered(records, errors=()):
-    return {'records': records, 'errors': list(errors)}
-
-
 def test_list_prints_the_registry_and_errors_exit_one(monkeypatch, capsys):
     """`--list` names package, name, events, tools, kind, hosts, budget and valve; errors exit 1."""
     records = [HookRecord(name='demo_gate', events=('PreToolUse',), kind='gate',
@@ -124,3 +120,7 @@ def test_the_launcher_names_still_answer_the_same(tmp_path, monkeypatch):
 def _stdin(payload) -> io.TextIOWrapper:
     raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
     return io.TextIOWrapper(io.BytesIO(raw))
+
+
+def _discovered(records, errors=()):
+    return {'records': records, 'errors': list(errors)}
