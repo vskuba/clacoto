@@ -13,7 +13,8 @@ package directories the import machinery will see. It asks
 `clacoto_tools.path.clacoto_path_shadowing` for rows where the written file is the hidden
 copy or the winner of a same-named module, or where a new `__init__.py` would hide a living
 `__init__.py` with code. On the first finding it cancels the write once with the twins
-listed. It reports the file tree, not the file's text.
+listed. It reports the file tree, not the file's text. The twin remark is a widget
+(`claude_hook_gate_tool_shadow_widget`) drawn plain by `widget_plain`.
 
 ## 2. Commands
 
@@ -71,6 +72,6 @@ that a repeat write passes. The answer is
 - A memory write that fails can leave every attempt looking like the first.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          273661ca
-claude_hook_gate_tool_shadow f55b621d
+page          d0596d2f
+claude_hook_gate_tool_shadow c7c78382
 -->

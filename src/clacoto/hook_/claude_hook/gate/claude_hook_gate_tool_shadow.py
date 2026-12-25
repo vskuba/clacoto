@@ -141,27 +141,48 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
     return {'block': True, 'rows': rows, 'why': 'the twins are shown for the first time'}
 
 
+def claude_hook_gate_tool_shadow_widget(verdict) -> Widget:
+    """The twin remark as a widget: the twin rows and the what-to-do as Text parts.
+
+    Search: tool shadow widget, twin note parts without colour
+
+    The wording is the one the remark always carried. The widget modules are
+    imported here, not at the top, so a silent checkpoint imports no more than before.
+    """
+    from clacoto.widget_.widget import Gap, Text, Widget
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    parts = [
+        Text(text='The write is cancelled by the checkpoint of the common layer — one time only.'),
+        Text(text='A same-named package lives on several floors; the same-named file inside it is'),
+        Text(text='imported from the earlier floor only. The twin here:'),
+        Gap(),
+    ]
+    for one in verdict.get('rows') or []:
+        parts.append(Text(text=f"* {one['kind']} `{one['package']}`: `{one['hidden']}` — never imported, "
+                               f'`{one["winner"]}` wins'))
+    parts += [
+        Gap(),
+        Text(text='What to do: open the hidden copy — often the right move is to extend it, not to'),
+        Text(text='repeat it; or rename yours; or move the package into a namespace of its own.'),
+        Text(text='Looked and decided — repeat the write, the second attempt passes.'),
+    ]
+    return Widget(state='twins', parts=tuple(parts))
+
+
 def claude_hook_gate_tool_shadow_format(verdict) -> str:
-    """The remark for the agent: where the twin lives and what to do now.
+    """The remark for the agent: where the twin lives and what to do now, drawn plain.
 
     Search: twin note never imported, hidden copy what to do
     """
-    if not verdict.get('block'):
-        return ''
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    lines = ['The write is cancelled by the checkpoint of the common layer — one time only.',
-             'A same-named package lives on several floors; the same-named file inside it is',
-             'imported from the earlier floor only. The twin here:',
-             '']
-    for one in verdict['rows']:
-        lines.append(f"* {one['kind']} `{one['package']}`: `{one['hidden']}` — never imported, "
-                     f'`{one["winner"]}` wins')
-    lines += ['',
-              'What to do: open the hidden copy — often the right move is to extend it, not to',
-              'repeat it; or rename yours; or move the package into a namespace of its own.',
-              'Looked and decided — repeat the write, the second attempt passes.']
-
-    return '\n'.join(lines)
+    return widget_plain(claude_hook_gate_tool_shadow_widget(verdict))
 
 
 @lru_cache(maxsize=1)
