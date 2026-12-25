@@ -3,7 +3,7 @@ import subprocess
 import textwrap
 import tokenize
 
-from clacoto.code_.code_python import code_python, main
+from clacoto.code_.code_python import code_python, code_python_main
 
 
 def test_unbound_return_annotation_is_found(tmp_path):
@@ -255,10 +255,10 @@ def test_without_fstring_tokens_the_parse_error_is_the_finding(tmp_path, monkeyp
 def test_main_returns_one_on_findings_and_zero_when_clean(tmp_path, capsys):
     """The CLI exits 1 when there are findings and 0 when there are none."""
     _repo(tmp_path, {'a.py': 'def f(x: Missing) -> None:\n    pass\n'})
-    assert main([str(tmp_path)]) == 1
+    assert code_python_main([str(tmp_path)]) == 1
     assert 'oldest-python findings: 1' in capsys.readouterr().out
     _repo(tmp_path, {'a.py': 'x = 1\n'})
-    assert main([str(tmp_path)]) == 0
+    assert code_python_main([str(tmp_path)]) == 0
 
 
 # ── implementation details ──

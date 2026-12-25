@@ -71,7 +71,7 @@ def code_python(root) -> list:
     return out
 
 
-def main(argv=None) -> int:
+def code_python_main(argv=None) -> int:
     """CLI: `python -m clacoto.code_.code_python <root>`; exit code 1 — there are findings.
 
     Search: run the oldest-python lint from the command line, code_python cli, exit code flags findings
@@ -384,4 +384,4 @@ def _code_python_quote(text: str) -> tuple:
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(code_python_main())
