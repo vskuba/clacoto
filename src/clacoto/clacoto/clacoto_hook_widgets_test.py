@@ -56,14 +56,37 @@ def test_record_keeps_the_last_three_and_compare_marks_every_state(tmp_path, mon
     assert widgets.clacoto_hook_widgets_compare(spec, '', entries[-1], [])['status'] == 'no_sample'
 
 
-def test_reader_lists_the_core_declaration_with_samples_and_no_render_claim():
-    """The core declaration is read with its samples; an unrecorded hook is `never` shown."""
+def test_reader_lists_a_plugin_declaration_with_samples_and_no_render_claim(tmp_path, monkeypatch):
+    """A plugin declaration is read with its samples; an unrecorded hook is `never` shown."""
+    root = tmp_path / 'plugin'
+    hooks_dir = root / 'hooks' / 'demo'
+    hooks_dir.mkdir(parents=True)
+    (hooks_dir / 'demo_plain.json').write_text('{}', encoding='utf-8')
+    (hooks_dir / 'demo_plain.ans').write_text('plain', encoding='utf-8')
+    (hooks_dir / 'hook_widgets.json').write_text(json.dumps({
+        'hooks': [{
+            'id': 'demo',
+            'module': 'demo.module',
+            'title': 'Demo',
+            'what': 'A demo hook.',
+            'events': ['PreToolUse'],
+            'samples': [{
+                'id': 'plain',
+                'input': 'demo_plain.json',
+                'golden': 'demo_plain.ans',
+                'label': 'plain',
+                'note': 'The plain look.',
+            }],
+        }],
+        'agent_only': [{'hook': 'demo_agent', 'events': ['PostToolUse'], 'what': 'Agent only.'}],
+        'silent': [{'hook': 'demo_quiet', 'events': ['PostToolUse'], 'what': 'Quiet.'}],
+    }), encoding='utf-8')
+    monkeypatch.setattr(widgets, '_clacoto_hook_widgets_plugins', lambda: [('demo', root)])
     catalog = widgets.clacoto_hook_widgets_catalog()
-    core = next(group for group in catalog['plugins'] if group['plugin'] == 'clacoto')
-    hooks = {hook['id']: hook for hook in core['hooks']}
-    assert hooks['find_first']['approved'] is True
-    assert hooks['find_first']['samples']
-    assert hooks['find_first']['last']['status'] == 'never'
+    hooks = {hook['id']: hook for hook in catalog['plugins'][0]['hooks']}
+    assert hooks['demo']['approved'] is True
+    assert hooks['demo']['samples']
+    assert hooks['demo']['last']['status'] == 'never'
     assert catalog['agent_only']
     assert catalog['silent']
 

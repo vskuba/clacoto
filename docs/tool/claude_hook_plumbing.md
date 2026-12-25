@@ -1,17 +1,16 @@
-# Claude Hook Plumbing — command argv, the retired dispatcher and widget states
+# Claude Hook Plumbing — command argv and the retired dispatcher
 
-> Three small modules that the hook layer shares: one reads a shell command as argv,
-> one keeps the retired group entry harmless, and one names every state a hook widget can show.
+> Two small modules that the hook layer shares: one reads a shell command as argv, and one
+> keeps the retired group entry harmless.
 
-Search: hook argv parser, retired hook group notice, hook widget states, shell command segments
+Search: hook argv parser, retired hook group notice, shell command segments
 
 ## 1. Purpose
 
 `claude_hook_argv.py` answers two questions for every `Bash` gate: which words form each
 command segment, and which word is the program. `claude_hook_dispatch.py` is the old
-group entry point; it only prints where the checks went. `claude_hook_widget_states.py`
-declares the explicit state names of the core hook widgets so contract tests can require a
-sample for each state.
+group entry point; it only prints where the checks went. Every hook widget now decides its
+own state from the same fields the resolver used to read.
 
 ## 2. Commands
 
@@ -52,28 +51,16 @@ The retired group names are `pre-write`, `pre-bash` and `post-bash`
 returns `0`. It imports no check and decides nothing. The launcher does not count it as a
 registration, so the plugin route still runs the checks in its place.
 
-### 3.3 `claude_hook_widget_states.py`
-
-`CORE_WIDGET_STATES` maps each hook to its declared states: `find_first`, `tool_exists`,
-`tool_shadow`, `code_review`, `shared_tmp`, `test_sandbox`, `deploy`, `stray_file`,
-`recipe_show`, `loop`, `outcome` and `tool_stats`. `claude_hook_widget_states_core(hook)`
-returns one tuple. For each hook the module also exports
-`claude_hook_widget_<hook>_states()` and `claude_hook_widget_<hook>_state(value)`.
-The resolvers read the decision fields (`block`, `why`, payload keys); `tool_stats` also
-looks for the saved-report marker in its suffix, and `recipe_show` renders its message to
-detect the `…` cut line. The remaining states do not depend on rendered prose.
-
 ## 4. Known problems
 
 - `claude_hook_argv` sees names, not values: a program assembled through a variable or a
   glob is invisible to it.
 - A heredoc terminator inside an unusual quoting form can leave body text in the segments.
 - The retired dispatcher always passes. It is a compatibility notice, not a checkpoint.
-- A widget state that no sample reaches is a contract-test failure, not a runtime error.
+- A widget state that no sample reaches is caught by `widget_proof`, not at runtime.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          031bf633
+page          30993fff
 claude_hook_argv 62dddad1
 claude_hook_dispatch f1e41dd8
-claude_hook_widget_states d48f9a3a
 -->
