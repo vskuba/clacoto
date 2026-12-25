@@ -1431,3 +1431,14 @@ def _fake_record(**overrides):
               'documentation': ''}
     record.update(overrides)
     return record
+
+
+def test_prepared_key_ignores_fields_the_corpus_never_reads():
+    """An unused field (`imports`) leaves the fingerprint alone; a weighted one retires it."""
+    record = _fake_record()
+    bases = _fake_base(record)
+    before = tf_module._prepared_key(bases, False)
+    record['imports'] = ('something_new',)
+    assert tf_module._prepared_key(bases, False) == before
+    record['summary'] = 'Do the quokka thing.'
+    assert tf_module._prepared_key(bases, False) != before

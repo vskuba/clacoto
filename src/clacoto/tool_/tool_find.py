@@ -626,11 +626,18 @@ def _prepared_code_version() -> str:
     return _PREPARED_CODE_VERSION
 
 
-def _prepared_key(bases: list, tests: bool, extra=()) -> str:
-    """The fingerprint of all a corpus is made of: roots, run lines, records, retired names, code."""
+def _prepared_bases_key(bases: list) -> str:
+    """The digest of the bases part of a corpus fingerprint: retired names, roots, records.
+
+    Only the fields `_tool_find_prepare` and the rank actually read go into the
+    record part — the weighted prose (`name`, `summary`, `where`, `text`, `search`),
+    `docs_page`, the `kind`/`where`/`name` triple `_is_test` judges, and the
+    `line`/`package` the rank's tie-break and run lines use. The old walk repr'd and
+    sorted every field of every record on every query (300 s of the warm refresh
+    over one inventory); the corpus answers the same, and an in-place edit of a
+    weighted field still retires the digest at once.
+    """
     digest = hashlib.sha256()
-    digest.update(_prepared_code_version().encode())
-    digest.update(b'tests=1' if tests else b'tests=0')
     digest.update(repr([sorted(one.items()) for one in _tool_find_deprecated_index()]).encode())
     for base in bases or ():
         digest.update(repr((str(base.get('base', '')), bool(base.get('default')),
@@ -638,8 +645,21 @@ def _prepared_key(bases: list, tests: bool, extra=()) -> str:
                             _bin_runner(base['base']) if base.get('base') else '')).encode())
         digest.update(b'\x1e')
         for record in base.get('records') or ():
-            digest.update(repr(sorted(record.items())).encode())
+            digest.update(repr((record.get('name', ''), record.get('summary', ''),
+                                record.get('where', ''), record.get('text', ''),
+                                record.get('search', ''), record.get('docs_page', False),
+                                record.get('kind', ''), record.get('line', 0),
+                                record.get('package', ''))).encode())
             digest.update(b'\x1f')
+    return digest.hexdigest()
+
+
+def _prepared_key(bases: list, tests: bool, extra=()) -> str:
+    """The fingerprint of all a corpus is made of: roots, run lines, records, retired names, code."""
+    digest = hashlib.sha256()
+    digest.update(_prepared_code_version().encode())
+    digest.update(b'tests=1' if tests else b'tests=0')
+    digest.update(_prepared_bases_key(bases).encode())
     digest.update(b'extra')
     for record in extra or ():
         digest.update(repr(sorted(record.items())).encode())
