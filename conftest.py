@@ -81,6 +81,38 @@ pytest_plugins = ['clacoto_tools.tests_.tests_isolation', 'clacoto_settings_sour
 def pytest_sessionstart(session):
     """Keep the base checkout root visible after the isolation plugin drops the launcher env."""
     os.environ.setdefault('CLACOTO_PATH_ROOT', _HERE)
+    _declare_static_catalog_roots()
+
+
+def _declare_static_catalog_roots():
+    """Declare the checkout's tool roots static once per worker: the catalog memo then answers
+    a repeat `tool_catalog` by `stat` marks instead of a fresh AST walk of the whole tree.
+
+    Search: static catalog roots in tests, declare checkout and collection roots for the memo
+
+    The seam declares the layer root (and the launch cwd); the installed collections' roots
+    (the `clacoto-tools` member tree) are separate roots the search scans on its own, so they
+    need the same declaration — without it every `tool_find_roots` call rebuilt their
+    inventories. A declaration is a permission, not a promise of freshness: `_cache_fresh`
+    re-checks the tree's stamps on every hit and rebuilds on the first doubt, and the
+    per-test reset keeps entries outside the run's basetemp. Failure-soft: the memo is speed,
+    never law.
+    """
+    try:
+        from clacoto.tool_.tool_catalog import TOOL_CATALOG_ROOT, tool_catalog_static_add
+        from clacoto.tool_.tool_collections import tool_collections
+    except Exception:                        # noqa: BLE001 — a tools-only checkout has no catalog
+        return
+    roots = {Path(TOOL_CATALOG_ROOT).resolve()}
+    try:
+        for row in tool_collections():
+            if row.get('root'):
+                roots.add(Path(row['root']).resolve())
+    except Exception:                        # noqa: BLE001 — a broken discovery adds no root
+        pass
+    for root in roots:
+        if root.is_dir():
+            tool_catalog_static_add(root)
 
 
 def pytest_configure(config):
