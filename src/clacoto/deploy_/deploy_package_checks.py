@@ -261,6 +261,11 @@ def _package_data_one(record: DataRecord, new_python, old_python, project_dir,
         why = _run_package_command(
             old_python, read_command, home=home, cwd=home, timeout=record.timeout,
             expect=read_expect)
+        if why.startswith('timed out'):
+            return {'ok': False, 'kind': 'data', 'label': label,
+                    'error': f'package {record.package or "?"} data {record.name}: the previous '
+                             f'environment did not answer in time ({why}); it says nothing about '
+                             f'the data, repeat the release when the machine is less busy'}
         if why:
             return {'ok': False, 'kind': 'data', 'label': label,
                     'error': f'package {record.package or "?"} data {record.name}: the previous '

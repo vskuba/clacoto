@@ -94,6 +94,34 @@ def test_previous_environment_cannot_read_new_data_stops_with_two_releases(tmp_p
     assert 'new-format' not in out['error']
 
 
+def test_a_slow_previous_environment_is_not_called_unreadable_data(tmp_path):
+    """A read that ran out of time stops the release and does not ask for two releases."""
+    project = tmp_path / 'project'
+    source = project / 'data' / 'store' / 'token.txt'
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b'old-marker-secret\n')
+    new_python, _ = _env(tmp_path, 'new', {
+        'write-data': ('file="$CLACOTO_PROJECT_ROOT/data/store/token.txt"\n'
+                       '[ "$(cat "$file")" = "old-marker-secret" ] || exit 4\n'
+                       'printf "new-format\\n" > "$file"\n'),
+    })
+    old_python, _ = _env(tmp_path, 'old', {
+        'read-old': 'exec sleep 30\n',
+    })
+    record = DataRecord(
+        name='store', paths=('data/store/token.txt',), root='project',
+        write='write-data', read='read-new', package='demo', timeout=1)
+    old_record = DataRecord(
+        name='store', paths=('data/store/token.txt',), root='project',
+        write='write-data', read='read-old', package='demo', timeout=1)
+    out = deploy_package_checks_run(
+        [], [record], new_python, old_python, str(project), [old_record])
+    assert out['error']
+    assert 'package demo data store' in out['error']
+    assert 'did not answer in time' in out['error']
+    assert 'two releases' not in out['error']
+
+
 def test_real_file_stays_byte_for_byte_and_temp_copy_is_removed(tmp_path, monkeypatch):
     """The declared real file is only read: the same bytes remain and no temp folder stays."""
     scratch = tmp_path / 'scratch'
