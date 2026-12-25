@@ -732,11 +732,18 @@ def _catalog(base: Path, package: str = '') -> list[dict]:
         if path is not None:
             _cache_store(path, base, records, dirs, files, package)   # into the cache — without marks: they come from the environment
         if key and not _settings_pruned_floor(dirs):
-            # without marks here too, and without the caller's dicts: the memo keeps its own
-            _CATALOG_MEMO[key] = {'version': TOOL_CATALOG_CACHE_VERSION,
-                                  'roots': [key],
-                                  'dirs': dirs, 'files': files,
-                                  'entries': [dict(record) for record in records]}
+            # without marks here too, and without the caller's dicts: the memo keeps its own.
+            # The payload mirrors the disk slot (`_cache_store`): `_cache_fresh` reads `roots`
+            # as the plain resolved root and `package` as its own field — keying `roots` by the
+            # memo address (with the `\0package` suffix) made every package-specific entry
+            # read stale and rebuild on every call.
+            memo_payload = {'version': TOOL_CATALOG_CACHE_VERSION,
+                            'roots': [str(base.resolve())],
+                            'dirs': dirs, 'files': files,
+                            'entries': [dict(record) for record in records]}
+            if package:
+                memo_payload['package'] = package
+            _CATALOG_MEMO[key] = memo_payload
 
     return _mark_missing(records, base)
 
