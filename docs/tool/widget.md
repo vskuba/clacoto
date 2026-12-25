@@ -10,15 +10,15 @@ Search: widget two step view, hook widget parts, what to show before how it look
 The hook widgets used to paint their own text: two painters kept their own escape sequences
 and their own tone tables, and a new look meant re-writing the words. The base splits the
 work into two steps, so a hook says what to show once, as parts, and one common draw decides
-the colour. This card lands the base only; no hook is migrated yet.
+the colour. All twelve core hooks build their widget and decide their own state there.
 
-The proof is the test that draws every sample of the four hooks byte for byte:
+The proof is one call of `widget_proof` over the twelve core hooks; the helper has its own
+test with invented hooks for every failure rule:
 
 ```bash
-python -m pytest -q src/clacoto/widget_/tests/widget_proof_test.py
+python -m pytest -q src/clacoto/hook_/claude_hook/tests/claude_hook_widgets_test.py
+python -m pytest -q src/clacoto/widget_/widget_proof_test.py
 ```
-
-`widget_proof.py` proves samples declared by file name; its own test uses invented hooks.
 
 ## 2. The two steps
 
@@ -53,9 +53,15 @@ print(widget_terminal(widget))  # the coloured search hint, byte for byte
 ```
 
 The hook decides the verdict, the percent and the wording; the parts say what to show; the
-draw decides the colour. `widget_proof_test.py` proves the base: every sample of
-`recipe_show`, `loop`, `find_first` and `code_review` (39 samples) turns into a widget and
-draws byte for byte against its `.ans` file.
+widget's `state` records the approved speaking state or `silent`; the draw decides the colour.
+
+`widget_proof(folder, widgets)` declares samples by file name: `<hook id>_<state>.json`
+beside `<hook id>_<state>.ans`, and one `<hook id>_silent.json` without an `.ans`. It checks
+the widget state matches the file name, the drawn text matches `.ans` byte for byte, every
+`.json` has its `.ans` and every `.ans` its `.json`, every file belongs to a hook of the map,
+and every hook has at least one speaking sample and exactly one silent sample without parts.
+`CLACOTO_HOOK_WIDGETS_BLESS=1` rewrites the speaking `.ans` files; the silent payload is a
+hook decision, not a look.
 
 ## 4. Known problems
 
@@ -64,11 +70,12 @@ draws byte for byte against its `.ans` file.
 * Escape sequences live only in `widget_terminal.py`; `.lekalo14/widget.yaml` lists the
   files that still have them as exceptions, and the list only gets shorter as hooks migrate.
 * The package is stdlib only and light at import: hooks import it on every event.
-* A new hook migrates by building its widget and drawing it — the samples of
-  `hook_widgets.json` are the proof, and the draw must not change.
+* A new hook migrates by building its widget, deciding its state there and adding its
+  `<hook id>_<state>.json` / `.ans` speaking samples and `<hook id>_silent.json`; there is no
+  core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1f52a9e5
+page          55750d20
 widget        edebaf2e  unverified
 widget_plain  246fec95  unverified
 widget_proof  7b544e2d  unverified

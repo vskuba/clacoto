@@ -9,8 +9,9 @@ Search: hook argv parser, retired hook group notice, shell command segments
 
 `claude_hook_argv.py` answers two questions for every `Bash` gate: which words form each
 command segment, and which word is the program. `claude_hook_dispatch.py` is the old
-group entry point; it only prints where the checks went. Every hook widget now decides its
-own state from the same fields the resolver used to read.
+group entry point; it only prints where the checks went. Every core hook widget decides its
+own state from its decision fields, and `widget_proof` proves the sample file name matches
+it; there is no separate states module.
 
 ## 2. Commands
 
@@ -60,7 +61,7 @@ registration, so the plugin route still runs the checks in its place.
 - A widget state that no sample reaches is caught by `widget_proof`, not at runtime.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          30993fff
+page          11daea20
 claude_hook_argv 62dddad1
 claude_hook_dispatch f1e41dd8
 -->

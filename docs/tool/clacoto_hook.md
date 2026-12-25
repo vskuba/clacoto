@@ -49,11 +49,15 @@ never emitted. The exit code is always `0`. With `CLACOTO_HOOK_TIMING=1` one std
 the timings; `hook.timing` events are written to the journal by default (except a dropped
 record, which always leaves one). `every:<Event>` is what `hooks/hooks.json` starts: `clacoto_hook_event` runs all rows the call
 fits, then the tables of every switched-on add-on with a `hooks/registry.json`, each under its
-own time limit, and joins the answers; all stop reasons are shown together. The widgets half discovers each plugin's
-`hooks/**/hook_widgets.json`, renders the fixed input with the current renderer and compares
-it with the golden output: `match`, `differs`, `never shown yet` or `no approved sample`.
-`CLACOTO_HOOK_WIDGETS_BLESS=1` regenerates the golden after an approved change; the real
-output record lives under `~/.cache/clacoto/hook_widgets/` and is skipped for probes/tests.
+own time limit, and joins the answers; all stop reasons are shown together. The core's own
+approved looks are declared by file name beside its widgets: `<hook id>_<state>.json` with
+the exact `<hook id>_<state>.ans`, and one `<hook id>_silent.json` without an `.ans`;
+`widget_proof(folder, widgets)` proves those samples. An add-on still declares its looks in
+`hooks/**/hook_widgets.json`; the widgets reader discovers that declaration, renders the
+fixed input with the current renderer and compares it with the golden output: `match`,
+`differs`, `never shown yet` or `no approved sample`. `CLACOTO_HOOK_WIDGETS_BLESS=1`
+regenerates a speaking golden after an approved change; the real output record lives under
+`~/.cache/clacoto/hook_widgets/` and is skipped for probes/tests.
 
 ## 4. Known problems
 
@@ -71,12 +75,13 @@ output record lives under `~/.cache/clacoto/hook_widgets/` and is skipped for pr
 5. **The merged output loses context** — only one form is emitted; a hand-written flat
    `additionalContext` next to `hookSpecificOutput` is not the dispatcher's shape. Let the
    checks answer through their contract.
-6. **A widget shows "no approved sample"** — the plugin has no `hook_widgets.json`, or its
+6. **A widget shows "no approved sample"** — an add-on has no `hook_widgets.json`, or its
    hook tables could not be read without importing; add the declaration and a golden sample.
-   A `differs` result names the differing lines; approve and bless, or fix the renderer.
+   A core sample that breaks is a `widget_proof` problem naming the hook and state. A
+   `differs` result names the differing lines; approve and bless, or fix the renderer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d092ef28
+page          ba34627c
 clacoto_hook  f0395ada
 clacoto_hook_event 6af93b9e  unverified
 clacoto_hook_widgets b2213324

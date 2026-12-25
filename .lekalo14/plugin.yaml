@@ -45,7 +45,3 @@ hook_sample_output:
   description: The text the hook must print for these data, byte for byte
   files: "src/clacoto/hook_/claude_hook/widgets/{sample}.ans"
 
-
-hook_sample_list:
-  description: The hooks a person sees, each with its samples
-  files: "src/clacoto/hook_/claude_hook/hook_widgets.json"
