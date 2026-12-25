@@ -84,5 +84,5 @@ regenerates a speaking golden after an approved change; the real output record l
 page          683dbd12
 clacoto_hook  f0395ada
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets ffa2a51a
+clacoto_hook_widgets 683f5ab6
 -->
