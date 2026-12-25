@@ -858,11 +858,6 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     for meta in (items.get('search') or {}).get('searchlog', {}).values():
         meta.pop('_t', None)
     _tool_stats_cap_items(data, items)
-    try:                                # the approved looks of the hooks: declared beside the renderers
-        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_catalog
-        items['hooks']['hook_widgets'] = clacoto_hook_widgets_catalog()
-    except Exception:                   # noqa: BLE001 — the page stands without the widgets tab
-        pass
     for section in sections:
         section['data'] = data[section['id']]
         section['items'] = items[section['id']]
@@ -3362,11 +3357,6 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
              'value': 'errors', 'group': 'project', 'full': True, 'top': 200}]},
         {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
          'description': 'Hook fires, gate denies, valves and event timings',
-         'tabs': [
-             {'id': 'overview', 'label': 'Overview'},
-             {'id': 'widgets', 'label': 'Widgets',
-              'kind': 'hook_widgets'},
-         ],
          # The guard-rail redesign (owner 21.12, dashboard-ux/hooks): the page answers "does the
          # wall work?" — a deny that changes nothing is the failure mode, so the first tile is
          # FOLLOWED (the gate's own rule applied), not "a search happened somewhere".
