@@ -33,6 +33,12 @@ no claim about which lines a test executes). Each collection records a `tests.co
 event once per repo per day (only when the number moved), so the percent grows its own trend
 line over time.
 
+Who started a run is a reading of its own, `tool_stats_tests_callers_collect`: every other number
+here leaves out the work of cards, this one counts every run, partial ones too, because a card is
+an answer to "who runs the tests". `by_caller` of a bucket is `{caller: [runs, not passed, seconds,
+peak MiB, tests passed, tests failed, errors]}`; a caller is `landing` for the integrate trigger,
+else the session id of the event, and `unknown` without one, and its item names the kind.
+
 The buckets are per day×repo (the repo name the plugin resolved to the git main checkout), so the
 report's project filter narrows them like every other section. `tests_collected` and the per-day
 median duration are latest-value facts (overwritten, not summed); the run counts and the duration
@@ -49,6 +55,7 @@ import os
 import re
 from pathlib import Path
 
+from clacoto.clacoto.clacoto_journal import TOOL_USAGE_DSH_SESSION_PREFIX
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET, _tool_stats_is_repo,
                                            _tool_stats_main_root,
                                            _tool_stats_not_a_project_name, _tool_stats_project_index,
@@ -60,6 +67,10 @@ TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual', 'deploy_tests')
 # The share of the run's memory cap at which the precheck says `look` — the same ratio
 # (`DEPLOY_PRECHECK_MEMORY_RATIO`), drawn here as the threshold line of the memory chart.
 TESTS_MEM_LOOK_RATIO = 0.85
+# The memory event follows the run event of the same process at once; a longer gap is another run.
+TESTS_MEMORY_AFTER_RUN_S = 5.0
+# Folders of experiments: a copy there is no repository, whatever its folder is called.
+TESTS_TEMPORARY_ROOTS = ('/tmp/', '/var/tmp/')
 # The outcome words pytest's summary line uses, mapped to the payload's count fields.
 _SUMMARY_WORDS = (('passed', 'passed'), ('failed', 'failed'), ('skipped', 'skipped'),
                   ('errors', 'errors?'), ('xfailed', 'xfailed'), ('xpassed', 'xpassed'))
@@ -102,6 +113,42 @@ def tool_stats_tests_collect(journal: list, data: dict, items: dict, bucket_key=
         _tests_bucket(rec, data, items, _key)
     _tests_memory_bucket(journal, data, items, _key)
     _tests_day_medians(data)
+
+
+def tool_stats_tests_callers_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
+    """Fill `by_caller` of the Tests buckets: who started how many runs, for how long, with which
+    memory and how many did not pass. `journal` holds every event, the ones of cards too.
+
+    Search: who runs the tests, test runs by caller, test runs of cards and sessions,
+    test time per starter, memory of a test run by starter, failed runs per caller.
+
+    `bucket_key` — the same epoch→key callable as of `tool_stats_tests_collect`. The peak comes from
+    the `tests.memory` event the same session wrote right after the run of the same repository.
+    """
+    _key = bucket_key or tool_stats_base_day_key
+    last: dict = {}
+    for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
+        kind = event.get('kind')
+        if kind not in ('tests.run', 'tests.memory'):
+            continue
+        p = event.get('payload') or {}
+        pair = (str(event.get('session') or ''), str(p.get('repo') or ''))
+        t = float(event.get('t') or 0)
+        if kind == 'tests.memory':
+            before, row = last.pop(pair, (0.0, None))
+            if row is not None and t - before <= TESTS_MEMORY_AFTER_RUN_S:
+                row[3] = max(row[3], round(float(p.get('total_mib') or p.get('peak') or 0), 1))
+            continue
+        rec = _tests_run_record(event)
+        caller = 'landing' if rec['trigger'] == 'integrate' else pair[0] or 'unknown'
+        row = data.setdefault(_key(t), {}).setdefault(_tests_place(event, rec['repo']), {}) \
+            .setdefault('by_caller', {}).setdefault(caller, [0, 0, 0.0, 0.0, 0, 0, 0])
+        for slot, more in ((0, 1), (1, int(not rec['ok'])), (2, rec['seconds']), (4, rec['passed']),
+                           (5, rec['failed']), (6, rec['errors'])):
+            row[slot] = round(row[slot] + more, 2)
+        last[pair] = (t, row)
+        items.setdefault('by_caller', {}).setdefault(
+            caller, {'short': caller, 'kind': _tests_caller_kind(caller)})
 
 
 def tool_stats_tests_summary_line(line: str) -> str:
@@ -465,6 +512,21 @@ def _tests_memory_bucket(journal: list, data: dict, items: dict, key=tool_stats_
         row[1] = max(float(row[1]), round(worker, 1))
         items.setdefault('mem_runs', {}).setdefault(
             run_key, {'short': run, 'project': repo, 'suite': suite, 't': t})
+
+
+def _tests_caller_kind(caller: str) -> str:
+    """The kind of a caller id: `landing`, `unknown`, `card` or `session`."""
+    if caller in ('landing', 'unknown'):
+        return caller
+    return 'card' if caller.startswith(TOOL_USAGE_DSH_SESSION_PREFIX) else 'session'
+
+
+def _tests_place(event: dict, repo: str) -> str:
+    """The repository of a run; an unknown name in a temporary folder is the Other bucket."""
+    if str(event.get('cwd') or '').startswith(TESTS_TEMPORARY_ROOTS) \
+            and repo not in _tool_stats_project_index(''):
+        return TOOL_STATS_OTHER_BUCKET
+    return repo
 
 
 def _tests_faillog(bucket: dict, items: dict, rec: dict) -> None:

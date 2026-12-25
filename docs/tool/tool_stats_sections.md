@@ -182,6 +182,11 @@ slowest tests, failing runs, test count over time, suite memory peak, worker pea
 line, module coverage and slot wait. The fast marker is a subset of runs, never a fourth trigger;
 a partial run never lowers the full-suite memory trend.
 
+`tool_stats_tests_callers_collect` answers who runs the tests: `by_caller` of a day and repository
+holds, for every session, card and the landing, the runs, the runs that did not pass, the seconds,
+the highest memory of one run and the counts of tests. It reads every event, the ones of cards too,
+while the other numbers of the section leave them out.
+
 Goals: suite p95 300/450 s, memory 85/100% of cap, coverage 90/75%, suite slowing 0/150%, slot
 wait 0/500 s (`TOOL_STATS_TESTS_GOALS`). Coverage is counted from the repo's own `.py` tree and
 rides `tests.coverage`; `tool_durs.partial` and `tool_durs.fast` separate partial and fast runs.
@@ -257,11 +262,11 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          352e0513
+page          22579edb
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
 tool_stats_retro b8ef0427
-tool_stats_tests 1d980425
+tool_stats_tests 4df0f7eb
 tool_stats_time 5b54e5b6
 -->

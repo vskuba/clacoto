@@ -82,6 +82,7 @@ from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATEGORIES, TOOL_STAT
 from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
+                                            tool_stats_tests_callers_collect,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
@@ -842,6 +843,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tool_stats_time_buckets(time_sessions, data['time'], items['time'], show_queries=show_queries)
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
+    tool_stats_tests_callers_collect(journal_all, data['clacoto'], items['clacoto'])
     # The Tests page's slots card reads the live pool once: the cap with its source and the busy
     # slots. A read of the pool files at collection time — no write, no project scoping (the cap is
     # machine-wide); a budget module that cannot answer leaves the widget state `{}`, honest.
@@ -905,6 +907,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                                 bucket_key=tool_stats_base_hour_key)
     tool_stats_tests_collect(hjournal, hdata['clacoto'], items['clacoto'],
                              bucket_key=tool_stats_base_hour_key)
+    tool_stats_tests_callers_collect(tool_stats_base_recent_rows(journal_all, now), hdata['clacoto'],
+                                     items['clacoto'], bucket_key=tool_stats_base_hour_key)
     tool_stats_lint_collect(hjournal, hdata['code_lint'], items['code_lint'],
                             bucket_key=tool_stats_base_hour_key)
     # Coverage: recorded snapshots only, bucketed by their event hour; the fresh walk is a
