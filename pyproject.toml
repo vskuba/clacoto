@@ -74,7 +74,7 @@ testpaths = ["src", "tests", "hooks", "scripts"]
 # Ten workers need about 5 GB; the launcher never takes more than a third of the processors.
 workers = 10
 memory_mib = 8192
-lints = ["docs"]
+lints = ["docs", "python"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

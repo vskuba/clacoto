@@ -39,7 +39,8 @@ What it subscribes:
 * **select** — answer the sandbox run planner (`tests_budget`) with the `code_deps_tests` test
   selection for the tree under test, so a bare whole-suite pytest command can run the selection
   instead of the suite while the universal side still names no core module (rule 8).
-* **lints** — the repository lints a test run can carry (`tests_lint`): `docs` is `docs_lint`.
+* **lints** — the repository lints a test run can carry (`tests_lint`): `docs` is `docs_lint`,
+  `python` is `code_python`.
   `lekalo14` is not one of them: it is a check of its own and runs before the tests (`deploy_lekalo14`).
 
 Stdlib-only at import: the journal and the root resolver are imported lazily inside the hooks, so
@@ -74,7 +75,7 @@ def clacoto_tests_seam_subscription() -> dict:
         'relay': clacoto_tests_seam_relay,
         'select': clacoto_tests_seam_select,
         'caches': clacoto_tests_seam_caches(),
-        'lints': {'docs': clacoto_tests_seam_docs},
+        'lints': {'docs': clacoto_tests_seam_docs, 'python': clacoto_tests_seam_python},
     }
 
 
@@ -86,6 +87,15 @@ def clacoto_tests_seam_docs(root) -> list:
     from clacoto.docs_.docs_lint import DOCS_LINT_STOP, docs_lint  # noqa: PLC0415
     return [f"{one['file']}:{one['line']}: {one['kind']}: {one['what']}"
             for one in docs_lint(root) if one['level'] == DOCS_LINT_STOP]
+
+
+def clacoto_tests_seam_python(root) -> list:
+    """The `python` lint of the test run: every finding of `code_python` over a repository.
+
+    Search: core tests seam python lint function, python lint inside the test run.
+    """
+    from clacoto.code_.code_python import code_python  # noqa: PLC0415
+    return code_python(root)
 
 
 def clacoto_tests_seam_configure(context) -> None:
