@@ -73,7 +73,8 @@ cct find --note "send a payment receipt" "Outcome: tool" "Kind: tool" \
 The Stop check is a gate (`claude_hook_gate_outcome`, kind `gate`, valve
 `CLAUDE_GATE_OUTCOME_PASS`). With new unconfirmed drafts it answers
 `{'decision': 'block', 'reason': ...}`; `outcome_draft_block` carries one line per new search plus
-the exact `--note` command, never more than three per Stop. A shown draft is marked before the
+the exact `--note` command, never more than three per Stop. The block is a widget
+(`outcome_draft_widget`) drawn plain by `widget_plain`. A shown draft is marked before the
 reason returns, so each draft blocks once. The gate stays silent on `stop_hook_active`, in a DSH
 card or subagent session, outside `.clacoto/`, under `TOOL_USAGE_OFF=1`, and when the valve is
 off. A draft with no session is project-wide and eligible. A failed gate write releases the turn
@@ -225,10 +226,10 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3c8f57d9
+page          73f074a9
 outcome       26792a8e
 outcome_base  62cd9f1e
-outcome_draft 83117d4c
+outcome_draft 3b17b68f
 outcome_match 9b2bfcb6
 outcome_store f7683933
 tool_find_memory 009a4e5c

@@ -283,15 +283,41 @@ def outcome_draft_block_format(lines) -> str:
     ])
 
 
+def outcome_draft_widget(payload: dict) -> Widget:
+    """The Stop gate's draft block as a widget: the header, the drafts, and the how-to.
+
+    Search: outcome draft widget, draft block parts without colour
+
+    The wording is the one `outcome_draft_block_format` always carried; the
+    recorded lines ride as Text parts. The widget modules are imported here,
+    not at the top, so a silent gate imports no more than before.
+    """
+    from clacoto.widget_.widget import Gap, Text, Widget
+
+    payload = payload or {}
+    if payload.get('func'):
+        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
+        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+    lines = [str(one) for one in (payload.get('lines') or [])]
+    if payload.get('silent') or not lines:
+        return Widget(state='silent', parts=())
+    return Widget(state='draft', parts=[
+        Text(text='Search memory: unconfirmed outcome draft(s) — the search did not settle what solved it.'),
+        *(Text(text=line) for line in lines),
+        Gap(),
+        Text(text='Confirm or correct each in one line with its command above, or answer `skip` — then stop.'),
+        Text(text='To dismiss a draft without trusting it: cct find --note "<query>" skip'),
+    ])
+
+
 def outcome_draft_block_payload_format(payload: dict) -> str:
-    """The Stop gate's block reason from a recorded `{lines, why, silent}` input.
+    """The Stop gate's block reason from a recorded `{lines, why, silent}` input, drawn plain.
 
     Search: render outcome draft block payload, approved outcome draft look
     """
-    payload = payload or {}
-    if payload.get('silent') or not payload.get('lines'):
-        return ''
-    return outcome_draft_block_format(payload.get('lines') or [])
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(outcome_draft_widget(payload))
 
 
 def outcome_draft_note(query: str, note: str, root=None) -> tuple:
