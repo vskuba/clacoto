@@ -70,7 +70,7 @@ above change into the hook rules of `docs/rule/pattern_hook.md` (the registratio
   every tool call, and a budget that dwarfs the measured time is a blind check, not a safe one;
 * `test_file` — the test sits next to it, as everywhere.
 
-The subject word of a hook name is `claude_hook_` (the base), `claude_dsh_`, or the plugin
+The subject word of a hook name is `claude_hook_` (the base) or the plugin
 manifest's own `claude_<name>_` — an extension names its hooks after itself.
 
 The registration itself (`hooks.json` against the files, the event against the card, and every
@@ -226,7 +226,7 @@ CODE_LINT_TEST_KINDS = (CODE_LINT_TEST_SHAPE, CODE_LINT_TEST_NAME, CODE_LINT_TES
                         CODE_LINT_TEST_MODEL, CODE_LINT_TEST_CLOCK)
 
 # The hook profile: rules over a hook module of a `hooks/` or `hook_/` tree — the layer's `claude_hook/` and
-# a plugin's `claude_dsh/` (`docs/rule/pattern_hook.md`). A hook is not a tool: it answers an event,
+# a plugin's `claude_<name>/` (`docs/rule/pattern_hook.md`). A hook is not a tool: it answers an event,
 # not a command line, so `cli_help` stands down there and these rules take its place. The shape
 # is fixed now because the next step — one dispatcher process per event, importing every hook of
 # that event — can only call a function.
@@ -262,9 +262,9 @@ CODE_LINT_HOOK_EVENTS = ('PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Notif
 # come from the name prefixes (`_hook_prefixes`): the base ones and the plugin manifest's own.
 CODE_LINT_HOOK_ROLES = ('gate', 'hook')
 
-# The hook-name prefixes every tree allows: the base layer's subject and the first plugin's.
+# The hook-name prefixes every tree allows: the base layer's subject.
 # An extension adds its own through the plugin manifest name (`_hook_prefixes`).
-CODE_LINT_HOOK_BASE_PREFIXES = ('claude_hook_', 'claude_dsh_')
+CODE_LINT_HOOK_BASE_PREFIXES = ('claude_hook_',)
 
 # Files of a hook tree that are never hooks: the plumbing the hooks call. ⚠ A new plumbing file
 # goes here, not under the shape rules — plumbing is allowed what a hook is not: to lay the path,
@@ -272,8 +272,7 @@ CODE_LINT_HOOK_BASE_PREFIXES = ('claude_hook_', 'claude_dsh_')
 # the wiring does not reference and that carries no `HOOK` card is an ordinary tool.
 # `claude_hook_dispatch.py` earns its place by standing retired: it is a notice for stale
 # settings entries, not a check anyone may register.
-CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_hook_gate.py',
-                           'claude_dsh.py')
+CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_hook_gate.py')
 
 # What a hook module must not touch outside its `__main__` shim: the shim is one process's worth
 # of CLI, and the dispatcher is going to own those moves later.
@@ -391,9 +390,9 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
                           'gate: `CLAUDE_GATE_<WHAT>_PASS`',
     CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
-                         '`claude_hook_gate_*`/`claude_dsh_gate_*` (or the plugin manifest\'s '
+                         '`claude_hook_gate_*` (or the plugin manifest\'s '
                          'own `claude_<name>_gate_*`) is a gate, '
-                         '`claude_hook_*`/`claude_dsh_hook_*` is a show',
+                         '`claude_hook_*` is a show',
     CODE_LINT_HOOK_FUNC: 'a hook is a function `<file stem>(event: dict) -> dict` — the '
                          'dispatcher imports it, it does not run it as a script',
     CODE_LINT_HOOK_IO: 'print/stdin/stdout/exit belong to the three-line `__main__` shim, '
@@ -872,7 +871,8 @@ def _is_hook_file(path: Path, tree=None) -> bool:
     """
     path = Path(path)
 
-    if not {'hooks', 'hook_'} & set(path.parts) or path.name in CODE_LINT_HOOK_PLUMBING:
+    if not {'hooks', 'hook_'} & set(path.parts) or path.name in CODE_LINT_HOOK_PLUMBING \
+            or path.stem == path.parent.name:       # `claude_<name>/claude_<name>.py` — a subject's own plumbing
         return False
 
     if path.name in CODE_LINT_GLUE or path.name == '__init__.py' or _is_test(path):
@@ -2256,7 +2256,7 @@ def _package_checks(root: Path, profile: str, changes) -> list:
             subjects = {one.rstrip('_') for one in _hook_prefixes(_hook_base_of(root))}
             bad = name not in CODE_LINT_HOOK_ROLES and name not in subjects
             why = (f'`{name}/` — under `hooks/` and `hook_/` the folders are a subject (`claude_hook`, '
-                   f'`claude_dsh`, or the plugin manifest\'s own `claude_<name>`) or the role '
+                   f'or the plugin manifest\'s own `claude_<name>`) or the role '
                    f'below it (`gate`, `hook`)') if bad else ''
         elif profile == 'project':
             bad = not name.endswith('_')

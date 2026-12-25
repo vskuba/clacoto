@@ -39,7 +39,7 @@ code write. Prose and markup (`.md`, `.json`, `.html`) are not code writes. A `B
 file). It is a foreign-machine command when it runs `ssh`, `scp`, `docker exec` or
 `gh run`. A command whose every segment starts with a read-only head (`cd`, `pgrep`, `ps`,
 `ls`, `cat`, `grep`, `head`, `tail`, `wc`, `sort`, `uniq`, or `git status/log/diff` and
-`dsh-board working/inbox/history`) is skipped unless it carries a write mark.
+the words an add-on declares for its command in `console_reads`) is skipped unless it carries a write mark.
 
 ### 3.2 The one-hour window
 
@@ -76,6 +76,6 @@ rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 - A missing transcript means silence, not a refusal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3bd6798a
+page          2ee0d0e5
 claude_hook_gate_find_first ffd3425d
 -->

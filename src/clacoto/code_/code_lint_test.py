@@ -2499,7 +2499,7 @@ def test_hook_finding_the_root_itself_is_reported(tmp_path):
 
 
 def test_hook_tree_folders_follow_the_hook_grammar(tmp_path):
-    """`claude_hook/`, `claude_dsh/`, `gate/`, `hook/` — and the trailing underscore of a
+    """`claude_hook/`, `claude_toy/`, `gate/`, `hook/` — and the trailing underscore of a
     project package would break the path the launcher lays for exactly these files."""
     spot = tmp_path / 'hooks'
 

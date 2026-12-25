@@ -65,6 +65,8 @@ extension = {
     ],
     # Optional console names the extension owns:
     "console_scripts": ["my-agent"],
+    # Optional: the words after which such a command only looks (the search gate lets them pass):
+    "console_reads": {"my-agent": ["status"]},
 }
 ```
 

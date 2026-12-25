@@ -209,6 +209,6 @@ moving; graduation moves it out before it becomes a second owner of the same rul
 
 ## 8. Example
 
-❌ The base imports `clacoto_patterns` to render the report card.
+❌ The base imports `clacoto_sample` to render the report card.
 ✅ The base discovers a `clacoto.stats_sections` entry point and folds the returned section; no
 extension installed means the report still renders without that section.

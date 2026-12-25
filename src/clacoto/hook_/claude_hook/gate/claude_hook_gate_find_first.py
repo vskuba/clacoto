@@ -111,9 +111,8 @@ _WRITE_MARK = re.compile(r"""['"][wa]b?['"]|write_text\(|write_bytes\(|\bsed\s+(
 CLAUDE_HOOK_GATE_FIND_FIRST_RO_HEADS = ('cd', 'pgrep', 'ps', 'ls', 'cat', 'grep',
                                         'head', 'tail', 'wc', 'sort', 'uniq')
 # Heads that are read-only only with a read-only word after them: `git status` — a look,
-# `git push` — an act; the same with the board.
-CLAUDE_HOOK_GATE_FIND_FIRST_RO_SUBS = {'git': ('status', 'log', 'diff'),
-                                       'dsh-board': ('working', 'inbox', 'history')}
+# `git push` — an act. An add-on declares the looks of its own commands (`console_reads`).
+CLAUDE_HOOK_GATE_FIND_FIRST_RO_SUBS = {'git': ('status', 'log', 'diff')}
 # Shell command separators and the leading `NAME=value` assignment: neither is the command.
 CLAUDE_HOOK_GATE_FIND_FIRST_ASSIGNS = re.compile(r'(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+')
 
@@ -207,12 +206,10 @@ def claude_hook_gate_find_first_kind(data: dict) -> str:
 
     if name == 'Bash':
         command = str(got.get('command') or '')
-        if _reads_only(command):
-            return ''                                 # every head a look — the scan judges strings
-        if _writes_code(command):
-            return 'code'
-        if CLAUDE_HOOK_GATE_FIND_FIRST_OPS.search(command):
-            return 'a foreign machine'
+        found = 'code' if _writes_code(command) else \
+            'a foreign machine' if CLAUDE_HOOK_GATE_FIND_FIRST_OPS.search(command) else ''
+        # Every head a look — the scan judged strings. Asked last: the answer may load the add-ons.
+        return '' if found and _reads_only(command) else found
 
     return ''
 
@@ -344,13 +341,22 @@ def _reads_only(command: str) -> bool:
         head = head.rpartition('/')[2].strip('"\'')
         if head in CLAUDE_HOOK_GATE_FIND_FIRST_RO_HEADS:
             continue
-        subs = CLAUDE_HOOK_GATE_FIND_FIRST_RO_SUBS.get(head)
+        subs = CLAUDE_HOOK_GATE_FIND_FIRST_RO_SUBS.get(head) or _declared_reads(head)
         if subs and rest.strip().partition(' ')[0].strip('"\'') in subs:
             continue
 
         return False
 
     return seen and not _WRITE_MARK.search(command)
+
+
+def _declared_reads(head: str) -> tuple:
+    """The read-only words an installed add-on declares for its own command; empty — none does."""
+    try:
+        from clacoto.clacoto.clacoto_extensions import clacoto_extensions_cli_reads   # at call time
+        return clacoto_extensions_cli_reads().get(head, ())
+    except Exception:  # noqa: BLE001 — a broken add-on must not break the gate
+        return ()
 
 
 def _instead(data: dict) -> str:

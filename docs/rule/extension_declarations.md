@@ -107,8 +107,7 @@ registry alone — identical with or without an extension installed, as
 `clacoto-tools/docs/reference/env_registry.md` is (§1). The **plugin's own suite** holds its
 registry to the same properties: a valid `DeprecatedAlias` shape, a `kind` from the base's
 vocabulary, a `where` that still names a live line in the plugin's tree, and a `remove_after`
-that has not passed (the wall, judged at test time). The first registered row is
-`clacoto-patterns`' `CLACOTO_PLUGIN_DESIGN_REVIEW`.
+that has not passed (the wall, judged at test time).
 
 **No discovery hook yet, deliberately.** An entry-point group would let the base fold these
 rows into `clacoto_alias_of` at run time — but nothing is pip-installed on this machine's

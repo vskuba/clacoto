@@ -68,7 +68,7 @@ _HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
 # A POSIX console shim inside a venv's `bin`: an `#!/bin/sh` entry that hands the call to a
 # python interpreter (a `python -m` line, or an `exec` of another bin script — the relay shape).
 # The venv `bin` holds installed console entries only, so an exec-launching script there is a
-# console tool, not a shell utility; the relay of 16.12 (`dsh-board` → the installed plugin's
+# console tool, not a shell utility; the relay of 16.12 (`toy-board` → the installed plugin's
 # bin script) stopped being seen by the python-shebang rule alone and vanished from the journal.
 _VENV_BIN_PATH = re.compile(r'^(.*)/\.?venv/bin/[^/]+$')
 _SHIM_EXEC = re.compile(r'(?m)^\s*(?:env\s+)?exec\s+\S')
@@ -407,7 +407,7 @@ def _tool_usage_bash_script(word: str) -> str:
 
     Two shapes stand in a venv's `bin`: the python console script pip writes (`#!…/python` +
     `from … import main`), and — since a plugin's install replaces the entry with a POSIX relay
-    (the `dsh-board` of 16.12, the stats gap of 17.12) — a `#!/bin/sh` shim that launches python
+    (the `toy-board` of 16.12, the stats gap of 17.12) — a `#!/bin/sh` shim that launches python
     or execs another console entry. Both ARE the installed tool; the old python-shebang-only rule
     saw neither the relay nor what it forwards to, and every call through it left the journal.
     """

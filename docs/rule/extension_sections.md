@@ -13,13 +13,13 @@ A section registers one entry point:
 ```toml
 # extension's pyproject.toml
 [project.entry-points."clacoto.stats_sections"]
-clacoto_dsh_subagents = "dsh_.dsh_stats:subagents_section"
+clacoto_toy_subagents = "toy_.toy_stats:subagents_section"
 ```
 
 The value it resolves to is a **registration object** — a dict, or a callable returning one:
 
 ```python
-# dsh_/dsh_stats.py
+# toy_/toy_stats.py
 def collect(window):
     # window = {since, until, days, now, project, root, project_of} — the interval/project
     # collected; project_of(folder) names the project of a folder by the rule of the report.
@@ -116,17 +116,17 @@ that travels in commits, not a key in `plugin.json`:
 {
   "contract": 1,
   "sections": [
-    {"name": "subagents", "path": "scripts", "module": "dsh_.dsh_stats_sections", "factory": "subagents"}
+    {"name": "subagents", "path": "scripts", "module": "toy_.toy_stats_sections", "factory": "subagents"}
   ],
   "usage_signals": [
-    {"name": "dsh", "path": "scripts", "module": "dsh_.dsh_retro_store", "factory": "dsh_retro_usage_signals"}
+    {"name": "toy", "path": "scripts", "module": "toy_.toy_retro_store", "factory": "toy_retro_usage_signals"}
   ],
   "retro_channels": [
-    {"name": "dsh-board", "tool": "Bash", "out": "^dsh-board (new|ask)\\b",
-     "in": "^dsh-board (wait|answer|history)\\b"}
+    {"name": "toy-board", "tool": "Bash", "out": "^toy-board (new|ask)\\b",
+     "in": "^toy-board (wait|answer|history)\\b"}
   ],
   "tool_roots": ["scripts"],
-  "console_scripts": ["dsh-board"]
+  "console_scripts": ["toy-board"]
 }
 ```
 

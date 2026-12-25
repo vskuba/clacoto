@@ -43,7 +43,7 @@ human's session), inside a total budget of 120 seconds:
 The check applies when the pushed repository IS the clacoto layer (structural signs:
 `src/clacoto/cct.py` and `src/clacoto/hook_/claude_hook`) or a Claude Code plugin repo (`.claude-plugin/`
 `plugin.json`). A layer root runs the probes above; a plugin root runs `plugin_installed` — the
-day dsh-board ran from a stale plugin copy went unnoticed because nothing ever compared the
+day an add-on's command ran from a stale plugin copy went unnoticed because nothing ever compared the
 installed commit with the repo's. Elsewhere the check is skipped with a note, like the other
 checks skip what is missing. Each failing probe is one `stop` finding with the command and the
 last lines of its stderr — the layer does not leave with a broken entry point. A probe left

@@ -136,11 +136,11 @@ def test_hint_blocks_follow_the_approved_design(tmp_path):
     """Each search is one block: dim `TOOL SEARCH`, the label, the phrase, and aligned rows with bars."""
     query_weak = 'session retrospective collect failures and lessons'
     choices = [
-        _choice_row('dsh_board_retro', 'One retrospective report over the cards', 12.3, 55.0),
+        _choice_row('toy_board_retro', 'One retrospective report over the cards', 12.3, 55.0),
         _choice_row('tool_stats_tokens_collect', 'Count transcript tokens per session', 8.9, 40.0),
     ]
     _add(_journal(tmp_path), query_weak, kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
-         steps=[_step(query_weak, lexical='dsh_board_retro', weight=12.3, confidence=55.0,
+         steps=[_step(query_weak, lexical='toy_board_retro', weight=12.3, confidence=55.0,
                       verdict='weak', choices=choices, shown=choices)])
     found = [_choice_row('web_shot', 'A web page screenshot with headless Chrome', 18.4, 92.0)]
     _add(_journal(tmp_path), 'take a screenshot of a page',
@@ -153,7 +153,7 @@ def test_hint_blocks_follow_the_approved_design(tmp_path):
 
     assert _text({'session_id': SESSION}).splitlines() == [
         'TOOL SEARCH  [NOT SURE]  "session retrospective collect failures and lessons"',
-        '  ◼◼◼◼◼◼◻◻◻◻  55%  dsh_board_retro            One retrospective report over the cards',
+        '  ◼◼◼◼◼◼◻◻◻◻  55%  toy_board_retro            One retrospective report over the cards',
         '  ◼◼◼◼◻◻◻◻◻◻  40%  tool_stats_tokens_collect  Count transcript tokens per session',
         '',
         'TOOL SEARCH  [FOUND]  "take a screenshot of a page"',

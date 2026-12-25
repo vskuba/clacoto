@@ -50,7 +50,7 @@ The profiles differ only where the tree differs:
 - **`layer`** — the layer's `src/clacoto/**`; a bare package folder is allowed when the name is free
   (not a keyword or a stdlib module). **`project`** — a project's `.clacoto/tools/**`; package folders
   always keep the trailing underscore. **`hook`** — a `hooks/` tree; a folder is a subject
-  (`claude_hook`, `claude_dsh`, the manifest's own) or a role (`gate`, `hook`), not an importable
+  (`claude_hook`, the manifest's own) or a role (`gate`, `hook`), not an importable
   package. `cli_help` stands down for a hook because a hook has no flags.
 - **Test profile** — a `*_test.py`, `test_*.py`, `conftest.py` or a file under a `tests/` suite dir
   is routed to it regardless of `--profile`. Its rules are on `pattern_test.md`.
@@ -100,6 +100,6 @@ previous interval.
   `docs/guide/hook_dispatcher.md`).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ad990d17
-code_lint     1f20fc33
+page          e61cf127
+code_lint     cbb24c15
 -->

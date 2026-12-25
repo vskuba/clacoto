@@ -257,9 +257,9 @@ deploy_conflict 423c44fe
 deploy_hooks  3c1f0d03
 deploy_lekalo14 7b85f03f  unverified
 deploy_lock   45723047
-deploy_plugin 52bdd5e3
+deploy_plugin 4495cf9b
 deploy_precheck 4fc5b0b0
-deploy_smoke  45af0781
+deploy_smoke  d176d2b3
 deploy_test_removed ff14e6ac  unverified
 deploy_verdict 61e991da  unverified
 -->

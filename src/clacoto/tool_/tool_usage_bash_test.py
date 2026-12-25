@@ -72,17 +72,17 @@ def test_console_script_from_a_venv_names_its_project(tmp_path, monkeypatch):
 
 def test_posix_sh_console_relay_in_a_venv_is_recorded_too(tmp_path, monkeypatch):
     """Data bug 4: a plugin install that replaces its venv console script with a `#!/bin/sh`
-    relay (the 16.12 `dsh-board` → the installed plugin's bin) is still the same tool: the
+    relay (the 16.12 `toy-board` → the installed plugin's bin) is still the same tool: the
     python-shebang-only rule stopped seeing it and the board runs left the journal silently."""
     venv_bin = tmp_path / 'shell-entry' / '.venv' / 'bin'
     venv_bin.mkdir(parents=True)
-    script = venv_bin / 'dsh-board'
-    script.write_text('#!/bin/sh\nP=$(python3 -c "import json")\nexec "$P/bin/dsh-board" "$@"\n')
+    script = venv_bin / 'toy-board'
+    script.write_text('#!/bin/sh\nP=$(python3 -c "import json")\nexec "$P/bin/toy-board" "$@"\n')
     monkeypatch.setattr(tool_usage_bash.shutil, 'which',
-                        lambda word: str(script) if word == 'dsh-board' else None)
-    runs = tool_usage_bash_runs('dsh-board wait card-7 --timeout 600', [ROOT])
+                        lambda word: str(script) if word == 'toy-board' else None)
+    runs = tool_usage_bash_runs('toy-board wait card-7 --timeout 600', [ROOT])
     assert [(run['name'], run['project'], run['via']) for run in runs] == [
-        ('dsh-board', 'shell-entry', 'script')]
+        ('toy-board', 'shell-entry', 'script')]
 
 
 def test_declared_plugin_console_script_is_a_plugin_run(monkeypatch):

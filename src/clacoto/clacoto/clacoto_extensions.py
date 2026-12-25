@@ -31,6 +31,7 @@ resolving to a registration dict (contract 1):
             {"name": "my-agent", "tool": "Bash", "out": "^my-agent ask", "in": "^my-agent wait"},
         ],
         "console_scripts": ["my-agent"],   # optional CLI names the extension owns (`docs/rule/extension_contract.md` §2)
+        "console_reads": {"my-agent": ["status"]},   # optional: the words after which a command only looks
     }
 
 Discovery is failure-soft (the `claude_plugin_ext` rule): a missing, broken or throwing
@@ -97,7 +98,7 @@ def clacoto_extensions() -> list:
     Returns:
         list: one dict per usable extension — `{name, contract, min_base_version,
         min_api_level, tool_roots, hooks_floor, scripts_floor, skills, usage_signals,
-        retro_channels, console_scripts}`.
+        retro_channels, console_scripts, console_reads}`.
         `tool_roots` are resolved `Path`s that exist as directories; the floors/skills are
         strings or empty. A broken entry point, an unknown contract, a duplicate name, a
         too-new `min_base_version` or a too-new `min_api_level` drops the extension —
@@ -234,6 +235,27 @@ def clacoto_extensions_cli_names() -> list:
         pass
     return rows
 
+
+def clacoto_extensions_cli_reads() -> dict:
+    """The read-only words of the add-ons' own commands: `{'my-agent': ('status', 'list')}`.
+
+    Search: add-on command only looks, read-only subcommands declared by an extension.
+
+    `console_reads` of the `clacoto.extensions` registrations. The search gate asks it before it
+    stops a command: `my-agent status` whose text mentions `ssh` acts on no machine. Failure-soft;
+    the base names no command of an add-on.
+
+    Returns:
+        dict[str, tuple[str, ...]]: command name → the words after which it only looks.
+    """
+    reads = {}
+    try:
+        for extension in clacoto_extensions():
+            for cli, words in (extension.get('console_reads') or {}).items():
+                reads.setdefault(cli, tuple(words))
+    except Exception:  # noqa: BLE001 — no answer means no exemption, never a crash
+        return {}
+    return reads
 
 
 def clacoto_plugin_enabled(name, cwd=None, home=None) -> bool:
@@ -496,7 +518,8 @@ def _normalize(registration, fallback_name: str) -> dict | None:
             'skills': str(registration.get('skills') or ''),
             'usage_signals': str(registration.get('usage_signals') or ''),
             'retro_channels': _retro_channels(registration.get('retro_channels')),
-            'console_scripts': _console_scripts(registration.get('console_scripts'))}
+            'console_scripts': _console_scripts(registration.get('console_scripts')),
+            'console_reads': _console_reads(registration.get('console_reads'))}
 
 
 def _console_scripts(value) -> list:
@@ -510,6 +533,15 @@ def _console_scripts(value) -> list:
             seen.add(name)
             out.append(name)
     return out
+
+
+def _console_reads(value) -> dict:
+    """A registration's optional `console_reads`: command name → its read-only words; junk drops."""
+    if not isinstance(value, dict):
+        return {}
+    rows = {name.strip(): _console_scripts(words) for name, words in value.items()
+            if isinstance(name, str) and name.strip()}
+    return {name: words for name, words in rows.items() if words}
 
 
 def _retro_channels(value) -> list:

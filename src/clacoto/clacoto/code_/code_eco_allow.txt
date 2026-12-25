@@ -5,7 +5,8 @@
 # Format:
 #   extension <name>    a graduated extension to watch for. The distribution name
 #                       clacoto-<domain> and its package form clacoto_<domain> are both
-#                       matched. Add one line when a new domain graduates.
+#                       matched. Add one line when a new domain graduates. A command or a hook
+#                       folder of an extension is a name of it too and gets its own line.
 #   path:line: reason   a known site (both parts globbed, `*` covers a whole file), the
 #                       code_deps_allow.txt convention.
 #
@@ -13,18 +14,9 @@
 # entry covers reports `stop`. The reverse-leak debt stays VISIBLE as `look` so later steps
 # can pay it down — the allow-list documents why each site exists and pins it as look, while
 # the ratchet stops new names.
-#
-# The launcher, the About page (generator + both copies), the marketplace catalog and the
-# incidental docstrings now name no extension: the launcher picks its venv by its own manifest
-# name, the About page lists extensions from discovery (a neutral line when none), and the
-# catalog carries only this repo's own plugin. The single site below is the only remaining
-# reverse knowledge, and card B8-9 removes it.
 
 extension clacoto-dsh
 extension clacoto-session
 extension clacoto-dashboard
-extension clacoto-patterns
-
-# The project_git deprecated-alias note still names the patterns plugin that imports it.
-# Kept until card B8-9 removes the project_git alias (do not touch it here).
-*/clacoto_alias.py:152: the project_git alias note naming its last importer, removed by card B8-9
+extension dsh-board
+extension claude-dsh

@@ -11,7 +11,7 @@ Two halves, two callers:
   no machine state; the version-bump half asks git for the changed files and the upstream version.
 - `deploy_plugin_installed_stale()` is the machine half — `deploy_smoke` runs it as the
   `plugin_installed` probe. It reads `installed_plugins.json` under the Claude home (read-only) and
-  compares the installed commit against this repo's HEAD and upstream. The day dsh-board ran from a
+  compares the installed commit against this repo's HEAD and upstream. The day an add-on's command ran from a
   stale plugin copy went unnoticed for a day because nothing ever compared the two; this does.
 
 The check applies to any repo with a `.claude-plugin/plugin.json` — the layer itself is just the

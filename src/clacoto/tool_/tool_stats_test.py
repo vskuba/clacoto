@@ -1314,7 +1314,7 @@ def test_tool_label_dedups_repeated_segments():
     assert _tool_stats_tool_label('logs_.logs_') == 'logs_'
     assert _tool_stats_tool_label('rabbit_.rabbit_') == 'rabbit_'
     assert _tool_stats_tool_label('code_.map.code_map') == 'code_.map.code_map'
-    assert _tool_stats_tool_label('dsh-board') == 'dsh-board'
+    assert _tool_stats_tool_label('toy-board') == 'toy-board'
 
 
 def test_model_tool_short_label_and_tooltip_key(tmp_path):
@@ -1350,17 +1350,17 @@ def test_model_origin_three_valued(tmp_path, monkeypatch):
     root = tmp_path / 'extroot'
     (root / 'session').mkdir(parents=True)
     (root / 'session' / 'claude_session_goal.py').write_text('def goal():\n    pass\n', encoding='utf-8')
-    (root / 'dsh_').mkdir()
-    (root / 'dsh_' / 'dsh_board_cli.py').write_text('def cli():\n    pass\n', encoding='utf-8')
+    (root / 'toy_').mkdir()
+    (root / 'toy_' / 'toy_board_cli.py').write_text('def cli():\n    pass\n', encoding='utf-8')
     install = tmp_path / 'install'
     (install / 'bin').mkdir(parents=True)
-    (install / 'bin' / 'dsh-board').write_text('#!/bin/sh\n', encoding='utf-8')
+    (install / 'bin' / 'toy-board').write_text('#!/bin/sh\n', encoding='utf-8')
     monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions', lambda: [])
     monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_tool_root_rows',
                         lambda: [(root, 'fake-ext')])
     monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections._plugin_sidecars',
                         lambda: [('fake-ext', str(install), {})])
-    names = ['claude_.session.claude_session_goal', 'dsh_.dsh_board_cli', 'dsh-board',
+    names = ['claude_.session.claude_session_goal', 'toy_.toy_board_cli', 'toy-board',
              'clacoto.tool_.tool_stats', 'proj_.my_tool']
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
@@ -1372,8 +1372,8 @@ def test_model_origin_three_valued(tmp_path, monkeypatch):
                              tokens_cache_path=str(tmp_path / 't.json'))
     meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
     assert meta['claude_.session.claude_session_goal']['origin'] == 'extension'
-    assert meta['dsh_.dsh_board_cli']['origin'] == 'extension'
-    assert meta['dsh-board']['origin'] == 'extension'
+    assert meta['toy_.toy_board_cli']['origin'] == 'extension'
+    assert meta['toy-board']['origin'] == 'extension'
     assert meta['tool_.tool_stats']['origin'] == 'layer'
     assert meta['proj_.my_tool']['origin'] == 'project'
     m = _tool_stats_aggregate(model, 'tools', model['days'])['metrics']
@@ -1416,8 +1416,8 @@ def test_model_origin_declared_console_script_names_the_plugin(tmp_path, monkeyp
     dotless run of a declared `console_scripts` name reads as Plugin (model 39); a plugin module
     run through `cct <module>` splits there too; universal and project tools keep their buckets."""
     root = tmp_path / 'extroot'
-    (root / 'dsh_').mkdir(parents=True)
-    (root / 'dsh_' / 'dsh_board.py').write_text('def board():\n    pass\n', encoding='utf-8')
+    (root / 'toy_').mkdir(parents=True)
+    (root / 'toy_' / 'toy_board.py').write_text('def board():\n    pass\n', encoding='utf-8')
     monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions', lambda: [{
         'name': 'fake-plugin', 'tool_roots': [], 'console_scripts': ['toy-board']}])
     monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections.clacoto_stats_plugin_console_scripts',
@@ -1426,7 +1426,7 @@ def test_model_origin_declared_console_script_names_the_plugin(tmp_path, monkeyp
                         lambda: [(root, 'fake-plugin')])
     monkeypatch.setattr('clacoto.clacoto.clacoto_stats_sections._plugin_sidecars',
                         lambda: [('fake-plugin', str(tmp_path / 'install'), {})])
-    names = ['toy-board', 'dsh_.dsh_board', 'clacoto.tool_.tool_stats', 'proj_.own_tool']
+    names = ['toy-board', 'toy_.toy_board', 'clacoto.tool_.tool_stats', 'proj_.own_tool']
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
          'cwd': str(tmp_path / 'proj'), 'name': n, 'rc': 0, 'sec': 1.0} for n in names])
@@ -1437,7 +1437,7 @@ def test_model_origin_declared_console_script_names_the_plugin(tmp_path, monkeyp
                              tokens_cache_path=str(tmp_path / 't.json'))
     meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
     assert meta['toy-board']['origin'] == 'extension'
-    assert meta['dsh_.dsh_board']['origin'] == 'extension'
+    assert meta['toy_.toy_board']['origin'] == 'extension'
     assert meta['tool_.tool_stats']['origin'] == 'layer'
     assert meta['proj_.own_tool']['origin'] == 'project'
     m = _tool_stats_aggregate(model, 'tools', model['days'])['metrics']
@@ -1475,7 +1475,7 @@ def test_model_core_gates_run_apart_from_tools(tmp_path):
     the rates and the roster the change bar and the All-tools table read."""
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 7200, 'kind': 'run', 'project': 'proj', 'session': 's1',
-         'cwd': str(tmp_path / 'proj'), 'name': 'claude_dsh.gate.claude_dsh_gate_waiter',
+         'cwd': str(tmp_path / 'proj'), 'name': 'claude_toy.gate.claude_toy_gate_waiter',
          'rc': 0, 'sec': 1.0},
         {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
          'cwd': str(tmp_path / 'proj'), 'name': 'claude_hook.gate.claude_hook_gate_tool_shadow',
@@ -1496,9 +1496,9 @@ def test_model_core_gates_run_apart_from_tools(tmp_path):
     assert set(agg['items']['tools']) == {'tool_.tool_stats'}                  # the roster
     shadow = 'claude_hook.gate.claude_hook_gate_tool_shadow'
     assert agg['items']['gates'][shadow] == [1, 0, 1]
-    assert agg['items']['gates']['claude_dsh.gate.claude_dsh_gate_waiter'] == [1, 0, 0]
+    assert agg['items']['gates']['claude_toy.gate.claude_toy_gate_waiter'] == [1, 0, 0]
     gmeta = tools['items']['gates']
-    assert set(gmeta) == {shadow, 'claude_dsh.gate.claude_dsh_gate_waiter'}
+    assert set(gmeta) == {shadow, 'claude_toy.gate.claude_toy_gate_waiter'}
     assert all('origin' in one and 'run_first' in one for one in gmeta.values())
     # Item 10: even the legacy gate addresses are core hook machinery, never a project tool.
     assert all(one['origin'] == 'layer' for one in gmeta.values())

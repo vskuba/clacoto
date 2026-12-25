@@ -46,7 +46,7 @@ Discovery reads the pip entry-point group `clacoto.extensions` and, in plugin mo
 enabled clacoto-dependent Claude Code plugins; the pip registration wins a duplicate name.
 It is failure-soft: a missing, broken or throwing entry point degrades to "not present". Of
 the declared fields the base consumes `tool_roots`, `usage_signals`, `retro_channels` and
-`console_scripts`; wiring `hooks_floor`, `scripts_floor` and `skills` stays the extension's
+`console_scripts`, `console_reads` (the words after which its command only looks); wiring `hooks_floor`, `scripts_floor` and `skills` stays the extension's
 side. `clacoto_versions` also reports the `clacoto-tools` distribution: its version, the
 range the core declares and whether it fits; a mismatch is one honest line, the exit code
 stays `0` — status informs, it does not gate.
@@ -72,8 +72,8 @@ stays `0` — status informs, it does not gate.
    missing, not hidden. Install both halves from the same release.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4287abba
+page          50ff79de
 clacoto_api   c0bb6094
-clacoto_extensions aa1f8022
+clacoto_extensions a9dafe94
 clacoto_versions 17123168
 -->

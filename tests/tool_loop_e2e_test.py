@@ -577,10 +577,10 @@ def _install_fake_dsh_plugin(sb):
     (install / '.clacoto' / 'stats_sections.json').write_text(json.dumps({
         'contract': 1,
         'retro_channels': [
-            {'name': 'dsh-board', 'tool': 'Bash',
-             'out': r'^dsh-board (new|ask)\b',
-             'in': r'^dsh-board (wait|answer|history|collect)\b'},
-            {'name': 'dsh-answer-file', 'tool': 'Read', 'out': '',
+            {'name': 'toy-board', 'tool': 'Bash',
+             'out': r'^toy-board (new|ask)\b',
+             'in': r'^toy-board (wait|answer|history|collect)\b'},
+            {'name': 'toy-answer-file', 'tool': 'Read', 'out': '',
              'in': r'dsh-wait-|/answer'},
         ],
     }), encoding='utf-8')
@@ -593,8 +593,8 @@ def _install_fake_dsh_plugin(sb):
         encoding='utf-8')
 
 
-def test_dsh_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_path, monkeypatch):
-    """The plugin sidecar's channels catch a fake dsh-board answer with no owner settings row."""
+def test_toy_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_path, monkeypatch):
+    """The plugin sidecar's channels catch a fake toy-board answer with no owner settings row."""
     sb = Sandbox(tmp_path / 'e2e-dsh-channels')
     sb.audit_env(monkeypatch)
     _install_fake_dsh_plugin(sb)
@@ -602,11 +602,11 @@ def test_dsh_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_pat
     from clacoto.tool_.tool_stats import tool_stats_model
 
     rows = {row['name']: row for row in _clacoto_retro_channels_get()}
-    assert {'native', 'dsh-board', 'dsh-answer-file'} <= set(rows)
-    assert rows['dsh-board']['in'] == r'^dsh-board (wait|answer|history|collect)\b'
+    assert {'native', 'toy-board', 'toy-answer-file'} <= set(rows)
+    assert rows['toy-board']['in'] == r'^toy-board (wait|answer|history|collect)\b'
 
     # OUT: a configured Bash channel gets the contract marker even though the owner set no row.
-    command = 'dsh-board new /acme "tally grommets" --ask "tally the grommets"'
+    command = 'toy-board new /acme "tally grommets" --ask "tally the grommets"'
     out = sb.hook('gate/claude_hook_gate_retro_out.py', {
         'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
         'tool_input': {'command': command}, 'session_id': 's1', 'cwd': str(sb.project)},
@@ -615,11 +615,11 @@ def test_dsh_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_pat
     updated = json.loads(out.stdout)['hookSpecificOutput']['updatedInput']['command']
     assert updated.startswith('export CLACOTO_RETRO_OUT=') and updated.endswith(command)
 
-    # IN: a dsh-board wait output (the board answer reaches the main agent through Bash).
+    # IN: a toy-board wait output (the board answer reaches the main agent through Bash).
     sb.answer.write_text(_retro_answer('grommet saddle tally'), encoding='utf-8')
     answer = sb.answer.read_text(encoding='utf-8')
     in_event = {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
-                'tool_input': {'command': 'dsh-board wait c1'}, 'session_id': 's1',
+                'tool_input': {'command': 'toy-board wait c1'}, 'session_id': 's1',
                 'cwd': str(sb.project),
                 'tool_response': {'stdout': answer, 'stderr': '', 'interrupted': False}}
     got = sb.hook('claude_hook_retro_in.py', in_event, DAY1 + 60, 's1')
@@ -631,7 +631,7 @@ def test_dsh_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_pat
 
     # IN through history and a Read of the answer file use the same plugin channel rows.
     history = {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
-               'tool_input': {'command': 'dsh-board history c1'}, 'session_id': 's1',
+               'tool_input': {'command': 'toy-board history c1'}, 'session_id': 's1',
                'cwd': str(sb.project),
                'tool_response': {'stdout': _retro_answer('saddle grommets tally'),
                                  'stderr': '', 'interrupted': False}}

@@ -54,7 +54,7 @@ def test_stop_hook_active_silent(project):
     assert gate.claude_hook_gate_outcome(_event(project, stop_hook_active=True)) == {}
 
 
-def test_dsh_board_session_silent(project):
+def test_toy_board_session_silent(project):
     """A DSH board card session (`continuous-`) is silent — the retro block already carries the outcome."""
     assert gate.claude_hook_gate_outcome(_event(project, session_id='continuous-abc123')) == {}
 

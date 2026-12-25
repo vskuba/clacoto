@@ -152,6 +152,13 @@ def test_api_level_helper_is_failure_soft():
     assert ce._api_level(object()) == 0
 
 
+def test_the_read_only_words_of_a_command_come_from_its_add_on(tmp_path, monkeypatch):
+    """`console_reads` folds into command → words; a row of a wrong shape drops."""
+    _points(monkeypatch, [_Point('ext_one', _registration(tmp_path, console_reads={
+        'toy-cli': ['status', 'status', 7], 'toy-empty': [], 3: ['x'], 'toy-odd': 'status'}))])
+    assert ce.clacoto_extensions_cli_reads() == {'toy-cli': ('status',)}
+
+
 def test_registration_keeps_console_scripts(tmp_path, monkeypatch):
     """Optional console_scripts keep clean deduplicated names through normalization; junk drops."""
     _points(monkeypatch, [_Point('ext_one', _registration(tmp_path, console_scripts=[

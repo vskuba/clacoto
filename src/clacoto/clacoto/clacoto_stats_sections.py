@@ -242,7 +242,7 @@ def clacoto_stats_plugin_console_scripts() -> list:
     The optional `console_scripts` of `.clacoto/stats_sections.json` — bare command names the
     plugin owns, the same declaration the `clacoto.extensions` entry point carries for a pip
     install. The plugin's entry often lives OUTSIDE any venv (the machine resolver of 16.12,
-    `~/.local/bin/dsh-board`), so no path rule can name its owner — the declaration does. The
+    `~/.local/bin/toy-board`), so no path rule can name its owner — the declaration does. The
     one resolver `clacoto_extensions.clacoto_extensions_cli_names` merges both routes for the Bash
     run detector (`tool_.tool_usage_bash`) and the stats origin split. Read newest-install-only,
     like the tool roots; failure-soft, and the base names no plugin — the registry does.

@@ -30,15 +30,15 @@ The card has four required keys — `event`, `matcher`, `kind`, `budget_ms` — 
 and `budget_why` when the budget is over 1 s. `event` is one of `PreToolUse`, `PostToolUse`,
 `UserPromptSubmit`, `Notification`, `Stop`, `SubagentStop`, `SessionStart`, `SessionEnd`,
 `PreCompact`; `kind` is `gate` or `show`. The file name says the kind: a gate is
-`claude_hook_gate_*` or `claude_dsh_gate_*`; a show is `claude_hook_*` or `claude_dsh_*`. An
-extension uses its manifest's own subject `claude_<name>_` with the same grammar.
+`claude_hook_gate_*`; a show is `claude_hook_*`. An extension
+uses its manifest's own subject `claude_<name>_` with the same grammar.
 
 ## 3. Where it lives
 
-The layer's hooks are under `src/clacoto/hook_/claude_hook/**` (gates in `gate/`), the plugin's under
-`hooks/claude_dsh/**`, and an extension keeps its own `hooks/` tree and dispatcher. The next-door
+The layer's hooks are under `src/clacoto/hook_/claude_hook/**` (gates in `gate/`), an
+extension's under its own `src/<package>/hook_/claude_<name>/**`. The next-door
 test is `<stem>_test.py`. The dispatcher is in `src/clacoto/clacoto/clacoto_hook.py`; the
-registration is `HOOKS` in `src/clacoto/hook_/hook.py` — one `HookRecord` per `(name, event)`,
+registration is `HOOKS` in `src/<package>/hook_/hook.py`, one place in every package — one `HookRecord` per `(name, event)`,
 discovered through the `clacoto.hooks` entry point — and the dispatcher tables are derived from
 it. `hooks/hooks.json` is generated from them and must not be edited by hand. The live check is
 `python -m clacoto.deploy_.deploy_hooks .`; the page of the `deploy_precheck` `hooks` line is
@@ -128,7 +128,7 @@ def test_claude_hook_tool_usage_answers_silent(monkeypatch):
 | `function_prefix` | stop | lint | the public function starts with the file's namespace | the dispatcher calls `<stem>`, so the prefix and the name are the registration |
 | `function_grammar` | stop | lint | objects come first and the action last | the object names the hook area and the verb names its action (`rule/code.md` §2.1) |
 | `file_action` | stop | lint | a hook file names its subject; the action is the function | a file names its subject and its functions add their actions (`rule/code.md` §2.1) |
-| `package_dir` | stop | lint | a hook folder is a subject (`claude_hook`, `claude_dsh`, or the manifest's own) or a role (`gate`, `hook`) | the underscore would break the path the launcher lays |
+| `package_dir` | stop | lint | a hook folder is a subject (`claude_hook` or the manifest's own) or a role (`gate`, `hook`) | the underscore would break the path the launcher lays |
 | `env_registry` | stop | lint | a hook env read names a variable declared in `config_.config_env` or the extension registry | a file, the linter and its generated page all read the same registry (`rule/env_config.md` §6) |
 | `alias_use` | stop | lint | the same as for a tool | [`pattern_tool.md`](pattern_tool.md) § 5 |
 | `alias_registration` | stop | lint | the same as for a tool | [`pattern_tool.md`](pattern_tool.md) § 5 |
@@ -136,7 +136,7 @@ def test_claude_hook_tool_usage_answers_silent(monkeypatch):
 | `hook_registry` | stop | lint | the module has a literal `HOOK` card with the required keys, known event and kind, valid matcher and positive `budget_ms` | the card is what the dispatcher and the live check read; a missing key makes registration lie |
 | `hook_budget` | stop | lint | a `budget_ms` over 1 s carries a non-empty `budget_why` string | a hook runs on every tool call; over a second needs a reason in the card |
 | `hook_valve` | stop | lint | a gate's card carries a `CLAUDE_GATE_<WHAT>_PASS` valve | a broken gate without one blocks all work |
-| `hook_name` | stop | lint | the name prefix says `gate` or `show` as the card's `kind` does | the prefix is the registration: `claude_hook_`, `claude_dsh_`, or the plugin's own subject |
+| `hook_name` | stop | lint | the name prefix says `gate` or `show` as the card's `kind` does | the prefix is the registration: `claude_hook_` or the plugin's own subject |
 | `hook_func` | stop | lint | the file stem names a top-level `<stem>(event)` function of one parameter | the dispatcher imports `<stem>` and calls it; no such function means nothing to call |
 | `hook_io` | stop | lint | no `print`, `sys.stdout`, `sys.stdin` or `sys.exit` outside the `__main__` shim | the shim owns the pipe and the exit code; a hook that prints or exits steps on it |
 | `hook_import` | stop | lint | the module top imports only the standard library; layer and heavy imports sit inside the function | the dispatcher pays a module-top import on every event, even when the hook skips |

@@ -286,7 +286,7 @@ def test_format_tells_inventory_tools_run_from_foreign_names():
     too: the header says which of the project's tools actually ran, no false "X of Y" subset."""
     ev = [{'t': 1, 'kind': 'run', 'name': 'a_.a_x', 'rc': 0},
           {'t': 2, 'kind': 'run', 'name': 'b_.b_y', 'rc': 0},
-          {'t': 3, 'kind': 'run', 'name': 'dsh-board', 'rc': 0}]
+          {'t': 3, 'kind': 'run', 'name': 'toy-board', 'rc': 0}]
     got = tool_usage_stats(ev, INV)
     assert got['inventory_run'] == 2
     text = tool_usage_format(got, total_tools=len(INV))

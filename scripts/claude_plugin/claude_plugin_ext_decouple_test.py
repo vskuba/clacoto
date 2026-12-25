@@ -4,23 +4,23 @@ The separation rule: the dependency goes one way only — the plugin addon (its 
 its own marketplace, the `hooks/` and `scripts/` floors with the `claude_session_ext_*`/`claude_hook_ext_*` modules) imports
 clacoto, the other way never. The test guards this statically: it walks the `*.py` of the repository
 (except `__pycache__` and `.claude` — there foreign imports are lawful) and in the parsed AST looks for any
-references to foreign floors: the packages `dsh_`, `claude_dsh`, the modules `*_ext_dsh` — in `import`,
+references to foreign floors: the packages `toy_`, `claude_toy`, the modules `*_ext_toy` — in `import`,
 `from ... import`, and in the strings of `importlib.import_module`/`__import__`. The search strings —
-by the start of the name, so that `dsh_board` inside `dsh_.` does not hide in composite paths.
+by the start of the name, so that `toy_board` inside `toy_.` does not hide in composite paths.
 """
 import ast
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]      # the repository: .../scripts/claude_plugin/ -> root
 # The floors of the foreign plugin: the package prefix and the extension module suffix.
-DECUPLE_PACKAGES = ('dsh_', 'claude_dsh')
-DECUPLE_SUFFIX = '_ext_dsh'
+DECUPLE_PACKAGES = ('toy_', 'claude_toy')
+DECUPLE_SUFFIX = '_ext_toy'
 # Where to look for the module name in a call: a direct call and a return of a name from a function.
 DECUPLE_IMPORT_FNS = ('import_module', '__import__')
 
 
 def test_generic_tree_imports_nothing_from_plugin():
-    """No `*.py` outside the plugin imports `dsh_`, `claude_dsh`, `*_ext_dsh`."""
+    """No `*.py` outside the plugin imports `toy_`, `claude_toy`, `*_ext_toy`."""
     offenders = []
 
     for path in _py_files():
@@ -37,11 +37,11 @@ def test_generic_tree_imports_nothing_from_plugin():
 
 def test_guard_sees_a_real_offender(tmp_path):
     """The guard itself is alive: a stand-in import of a foreign package is found and named."""
-    sample = ('import dsh_.dsh_board\n'
-              'from claude_dsh import gate\n'
-              'importlib.import_module("claude_session_ext_dsh")\n')
+    sample = ('import toy_.toy_board\n'
+              'from claude_toy import gate\n'
+              'importlib.import_module("claude_session_ext_toy")\n')
     offenders = [module for module in _imports_of(ast.parse(sample)) if _is_foreign(module)]
-    assert offenders == ['dsh_.dsh_board', 'claude_dsh', 'claude_session_ext_dsh']
+    assert offenders == ['toy_.toy_board', 'claude_toy', 'claude_session_ext_toy']
 
 
 def _py_files():
@@ -63,7 +63,7 @@ def _module_name(node) -> str:
 
 
 def _first_arg_name(call: ast.Call):
-    """The first string argument of the call (the module name in `import_module('dsh_.x')`)."""
+    """The first string argument of the call (the module name in `import_module('toy_.x')`)."""
     if call.args and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str):
         return call.args[0].value
     return None
@@ -84,7 +84,7 @@ def _imports_of(tree: ast.AST):
 
 
 def _is_foreign(module: str) -> bool:
-    """The name belongs to a foreign floor: the package `dsh_`/`claude_dsh` or the module `*_ext_dsh`."""
+    """The name belongs to a foreign floor: the package `toy_`/`claude_toy` or the module `*_ext_toy`."""
     parts = module.split('.')
     head = parts[0]
     tail = parts[-1]

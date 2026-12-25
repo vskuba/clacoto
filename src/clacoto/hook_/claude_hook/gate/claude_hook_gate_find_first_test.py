@@ -56,12 +56,23 @@ class TestReadOnlyHeadsGoUnscanned:
         'pgrep -af "python|ssh" && ps aux | grep "ssh -N" | head',
         'cd /srv/app && cat logs/deploy.log',
         'git status && git log -1 && git diff HEAD~1',
-        'dsh-board working && dsh-board history',
         'FOO=bar ls -la',
     ])
     def test_a_look_with_ssh_inside_is_not_an_act(self, command):
         assert claude_hook_gate_find_first_kind(
             {'tool_name': 'Bash', 'tool_input': {'command': command}}) == ''
+
+    @pytest.mark.parametrize('command, kind', [
+        ('toy-board status --grep "ssh prod"', ''),
+        ('toy-board run "ssh prod"', 'a foreign machine'),
+        ('other-board status --grep "ssh prod"', 'a foreign machine'),
+    ])
+    def test_an_add_on_declares_the_looks_of_its_own_command(self, monkeypatch, command, kind):
+        """The base names no command of an add-on: the words come from the registration."""
+        monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_cli_reads',
+                            lambda: {'toy-board': ('status',)})
+        assert claude_hook_gate_find_first_kind(
+            {'tool_name': 'Bash', 'tool_input': {'command': command}}) == kind
 
     @pytest.mark.parametrize('command', [
         'ls; ssh prod uptime',

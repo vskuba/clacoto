@@ -147,7 +147,7 @@ and `TOOL_STATS_TIME_CATS` name the series and categories, and a rule change rai
 `TOOL_STATS_TIME_CACHE_V`. A session is a background loop when it counted at least 6 hours and 70%
 of that was `poll`. Buckets are `hr_<category>`, `hr_total`, `hr_active`, `hr_wait`, `hr_loop` and
 `loops`; `tool_durs` carries the measured land and tests op seconds. Parallel tool_use blocks split
-the gap evenly; a background task (`run_in_background`, `dsh-board wait`, a subagent) is credited
+the gap evenly; a background task (`run_in_background`, `toy-board wait`, a subagent) is credited
 only for the stretch the session blocked on it, via `tool_result` or a `<task-notification>` row
 naming its `tool-use-id`; a subagent's own rows (`isSidechain`) are skipped. A human wait counts up
 to the wait cap per gap and the rest lands in `hr_wait`; `hr_total` is the time the session spent.
@@ -300,7 +300,7 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7032f851
+page          bf687956
 tool_stats_events d2f30d2b  unverified
 tool_stats_lekalo14 a76a2252  unverified
 tool_stats_lint 431240d5

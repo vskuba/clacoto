@@ -3,9 +3,8 @@
 Search: core hook records, HOOKS registration, clacoto.hooks core declaration.
 
 The one source of the dispatcher's wiring: `CLACOTO_HOOK_CHECKS` and `CLACOTO_HOOK_EVENTS`
-in `clacoto.clacoto.clacoto_hook` are derived from this list, and the entry point
-`clacoto.hooks` names this module, so a package's `hooks/registry.json` add-on and the
-core stand on the same declaration. Declaring never imports a check: `run` is a string,
+in `clacoto.clacoto.clacoto_hook` are derived from this list. Every package declares its hooks
+the same way: one `hook_/hook.py`, registered in the entry-point group `clacoto.hooks`. Declaring never imports a check: `run` is a string,
 `<module>:<function>`, resolved at run time. The order of the list is the order of
 running: records and gates run in this order, shows last (the dispatcher's rule).
 
@@ -14,6 +13,7 @@ One record per `(name, event)`: a check whose kind differs by event — `stray_f
 name and different events. A record's `tools` are the row's matcher and the check's tools
 together: a row without a tool filter (a non-tool event) leaves `tools` empty.
 
+Registry: clacoto.hook_.hook:HOOKS
 Documentation: hook_records
 """
 from clacoto.hook_.hook_record import HookRecord

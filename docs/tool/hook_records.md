@@ -96,7 +96,7 @@ has a valve or says why not, `name` is unique per event.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          0d18c296
-hook          abc6356e  unverified
+hook          de288824  unverified
 hook_cli      873394f9  unverified
 hook_contract f8392eb0  unverified
 hook_record   fc269758  unverified
