@@ -3,7 +3,7 @@
 > Everything a package gives to the core is a list in a file of its own, registered through one
 > entry-point group. The core reads the group and never names a package.
 
-Search: registry pattern, plugin registry, how a package registers checks data settings services hooks, one place of registration, entry point group of a package
+Search: registry pattern, plugin registry, how a package registers itself, one place where packages register, entry point group of a package
 
 ## 1. The five lists
 
