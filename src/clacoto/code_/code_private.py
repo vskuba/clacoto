@@ -38,7 +38,9 @@ a systemd unit, `git@github.com` ssh notation — none is a mailbox.
 ## 3. False positives the shapes must not produce
 
 - `1.7.75.75` inside an SVG path (`-1.7.75.75`) — numbers, not an address: a
-  dot-led or digit-led neighbor vetoes the match.
+  dot-led or digit-led neighbor vetoes the match. Minified paths drop the spaces
+  and glue coordinates into quads: a quad with a number right after it and forty
+  characters of nothing but path data, decimals among them, before it is a drawing.
 - `Chrome/141.0.0.0` — user-agent versions are shaped like addresses: a slash
   before and a tail of zeros after (`x.0.0.0`) means a version.
 - octets over 255 (`2026.12.05`, a date) — not an address at all.
@@ -95,6 +97,11 @@ _CODE_PRIVATE_DOC_RANGES = ('192.0.2.0/24', '198.51.100.0/24', '203.0.113.0/24')
 # An IPv4-looking row of digits; a digit, a dot or a hyphen before is a number
 # in someone else's expression, not an address standing on its own.
 _CODE_PRIVATE_IP = re.compile(r'(?<![\w.\-])((?:\d{1,3}\.){3}\d{1,3})(?!\d)')
+
+# What stands before a quad inside minified SVG path data: numbers and path commands
+# only, with decimals among them.
+_CODE_PRIVATE_PATH_BEFORE = re.compile(r'(?=.*\.\d)[\d\s.,\-mlhvcsqtaz]{40}$', re.IGNORECASE)
+_CODE_PRIVATE_PATH_AFTER = re.compile(r'[\s\-]\.?\d')
 
 # An address with a real domain shape on the right of the @.
 _CODE_PRIVATE_MAIL = re.compile(r'\b[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+\.)+[A-Za-z]{2,}\b')
@@ -304,7 +311,7 @@ def _private_shape_findings(text, skip_ip=False) -> list[dict]:
                 continue
             if str(ip) in CODE_PRIVATE_EXAMPLE_IPS or hit.group(1) in CODE_PRIVATE_FIXTURES:
                 continue
-            if any(ip in net for net in docs) or _private_version(line, hit):
+            if any(ip in net for net in docs) or _private_version(line, hit) or _private_svg_path(line, hit):
                 continue
             level = CODE_PRIVATE_STOP if ip.is_global else CODE_PRIVATE_LOOK
             note = 'public IPv4 address' if ip.is_global else 'internal IPv4 address'
@@ -336,6 +343,12 @@ def _private_ipv4(hit):
         return ipaddress.ip_address(hit.group(1))
     except ValueError:
         return None
+
+
+def _private_svg_path(line: str, hit) -> bool:
+    """The quad is glued numbers of a minified SVG path: path data before it, a number after it."""
+    return bool(_CODE_PRIVATE_PATH_AFTER.match(line, hit.end())
+                and _CODE_PRIVATE_PATH_BEFORE.search(line[max(0, hit.start() - 40):hit.start()]))
 
 
 def _private_ptr_shape(line: str) -> bool:

@@ -79,6 +79,14 @@ def test_allowlist_covers_only_its_own_lines(tmp_path):
     assert code_private_allow(tmp_path / 'nowhere.txt') == []
 
 
+def test_minified_path_data_is_a_drawing_and_an_address_beside_numbers_is_not():
+    """Forty characters of path data before the quad and a number after it: only that is a drawing."""
+    path = 'c1.3 1.4-1 3-1.1 4 0 1.2 4.5 1.7 2.2 3.1 '
+    assert not code_private_text(path + '5.1.1.6-1.5 1.3-6.4 2')
+    for text in ('200 12 5.1.1.6 443', path + '5.1.1.6"', 'peer 10 20 30 40 50 60 70 80 90 11 12 5.1.1.6 443'):
+        assert [one['level'] for one in code_private_text(text)] == ['stop'], text
+
+
 def test_detector_no_findings_from_shapes_that_only_look_like_addresses():
     """SVG numbers, user-agent versions, dates and loopback are not hosts: the vetoes must hold."""
     for text in ('"M -1.7.75.75 l 2,2"', 'Chrome/141.0.0.0 Safari/537.36',
