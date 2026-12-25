@@ -39,6 +39,9 @@ an answer to "who runs the tests". `by_caller` of a bucket is `{caller: [runs, n
 peak MiB, tests passed, tests failed, errors, workers of the peak run]}`; a caller is `landing` for the integrate trigger,
 else the session id of the event, and `unknown` without one, and its item names the kind.
 
+`tool_stats_tests_remarkable_collect` lists runs one by one, for the question "what failed": the
+latest runs that did not pass and the largest ones, with the names of the failed tests.
+
 The buckets are per day×repo (the repo name the plugin resolved to the git main checkout), so the
 report's project filter narrows them like every other section. `tests_collected` and the per-day
 median duration are latest-value facts (overwritten, not summed); the run counts and the duration
@@ -53,6 +56,7 @@ slots_state`), the history part rides the day×repo buckets like every other met
 """
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import TOOL_USAGE_DSH_SESSION_PREFIX
@@ -69,6 +73,9 @@ TESTS_RUN_TRIGGERS = ('integrate', 'precheck', 'manual', 'deploy_tests')
 TESTS_MEM_LOOK_RATIO = 0.85
 # The memory event follows the run event of the same process at once; a longer gap is another run.
 TESTS_MEMORY_AFTER_RUN_S = 5.0
+# How many runs the list of remarkable runs keeps: the latest that did not pass, the largest others.
+TESTS_REMARKABLE_FAILED = 4000
+TESTS_REMARKABLE_LARGE = 30
 # Folders of experiments: a copy there is no repository, whatever its folder is called.
 TESTS_TEMPORARY_ROOTS = ('/tmp/', '/var/tmp/')
 # The outcome words pytest's summary line uses, mapped to the payload's count fields.
@@ -115,6 +122,42 @@ def tool_stats_tests_collect(journal: list, data: dict, items: dict, bucket_key=
     _tests_day_medians(data)
 
 
+def tool_stats_tests_remarkable_collect(journal: list, items: dict) -> None:
+    """Fill the item map `remarkable`: the runs a person asks about, one row each. These are the
+    latest runs that did not pass and the runs that took the most memory, whoever started them.
+
+    Search: list of failed test runs, which tests failed, largest test runs by memory.
+
+    A row holds `at` (local `YYYY-MM-DDTHH:MM`), the repository, the caller, `ok`, the counts, the
+    seconds, the memory in MiB, the pytest workers and the names of the failed tests. The names
+    are in the runs written since the event carries them; an older run has none.
+    """
+    rows, last = [], {}
+    for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
+        kind, t = event.get('kind'), float(event.get('t') or 0)
+        if kind not in ('tests.run', 'tests.memory'):
+            continue
+        p = event.get('payload') or {}
+        pair = (str(event.get('session') or ''), str(p.get('repo') or ''))
+        if kind == 'tests.memory':
+            row = last.pop(pair, None)
+            if row and t - row['t'] <= TESTS_MEMORY_AFTER_RUN_S:
+                row['mib'], row['workers'] = _tests_memory_of_run(p)
+            continue
+        rec = _tests_run_record(event)
+        row = {'t': t, 'at': datetime.fromtimestamp(t).strftime('%Y-%m-%dT%H:%M'),
+               'repo': _tests_place(event, rec['repo']), 'caller': _tests_caller(rec, pair[0]),
+               'suite': rec['suite'], 'ok': rec['ok'], 'collected': rec['collected'],
+               'failed': rec['failed'], 'errors': rec['errors'], 'seconds': rec['seconds'],
+               'mib': 0.0, 'workers': 0,
+               'failing': [str(one.get('id') or '') for one in p.get('failing') or ()]}
+        last[pair] = row
+        rows.append(row)
+    keep = [row for row in rows if not row['ok']][-TESTS_REMARKABLE_FAILED:]
+    keep += sorted((row for row in rows if row['ok']), key=lambda row: -row['mib'])[:TESTS_REMARKABLE_LARGE]
+    items['remarkable'] = {f"{row['t']:.3f}|{row['caller']}": row for row in keep}
+
+
 def tool_stats_tests_callers_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
     """Fill `by_caller` of the Tests buckets: who started how many runs, for how long, with which
     memory and how many did not pass. `journal` holds every event, the ones of cards too.
@@ -138,12 +181,12 @@ def tool_stats_tests_callers_collect(journal: list, data: dict, items: dict, buc
         if kind == 'tests.memory':
             before, row = last.pop(pair, (0.0, None))
             if row is not None and t - before <= TESTS_MEMORY_AFTER_RUN_S:
-                peak = round(float(p.get('total_mib') or p.get('peak') or 0), 1)
+                peak, workers = _tests_memory_of_run(p)
                 if peak > row[3]:
-                    row[3], row[7] = peak, max(1, len(set(p.get('workers') or ()) - {'main'}))
+                    row[3], row[7] = peak, workers
             continue
         rec = _tests_run_record(event)
-        caller = 'landing' if rec['trigger'] == 'integrate' else pair[0] or 'unknown'
+        caller = _tests_caller(rec, pair[0])
         row = data.setdefault(_key(t), {}).setdefault(_tests_place(event, rec['repo']), {}) \
             .setdefault('by_caller', {}).setdefault(caller, [0, 0, 0.0, 0.0, 0, 0, 0, 0])
         for slot, more in ((0, 1), (1, int(not rec['ok'])), (2, rec['seconds']), (4, rec['passed']),
@@ -522,6 +565,17 @@ def _tests_caller_kind(caller: str) -> str:
     if caller in ('landing', 'unknown'):
         return caller
     return 'card' if caller.startswith(TOOL_USAGE_DSH_SESSION_PREFIX) else 'session'
+
+
+def _tests_caller(rec: dict, session: str) -> str:
+    """Who started a run: the landing, else the session or the card, `unknown` without one."""
+    return 'landing' if rec['trigger'] == 'integrate' else session or 'unknown'
+
+
+def _tests_memory_of_run(payload: dict) -> tuple:
+    """The summed memory of a run in MiB and its pytest workers, the main process left out."""
+    return (round(float(payload.get('total_mib') or payload.get('peak') or 0), 1),
+            max(1, len(set(payload.get('workers') or ()) - {'main'})))
 
 
 def _tests_place(event: dict, repo: str) -> str:

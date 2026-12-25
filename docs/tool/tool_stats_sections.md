@@ -186,6 +186,8 @@ a partial run never lowers the full-suite memory trend.
 holds, for every session, card and the landing, the runs, the runs that did not pass, the seconds,
 the highest memory of one run, the counts of tests and the pytest workers of that largest run.
 It reads every event, the ones of cards too, while the other numbers of the section leave them out.
+`tool_stats_tests_remarkable_collect` lists runs one by one: the latest that did not pass and the
+largest ones, each with its counts, memory, workers and the names of its failed tests.
 
 Goals: suite p95 300/450 s, memory 85/100% of cap, coverage 90/75%, suite slowing 0/150%, slot
 wait 0/500 s (`TOOL_STATS_TESTS_GOALS`). Coverage is counted from the repo's own `.py` tree and
@@ -262,11 +264,11 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          43fcc42b
+page          59c83e98
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
 tool_stats_retro b8ef0427
-tool_stats_tests 5522cfc6
+tool_stats_tests dfd43bcb
 tool_stats_time 5b54e5b6
 -->

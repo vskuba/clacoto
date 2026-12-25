@@ -112,7 +112,7 @@ class EventRecord:
 EVENTS = [
     EventRecord(
         kind='tests.run',
-        meaning='One pytest session outcome: counts, seconds, workers, the slowest ids.',
+        meaning='One pytest session outcome: counts, seconds, workers, the slowest and the failing ids.',
         version=1,
         fields=(
             EventField('repo', 'str', required=True),
@@ -128,6 +128,7 @@ EVENTS = [
             EventField('trigger', 'str', required=True),
             EventField('fast', 'bool', required=True),
             EventField('slowest', 'list[dict]', required=True),
+            EventField('failing', 'list[dict]'),
             EventField('slot_wait_s', 'number'),
         ),
     ),

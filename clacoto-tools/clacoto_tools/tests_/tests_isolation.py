@@ -150,6 +150,8 @@ TESTS_FAST_ENV = 'CLACOTO_TESTS_FAST'
 TESTS_SLOT_WAIT_ENV = 'CLACOTO_TESTS_SLOT_WAIT'
 # How many of the slowest test ids one suite-run event carries.
 TESTS_RUN_SLOWEST = 5
+# How many names of failed tests one suite-run event carries; the counts beside them are complete.
+TESTS_RUN_FAILING = 10
 # How many of the biggest RSS-growth tests one worker keeps and the session reports.
 TESTS_MEM_TOP_N = 8
 # Env prefixes of plugin options a console carries — dropped for every test (the console guard).
@@ -1039,6 +1041,16 @@ def _clacoto_tests_slowest(stats) -> list:
     return [{'id': nid, 'sec': round(sec, 3)} for nid, sec in top if sec > 0]
 
 
+def _clacoto_tests_failing(stats) -> list:
+    """The first ids that failed or broke in setup, each once: names only, never the output.
+
+    Search: tests run failed tests names, pytest failing node ids.
+    """
+    names = dict.fromkeys(getattr(rep, 'nodeid', '') for kind in ('failed', 'error')
+                          for rep in stats.get(kind, []))
+    return [{'id': one} for one in names if one][:TESTS_RUN_FAILING]
+
+
 def _clacoto_tests_env_seconds(name: str) -> float:
     """A seconds-value from an environment marker read at configure; 0.0 when absent or junk.
 
@@ -1055,7 +1067,7 @@ def _clacoto_tests_env_seconds(name: str) -> float:
 
 def _clacoto_tests_run_payload(session, exitstatus):
     """The session's machine facts: counts, seconds, workers, trigger, the fast marker, the
-    slowest ids; None when nothing ran (a collection-only or empty session is not a suite run).
+    slowest and the failing ids; None when nothing ran (a collection-only or empty session is not a suite run).
 
     Search: tests run payload, pytest session counts duration slowest.
     """
@@ -1085,6 +1097,9 @@ def _clacoto_tests_run_payload(session, exitstatus):
         'fast': bool(getattr(config, '_clacoto_tests_fast', False)),
         'slowest': _clacoto_tests_slowest(stats),
     }
+    failing = _clacoto_tests_failing(stats)
+    if failing:
+        out['failing'] = failing
     if slot_wait > 0:
         # Only a run that actually stood in the slot queue reports a wait; a run that took its
         # slot at once reports none — the Tests page counts the waited runs, not the quiet pool.

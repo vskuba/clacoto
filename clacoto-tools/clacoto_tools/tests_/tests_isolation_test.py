@@ -232,6 +232,10 @@ def test_suite_kind_and_workers_and_slowest():
     slowest = iso._clacoto_tests_slowest(stats)
     assert slowest[0] == {'id': 'a::t2', 'sec': 7.0}   # setup+call summed, slowest first
     assert [s['id'] for s in slowest] == ['a::t2', 'a::t3', 'a::t1']
+    stats['error'] = [Rep('a::t3', 0.1, 'teardown'), Rep('a::t4', 0.1, 'setup')]
+    assert iso._clacoto_tests_failing(stats) == [{'id': 'a::t3'}, {'id': 'a::t4'}]   # each once
+    many = {'failed': [Rep(f'a::t{n}', 0.1) for n in range(50)]}
+    assert len(iso._clacoto_tests_failing(many)) == iso.TESTS_RUN_FAILING
 
 
 # ── the per-worker memory watch ──

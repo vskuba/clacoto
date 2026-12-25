@@ -77,6 +77,24 @@ def test_every_run_is_counted_for_the_one_who_started_it():
         card: 'card', session: 'session', 'landing': 'landing', 'unknown': 'unknown'}
 
 
+def test_the_remarkable_runs_name_what_failed_and_how_large_it_was(monkeypatch):
+    """Every failed run stands with its names; of the passed ones only the largest do."""
+    monkeypatch.setattr(tst, 'TESTS_REMARKABLE_LARGE', 1)
+    journal = []
+    for ago, over, mib in ((30, {'failed': 1, 'exitstatus': 1, 'failing': [{'id': 'a_test.py::test_x'}]}, 100.0),
+                           (20, {}, 900.0), (10, {}, 200.0)):
+        journal += [{**_run(NOW - ago, **over), 'session': 'continuous-0a1b'},
+                    {**_ev('tests.memory', {'repo': 'clacoto', 'total_mib': mib, 'workers': {'main': 1.0, 'gw0': 1.0}},
+                           NOW - ago + 0.01), 'session': 'continuous-0a1b'}]
+    items = {}
+    tst.tool_stats_tests_remarkable_collect(journal, items)
+    rows = list(items['remarkable'].values())
+    assert [(row['ok'], row['mib'], row['workers'], row['failing']) for row in rows] == [
+        (False, 100.0, 1, ['a_test.py::test_x']), (True, 900.0, 1, [])]
+    assert rows[0]['at'] == time.strftime('%Y-%m-%dT%H:%M', time.localtime(NOW - 30))
+    assert rows[0]['caller'] == 'continuous-0a1b' and rows[0]['repo'] == 'clacoto'
+
+
 def test_the_memory_of_another_run_is_not_taken():
     """A memory event long after the run, or of another repository, belongs to nobody."""
     late = _ev('tests.memory', {'repo': 'clacoto', 'total_mib': 9.0}, NOW - 50)

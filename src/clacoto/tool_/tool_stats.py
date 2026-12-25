@@ -83,6 +83,7 @@ from clacoto.tool_.tool_stats_tests import (TESTS_MEM_LOOK_RATIO,
                                             tool_stats_tests_coverage_collect,
                                             tool_stats_tests_coverage_record,
                                             tool_stats_tests_callers_collect,
+                                            tool_stats_tests_remarkable_collect,
                                             tool_stats_tests_collect,
                                             tool_stats_tests_slots_state)
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
@@ -844,6 +845,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # Clacoto: the suite's own health — live tests.run events plus the integrate backfill.
     tool_stats_tests_collect(journal, data['clacoto'], items['clacoto'])
     tool_stats_tests_callers_collect(journal_all, data['clacoto'], items['clacoto'])
+    tool_stats_tests_remarkable_collect(journal_all, items['clacoto'])
     # The Tests page's slots card reads the live pool once: the cap with its source and the busy
     # slots. A read of the pool files at collection time — no write, no project scoping (the cap is
     # machine-wide); a budget module that cannot answer leaves the widget state `{}`, honest.

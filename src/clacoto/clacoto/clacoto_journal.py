@@ -180,8 +180,9 @@ CLACOTO_JOURNAL_KINDS = {
     'memory.trusted': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
     'memory.demoted': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
     # One pytest session's outcome: the suite's machine facts (counts, seconds, the slowest
-    # test ids). No test output, no people's words — the ids are repo-relative node ids.
-    'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id'), 'human_fields': ()},
+    # and the failing test ids). No test output, no people's words — the ids are repo-relative node ids.
+    'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id', 'failing.*.id'),
+                  'human_fields': ()},
     # The same session's memory watch: per-worker peaks, the summed total, the run's cgroup cap,
     # the top RSS-growth ids. Machine facts only — ids and numbers, no test output.
     'tests.memory': {'text_fields': ('repo', 'suite', 'run', 'top.*.id'), 'human_fields': ()},
