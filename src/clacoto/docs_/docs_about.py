@@ -562,31 +562,30 @@ def _about_subject(module_path):
     return doc.strip().splitlines()[0].strip()
 
 
-def _about_hook_tables(root):
-    """(checks, events) parsed with `ast.literal_eval`, or None when the module is absent."""
-    path = Path(root) / DOCS_ABOUT_HOOK_MODULE
+def _about_hook_module(path):
+    """The hook module loaded by path, or None: the tables are derived from `HOOKS` now."""
+    import importlib.util                                   # noqa: PLC0415 — one load per call
+
+    path = Path(path)
     if not path.is_file():
         return None
     try:
-        tree = ast.parse(path.read_text(encoding='utf-8', errors='replace'))
-    except (OSError, SyntaxError, ValueError):
+        spec = importlib.util.spec_from_file_location('_clacoto_hook_tables', path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception:                                       # noqa: BLE001 — a broken module: no tables
         return None
-    tables = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
-            continue
-        target = node.targets[0]
-        if not isinstance(target, ast.Name):
-            continue
-        if target.id not in ('CLACOTO_HOOK_CHECKS', 'CLACOTO_HOOK_EVENTS'):
-            continue
-        try:
-            tables[target.id] = ast.literal_eval(node.value)
-        except (ValueError, TypeError, SyntaxError):
-            continue
-    if 'CLACOTO_HOOK_CHECKS' not in tables or 'CLACOTO_HOOK_EVENTS' not in tables:
+    return module
+
+
+def _about_hook_tables(root):
+    """(checks, events) from the loaded hook module, or None when the module is absent."""
+    module = _about_hook_module(Path(root) / DOCS_ABOUT_HOOK_MODULE)
+    checks = getattr(module, 'CLACOTO_HOOK_CHECKS', None) if module else None
+    events = getattr(module, 'CLACOTO_HOOK_EVENTS', None) if module else None
+    if not isinstance(checks, dict) or not isinstance(events, dict):
         return None
-    return tables['CLACOTO_HOOK_CHECKS'], tables['CLACOTO_HOOK_EVENTS']
+    return checks, events
 
 
 def _about_scripts(root):

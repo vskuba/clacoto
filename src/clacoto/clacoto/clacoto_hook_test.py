@@ -732,7 +732,9 @@ def test_parity_find_first_holds_the_write_the_group_route_held(tmp_path, monkey
 
     said = _old_route('claude_hook.gate.claude_hook_gate_find_first',
                       'claude_hook_gate_find_first', payload)
-    answer = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit', payload)['answer']
+    # The derived wiring stands `find_first` in its own row of all its tools.
+    answer = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit|Bash',
+                                 payload)['answer']
 
     assert said, 'the retired route held this call — the payload lost its power to hold'
     assert answer['hookSpecificOutput']['permissionDecision'] == 'deny'
@@ -755,14 +757,15 @@ def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path
 
     said = _old_route('claude_hook.gate.claude_hook_gate_find_first',
                       'claude_hook_gate_find_first', payload)
-    outcome = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
+    # The derived wiring stands `find_first` in its own row of all its tools; the
+    # every: run keeps it ahead of the Bash gates, as the group route held it.
+    outcome = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit|Bash',
+                                  payload)
 
     assert said, 'the retired route held this call — the payload lost its power to hold'
     assert outcome['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
     assert outcome['answer']['hookSpecificOutput']['permissionDecisionReason'] == said
-    # The first deny wins here too: the gates after it never speak, as in the group.
-    assert outcome['skipped'].get('deploy') == 'the event is already stopped'
-    assert outcome['skipped'].get('stray_file') == 'the event is already stopped'
+    assert outcome['ran'] == ['find_first']
 
 
 def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_path, monkeypatch):

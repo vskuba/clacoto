@@ -11,7 +11,11 @@ stands in `hooks/hooks.json` (`clacoto_hook_event`). One interpreter start,
 one stdin read, one JSON object on stdout — instead of a list of commands whose processes
 each parse the same pipe and each answer separately.
 
-## The tables are the only registration
+## The records are the only registration
+
+The core's checks are `HOOKS` in `clacoto.hook_.hook` — one `HookRecord` per `(name, event)`,
+discovered through the `clacoto.hooks` entry point like every package's. The two dict tables
+below are **derived** from it for the readers that still want the dict shape:
 
 * `CLACOTO_HOOK_CHECKS` — every check: its file, module, entry function, the tools it answers
   for, its kind and its time budget.
@@ -112,161 +116,101 @@ import sys
 import time
 from pathlib import Path
 
-# The checks: name → what to import and call, what tools it answers for, which kind it is,
-# what it may take, by which valve it is released. `file` is the registration string the
-# wiring checks against; `tools` matter for tool-scoped events only (Pre/PostToolUse) —
-# an event without a tool calls every check of its row. `kind`: gate | record | show, and
-# `kind_by_event` — the events where this check wears another kind. `cancel_once`: the gate's
-# deny is the one cancel of its episode (the next attempt passes) — the journal names such a
-# deny `cancel_once`, a plain stop stays `deny`.
-# `asks` + `follow`: what the gate asks the agent to DO after a deny, and how the report
-# measures it was followed (owner 20.12, the Hooks funnel — data bug 7): `follow` is 'search'
-# (a search inside the funnel window answers the ask), 'retry' (the same action passes after
-# the ask was honoured) or the token of the tool the gate redirects to (a run of it, rc 0).
-# An undeclared follow means the ask has no measurable answer — the page says so, never 0 %.
-# Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
-CLACOTO_HOOK_CHECKS = {
-    'stray_file': {'file': 'hooks/claude_hook/gate/claude_hook_gate_stray_file.py',
-                   'module': 'claude_hook.gate.claude_hook_gate_stray_file',
-                   'func': 'claude_hook_gate_stray_file',
-                   'tools': ('Bash',), 'kind': 'record',
-                   # the pre-bash segment of the old route denied with it and ran it last —
-                   # behind a deny it was never reached, so its one cancel question stayed
-                   # unspent: as a gate here it is skipped the same way.
-                   'kind_by_event': {'PreToolUse': 'gate'}, 'cancel_once': True,
-                   'budget_ms': 100, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS',
-                   'asks': 'look where the output lands', 'follow': 'retry'},
-    'tool_stats': {'file': 'hooks/claude_hook/claude_hook_tool_stats.py',
-                   'module': 'claude_hook.claude_hook_tool_stats',
-                   'func': 'claude_hook_tool_stats',
-                   'tools': (), 'kind': 'gate', 'budget_ms': 100},
-    'code_review': {'file': 'hooks/claude_hook/gate/claude_hook_gate_code_review.py',
-                    'module': 'claude_hook.gate.claude_hook_gate_code_review',
-                    'func': 'claude_hook_gate_code_review',
-                    'tools': ('Write', 'Edit', 'MultiEdit'), 'kind': 'gate', 'budget_ms': 100,
-                    'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS',
-                    'asks': 'answer the review notes of the batch', 'follow': 'retry'},
-    # M3: the checks of the retired `pre-write`, `pre-bash` and `post-bash` groups.
-    'find_first': {'file': 'hooks/claude_hook/gate/claude_hook_gate_find_first.py',
-                   'module': 'claude_hook.gate.claude_hook_gate_find_first',
-                   'func': 'claude_hook_gate_find_first',
-                   'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'),
-                   'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS',
-                   'asks': 'ask the search before acting', 'follow': 'search'},
-                   # not `cancel_once`: this gate holds until the search happens, the second
-                   # attempt does not pass — its deny is a plain deny, every time
-    # The incident of 19.12: one card's `rm -rf /tmp/clacoto-tests-sandbox-*` killed the live
-    # test roots of three others. The gate speaks first in the Bash row — before a command with
-    # a destructive target reaches any other check, the refusal is the cheapest answer there is.
-    'shared_tmp': {'file': 'hooks/claude_hook/gate/claude_hook_gate_shared_tmp.py',
-                   'module': 'claude_hook.gate.claude_hook_gate_shared_tmp',
-                   'func': 'claude_hook_gate_shared_tmp',
-                   'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
-                   'valve': 'CLAUDE_GATE_SHARED_TMP_PASS',
-                   'asks': 'delete through the card own scratch only', 'follow': 'retry'},
-    'test_sandbox': {'file': 'hooks/claude_hook/gate/claude_hook_gate_test_sandbox.py',
-                     'module': 'claude_hook.gate.claude_hook_gate_test_sandbox',
-                     'func': 'claude_hook_gate_test_sandbox',
-                     'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
-                     'valve': 'CLAUDE_GATE_TEST_SANDBOX_PASS',
-                     'asks': 'run the suite through the sandbox wrapper', 'follow': 'tests_sandbox'},
-    'tool_exists': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_exists_check.py',
-                    'module': 'claude_hook.gate.claude_hook_gate_tool_exists_check',
-                    'func': 'claude_hook_gate_tool_exists_check',
-                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
-                    'kind': 'gate', 'budget_ms': 100, 'cancel_once': True,
-                    'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS',
-                    'asks': 'search the tool exists before writing one', 'follow': 'search'},
-    'tool_shadow': {'file': 'hooks/claude_hook/gate/claude_hook_gate_tool_shadow.py',
-                    'module': 'claude_hook.gate.claude_hook_gate_tool_shadow',
-                    'func': 'claude_hook_gate_tool_shadow',
-                    'tools': ('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
-                    'kind': 'gate', 'budget_ms': 100, 'cancel_once': True,
-                    'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS',
-                    'asks': 'search the shadowed name first', 'follow': 'search'},
-    'deploy': {'file': 'hooks/claude_hook/gate/claude_hook_gate_deploy.py',
-               'module': 'claude_hook.gate.claude_hook_gate_deploy',
-               'func': 'claude_hook_gate_deploy',
-               'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
-               'valve': 'CLAUDE_GATE_DEPLOY_PASS',
-               'asks': 'integrate through the loop before landing', 'follow': 'deploy_integrate'},
-    'recipe_show': {'file': 'hooks/claude_hook/claude_hook_recipe_show.py',
-                    'module': 'claude_hook.claude_hook_recipe_show',
-                    'func': 'claude_hook_recipe_show',
-                    'tools': ('Bash',), 'kind': 'show', 'budget_ms': 100},
-    'tool_usage': {'file': 'hooks/claude_hook/claude_hook_tool_usage.py',
-                   'module': 'claude_hook.claude_hook_tool_usage',
-                   'func': 'claude_hook_tool_usage',
-                   'tools': ('Bash',), 'kind': 'record', 'budget_ms': 400},
-    # The cached stats report refreshes itself: one stat of stats.json's age per prompt; a stale
-    # model spawns a detached low-priority recollector and the check answers at once (record —
-    # never skipped, never holds the turn). The machinery: clacoto.clacoto.clacoto_stats_cache.
-    'stats_refresh': {'file': 'hooks/claude_hook/claude_hook_stats_refresh.py',
-                      'module': 'claude_hook.claude_hook_stats_refresh',
-                      'func': 'claude_hook_stats_refresh',
-                      'tools': (), 'kind': 'record', 'budget_ms': 100},
-    # The search memory (design §7, docs/guide/search_memory.md): the record check builds the outcome
-    # drafts of the closed search windows (incremental from a watermark, never holds the turn);
-    # the confirmation gate blocks the turn once with the confirm/skip commands, so the agent — not
-    # only the human — sees the ask. Both are silent no-ops outside a .clacoto/ project and under
-    # TOOL_USAGE_OFF; the gate is silent too on stop_hook_active and in a DSH subagent/card session.
-    'outcome_draft': {'file': 'hooks/claude_hook/claude_hook_outcome_draft.py',
-                      'module': 'claude_hook.claude_hook_outcome_draft',
-                      'func': 'claude_hook_outcome_draft',
-                      'tools': (), 'kind': 'record', 'budget_ms': 100},
-    'outcome': {'file': 'hooks/claude_hook/gate/claude_hook_gate_outcome.py',
-                'module': 'claude_hook.gate.claude_hook_gate_outcome',
-                'func': 'claude_hook_gate_outcome',
-                'tools': (), 'kind': 'gate', 'budget_ms': 100,
-                'valve': 'CLAUDE_GATE_OUTCOME_PASS',
-                'asks': 'confirm or skip the outcome drafts', 'follow': 'tool_find'},
-    # The tool loop's two sides of the one retro contract: OUT appends the contract instruction
-    # to a configured subagent channel's input, IN parses the block from a configured channel's
-    # answer and ingests it as decision signals. Empty `tools` means every tool; the channel
-    # settings decide which calls are watched (the base names no subagent system).
-    'retro_out': {'file': 'hooks/claude_hook/gate/claude_hook_gate_retro_out.py',
-                  'module': 'claude_hook.gate.claude_hook_gate_retro_out',
-                  'func': 'claude_hook_gate_retro_out',
-                  'tools': (), 'kind': 'gate', 'budget_ms': 100,
-                  'valve': 'CLAUDE_GATE_RETRO_OUT_PASS'},
-    'retro_in': {'file': 'hooks/claude_hook/claude_hook_retro_in.py',
-                 'module': 'claude_hook.claude_hook_retro_in',
-                 'func': 'claude_hook_retro_in',
-                 'tools': (), 'kind': 'record', 'budget_ms': 100},
-    # The creation hook: at a turn end it offers matured PROJECT and (in maintainer mode)
-    # UNIVERSAL CREATE decisions, at most once per loop.ask_every and loop.daily_max times a
-    # day, creating project tools directly by default and asking for universal tools until their
-    # own switch changes, per loop.create_mode and loop.universal_create_mode.
-    'loop': {'file': 'hooks/claude_hook/gate/claude_hook_gate_loop.py',
-             'module': 'claude_hook.gate.claude_hook_gate_loop',
-             'func': 'claude_hook_gate_loop',
-             'tools': (), 'kind': 'gate', 'budget_ms': 200,
-             'valve': 'CLAUDE_GATE_LOOP_PASS',
-             'asks': 'create project or universal tools, or answer the candidates',
-             'follow': 'tool-new'},
-}
 
-# The wiring: (event, matcher) → the checks of the event, in order. A row is a migrated
-# event; everything hooks.json writes for these events is generated from here. An empty
-# matcher is the event without a tool filter. The matcher of PostToolUse says `MultiEdit`
-# explicitly: the check answers for it, so the check's `tools` say it too.
-# The order inside the three M3 rows is the order the old groups ran their checks in —
-# the first one to speak was the first one to answer, and that is the behaviour kept.
-# The Stop row is deliberately NOT the old group order: `loop` runs FIRST. The live audit of
-# 2026-12-21 found the creation hook starved — its siblings routinely blow their wall-time
-# ceilings (median Stop total ≈ 2 377 ms) and a slow row ahead of it could eat the dispatch
-# before the only hook that can grow the toolbox was ever evaluated.
-CLACOTO_HOOK_EVENTS = {
-    ('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit'): ('find_first', 'tool_exists',
-                                                          'tool_shadow'),
-    ('PreToolUse', 'Bash'): ('shared_tmp', 'find_first', 'test_sandbox', 'deploy', 'stray_file'),
-    ('PreToolUse', ''): ('retro_out',),
-    ('PostToolUse', 'Bash'): ('recipe_show', 'tool_usage'),
-    ('PostToolUse', 'Write|Edit|MultiEdit'): ('code_review',),
-    ('PostToolUse', ''): ('retro_in',),
-    ('UserPromptSubmit', ''): ('stray_file', 'tool_stats', 'stats_refresh', 'outcome_draft'),
-    ('Stop', ''): ('loop', 'stray_file', 'outcome_draft', 'outcome'),
-}
+def _clacoto_hook_load_hooks() -> list:
+    """The core's `HOOKS` records — importable, and by file path when run by path.
+
+    Search: load core hook records, HOOKS from clacoto.hook_.hook
+    """
+    try:
+        from clacoto.hook_.hook import HOOKS
+        return HOOKS
+    except ImportError:
+        src_root = str(Path(__file__).resolve().parents[2])
+        if src_root not in sys.path:
+            sys.path.insert(0, src_root)
+        from clacoto.hook_.hook import HOOKS
+        return HOOKS
+
+
+def _clacoto_hook_checks_from_hooks(hooks: list) -> dict:
+    """The legacy `CLACOTO_HOOK_CHECKS` dict shape, derived from the records.
+
+    One entry per check name, in first-seen order: `file` from the record's module,
+    `tools` the union of its records' tools, `kind` the most common kind of its records
+    with `kind_by_event` for the rest, `budget_ms`/`cancel_once`/`valve`/`asks`/`follow`
+    the first record's (identical across a check's records).
+
+    Search: derive checks table from hook records, CLACOTO_HOOK_CHECKS from HOOKS
+    """
+    out, grouped = {}, {}
+    for record in hooks:
+        grouped.setdefault(record.name, []).append(record)
+    for name, records in grouped.items():
+        module, _, func = str(records[0].run).partition(':')
+        kinds = [one.kind for one in records]
+        base = max(dict.fromkeys(kinds), key=kinds.count)
+        entry = {'file': 'hooks/' + module.replace('.', '/') + '.py',
+                 'module': module, 'func': func,
+                 'tools': tuple(dict.fromkeys(one for record in records for one in record.tools)),
+                 'kind': base, 'budget_ms': records[0].budget_ms}
+        if len(set(kinds)) > 1:
+            entry['kind_by_event'] = {}
+            for one in records:
+                if one.kind != base:
+                    for event in one.events:
+                        entry['kind_by_event'][event] = one.kind
+        if any(one.cancel_once for one in records):
+            entry['cancel_once'] = True
+        for field in ('valve', 'asks', 'follow'):
+            value = next((getattr(one, field) for one in records if getattr(one, field)), '')
+            if value:
+                entry[field] = value
+        out[name] = entry
+    return out
+
+
+def _clacoto_hook_events_from_hooks(hooks: list) -> dict:
+    """The legacy `CLACOTO_HOOK_EVENTS` wiring, derived by grouping records on (event, tools).
+
+    Records keep their order: the first record of a (event, tools) group opens the row,
+    later records of the same group append their names. An empty `tools` is the row
+    without a tool filter; otherwise the matcher is its tools joined with `|`.
+
+    Search: derive events wiring from hook records, CLACOTO_HOOK_EVENTS from HOOKS
+    """
+    out = {}
+    for record in hooks:
+        for event in record.events:
+            key = (event, '|'.join(record.tools))
+            names = out.setdefault(key, [])
+            if record.name not in names:
+                names.append(record.name)
+    return {key: tuple(names) for key, names in out.items()}
+
+
+# The checks below are derived from `HOOKS` (clacoto.hook_.hook) — one source, no second
+# hand-written table. `file` is the registration string the wiring checks against, derived
+# from the record's module; `tools` are the tools the check answers for (empty — any tool,
+# and every non-tool event); `kind`: gate | record | show, and `kind_by_event` — the events
+# where the check wears another kind. `cancel_once`: the gate's deny is the one cancel of its
+# episode (the next attempt passes) — the journal names such a deny `cancel_once`, a plain
+# stop stays `deny`. `asks` + `follow`: what the gate asks the agent to DO after a deny, and
+# how the report measures it was followed (owner 20.12, the Hooks funnel — data bug 7):
+# `follow` is 'search' (a search inside the funnel window answers the ask), 'retry' (the
+# same action passes after the ask was honoured) or the token of the tool the gate redirects
+# to (a run of it, rc 0). An undeclared follow means the ask has no measurable answer — the
+# page says so, never 0 %. Budgets mirror the `HOOK` cards; `valve` mirrors the card's valve.
+_CLACOTO_HOOK_RECORDS = _clacoto_hook_load_hooks()
+CLACOTO_HOOK_CHECKS = _clacoto_hook_checks_from_hooks(_CLACOTO_HOOK_RECORDS)
+# The wiring: (event, matcher) → the checks of the event, in order, derived from `HOOKS`
+# by grouping its records on (event, tools) — a row is a migrated event; everything
+# hooks.json writes for these events is generated from here. An empty matcher is the event
+# without a tool filter. The matcher of PostToolUse says `MultiEdit` explicitly: the check
+# answers for it, so the check's `tools` say it too. The order inside the rows is the order
+# of `HOOKS` — records and gates run in that order, and the Stop row keeps `loop` first
+# (the audit of 2026-12-21: a slow sibling must never starve the creation hook).
+CLACOTO_HOOK_EVENTS = _clacoto_hook_events_from_hooks(_CLACOTO_HOOK_RECORDS)
 
 # The event target of the launcher argument: `Event`, or `Event:matcher`.
 CLACOTO_HOOK_TARGET_RE = re.compile(r'^(?P<event>[A-Za-z]+)(?::(?P<matcher>[^:]*))?$')

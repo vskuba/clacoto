@@ -34,10 +34,11 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from clacoto.docs_.docs_about import (DOCS_ABOUT_PAGE, docs_about_entry_points,
-                                      docs_about_extensions, docs_about_glance,
-                                      docs_about_hooks, docs_about_namespaces,
-                                      docs_about_package_count, docs_about_packaged_sync)
+from clacoto.docs_.docs_about import (DOCS_ABOUT_PAGE, _about_hook_module,
+                                      docs_about_entry_points, docs_about_extensions,
+                                      docs_about_glance, docs_about_hooks,
+                                      docs_about_namespaces, docs_about_package_count,
+                                      docs_about_packaged_sync)
 from clacoto.docs_.docs_paths import (CLACOTO_DOCS_DIR, CLACOTO_TOOLS_DOCS_DIR,
                                       docs_paths_page_home)
 from clacoto.docs_.docs_page import DOCS_PAGE_FOLDERS, docs_page
@@ -576,26 +577,12 @@ def _docs_blocks_escape(cell: str) -> str:
 
 
 def _docs_blocks_hook_checks(root: Path) -> dict:
-    """The `CLACOTO_HOOK_CHECKS` rows keyed by their file, read by parsing the hook module."""
-    path = root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_hook.py'
-    if not path.is_file():
+    """The `CLACOTO_HOOK_CHECKS` rows keyed by their file, from the loaded hook module."""
+    module = _about_hook_module(root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_hook.py')
+    checks = getattr(module, 'CLACOTO_HOOK_CHECKS', None) if module else None
+    if not isinstance(checks, dict):
         return {}
-    try:
-        tree = ast.parse(path.read_text(encoding='utf-8'))
-    except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
-        return {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
-            continue
-        if not any(isinstance(t, ast.Name) and t.id == 'CLACOTO_HOOK_CHECKS' for t in node.targets):
-            continue
-        try:
-            value = ast.literal_eval(node.value)
-        except ValueError:
-            return {}
-        if isinstance(value, dict):
-            return {row.get('file', ''): row for row in value.values() if isinstance(row, dict)}
-    return {}
+    return {row.get('file', ''): row for row in checks.values() if isinstance(row, dict)}
 
 
 def _main(argv) -> int:

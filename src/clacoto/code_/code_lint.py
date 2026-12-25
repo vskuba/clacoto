@@ -674,46 +674,29 @@ def code_lint_hook_card(path) -> dict:
 def code_lint_hook_dispatcher(base) -> dict:
     """The core dispatcher's wiring: target `Event[:matcher]` → its checks' files, kinds, budgets.
 
-    Read through `ast`, not imported: registration is data, and the check must not hand its trust
-    (nor its interpreter) to the module under check.
+    The tables are derived from `HOOKS` now, so they are read by loading the module by path,
+    not by parsing literals: the module top is stdlib only and the records are data.
 
     Search: core dispatcher tables, event target registration, CLACOTO_HOOK_EVENTS
     """
+    import importlib.util                                   # noqa: PLC0415 — one load per call
+
     spot = Path(base).joinpath(*CODE_LINT_CORE_DISPATCH)
     if not spot.is_file():
         return {}
-
     try:
-        tree = ast.parse(spot.read_text(encoding='utf-8'))
-    except (OSError, UnicodeDecodeError, SyntaxError):
+        spec = importlib.util.spec_from_file_location('_clacoto_hook_tables', spot)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        rows = module.CLACOTO_HOOK_CHECKS
+        events = module.CLACOTO_HOOK_EVENTS
+    except Exception:                                       # noqa: BLE001 — a broken module: no wiring
         return {}
-
-    tables = {}
-    for one in tree.body:
-        names = ([t.id for t in one.targets if isinstance(t, ast.Name)]
-                 if isinstance(one, ast.Assign) else [])
-        for name in names:
-            tables[name] = one.value
-
-    checks = tables.get('CLACOTO_HOOK_CHECKS')
-    events = tables.get('CLACOTO_HOOK_EVENTS')
-
-    if not (isinstance(checks, ast.Dict) and isinstance(events, ast.Dict)):
-        return {}
-
-    try:
-        rows = {ast.literal_eval(key): ast.literal_eval(val)
-                for key, val in zip(checks.keys, checks.values)}
-    except ValueError:
+    if not isinstance(rows, dict) or not isinstance(events, dict):
         return {}
 
     out = {}
-    for key, val in zip(events.keys, events.values):
-        try:
-            event, matcher = ast.literal_eval(key)
-            names = ast.literal_eval(val)
-        except ValueError:
-            continue
+    for (event, matcher), names in events.items():
         entries = [rows[name] for name in names if isinstance(rows.get(name), dict)]
         if len(entries) != len(names):
             continue                          # a name the checks table does not know — said below
