@@ -176,7 +176,7 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          abb32ce6
+page          ffb6dc0e
 checks        45e3e3b5
 data          ca7e9248
 deploy_package_checks be4ae629
