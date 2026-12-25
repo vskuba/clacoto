@@ -36,7 +36,7 @@ line over time.
 Who started a run is a reading of its own, `tool_stats_tests_callers_collect`: every other number
 here leaves out the work of cards, this one counts every run, partial ones too, because a card is
 an answer to "who runs the tests". `by_caller` of a bucket is `{caller: [runs, not passed, seconds,
-peak MiB, tests passed, tests failed, errors]}`; a caller is `landing` for the integrate trigger,
+peak MiB, tests passed, tests failed, errors, workers of the peak run]}`; a caller is `landing` for the integrate trigger,
 else the session id of the event, and `unknown` without one, and its item names the kind.
 
 The buckets are per day×repo (the repo name the plugin resolved to the git main checkout), so the
@@ -123,7 +123,8 @@ def tool_stats_tests_callers_collect(journal: list, data: dict, items: dict, buc
     test time per starter, memory of a test run by starter, failed runs per caller.
 
     `bucket_key` — the same epoch→key callable as of `tool_stats_tests_collect`. The peak comes from
-    the `tests.memory` event the same session wrote right after the run of the same repository.
+    the `tests.memory` event the same session wrote right after the run of the same repository, and
+    so does the number of pytest workers of that largest run: more workers take more memory.
     """
     _key = bucket_key or tool_stats_base_day_key
     last: dict = {}
@@ -137,12 +138,14 @@ def tool_stats_tests_callers_collect(journal: list, data: dict, items: dict, buc
         if kind == 'tests.memory':
             before, row = last.pop(pair, (0.0, None))
             if row is not None and t - before <= TESTS_MEMORY_AFTER_RUN_S:
-                row[3] = max(row[3], round(float(p.get('total_mib') or p.get('peak') or 0), 1))
+                peak = round(float(p.get('total_mib') or p.get('peak') or 0), 1)
+                if peak > row[3]:
+                    row[3], row[7] = peak, max(1, len(set(p.get('workers') or ()) - {'main'}))
             continue
         rec = _tests_run_record(event)
         caller = 'landing' if rec['trigger'] == 'integrate' else pair[0] or 'unknown'
         row = data.setdefault(_key(t), {}).setdefault(_tests_place(event, rec['repo']), {}) \
-            .setdefault('by_caller', {}).setdefault(caller, [0, 0, 0.0, 0.0, 0, 0, 0])
+            .setdefault('by_caller', {}).setdefault(caller, [0, 0, 0.0, 0.0, 0, 0, 0, 0])
         for slot, more in ((0, 1), (1, int(not rec['ok'])), (2, rec['seconds']), (4, rec['passed']),
                            (5, rec['failed']), (6, rec['errors'])):
             row[slot] = round(row[slot] + more, 2)

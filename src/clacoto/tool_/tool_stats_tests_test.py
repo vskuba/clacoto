@@ -59,20 +59,20 @@ def test_every_run_is_counted_for_the_one_who_started_it():
     """A card, a session and the landing stand apart; time, memory and failures are their own."""
     card, session = 'continuous-0a1b', '7f7f-01'
     journal = []
-    for one, who, over, mib in (
-            (100, card, {'seconds': 10.0, 'suite': 'partial'}, 900.0),
-            (60, card, {'seconds': 5.0, 'failed': 2, 'errors': 1, 'passed': 7, 'exitstatus': 1}, 400.0),
-            (40, session, {'seconds': 20.0}, 2000.0),
-            (20, session, {'seconds': 30.0, 'trigger': 'integrate'}, 3000.0),
-            (10, '', {'seconds': 1.0}, 50.0)):
+    for one, who, over, mib, workers in (
+            (100, card, {'seconds': 10.0, 'suite': 'partial'}, 900.0, {'main': 1.0}),
+            (60, card, {'seconds': 5.0, 'failed': 2, 'errors': 1, 'passed': 7, 'exitstatus': 1}, 400.0, {'main': 1.0, 'gw0': 1.0, 'gw1': 1.0}),
+            (40, session, {'seconds': 20.0}, 2000.0, {'main': 1.0, 'gw0': 1.0, 'gw1': 1.0}),
+            (20, session, {'seconds': 30.0, 'trigger': 'integrate'}, 3000.0, {'main': 1.0, 'gw0': 1.0}),
+            (10, '', {'seconds': 1.0}, 50.0, {})):
         run = {**_run(NOW - one, **over), 'session': who}
-        journal += [run, {**_ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'total_mib': mib},
-                                NOW - one + 0.01), 'session': who}]
+        journal += [run, {**_ev('tests.memory', {'repo': 'clacoto', 'suite': 'full', 'total_mib': mib,
+                                                 'workers': workers}, NOW - one + 0.01), 'session': who}]
     data, items = {}, {}
     tst.tool_stats_tests_callers_collect(journal, data, items, bucket_key=lambda t: 'day')
     assert data['day']['clacoto']['by_caller'] == {
-        card: [2, 1, 15.0, 900.0, 107, 2, 1], session: [1, 0, 20.0, 2000.0, 100, 0, 0],
-        'landing': [1, 0, 30.0, 3000.0, 100, 0, 0], 'unknown': [1, 0, 1.0, 50.0, 100, 0, 0]}
+        card: [2, 1, 15.0, 900.0, 107, 2, 1, 1], session: [1, 0, 20.0, 2000.0, 100, 0, 0, 2],
+        'landing': [1, 0, 30.0, 3000.0, 100, 0, 0, 1], 'unknown': [1, 0, 1.0, 50.0, 100, 0, 0, 1]}
     assert {name: one['kind'] for name, one in items['by_caller'].items()} == {
         card: 'card', session: 'session', 'landing': 'landing', 'unknown': 'unknown'}
 
