@@ -36,7 +36,7 @@ from clacoto_tools.tests_.tests_budget import (TESTS_BUDGET_FULL_ENV, TESTS_BUDG
 
 from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_MEMBER, deploy_baseland_launch,
                                               deploy_baseland_repo)
-from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
+from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root, deploy_workdirs_start
 
 DEPLOY_TESTS_CHECKS = ('precheck', 'lekalo14', 'docs', 'deploy_lint', 'smoke')
 DEPLOY_TESTS_CHECK_OF = {'lekalo14': 'lekalo14', 'docs': 'docs_lint',
@@ -232,6 +232,7 @@ def deploy_tests(folder=None, fast=False, full=False, roots=None, worktree_root=
     else:
         repos = deploy_tests_roots()
     scratch = Path(worktree_root) if worktree_root else deploy_workdirs_root('')
+    deploy_workdirs_start(scratch, tool='deploy_tests')
     rows = [None] * len(repos)
     core = _deploy_tests_core_root(repos)
     checks_launch = {}

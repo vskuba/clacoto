@@ -256,8 +256,9 @@ Nothing old is removed by itself any more: a landing and `--gc` only report. The
 out is that command, started by a person — it moves the copies to the desktop trash
 (`gio trash`, else the freedesktop trash folder on the same disk), never empties it, and
 keeps the installed copy, the versions a process stands in, fresh versions, and the
-newest two others. The scratch that crashed runs left under `<repo>-land` goes too,
-and of the land-owned base directories there (§ 2) the newest 2 stay.
+newest two others. The scratch that crashed runs left under any `*-land` tree of the temp root goes too,
+of the base directories in every such tree the newest 2 stay, and a tree untouched for three
+days goes whole: its worktree is gone.
 
 `cct deploy_.deploy_integrate <repo> --gc` does the same without integrating anything, and
 additionally runs `git worktree prune` when a registration of this repo's integration
@@ -288,7 +289,7 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          beded027
+page          ef882617
 deploy_baseland af9861e8
 deploy_dependent 58a07ebc
 deploy_integrate f80ae331
@@ -298,5 +299,5 @@ deploy_regen  d66ad1c7
 deploy_report d898878e
 deploy_tests  54c2f541  unverified
 deploy_version 68f40906
-deploy_workdirs fc6b9605
+deploy_workdirs baa54de9
 -->

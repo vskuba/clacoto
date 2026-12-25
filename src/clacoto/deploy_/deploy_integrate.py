@@ -333,7 +333,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         # The owner principle before anything heavy: the crashed runs' scratch and the base
         # dirs older than the newest few go now, and the temp volume answers for space before
         # the first suite, not with an ENOSPC in its middle (`deploy_.deploy_workdirs`).
-        deploy_workdirs_start(base, repo=name, tool='deploy_integrate')
+        deploy_workdirs_start(base, tool='deploy_integrate')
         deploy_workdirs_guard(base / f'{name}-land', tool='deploy_integrate')
         res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)
@@ -427,7 +427,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
     try:
         # Same hygiene as the single loop: the temp root is swept and trimmed, and asked for
         # room, before the batch pays for its first suite (`deploy_.deploy_workdirs`).
-        deploy_workdirs_start(base, repo=main.name, tool='deploy_integrate')
+        deploy_workdirs_start(base, tool='deploy_integrate')
         deploy_workdirs_guard(base / f'{main.name}-land', tool='deploy_integrate')
         res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)

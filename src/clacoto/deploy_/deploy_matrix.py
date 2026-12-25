@@ -455,7 +455,7 @@ def deploy_matrix_run(repo, fast=True, worktree_root='', profile=None,
     try:
         # The temp root tidies itself before the matrix starts: the crashed runs' scratch and
         # the base dirs older than the newest few go first (`deploy_.deploy_workdirs`).
-        deploy_workdirs_start(land_base, repo=root.name, tool='deploy_matrix')
+        deploy_workdirs_start(land_base, tool='deploy_matrix')
         names = deploy_matrix_deps(root, profile)
         deps_result = {'ok': True, 'detail': '', 'error': '', 'failed': None, 'runs': [],
                        'log': ''}

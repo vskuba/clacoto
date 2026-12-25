@@ -21,7 +21,10 @@ killed mid-way left its scratch behind. This module owns the other half of that 
 * **the version-keyed cache stays small** — `deploy_workdirs_retain` keeps the newest
   `DEPLOY_WORKDIRS_KEEP` keys at every level of a `<repo>-land` tree (base shas, matrix locks,
   dependency versions) and drops the rest, at the start of the next run rather than on a
-  timer;
+  timer. Every `*-land` tree of the temp root is trimmed, not only the tree of the repository
+  that runs: the checks and the tests of a repository keep trees of their own;
+* **a tree nobody uses goes whole** — the tree of a deleted worktree is never run again, so a
+  tree untouched for `DEPLOY_WORKDIRS_IDLE_SECONDS` is removed with its last keys;
 * **a heavy step does not start on a full volume** — `deploy_workdirs_guard` reads
   `os.statvfs` and writes a probe file (quota limits answer a write, not a stat), and stops
   with the report the operator needs: which directories hold the gigabytes and which `--gc`
@@ -56,6 +59,8 @@ DEPLOY_WORKDIRS_KEEP = 2
 # A directory used within this window is treated as busy: a parallel run may read it, and the
 # retention leaves even an over-quota key alone until the window passes.
 DEPLOY_WORKDIRS_BUSY_SECONDS = 7200.0
+# A land tree nothing touched for this long belongs to a worktree or a repository that is gone.
+DEPLOY_WORKDIRS_IDLE_SECONDS = 3 * 86400.0
 # A scratch without an owner marker (created before the markers, or between mkdtemp and the
 # marker write) is stale after this many seconds — the extraction it holds takes far fewer.
 DEPLOY_WORKDIRS_GRACE_SECONDS = 60.0
@@ -216,6 +221,9 @@ def deploy_workdirs_sweep(root, tool='', apply=True, now=None) -> dict:
     no snapshot stamp — a live scratch is never touched. `root` may be the temp root (every
     land tree under it is swept) or one land directory itself.
 
+    A whole tree idle for `DEPLOY_WORKDIRS_IDLE_SECONDS` is stale too: its worktree or repository
+    is gone. Only a tree that holds cache keys at its top level is ours to drop.
+
     Returns:
         dict: `{'dropped', 'kept', 'freed'}` — paths of the removed and the alive scratch; with
         `apply=False` nothing is removed and `dropped` is the dry run.
@@ -223,6 +231,12 @@ def deploy_workdirs_sweep(root, tool='', apply=True, now=None) -> dict:
     now = time.time() if now is None else now
     dropped, kept, freed = [], [], 0
     for land in _deploy_workdirs_land_paths(root):
+        if _deploy_workdirs_idle(land, now):
+            dropped.append(str(land))
+            if apply:
+                freed += deploy_workdirs_dir_size(land)
+                shutil.rmtree(land, ignore_errors=True)
+            continue
         for one in _deploy_workdirs_walk_scratch(land):
             if _deploy_workdirs_stale_scratch(one, now):
                 dropped.append(str(one))
@@ -258,7 +272,7 @@ def deploy_workdirs_retain(land_root, keep=DEPLOY_WORKDIRS_KEEP, apply=True, now
     return report
 
 
-def deploy_workdirs_start(root, repo='', tool='', keep=DEPLOY_WORKDIRS_KEEP) -> dict:
+def deploy_workdirs_start(root, tool='', keep=DEPLOY_WORKDIRS_KEEP) -> dict:
     """What the start of every run does for the temp root: sweep the stale, retain the old.
 
     Search: run start temp hygiene, next run cleans previous crash, start of run prune land
@@ -266,8 +280,7 @@ def deploy_workdirs_start(root, repo='', tool='', keep=DEPLOY_WORKDIRS_KEEP) -> 
 
     Failure-soft by contract: hygiene that cannot run (a permission, a vanished root) never
     stops the deploy it decorates — the failure goes into `error` and the run proceeds.
-    `repo` narrows the retention to that repository's land root; the sweep always covers the
-    whole root (stale scratch is never in use by definition).
+    Both halves cover every land tree of the root, whichever repository runs.
 
     Returns:
         dict: `{'dropped', 'kept', 'error'}` — the scratch and key paths removed.
@@ -278,8 +291,7 @@ def deploy_workdirs_start(root, repo='', tool='', keep=DEPLOY_WORKDIRS_KEEP) -> 
         dropped += got['dropped']
     except OSError as err:
         errors.append(f'sweep: {err}')
-    lands = [Path(root) / f'{repo}-land'] if repo else deploy_workdirs_land_roots(root)
-    for land in lands:
+    for land in deploy_workdirs_land_roots(root):
         try:
             got = deploy_workdirs_retain(land, keep=keep)
             dropped += got['dropped']
@@ -719,6 +731,24 @@ def _deploy_workdirs_retain_level(parent: Path, keep: int, now: float, report: d
         if _deploy_workdirs_is_snapshot(one) or (one / 'pyvenv.cfg').exists():
             continue
         _deploy_workdirs_retain_level(one, keep, now, report, apply, depth + 1)
+
+
+def _deploy_workdirs_idle(land: Path, now: float) -> bool:
+    """Whether a tree of this family was last used longer ago than the idle limit.
+
+    The mtime of the tree itself counts: the space probe of every run writes into it, so a tree
+    whose cached venv is old but reused never reads as idle.
+    """
+    try:
+        touched = land.stat().st_mtime
+        keys = [one for one in land.iterdir()
+                if one.is_dir() and _DEPLOY_WORKDIRS_KEY_NAME.match(one.name)]
+    except OSError:
+        return False
+    if not keys:
+        return False
+    used = max([touched] + [_deploy_workdirs_last_used(one, now) for one in [land, *keys]])
+    return now - used > DEPLOY_WORKDIRS_IDLE_SECONDS
 
 
 def _deploy_workdirs_busy(path: Path, now: float) -> bool:

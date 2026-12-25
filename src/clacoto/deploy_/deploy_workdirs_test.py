@@ -194,6 +194,34 @@ def test_retain_descends_the_matrix_levels_and_spares_non_keys(tmp_path):
 
 # ————— the space guard: a heavy step does not start on a full volume —————
 
+def test_a_run_trims_every_tree_of_the_root(tmp_path):
+    """The checks and tests trees of a repository are trimmed like its landing tree."""
+    for name in ('shop-land', 'shop-checks-land', 'other-tests-land'):
+        for number in range(4):
+            key = tmp_path / name / (str(number) * 40)
+            (key / 'venv').mkdir(parents=True)
+            _used(key, time.time() - 10000 - number)
+
+    wd.deploy_workdirs_start(tmp_path)
+
+    for name in ('shop-land', 'shop-checks-land', 'other-tests-land'):
+        assert sorted(one.name[0] for one in (tmp_path / name).iterdir()) == ['0', '1'], name
+
+
+def test_a_tree_nobody_uses_goes_whole_and_a_foreign_folder_stays(tmp_path):
+    """Idle past the limit: a tree of keys is dropped, a folder that holds none is not ours."""
+    long_ago = time.time() - wd.DEPLOY_WORKDIRS_IDLE_SECONDS - 100
+    for name in ('gone-tests-land/' + 'a' * 40, 'photos-land/summer'):
+        folder = tmp_path / name
+        folder.mkdir(parents=True)
+        os.utime(folder, (long_ago, long_ago))
+        os.utime(folder.parent, (long_ago, long_ago))
+
+    wd.deploy_workdirs_start(tmp_path)
+
+    assert sorted(one.name for one in tmp_path.iterdir()) == ['photos-land']
+
+
 def test_guard_names_the_gigabytes_the_dirs_and_the_gc(tmp_path, monkeypatch):
     """The stop message is the report the operator needs: what, how much, and what to run."""
     base = tmp_path / 'base'
