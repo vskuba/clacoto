@@ -136,6 +136,17 @@ def test_session_does_not_offer_layer_plugin_or_old_core_checkouts(tmp_path, mon
         assert 'Connect Clacoto to this project?' not in say
 
 
+def test_a_declined_repository_is_not_invited_in_other_words(tmp_path, monkeypatch):
+    """The no is final: the general hint does not call to connect the project either."""
+    from clacoto.project import project_registry as reg
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    declined = _git_repo(tmp_path / 'declined')
+    reg.project_registry_decline(declined)
+    say = claude_plugin_session.claude_plugin_session_say(str(declined))
+    assert 'Connect' not in say and 'init' not in say and 'setup' not in say, say
+
+
 def test_session_does_not_offer_a_linked_worktree_of_a_declined_repository(tmp_path, monkeypatch):
     """The no answer lives on the main checkout and covers its linked worktrees."""
     import subprocess

@@ -67,8 +67,7 @@ CLAUDE_PLUGIN_SESSION_REQUIREMENTS = ('requirements-tools.txt', 'requirements-do
 # Reminder for projects without Clacoto: short and to the point.
 CLAUDE_PLUGIN_SESSION_REMINDER = (
     'clacoto plugin: this project is not connected to the shared layer — the checkpoints are silent here.\n'
-    'Quick from any directory: `cct find "<what you need>"` — search over the layer, `cct list` — the list.\n'
-    'Connect the layer to the project — `/clacoto:setup` (git submodule + `cct`).')
+    'Quick from any directory: `cct find "<what you need>"` — search over the layer, `cct list` — the list.')
 
 # The block for Clacoto projects (when CLAUDE.md has no section of its own).
 CLAUDE_PLUGIN_SESSION_CONTEXT = (
