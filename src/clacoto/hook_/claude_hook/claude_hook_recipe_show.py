@@ -423,12 +423,12 @@ def _cursor_advance(session: str, shown: list) -> None:
 
 
 def _cursor_path(session: str):
-    """The cursor file of this session: the name is cleaned for the file system, the directory — as for the journal."""
-    from clacoto.tool_.tool_find_journal import TOOL_FIND_JOURNAL_DIR    # the layer: at call time
+    """The cursor file of this session: the name is cleaned for the file system, the directory — the journal's folder."""
+    from clacoto.tool_.tool_find_journal import tool_find_journal_dir   # the layer: at call time
 
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', session or '') or 'console'
 
-    return TOOL_FIND_JOURNAL_DIR / f'cursor-{name}'
+    return tool_find_journal_dir() / f'cursor-{name}'
 
 
 def _terminal_width() -> int:

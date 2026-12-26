@@ -54,6 +54,12 @@ def env(tmp_path, monkeypatch):
     return root
 
 
+def test_pending_dir_is_the_journal_file_folder(env, tmp_path):
+    """The pending choice files live beside the journal file — the journal's one folder rule."""
+    assert choices._pending_dir() == tmp_path
+    assert choices._pending_path('s-test') == tmp_path / 'pending-s-test.json'
+
+
 def test_weak_and_ambiguous_plan_lists_numbered_choices_compactly():
     """A weak or ambiguous search offers the top K as numbered described run lines, at most lines."""
     weak = tool_find_choices_plan('demo tool', [_hit('a', 10.0), _hit('b', 9.0), _hit('c', 8.0)],

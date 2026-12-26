@@ -23,6 +23,17 @@ import clacoto.tool_.tool_find_project as project_module
 RECIPES = 'recipes.jsonl'  # the journal name in tests: the fixture below sets its path
 
 
+def test_journal_dir_follows_the_journal_file_environment(tmp_path):
+    """The session files live beside the journal file: the environment names its folder."""
+    assert journal.tool_find_journal_dir() == tmp_path        # the fixture's env file is under tmp_path
+
+
+def test_journal_dir_falls_back_to_the_constant_without_environment(tmp_path, monkeypatch):
+    """No `TOOL_FIND_JOURNAL_FILE` — the folder is the (test-repointed) module constant."""
+    monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_FILE_ENV)
+    assert journal.tool_find_journal_dir() == tmp_path        # the fixture re-pointed TOOL_FIND_JOURNAL_DIR
+
+
 def test_chain_record_holds_kind_query_steps_and_recipe():
     """The chain record: the kind, the query, the choice steps (the top find, the choices, the shift) and the top of the recipe."""
     result = {

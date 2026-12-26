@@ -532,12 +532,13 @@ def _weight_of(record: dict) -> float:
 
 
 def _pending_dir() -> Path:
-    """The directory of the pending choice files: beside the show journal in the environment."""
-    override = os.environ.get(TOOL_FIND_CHOICES_PENDING_ENV)
-    if override:
-        return Path(override).parent
-    from clacoto.tool_.tool_find_journal import TOOL_FIND_JOURNAL_DIR
-    return Path(TOOL_FIND_JOURNAL_DIR)
+    """The directory of the pending choice files: the show journal's own folder.
+
+    The pending override env IS the journal file env (`TOOL_FIND_CHOICES_PENDING_ENV` =
+    `TOOL_FIND_JOURNAL_FILE`), so the journal's one folder rule answers for both.
+    """
+    from clacoto.tool_.tool_find_journal import tool_find_journal_dir
+    return tool_find_journal_dir()
 
 
 def _pending_path(session: str) -> Path:

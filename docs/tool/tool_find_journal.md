@@ -185,7 +185,7 @@ registry understates synonyms and can lack context in long sessions.
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          d05ecc52
 tool_find_choices 6714d34c
-tool_find_journal 7f83b7c4
+tool_find_journal 95e4bdb3
 tool_instead  79a9e703
 tool_missing  030406d0
 tool_search_results ec609f64

@@ -54,6 +54,22 @@ TOOL_FIND_JOURNAL_KIND_FLAT = 'flat'
 TOOL_FIND_JOURNAL_ROUND = 3
 
 
+def tool_find_journal_dir() -> Path:
+    """The folder of the session files: the journal file's folder, the default `~/.cache/claude_recipe_show`.
+
+    Search: find journal folder, session files directory, cursor and pending folder.
+
+    The pending choice files and the session cursors live beside the journal file, so the
+    folder follows the same rule as the file itself (`_target`): `TOOL_FIND_JOURNAL_FILE` from
+    the environment names its folder, else the default `TOOL_FIND_JOURNAL_DIR` — read at call
+    time, so a test that re-points the constant moves the folder too. A file beside the journal
+    never guesses the folder a second time.
+    """
+    override = os.environ.get(TOOL_FIND_JOURNAL_FILE_ENV)
+    if override:
+        return Path(override).parent
+    return Path(TOOL_FIND_JOURNAL_DIR)
+
 def tool_find_journal_add(query: str, kind: str, steps: list, saved_recipe=None, path=None,
                           search_id=None, chain_id=None, split_by=None) -> bool:
     """Append one search record to the journal; never throws.
