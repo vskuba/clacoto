@@ -7,7 +7,7 @@ Search: hook argv parser, retired hook group notice, shell command segments
 
 ## 1. Purpose
 
-`claude_hook_argv.py` answers two questions for every `Bash` gate: which words form each
+`claude_hook_argv.py` answers two questions for every `Bash` hook: which words form each
 command segment, and which word is the program. `claude_hook_dispatch.py` is the old
 group entry point; it only prints where the checks went. Every core hook widget decides its
 own state from its decision fields, and `widget_proof` proves the sample file name matches
@@ -39,7 +39,7 @@ redirection, an assignment or a translucent launcher. Launchers include `command
 `claude_hook_argv_is_shell` recognises `bash`, `csh`, `dash`, `fish`, `ksh`, `sh`, `tcsh`
 and `zsh`; `claude_hook_argv_is_interpreter` recognises `python` and `pypy` names with
 version suffixes. `claude_hook_argv_c_texts` extracts the text after a shell or interpreter
-`-c` option. The module does not expand variables or globs; a gate that judges paths does
+`-c` option. The module does not expand variables or globs; a hook that judges paths does
 its own expansion.
 
 ### 3.2 `claude_hook_dispatch.py`
@@ -61,7 +61,7 @@ registration, so the plugin route still runs the checks in its place.
 - A widget state that no sample reaches is caught by `widget_proof`, not at runtime.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          11daea20
-claude_hook_argv 0b90aa42
+page          a1c91c51
+claude_hook_argv cb3037c5
 claude_hook_dispatch f1e41dd8
 -->

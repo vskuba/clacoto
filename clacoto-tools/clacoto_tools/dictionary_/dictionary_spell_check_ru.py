@@ -177,8 +177,8 @@ def dictionary_spell_check_ru(root=None, rare: int = DICTIONARY_SPELL_CHECK_RU_R
     measurements and the reason for each are in the module header.
 
     ⚠ **No dictionary — an empty list, not an exception.** The check runs in
-    the gate before a commit, and it must not crash because of an unconfigured
-    machine: a broken gate lets through, it does not hold.
+    the check before a commit, and it must not crash because of an unconfigured
+    machine: a broken check lets through, it does not hold.
     """
     base = Path(root) if root else Path.cwd()
     if not dictionary_spell_check_ru_ready():

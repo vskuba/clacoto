@@ -1,4 +1,4 @@
-"""rabbitmq_resend tests: destination priority, move gates, the shovel lifecycle — loss-free on every branch.
+"""rabbitmq_resend tests: destination priority, move checks, the shovel lifecycle — loss-free on every branch.
 
 `rabbitmq_mgmt_request` is replaced with a stateful stand-in of a broker: GET answers the
 queue depth and the destination existence, `POST …/get` peeks WITH requeue (a peek never
@@ -124,7 +124,7 @@ def test_preview_limit_shortens_the_listing(monkeypatch):
     assert broker.calls[1][2]['count'] == 1
 
 
-# ————— move gates: refusal before the broker even sees a change —————
+# ————— move checks: refusal before the broker even sees a change —————
 
 
 def test_move_closed_env_refuses_without_a_single_request(monkeypatch):
@@ -163,7 +163,7 @@ def test_move_foreign_source_refuses_without_a_request(monkeypatch):
 
     out = resend.rabbitmq_resend_move('dev', 'vh', 'just_orders', CONF,
                                       allow_any_queue=True)
-    assert out['moved'] == 1                                      # the flag opens the gate
+    assert out['moved'] == 1                                      # the flag clears the check
 
 
 def test_move_source_with_consumers_refuses_after_one_get(monkeypatch):

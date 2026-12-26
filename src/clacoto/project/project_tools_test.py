@@ -382,11 +382,11 @@ def test_find_search_fragment_locals_do_not_push_shared_top(tmp_path, monkeypatc
 
 
 def test_find_local_generic_word_alone_does_not_surface():
-    """The content gate: a module matched only by a generic action (`check`) stays out of the
-    local block, while the module answering a content word (`deploy`) surfaces. Before the gate
+    """The content check: a module matched only by a generic action (`check`) stays out of the
+    local block, while the module answering a content word (`deploy`) surfaces. Before the check
     `report_check` rode into the block on the lone generic verb and pushed the real answer down."""
-    records = [_gate_rec('report_check', 'A check of the report before publication.'),
-               _gate_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
+    records = [_content_rec('report_check', 'A check of the report before publication.'),
+               _content_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
 
     names = [hit['name'] for hit in project_tools_local_find('check a deploy in CircleCI', records=records)]
 
@@ -397,7 +397,7 @@ def test_find_local_generic_word_alone_does_not_surface():
 def test_find_local_generic_name_match_alone_does_not_surface():
     """A generic word in the module NAME alone (weight 3.0, over the strong threshold) is still
     not an answer: `provider_secret_check` matched `check` in its name and nothing else."""
-    records = [_gate_rec('provider_secret_check',
+    records = [_content_rec('provider_secret_check',
                          'Payment-gateway merchant settings against the credentials from a Jira issue.')]
 
     assert project_tools_local_find('check a deploy in CircleCI', records=records) == []
@@ -405,8 +405,8 @@ def test_find_local_generic_name_match_alone_does_not_surface():
 
 def test_find_local_content_word_surfaces_with_generic():
     """A module that answers content words surfaces even though it also matches a generic one:
-    the gate drops generic-ONLY hits, not every hit that touches a generic word."""
-    records = [_gate_rec('provider_status', 'Check the provider readiness to accept payments.')]
+    the check drops generic-ONLY hits, not every hit that touches a generic word."""
+    records = [_content_rec('provider_status', 'Check the provider readiness to accept payments.')]
 
     hits = project_tools_local_find('check provider readiness to accept payments', records=records)
 
@@ -416,18 +416,18 @@ def test_find_local_content_word_surfaces_with_generic():
 def test_find_local_generic_only_query_is_empty():
     """A query of nothing but generic actions has no local signal: the block stays empty rather
     than admit every module that says `check` or `status`."""
-    records = [_gate_rec('report_check', 'A check of the report.'),
-               _gate_rec('provider_status', 'Check the provider status.')]
+    records = [_content_rec('report_check', 'A check of the report.'),
+               _content_rec('provider_status', 'Check the provider status.')]
 
     assert project_tools_local_find('check status', records=records) == []
 
 
-def test_find_local_russian_generic_verb_gates_like_english():
-    """A Russian generic verb gates exactly like its English twin: the group is judged by its
+def test_find_local_russian_generic_verb_checks_like_english():
+    """A Russian generic verb checks exactly like its English twin: the group is judged by its
     first English form (проверить → check), so `report_check` stays out while `deploy_watch`
     (деплой → deploy, a content word) surfaces."""
-    records = [_gate_rec('report_check', 'A check of the report before publication.'),
-               _gate_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
+    records = [_content_rec('report_check', 'A check of the report before publication.'),
+               _content_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
 
     names = [hit['name'] for hit in project_tools_local_find('проверить деплой в CircleCI', records=records)]
 
@@ -439,8 +439,8 @@ def test_find_local_subject_word_stays_content():
     """A high-DF subject word is content, not generic: `database` outranks `query` in document
     frequency yet must still surface `db_query`, while the module echoing only the generic
     `query` (`dashboard_query`) stays out."""
-    records = [_gate_rec('dashboard_query', 'The dashboard over GraphQL: a query in one line.'),
-               _gate_rec('db_query', 'Run one query against a service database.')]
+    records = [_content_rec('dashboard_query', 'The dashboard over GraphQL: a query in one line.'),
+               _content_rec('db_query', 'Run one query against a service database.')]
 
     names = [hit['name'] for hit in project_tools_local_find('query the database', records=records)]
 
@@ -451,7 +451,7 @@ def test_find_local_subject_word_stays_content():
 def test_find_local_content_match_in_search_line_surfaces():
     """The only route to a tool can be its Search line: a content word matched there surfaces the
     module even when the generic verb of the query is the title's only echo."""
-    records = [_gate_rec('queue_unstick', 'Unstick a hung queue.',
+    records = [_content_rec('queue_unstick', 'Unstick a hung queue.',
                          search='hung queue, stuck queue consumers')]
 
     hits = project_tools_local_find('peek the queue head', records=records)
@@ -468,7 +468,7 @@ def test_find_local_old_name_is_a_deprecated_alias():
 
     assert project_tools.project_tools_find_local is project_tools.project_tools_local_find
     assert project_tools.project_tools_local_find is tool_find_project_local_find
-    records = [_gate_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
+    records = [_content_rec('deploy_watch', 'Watch the deploy of a branch to production.')]
     assert (project_tools.project_tools_find_local('watch the deploy', records=records)
             == project_tools.project_tools_local_find('watch the deploy', records=records))
 
@@ -1655,8 +1655,8 @@ def _queue_project(tmp_path):
     return root
 
 
-def _gate_rec(name, summary, search='', package='gate_'):
-    """A synthetic inventory record for the content gate: no disk, no real project files."""
+def _content_rec(name, summary, search='', package='demo_'):
+    """A synthetic inventory record for the content check: no disk, no real project files."""
     return {'package': package, 'name': name, 'module': f'{package}.{name}',
             'path': f'/synthetic/{package}/{name}.py', 'summary': summary,
             'search': search, 'runnable': True, 'broken': False}
@@ -1700,7 +1700,7 @@ def _substring_project(tmp_path):
 def _weak_journal(tmp_path):
     """A synthetic machine journal: weak searches of two projects about the sample tool's topic.
 
-    The queries are on-topic to the project inventory (greet / person / name) so the topic gate
+    The queries are on-topic to the project inventory (greet / person / name) so the topic check
     keeps the missing-tool cluster; a foreign-topic query is noise the decisions report drops.
     The timestamps sit near now so the active decisions stay inside the 30-day archive window."""
     journal = tmp_path / 'usage.jsonl'

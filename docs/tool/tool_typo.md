@@ -101,11 +101,11 @@ A key counts as a key in three forms: a dictionary literal (`{'ключ': 1}`), 
 ⚠ A tree does not see SQL and markup — grep templates in `code_latin.md` §1 remain for them. The tool
 does not replace them, but closes the upper half of the same acceptance.
 
-### 6.1 ⚠⚠ The deployment gate calls this check
+### 6.1 ⚠⚠ The deployment check calls this check
 
 The `deploy_precheck`'s `cyrillic` check also covers dictionary keys. A key is a string literal,
 not a name, so a names-only check would miss it: `{'текст': '', 'ссылка': ''}` could stand with a
-green gate while the rule says no.
+green check while the rule says no.
 
 ### 6.2 Someone else's key: a mark with a reason
 
@@ -159,6 +159,6 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_typo_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3534bb4d
+page          7bfca518
 tool_typo     052a7c94
 -->

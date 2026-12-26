@@ -1,4 +1,4 @@
-"""Tests for the Apple Pay emulation: the host gate, the stand-in script, the button search across frames."""
+"""Tests for the Apple Pay emulation: the host check, the stand-in script, the button search across frames."""
 import json
 
 import pytest

@@ -287,7 +287,8 @@ def test_flow_from_project_file(tmp_path):
     assert project_release_flow(tmp_path / 'nowhere') is None
 
 
-def test_cli_plan_status_and_gates(tmp_path, monkeypatch, capsys):
+def test_cli_plan_status_and_checks(tmp_path, monkeypatch, capsys):
+    """The release CLI plans and reports checks; a missing flow and bad args refuse."""
     monkeypatch.setattr(release_module, 'project_release_flow', lambda root: None)
     assert _main(['plan', 'SHOP-1']) == 2              # the flow is not declared
     flow = _flow(FakeGithub())

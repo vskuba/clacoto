@@ -123,11 +123,11 @@ record tied to project addresses (a Look project file or a Do project tool) live
 (`loop.universal_checkout` valid) — for a public user even a generic record collapses to
 `.clacoto/tools/` — and doubt goes to the project.
 
-Avoid names a catalog tool W (`outcome_avoid_tool`, gated by `outcome_avoid_tool_keys` on a real
+Avoid names a catalog tool W (`outcome_avoid_tool`, checked by `outcome_avoid_tool_keys` on a real
 module). It feeds a ranking penalty for W on that intent and a clarify proposal for W (narrow its
 Search line or summary). The penalty (`TOOL_FIND_AVOID_PENALTY = 0.8`) multiplies W's weight in
 `_tool_find_rank`, keeps weight > 0, is intent-scoped (L1 exact, `tool_find_memory_penalties`),
-trusted-only, gated by `TOOL_FIND_MEMORY`, and read from the same store pass
+trusted-only, checked by `TOOL_FIND_MEMORY`, and read from the same store pass
 (`tool_find_memory_corpus`). A redundant record still penalizes its Avoid tool. The generic
 scorer `tool_find_score` carries no penalty. Redundant marks ride the result-cache `mem` digest.
 
@@ -197,14 +197,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          374d96e7
+page          2ed22e75
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      28f624de
-tool_usage    38bbef2b
+tool_usage    6e7784bf
 tool_usage_bash 4716a746
 tool_usage_decisions 468731bc
-tool_usage_journal 08688d69
+tool_usage_journal c2d7eb5f
 tool_usage_memory 27d81072
 tool_usage_sections 4ab0ce24
 tool_usage_session 47f46cf5

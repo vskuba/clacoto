@@ -98,7 +98,7 @@ TOOL_FIND_STEPS_CAVEAT_AGENT = (
     'closest matching tool, not necessarily the best one. Read the docstring and the "more:" '
     'lines; if not right — search the step on its own.')
 # The one instruction every surface tells the agent: the step split is the agent's work, not a
-# core heuristic. The skills, the find-first gate and the CLAUDE.md snippet carry the same text.
+# core heuristic. The skills, the find-first hook and the CLAUDE.md snippet carry the same text.
 TOOL_FIND_STEPS_INSTRUCTION = (
     'Before searching, split the need into atomic actions yourself — one action per step; '
     'mark your own work (editing code, reasoning) as agent work; send the steps in one cct find call.')

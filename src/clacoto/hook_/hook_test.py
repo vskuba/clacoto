@@ -17,7 +17,7 @@ def test_hooks_are_valid_records_with_unique_name_event():
 
 
 def test_hooks_keep_the_run_order_of_the_old_rows():
-    """Records run in the old rows' order: `loop` first at Stop, the write gates first at PreToolUse."""
+    """Records run in the old rows' order: `loop` first at Stop, the write hooks first at PreToolUse."""
     pre = [one.name for one in HOOKS if 'PreToolUse' in one.events]
     assert pre[:3] == ['find_first', 'tool_exists', 'tool_shadow']
     assert pre.index('shared_tmp') < pre.index('test_sandbox') < pre.index('deploy')

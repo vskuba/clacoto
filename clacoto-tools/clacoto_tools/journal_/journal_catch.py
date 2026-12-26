@@ -1,4 +1,4 @@
-"""A gate on the root logger: everything written as an error lands in the journal.
+"""A catch on the root logger: everything written as an error lands in the journal.
 
 Search: errors into the journal automatically, every logged exception reaches the database, catch unhandled asyncio errors into the journal, forget to write the error and lose it
 Documentation: journal
@@ -35,7 +35,7 @@ Without the thread flag this goes into infinite recursion instead of the journal
 ## ⚠ Where this handler must not go
 
 Into a process without a database. If the container has no access to the journal
-database, the gate would silently pile up write failures: do not install it there.
+database, the handler would silently pile up write failures: do not install it there.
 """
 
 import logging

@@ -28,7 +28,7 @@ The function returns a boolean.
 
 ## 3. Worked example
 
-Gate a scheduler login or a service webhook:
+Check a scheduler login or a service webhook:
 
 ```python
 from clacoto_tools.net_.net_private import net_private_request
@@ -52,6 +52,6 @@ when the immediate peer is a local proxy.
 - Private addresses are not proof of a trusted user. Authenticate the caller separately.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b512e06b
+page          2462d78a
 net_private   6eac6137
 -->

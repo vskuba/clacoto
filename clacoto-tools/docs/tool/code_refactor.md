@@ -45,7 +45,7 @@ One dict per finding, ranked, ids `P-01`, `P-02`, … in ranked order:
 | `files` | the files to touch (the evidence spot, plus companion files from the evidence for multi-file smells and drift evidence) |
 | `interfaces` | the interfaces to add — the missing roles of the shape in the catalog's own words, or for a reshape rung the rung's name and why |
 | `tests_first` | the tests to write before any edit |
-| `steps` | the ordered steps: failing test first, then the interfaces and wiring (or the reshape), a shape check, then gates; a drift plan adds the reconciliation and inventory re-run, a leave plan pins behavior and records the finding |
+| `steps` | the ordered steps: failing test first, then the interfaces and wiring (or the reshape), a shape check, then checks; a drift plan adds the reconciliation and inventory re-run, a leave plan pins behavior and records the finding |
 | `risk` | `{level, notes}` — low, medium or high and what could go wrong |
 | `value`, `risk_score` | the ranking numbers |
 
@@ -105,7 +105,7 @@ re-measures and upgrades the rung when evidence grows.
 - **Drift plans complete a shape.** They never replace the existing shape with another one.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e5f172bc
+page          30b382b5
 code_refactor_plan 9bebeb12  unverified
 code_refactor_report 4cd3678c  unverified
 -->

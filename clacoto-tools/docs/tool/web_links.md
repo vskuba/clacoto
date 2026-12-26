@@ -8,7 +8,7 @@ Search: check external links in markdown and html, find dead links in documents,
 
 `web_links_check(paths, workers, timeout)` walks all `http(s)` links in the given `.md` and `.html` files, checks each unique address once and returns `checked`, `dead` and `ask`. A `dead` link has a `where` with up to three `file:line` places. The CLI prints non-ok lines and a count; exit 0 means no dead links, exit 1 means at least one.
 
-Use it as a docs gate or before publishing a note. It does not crawl a site; it checks the links already in the files.
+Use it as a docs check or before publishing a note. It does not crawl a site; it checks the links already in the files.
 
 ## 2. Commands
 
@@ -44,6 +44,6 @@ The user agent is `research-script/1.0 (contact: …)`, not a browser string: Wi
 - **A file can contain a dead link inside a code block.** The extractor reads text; review a `dead` row's `where` before editing.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f0f14655
+page          832fe812
 web_links     4eabad1e
 -->

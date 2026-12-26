@@ -58,7 +58,7 @@ still run there.
 
 - **The denylist file is deliberately outside the repo.** A missing file is a note, not a
   failure; the shape detectors still run.
-- **A broken regex line does not cancel the gate**: it lands in `bad`, not an exception.
+- **A broken regex line does not cancel the check**: it lands in `bad`, not an exception.
 - **A binary file has no text to scan** and is skipped.
 - **The tracked-file sweep does not look only at the change**: a name that arrived earlier
   cannot hide in an untouched file.
@@ -66,6 +66,6 @@ still run there.
   a glob.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f9f5cb3f
-code_private  d4e5f14f
+page          6a96e4fd
+code_private  1871c8b1
 -->

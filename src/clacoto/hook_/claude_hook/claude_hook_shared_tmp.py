@@ -1,5 +1,5 @@
 """
-The gate before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown.
+The hook before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown.
 
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
@@ -23,7 +23,7 @@ Three things must meet: a delete is happening, its target is a path, and that pa
 shared temp family.
 
 The delete programs, as argv words and not as substrings — the command is read by
-`clacoto.hook_.claude_hook.claude_hook_argv`, the same reading as the test-sandbox gate: `rm`, `rmdir`,
+`clacoto.hook_.claude_hook.claude_hook_argv`, the same reading as the test-sandbox hook: `rm`, `rmdir`,
 `unlink`; `find … -delete` and `find … -exec rm …`; python code carried by `-c` that calls
 `shutil.rmtree`, `os.remove`, `os.unlink` or `os.rmdir`. A shell's `-c` text is read like the
 command itself.
@@ -46,7 +46,7 @@ deleting the scratchpad root itself sweeps every session's scratchpads and is re
 
 `TMPDIR`, `TEMP`, `TMP` of the hook environment, plus what the `temp_scratch` extension point of
 the `claude_hook_ext_*` modules contributes for the `session_id` of the hook payload. A harness
-that gives every card a private temp directory names it through that seam; the gate itself
+that gives every card a private temp directory names it through that seam; the hook itself
 stays universal and knows no harness paths. The scratch may itself live under a shared root —
 a harness may name it `/tmp/c-72fb158a/` to keep sandboxed paths short — and the own check runs
 first, so cleaning one's own scratch, down to its family-named run dirs, is that card's business,
@@ -67,14 +67,14 @@ while `/tmp/c-*` sweeps every sibling's and stays refused.
 Code `2` is the Claude Code contract: the call is cancelled, and stderr goes to the agent as a
 note. Not `1`: a one for a hook means "the hook itself broke", and the call goes through.
 
-## ⚠⚠ The gate can be bypassed, and this is deliberate
+## ⚠⚠ The hook can be bypassed, and this is deliberate
 
 `CLAUDE_HOOK_SHARED_TMP_PASS` lifts the check, in either of its two forms: set in the environment
 of the session, or carried by the command itself as a leading `CLAUDE_HOOK_SHARED_TMP_PASS=1`.
 A delete may be legitimate — the machine's own maintenance — but the bypass is **visible**: it is
 written down here, it must be named explicitly, and it does not happen by itself.
 
-## What the gate does not do
+## What the hook does not do
 
 It does not see what arrives by stdin (`xargs rm` gets its targets from a pipe), does not read
 script files (`bash cleanup.sh` is opaque — only the `-c` text is read), and cannot know where a
@@ -91,22 +91,22 @@ import tempfile
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 100,
         'valve': 'CLAUDE_HOOK_SHARED_TMP_PASS'}
 
-# The gate's own valve. ⚠ Long and its own: a short one will someday be set in the common
-# environment, and the gate will go quiet forever, with no way to notice it.
+# The hook's own valve. ⚠ Long and its own: a short one will someday be set in the common
+# environment, and the hook will go quiet forever, with no way to notice it.
 CLAUDE_HOOK_SHARED_TMP_PASS = 'CLAUDE_HOOK_SHARED_TMP_PASS'
 
 # The shared temp roots: one directory for every session on the machine. The machine's own temp
 # root (the one `tempfile.gettempdir()` answers) joins them at call time.
-CLAUDE_GATE_SHARED_TMP_ROOTS = ('/tmp', '/var/tmp')
+CLAUDE_HOOK_SHARED_TMP_ROOTS = ('/tmp', '/var/tmp')
 
 # The family directories: names the test runners create under a temp root. Deleting one of them
 # at a shared root kills runs that are not the deleter's — the incident of 19.12 named the first,
 # `pytest-of-*` is pytest's own basetemp family (`-p no:cacheprovider` does not lift it).
-CLAUDE_GATE_SHARED_TMP_FAMILIES = ('clacoto-tests-sandbox-', 'pytest-of-')
+CLAUDE_HOOK_SHARED_TMP_FAMILIES = ('clacoto-tests-sandbox-', 'pytest-of-')
 
 # Claude Code's own scratchpad root under /tmp: `claude-<uid>`. A file under it belongs to the
 # sessions of that uid; the root itself sweeps all of them.
-CLAUDE_GATE_SHARED_TMP_SCRATCHPAD_RE = re.compile(r'^claude-\d+$')
+CLAUDE_HOOK_SHARED_TMP_SCRATCHPAD_RE = re.compile(r'^claude-\d+$')
 
 # The programs that delete, as argv words. `find` is its own case (`-delete`, `-exec`), and
 # python code is a third; everything else that could delete (a `git clean`) needs a path
@@ -136,7 +136,7 @@ _TMP_ARGV_NOISE = frozenset({'{}', ';', '+', '{ };'})
 
 
 def claude_hook_shared_tmp(event: dict) -> dict:
-    """The gate's answer on the command about to run.
+    """The hook's answer on the command about to run.
 
     Args:
         event: the hook input — `tool_input.command` is the command text, `session_id` names the
@@ -145,7 +145,7 @@ def claude_hook_shared_tmp(event: dict) -> dict:
     Returns:
         dict: a `deny` answer on a shared-family delete; `{}` — silent pass.
 
-    Search: shared tmp gate hook answer deny, refuse a shared temp delete
+    Search: shared tmp hook answer deny, refuse a shared temp delete
     """
     data = event or {}
     command = (data.get('tool_input') or {}).get('command', '')
@@ -243,7 +243,7 @@ def claude_hook_shared_tmp_scratch(session_id='', env=None) -> list:
     Returns:
         list: expanded scratch roots, the environment ones first; empty — nothing is known.
 
-    ⚠ The seam is the `temp_scratch` function of the `claude_hook_ext_*` modules: the gate stays
+    ⚠ The seam is the `temp_scratch` function of the `claude_hook_ext_*` modules: the hook stays
     universal and knows no harness's scratch layout — the harness that has one names it there.
     No module, a module that fell — the environment roots alone, the check keeps working.
 
@@ -275,7 +275,7 @@ def claude_hook_shared_tmp_widget(verdict) -> 'Widget':
 
     The person sees the three lines; the full note for the agent is the
     `_agent_widget` below. The widget modules are imported here, not at the
-    top, so a silent gate imports no more than before.
+    top, so a silent hook imports no more than before.
     """
     from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
@@ -470,7 +470,7 @@ def _tmp_kind(target, own, env) -> str:
             return 'shared'
         if _TMP_GLOB_CHARS & set(parts[0]):
             return 'shared'                # a glob one level under a shared root sweeps by design
-        if CLAUDE_GATE_SHARED_TMP_SCRATCHPAD_RE.match(parts[0]):
+        if CLAUDE_HOOK_SHARED_TMP_SCRATCHPAD_RE.match(parts[0]):
             return 'own' if len(parts) > 1 else 'shared'
 
     return ''
@@ -486,7 +486,7 @@ def _tmp_under_shared(target, env) -> bool:
 
 def _tmp_shared_roots(env) -> list:
     """The shared temp roots: `/tmp`, `/var/tmp`, and the machine's temp root of this environment."""
-    roots = [os.path.normpath(one) for one in CLAUDE_GATE_SHARED_TMP_ROOTS]
+    roots = [os.path.normpath(one) for one in CLAUDE_HOOK_SHARED_TMP_ROOTS]
     machine = _tmp_machine_temp(env)
 
     if len(machine) > 1 and machine not in roots:
@@ -512,7 +512,7 @@ def _tmp_family_hit(name) -> str:
     """
     text = str(name or '')
 
-    for stem in (one.rstrip('-') for one in CLAUDE_GATE_SHARED_TMP_FAMILIES):
+    for stem in (one.rstrip('-') for one in CLAUDE_HOOK_SHARED_TMP_FAMILIES):
         if text.startswith(stem) or ('*' in text and stem in text):
             return stem
 

@@ -45,7 +45,7 @@ the `lekalo14` validators are in `.lekalo14/validators/`. There is no entry-poin
 `clacoto_journal` imports the core and universal declaration files once at import time, and
 an add-on imports its own `event_/event.py` and registers its `EVENTS` once with
 `clacoto_journal_register`. A kind never registered still writes — the envelope marks it
-`undeclared` — so registration never gates a write, only the check.
+`undeclared` — so registration never blocks a write, only the check.
 
 ## 4. The shape
 

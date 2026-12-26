@@ -34,7 +34,7 @@ def tool_stats_code_lint_section_define(show_queries: bool) -> dict:
          'delta_from': 'window_start', 'anchor': 'payoff'},
         {'type': 'kpi', 'id': 'lint_stop', 'label': 'New-code findings (STOP)',
          'place': _TILE_PLACE, 'planned': True,
-         'note': 'the precheck gate counts only the --full LOOK sweep today; the STOP count '
+         'note': 'the precheck counts only the --full LOOK sweep today; the STOP count '
                  'of changed code is not journaled (implementation: the lint lane of the '
                  'deploy precheck)'},
         {'type': 'kpi', 'id': 'biggest_rule', 'label': 'Biggest rule', 'place': _TILE_PLACE,
@@ -84,7 +84,7 @@ def tool_stats_code_lint_section_define(show_queries: bool) -> dict:
          'note': 'keys are `rule|repo`; the bar sums the last value of every repo of the rule'},
         {'type': 'planned', 'id': 'stop_look', 'title': 'STOP vs LOOK, run by run',
          'hidden': True,
-         'text': 'The gate counts only the --full LOOK sweep today, so the page cannot show '
+         'text': 'The precheck counts only the --full LOOK sweep today, so the page cannot show '
                  'what a run blocked outright. Implementation: the lint lane of the deploy '
                  'precheck journals its STOP count beside the LOOK count per run.',
          'from': 'deploy'},
@@ -113,7 +113,7 @@ def tool_stats_code_lint_section_define(show_queries: bool) -> dict:
             'The table column pairs this way: Debt = current snapshot, Since first measured = '
             'who pays off (negative means a real payoff), Last measured = the snapshot’s age.',
             'LOOK debt counts whole repos; STOP findings (changed code only, blocking in the '
-            'gate) are not journaled yet — until they are, the page never claims "clean new '
+            'precheck) are not journaled yet — until they are, the page never claims "clean new '
             'code", only "no growth in what we can see".',
             'Rules with a zero at the window’s end are hidden; the bar top-12 hides the '
             'long tail, the table never silently dropped a nonzero rule.']},

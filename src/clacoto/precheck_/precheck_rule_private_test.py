@@ -82,7 +82,7 @@ def test_private_check_skips_words_on_a_private_repository(tmp_path, monkeypatch
     assert any('public IPv4' in one['what'] and one['level'] == DEPLOY_PRECHECK_STOP
                for one in found)
 def test_private_check_words_stop_on_a_public_repository(tmp_path, monkeypatch):
-    """A public repo keeps the denylist gate: the word still stops the deploy."""
+    """A public repo keeps the denylist check: the word still stops the deploy."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     spot = tmp_path / 'listed.txt'
     spot.write_text('AcmeCorp\n', encoding='utf-8')

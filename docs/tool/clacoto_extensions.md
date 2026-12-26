@@ -36,7 +36,7 @@ python -m clacoto.clacoto.clacoto_extensions
 
 `CLACOTO_API_LEVEL` and `CLACOTO_API_NAMES` live in `clacoto_api.py` and move together: a new,
 removed or renamed public name, or a changed signature or guaranteed behaviour, bumps the
-level; a bug fix does not. The precheck `api` gate stops an edit to the names without the
+level; a bug fix does not. The precheck `api` check stops an edit to the names without the
 bump. An extension declares `min_api_level` (and optionally `min_base_version`) in its
 registration; discovery skips a registration whose requirement exceeds the installed base and
 keeps it in `clacoto_extensions_report()` with its reason — `cct status` prints it. The
@@ -49,7 +49,7 @@ the declared fields the base consumes `tool_roots`, `usage_signals`, `retro_chan
 `console_scripts`, `console_reads` (the words after which its command only looks); wiring `hooks_floor`, `scripts_floor` and `skills` stays the extension's
 side. `clacoto_versions` also reports the `clacoto-tools` distribution: its version, the
 range the core declares and whether it fits; a mismatch is one honest line, the exit code
-stays `0` — status informs, it does not gate.
+stays `0` — status informs, it does not block.
 
 ## 4. Known problems
 
@@ -62,7 +62,7 @@ stays `0` — status informs, it does not gate.
 3. **`cct status` reports a mismatch but exits `0`** — by design: a status command informs,
    and the machine may still work. Read the line, update the base or the extension.
 4. **A frozen name moved and the extension broke silently** — the names list is the contract;
-   the precheck `api` gate requires a level bump, but an extension that ignores the level can
+   the precheck `api` check requires a level bump, but an extension that ignores the level can
    still import a removed name. Call `clacoto_api_check` at session start and pin
    `min_api_level` to what you really use.
 5. **Two extensions register the same name** — the pip registration wins; a duplicate in the
@@ -72,8 +72,8 @@ stays `0` — status informs, it does not gate.
    missing, not hidden. Install both halves from the same release.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          50ff79de
-clacoto_api   c0bb6094
-clacoto_extensions a9dafe94
-clacoto_versions 17123168
+page          bceb9b27
+clacoto_api   750a5cc4
+clacoto_extensions 30bce756
+clacoto_versions 95bd4f37
 -->

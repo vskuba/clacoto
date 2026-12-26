@@ -10,7 +10,7 @@
 A silently green run means exactly one thing: the suite checks something. A test
 with `.skip` checks nothing and still does not turn red — it looks like work.
 After half a year nobody can tell an `it.skip` left in a file from a broken
-suite gate, and an `it.only` forgotten after debugging switches off the whole
+suite check, and an `it.only` forgotten after debugging switches off the whole
 run. Hence three categories of findings:
 
 | Category | What it is | By default |
@@ -514,7 +514,7 @@ def _violates(finding, fail_on):
 
     A justification is required of an explicitly switched-off test; a conditional
     skip is its own category and its own rule (`conditional`), otherwise a
-    standing weekend-gate would redden the run every day.
+    standing weekend check would redden the run every day.
     """
     if finding.action == 'only' and 'only' in fail_on:
         return 'only'

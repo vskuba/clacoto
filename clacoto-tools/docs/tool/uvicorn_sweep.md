@@ -9,7 +9,7 @@ Search: walk panel pages find dead, panel page module died, page stuck loading, 
 The suite checks the domain and the handlers, but does not answer whether a human sees the page.
 Between a green suite and a working page lies a layer where the most unpleasant defects live:
 markup drawn, buttons dead. `uvicorn_sweep` visits pages in a browser and reports findings. The return code is 1 when at
-least one page has findings, 0 when all are intact, so the walk can gate a deployment.
+least one page has findings, 0 when all are intact, so the walk can check a deployment.
 
 ## 2. Commands
 
@@ -91,6 +91,6 @@ exit code is 1 whenever at least one page has a finding, 0 when all are intact.
   reported as `the sweep did not finish`, which is a finding, not an intact page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          30885d15
+page          3018cfc4
 uvicorn_sweep 8485283c
 -->

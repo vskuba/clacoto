@@ -645,7 +645,7 @@ def _top_defs(tree: ast.Module) -> tuple:
     for stmt in tree.body:
         if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) \
                 and isinstance(stmt.value.value, str):
-            continue                    # module docstring: the text gates read it, not the graph
+            continue                    # module docstring: the text checks read it, not the graph
         names = _bound_names(stmt)
         dump = ast.dump(stmt)
         if names is None:

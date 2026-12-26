@@ -99,5 +99,5 @@ page          7c70143b
 hook          de288824  unverified
 hook_cli      873394f9  unverified
 hook_contract f8392eb0  unverified
-hook_record   fff642bf  unverified
+hook_record   e162c0f4  unverified
 -->

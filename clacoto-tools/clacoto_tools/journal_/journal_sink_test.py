@@ -144,9 +144,9 @@ def test_close_forgets_connection_and_swallows_close_error(fake_db):
 def test_writes_from_two_threads_are_serialized(fake_db):
     """The connection is not thread-safe: while one writes, the other waits behind the lock."""
     made, logs, queue = fake_db
-    gate = threading.Event()
+    barrier = threading.Event()
     order = []
-    queue.append(_FakeConn(gate=gate, order=order, tag='1'))
+    queue.append(_FakeConn(barrier=barrier, order=order, tag='1'))
     queue.append(_FakeConn(order=order, tag='2'))
 
     results = {}
@@ -166,7 +166,7 @@ def test_writes_from_two_threads_are_serialized(fake_db):
     second.join(1)                       # locked until release: thread alive, no write yet
     assert second.is_alive() and 'in-2' not in order
 
-    gate.set()
+    barrier.set()
     first.join(5)
     second.join(5)
 
@@ -178,10 +178,10 @@ class _FakeConn:
     """A fake pymysql connection: context cursor, counters, failures by flag."""
 
     def __init__(self, fail_execute=False, fail_commit=False, fail_ping=False,
-                 fail_close=False, gate=None, order=None, tag=''):
+                 fail_close=False, barrier=None, order=None, tag=''):
         self.fail_execute, self.fail_commit = fail_execute, fail_commit
         self.fail_ping, self.fail_close = fail_ping, fail_close
-        self.gate, self.order, self.tag = gate, order, tag
+        self.barrier, self.order, self.tag = barrier, order, tag
         self.executed = []
         self.commits = 0
         self.pings = 0
@@ -202,8 +202,8 @@ class _FakeConn:
                 if conn.order is not None:
                     tag = threading.current_thread().name
                     conn.order.append(f'in-{tag}')
-                    if conn.gate is not None:
-                        conn.gate.wait(5)
+                    if conn.barrier is not None:
+                        conn.barrier.wait(5)
                     conn.order.append(f'out-{tag}')
                 if conn.fail_execute:
                     raise RuntimeError('Lost connection to MySQL server')

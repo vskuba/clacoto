@@ -151,7 +151,7 @@ def code_private_words(path=None) -> dict:
 
     A bare line is a word (substring), `/.../` — a regular expression, `#` — a
     comment. A line that will not compile lands in `bad`, not an exception: one
-    broken line must not cancel the whole gate.
+    broken line must not cancel the whole check.
     """
     spot = path or os.environ.get(CODE_PRIVATE_FILE_ENV) or CODE_PRIVATE_FILE_DEFAULT
     spot = Path(spot).expanduser()

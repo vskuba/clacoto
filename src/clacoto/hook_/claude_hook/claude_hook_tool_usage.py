@@ -3,7 +3,7 @@
 Without it the `tool_usage` journal saw only `cct` and search: a shared-layer module via
 `python -m`, an import in a script, and a console script from venv did not make it into the statistics.
 Command parsing and recording — `tool_/tool_usage_bash.py`; the hook never holds the turn: a recording
-failure stays silent, statistics are a hint, not a gate.
+failure stays silent, statistics are a hint, not a check.
 
 The recording is asked of the core as a detached one — the journal lesson (recon 2026-12-18):
 a cold `HOME` made the journal write cost a third of a second (median 286 ms, worst 3.3 s),
@@ -24,7 +24,7 @@ HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 
 def claude_hook_tool_usage(event: dict) -> dict:
     """Record the launches the command text holds; the answer is always silent.
 
-    Statistics are a hint, not a gate: whatever the recording runs into, the call goes through
+    Statistics are a hint, not a check: whatever the recording runs into, the call goes through
     with an empty answer — a record check has nothing to refuse with, and now nothing to wait
     for: the journal is either the child's errand or, when the core declines it, this call's.
 

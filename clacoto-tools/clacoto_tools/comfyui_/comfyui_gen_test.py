@@ -72,7 +72,7 @@ def test_swap_render_clamps_thin_side_to_16():
     assert _swap_render((0, 0, 1, 1000), 768) == (16, 768)
 
 
-# ————— comfyui_gen_free: the memory gate before a task —————
+# ————— comfyui_gen_free: the memory check before a task —————
 
 def test_free_reuse_keeps_cache_when_enough(monkeypatch):
     """`reuse` and the free memory suffices — we leave the cache alone, do not poke /free."""
@@ -125,7 +125,7 @@ def test_free_restarts_container_and_waits(monkeypatch):
     assert runs == [['ssh', 'user@farm', 'docker restart comfy']]
 
 
-def test_free_margin_is_included_in_gate(monkeypatch):
+def test_free_margin_is_included_in_check(monkeypatch):
     """The threshold is need + the COMFYUI_GEN_MEM_MARGIN reserve, right on the edge we let through."""
     monkeypatch.setattr(gen, '_gen_alive', lambda base: 10.0 + COMFYUI_GEN_MEM_MARGIN)
     assert comfyui_gen_free(BASE, need=10.0, reuse=True) == 10.0 + COMFYUI_GEN_MEM_MARGIN
@@ -500,7 +500,7 @@ def test_comfy_gen_qa_scores_rows_and_manifest(tmp_path, monkeypatch):
 
 
 def test_cli_run_forwards_reuse_to_batch(tmp_path, monkeypatch):
-    """The run command forwards --reuse to the batch's memory gate."""
+    """The run command forwards --reuse to the batch's memory check."""
     scenes = tmp_path / 'scenes.json'
     scenes.write_text(json.dumps([{'id': 'a'}]), encoding='utf-8')
     seen = {}
@@ -587,7 +587,7 @@ def _http(monkeypatch, script):
     return s
 
 
-# ————— _run_one: the memory gate, form conversion, frame to disk —————
+# ————— _run_one: the memory check, form conversion, frame to disk —————
 
 def _farm_stats(monkeypatch, free_gib):
     """system_stats in the substitute: how many GiB are free; /view returns bytes."""

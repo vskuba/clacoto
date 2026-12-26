@@ -803,7 +803,7 @@ def outcome_base_draft_explicit(root, query: str, record, source='stated', sessi
 
     The draft is final by construction (it was said, not inferred): a MAIN-SESSION statement
     (`source='stated'`) is trusted at its first finalization (`OUTCOME_DRAFT_PROMOTE_STATED`, the
-    lint gates the write) — an inference built by `outcome_draft_refresh` is not, it must repeat
+    lint checks the write) — an inference built by `outcome_draft_refresh` is not, it must repeat
     (`OUTCOME_DRAFT_PROMOTE`). A restated correction of the same intent replaces the trusted
     record; drift, a `--note` edit over it and the dashboard forget remain the ways back.
 
@@ -815,7 +815,7 @@ def outcome_base_draft_explicit(root, query: str, record, source='stated', sessi
     statement or real-search repeats commit the intent.
     `session` — the owning session the statement belongs to (a card's id when the retro feed
     hands a card's answer): the draft is shown only under that session, so a card-born statement
-    never blocks the orchestrator's Stop gate (item 3). Empty — keep the stored session, or none.
+    never blocks the orchestrator's Stop hook (item 3). Empty — keep the stored session, or none.
     Returns the intent id, or '' when the store could not be written.
     """
     intent = outcome_base_intent_id(query)
@@ -858,7 +858,7 @@ def outcome_base_confirm(intent, tool, root=None, query: str = '', worked: bool 
     settled through the normal settle law with source `confirmed` — or `chosen` for the
     agent-as-reranker pick (including a later `used_after_pick` link), which keeps that
     provenance while using the same confirm path
-    (trusted at once, lint-gated, and a correction replaces a differing trusted record). Worked
+    (trusted at once, lint-checked, and a correction replaces a differing trusted record). Worked
     False records the tool draft but cannot promote. Returns the intent id, or '' when there was
     no store or nothing to confirm.
     """

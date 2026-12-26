@@ -3,7 +3,7 @@
 Strategy: neither threading nor asyncio is mocked — everything in the module is real,
 a daemon thread, and the only observable is the `context.after(delay, fn)` call, the
 handoff to the Tk UI thread. The fake context records calls but leaves execution to
-the test; the worker is held on a gate until we can see it and join it — by the time
+the test; the worker is held on a release event until we can see it and join it — by the time
 of the assertions the thread's finally has guaranteed to run, without a single
 "waitFor and hope".
 """
@@ -31,7 +31,7 @@ def test_result_reaches_callback_through_context_after():
     """The coroutine result reaches the callback via `after(100, ...)` exactly once."""
     events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
-    assert thread_with_callback(_gated_coro(events), got.append, ctx) is None
+    assert thread_with_callback(_waiting_coro(events), got.append, ctx) is None
     assert events['started'].wait(5), 'coroutine never started executing'
     _finish(events, before)
     assert _delivered(ctx, got) == 'payload'
@@ -41,7 +41,7 @@ def test_none_result_still_reaches_callback():
     """The coroutine returned nothing — the callback gets None, not silence."""
     events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
-    thread_with_callback(_gated_coro(events, result=None), got.append, ctx)
+    thread_with_callback(_waiting_coro(events, result=None), got.append, ctx)
     assert events['started'].wait(5)
     _finish(events, before)
     assert _delivered(ctx, got) is None
@@ -54,7 +54,7 @@ def test_error_reaches_callback_as_object_and_is_printed(capsys):
     """The exception does not escape; it arrives as an object in the callback and is printed to stdout."""
     events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
-    thread_with_callback(_gated_coro(events, error=ValueError('boom')), got.append, ctx)
+    thread_with_callback(_waiting_coro(events, error=ValueError('boom')), got.append, ctx)
     assert events['started'].wait(5)
     _finish(events, before)
     result = _delivered(ctx, got)
@@ -68,7 +68,7 @@ def test_bad_init_func_arrives_as_error_object():
 
     def not_coro():  # returns a non-awaitable — asyncio.run raises TypeError
         events['started'].set()
-        while not events['gate'].is_set():
+        while not events['release'].is_set():
             time.sleep(0.002)
         return 5
 
@@ -81,7 +81,7 @@ def test_bad_init_func_arrives_as_error_object():
 
     def sync_boom():  # raise at the init_func() call site — also inside the try
         events['started'].set()
-        while not events['gate'].is_set():
+        while not events['release'].is_set():
             time.sleep(0.002)
         raise RuntimeError('sync-boom')
 
@@ -100,7 +100,7 @@ def test_result_without_context_is_lost_silently():
     """No context — the callback is not called, the worker does not crash, the function returns None immediately."""
     events, got = _events(), []
     before = {t.ident for t in threading.enumerate()}
-    assert thread_with_callback(_gated_coro(events), got.append, None) is None
+    assert thread_with_callback(_waiting_coro(events), got.append, None) is None
     assert events['started'].wait(5)
     _finish(events, before)
     assert got == []
@@ -110,7 +110,7 @@ def test_context_without_after_method_does_not_crash_worker(capsys):
     """Context without an `after` method — the result is lost, the worker does not collapse with a traceback."""
     events, got = _events(), []
     before = {t.ident for t in threading.enumerate()}
-    thread_with_callback(_gated_coro(events), got.append, object())
+    thread_with_callback(_waiting_coro(events), got.append, object())
     assert events['started'].wait(5)
     _finish(events, before)
     assert got == []
@@ -121,10 +121,10 @@ def test_context_without_after_method_does_not_crash_worker(capsys):
 
 
 def test_call_returns_before_coroutine_finishes():
-    """Control returns while the coroutine is still gated, then the worker delivers its result."""
+    """Control returns while the coroutine is still waiting, then the worker delivers its result."""
     events, ctx, got = _events(), _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
-    assert thread_with_callback(_gated_coro(events), got.append, ctx) is None
+    assert thread_with_callback(_waiting_coro(events), got.append, ctx) is None
     assert events['started'].wait(5)
     assert ctx.calls == [] and got == []
     worker = _worker_since(before)
@@ -138,7 +138,7 @@ def test_worker_thread_is_daemon():
     events = _events()
     ctx, got = _Ctx(), []
     before = {t.ident for t in threading.enumerate()}
-    thread_with_callback(_gated_coro(events), got.append, ctx)
+    thread_with_callback(_waiting_coro(events), got.append, ctx)
     assert events['started'].wait(5)
     worker = _worker_since(before)
     assert worker.daemon is True
@@ -157,7 +157,7 @@ class _Ctx:
 
 
 def _events():
-    return {'started': threading.Event(), 'gate': threading.Event()}
+    return {'started': threading.Event(), 'release': threading.Event()}
 
 
 async def _await_event(event):
@@ -165,12 +165,12 @@ async def _await_event(event):
         await asyncio.sleep(0.002)
 
 
-def _gated_coro(events, result='payload', error=None):
-    """Coroutine: report the start, sit on the gate, return `result` or raise `error`."""
+def _waiting_coro(events, result='payload', error=None):
+    """Coroutine: report the start, sit on the release event, return `result` or raise `error`."""
 
     async def init_func():
         events['started'].set()
-        await _await_event(events['gate'])
+        await _await_event(events['release'])
         if error is not None:
             raise error
         return result
@@ -179,7 +179,7 @@ def _gated_coro(events, result='payload', error=None):
 
 
 def _worker_since(before):
-    """Worker thread that appeared after the snapshot (must be alive: the coroutine sits on the gate)."""
+    """Worker thread that appeared after the snapshot (must be alive: the coroutine sits on the release event)."""
     deadline = time.monotonic() + 5.0
     while time.monotonic() < deadline:
         for t in threading.enumerate():
@@ -190,8 +190,8 @@ def _worker_since(before):
 
 
 def _finish(events, before):
-    """Open the gate and wait for the end: after this the worker's finally has certainly run."""
-    events['gate'].set()
+    """Set the release event and wait for the end: after this the worker's finally has certainly run."""
+    events['release'].set()
     worker = _worker_since(before)
     worker.join(5.0)
     assert not worker.is_alive(), 'worker did not finish'

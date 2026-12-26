@@ -1,7 +1,7 @@
 # Code Reuse — look for something ready first
 
 > Before writing a function, a file or a namespace, ask in words whether the common layer
-> already has such a thing. A reminder that depends on memory does not work; a gate and a
+> already has such a thing. A reminder that depends on memory does not work; a hook and a
 > code-mark search back the rule.
 
 Search: search before writing a function, reuse a tool from the common layer, tool_instead marks, gate cancels the write once
@@ -30,10 +30,10 @@ follow the map. Details — [tool find](../tool/tool_find.md).
 The second variant of an already existing function is written usually not out of laziness,
 but because the first one was **not found**: the layer has no registry and no entry point.
 
-### 1.1 The rule is backed by a gate — from memory it did not work
+### 1.1 The rule is backed by a hook — from memory it did not work
 
 The rule lives in this page and in each project's `CLAUDE.md`, and memory does not hold it:
-without the gate people write their own wrapper over `ssh` to prod
+without the hook people write their own wrapper over `ssh` to prod
 (`clacoto_tools/ssh_/ssh_x.py`), their own one-off database query
 (`clacoto_tools/mysql_/mysql_query.py`), their own search of Cyrillic in names
 (`src/clacoto/code_/code_cyrillic.py`), their own migration rehearsal
@@ -58,8 +58,8 @@ that is, you must already have decided what you are searching for. `tool_instead
 **the code itself**: there are no task words in the script, there are commands and calls,
 and by them the topic is recognized without any intent involved.
 
-⚠ The gate cancels the write **once**: the second attempt at the same file passes. Its task
-is not to forbid the new one, but to keep it from being written without looking. A gate that
+⚠ The hook cancels the write **once**: the second attempt at the same file passes. Its task
+is not to forbid the new one, but to keep it from being written without looking. A hook that
 always cancels would be switched off by lunchtime, since writing has to happen.
 
 ⚠ Something similar was found but is "not it" — **read the docstring in full** before
@@ -67,14 +67,14 @@ writing a second one next to it: half of the "not its" turn out to be the very o
 
 ⚠⚠ An empty `tool_instead` answer does not mean "there is nothing ready" — it means the mark
 is not in the list. The list is extended exactly when `tool_find` found something by words
-and the gate stayed silent: `python3 -m clacoto.tool_.tool_instead --marks` shows where each
+and the hook stayed silent: `python3 -m clacoto.tool_.tool_instead --marks` shows where each
 mark leads.
 
 ## 2. Why
 
-A duplicate in a project drifts from the shared layer; a search and a gate stop the copy before it is written.
+A duplicate in a project drifts from the shared layer; a search and a hook stop the copy before it is written.
 
 ## 3. Example
 
 ❌ Writing a new `text_cyrillic_has` helper in a project.
-✅ `cct find "check cyrillic"` finds the layer tool, and the gate cancels the write.
+✅ `cct find "check cyrillic"` finds the layer tool, and the hook cancels the write.

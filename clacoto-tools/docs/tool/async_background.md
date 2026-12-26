@@ -1,4 +1,4 @@
-# Work inside one process — loop gate, thread with callback, queues, events
+# Work inside one process — loop event, thread with callback, queues, events
 
 > Four small modules cover the same question: how work runs in the process that started
 > the app — where the event loop is kept, how to pause and wake it, how to start a
@@ -9,7 +9,7 @@ Search: work inside one process, pause and wake the event loop from outside, thr
 ## 1. Purpose
 
 `async_.py` keeps the application's event loop in a module variable so any thread can
-hold it on a gate, release the gate or cancel a registered task. `thread_.py` starts a
+hold it on an event, release the event or cancel a registered task. `thread_.py` starts a
 coroutine in a daemon thread and brings the result back to the UI thread. `queue_.py`
 hands objects between threads of the process through named `queue.Queue`s. `event_.py`
 broadcasts named events to coroutine subscribers. None of them crosses a process
@@ -33,7 +33,7 @@ event_emit('file.ready', {'path': '/tmp/a.txt'})
 
 ## 3. How it works
 
-### 3.1 The loop gate — `async_.py`
+### 3.1 The loop event — `async_.py`
 
 `async_loop_init(loop, loop_task, tread_name)` stores the loop, creates the waiting
 event and registers the task by name — one set of module variables per process.
@@ -64,10 +64,10 @@ returns without waiting.
 
 ## 4. Known problems
 
-1. **Everything here is silent without init.** The gate functions and
+1. **Everything here is silent without init.** The event functions and
    `async_loop_task_cancel` do nothing at all until `async_loop_init` has run — no
-   error; only `async_waiting_is_active` logs that the gate is not active.
-2. **The gate is one per process.** A second waiter is released by the same single
+   error; only `async_waiting_is_active` logs that the wait is not active.
+2. **The event is one per process.** A second waiter is released by the same single
    clear as the first; `async_waiting_is_active` cannot tell "no pause" from "not
    initialized".
 3. **Events never unsubscribe.** A repeated `event_subscribe` delivers the same event
@@ -78,8 +78,8 @@ returns without waiting.
    started by `thread_with_callback`, and a result delivered nowhere is lost silently.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cc874516
-async         cbef2d0b
+page          5f873af1
+async         6341da2b
 event         ee647a5a
 queue         09f00427
 thread        872a7a79

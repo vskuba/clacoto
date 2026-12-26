@@ -22,7 +22,7 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
               'parts': [{'label': 'hooks', 'kind': 'core'},
                         {'label': 'plugin hooks', 'kind': 'plugin'}]},
      'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['denies_day'],
-                'below': ['deny_pipe', 'gates_table', 'events_day', 'events_table',
+                'below': ['deny_pipe', 'hooks_table', 'events_day', 'events_table',
                           'checks_gauge', 'valves_bar', 'stray_table', 'hooks_notes']},
      'widgets': [
         {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
@@ -37,7 +37,7 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
          'spark': {'num': 'second_try', 'den': 'cancel_once'}},
         {'type': 'kpi', 'id': 'valve_after_deny',
          'label': 'Valve right after a deny', 'place': _TILE_PLACE,
-         'metric': 'valve_after_deny', 'invert': True, 'anchor': 'gates_table',
+         'metric': 'valve_after_deny', 'invert': True, 'anchor': 'hooks_table',
          },
         {'type': 'kpi', 'id': 'hook_over_budget', 'label': 'Fires over budget',
          'place': _TILE_PLACE, 'num': 'overruns', 'den': 'hook_fires', 'format': 'pct',
@@ -82,7 +82,7 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
          'note': 'searching is the RIGHT answer only for a search hook; "Followed" applies '
                  'each hook’s own declared rule — delegate, wait and deploy ask for their '
                  'own action'},
-        {'type': 'table', 'id': 'gates_table', 'title': 'Hooks', 'items': 'hooks',
+        {'type': 'table', 'id': 'hooks_table', 'title': 'Hooks', 'items': 'hooks',
          'groups': 'kind',
          'info': 'grouped by what the hook asks the agent to do · Asks counts hook decisions '
                  'with verdict=ask only; a hook block (the loop hook) is journaled as a '

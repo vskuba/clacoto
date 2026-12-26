@@ -47,13 +47,13 @@ def test_test_named_tool_with_documentation_line_is_included(tmp_path):
 def test_floor_folder_is_not_a_namespace(tmp_path):
     """`scripts/` and `hooks/` are layout in any repository: the package under them names the pages."""
     root, _tool, _page_path = _write_repo(tmp_path)
-    for rel in ('scripts/demo_/demo_run.py', 'hooks/claude_demo/gate/demo_gate.py', 'scripts/demo_flat.py'):
+    for rel in ('scripts/demo_/demo_run.py', 'hooks/claude_demo/hook/demo_hook.py', 'scripts/demo_flat.py'):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text('"""Tool."""\n', encoding='utf-8')
 
     found = {one['name']: one['namespace'] for one in docs_tie_tools(root)}
 
-    assert (found['demo_run'], found['demo_gate'], found['demo_flat']) == ('demo_', 'claude_demo', '')
+    assert (found['demo_run'], found['demo_hook'], found['demo_flat']) == ('demo_', 'claude_demo', '')
 
 
 def test_missing_documentation_line_is_a_stop(tmp_path):

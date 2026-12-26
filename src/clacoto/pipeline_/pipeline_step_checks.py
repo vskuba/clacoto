@@ -178,7 +178,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             docs_only = deploy_batch_docs_only(changed)
             if docs_only and not _declared_lints(wt):
                 # The fast lane's end: a docs/assets-only change has nothing for the suite to
-                # execute; the precheck's docs/env/alias gates and `regen_goldens` hold it.
+                # execute; the precheck's docs/env/alias checks and `regen_goldens` hold it.
                 deploy_command_step_row(res, name, started, 'skip',
                      'fast: docs/assets-only change — the suite adds nothing')
                 continue
@@ -301,7 +301,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         memory_stop = deploy_tests_memory_stop(rc, out, launch.get('memory_mib', 3072))
         last = check_note or next((line for line in reversed(out.splitlines()) if line.strip()), '')
         # The test step journals pytest's machine summary ('8204 passed … in 112 s') — counts and
-        # duration only, the backfill source for suite-run history. The recognizer gates it: any
+        # duration only, the backfill source for suite-run history. The recognizer checks it: any
         # other output (people's test talk) stays out of the journal, only the log path is kept.
         summary = ''
         if name == 'test':

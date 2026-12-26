@@ -14,7 +14,7 @@ base's public seam changes:
 * a frozen name's signature or guaranteed behaviour changes in a way an extension can notice.
 
 A bug fix or an internal refactor does not move it. The names list and the level move together:
-the precheck `api` gate stops a change that edits `CLACOTO_API_NAMES` without bumping
+the precheck `api` check stops a change that edits `CLACOTO_API_NAMES` without bumping
 `CLACOTO_API_LEVEL`, and the suite holds every frozen name to a live address.
 
 An extension declares the minimal level it needs — `min_api_level` in its registration
@@ -31,7 +31,7 @@ existing SessionStart hook:
 import sys
 
 # The base's public API level. ⚠ Bump it (and only it) when the public seam changes; the
-# precheck `api` gate holds the names list below and this number to moving together.
+# precheck `api` check holds the names list below and this number to moving together.
 # Level 2 added the machine-refresh stamp seam (`clacoto_machine_stamp`, `clacoto_machine_refresh`)
 # the extension SessionStart hooks call to refresh their installed machine pieces once per version.
 # Level 3 added the report seam: the report facade (`clacoto_report_*` — the versioned model,
@@ -48,7 +48,7 @@ import sys
 # Level 14 added the tool-loop retro contract: the instruction, the parser, the content hash and
 # the OUT env reader (`clacoto_retro_*`), so a subagent plugin imports the one contract instead of
 # keeping a copy of its own.
-# Level 6 added the shared loopback-server gate (`http_guard_token`, `http_guard_allow` — the
+# Level 6 added the shared loopback-server access check (`http_guard_token`, `http_guard_allow` — the
 # token-file and origin-allowlist mechanics the extension page servers copied between
 # themselves) and the subscription same-account sign (`claude_subscription_same` — the
 # weekly-reset drift comparison two extension readers copied).
@@ -82,12 +82,12 @@ import sys
 # Level 15 added the report facade's reports folder (`clacoto_report_reports_dir`) and the base's
 # About-page readers (`docs_about_html`, `docs_about_packaged`): the dashboard reads them through
 # the frozen public face, never through the core modules behind them.
-# Level 16 added the gate seam: the hook-input readers the delegating gates read (`claude_hook_cli`,
+# Level 16 added the hook seam: the hook-input readers the delegating hooks read (`claude_hook_cli`,
 # `claude_hook_is_tool`, `claude_hook_wanted`, `claude_hook_journal_path`, `claude_hook_transcript_rows`,
-# `claude_hook_tool_calls`, `claude_hook_claude_pid`), the gate valve and seen-key memory (`claude_hook_policy_*`),
-# the argv parsing kit of the command-inspecting gates (`claude_hook_argv_*` and its constants), the
+# `claude_hook_tool_calls`, `claude_hook_claude_pid`), the hook valve and seen-key memory (`claude_hook_policy_*`),
+# the argv parsing kit of the command-inspecting hooks (`claude_hook_argv_*` and its constants), the
 # hooks.json builders the plugin regeneration scripts call (`claude_plugin_hooks_*_from`) and the
-# runnable-line builder `project_exec`: a plugin gate reaches the base's hook plumbing only at these
+# runnable-line builder `project_exec`: a plugin hook reaches the base's hook plumbing only at these
 # frozen `module:name` addresses, never through the core modules behind them.
 # Level 17 added the core retro signal reader (`tool_retro_signal_records`): the Subagents plugin
 # reads the core's IN-hook retro records through the frozen public face, never through the core
@@ -119,7 +119,7 @@ import sys
 # Level 29 froze the hook message: `widget_message` draws its three lines, and
 # `claude_hook_answer` with `claude_hook_answer_failure_widget` hand the person and
 # the agent their own text. An add-on's hook speaks in the one look without private helpers.
-# Level 30 moved the gate seam out of the `gate` folder: the policy and answer names live
+# Level 30 moved the hook seam out of the `gate` folder: the policy and answer names live
 # at `claude_hook_policy` / `claude_hook_answer`, the old `gate` addresses answering as aliases.
 CLACOTO_API_LEVEL = 30
 
@@ -236,7 +236,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_reports_dir',
     'clacoto.docs_.docs_about:docs_about_html',
     'clacoto.docs_.docs_about:docs_about_packaged',
-    # The gate seam, frozen at the addresses the plugin gates write (Level 16): the hook floors
+    # The hook seam, frozen at the addresses the plugin hooks write (Level 16): the hook floors
     # stand these top-level names on the path, the same way `clacoto_tools.path` stands beside the package.
     'clacoto.hook_.claude_hook.claude_hook:claude_hook_claude_pid',
     'clacoto.hook_.claude_hook.claude_hook:claude_hook_cli',

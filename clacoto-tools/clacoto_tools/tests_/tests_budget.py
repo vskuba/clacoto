@@ -161,7 +161,7 @@ TESTS_BUDGET_FAST_ENV = 'CLACOTO_TESTS_FAST'
 
 # The land quarantine: on a FULL run that carries land's trigger the plan appends this filter,
 # so land's suite is the suite minus the `e2e`-marked tests (the marker is registered in
-# `pyproject.toml`). A command that names its own `-m` never reaches it — the bare-suite gate
+# `pyproject.toml`). A command that names its own `-m` never reaches it — the bare-suite check
 # leaves such a command alone — so this filter never merges with a person's expression.
 TESTS_BUDGET_E2E_ARGS = ['-m', 'not e2e']
 
@@ -257,7 +257,7 @@ def tests_budget_plan(command, cwd='', env=None, full=False, fast=False) -> dict
 
     Pure with respect to the machine: no slot is taken and nothing is printed here — the caller
     (`tests_budget_execute`) prints the lines and holds the slot across the run. The order of
-    gates is the escape hatch's: `CLACOTO_TESTS_BUDGET_OFF=1` first, then the sandbox marker (an
+    checks is the escape hatch's: `CLACOTO_TESTS_BUDGET_OFF=1` first, then the sandbox marker (an
     inner run does not double-plan), then the shape of the command.
 
     Args:
@@ -1093,7 +1093,7 @@ def _tests_budget_slots_mirror(env, value, who) -> None:
         file_write_atomic(path, json.dumps(raw) + '\n', mode=0o600)
         os.chmod(path, 0o600)
     except OSError:
-        pass                            # history, not a gate — the store already holds the cap
+        pass                            # history, not a check — the store already holds the cap
 
 
 def _tests_budget_slots_journal(before, after, value, asked, who, journal_path) -> None:
@@ -1119,7 +1119,7 @@ def _tests_budget_slots_journal(before, after, value, asked, who, journal_path) 
                                     'shadowed': after['source'] == 'env'},
                                    {'home': str(Path.home()), 'cwd': os.getcwd(),
                                     'journal': str(journal_path or '')})
-    except Exception:                               # noqa: BLE001 — history, not a gate
+    except Exception:                               # noqa: BLE001 — history, not a check
         pass
 
 
@@ -1198,13 +1198,13 @@ def _tests_budget_e2e_quarantine(out: dict, env: dict) -> None:
 
     Search: land deselects e2e tests, where the -m not e2e comes from, e2e quarantine.
 
-    The gate is the trigger `deploy_integrate` exports into its check steps, so the same
+    The check is the trigger `deploy_integrate` exports into its check steps, so the same
     `--full` run means two things: land's is the suite minus the end-to-end ones (real
     packaging, the live smoke, real git subprocesses — minutes of CPU the `smoke` step and
     the full runs outside land already pay), any other — a card's, a person's, the nightly —
     is the whole suite, e2e included. The one documented way to run everything stays the
     suite outside land; nothing extra to remember. A command with its own `-m` never comes
-    here — the bare-suite gate left it plain — so this filter never merges with a person's.
+    here — the bare-suite check left it plain — so this filter never merges with a person's.
     """
     from clacoto_tools.tests_.tests_isolation import TESTS_RUN_TRIGGER_ENV  # noqa: PLC0415 — late: isolation loads the sandbox that loads this module
     if out['kind'] != TESTS_BUDGET_FULL:

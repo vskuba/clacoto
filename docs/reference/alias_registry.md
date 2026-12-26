@@ -83,8 +83,8 @@ sweep, one quiet window of the usage journal — never a calendar alone.
 | `tool_recipe_load` | `tool_recipe_store_load` | function | `tool_/recipe/tool_recipe_store.py:313` | 2026-12-17 | 2027-03-15 | the store reader; the in-tree callers are migrated, external code may still import it — the cut waits for one journal window (90 days) with no hit for the old name |
 | `tool_recipe_save` | `tool_recipe_store_save` | function | `tool_/recipe/tool_recipe_store.py:314` | 2026-12-17 | 2027-03-15 | the store writer; external consumers may still import it — one journal window (90 days) with no hit for the old name is the precondition |
 | `tool_typo_prose` | `text_prose_lines` | function | `tool_/tool_typo.py:117` | 2026-12-16 | 2027-01-15 | a door with root-aiming of its own, not a pure alias; docs/tool/tool_typo.md already re-points to text_prose_lines, so only the test twin is left |
-| `clacoto.hook_.claude_hook.gate.claude_gate_*` | `clacoto.hook_.claude_hook.claude_hook_*` | hook | `clacoto_tools/path.py:43` | 2026-12-13 | 2027-03-15 | the gates moved once; folded to saturation in statistics — the same journal window retires the fold |
-| `.clacoto/src/` | `.clacoto/tools/` | layout | `config_/config_root.py:130` | 2026-12-12 | 2027-02-15 | CLACOTO_SRC_LEGACY_DIR, the intermediate layout; absent in every checkout on this machine (2026-12-19), the gates keep the read only for an unmigrated tree |
+| `clacoto.hook_.claude_hook.gate.claude_gate_*` | `clacoto.hook_.claude_hook.claude_hook_*` | hook | `clacoto_tools/path.py:43` | 2026-12-13 | 2027-03-15 | the old gate names moved once; folded to saturation in statistics — the same journal window retires the fold |
+| `.clacoto/src/` | `.clacoto/tools/` | layout | `config_/config_root.py:130` | 2026-12-12 | 2027-02-15 | CLACOTO_SRC_LEGACY_DIR, the intermediate layout; absent in every checkout on this machine (2026-12-19), the checks keep the read only for an unmigrated tree |
 | `PROJECT_AI_` | `CLACOTO_` | layout | `project/project_tools.py:729` | 2026-12-10 | 2027-03-15 | migrate codemod: env keys and constants — the migrator's rule, it outlives the last unmigrated tree |
 | `ProjectAi` | `Clacoto` | layout | `project/project_tools.py:730` | 2026-12-10 | 2027-03-15 | migrate codemod: class names — the migrator's rule, it outlives the last unmigrated tree |
 | `clacoto` | `.clacoto/core` | layout | `project/project_tools.py:699` | 2026-12-11 | 2027-03-15 | migrate codemod: the layer folder into the layout container — the same layout sweep |
@@ -151,5 +151,5 @@ in the plugin's repo through the same `DeprecatedAlias` shape (`docs/rule/extens
 §3); they are not listed here — this page is the base registry alone, identical with
 or without an extension installed, as the env page is. The registry never migrates a
 caller nor removes an alias by itself — it records, warns at the reader seams, annotates
-the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,
+the search, and checks the tree (`code_lint` kinds `alias_use` / `alias_registration`,
 precheck `alias`).

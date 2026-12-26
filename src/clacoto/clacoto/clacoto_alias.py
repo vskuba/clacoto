@@ -10,7 +10,7 @@ drop, the src-layout move) and keeps the old names working for consumers — but
 *what was renamed, where the old name still lives, and when it may go* sprawled across comments,
 `TRANSITION` markers and stale docs. This module is the one place that knowledge lives, on the
 `clacoto_hook` / `config_env` precedent: a tuple of `DeprecatedAlias` records, readers that answer
-from it, a generated docs page (`docs/reference/alias_registry.md`), and gates that hold the tree to it.
+from it, a generated docs page (`docs/reference/alias_registry.md`), and checks that hold the tree to it.
 
 ## What is registered here, and what only by reference
 
@@ -21,7 +21,7 @@ from it, a generated docs page (`docs/reference/alias_registry.md`), and gates t
   `clacoto_alias_rows` imports the registry and derives the env rows at call time. The env docs
   page gets a `Replaces` column from the same field.
 * **`clacoto_path` rows — derived by reference:** the package renames (`CLACOTO_PATH_RENAMED`)
-  and the gate-stats fold live in `clacoto_tools.path`; the rows are derived from
+  and the hook-stats fold live in `clacoto_tools.path`; the rows are derived from
   those tables through a **lazy import** at call time. The former-address folds
   (`CLACOTO_ALIAS_LEGACY_PREFIXES`) are core data because statistics keys are core state. A wheel
   without `clacoto_tools.path` degrades silently (no path rows), exactly like
@@ -58,7 +58,7 @@ to make a finding go away. A plugin's own rows are held to the same by that plug
   `CLACOTO_USAGE_PROBE` and under pytest unless `CLACOTO_ALIAS_WARN` asks for it.
 * `clacoto_alias_page()` / `clacoto_alias_page_drift(path)` — the generated docs page and its drift.
 * `clacoto_alias_sites(path, root)` — the AST scan for alias *sites* (an `old = new` rebind, a
-  re-export shim, an `import … as old` in a deprecated module): the completeness gate's eyes.
+  re-export shim, an `import … as old` in a deprecated module): the completeness check's eyes.
 * `clacoto_alias_expired(today='')` — the rows whose `remove_after` has passed: the wall.
 
 ## The boundary
@@ -68,7 +68,7 @@ the installed `clacoto_tools.path` lazily. `config_env` never imports it — the
 data, so the tool side stays stdlib-only and the bootstrap stays `os`/`sys`.
 
 The registry never migrates a caller and never removes an alias by itself: it records, warns,
-annotates and gates. The migration and the removals are later phases, driven by the usage journal
+annotates and checks. The migration and the removals are later phases, driven by the usage journal
 and the `remove_after` dates written here.
 """
 import ast
@@ -150,7 +150,7 @@ _CLACOTO_ALIAS_PATH_SINCE_EXTRA = {'tests_e2e': '2026-12-15',
 # event written into the note rather than a calendar alone.
 #
 # `_CLACOTO_ALIAS_STATS_UNTIL` — the folds of former *statistics* addresses
-# (`CLACOTO_ALIAS_LEGACY_PREFIXES`, the gate-stats fold). They answer for records the journal wrote under
+# (`CLACOTO_ALIAS_LEGACY_PREFIXES`, the hook-stats fold). They answer for records the journal wrote under
 # an old address; the journal keeps `CLACOTO_JOURNAL_DAYS` (90) of segments, so every pre-2026-12-13
 # record is out of the window by 2027-03-13. Nothing else reads them either: the word-boundary scan
 # of the six checkouts and the sibling projects (2026-12-19) found no code reference to
@@ -372,7 +372,7 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('.clacoto/src/', '.clacoto/tools/', 'layout',
                     'config_/config_root.py:130', '2026-12-12', '2027-02-15',
                     'CLACOTO_SRC_LEGACY_DIR, the intermediate layout; absent in every checkout on this '
-                    'machine (2026-12-19), the gates keep the read only for an unmigrated tree'),
+                    'machine (2026-12-19), the checks keep the read only for an unmigrated tree'),
     DeprecatedAlias('py_modules/', 'clacoto/', 'layout',
                     'config_/config_root.py:158', '2026-12-10', '2027-03-15',
                     'PROJECT_LEGACY_SUBMODULE_DIR; FreeFolder still has it (2026-12-19) — the cut is the '
@@ -606,7 +606,7 @@ def clacoto_alias_page() -> str:
         '§3); they are not listed here — this page is the base registry alone, identical with',
         'or without an extension installed, as the env page is. The registry never migrates a',
         'caller nor removes an alias by itself — it records, warns at the reader seams, annotates',
-        'the search, and gates the tree (`code_lint` kinds `alias_use` / `alias_registration`,',
+        'the search, and checks the tree (`code_lint` kinds `alias_use` / `alias_registration`,',
         'precheck `alias`).',
     ])
     lines.append('')
@@ -644,7 +644,7 @@ def clacoto_alias_sites(path, root='.') -> list:
 
     Search: find alias sites in a module, the old=new rebind scan, re-export shim detection
 
-    The completeness gate's eyes (`code_lint` `alias_registration`, precheck `alias`). A site is
+    The completeness check's eyes (`code_lint` `alias_registration`, precheck `alias`). A site is
     a candidate deprecated alias by shape; whether it is registered is the caller's question
     (`clacoto_alias_of`). Test files give no sites — a test's local shorthand is not a
     consumer-facing alias. The shapes:
@@ -653,7 +653,7 @@ def clacoto_alias_sites(path, root='.') -> list:
       they share a trailing word, or they are the same words reordered) — the object-alias
       pattern; a `pytest_*` target is the pytest API, never an alias. An UPPER_CASE constant
       bound to an imported cross-prefix UPPER_CASE constant is the `constant_reuse` sub-shape —
-      a reuse, not a rename; the gate holds it advisory, never a wall;
+      a reuse, not a rename; the check holds it advisory, never a wall;
     * a re-export-only shim module (docstring + imports + `__all__` + Name rebinds, nothing else)
       — the site is the module address itself;
     * an `import … as old` / `from … import new as old` in a module whose docstring says
@@ -666,7 +666,7 @@ def clacoto_alias_sites(path, root='.') -> list:
     Returns:
         list[dict]: `old`, `line`, `shape` ('assign' | 'constant_reuse' | 'shim' | 'reexport');
         [] for a test or a file that does not parse. 'constant_reuse' is an UPPER_CASE constant
-        rebind of an imported cross-prefix constant — a reuse, not a renamed old name; the gate
+        rebind of an imported cross-prefix constant — a reuse, not a renamed old name; the check
         treats it as advisory (see `_clacoto_alias_constant_reuse`).
     """
     path = Path(path)
@@ -789,7 +789,7 @@ def _clacoto_alias_path_rows() -> list:
     """The clacoto_path rows, derived by reference through a lazy import — never copied.
 
     The package renames (`CLACOTO_PATH_RENAMED`), the namesake-module fold (`project_.project_`),
-    the former-address folds (`CLACOTO_ALIAS_LEGACY_PREFIXES`) and the gate-stats fold. A wheel without
+    the former-address folds (`CLACOTO_ALIAS_LEGACY_PREFIXES`) and the hook-stats fold. A wheel without
     `clacoto_tools.path` gives no rows (silent), exactly like `_project_tools_fold_renamed`.
     """
     try:
@@ -829,7 +829,7 @@ def _clacoto_alias_path_rows() -> list:
                                    'last record written under the old address by 2027-03-13'))
     out.append(DeprecatedAlias('clacoto.hook_.claude_hook.gate.claude_gate_*', 'clacoto.hook_.claude_hook.claude_hook_*',
                                'hook', 'clacoto_tools/path.py:43', '2026-12-13', _CLACOTO_ALIAS_STATS_UNTIL,
-                               'the gates moved once; folded to saturation in statistics — the same '
+                               'the old gate names moved once; folded to saturation in statistics — the same '
                                'journal window retires the fold'))
     return out
 

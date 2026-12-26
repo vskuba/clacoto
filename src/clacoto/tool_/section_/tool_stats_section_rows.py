@@ -221,7 +221,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         # this half takes the shows the rotation already dropped (or delivered truncated): the
         # never-rotated legacy file is why the memory/cache denominators no longer stop at the
         # rotation horizon. The record-level fields are the chain's aggregate; a record without
-        # steps carries no measured flags here — the same gate the journal pass applies.
+        # steps carries no measured flags here — the same check the journal pass applies.
         if rec.get('steps') and (t, str(rec.get('session') or ''),
                                  str(rec.get('query') or '')) not in journal_flag_keys:
             _tool_stats_bucket_flags(sb, *_tool_stats_flags_of(rec))

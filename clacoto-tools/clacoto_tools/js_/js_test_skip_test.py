@@ -96,11 +96,11 @@ def test_conditional_skips_are_their_own_category():
         (isItSaturday ? describe : describe.skip)('Check Bin management', function () {
             it('login', function () {});
         });
-        describe('Env gated', function () {
+        describe('Env conditional', function () {
             before(function () {
                 config.env === constants.ENV.prod && this.skip();
             });
-            it('date gated', function () {
+            it('date conditional', function () {
                 if (new Date().getDay() === 0) {
                     this.skip();
                 }
@@ -115,7 +115,7 @@ def test_conditional_skips_are_their_own_category():
     assert found[1].by == 'env'
     assert found[2].by == 'date'
     assert found[0].title == 'Check Bin management'
-    assert found[2].scope.startswith('describe "Env gated"')
+    assert found[2].scope.startswith('describe "Env conditional"')
 
 
 def test_strings_and_comments_hide_nothing_but_do_hide_themselves():
@@ -153,8 +153,8 @@ def test_lint_counts_and_violations(tmp_path):
 
 def test_which_rules_fail_is_configurable(tmp_path):
     """The set of rules that fail the exit code is configurable: `conditional` stays quiet by default."""
-    _spec(tmp_path, 'gated.spec.js', '''
-        (isItSaturday ? describe : describe.skip)('Gated', function () {
+    _spec(tmp_path, 'conditional.spec.js', '''
+        (isItSaturday ? describe : describe.skip)('Conditional', function () {
             it('a', function () {});
         });
     ''')

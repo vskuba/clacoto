@@ -94,7 +94,7 @@ def tool_stats_recipes_section_define(show_queries: bool) -> dict:
         # (f)4 — decide now: the candidates as the design's ranked list — the weight bar
         # normalised to the top row, the chain strip, the phrases behind it, the computed tags
         # (resolve / manual / scheduled loop / a step failing on Tools), Save / Not needed
-        # through the gated action, and the chips that filter. Scheduled loops group apart
+        # through the hook-checked action, and the chips that filter. Scheduled loops group apart
         # (lead decision 1: they are not a person's repeated work).
         {'type': 'candidates', 'id': 'decide', 'title': 'Decide now: chains to save',
          'items': 'executed', 'cap': 10, 'decide': True, 'place': {'h': 12, 'fit': True},
@@ -106,12 +106,12 @@ def tool_stats_recipes_section_define(show_queries: bool) -> dict:
                  'needs refs routes to Retro (a step is no tool yet). Scheduled loops run on '
                  'their own: they wait in their own group, never counted as your chains.'},
         # (f)5a — the assembled chains: this window grouped first, the previous faded under it;
-        # the per-step marks (✓ confident / ? weak / ✕ a gate or a wrong tool), the confident
+        # the per-step marks (✓ confident / ? weak / ✕ a hook or a wrong tool), the confident
         # count, and the per-chain run_after (model 30: the executed map answers a chain's own
         # follow-through, not only the window total).
         {'type': 'assembled', 'id': 'assembled_table', 'title': 'Chains the search assembled',
          'items': 'chains', 'cap': 12,
-         'info': 'per step: ✓ confident · ? weak or unknown · ✕ a gate or no word shared',
+         'info': 'per step: ✓ confident · ? weak or unknown · ✕ a hook or no word shared',
          'groups': [{'key': 'cur', 'title': 'This window'},
                     {'key': 'prev', 'title': 'Previous window', 'top': 3, 'quiet': True}],
          'empty': 'the search assembled no multi-step chain this window',

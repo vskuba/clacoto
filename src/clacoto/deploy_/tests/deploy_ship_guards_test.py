@@ -200,7 +200,7 @@ def test_no_remote_with_push_is_a_failed_push(tmp_path):
 
 
 def test_remote_ahead_but_not_fetched_fails_the_fetch(tmp_path, monkeypatch):
-    """A remote sha absent locally fetches first; a red fetch stops before the gate."""
+    """A remote sha absent locally fetches first; a red fetch stops before the check."""
     repo, remote = _make_repo(tmp_path)
     _feature(repo)
     landed = _ship(repo, tmp_path, ['feature'])
@@ -309,8 +309,8 @@ def test_push_sha_mismatch_names_both_shas(tmp_path, monkeypatch):
     _no_release_steps(res)
 
 
-def test_identity_gate_show_rc_refuses_the_push(tmp_path, monkeypatch):
-    """A red git show in the identity gate refuses instead of skipping the commit."""
+def test_identity_check_show_rc_refuses_the_push(tmp_path, monkeypatch):
+    """A red git show in the identity check refuses instead of skipping the commit."""
     repo, remote = _make_repo(tmp_path, profile={
         'identity_email': 'author@example.com', 'identity_name': 'Test Author'})
     _commit(repo, 'ahead.txt', 'ahead\n', 'ahead commit')

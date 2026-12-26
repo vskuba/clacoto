@@ -102,7 +102,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/tool_recipe_block_test.p
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          08c7b813
 tool_recipe_block 455d2b51
-tool_recipe_candidates 1d2ec5d0
+tool_recipe_candidates 277765e0
 tool_recipe_files ece941d2
 tool_recipe_live 77998d03
 tool_recipe_save 36e8203b

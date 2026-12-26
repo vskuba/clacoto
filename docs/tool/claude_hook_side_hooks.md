@@ -1,7 +1,7 @@
 # Side hooks — stats refresh, outcome drafts, retro intake, usage and search show
 
 > Six small `UserPromptSubmit`, `PostToolUse` and `Stop` hooks that record and show around
-> the gates: they refresh the stats cache, build outcome drafts, ingest retro blocks, log
+> the hooks: they refresh the stats cache, build outcome drafts, ingest retro blocks, log
 > Bash tool launches, answer `/tool-stats`, and show search recipes to the human.
 
 Search: side hooks, stats refresh hook, outcome draft record, retro intake hook, tool usage bash hook, search recipe show
@@ -119,11 +119,11 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a8359a99
-claude_hook_outcome_draft ef994cf7
+page          5663cbab
+claude_hook_outcome_draft 182e3a52
 claude_hook_recipe_show 06de77d1
 claude_hook_retro_in 6d56748b
 claude_hook_stats_refresh 61cf7841
 claude_hook_tool_stats b5a2d850
-claude_hook_tool_usage 052bd2b5
+claude_hook_tool_usage 44cedd9b
 -->

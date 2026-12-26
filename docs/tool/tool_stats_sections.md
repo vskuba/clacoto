@@ -27,7 +27,7 @@ previous window to compare.
 ## 2. Tools
 
 What runs, what fails, what is new or changed. Widgets: tool runs per day, failing tools, failed
-runs by tool, new and updated tools, use bands, the all-tools table and core gates.
+runs by tool, new and updated tools, use bands, the all-tools table and core hooks.
 `tool_stats_changes` supplies the git provenance: the first commit of the file in the
 window, the commits that touched it, and the tracked flag. Where git has nothing, the tool's
 first run is the fallback. `tool_stats_tokens` counts transcript tokens per day, session and project and the hook overhead
@@ -66,7 +66,7 @@ Reads are counted by `_mark_read` in `tool_find_memory_read` (`reads`, `reads_ex
 `reads_similar`, `reads_draft`, `last_read`); a `--probe` search counts nothing. Fix calls
 `clacoto_report_memory_edit` -> `tool_usage_memory_edit` (linted with `outcome_lint`; id and local
 state stay); Forget calls `clacoto_report_memory_forget` -> `tool_usage_memory_forget`. The row's
-`root` selects the record's own store; the `/action/memory` route is gated by Origin + token.
+`root` selects the record's own store; the `/action/memory` route is checked by Origin + token.
 `redundant` and `relearn` come from `local/`, not a catalog walk; unconfirmed drafts stay CLI-side.
 
 `memory_answered` counts only trusted and similar memory answers; drafts do not count. The Search
@@ -157,7 +157,7 @@ The tool-gap view. The centre is one ranked list of candidates to create or impr
 render of one `tool_usage_decisions` report in its full contract (`light=False`, so the page carries
 `nearest`, `suggest` and the task text an accept copies), the same engine as `cct usage --decisions`.
 The section owns no second candidate engine. It also carries the day counters (misses, weak
-searches, own code, denies, records, sink minutes) and the secondary blocks (gate friction, time
+searches, own code, denies, records, sink minutes) and the secondary blocks (hook friction, time
 sinks, suggestions). Candidate rows carry the decision ids, so a pass and the rolling-hour pass settle
 the same metadata. Every decision carries `project_names` (the projects its evidence came from,
 beside the `projects` count); a settled decision carries `settled` and `settled_t`; a per-project
@@ -200,15 +200,15 @@ labelled by `sum_note` (debt summed over days, not the current debt); the payoff
 `delta_from_first`. The section reports values and their change against the previous interval;
 no target threshold is attached to debt change or fresh repos.
 
-## 9. Hooks & gates
+## 9. Hooks
 
-The hook events from the unified journal: denies, conversions to search, followed decisions, gate friction, budget overruns, the release valve and slow events. A hook that cannot compute
-still releases the turn; its failure is a visible event, not a missing row. A deny is converted when a search (`find.show`) follows it in the same session within `TOOL_STATS_GATE_WINDOW_MIN`
-(10) minutes and the same action then passes: an explicit `allow` of the same gate on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within 10 minutes of the
-search. A silent gate pass writes no `gate.decision`, so the successful-run branch is what makes a find-first conversion observable — except the second try of a `cancel_once` gate, journaled
-as a `second_try` verdict (the `Second try passes` KPI is `second_try` over `cancel_once`). Each gate row carries `[deny, ask, cancel_once, allow, valve, searched, converted, followed,
-second_try]`; `dur_from` names the event durations for the median/p95 chart, and `gate.stray_file` is the stray-facts row; a gate with no declared follow shows silence, never a 0% score.
-"Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same gate in the same session. The section reports values and their change against the
+The hook events from the unified journal: denies, conversions to search, followed decisions, hook friction, budget overruns, the release valve and slow events. A hook that cannot compute
+still releases the turn; its failure is a visible event, not a missing row. A deny is converted when a search (`find.show`) follows it in the same session within `TOOL_STATS_HOOK_WINDOW_MIN`
+(10) minutes and the same action then passes: an explicit `allow` of the same hook on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within 10 minutes of the
+search. A silent hook pass writes no `gate.decision`, so the successful-run branch is what makes a find-first conversion observable — except the second try of a `cancel_once` hook, journaled
+as a `second_try` verdict (the `Second try passes` KPI is `second_try` over `cancel_once`). Each hook row carries `[deny, ask, cancel_once, allow, valve, searched, converted, followed,
+second_try]`; `dur_from` names the event durations for the median/p95 chart, and `gate.stray_file` is the stray-facts row; a hook with no declared follow shows silence, never a 0% score.
+"Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same hook in the same session. The section reports values and their change against the
 previous interval; no target threshold is attached to followed denies, valve after deny or hook over budget.
 
 `tool_stats_lekalo14` fills the section `lekalo14` from the `lekalo14.check` events (`deploy_lekalo14`):
@@ -281,13 +281,13 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d296d1ef
+page          dbc1fc4f
 tool_stats_events d2f30d2b
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
-tool_stats_retro 026f5e8b
-tool_stats_tests dfd43bcb
+tool_stats_retro e6056e79
+tool_stats_tests 0f16488a
 tool_stats_time e9b15aa8
 -->

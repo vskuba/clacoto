@@ -61,7 +61,7 @@ def test_outcome_avoid_tool_names_the_tool_before_the_dash():
     assert outcome_avoid_tool(_record(avoid='')) == ''
 
 
-def test_avoid_tool_keys_gate_on_a_real_catalog_tool(proj):
+def test_avoid_tool_keys_check_a_real_catalog_tool(proj):
     """Avoid penalty keys form only for a tool that exists in the catalog, never for an invented one."""
     keys = outcome_avoid_tool_keys(_record(avoid='notify_.notify_send — offered'), [proj / 'src'])
     assert 'notify_.notify_send' in keys and 'notify_send' in keys

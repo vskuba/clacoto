@@ -36,7 +36,7 @@ human's session), inside a total budget of 120 seconds:
 | `plugin_installed`   | the copy installed under the Claude home is not a stale commit of this repo (a plugin repo only) |
 
 ⚠ Interpreter: the probes run under the interpreter of the process that calls the check
-(`sys.executable` — the gate's own).
+(`sys.executable` — the check's own).
 
 ## How it answers
 
@@ -65,7 +65,7 @@ from pathlib import Path
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_stale
 
 # The check name and the strictness level — the same shape the precheck findings use, so the
-# report of the gate and of the standalone CLI are the same text.
+# report of the check and of the standalone CLI are the same text.
 DEPLOY_SMOKE_CHECK = 'smoke'
 DEPLOY_SMOKE_STOP = 'stop'
 
@@ -157,7 +157,7 @@ def deploy_smoke_env_clean(extra=None) -> dict:
     """The environment for a probe: the caller's, minus `PYTHONPATH`, `PYTEST_CURRENT_TEST`,
     `CLACOTO_*` and the session-id names, plus the probe mark, plus `extra`.
 
-    A probe must see what an outside caller sees, not what the gate happens to carry: the env
+    A probe must see what an outside caller sees, not what the check happens to carry: the env
     names a probe needs (a `PYTHONPATH`, the interpreter env) it sets itself through `extra`.
 
     `PYTEST_CURRENT_TEST` is dropped so a probe is an outside caller, not a test process: the tool
@@ -174,7 +174,7 @@ def deploy_smoke_env_clean(extra=None) -> dict:
     * `CLACOTO_USAGE_PROBE=1` marks the run a probe, so the usage journal records it probe+synthetic
       (the decisions report drops it) and the show journal writes no record for a session-less probe;
     * every session-id name `tool_usage_session_id` reads is dropped, so the probe is not attributed
-      to the human's (or the gate's) session. The names come from `TOOL_USAGE_SESSION_ENV` — the same
+      to the human's (or the check's) session. The names come from `TOOL_USAGE_SESSION_ENV` — the same
       list the reader uses, so a new console name is dropped here too without a second copy.
 
     Search: clean probe environment, drop session id from smoke env, mark a smoke probe.

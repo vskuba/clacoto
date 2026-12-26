@@ -1,5 +1,5 @@
 """
-Tests of the shared-temp gate (`claude_hook_shared_tmp`).
+Tests of the shared-temp hook (`claude_hook_shared_tmp`).
 
 The incident of 19.12: a card ran `rm -rf /tmp/clacoto-tests-sandbox-* /var/tmp/clacoto-tests-sandbox-*`
 and deleted the live run roots of three concurrent cards. Checked: the incident command itself is
@@ -18,7 +18,7 @@ import sys
 
 import pytest
 
-from clacoto.hook_.claude_hook import claude_hook_shared_tmp as gate
+from clacoto.hook_.claude_hook import claude_hook_shared_tmp as hook
 from clacoto.hook_.claude_hook.claude_hook_shared_tmp import (CLAUDE_HOOK_SHARED_TMP_PASS,
                                                          claude_hook_shared_tmp_check,
                                                          claude_hook_shared_tmp_deletes,
@@ -116,7 +116,7 @@ class TestTheScratch:
         assert got['paths'] == ['/tmp/clacoto-tests-sandbox-*', '/var/tmp/clacoto-tests-sandbox-*']
 
     def test_the_seam_adds_the_session_scratch(self, tmp_path, monkeypatch):
-        """The `temp_scratch` extension point: the harness names the card's scratch, the gate obeys."""
+        """The `temp_scratch` extension point: the harness names the card's scratch, the hook obeys."""
         ext = tmp_path / 'claude_hook_ext_seamtest.py'
         ext.write_text(f'def temp_scratch(session_id):\n'
                        f'    return {str(tmp_path)!r} + "/scratch-" + str(session_id)\n',
@@ -208,14 +208,14 @@ class TestTheFormat:
 
 class TestTheHookAnswer:
     def test_the_incident_command_is_denied_with_a_reason(self):
-        got = gate.claude_hook_shared_tmp(
+        got = hook.claude_hook_shared_tmp(
             {'tool_name': 'Bash', 'tool_input': {'command': INCIDENT}, 'session_id': 'session-x'})
 
         assert got['permissionDecision'] == 'deny'
         assert 'clacoto-tests-sandbox' in got['permissionDecisionReason']
 
     def test_an_ordinary_command_is_silent(self):
-        got = gate.claude_hook_shared_tmp(
+        got = hook.claude_hook_shared_tmp(
             {'tool_name': 'Bash', 'tool_input': {'command': 'ls /tmp'}, 'session_id': 'session-x'})
 
         assert got == {}
@@ -223,7 +223,7 @@ class TestTheHookAnswer:
     def test_a_delete_in_the_env_scratch_is_silent(self, monkeypatch):
         monkeypatch.setenv('TMPDIR', CARD_TMP)
 
-        got = gate.claude_hook_shared_tmp(
+        got = hook.claude_hook_shared_tmp(
             {'tool_name': 'Bash', 'tool_input': {'command': f'rm -rf "$TMPDIR"/*'}})
 
         assert got == {}
@@ -231,11 +231,11 @@ class TestTheHookAnswer:
 
 class TestTheCard:
     def test_the_card_says_what_the_wiring_says(self):
-        """The card must agree with the EVENTS table and the valve the gate reads."""
-        assert gate.HOOK['event'] == 'PreToolUse'
-        assert gate.HOOK['matcher'] == 'Bash'
-        assert gate.HOOK['kind'] == 'gate'
-        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_SHARED_TMP_PASS
+        """The card must agree with the EVENTS table and the valve the hook reads."""
+        assert hook.HOOK['event'] == 'PreToolUse'
+        assert hook.HOOK['matcher'] == 'Bash'
+        assert hook.HOOK['kind'] == 'gate'
+        assert hook.HOOK['valve'] == hook.CLAUDE_HOOK_SHARED_TMP_PASS
 
 
 class TestTheShim:
@@ -245,21 +245,21 @@ class TestTheShim:
         env.pop(PASS, None)
         env['PYTHONPATH'] = os.pathsep.join(sys.path)  # the hook by path must see this checkout
 
-        held = subprocess.run([sys.executable, gate.__file__],
+        held = subprocess.run([sys.executable, hook.__file__],
                               input=json.dumps({'tool_name': 'Bash', 'tool_input': {
                                   'command': INCIDENT}}),
                               capture_output=True, text=True, env=env)
         assert held.returncode == 2
         assert 'shared temp' in held.stderr
 
-        quiet = subprocess.run([sys.executable, gate.__file__],
+        quiet = subprocess.run([sys.executable, hook.__file__],
                                input=json.dumps({'tool_name': 'Bash', 'tool_input': {
                                    'command': 'ls /tmp'}}),
                                capture_output=True, text=True, env=env)
         assert quiet.returncode == 0
         assert quiet.stdout.strip() == ''
 
-        mentioned = subprocess.run([sys.executable, gate.__file__],
+        mentioned = subprocess.run([sys.executable, hook.__file__],
                                    input=json.dumps({'tool_name': 'Bash', 'tool_input': {
                                        'command': 'echo rm -rf /tmp/*'}}),
                                    capture_output=True, text=True, env=env)

@@ -36,7 +36,7 @@ def test_a_marker_must_start_the_line(tmp_path):
 
 def test_prose_quoting_one_side_is_not_a_merge(tmp_path):
     """⚠ One marker line is a quote, not a conflict: the docs of this check, a patch sample in
-    a guide — they name the shape, and a gate that stopped them would be wrong on its own
+    a guide — they name the shape, and a check that stopped them would be wrong on its own
     repository. A half-merge always leaves both ends."""
     repo = _repo(tmp_path)
     (repo / 'docs').mkdir(parents=True)

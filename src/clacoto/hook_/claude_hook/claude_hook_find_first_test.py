@@ -1,5 +1,5 @@
 """
-Tests for the "search first" gate (`claude_hook_find_first`).
+Tests for the "search first" hook (`claude_hook_find_first`).
 
 The transcript is a real `.jsonl` in a temporary directory of the same shape that Claude
 Code writes: an `assistant` line with `message.content[].type == 'tool_use'`. The time — a line stamp.
@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from clacoto.hook_.claude_hook import claude_hook_find_first as gate
+from clacoto.hook_.claude_hook import claude_hook_find_first as hook
 from clacoto.hook_.claude_hook.claude_hook_find_first import (claude_hook_find_first_check,
                                                       claude_hook_find_first_format,
                                                       claude_hook_find_first_kind)
@@ -128,7 +128,7 @@ class TestItHoldsUntilSearched:
 
     def test_an_old_search_does_not_count(self, tmp_path):
         old = [('Bash', {'command': 'python -m clacoto.tool_.tool_find "x"'},
-                gate.CLAUDE_HOOK_FIND_FIRST_WINDOW + 60)]
+                hook.CLAUDE_HOOK_FIND_FIRST_WINDOW + 60)]
         got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, old)), now=NOW)
 
@@ -137,7 +137,7 @@ class TestItHoldsUntilSearched:
 
 class TestTheHourIsNotByteLimited:
     """⚠⚠ Session of 10.12.2026, 16:32: a search 38 minutes before the call did not fit the 2 MB tail
-    (the frame basis is a megabyte of base64 in a line), and the gate declared the search not made.
+    (the frame basis is a megabyte of base64 in a line), and the hook declared the search not made.
     The promised hour is an hour, whatever bytes lie in it."""
 
     def test_search_beyond_the_default_tail_is_still_seen(self, tmp_path):
@@ -151,7 +151,7 @@ class TestTheHourIsNotByteLimited:
         assert got['block'] is False and got['why'] == 'search happened'
 
     def test_fat_transcript_without_search_is_still_held(self, tmp_path):
-        """⚠ The tail grows not to weaken: without a search in the window the gate holds even at 3 MB."""
+        """⚠ The tail grows not to weaken: without a search in the window the hook holds even at 3 MB."""
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'ls'}, 60)])
 
@@ -164,7 +164,7 @@ class TestTheHourIsNotByteLimited:
         """Tail growth does not cancel the window: a search half an hour ago is accepted, a search two hours ago — not."""
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'clacoto.tool_.tool_find "x"'},
-                                     gate.CLAUDE_HOOK_FIND_FIRST_WINDOW + 600),
+                                     hook.CLAUDE_HOOK_FIND_FIRST_WINDOW + 600),
                                     ('Bash', {'command': 'ls'}, 60)])
 
         got = claude_hook_find_first_check(
@@ -173,9 +173,9 @@ class TestTheHourIsNotByteLimited:
         assert got['block'] is True
 
     def test_window_too_deep_to_read_releases(self, tmp_path, monkeypatch):
-        """⚠ Even at the tail ceiling the window edge was not reached — the gate lets go: holding what
+        """⚠ Even at the tail ceiling the window edge was not reached — the hook lets go: holding what
         it did not see, it has no right to."""
-        monkeypatch.setattr(gate, 'CLAUDE_HOOK_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
+        monkeypatch.setattr(hook, 'CLAUDE_HOOK_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
         transcript = _transcript(tmp_path, _bulky(4 * 1024 * 1024) + [('Bash', {'command': 'ls'}, 60)])
 
         got = claude_hook_find_first_check(
@@ -198,7 +198,7 @@ class TestItNeverBreaksWork:
         assert got['block'] is False
 
     def test_valve_passes(self, tmp_path, monkeypatch):
-        monkeypatch.setenv(gate.CLAUDE_HOOK_FIND_FIRST_PASS, '1')
+        monkeypatch.setenv(hook.CLAUDE_HOOK_FIND_FIRST_PASS, '1')
         got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
@@ -207,16 +207,16 @@ class TestItNeverBreaksWork:
     def test_command_valve_passes_a_bash_call(self, tmp_path):
         """⚠ The prefix on the command itself: the hook's environment never sees it, the text does."""
         got = claude_hook_find_first_check(
-            _call('Bash', {'command': f'{gate.CLAUDE_HOOK_FIND_FIRST_PASS}=1 '
+            _call('Bash', {'command': f'{hook.CLAUDE_HOOK_FIND_FIRST_PASS}=1 '
                                       'ssh prod docker exec app mysql -e "SELECT 1"'},
                   _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is False
-        assert gate.CLAUDE_HOOK_FIND_FIRST_PASS in got['why']
+        assert hook.CLAUDE_HOOK_FIND_FIRST_PASS in got['why']
 
 
 class TestItNamesTheReadyTool:
-    """If the gate holds the road to a foreign machine — it is unkind not to say what to replace with."""
+    """If the hook holds the road to a foreign machine — it is unkind not to say what to replace with."""
 
     def test_mysql_via_docker_shows_the_query_tool(self, tmp_path):
         got = claude_hook_find_first_check(
@@ -281,4 +281,4 @@ def _call(tool: str, given: dict, transcript: str) -> dict:
 
 @pytest.fixture(autouse=True)
 def _no_valve(monkeypatch):
-    monkeypatch.delenv(gate.CLAUDE_HOOK_FIND_FIRST_PASS, raising=False)
+    monkeypatch.delenv(hook.CLAUDE_HOOK_FIND_FIRST_PASS, raising=False)

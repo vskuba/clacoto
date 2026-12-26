@@ -135,13 +135,13 @@ CLACOTO_TOOLS_DIR = f'{CLACOTO_DIR}/{CLACOTO_TOOLS_NAME}'
 CLACOTO_SRC_LEGACY_NAME = 'src'
 CLACOTO_SRC_LEGACY_DIR = f'{CLACOTO_DIR}/{CLACOTO_SRC_LEGACY_NAME}'
 
-# The former project tools folder — read by search/inventory/gates until the
+# The former project tools folder — read by search/inventory/checks until the
 # project migrates (`project_.project_tools migrate --layout`).
 CLACOTO_LEGACY_DIR = 'project_ai'
 
 # The layer's artifact folders inside CLACOTO_DIR: reports, scripts and data the
 # layer produced for this project. Not tools — the inventory and the search skip
-# them; the commit gate reads them as the layer's own output.
+# them; the commit check reads them as the layer's own output.
 CLACOTO_ARTIFACT_DIRS = (_LAYOUT['report'],)
 
 # The project's own legacy tools directories, in the order the readers walk them:

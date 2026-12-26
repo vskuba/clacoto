@@ -1,7 +1,7 @@
 # Deploy Precheck — what holds a deploy
 
 > Fast static checks over the code that **leaves** with the edit, not over the whole project.
-> Its outcome is read by the gate `claude_hook_deploy` (how gates work — `tool/claude_hook_protocol.md`), and the
+> Its outcome is read by the hook `claude_hook_deploy` (how hooks work — `tool/claude_hook_protocol.md`), and the
 > same module is used by hand. Half of the checks are the layer's house rules, asked of a Clacoto
 > repository only (§ 3). The table of every check is `docs/reference/deploy_checks.md`.
 
@@ -72,7 +72,7 @@ The checks are split in half by **whose rule they hold**, and the split is decid
 
 A standalone project — its own `pyproject.toml`, the layer named nowhere — is not forced to
 adopt the base isolation plugin, name its folders by the tool pattern, or keep the env and alias
-registries in step: it never asked for the layer, and a gate that holds such a push is a gate
+registries in step: it never asked for the layer, and a hook that holds such a push is a hook
 that gets bypassed. On a skipped run the report carries one line, `conventions: not a Clacoto
 project — conventions skipped`, so the absent sections read as a decision rather than as a
 broken set.
@@ -99,7 +99,7 @@ guesses gets switched off, and the real finds go with it.
 ⚠ For migrations the severity depends on the find type: `alter-before-create`, `shared-label`,
 `re-runs-on-start`, `merged-statements`, `unique-on-defaulted-column` — stop (the migration will
 not run or will run the wrong one); `unguarded`, `no-stage-markers` — `look` (cosmetics);
-`non-latin-in-query` is muted here (`DEPLOY_PRECHECK_MIGRATION_MUTE`) — the lint gate already
+`non-latin-in-query` is muted here (`DEPLOY_PRECHECK_MIGRATION_MUTE`) — the lint check already
 reports non-Latin in queries. `merged-statements` means that yoyo cuts the file differently than
 it is written; why a rehearsal does not show it — `clacoto-tools/docs/tool/mysql_sync.md` § 6.
 
@@ -258,7 +258,7 @@ same check from its clean detached worktree.
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --full .                      # nothing truncated
 ```
 Exit code 0 with no stops means the deploy is not held, 1 means stops, and 2 means the ref named
-with `--base` does not exist. The deploy gate runs the same module
+with `--base` does not exist. The deploy hook runs the same module
 (`tool/claude_hook_deploy.md`).
 
 The outcome of a whole run is kept for the commit (`deploy_verdict`, `~/.cache/clacoto/deploy-gate`): the
@@ -293,15 +293,15 @@ record: its key is the repository and the tree of `HEAD`.
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          94d1e1d0
-deploy_conflict 423c44fe
+page          a290196d
+deploy_conflict b953849a
 deploy_hooks  3c1f0d03
 deploy_lekalo14 134ce12c  unverified
-deploy_lock   45723047
+deploy_lock   6400cb78
 deploy_plugin 4495cf9b
-deploy_precheck 4fc5b0b0
-deploy_smoke  d176d2b3
-deploy_test_removed ff14e6ac  unverified
+deploy_precheck e0908201
+deploy_smoke  900d9b9c
+deploy_test_removed 01f10345  unverified
 deploy_verdict 61e991da  unverified
 precheck_base e431ce1e  unverified
 precheck_base_test 5ee9ba6c  unverified
@@ -316,7 +316,7 @@ precheck_rule_commits eed96ad4  unverified
 precheck_rule_commits_test dc49c1cf  unverified
 precheck_rule_conflict 4e233c7b  unverified
 precheck_rule_conflict_test dc6342b3  unverified
-precheck_rule_cyrillic 998a53f2  unverified
+precheck_rule_cyrillic efb80c97  unverified
 precheck_rule_cyrillic_test f6bae60d  unverified
 precheck_rule_dead 0b119ff2  unverified
 precheck_rule_dead_test 807be515  unverified
@@ -338,13 +338,13 @@ precheck_rule_isolation_test 81fb4cad  unverified
 precheck_rule_js 7e60aa68  unverified
 precheck_rule_keys 0f48cbe8  unverified
 precheck_rule_keys_test 6a8df53e  unverified
-precheck_rule_layers 29765938  unverified
+precheck_rule_layers 2f7735e1  unverified
 precheck_rule_layers_test 8902a25b  unverified
 precheck_rule_lekalo14 021b210b  unverified
 precheck_rule_lekalo14_test d650b604  unverified
 precheck_rule_lint b123dc0a  unverified
 precheck_rule_lint_test 3e1694f9  unverified
-precheck_rule_lock 5a3eaf04  unverified
+precheck_rule_lock f2ad104f  unverified
 precheck_rule_lock_test 3b929b9d  unverified
 precheck_rule_memory 4f6c370d  unverified
 precheck_rule_memory_test 42e227d0  unverified
@@ -353,7 +353,7 @@ precheck_rule_pages bd186edc  unverified
 precheck_rule_plugin 59c91719  unverified
 precheck_rule_plugin_test 791731b0  unverified
 precheck_rule_private 9d85a543  unverified
-precheck_rule_private_test 4bd2e0e3  unverified
+precheck_rule_private_test 9167827b  unverified
 precheck_rule_smoke c10b4cd2  unverified
 precheck_rule_surface f72adfec  unverified
 precheck_rule_surface_test 22af0259  unverified

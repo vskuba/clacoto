@@ -1,7 +1,7 @@
-# Tool-shadow gate — show the hidden twin of a same-named Python file
+# Tool-shadow hook — show the hidden twin of a same-named Python file
 
 > Same-named packages from the project and the common layer merge into one namespace, but
-> the earlier floor wins and the later copy is never imported. This gate shows that hidden
+> the earlier floor wins and the later copy is never imported. This hook shows that hidden
 > twin and cancels the write once.
 
 Search: tool shadow gate, hidden twin package, same-named python file, layer merge checkpoint
@@ -72,6 +72,6 @@ that a repeat write passes. The answer is
 - A memory write that fails can leave every attempt looking like the first.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          668ff6fd
-claude_hook_tool_shadow d4a43046
+page          543dd367
+claude_hook_tool_shadow aeb0dc6a
 -->

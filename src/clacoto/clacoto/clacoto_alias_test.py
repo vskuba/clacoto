@@ -22,7 +22,7 @@ from clacoto.clacoto.clacoto_alias import (CLACOTO_ALIASES, CLACOTO_ALIAS_BY_OLD
 _ISO = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 
-def test_module_alias_folds_old_gate_addresses():
+def test_module_alias_folds_old_hook_addresses():
     """Old statistics addresses fold to the new stems: the `gate` folder and the old
     `claude_hook_gate_*` / `claude_gate_*` stems both land on `claude_hook_*`, and the
     policy module on `claude_hook_policy` — in both fold tables. The tools fold is

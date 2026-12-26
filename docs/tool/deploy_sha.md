@@ -40,10 +40,10 @@ pushed, with an empty mismatch list.
 ## 4. Adjacent
 
 Whether the running service is already on the new code — `deploy_.deploy_wait` and
-`deploy_.deploy_proof` (change markers in the live loop), the deploy gate territory, not this page.
+`deploy_.deploy_proof` (change markers in the live loop), the deploy hook territory, not this page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          984fce9d
+page          1e299c83
 deploy_proof  ac0652f0
 deploy_sha    462aa1b7
 deploy_wait   8d6cdda9

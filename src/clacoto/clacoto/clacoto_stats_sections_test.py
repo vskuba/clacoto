@@ -397,8 +397,8 @@ def test_plugin_tool_roots_take_the_newest_record_only(tmp_path, monkeypatch):
 def test_plugin_tool_roots_stay_when_records_are_unreadable(tmp_path, monkeypatch):
     """No readable records (a wheel ships no `clacoto_path`, a broken registry): no filtering.
 
-    The newest-record rule is a refinement, not a gate — with nothing to compare, the sidecar
-    rows the plugin gates already let through stand, deduplicated by real path.
+    The newest-record rule is a refinement, not a check — with nothing to compare, the sidecar
+    rows the plugin checks already let through stand, deduplicated by real path.
     """
     _points(monkeypatch, [])
     install, _mod = _fake_plugin(tmp_path, monkeypatch)

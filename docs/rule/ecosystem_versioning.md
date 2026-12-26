@@ -34,7 +34,7 @@ Search: ecosystem versioning API level, semver per repository, min api level ext
   name ([../reference/api_names.md](../reference/api_names.md)) is added, removed or renamed,
   or a frozen name's signature or guaranteed behaviour changes in a way an extension can
   notice. A bug fix or an internal refactor does not move it. The level never goes down.
-* The names list and the level move together: the precheck `api` gate stops a change that
+* The names list and the level move together: the precheck `api` check stops a change that
   edits `CLACOTO_API_NAMES` without bumping the level (and a level that went down); the
   suite holds every frozen name to a live address; the `api-names` docs block renders both
   from the code.

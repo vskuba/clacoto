@@ -1,9 +1,9 @@
-# Deploy gate — hold a deploy command until its commit is checked
+# Deploy hook — hold a deploy command until its commit is checked
 
-> There is no `pre_deploy` event. The gate stands on every `Bash`, looks at the command in
+> There is no `pre_deploy` event. The hook stands on every `Bash`, looks at the command in
 > command position, and wakes only for a deploy sign. It runs no check: it reads the outcome that
 > a landing or `deploy_precheck` ([`deploy_precheck.md`](deploy_precheck.md)) kept for the commit. How
-> gates answer in general — the valve, the budget, the memory — is in
+> hooks answer in general — the valve, the budget, the memory — is in
 > [`claude_hook_policy.md`](claude_hook_policy.md), said once there.
 
 Search: deploy gate, was the commit checked before the push, deploy command marks, deploy verdict record, deploy release valve
@@ -13,7 +13,7 @@ Search: deploy gate, was the commit checked before the push, deploy command mark
 `src/clacoto/hook_/claude_hook/claude_hook_deploy.py` stops a `Bash` command that is about to
 deploy or push when nobody checked the commit, or when the check of it found `stop` findings. It runs no
 check, no test, no program but git, and does not touch the database. A deploy is repeated until success,
-so this gate has no nitpick budget or memory: only the release valve works. The held note is
+so this hook has no nitpick budget or memory: only the release valve works. The held note is
 built by `claude_hook_deploy_widget` and drawn with `widget_plain`.
 
 ## 2. Commands
@@ -43,19 +43,19 @@ submodule and push order matters.
 
 ### 3.2 The repository that is checked
 
-The checked repository is where the command actually runs. The gate walks the command
+The checked repository is where the command actually runs. The hook walks the command
 segments left to right, follows `cd`/`pushd`, and reads `git -C`, `--git-dir` and
 `--work-tree` on the push. The last directory change before the push wins; a change after
 the push does not affect it. The root is resolved with `git rev-parse --show-toplevel`, so
 a submodule's `.git` file is handled. A `--git-dir` without a work tree points at the
 repository itself: a `.git` directory means its parent is the tree, a bare `repo.git` is
-taken as it stands. A relative directory resolves against the session `cwd`. When the command is not a deploy, the gate returns immediately and silently.
+taken as it stands. A relative directory resolves against the session `cwd`. When the command is not a deploy, the hook returns immediately and silently.
 
 ### 3.3 The record of the commit
 
-The gate reads the record of [`deploy_precheck.md`](deploy_precheck.md) (`deploy_verdict_get`):
+The hook reads the record of [`deploy_precheck.md`](deploy_precheck.md) (`deploy_verdict_get`):
 
-| The record of the commit | The gate |
+| The record of the commit | The hook |
 |---|---|
 | no `stop` findings | passes in silence |
 | `stop` findings | holds and shows them |
@@ -64,22 +64,22 @@ The gate reads the record of [`deploy_precheck.md`](deploy_precheck.md) (`deploy
 A push carries commits, so uncommitted changes do not matter to it. Every other deploy sign carries the
 folder, and there uncommitted changes of tracked files count as "nobody checked it".
 
-A repository outside the Clacoto ecosystem (`project_is_clacoto`) has nobody to write records: the gate
+A repository outside the Clacoto ecosystem (`project_is_clacoto`) has nobody to write records: the hook
 lets it through, and nothing looks for secrets in its push.
 
 ### 3.4 The answer and the valve
 
 A held deploy returns a denial. The text starts with one of two lines:
 
-`Deploy held by the gate: stop findings — N.`
+`Deploy held by the hook: stop findings — N.`
 
-`Deploy held by the gate: nobody checked this commit.`
+`Deploy held by the hook: nobody checked this commit.`
 
 Then come the reason, the kept findings, the command that checks the commit, and the valve sentence. The command
 valve is read on the deploy segment only: `CLAUDE_HOOK_DEPLOY_PASS=1 git push` releases
 the push, while `CLAUDE_HOOK_DEPLOY_PASS=1 ls && git push` does not. A command-valve
 release returns an `allow` answer with
-`Deploy gate released by the command valve CLAUDE_HOOK_DEPLOY_PASS=1 on the deploy segment — the checks were skipped. Tell the human.`
+`Deploy hook released by the command valve CLAUDE_HOOK_DEPLOY_PASS=1 on the deploy segment — the checks were skipped. Tell the human.`
 The environment form is silent. A clean deploy returns `{}`.
 
 ## 4. Known problems
@@ -88,13 +88,13 @@ The environment form is silent. A clean deploy returns `{}`.
   Python function that returns the matched mark for one command.
 - The marks are regexes in command position, not a shell parser; an unusual command
   construction can hide a deploy or look like one. The list is part of the device: a
-  mistake in it either mutes the gate or hinders every second command.
-- Under a foreign harness the gate still catches lowercase `bash`: `claude_hook_is_tool`
+  mistake in it either mutes the hook or hinders every second command.
+- Under a foreign harness the hook still catches lowercase `bash`: `claude_hook_is_tool`
   filters the name, and the bridge passes the command's text as is; the sign list needs no
   change.
 - The shared valve and memory policy are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0ca28bc5
-claude_hook_deploy 64d044a8
+page          ab2ece60
+claude_hook_deploy e791bc64
 -->

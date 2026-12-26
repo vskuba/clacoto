@@ -1,4 +1,4 @@
-"""rabbitmq_purge tests: the drain gates (environment, queue name, depth, consumers) and a summary without values.
+"""rabbitmq_purge tests: the drain checks (environment, queue name, depth, consumers) and a summary without values.
 
 `rabbitmq_mgmt_request` is replaced in both purge and peek (preview goes to the network through
 peek): the order and body of every call are visible. The live brokers are not touched by the
@@ -77,7 +77,7 @@ def test_preview_zero_sample_skips_peek(monkeypatch):
     assert [c['method'] for c in _capture.calls] == ['GET']
 
 
-# ————— drain: gates —————
+# ————— drain: checks —————
 
 
 def test_drain_unknown_env_lists_known():

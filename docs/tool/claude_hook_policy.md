@@ -1,17 +1,17 @@
-# Claude Gate — the shared valve, budget and memory policy
+# Claude Hook — the shared valve, budget and memory policy
 
 > Each checkpoint decides what to say; this module decides whether a checkpoint may speak
 > at all. A release valve, a per-episode budget and a day-long memory are shared by every
-> gate, so they live here once.
+> hook, so they live here once.
 
-Search: hook gate interruption policy, gate release valve, gate nitpick budget, gate memory file, gate spot directory
+Search: hook gate interruption policy, hook release valve, hook nitpick budget, hook memory file, hook spot directory
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/claude_hook_policy.py` is the common policy of the gate family.
+`src/clacoto/hook_/claude_hook/claude_hook_policy.py` is the common policy of the hook family.
 It answers whether a checkpoint is released by its valve, how many times the checkpoint
 already spoke about one episode today, and where the memory can actually be written.
-Every gate calls these helpers instead of keeping its own counter or its own file.
+Every hook calls these helpers instead of keeping its own counter or its own file.
 
 ## 2. Commands
 
@@ -27,7 +27,7 @@ tests pin the old `gate.claude_hook_gate` address that released add-ons still im
 
 ### 3.1 The valve has two forms
 
-`claude_hook_policy_off(name)` reads the hook process environment. On `Bash` a gate also
+`claude_hook_policy_off(name)` reads the hook process environment. On `Bash` a hook also
 passes the command text (or the segment it woke on):
 `claude_hook_policy_off(name, command=segment)`. The command form is read by
 `claude_hook_policy_command_valve`: the assignment must lead a segment, before the command
@@ -44,7 +44,7 @@ The memory file maps an episode key to a record with an `at` timestamp. It lives
 (`CLAUDE_HOOK_POLICY_SEEN_FOR`, 86400 seconds). `claude_hook_policy_asked(key, seen_path)` reads
 the `asks` counter; `claude_hook_policy_remember` raises it while keeping the record's other
 fields; `claude_hook_policy_forget` removes the episode when the check finds nothing. The
-timestamp is written by the memory, not by the gate, so a record cannot stay forgiven
+timestamp is written by the memory, not by the hook, so a record cannot stay forgiven
 forever. The clock is a parameter (`now=`), which makes "tomorrow" testable without waiting.
 
 ### 3.3 Where the memory lives
@@ -60,24 +60,24 @@ inconvenience, while failing the hook cancels someone's work.
 ### 3.4 Remembering more than a counter
 
 `claude_hook_policy_note(key, seen_path, value)` and `claude_hook_policy_noted` store and read
-an arbitrary dict. A gate can cache a verdict, such as whether a project is a web project,
+an arbitrary dict. A hook can cache a verdict, such as whether a project is a web project,
 for the same day. `claude_hook_policy_remember` merges its counter with those fields, so
 raising the counter never erases the cached verdict. A missing, broken or foreign memory
 file reads as an empty record.
 
 ## 4. Known problems
 
-- A gate that stays quiet by budget must not call `claude_hook_policy_forget`; that would reset
+- A hook that stays quiet by budget must not call `claude_hook_policy_forget`; that would reset
   the budget and let it speak forever.
 - A valve name that is short or generic may already be set in the shared environment; a
-  silent gate then looks like a missing one.
-- A failed memory write means the counter cannot grow, so the gate may speak on every call.
+  silent hook then looks like a missing one.
+- A failed memory write means the counter cannot grow, so the hook may speak on every call.
   `claude_hook_policy_spot` chooses a writable place to avoid this.
 - The command valve reads text, not a shell parser: unusual quoting can hide an assignment.
 - The memory files live one day, so a renamed file costs one repeated question and no old
   name is read back.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a2337696
-claude_hook_policy 79ace9ae
+page          b6556d0b
+claude_hook_policy b2df8554
 -->

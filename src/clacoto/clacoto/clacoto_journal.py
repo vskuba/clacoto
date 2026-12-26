@@ -65,7 +65,7 @@ universal libraries (`logging_`, `config_`) only; it owns the session/synthetic 
 (`tool_` re-exports them and reads down into the journal, never the reverse); a
 universal package never imports it. Extensions own their kind namespaces and register them
 through the discovery mechanisms (a later step); unknown kinds are appendable — registration
-adds policy and docs, never gates writes. `CLACOTO_JOURNAL_VERSION` is the envelope handshake.
+adds policy and docs, never blocks writes. `CLACOTO_JOURNAL_VERSION` is the envelope handshake.
 
     PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_journal --kinds    # the base-owned kinds
     PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_journal --rotate   # rotate + gc now
@@ -94,7 +94,7 @@ CLACOTO_JOURNAL_FILE = CLACOTO_JOURNAL_DIR / 'events.jsonl'
 # 40 kept (≈320 MiB) with the age cap as the real trimmer (recon 19.12 fix 7: at the old 8,
 # ≈64 MiB ≈ 20 days, the unified journal rotated its find.show trail away inside the stats
 # page's own window; a compact per-day rollup was weighed and rejected — the journal pass needs
-# per-record events for the gate funnel and the verdict rates, and the flags now ride the never-
+# per-record events for the hook funnel and the verdict rates, and the flags now ride the never-
 # rotating merged show stream, so the raw horizon is the whole price of an honest 90-day page).
 CLACOTO_JOURNAL_MAX_BYTES = 8 * 1024 * 1024
 CLACOTO_JOURNAL_KEEP = 40
@@ -1019,7 +1019,7 @@ def _load_event_records():
         from clacoto.event_.event import EVENTS as _core_events
         for record in _core_events:
             _EVENT_RECORDS[record.kind] = record
-    except Exception:                    # noqa: BLE001 — a missing declaration file never gates writes
+    except Exception:                    # noqa: BLE001 — a missing declaration file never blocks writes
         pass
     try:
         from clacoto_tools.event_.event import EVENTS as _tools_events

@@ -5,7 +5,7 @@ The root/layout half of the module moved to `config_.config_root` (its tests liv
 Python runs, with what environment — and the proof that the old names are the very
 objects of the new resolver. The venv search checks executability, not folder
 existence; an inherited `PYTHONPATH` is appended at the tail, not overwritten.
-`project_is_clacoto` is checked on the shapes the deploy gate meets: a standalone
+`project_is_clacoto` is checked on the shapes the deploy check meets: a standalone
 repository, a dependency naming the layer, a vendored checkout, an explicit
 `clacoto_conventions` answer in the profile — both directions. Offline, tmp folders
 only: no network, no docker, no reading of foreign `.env` files.
@@ -309,7 +309,7 @@ _STANDALONE_SEQ = count()                      # one folder per call: a test may
 
 def _standalone_repo(tmp_path: Path) -> Path:
     """A repository that never asked for the layer: its own package, its own dependencies,
-    a test file and a conftest without the isolation plugin — the shape the deploy gate
+    a test file and a conftest without the isolation plugin — the shape the deploy check
     used to hold for it.
 
     Search: a standalone repo fixture, a repository without the clacoto layer

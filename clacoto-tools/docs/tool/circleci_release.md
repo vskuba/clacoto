@@ -28,7 +28,7 @@ returns 0 for success, 3 for running or queued, 4 for failed. `circleci_board` a
 
 ## 3. Worked example
 
-Prepare a release and stop at the approval gate:
+Prepare a release and stop at the approval check:
 
 ```bash
 PYTHONPATH=clacoto-tools python -m clacoto_tools.circleci_.circleci_release next --repo /srv/repo
@@ -53,7 +53,7 @@ manual.
   `--tag` or `--pipeline`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0f3b3fb8
+page          f3b48377
 circleci_board adde8893
 circleci_release ed39b1cb
 circleci_watch d9f936a1

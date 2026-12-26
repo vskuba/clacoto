@@ -99,7 +99,8 @@ def test_docstrings_do_not_split_twins(tmp_path):
     assert [[one['name'] for one in group] for group in groups] == [['doc_one', 'doc_two']]
 
 
-def test_min_nodes_threshold_gates_size(tmp_path):
+def test_min_nodes_threshold_checks_size(tmp_path):
+    """A file below the node threshold is not grouped as a twin."""
     _file(tmp_path, 't.py', '''
         def tiny_one(a):
             return a + 1

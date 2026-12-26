@@ -1,5 +1,5 @@
 """
-Merge markers left in the tree: the deploy gate's universal check, owed by any repository.
+Merge markers left in the tree: the deploy check's universal check, owed by any repository.
 
 Search: conflict markers before deploy, unresolved merge in the working tree, a left-over
 open and close marker pair in a file, finish the merge before pushing, git ls-files unmerged.
@@ -20,7 +20,7 @@ Two questions, both answered from the repository alone, offline and in milliseco
 
 ## ⚠ Why this check is universal
 
-The gate's convention checks (`lint`, `isolation`, the registries, the boundaries) judge a
+The check's convention checks (`lint`, `isolation`, the registries, the boundaries) judge a
 repository against the house rules of the shared layer and are skipped where the layer is
 absent — see `clacoto.project.project.project_is_clacoto`. This one judges a repository against **its
 own** correctness: a marker is not somebody else's style rule, it is a file that does not work.
@@ -71,7 +71,7 @@ _DEPLOY_CONFLICT_RE = re.compile(r'^(' + '|'.join(re.escape(one)
 # repository carrying a generated dump, and a dump is not where a merge happened.
 DEPLOY_CONFLICT_MAX_BYTES = 2 * 1024 * 1024
 
-# Git questions are local and fast; a hang must not hold a gate standing on every push.
+# Git questions are local and fast; a hang must not hold a check standing on every push.
 DEPLOY_CONFLICT_TIMEOUT = 10.0
 
 

@@ -633,7 +633,7 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
                 f'git -C {shlex.quote(str(main))} fetch '
                 f'{shlex.quote(remote_name)} {shlex.quote(default)}')
         res['commands'].append(' '.join(shlex.quote(one) for one in push_argv))
-        _ship_gate_commands(res, main, profile, remote_sha, head)
+        _ship_check_commands(res, main, profile, remote_sha, head)
         deploy_command_row(
             res, 'push', started, 'skipped',
             '; '.join(res['commands'][-2:]), reason='dry-run')
@@ -656,12 +656,12 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
             f'remote {remote_name}/{default} at {remote_sha[:12]} '
             f'is not an ancestor of local {head[:12]} — refusing a non-fast-forward push',
             'diverged_remote')
-    gate_ok, gate_reason, gate_tail = _ship_push_gates(
+    check_ok, check_reason, check_tail = _ship_push_checks(
         main, profile, remote_sha, head, log)
-    if not gate_ok:
+    if not check_ok:
         return _ship_push_fail(
-            res, started, f'push gate refused: {gate_reason}',
-            'push_gate_failed', gate_tail)
+            res, started, f'push check refused: {check_reason}',
+            'push_gate_failed', check_tail)
     log.write(f'# push {remote_name} {push_ref} {", ".join(tag_refs)}: {head[:12]}')
     done = deploy_command_run(
         push_argv, cwd=main, log=log, timeout=DEPLOY_COMMAND_GIT_TIMEOUT)
@@ -717,17 +717,17 @@ def _ship_pins_stage(res, log, main, head, worktree_root, pins, dry_run):
     return True
 
 
-def _ship_gate_commands(res, main, profile, remote_sha, head):
+def _ship_check_commands(res, main, profile, remote_sha, head):
     if str(profile.get('identity_email') or '').strip():
         base = remote_sha or f'{git_ref_default_branch(main)}~1'
         res['commands'].append(
             f'git -C {shlex.quote(str(main))} log --format=... '
-            f'{shlex.quote(base)}..{shlex.quote(head)}  # identity gate')
+            f'{shlex.quote(base)}..{shlex.quote(head)}  # identity check')
     res['commands'].append(
         f'python -m clacoto.deploy_.deploy_precheck {shlex.quote(str(main))} --only private')
 
 
-def _ship_push_gates(main, profile, remote_sha, head, log):
+def _ship_push_checks(main, profile, remote_sha, head, log):
     email = str(profile.get('identity_email') or '').strip()
     if email:
         want_name = str(profile.get('identity_name') or '').strip()
@@ -739,8 +739,8 @@ def _ship_push_gates(main, profile, remote_sha, head, log):
             rc, out, err = 1, '', str(bad)
         if rc != 0:
             why = deploy_command_tail(err or out, 1) or f'git rev-list exited {rc}'
-            message = f'identity gate cannot read commits: {why}'
-            log.write(f'# identity gate: {message}')
+            message = f'identity check cannot read commits: {why}'
+            log.write(f'# identity check: {message}')
             return False, message, message
         shas = (out or '').split()
         bad = []
@@ -752,16 +752,16 @@ def _ship_push_gates(main, profile, remote_sha, head, log):
                 rc, out, err = 1, '', str(bad_error)
             if rc != 0:
                 why = deploy_command_tail(err or out, 1) or f'git show exited {rc}'
-                message = f'identity gate cannot read commit {sha[:12]}: {why}'
-                log.write(f'# identity gate: {message}')
+                message = f'identity check cannot read commit {sha[:12]}: {why}'
+                log.write(f'# identity check: {message}')
                 return False, message, message
             line = (out or '').strip()
             parts = line.split('\x00') if line else []
             if len(parts) != 4:
                 message = (
-                    f'identity gate cannot parse commit {sha[:12]} '
+                    f'identity check cannot parse commit {sha[:12]} '
                     f'from git show: {line or "(empty)"}')
-                log.write(f'# identity gate: {message}')
+                log.write(f'# identity check: {message}')
                 return False, message, message
             ae, ce, an, cn = parts
             if ae.lower() != email.lower() or ce.lower() != email.lower():
@@ -771,14 +771,14 @@ def _ship_push_gates(main, profile, remote_sha, head, log):
                 bad.append(
                     f'{sha[:12]}: author name {an!r}, committer name {cn!r} — '
                     f'expected {want_name!r}')
-        log.write(f'# identity gate: {len(shas)} commit(s) checked against {email}')
+        log.write(f'# identity check: {len(shas)} commit(s) checked against {email}')
         if bad:
             log.write('\n'.join(bad))
             message = 'identity mismatch: ' + '; '.join(bad)
             return False, message, '\n'.join(bad)
     try:
         found = deploy_precheck(str(main), only=('private',))
-    except Exception as bad:                         # noqa: BLE001 — a gate that cannot run refuses
+    except Exception as bad:                         # noqa: BLE001 — a check that cannot run refuses
         message = f'privacy precheck failed to run: {bad}'
         return False, message, message
     stops = [one for one in found if one.get('level') == 'stop']

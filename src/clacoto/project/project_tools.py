@@ -1807,7 +1807,7 @@ def _project_migrate_floor_map(root) -> dict:
     if not core.is_dir():
         return {}
     mapping = {}
-    # Packages of the new layout: `claude_` moved whole — the gates into `src/clacoto/hook_/claude_hook`,
+    # Packages of the new layout: `claude_` moved whole — the hooks into `src/clacoto/hook_/claude_hook`,
     # the launcher into `scripts/claude_plugin`, the sessions stayed in `claude_` (topics `tools/`).
     # Rules with `/` inside the name are more specific than the general ones, so they come first
     # (see the sorting in `_project_migrate_floor_rules`).

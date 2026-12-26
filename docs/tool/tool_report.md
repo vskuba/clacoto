@@ -54,7 +54,7 @@ terminal summary and the JSON model still work. `tool_stats_render_page` and
 ## 2. What is in the report
 
 The model has per-day buckets for ten base sections: Overview, Tools, Search, Recipes, Time,
-Retro, Tests, Code lint, Hooks & gates and Deploy / integrate. Extensions may add sections. Each
+Retro, Tests, Code lint, Hooks and Deploy / integrate. Extensions may add sections. Each
 section has `id`, `title`, `description`, `group`, `order`, `widgets`, `data` and `items`. The
 Overview folds one key KPI per section into health tiles and flags. The exact tiles and widgets
 are in [tool_stats_sections.md](tool_stats_sections.md).
@@ -71,7 +71,7 @@ the outcome hues `used`/`other`/`unclear`/`solved`/`nothing`, and the categorica
 `cat7`…`cat13`); the renderer picks the palette token by meaning, never by series index. Each of the
 Time page's thirteen categories gets one distinct kind — six ride the semantic kinds, the tail of
 seven rides the categorical ramp — so no two slices share a colour. The guard-rail pages (Tests,
-Hooks & gates, Code lint, Deploy) share one frame: verdict, value tiles, flags and a section header
+Hooks, Code lint, Deploy) share one frame: verdict, value tiles, flags and a section header
 carrying the loop number and parts.
 
 The Search section's outcome KPIs are `outcome_used` (found tool used), `outcome_other` (other tool
@@ -83,13 +83,13 @@ The terminal summary prints about twenty KPI lines with deltas to the previous e
 runs, failures, non-zero exits, searches, hit rate, confident hit rate, memory hit rate by exact
 intent and by similar wording, result cache hit rate, followed-by-a-run, found tool used, other
 tool used, solved without a tool, unclear, sessions, search cards shown/recipe runs, zero-result
-searches, miss registry events, gate denies, converted and tokens in/out. A delta reads `—` when
+searches, miss registry events, hook denies, converted and tokens in/out. A delta reads `—` when
 the previous interval has no data at all for that section; `new` only when the section had data but
 this metric was 0 and is now > 0. "Followed by a run" is a launch of any hit the search offered
 within `TOOL_USAGE_WINDOW_MIN` (10) minutes after it. "Failures (crashes)" counts crashed runs only
 — exit by a signal, code 70, or the extra crash codes the module's docstring contract declares;
 any other non-zero code is a working answer and rides the separate "Non-zero exits" line.
-"Gate denies" counts `deny` verdicts only; `cancel_once` is not a deny. "Converted" is the share of
+"Hook denies" counts `deny` verdicts only; `cancel_once` is not a deny. "Converted" is the share of
 denies that a search and then a pass converted. "Tokens in/out" is uncached input plus
 cache-creation over output.
 
@@ -208,7 +208,7 @@ A section id the base already owns stays the base's page. The legacy alias table
 15. **The first tokens collection is the slow one**: a cold cache parses every transcript in the
     window once; after that the mtime/size cache serves unchanged files and reads only appended
     bytes, so steady-state `cct stats` stays well under 5 s.
-16. **A silent gate pass writes no `gate.decision`**: a find-first retry after a search passes
+16. **A silent hook pass writes no `gate.decision`**: a find-first retry after a search passes
     quietly, so "converted" also counts a successful run of a tool the search surfaced.
 17. **Legacy search records have no `cwd`**: the scope holds on the session map; a session without
     a record in `recipes.jsonl` and without a transcript does not get into the scope.
@@ -226,7 +226,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          20d4767d
+page          06b13017
 tool_stable_test_clock 48b296a7
 tool_stats    e850d46d
 tool_stats_changes bec162a6

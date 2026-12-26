@@ -45,7 +45,7 @@ is not a tool: the naming/Search/CLI rules above stand down, and the test rules 
 * the order rules read the same in a test (public tests above, private helpers below),
   but their debt is **look** there — `--fix` moves it when the file is touched.
 
-T9 (`--coverage`) reports public functions no test references by name — a hint, never a gate.
+T9 (`--coverage`) reports public functions no test references by name — a hint, never a check.
 
 ## The hook profile
 
@@ -194,7 +194,7 @@ CODE_LINT_ENV = 'env_registry'
 CODE_LINT_ALIAS_USE = 'alias_use'                  # a reference to a registered deprecated old name
 CODE_LINT_ALIAS_REGISTRATION = 'alias_registration'  # an alias site with no registry row
 
-# The alias-registration completeness gate is the layer's own: only a file of the layer checkout
+# The alias-registration completeness check is the layer's own: only a file of the layer checkout
 # can register into clacoto/clacoto_alias.py, so only there does an unregistered site stop. The
 # layer root is the ancestor holding the registry file itself; a project or an extension has no
 # such ancestor and the rule is silent there. `alias_use` — a USE of a registered old name — is
@@ -598,7 +598,7 @@ def code_lint_coverage(root: str) -> list:
         Rows `{'file', 'names'}` for each non-test module with at least one public
         function whose name appears in no test file's text.
 
-    ⚠ Report only, **never a gate**: a function may be covered indirectly (called through
+    ⚠ Report only, **never a check**: a function may be covered indirectly (called through
     another name), and a name search cannot see that. This is a hint for where to look,
     not a verdict — `--coverage` prints it and exits 0 whatever it says.
 
@@ -1773,7 +1773,7 @@ def _alias_checks(tree, path: Path, change: dict, root: str = '') -> list:
     `alias_use` — an import, call or attribute naming a registered old function or module, or a
     run-line string (a direct call argument) naming an old module address. It stays everywhere.
     `alias_registration` — an alias site (`clacoto_alias_sites_tree`, the same parsed tree) the
-    registry has no row for — is the layer's own completeness gate: it runs only on files of the
+    registry has no row for — is the layer's own completeness check: it runs only on files of the
     layer checkout (an ancestor holds `src/clacoto/clacoto/clacoto_alias.py`); a project or an
     extension cannot register into the layer's registry, so the rule is silent there. Inside the
     layer a `constant_reuse` site (an imported cross-prefix UPPER_CASE constant rebind) is advisory
@@ -1797,7 +1797,7 @@ def _alias_checks(tree, path: Path, change: dict, root: str = '') -> list:
         out.append(_at(str(path), line, old, CODE_LINT_ALIAS_USE, None, what, level))
 
     if _alias_layer_root(str(path.resolve().parent)) is None:
-        return out                          # registration is the layer's own gate, silent elsewhere
+        return out                          # registration is the layer's own check, silent elsewhere
 
     for site in clacoto_alias_sites_tree(tree, path, root):
         if clacoto_alias_of(site['old']) is not None:
@@ -2845,7 +2845,7 @@ def _main(argv: list) -> int:
                         help='with --fix: show a unified diff, write nothing')
     parser.add_argument('--coverage', action='store_true',
                         help='report public functions no test references by name (T9); '
-                             'a hint, never a gate — exits 0')
+                             'a hint, never a check — exits 0')
     args = parser.parse_args(argv)
 
     if args.dry and not args.fix:
@@ -2868,12 +2868,12 @@ def _main(argv: list) -> int:
 
                 print(f'\nmodules with unmentioned public functions: {len(rows)}')
 
-            return 0                       # a hint, never a gate
+            return 0                       # a hint, never a check
 
         if args.fix:
             got = code_lint_fix(args.root, dry=args.dry)
             print('\n'.join(got) if got else 'order is correct: nothing to move')
-            # A refusal ("manual:") means the gate still blocks — the exit code says so.
+            # A refusal ("manual:") means the check still blocks — the exit code says so.
             return 1 if any(': manual:' in one for one in got
                             if not one.startswith('--- ')) else 0
 
@@ -2893,7 +2893,7 @@ def _main(argv: list) -> int:
 
     # ⚠ The exit code — so the check can be put into a hook or CI:
     # "found" must differ from "not found" without parsing the text. Advisory debt alone
-    # never fails the run: only `stop` findings hold the gate.
+    # never fails the run: only `stop` findings hold the check.
     return 1 if any(one['level'] == CODE_LINT_STOP for one in found) else 0
 
 

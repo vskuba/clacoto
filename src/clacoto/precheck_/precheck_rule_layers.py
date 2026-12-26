@@ -10,7 +10,7 @@ from clacoto.precheck_ import precheck_base
 from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_LOOK
 
 def precheck_rule_layers(base: Path, going) -> list[dict]:
-    """The core/tools boundary: references from tools into the core, the layer-rule gate.
+    """The core/tools boundary: references from tools into the core, the layer-rule check.
 
     Search: layers precheck rule, deploy precheck layers check.
 

@@ -214,7 +214,7 @@ def test_main_default_writes_the_stable_cache(tmp_path, monkeypatch, capsys):
     report = home / '.cache' / 'clacoto' / 'report'
     assert (report / 'stats.html').is_file() and (report / 'stats.json').is_file()
     # model 19: About no longer rides in the model — the cache meta keeps the `about` flag alone
-    # (it gates the report's sidebar item); the page itself is the sibling copy, never embedded
+    # (it controls the report's sidebar item); the page itself is the sibling copy, never embedded
     meta = json.loads((report / 'stats.json').read_text())['meta']
     assert meta['about'] is True and (report / 'about.html').is_file()
     assert 'about_html' not in meta and 'about_description' not in meta
@@ -481,7 +481,7 @@ def test_model_shape_and_sections(tmp_path):
     assert model['meta']['title'] == 'Clacoto dashboard'
     ids = [s['id'] for s in model['sections']]
     assert ids == ['overview', 'tools', 'search', 'recipes', 'time', 'retro', 'clacoto',
-                   'code_lint', 'lekalo14', 'hooks', 'events', 'deploy']  # Events right after Hooks & gates
+                   'code_lint', 'lekalo14', 'hooks', 'events', 'deploy']  # Events right after Hooks
     # the transcript-token feed rides outside the sections: no page draws it, the summary reads it
     assert set(model['feeds']) == {'tokens'}
     assert {'data', 'items'} <= set(model['feeds']['tokens'])
@@ -1090,7 +1090,7 @@ def test_model_hooks_fires_overruns_cuts(tmp_path):
 
 
 def test_model_hooks_verdicts_and_valves(tmp_path):
-    """Gate verdicts split into denies/asks/cancel-once/allows; a valve release counts and names."""
+    """Hook verdicts split into denies/asks/cancel-once/allows; a valve release counts and names."""
     model = _model_j(tmp_path)
     agg = _tool_stats_aggregate(model, 'hooks', model['days'])
     m = agg['metrics']
@@ -1118,7 +1118,7 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
     # declares what it asks for; the same hook's denies that were searched/converted/paid-for
     # by its own ask no longer hide inside a day-only number.
     g = _tool_stats_aggregate(model, 'hooks', model['days'])['items']['hooks']
-    assert g['find_first'] == [1, 0, 0, 0, 0, 1, 1, 1, 0]  # the search gate: searched and answered
+    assert g['find_first'] == [1, 0, 0, 0, 0, 1, 1, 1, 0]  # the search hook: searched and answered
     assert g['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]      # redirect: its tool never ran after the deny
     assert g['tool_exists'] == [0, 0, 1, 0, 0, 0, 0, 0, 0] # cancel-once is its own slot, not a deny
     meta = next(s for s in model['sections'] if s['id'] == 'hooks')['items']['hooks']
@@ -1134,7 +1134,7 @@ def test_hooks_page_names_hook_asks_and_puts_a_hook_block_under_denies(tmp_path)
     ask; the column label, the table info and the notes say so."""
     model = _model_j(tmp_path)
     hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
-    table = next(w for w in hooks['widgets'] if w.get('id') == 'gates_table')
+    table = next(w for w in hooks['widgets'] if w.get('id') == 'hooks_table')
     assert {'label': 'Hook asks', 'key': 1} in table['columns']
     assert not any(c.get('label') == 'Asks' for c in table['columns'])
     assert 'verdict=ask' in table['info'] and 'loop' in table['info']
@@ -1154,7 +1154,7 @@ def test_hooks_page_names_hook_asks_and_puts_a_hook_block_under_denies(tmp_path)
         decision('loop', 'second_try', NOW - 100)])
     model = _model_j(tmp_path, journal_path=journal)
     agg = _tool_stats_aggregate(model, 'hooks', model['days'])
-    # model 34: a cancel-once is the gate's one cancel, not a deny — it never joins slot 0.
+    # model 34: a cancel-once is the hook's one cancel, not a deny — it never joins slot 0.
     assert agg['items']['hooks']['loop'][:3] == [1, 0, 1]     # deny, ask, cancel-once
     assert agg['items']['hooks']['loop'][8] == 1              # the second try, its own slot
     assert agg['metrics'].get('asks', 0) == 0
@@ -1388,9 +1388,9 @@ def test_model_deploy_landed_branches_are_unique_and_ignore_failed_runs(tmp_path
 
 
 def test_model_summary_gains_three_lines(tmp_path):
-    """The terminal summary adds gate denies, converted percent and tokens in/out."""
+    """The terminal summary adds hook denies, converted percent and tokens in/out."""
     text = tool_stats_summary(_model_j(tmp_path), 'all')
-    assert 'Gate denies: 2' in text
+    assert 'Hook denies: 2' in text
     assert 'Converted: 50.0%' in text
     assert 'Tokens in/out: 0/0' in text
 
@@ -1586,7 +1586,7 @@ def test_model_core_hooks_run_apart_from_tools(tmp_path):
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     agg = _tool_stats_aggregate(model, 'tools', model['days'])
     assert agg['metrics']['runs'] == 1 and agg['metrics']['failures'] == 0     # the tool count
-    # rc 1 is an expected gate answer, not a crash (model 34): failures 0, non-zero exits 1.
+    # rc 1 is an expected hook answer, not a crash (model 34): failures 0, non-zero exits 1.
     assert agg['metrics']['hook_runs'] == 2 and agg['metrics']['hook_failures'] == 0
     assert agg['metrics']['hook_nonzero_exits'] == 1
     assert set(agg['items']['tools']) == {'tool_.tool_stats'}                  # the roster
@@ -1596,15 +1596,15 @@ def test_model_core_hooks_run_apart_from_tools(tmp_path):
     hmeta = tools['items']['hooks_run']
     assert set(hmeta) == {shadow, 'claude_toy.gate.claude_toy_gate_waiter'}
     assert all('origin' in one and 'run_first' in one for one in hmeta.values())
-    # Item 10: even the legacy gate addresses are core hook machinery, never a project tool.
+    # Item 10: even the legacy addresses are core hook machinery, never a project tool.
     assert all(one['origin'] == 'layer' for one in hmeta.values())
     # the Overview tool counts read the same exclusion
     ov = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
     assert ov['runs'] == 1 and ov['failures'] == 0
     # the page has a declared place for the collapsed group
-    widget = next(w for w in tools['widgets'] if w['id'] == 'core_gates')
+    widget = next(w for w in tools['widgets'] if w['id'] == 'core_hooks')
     assert widget['type'] == 'table' and widget['items'] == 'hooks_run'
-    assert 'core_gates' in tools['layout']['below']
+    assert 'core_hooks' in tools['layout']['below']
     # the old keys ride one release as aliases of the same values
     assert tools['items']['gates'] is tools['items']['hooks_run']
     assert agg['metrics']['gate_runs'] == agg['metrics']['hook_runs'] == 2
@@ -1731,7 +1731,7 @@ def test_overview_summarizes_every_section_and_mirror(tmp_path):
     """The six health tiles read the sections they judge; tool_stats_kpi_value mirrors the page.
 
     The redesign (20.12) replaced the 19-number list with six health tiles: integrate
-    lands, gate denies convert, full tests pass, tools fail, searches miss, the human waits.
+    lands, hook denies convert, full tests pass, tools fail, searches miss, the human waits.
     Every tile links to its `page`, carries value and change without a target threshold, and its
     value mirrors from the source section's buckets — the terminal, the acceptance and the page.
     """
@@ -2292,7 +2292,7 @@ def test_model_default_interval_and_meta_fields(tmp_path, monkeypatch):
 
 
 def test_events_page_sits_after_hooks_in_quality():
-    """The Events page: title Events, Quality group, order right after Hooks & gates, with the
+    """The Events page: title Events, Quality group, order right after Hooks, with the
     area-stacked chart and the newest-first items list."""
     from clacoto.tool_.tool_stats import _tool_stats_sections
     sections = _tool_stats_sections()
@@ -2398,7 +2398,7 @@ def test_model_carries_old_keys_as_aliases_of_the_new_ones(tmp_path):
 
 
 def _journal(tmp_path):
-    """A unified event journal: hook timings, gate verdicts, a converted deny, a valve release,
+    """A unified event journal: hook timings, hook verdicts, a converted deny, a valve release,
     a stray fact and two deploy runs (one ok, one failed)."""
     cwd = str(tmp_path / 'proj')
 

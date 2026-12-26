@@ -70,7 +70,7 @@ the move, the name did not ([`api_names.md`](../reference/api_names.md)).
 The `claude_hook_ext_*` family has `pause(session_id)` (detach background work the session
 waits for and return the names), `awaiting(session_id)` (whether a live waiter holds the
 turn), `journal(session_id)` (the journal path when `transcript_path` is absent),
-`temp_scratch(session_id)` (the session's own scratch roots for the shared-temp gate), and
+`temp_scratch(session_id)` (the session's own scratch roots for the shared-temp hook), and
 `usage_signals()` (retro signals for the tool-decisions report). Without an extension,
 `pause` has nothing to detach, `awaiting` is false, `journal` is empty, `temp_scratch`
 returns no roots and `usage_signals` contributes nothing.
@@ -111,6 +111,6 @@ over a duplicate from the walker. The base walker does not know the entry-point 
   hook is a short-lived process, so an extension must stay cheap.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b3beb1ca
+page          574e5a6d
 claude_plugin_ext 4ab65a06
 -->

@@ -3,7 +3,7 @@
 > The same repository supports two installations: a **submodule** in a project
 > ([getting_started.md](getting_started.md)) and a **Claude Code plugin** — once per machine,
 > working across all projects at once. The plugin does not replace the submodule; it closes
-> its "cold start": the `cct find` search and the gates work from the first session, before
+> its "cold start": the `cct find` search and the hooks work from the first session, before
 > any `git submodule add`.
 
 Search: install clacoto claude code plugin, plugin marketplace clacoto, plugin and submodule together, plugin update and removal, plugin gates all projects
@@ -60,8 +60,8 @@ session's PATH does not answer with its old layer; a checkout always answers for
   a local marketplace path must exist.
 * **No `/clacoto:*` commands** — the plugin is installed but not enabled; enable it in
   `/plugin`.
-* **Gates do not fire in a project** — the plugin stays silent outside a Clacoto project by
-  design; set `CLACOTO_PLUGIN_EVERYWHERE=1` if the gates should run in every folder. A
+* **Hooks do not fire in a project** — the plugin stays silent outside a Clacoto project by
+  design; set `CLACOTO_PLUGIN_EVERYWHERE=1` if the hooks should run in every folder. A
   submodule project with its own hooks stays silent to avoid a double check (§6).
 * **A project without the submodule has no project tools** — connect it with
   `/clacoto:setup`; the plugin alone does not bring `.clacoto/tools/`.
@@ -71,11 +71,11 @@ session's PATH does not answer with its old layer; a checkout always answers for
 |                    | submodule + `cct_setup`     | plugin                                   |
 |--------------------|-----------------------------|------------------------------------------|
 | `cct find` from any directory | yes (`cct`) | yes (`cct` in the PATH)                  |
-| gates ("search first", recipe, tool_usage) | in the project settings | across all projects at once |
+| hooks ("search first", recipe, tool_usage) | in the project settings | across all projects at once |
 | the tools of **this project** (`.clacoto/tools/<ns>_/`, `.env`) | yes | no — only the submodule brings them |
 | edits of the universal tools | in a checkout of this repository (`clacoto-tools/`) | no: the plugin cache is read-only |
 
-## 6. There is no doubled gate
+## 6. There is no doubled hook
 
 If a project is already connected as a submodule and its `cct_setup` wrote the hooks into
 settings.json, the plugin copy **does not double** the check: the launcher
@@ -84,11 +84,11 @@ settings.json, the plugin copy **does not double** the check: the launcher
 `~/.claude/settings.json` (by the script name or by the dispatcher group) — if it is, it
 stays silent. The flip side: `cct_setup --claude-hooks` on a machine with the plugin enabled
 (`enabledPlugins: "clacoto@…": true`) does not write the hooks and says why — a second copy
-is not needed. In projects without Clacoto the plugin's gates stay silent altogether: the
+is not needed. In projects without Clacoto the plugin's hooks stay silent altogether: the
 plugin for the whole machine must not block code writing where nobody called it — there only
 a hint at the start of a session remains.
 
-Want the gates in all folders — that is the plugin's `everywhere` userConfig answer (a
+Want the hooks in all folders — that is the plugin's `everywhere` userConfig answer (a
 checkbox at installation; a stale equivalent — a string in `~/.claude/settings.json`:
 `"env": {"CLACOTO_PLUGIN_EVERYWHERE": "1"}`). What to run the hooks with — the `python`
 userConfig (a stale equivalent — `CLACOTO_PLUGIN_PYTHON`); without an answer —
@@ -148,7 +148,7 @@ on the path only for an enabled plugin (`enabledPlugins` in the settings), and t
 address from a floor is composed regardless of enabling. A plugin without a dependency on
 clacoto gets no floor — the layer does not know it.
 
-An example of such a plugin is `clacoto-dsh` (a sub-agent harness: its own hooks, gates, a
+An example of such a plugin is `clacoto-dsh` (a sub-agent harness: its own hooks, checks, a
 board of prompts). It lives in its own repository and its own marketplace
 (`clacoto-dsh@clacoto`); in this repository there is only a pointer string about it.
 
@@ -159,5 +159,5 @@ manifests (`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketp
 so that the Claude Code showcase shows the license without reading the repository.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          89135322
+page          4bb25d11
 -->

@@ -1,13 +1,13 @@
 """Checks for `tool_stats_retro`: the Retro input counters, card items and the embedded report.
 
 The page has one feed for the loop: the core retro store (card records) and the session stream
-(finds, misses, gate denies). The collector counts those streams per day×project and keeps the
-full-text gate/sink/suggestion metadata for the drawers; the decisions themselves come from the
+(finds, misses, hook denies). The collector counts those streams per day×project and keeps the
+full-text hook/sink/suggestion metadata for the drawers; the decisions themselves come from the
 ONE engine, embedded by `tool_stats.py` (not re-derived here). No test reads the machine: the
 inventory, live signals, settled state and shared ranker are stubbed.
 
 Search: tool_stats_retro tests, retro input counters, card retro records per day, records per
-hour, card items by kind, gate groups, time sinks, suggestions, retro decisions embedding.
+hour, card items by kind, hook groups, time sinks, suggestions, retro decisions embedding.
 """
 import time
 
@@ -53,8 +53,8 @@ def test_confident_used_find_is_not_a_signal(monkeypatch):
     assert data == {}
 
 
-def test_miss_registry_and_gate_denies_are_counted(monkeypatch):
-    """Miss rows and gate denies land in their day buckets."""
+def test_miss_registry_and_hook_denies_are_counted(monkeypatch):
+    """Miss rows and hook denies land in their day buckets."""
     now = time.time()
     events = [_find(now - 100, 'convert svg to png batch', hits=(), n=0)]
     miss = [{'t': now - 90, 'step': 'convert svg to png batch', 'session': 's1',
@@ -138,7 +138,7 @@ def test_show_queries_masks_the_sink_and_suggestion_texts():
 
 
 def test_dict_shaped_store_entries_read_their_fields():
-    """Dict-shaped gate, sink and suggestion entries read their fields."""
+    """Dict-shaped hook, sink and suggestion entries read their fields."""
     now = time.time()
     rec = _record(now - 100, items={
         'hook_blocks': [{'hook': 'precheck:lint', 'why': 'ruff'}],
@@ -190,7 +190,7 @@ def test_decisions_report_carries_by_source_and_settle_log():
 
 
 def test_hook_blocks_and_non_reusable_hand_written_alone_create_no_decision():
-    """Gate blocks and non-reusable hand-written rows only add to existing decisions."""
+    """Hook blocks and non-reusable hand-written rows only add to existing decisions."""
     now = time.time()
     records = [_record(now - 100, items={
         'gate_blocks': [{'gate': 'precheck:lint', 'why': 'ruff'}],

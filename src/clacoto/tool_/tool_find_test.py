@@ -887,7 +887,7 @@ def test_cli_default_prints_card_and_all_prints_list(monkeypatch, capsys):
 # ————— the lazy semantic top-up —————
 
 
-def test_semantic_needed_weighs_the_gate():
+def test_semantic_needed_weighs_the_threshold():
     """The top-up threshold: called when there are fewer hits than a card or the answer is weak; force — always."""
     strong = [_rec(f'g_{n}', f'g_/g_{n}.py') for n in range(3)]
     assert not tool_find_semantic_needed(strong)              # the card is full and confident — we spare the model

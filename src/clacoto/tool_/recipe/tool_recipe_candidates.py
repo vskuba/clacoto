@@ -235,7 +235,7 @@ def tool_recipe_candidates_scan() -> dict:
 
 def tool_recipe_candidates_auto(scan: dict | None = None) -> list:
     """The `--auto` list: candidates run TOOL_RECIPE_CANDIDATE_AUTO_MIN+ times, not assembled,
-    not dismissed. Resolvability is the saver's own gate — it refuses an unresolvable chain and
+    not dismissed. Resolvability is the saver's own check — it refuses an unresolvable chain and
     prints why, so `--auto` says what it skipped instead of silently dropping it.
 
     Search: auto save recipe candidates threshold, candidates for auto save

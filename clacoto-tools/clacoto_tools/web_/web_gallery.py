@@ -108,10 +108,10 @@ async def web_gallery_download(items: list[dict], out: str,
                                  headers={'User-Agent': WEB_GALLERY_UA}) as c:
         sem = asyncio.Semaphore(concurrency)
 
-        async def gated(b):
+        async def limited(b):
             async with sem:
                 return await one(c, b)
-        res = await asyncio.gather(*[gated(b) for b in items])
+        res = await asyncio.gather(*[limited(b) for b in items])
     rows = [r for r in res if r and 'err' not in r]
     errs = [{'err': r['err']} for r in res if r and 'err' in r]
     if rows:

@@ -755,7 +755,7 @@ def _clacoto_hook_journal_decision(name: str, entry: dict, event: str, kind: str
     """One `hook.decision` journal event beside the merged answer — the verdict, never the body.
 
     The dispatcher is the one place that sees every check's raw answer, so the journaling
-    lives here instead of in each gate. What lands: the check's name, the verdict
+    lives here instead of in each hook. What lands: the check's name, the verdict
     (`deny`; `cancel_once` for a row whose deny is the one cancel of the episode; `allow`;
     `ask`; `second_try` for the silent pass that follows a `cancel_once` on the same call),
     the event, the decision target (`key`: a written path, or a command reduced to

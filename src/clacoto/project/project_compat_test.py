@@ -1,7 +1,7 @@
 """`project_compat_test`: the rename hides nothing and asks no edit of the consumers.
 
 Three plots. The new `.clacoto/` must be visible to every reader: the walk, the search, the tool
-inventory, the statistics, the "instead of this" gate, `pytest .clacoto` and the code map — a dot
+inventory, the statistics, the "instead of this" check, `pytest .clacoto` and the code map — a dot
 folder is invisible to walks by default, and that is the trap of a rename. The old layout
 (`project_ai/`, `src/`, `py_modules/`) must work as it is: live projects migrate later, one by one.
 The alias names (env, variables, the entry) resolve in both directions. And git does not ignore
@@ -89,28 +89,30 @@ class TestDotFolderIsVisible:
                         'bin/project_ai report run'):
             assert any(one[0] == 'bin:report' for one in tool_cost_detect(command)), command
 
-    def test_gate_tool_exists_is_blind_to_layer_but_not_to_dot_folder(self, tmp_path,
+    def test_hook_tool_exists_is_blind_to_layer_but_not_to_dot_folder(self, tmp_path,
                                                                       monkeypatch):
-        from clacoto.hook_.claude_hook import claude_hook_tool_exists_check as gate
+        """The tool-exists hook skips the layer paths and blocks the dot-folder one."""
+        from clacoto.hook_.claude_hook import claude_hook_tool_exists_check as hook
 
         def fake(code, root=None):
             return [{'module': 'hello_.hello_world', 'funcs': ['hello_world_greet']}]
 
-        monkeypatch.delenv(gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, raising=False)
-        monkeypatch.setattr(gate, 'tool_instead', fake)
+        monkeypatch.delenv(hook.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, raising=False)
+        monkeypatch.setattr(hook, 'tool_instead', fake)
         code = 'def grab():\n    """Grabs a page through playwright."""\n'
         for path in ('clacoto/tool_/x.py', 'py_modules/tool_/x.py',
                      str(tmp_path / 'checkout/py_modules/tool_/x.py')):
-            assert gate.claude_hook_tool_exists_check_verdict(path, code,
+            assert hook.claude_hook_tool_exists_check_verdict(path, code,
                                                       seen_path=tmp_path / 'seen.json',
                                                       now=1.0)['block'] is False, path
         for path in (f'{CLACOTO_DIR}/grab_/grab_page.py',
                      f'{CLACOTO_LEGACY_DIR}/grab_/grab_page.py'):
-            got = gate.claude_hook_tool_exists_check_verdict(path, code,
+            got = hook.claude_hook_tool_exists_check_verdict(path, code,
                                                      seen_path=tmp_path / 'seen2.json', now=1.0)
             assert got['block'] is True and got['found'], path
 
-    def test_gate_find_first_recognizes_legacy_entry(self):
+    def test_hook_find_first_recognizes_legacy_entry(self):
+        """The find-first hook recognizes every legacy search entry."""
         from clacoto.hook_.claude_hook.claude_hook_find_first import CLAUDE_HOOK_FIND_FIRST_SEARCH
 
         for command in (f'{CLACOTO_ENTRY} find x', f'{CLACOTO_LEGACY_ENTRY} find x',

@@ -132,17 +132,17 @@ def fake(monkeypatch):
     return _Fake(monkeypatch)
 
 
-def test_records_and_gates_in_table_order_shows_last(fake):
+def test_records_and_blocking_hooks_in_table_order_shows_last(fake):
     """Shows answer after everything else — they speak about what the checks decided.
 
     Search: dispatcher order records gates first shows last
     """
-    fake.add('late_record', kind='record').add('quiet_gate').add('speaker', kind='show') \
-        .event('UserPromptSubmit', '', 'speaker', 'quiet_gate', 'late_record')
+    fake.add('late_record', kind='record').add('quiet_hook').add('speaker', kind='show') \
+        .event('UserPromptSubmit', '', 'speaker', 'quiet_hook', 'late_record')
 
     outcome = ch.clacoto_hook_run('UserPromptSubmit', '', {'hook_event_name': 'UserPromptSubmit'})
 
-    assert fake.calls == ['quiet_gate', 'late_record', 'speaker']
+    assert fake.calls == ['quiet_hook', 'late_record', 'speaker']
     assert outcome['skipped'] == {} and outcome['answer'] == {}
 
 
@@ -171,8 +171,8 @@ def test_a_whole_table_says_nothing_about_drift(fake, capsys):
     assert capsys.readouterr().err == ''
 
 
-def test_gate_answer_speaks_and_record_silent(fake):
-    """A gate's block reason reaches the merged answer; a silent record adds nothing."""
+def test_hook_answer_speaks_and_record_silent(fake):
+    """A hook's block reason reaches the merged answer; a silent record adds nothing."""
     fake.add('journal', kind='record').add('stopper',
                                            answers={'decision': 'block', 'reason': 'stop here'}) \
         .event('Stop', '', 'journal', 'stopper')
@@ -190,7 +190,7 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
     blew their wall-time ceilings (median total ≈ 2 377 ms) — the only hook that can grow the
     toolbox must be evaluated FIRST, so even a sibling that dies over its cap cannot delay it.
 
-    Search: stop row loop first slow sibling, record ceiling starvation loop gate
+    Search: stop row loop first slow sibling, record ceiling starvation loop hook
     """
     calls = []
     armed, cut = _fake_signal_timing(monkeypatch)
@@ -200,7 +200,7 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
         setattr(module, func_name, body)
         monkeypatch.setitem(sys.modules, module_name, module)
 
-    def loop_gate(data):
+    def loop_hook(data):
         calls.append('loop')
         return {'decision': 'block', 'reason': 'loop spoke'}
 
@@ -209,9 +209,9 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
         cut()                                # the 20 ms ceiling fires inside the record
         return {'systemMessage': 'never lands'}
 
-    _stub('fake_stop_loop', 'loop_gate', loop_gate)
+    _stub('fake_stop_loop', 'loop_hook', loop_hook)
     _stub('fake_stop_slow', 'slow_record', slow_record)
-    checks = {'loop': {'file': 'hooks/x.py', 'module': 'fake_stop_loop', 'func': 'loop_gate',
+    checks = {'loop': {'file': 'hooks/x.py', 'module': 'fake_stop_loop', 'func': 'loop_hook',
                        'tools': (), 'kind': 'gate', 'budget_ms': 100},
               'slow': {'file': 'hooks/y.py', 'module': 'fake_stop_slow', 'func': 'slow_record',
                        'tools': (), 'kind': 'record', 'budget_ms': 100}}
@@ -242,24 +242,24 @@ def test_stop_row_loop_runs_first_in_the_real_wiring():
     assert set(row) == {'loop', 'stray_file', 'outcome_draft', 'outcome'}
 
 
-def test_first_deny_stops_gates_and_shows_records_still_run(fake):
-    """The first deny wins: later gates and shows are skipped, the bookkeeping still goes.
+def test_first_deny_stops_blocking_hooks_and_shows_records_still_run(fake):
+    """The first deny wins: later hooks and shows are skipped, the bookkeeping still goes.
 
-    Search: first deny wins gates skipped records still run
+    Search: first deny wins hooks skipped records still run
     """
     fake.add('before_record', kind='record') \
         .add('denier', answers={'decision': 'block', 'reason': 'the first'}) \
         .add('after_record', kind='record') \
-        .add('later_gate', answers={'decision': 'block', 'reason': 'too late'}) \
+        .add('later_hook', answers={'decision': 'block', 'reason': 'too late'}) \
         .add('explainer', kind='show', answers={'systemMessage': 'why it stopped'}) \
         .event('UserPromptSubmit', '', 'before_record', 'denier', 'after_record',
-               'later_gate', 'explainer')
+               'later_hook', 'explainer')
 
     outcome = ch.clacoto_hook_run('UserPromptSubmit', '', {'hook_event_name': 'UserPromptSubmit'})
 
-    assert fake.calls == ['before_record', 'denier', 'after_record']       # no gate, no show after the deny
+    assert fake.calls == ['before_record', 'denier', 'after_record']       # no hook, no show after the deny
     assert outcome['answer'] == {'decision': 'block', 'reason': 'the first'}
-    assert outcome['skipped']['later_gate'] == 'the event is already stopped'
+    assert outcome['skipped']['later_hook'] == 'the event is already stopped'
     assert outcome['skipped']['explainer'] == 'the event is already stopped'
 
 
@@ -583,10 +583,10 @@ def test_a_record_under_an_off_ceiling_runs_to_its_end(fake, monkeypatch):
     assert 'slowish' not in outcome['skipped']
 
 
-def test_the_ceiling_of_a_record_never_cuts_a_gate(fake, monkeypatch):
+def test_the_ceiling_of_a_record_never_cuts_a_hook(fake, monkeypatch):
     """Gates wait to their end: a deny is worth the wait, only a record is expendable.
 
-    Search: gate never cut record ceiling deny worth waiting
+    Search: hook never cut record ceiling deny worth waiting
     """
     armed, _cut = _fake_signal_timing(monkeypatch)
 
@@ -724,7 +724,7 @@ def test_events_rows_match_the_hooks_json():
 
 # What the retired group dispatcher called, frozen here at the retirement. The parity below is
 # against this table and not against a memory of it: if a row of `CLACOTO_HOOK_CHECKS` starts
-# calling another function, or answers a tool the group never answered, the move changed a gate.
+# calling another function, or answers a tool the group never answered, the move changed a hook.
 RETIRED_ROUTE_CALLS = {
     'find_first': ('clacoto.hook_.claude_hook.claude_hook_find_first',
                    'claude_hook_find_first', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')),
@@ -756,7 +756,7 @@ def test_parity_the_moved_checks_are_the_same_functions_on_the_same_tools():
 def test_parity_find_first_holds_the_write_the_group_route_held(tmp_path, monkeypatch):
     """The payload `pre-write` cancelled with code 2: the dispatcher denies it in the same words.
 
-    Search: parity search first gate write deny same words code 2
+    Search: parity search first hook write deny same words code 2
     """
     from clacoto.hook_.claude_hook.claude_hook_find_first import CLAUDE_HOOK_FIND_FIRST_PASS
 
@@ -793,7 +793,7 @@ def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path
     said = _old_route('clacoto.hook_.claude_hook.claude_hook_find_first',
                       'claude_hook_find_first', payload)
     # The derived wiring stands `find_first` in its own row of all its tools; the
-    # every: run keeps it ahead of the Bash gates, as the group route held it.
+    # every: run keeps it ahead of the Bash hooks, as the group route held it.
     outcome = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit|Bash',
                                   payload)
 
@@ -806,7 +806,7 @@ def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path
 def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_path, monkeypatch):
     """The `pre-bash` cancel-once: denied once in the same words, the repeat goes through.
 
-    Search: parity stray file gate cancels once second attempt gate spot dir
+    Search: parity stray file hook cancels once second attempt hook spot dir
     """
     import shutil
     import subprocess
@@ -815,7 +815,7 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
     from clacoto.hook_.claude_hook.claude_hook_stray_file import CLAUDE_HOOK_STRAY_FILE_PASS
 
     monkeypatch.delenv(CLAUDE_HOOK_STRAY_FILE_PASS, raising=False)
-    # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/rule/pattern_hook.md).
+    # ⚠ Under /var/tmp, not /tmp: the hook exempts /tmp/** by design (docs/rule/pattern_hook.md).
     base = Path(tempfile.mkdtemp(prefix='parity_stray_', dir='/var/tmp'))
     repo = base / 'proj'
     repo.mkdir()
@@ -842,15 +842,15 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
         shutil.rmtree(base, ignore_errors=True)
 
 
-def test_parity_the_deploy_segment_valve_releases_only_the_deploy_gate(monkeypatch, tmp_path):
-    """The valve written before the command — `CLAUDE_GATE_DEPLOY_PASS=1 git push` — frees one gate.
+def test_parity_the_deploy_segment_valve_releases_only_the_deploy_hook(monkeypatch, tmp_path):
+    """The valve written before the command — `CLAUDE_GATE_DEPLOY_PASS=1 git push` — frees one hook.
 
-    Search: parity deploy command prefix valve segment releases one gate bash
+    Search: parity deploy command prefix valve segment releases one hook bash
     """
     from clacoto.hook_.claude_hook.claude_hook_policy import CLAUDE_HOOK_POLICY_SPOT_DIR
 
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.setenv(CLAUDE_HOOK_POLICY_SPOT_DIR, str(tmp_path / 'gates'))
+    monkeypatch.setenv(CLAUDE_HOOK_POLICY_SPOT_DIR, str(tmp_path / 'hooks'))
 
     held = ch.clacoto_hook_run('PreToolUse', 'Bash',
                                {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
@@ -861,9 +861,9 @@ def test_parity_the_deploy_segment_valve_releases_only_the_deploy_gate(monkeypat
                                     'tool_input': {'command': 'CLAUDE_GATE_DEPLOY_PASS=1 git push origin main'},
                                     'cwd': str(tmp_path), 'session_id': 't'})
 
-    assert 'deploy' not in held['skipped'], 'without the valve the gate ran its own verdict'
+    assert 'deploy' not in held['skipped'], 'without the valve the hook ran its own verdict'
     assert released['skipped']['deploy'] == 'valve CLAUDE_HOOK_DEPLOY_PASS is open'
-    assert released['answer'] == {}, 'a released gate adds nothing — the route answered code 0 and silence'
+    assert released['answer'] == {}, 'a released hook adds nothing — the route answered code 0 and silence'
 
 
 # --- live: the migrated events through `hooks/hook.sh`, a fake project, a temp HOME ---
@@ -961,35 +961,35 @@ class TestJournaling:
         journal = tmp_path / 'events.jsonl'
         monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
 
-        fake.add('write_gate', tools=('Write',),
+        fake.add('write_hook', tools=('Write',),
                  answers={'permissionDecision': 'deny', 'permissionDecisionReason': 'search first'}) \
-            .event('PreToolUse', 'Write', 'write_gate')
+            .event('PreToolUse', 'Write', 'write_hook')
         ch.clacoto_hook_run('PreToolUse', 'Write', {
             'hook_event_name': 'PreToolUse', 'tool_name': 'Write', 'cwd': '/x',
             'tool_input': {'file_path': '/x/y.py', 'content': 'the whole file BODYTEXT'}})
 
-        fake.add('open_gate', tools=('Bash',), valve='FAKE_OPEN_VALVE').event(
-            'PreToolUse', 'Bash', 'open_gate')
+        fake.add('open_hook', tools=('Bash',), valve='FAKE_OPEN_VALVE').event(
+            'PreToolUse', 'Bash', 'open_hook')
         monkeypatch.setenv('FAKE_OPEN_VALVE', '1')
         ch.clacoto_hook_run('PreToolUse', 'Bash', {
             'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
             'tool_input': {'command': 'git push'}})
 
-        fake.add('yes_gate', tools=('Bash',), valve='FAKE_GATE_VALVE',
+        fake.add('yes_hook', tools=('Bash',), valve='FAKE_HOOK_VALVE',
                  answers={'hookSpecificOutput': {'hookEventName': 'PreToolUse',
                                                  'permissionDecision': 'allow',
                                                  'permissionDecisionReason':
-                                                     'released by FAKE_GATE_VALVE'}}).event(
-            'PostToolUse', 'Bash', 'yes_gate')
+                                                     'released by FAKE_HOOK_VALVE'}}).event(
+            'PostToolUse', 'Bash', 'yes_hook')
         ch.clacoto_hook_run('PostToolUse', 'Bash', {
             'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
             'tool_input': {'command': 'git push'}})
 
         got = [(one['payload']['hook'], one['payload']['verdict'], one['payload']['key'],
                 one['payload']['valve_used']) for one in _journal_rows(journal)]
-        assert got == [('write_gate', 'deny', '/x/y.py', ''),
-                       ('open_gate', 'allow', 'git', 'FAKE_OPEN_VALVE'),
-                       ('yes_gate', 'allow', 'git', 'FAKE_GATE_VALVE')]
+        assert got == [('write_hook', 'deny', '/x/y.py', ''),
+                       ('open_hook', 'allow', 'git', 'FAKE_OPEN_VALVE'),
+                       ('yes_hook', 'allow', 'git', 'FAKE_HOOK_VALVE')]
         assert 'BODYTEXT' not in journal.read_text(encoding='utf-8')   # a file body is not a key
 
     def test_silent_passes_crashes_and_speech_write_no_decision(self, fake, tmp_path, monkeypatch):
@@ -1037,11 +1037,11 @@ class TestJournaling:
         monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
         monkeypatch.setenv(ch.CLACOTO_HOOK_TIMING_ENV, '1')
 
-        fake.add('gatekeeper', answers={'permissionDecision': 'deny',
+        fake.add('stopper', answers={'permissionDecision': 'deny',
                                         'permissionDecisionReason': 'no'}, tools=('Bash',)) \
             .add('seconder', tools=('Bash',)) \
             .add('whisperer', kind='record', tools=('Bash',)) \
-            .event('PreToolUse', 'Bash', 'gatekeeper', 'seconder', 'whisperer')
+            .event('PreToolUse', 'Bash', 'stopper', 'seconder', 'whisperer')
         _feed(monkeypatch, {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
                             'session_id': 'sess-2',
                             'tool_input': {'command': 'echo BODYTEXT git'}})
@@ -1053,7 +1053,7 @@ class TestJournaling:
         assert len(timing) == 1
         payload = timing[0]['payload']
         assert payload['event'] == 'PreToolUse:Bash' and timing[0]['session'] == 'sess-2'
-        assert set(payload['timings']) == {'gatekeeper', 'whisperer'}
+        assert set(payload['timings']) == {'stopper', 'whisperer'}
         assert all(one >= 0 for one in payload['timings'].values())
         assert payload['total_ms'] >= 0 and payload['budget_ms'] == 300.0
         assert payload['skipped'] == {'seconder': 'the event is already stopped'}
@@ -1129,7 +1129,7 @@ def test_extension_module_tables_run_through_the_public_entry(tmp_path, monkeypa
 
     The module below stands for a real extension: its `CLACOTO_EXT_HOOK_CHECKS`/`_EVENTS`
     have the base's shape but name the extension's own checks. The base's registration must
-    stand aside — `fake` wires a loud gate under the same `(event, matcher)` of the base's
+    stand aside — `fake` wires a loud hook under the same `(event, matcher)` of the base's
     globals, and the run must never reach it.
     """
     dispatch = _extension_tables_module(tmp_path, monkeypatch)
@@ -1233,7 +1233,7 @@ def _transcript(tmp_path, calls: list) -> str:
     """A session transcript of `[(tool, input, seconds ago)]`, the shape Claude Code writes."""
     from datetime import datetime, timezone
 
-    now = time.time()        # the real now: the gate measures the window against it
+    now = time.time()        # the real now: the hook measures the window against it
     path = tmp_path / 'session.jsonl'
     rows = [{'type': 'user', 'message': {'content': 'hello'},
              'timestamp': datetime.fromtimestamp(now - 9999, tz=timezone.utc).isoformat().replace('+00:00', 'Z')}]

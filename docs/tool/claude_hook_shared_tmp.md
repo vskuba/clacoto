@@ -1,17 +1,17 @@
-# Shared-temp gate — refuse a delete that sweeps other sessions' test roots
+# Shared-temp hook — refuse a delete that sweeps other sessions' test roots
 
 > `/tmp` is one directory for every session on the machine, and its top level holds live
-> test roots. This `PreToolUse` gate reads a `Bash` command as argv and refuses a delete of
+> test roots. This `PreToolUse` hook reads a `Bash` command as argv and refuses a delete of
 > the shared temp family; it never deletes anything itself.
 
-Search: shared temp gate, delete test roots, /tmp family delete, temp scratch gate
+Search: shared temp gate, delete test roots, /tmp family delete, temp scratch hook
 
 ## 1. Purpose
 
 `src/clacoto/hook_/claude_hook/claude_hook_shared_tmp.py` protects the shared temp roots
 from a cleanup that reaches another session's live runs. The families are
 `clacoto-tests-sandbox-*` and `pytest-of-*`; the roots are `/tmp`, `/var/tmp` and the
-machine's `tempfile.gettempdir()`. The gate shows the session's own scratch instead of
+machine's `tempfile.gettempdir()`. The hook shows the session's own scratch instead of
 sweeping the shared one. Its note is a
 widget (`claude_hook_shared_tmp_widget`) drawn plain by `widget_plain`.
 
@@ -63,7 +63,7 @@ It ends with the valve instruction
 `To run the command once anyway, prefix it with CLAUDE_HOOK_SHARED_TMP_PASS=1.`
 
 The valve is read in both forms: the environment or a leading assignment on the command.
-The gate returns `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}` on a
+The hook returns `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}` on a
 block. The shared valve and memory policy are in
 [`claude_hook_policy.md`](claude_hook_policy.md).
 
@@ -73,11 +73,11 @@ block. The shared valve and memory policy are in
   a variable whose value is not in the hook environment are invisible.
 - A family name under the scratchpad is refused even when the path also looks like a
   personal scratch file, because the family check runs first.
-- A literal path outside a family is allowed; the gate does not look inside ordinary work.
+- A literal path outside a family is allowed; the hook does not look inside ordinary work.
 - The environment roots are read from the hook process, not from the command's future
   environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4c07c884
-claude_hook_shared_tmp d808a2c2
+page          567d8ebf
+claude_hook_shared_tmp 7c0cea1b
 -->

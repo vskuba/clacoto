@@ -1,5 +1,5 @@
 """
-Pinned dependencies: the uv lock, its exported requirements, and the drift gate.
+Pinned dependencies: the uv lock, its exported requirements, and the drift check.
 
 Search: pin dependencies uv lock, export pinned requirements, lock drift check, deps changed lock
 stale, regenerate uv lock and export, requirements-pinned install.
@@ -11,11 +11,11 @@ The fix is a committed `uv.lock` per repository that has dependencies, plus a co
 instead of the unpinned floors. This module owns the mechanic:
 
 * `deploy_lock_regenerate(root, ...)` runs `uv lock` then `uv export` to refresh both files;
-* `deploy_lock_drift(base)` is the precheck `lock` gate: a dependency declaration that changed
+* `deploy_lock_drift(base)` is the precheck `lock` check: a dependency declaration that changed
   without the lock being regenerated is a `stop` (the pin would silently drift), and a lock that
   changed without the export being refreshed is a `stop` too (the installer reads the export).
 
-The drift gate is pure file and git reads — it never invokes uv, so it runs anywhere the precheck
+The drift check is pure file and git reads — it never invokes uv, so it runs anywhere the precheck
 runs. Regeneration is the only half that needs uv on PATH.
 
     PYTHONPATH=src:. python -m clacoto.deploy_.deploy_lock .            # regenerate lock + export
@@ -33,7 +33,7 @@ from clacoto_tools.git_.git_ref import git_ref_default_branch
 DEPLOY_LOCK_FILE = 'uv.lock'
 DEPLOY_LOCK_EXPORT = 'requirements-pinned.txt'
 
-# The dependency declarations watched by the drift gate: the project manifest, the legacy setup
+# The dependency declarations watched by the drift check: the project manifest, the legacy setup
 # script, the workspace member manifest of the monorepo (`clacoto-tools/`), and every requirements
 # half. A change to any of them must carry a regenerated lock.
 DEPLOY_LOCK_MANIFESTS = ('pyproject.toml', 'setup.py', 'clacoto-tools/pyproject.toml')

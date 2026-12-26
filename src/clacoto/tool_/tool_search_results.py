@@ -30,7 +30,7 @@ _RERANK_FALLBACK = [
                 'report.',
      'run': 'python3 -m clacoto.deploy_.deploy_integrate'},
     {'tool': 'clacoto.hook_.claude_hook.claude_hook_deploy', 'label': 'claude_hook_deploy',
-     'summary': "The gate's answer on the command about to run.",
+     'summary': "The hook's answer on the command about to run.",
      'run': 'python3 -m clacoto.hook_.claude_hook.claude_hook_deploy'},
 ]
 
@@ -68,7 +68,7 @@ def tool_search_results_cases(journal: list | None = None, now: float | None = N
         _case_more(journal),
         _case_semantic(),
         _case_hook_points(live_steps.get('search') or {}),
-        _case_gate(),
+        _case_hook(),
         _case_rerank(live_steps.get('rerank') or {}, live_steps.get('outcome') or {}, shows),
         _case_none_fits(live_steps.get('rerank') or {}, journal),
     ]
@@ -276,10 +276,10 @@ def _case_hook_points(search):
                  rows)
 
 
-def _case_gate():
+def _case_hook():
     rows = [
         {'kind': 'out',
-         'text': 'Cancelled by the "search first" gate: the move touches code, and in '
+         'text': 'Cancelled by the "search first" hook: the move touches code, and in '
                  'the last hour'},
         {'kind': 'out',
          'text': 'the session did not ask the tool search (the CLAUDE.md rule, "0 searches").'},
@@ -291,7 +291,7 @@ def _case_gate():
          'text': '    cct tool_.tool_find_steps "step, then step; otherwise step"   '
                  '# a task of several actions'},
     ]
-    return _case('gate', 'Search-first gate — the call is held until the search', 'PreToolUse', 'works',
+    return _case('hook', 'Search-first hook — the call is held until the search', 'PreToolUse', 'works',
                  'A code write or a foreign-machine command is cancelled while the session has '
                  'not searched in the last hour; the block tells the agent how to pass.',
                  rows)

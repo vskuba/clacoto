@@ -1,7 +1,7 @@
-"""The search-memory confirmation gate on Stop: an unconfirmed outcome draft holds the turn once,
+"""The search-memory confirmation hook on Stop: an unconfirmed outcome draft holds the turn once,
 handing the agent the exact `cct find --note` commands so the confirmation loop closes.
 
-Search: outcome confirmation gate, stop block unconfirmed draft, the memory note gate.
+Search: outcome confirmation gate, stop block unconfirmed draft, the memory note hook.
 Documentation: claude_hook_outcome
 
 A Stop hook's `systemMessage` reaches the HUMAN only — the agent never sees it, so a show cannot
@@ -12,27 +12,27 @@ with its exact `cct find --note "<query>" "<Field>: ..."` command, and the closi
 confirm or correct each in one line, or answer `skip` — then stop.
 
 Silent (the turn ends) when:
-* `stop_hook_active` — a Stop already in a hook loop, so the gate can never re-trigger itself;
+* `stop_hook_active` — a Stop already in a hook loop, so the hook can never re-trigger itself;
 * a DSH subagent/card session — the retro block already carries the outcome (detected the same way
   the journal marks DSH shells: `tool_usage`'s synthetic origin);
 * outside a `.clacoto/` project, or under `TOOL_USAGE_OFF=1` — `outcome_draft_block` returns '';
 * the valve `CLAUDE_HOOK_OUTCOME_PASS` is open.
 
 A draft is marked shown before the reason is returned, so each draft blocks once only. Failure-soft:
-any error returns `{}` — a gate that cannot read the store never holds the turn.
+any error returns `{}` — a hook that cannot read the store never holds the turn.
 """
 
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 100,
         'valve': 'CLAUDE_HOOK_OUTCOME_PASS'}
 
-# The valve: the environment variable that removes this gate entirely.
+# The valve: the environment variable that removes this hook entirely.
 CLAUDE_HOOK_OUTCOME_PASS = 'CLAUDE_HOOK_OUTCOME_PASS'
 
 
 def claude_hook_outcome(event: dict) -> dict:
     """The confirmation verdict on Stop: a block with the note commands, or `{}` to release the turn.
 
-    Search: outcome gate entry, stop block reason, the note confirmation gate answer.
+    Search: outcome hook entry, stop block reason, the note confirmation hook answer.
 
     Reads the event's cwd and session id; `outcome_draft_block` (lazy import) returns the reason
     (at most three draft lines plus the confirm/skip instruction) and marks the drafts shown.
@@ -46,7 +46,7 @@ def claude_hook_outcome(event: dict) -> dict:
         return {}
     session = str(event.get('session_id') or '')
     cwd = str(event.get('cwd') or '')
-    if _outcome_gate_dsh(session, cwd):
+    if _outcome_hook_dsh(session, cwd):
         return {}
     from clacoto.tool_.outcome.outcome_draft import (                       # the layer: at call time
         outcome_draft_block_with_lines, outcome_draft_widget)
@@ -64,13 +64,13 @@ def claude_hook_outcome(event: dict) -> dict:
                                    details='\n'.join(str(one) for one in lines))
 
 
-def _outcome_gate_dsh(session: str, cwd: str) -> bool:
+def _outcome_hook_dsh(session: str, cwd: str) -> bool:
     """Whether this is a DSH subagent/card session — the journal's own synthetic-origin marking.
 
-    The retro block of a DSH card already carries the outcome, so the confirmation gate stays silent
+    The retro block of a DSH card already carries the outcome, so the confirmation hook stays silent
     there. Reuses `tool_usage`'s marking: the record-level rules (a `continuous-` board session, a
     `.claude/worktrees/dsh-*` card worktree) and the environment marker (a DSH agent shell). A probe
-    or smoke origin is not a DSH session — the gate still answers there.
+    or smoke origin is not a DSH session — the hook still answers there.
     """
     from clacoto.tool_.tool_usage import _synthetic_origin_env, tool_usage_synthetic_origin
     return (tool_usage_synthetic_origin(session, cwd).startswith('dsh')

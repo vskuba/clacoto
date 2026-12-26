@@ -35,7 +35,7 @@ uses its manifest's own subject `claude_<name>_` with the same grammar.
 
 ## 3. Where it lives
 
-The layer's hooks are under `src/clacoto/hook_/claude_hook/**` (gates in `gate/`), an
+The layer's hooks are under `src/clacoto/hook_/claude_hook/**` (the old `gate/` alias lives beside them), an
 extension's under its own `src/<package>/hook_/claude_<name>/**`. The next-door
 test is `<stem>_test.py`. The dispatcher is in `src/clacoto/clacoto/clacoto_hook.py`; the
 registration is `HOOKS` in `src/<package>/hook_/hook.py`, one place in every package — one `HookRecord` per `(name, event)`,
@@ -180,5 +180,5 @@ The registration moves with the hook: a `HookRecord` for its `(name, event)` lan
 [`pattern_hook_budget.md`](pattern_hook_budget.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b7d6e5c3
+page          f48c991e
 -->

@@ -17,7 +17,7 @@ NOW = tool_stable_test_clock_now()
 
 
 def test_is_hook_reads_the_kind_from_the_record_not_the_name():
-    """A gate is a gate by its record, not by a `gate` in its address: the new stem counts,
+    """A hook is known by its record, not by a `gate` in its address: the new stem counts,
     a show hook does not, and last month's journal addresses keep counting too."""
     assert _tool_stats_is_hook('claude_hook.claude_hook_deploy') is True
     assert _tool_stats_is_hook('claude_hook.claude_hook_tool_shadow') is True
@@ -28,7 +28,7 @@ def test_is_hook_reads_the_kind_from_the_record_not_the_name():
 
 def test_is_hook_still_counts_old_journal_addresses():
     """The journals of the last months carry the old `gate` folder and the old stem; the
-    statistics must keep counting those runs as gates, exactly as before the rename."""
+    statistics must keep counting those runs as hooks, exactly as before the rename."""
     assert _tool_stats_is_hook('claude_hook.gate.claude_hook_gate_deploy') is True
     assert _tool_stats_is_hook('claude_hook.gate.claude_hook_tool_shadow') is True
     assert _tool_stats_is_hook('claude_hook.gate.claude_gate_find_first') is True
@@ -104,7 +104,7 @@ def _run_inputs(root):
          'payload': {'event': 'PreToolUse', 'total_ms': 12.0, 'budget_ms': 100.0,
                      'timings': {'check_a': 5.0}}},
         {'t': t, 'kind': 'hook.decision', 'session': 's1', 'cwd': root,
-         'payload': {'hook': 'no_commit_gate', 'verdict': 'deny', 'key': 'k1'}},
+         'payload': {'hook': 'no_commit_hook', 'verdict': 'deny', 'key': 'k1'}},
         {'t': t, 'kind': 'find.show', 'session': 's1', 'cwd': root,
          'payload': {'query': 'screenshot a page',
                      'lexical': ['clacoto_tools.web_.web_shot']}},

@@ -16,7 +16,7 @@ the handed-out messages are removed, and exactly `expect` of them.
   values (routing_key, exchange, top-level key names, length): values in a DLQ
   lie with live credentials and tokens — they must not go to the terminal;
 * `rabbitmq_purge_drain` — removes exactly `expect` messages, but only after passing
-  the gates (the order — before the first request to the broker):
+  the checks (the order — before the first request to the broker):
   1. the environment is not in `allow_envs` — refusal (prod is opened only by an explicit
      `allow_envs=('prod', ...)` from the caller's side);
   2. the queue name is not a `_dl`-suffix and not `unroutable` — refusal; take
@@ -96,7 +96,7 @@ def rabbitmq_purge_preview(env: str, vhost: str, queue: str, conf: dict,
 def rabbitmq_purge_drain(env: str, vhost: str, queue: str, conf: dict, expect: int,
                         allow_envs: tuple = ('dev', 'stage'),
                         allow_any_queue: bool = False) -> dict:
-    """Remove exactly `expect` messages from a queue; the gates — before the first request.
+    """Remove exactly `expect` messages from a queue; the checks — before the first request.
 
     Search: remove messages from a dlq, clean a dead letter queue, purge queue
 

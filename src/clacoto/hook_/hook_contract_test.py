@@ -12,7 +12,7 @@ from clacoto.hook_.hook_record import HookRecord
 
 
 def test_the_core_hooks_keep_the_contract():
-    """The core's HOOKS pass the contract: every run imports, every gate has a valve."""
+    """The core's HOOKS pass the contract: every run imports, every hook has a valve."""
     assert hook_contract_check(HOOKS) == []
 
 
@@ -35,7 +35,7 @@ def test_kind_and_budget_must_be_known():
         return types.SimpleNamespace(**fields)
 
     assert hook_contract_check([_record(kind='gate', valve='DEMO_PASS')]) == []
-    assert hook_contract_check([raw(kind='gate')])                     # a gate without valve or asks
+    assert hook_contract_check([raw(kind='gate')])                     # a hook without valve or asks
     assert hook_contract_check([raw(kind='odd')])
     assert hook_contract_check([raw(budget_ms=0)])
     assert hook_contract_check([raw(budget_ms=-5)])
@@ -44,8 +44,8 @@ def test_kind_and_budget_must_be_known():
     assert hook_contract_check([raw(budget_ms=60000)]) == []
 
 
-def test_a_gate_needs_a_valve_or_a_reason():
-    """A gate with neither a valve nor an `asks` reason is a finding; either one answers."""
+def test_hook_needs_a_valve_or_a_reason():
+    """A hook with neither a valve nor an `asks` reason is a finding; either one answers."""
     assert hook_contract_check([_record(kind='gate')])
     assert hook_contract_check([_record(kind='gate', valve='DEMO_PASS')]) == []
     assert hook_contract_check([_record(kind='gate', asks='search first')]) == []

@@ -1,7 +1,7 @@
 """
-Tests of the test-sandbox gate (`claude_hook_test_sandbox`).
+Tests of the test-sandbox hook (`claude_hook_test_sandbox`).
 
-A test run for Claude Code is an ordinary `Bash` run, so the gate stands on every command and wakes
+A test run for Claude Code is an ordinary `Bash` run, so the hook stands on every command and wakes
 only on the pytest marks. Checked: what counts as a pytest run and what is only a mention of
 pytest — pytest as an **argv word**, not a substring: a heredoc body, a grep pattern and a comment
 are mentions, a real pytest call outside the sandbox is held — the pass cases (through the wrapper,
@@ -19,7 +19,7 @@ import sys
 
 import pytest
 
-from clacoto.hook_.claude_hook import claude_hook_test_sandbox as gate
+from clacoto.hook_.claude_hook import claude_hook_test_sandbox as hook
 from clacoto.hook_.claude_hook.claude_hook_test_sandbox import (CLAUDE_HOOK_TEST_SANDBOX_PASS,
                                                       claude_hook_test_sandbox_check,
                                                       claude_hook_test_sandbox_format,
@@ -139,21 +139,21 @@ class TestTheFormat:
 
 class TestTheHookAnswer:
     def test_a_pytest_run_is_denied_with_a_reason(self):
-        got = gate.claude_hook_test_sandbox(
+        got = hook.claude_hook_test_sandbox(
             {'tool_name': 'Bash', 'tool_input': {'command': 'pytest src/'}})
 
         assert got['permissionDecision'] == 'deny'
         assert 'tests_sandbox' in got['permissionDecisionReason']
 
     def test_a_run_through_the_wrapper_is_silent(self):
-        got = gate.claude_hook_test_sandbox(
+        got = hook.claude_hook_test_sandbox(
             {'tool_name': 'Bash', 'tool_input': {
                 'command': 'python -m clacoto_tools.tests_.tests_sandbox -- pytest src/'}})
 
         assert got == {}
 
     def test_a_non_run_is_silent(self):
-        got = gate.claude_hook_test_sandbox(
+        got = hook.claude_hook_test_sandbox(
             {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}})
 
         assert got == {}
@@ -161,11 +161,11 @@ class TestTheHookAnswer:
 
 class TestTheCard:
     def test_the_card_says_what_the_wiring_says(self):
-        """The card must agree with the EVENTS table and the valve the gate reads."""
-        assert gate.HOOK['event'] == 'PreToolUse'
-        assert gate.HOOK['matcher'] == 'Bash'
-        assert gate.HOOK['kind'] == 'gate'
-        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_TEST_SANDBOX_PASS
+        """The card must agree with the EVENTS table and the valve the hook reads."""
+        assert hook.HOOK['event'] == 'PreToolUse'
+        assert hook.HOOK['matcher'] == 'Bash'
+        assert hook.HOOK['kind'] == 'gate'
+        assert hook.HOOK['valve'] == hook.CLAUDE_HOOK_TEST_SANDBOX_PASS
 
 
 class TestTheShim:
@@ -175,21 +175,21 @@ class TestTheShim:
         env.pop(PASS, None)
         env['PYTHONPATH'] = os.pathsep.join(sys.path)  # the hook by path must see this checkout
 
-        held = subprocess.run([sys.executable, gate.__file__],
+        held = subprocess.run([sys.executable, hook.__file__],
                               input=json.dumps({'tool_name': 'Bash', 'tool_input': {
                                   'command': 'pytest src/'}}),
                               capture_output=True, text=True, env=env)
         assert held.returncode == 2
         assert 'tests_sandbox' in held.stderr
 
-        quiet = subprocess.run([sys.executable, gate.__file__],
+        quiet = subprocess.run([sys.executable, hook.__file__],
                                input=json.dumps({'tool_name': 'Bash', 'tool_input': {
                                    'command': 'python -m clacoto_tools.tests_.tests_sandbox -- pytest src/'}}),
                                capture_output=True, text=True, env=env)
         assert quiet.returncode == 0
         assert quiet.stdout.strip() == ''
 
-        heredoc = subprocess.run([sys.executable, gate.__file__],
+        heredoc = subprocess.run([sys.executable, hook.__file__],
                                  input=json.dumps({'tool_name': 'Bash', 'tool_input': {
                                      'command': "cat > run.sh <<'EOF'\npytest -q\nEOF"}}),
                                  capture_output=True, text=True, env=env)

@@ -1,10 +1,10 @@
-"""The process's event-loop registry: remember the loop, hold on a gate, cancel a task from a foreign thread.
+"""The process's event-loop registry: remember the loop, hold on an event, cancel a task from a foreign thread.
 
 Search: remember the running event loop, hold the loop on an event gate, cancel an asyncio task from outside the loop
 Documentation: async_background
 
 One set of module variables per process: `async_loop_init` stores the loop at startup,
-`async_waiting_start` holds on the gate, `async_waiting_clear` releases it from any
+`async_waiting_start` holds on the waiting event, `async_waiting_clear` releases it from any
 thread, `async_loop_task_cancel` cancels a registered task by name. Without the init
 call every other function here is a silent no-op.
 """
@@ -41,7 +41,7 @@ def async_loop_init(loop: asyncio.AbstractEventLoop, loop_task, tread_name):
 async def async_waiting_start():
     """Stop — wait until someone calls `async_waiting_clear`.
 
-    Search: pause the asyncio wait until someone clears, hold the loop on an event gate, wait for a signal from another thread
+    Search: pause the asyncio wait until someone clears, hold the loop on an event, wait for a signal from another thread
 
     ⚠ Without `async_loop_init` it returns at once and silently: there is simply
     no waiting event. The event is one per process — a second waiter is released by the same single
@@ -56,7 +56,7 @@ async def async_waiting_start():
 def async_waiting_clear():
     """Lift the pause set by `async_waiting_start` — callable from a foreign thread.
 
-    Search: release the paused wait from another thread, clear the async waiting gate, wake the loop that is waiting
+    Search: release the paused wait from another thread, clear the async waiting event, wake the loop that is waiting
 
     The flag is set through `call_soon_threadsafe`, so the call is safe from where
     the application's event loop does not run.
@@ -77,7 +77,7 @@ def async_waiting_clear():
 def async_waiting_is_active() -> bool:
     """Is the pause set now — `True` until the waiting is released.
 
-    Search: is the async wait set now, check the waiting flag, is the loop paused on the gate
+    Search: is the async wait set now, check the waiting flag, is the loop paused on the event
 
     Returns:
         bool: `False` both when there is no pause and when the module is not initialized —

@@ -176,7 +176,7 @@ def test_committed_tools_manifest_tracks_the_pinned_distribution():
 def test_hooks_table_rows_come_from_both_tables(tmp_path):
     """Kind, budget, tools, wiring and valve render from CHECKS and EVENTS together."""
     out = da.docs_about_hooks(_fake_tree(tmp_path))
-    assert '<code>demo_gate</code>' in out
+    assert '<code>demo_hook</code>' in out
     assert 'gate (cancel once)' in out
     assert '100 ms' in out and 'Write, Edit' in out
     assert 'PreToolUse:Write|Edit' in out
@@ -331,7 +331,7 @@ def test_about_blocks_registered_and_converge(tmp_path):
     findings = [one for one in db.docs_blocks_drift(root) if one['where'] == da.DOCS_ABOUT_PAGE]
     assert findings == []
     text = page.read_text(encoding='utf-8')
-    assert '<div class="stats">' in text and '<code>demo_gate</code>' in text
+    assert '<div class="stats">' in text and '<code>demo_hook</code>' in text
     again = [one for one in db.docs_blocks_regenerate(root) if one['where'] == da.DOCS_ABOUT_PAGE]
     assert all(one['what'] == 'already current' for one in again)
 
@@ -424,13 +424,13 @@ def _fake_tree(root: Path) -> Path:
     core.mkdir(parents=True)
     (core / 'clacoto_hook.py').write_text(
         "CLACOTO_HOOK_CHECKS = {\n"
-        "    'demo_gate': {'kind': 'gate', 'tools': ('Write', 'Edit'), 'budget_ms': 100,\n"
+        "    'demo_hook': {'kind': 'gate', 'tools': ('Write', 'Edit'), 'budget_ms': 100,\n"
         "                  'valve': 'CLAUDE_GATE_DEMO_PASS', 'cancel_once': True},\n"
         "    'demo_record': {'kind': 'record', 'kind_by_event': {'PreToolUse': 'gate'},\n"
         "                    'tools': ('Bash',), 'budget_ms': 400},\n"
         "}\n"
         "CLACOTO_HOOK_EVENTS = {\n"
-        "    ('PreToolUse', 'Write|Edit'): ('demo_gate',),\n"
+        "    ('PreToolUse', 'Write|Edit'): ('demo_hook',),\n"
         "    ('PostToolUse', 'Bash'): ('demo_record',),\n"
         "    ('UserPromptSubmit', ''): ('demo_record',),\n"
         "}\n", encoding='utf-8')

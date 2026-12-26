@@ -149,7 +149,7 @@ but a guess about the future that someone then has to maintain.
 
 The mechanical part (wrappers, dead options of private functions, abstractions with one
 heir, class-as-function) — `python3 -m clacoto.code_.code_overengineering <files|directory>`
-([code overengineering](../tool/code_overengineering.md)); the revision gate calls it over
+([code overengineering](../tool/code_overengineering.md)); the revision check calls it over
 the batch's files itself.
 
 ## 7. Three branches of code placement

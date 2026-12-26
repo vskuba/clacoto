@@ -163,7 +163,7 @@ def _clacoto_settings_journal(changed, who: str) -> None:
                                     'source': row['source_after'], 'shadowed': row['shadowed'],
                                     'env_raw': row['env_raw'], 'reset': row['reset'],
                                     'who': str(who or _CLACOTO_SETTINGS_WHO_CLI)})
-        except Exception:                               # noqa: BLE001 — history, not a gate
+        except Exception:                               # noqa: BLE001 — history, not a check
             pass
 
 

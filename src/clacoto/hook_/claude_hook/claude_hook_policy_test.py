@@ -4,7 +4,7 @@ the choice of the writable place — without a network, live hooks, or a real `~
 
 The memory is an ordinary json under `tmp_path`, the clock — the `now` parameter; the only branch
 where the clock has nowhere to be substituted (`claude_hook_policy_forget`) is checked on a fresh record.
-`_git_gate_dir` is checked under a fictitious git directory in `tmp_path`, not under the
+`_git_hook_dir` is checked under a fictitious git directory in `tmp_path`, not under the
 real repository of the suite.
 """
 import importlib
@@ -111,7 +111,7 @@ def test_spot_prefers_old_spot_dir_spelling(tmp_path, monkeypatch):
     assert claude_hook_policy_spot(tmp_path / 'sub' / 'mem.json') == named / 'mem.json'
 
 
-def test_note_round_trip_keeps_gate_fields(tmp_path):
+def test_note_round_trip_keeps_hook_fields(tmp_path):
     """The written comes back as the checkpoint's field; `at` is set by the memory, not by the caller.
 
     A renamed memory file is not read back: the file lives one day, so the rename costs

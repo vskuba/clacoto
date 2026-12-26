@@ -53,7 +53,7 @@ modules are touched.
 ## 4. Known problems
 
 1. **No `tests.*` events appear** — the journal is off (`TOOL_USAGE_OFF=1`), the process is an
-   xdist worker or a synthetic temp-home child (the universal side gates those out), or the
+   xdist worker or a synthetic temp-home child (the universal side filters those out), or the
    journal target was not captured. Check `CLACOTO_JOURNAL_FILE` and run without xdist.
 2. **A sandboxed suite's events die with the temp home** — the relay must run before the
    wrapper removes the home. An explicit `CLACOTO_JOURNAL_FILE`/`DIR` override points the child
@@ -71,6 +71,6 @@ modules are touched.
    or the project's path bootstrap. Check the metadata above.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cc4926af
-clacoto_tests_seam 658c37ee
+page          e68326f5
+clacoto_tests_seam 43935fdf
 -->

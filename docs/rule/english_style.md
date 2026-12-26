@@ -10,7 +10,7 @@ Search: english style for docstrings and messages, how a docstring opens, search
 Mandatory, in every area:
 
 - **docstrings** of modules, classes, and public functions;
-- **user-facing strings**: CLI output, warning lines, `stderr` notes, gate/hook messages shown
+- **user-facing strings**: CLI output, warning lines, `stderr` notes, hook/check messages shown
   to a human, LLM prompts that produce user-visible text;
 - **docs**: `docs/*.md` of the area;
 - **comments** — the global rule requires English in code comments too.
@@ -66,14 +66,14 @@ def tool_find(query, limit=TOOL_FIND_LIMIT, root=None, roots=None, tests=False):
 - a Russian example query inside an English docstring is fine when it illustrates the ru→en
   fallback (e.g. in `tool_find`, where a Cyrillic query is accepted and translated).
 
-## 5. Gate, hook, and CLI messages
+## 5. Hook, check, and CLI messages
 
 Short and actionable — one line when possible, a maximum of two:
 
 - say what happened and what to do next: `⚠ No fitting tool found for "…"` + a line telling
   the reader to take a namespace from the map and ask again;
 - no decoration, no apology, no filler; the mark (`⚠`, `→`, `✓`, `↺`, `℞`) carries the mood;
-- messages that an agent reads (gate `why` text, LLM prompts) must tell the agent the action
+- messages that an agent reads (hook `why` text, LLM prompts) must tell the agent the action
   to take: for search prompts — ask in English, translate the user's words first.
 
 ## 6. What never changes during translation

@@ -84,27 +84,27 @@ def test_event_mode_never_breaks_the_session(tmp_path, monkeypatch, capsys):
 
 def test_list_prints_the_registry_and_errors_exit_one(monkeypatch, capsys):
     """`--list` names package, name, events, tools, kind, hosts, budget and valve; errors exit 1."""
-    records = [HookRecord(name='demo_gate', events=('PreToolUse',), kind='gate',
+    records = [HookRecord(name='demo_hook', events=('PreToolUse',), kind='gate',
                           run='demo_hooks:deny', tools=('Bash',), hosts=('dsh',),
                           budget_ms=250, valve='DEMO_PASS', package='demo')]
     monkeypatch.setattr('clacoto.hook_.hook_record.hook_record_discover',
                         lambda: _discovered(records, [{'package': 'broken', 'reason': 'no import'}]))
     assert hook_cli_main(['--list']) == 1
     out = capsys.readouterr().out
-    for word in ('demo', 'demo_gate', 'PreToolUse', 'gate', 'Bash', 'dsh', '250', 'DEMO_PASS',
+    for word in ('demo', 'demo_hook', 'PreToolUse', 'gate', 'Bash', 'dsh', '250', 'DEMO_PASS',
                  'broken', 'no import'):
         assert word in out
 
 
 def test_list_json_shape_and_clean_exit(monkeypatch, capsys):
     """`--list --json` prints the rows as JSON; no errors — exit 0."""
-    records = [HookRecord(name='demo_gate', events=('Stop',), kind='gate',
+    records = [HookRecord(name='demo_hook', events=('Stop',), kind='gate',
                           run='demo_hooks:deny', package='demo')]
     monkeypatch.setattr('clacoto.hook_.hook_record.hook_record_discover',
                         lambda: _discovered(records))
     assert hook_cli_main(['--list', '--json']) == 0
     got = json.loads(capsys.readouterr().out)
-    assert got['errors'] == [] and got['records'][0]['name'] == 'demo_gate'
+    assert got['errors'] == [] and got['records'][0]['name'] == 'demo_hook'
     assert got['records'][0]['events'] == ['Stop']
 
 

@@ -39,7 +39,7 @@ def test_token_reads_an_existing_file(tmp_path):
 
 
 def test_token_unwritable_place_fails_closed(tmp_path):
-    """A place that cannot be written answers '' — the gate then refuses every action."""
+    """A place that cannot be written answers '' — the check then refuses every action."""
     blocker = tmp_path / '.local'
     blocker.write_text('not a dir', encoding='utf-8')      # mkdir under a file fails
     assert guard.http_guard_token(TOKEN_FILE, home=tmp_path) == ''

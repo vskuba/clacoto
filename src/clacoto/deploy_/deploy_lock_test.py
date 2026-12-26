@@ -1,4 +1,4 @@
-"""Checks for `deploy_lock`: regeneration commands and the drift gate's stop/look split.
+"""Checks for `deploy_lock`: regeneration commands and the drift check's stop/look split.
 
 Search: deploy_lock tests, lock drift gate tests, pinned export regeneration tests.
 """

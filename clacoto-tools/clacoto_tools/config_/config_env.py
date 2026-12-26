@@ -52,7 +52,7 @@ extension declares them two ways:
   off `.clacoto/` whole — the declaration must be committed, unlike the machine files).
 
 `config_env_known` consults the base registry first, then the extension slices, so the
-lint (`code_lint`, the precheck `env` gate) knows an extension's variables when it lints
+lint (`code_lint`, the precheck `env` check) knows an extension's variables when it lints
 the extension's own repo — with **no extension name anywhere in the base**. Discovery is
 failure-soft (a missing, broken or throwing declaration just declares nothing), cached
 per process (the file route per root), and never feeds the docs page — the committed
@@ -114,7 +114,7 @@ TOOL_USAGE_DSH_SHELL_ENV = 'DSH_SHELL'
 # The OS test-sandbox marker name and the value naming the bwrap shape (owner
 # `tests_/tests_sandbox.py`). These constants are the single source of the name and of the
 # shape word: the registry entry below is built from them, and the writer, the isolation
-# plugin and the readers who gate Chrome's own sandbox on the marker (`web_/web_shot.py`)
+# plugin and the readers who check Chrome's own sandbox on the marker (`web_/web_shot.py`)
 # import them from here, never copy them.
 TESTS_SANDBOX_MARKER_ENV = 'CLACOTO_TESTS_SANDBOX'
 TESTS_SANDBOX_MARKER_BWRAP = 'bwrap'
@@ -269,38 +269,38 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLAUDE_SESSION_TRANSCRIPT_HOMES', 'the home globs whose transcripts the session reads',
                  default='~/projects/*,/srv/www/*,~/*',
                  owner='claude_/session/claude_session_transcript.py'),
-    ConfigEnvVar('CLAUDE_SESSION_SCRATCH_DIR', 'the scratch dir the stray-file gate blesses',
+    ConfigEnvVar('CLAUDE_SESSION_SCRATCH_DIR', 'the scratch dir the stray-file hook blesses',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_HOOK_SPOT_DIR', 'where the hook keeps its checkpoint spots', owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_SPOT_DIR', 'deprecated CLAUDE_HOOK_SPOT_DIR spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_SPOT_DIR', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_CODE_REVIEW_PASS', 'release valve: skip the code-review gate once',
+    ConfigEnvVar('CLAUDE_HOOK_CODE_REVIEW_PASS', 'release valve: skip the code-review hook once',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_CODE_REVIEW_PASS', 'deprecated CLAUDE_HOOK_CODE_REVIEW_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_CODE_REVIEW_PASS', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_DEPLOY_PASS', 'release valve: skip the deploy gate once (env or a prefix on the deploy segment)',
+    ConfigEnvVar('CLAUDE_HOOK_DEPLOY_PASS', 'release valve: skip the deploy hook once (env or a prefix on the deploy segment)',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_DEPLOY_PASS', 'deprecated CLAUDE_HOOK_DEPLOY_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_DEPLOY_PASS', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_FIND_FIRST_PASS', 'release valve: skip the find-first gate once (env or a Bash command prefix)',
+    ConfigEnvVar('CLAUDE_HOOK_FIND_FIRST_PASS', 'release valve: skip the find-first hook once (env or a Bash command prefix)',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_FIND_FIRST_PASS', 'deprecated CLAUDE_HOOK_FIND_FIRST_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_FIND_FIRST_PASS', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_STRAY_FILE_PASS', 'release valve: skip the stray-file gate once (env or a command prefix)',
+    ConfigEnvVar('CLAUDE_HOOK_STRAY_FILE_PASS', 'release valve: skip the stray-file hook once (env or a command prefix)',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_STRAY_FILE_PASS', 'deprecated CLAUDE_HOOK_STRAY_FILE_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_STRAY_FILE_PASS', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS', 'release valve: skip the tool-exists gate once',
+    ConfigEnvVar('CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS', 'release valve: skip the tool-exists hook once',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS', 'deprecated CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_TOOL_SHADOW_PASS', 'release valve: skip the tool-shadow gate once',
+    ConfigEnvVar('CLAUDE_HOOK_TOOL_SHADOW_PASS', 'release valve: skip the tool-shadow hook once',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_TOOL_SHADOW_PASS', 'deprecated CLAUDE_HOOK_TOOL_SHADOW_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_TOOL_SHADOW_PASS', renamed_on='2026-12-26',
@@ -315,7 +315,7 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('CLAUDE_GATE_LOOP_PASS', 'deprecated CLAUDE_HOOK_LOOP_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_LOOP_PASS', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_OUTCOME_PASS', 'release valve: skip the outcome gate once',
+    ConfigEnvVar('CLAUDE_HOOK_OUTCOME_PASS', 'release valve: skip the outcome hook once',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_OUTCOME_PASS', 'deprecated CLAUDE_HOOK_OUTCOME_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_OUTCOME_PASS', renamed_on='2026-12-26',
@@ -337,7 +337,7 @@ CONFIG_ENV_VARS = (
                  'wall-time ceiling of one record check in ms, 0 — no ceiling: a record must '
                  'never delay the tool it watches', owner='clacoto/clacoto_hook.py'),
     ConfigEnvVar('CLACOTO_HOOK_CANCEL_FILE', 'where the dispatcher remembers the calls a '
-                 'cancel-once gate already stopped; empty — the cache home',
+                 'cancel-once hook already stopped; empty — the cache home',
                  owner='clacoto/clacoto_hook.py'),
     ConfigEnvVar('CLACOTO_TOOL_USAGE_DETACH', 'the tool_usage recording: 0 — record in process; '
                  'unset — a detached child writes the journal, the caller answers at once '
@@ -433,12 +433,12 @@ CONFIG_ENV_VARS = (
                  'the child, the isolation plugin reads it into the tests.run event',
                  owner='tests_/tests_budget.py, tests_/tests_isolation.py'),
 
-    ConfigEnvVar('CLAUDE_HOOK_TEST_SANDBOX_PASS', 'release valve: skip the test-sandbox gate once (env or a command prefix)',
+    ConfigEnvVar('CLAUDE_HOOK_TEST_SANDBOX_PASS', 'release valve: skip the test-sandbox hook once (env or a command prefix)',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_TEST_SANDBOX_PASS', 'deprecated CLAUDE_HOOK_TEST_SANDBOX_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_TEST_SANDBOX_PASS', renamed_on='2026-12-26',
                  remove_after='2027-06-15'),
-    ConfigEnvVar('CLAUDE_HOOK_SHARED_TMP_PASS', 'release valve: skip the shared-temp-delete gate once (env or a command prefix)',
+    ConfigEnvVar('CLAUDE_HOOK_SHARED_TMP_PASS', 'release valve: skip the shared-temp-delete hook once (env or a command prefix)',
                  owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('CLAUDE_GATE_SHARED_TMP_PASS', 'deprecated CLAUDE_HOOK_SHARED_TMP_PASS spelling, still read as a fallback',
                  owner='src/clacoto/hook_/claude_hook/', replaces='CLAUDE_HOOK_SHARED_TMP_PASS', renamed_on='2026-12-26',
@@ -615,7 +615,7 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('XDG_CONFIG_HOME', 'the freedesktop config home; the installed user unit files '
                  'live under its systemd/user folder', default='~/.config', owner='(os)'),
     ConfigEnvVar('PATH', 'the executable search path (the OS variable)', owner='(os)'),
-    ConfigEnvVar('TMPDIR', 'the temporary directory the stray-file gate blesses', owner='src/clacoto/hook_/claude_hook/'),
+    ConfigEnvVar('TMPDIR', 'the temporary directory the stray-file hook blesses', owner='src/clacoto/hook_/claude_hook/'),
     ConfigEnvVar('ANDROID_HOME', 'the Android SDK home the emulator search reads', owner='adb_/adb_emu.py'),
     ConfigEnvVar('ANDROID_SDK_ROOT', 'the Android SDK root the emulator search reads', owner='adb_/adb_emu.py'),
     ConfigEnvVar('PLAYWRIGHT_BROWSERS_PATH', 'where the playwright browsers are installed', owner='web_/web_shot.py'),
@@ -689,7 +689,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'PLAYWRIGHT_BROWSERS_PATH', 'WIREPROXY_BIN',
     'WHATSAPP_HOME', 'WHATSAPP_DATA_DIR', 'HF_HUB_OFFLINE', 'HF_HUB_DISABLE_SYMLINKS_WARNING',
     'PROJECT_SETUP_VENV_REBOOT', 'CODE_OVERENGINEERING_PHP_VENDOR',
-    # the console and its gates, the layer's own switches — dropped by the session isolation,
+    # the console and its hooks, the layer's own switches — dropped by the session isolation,
     # by their own law, not as a project's settings;
     'CLAUDE_CODE_SESSION_ID', 'DSH_SESSION_ID', 'DSH_SHELL', 'CLAUDE_CONFIG_DIR',
     'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_PLUGIN_OPTION_PYTHON',

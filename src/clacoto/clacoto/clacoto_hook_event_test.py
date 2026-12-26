@@ -176,7 +176,7 @@ def test_an_add_on_record_needs_the_claude_switch_but_not_for_another_host(monke
     """For `claude` a package must be switched on; for `dsh` an installed package is enough."""
     from clacoto.hook_.hook_record import HookRecord
 
-    records = [HookRecord(name='demo_gate', events=('Stop',), kind='gate',
+    records = [HookRecord(name='demo_hook', events=('Stop',), kind='gate',
                           run='demo_hooks:deny', package='demo')]
     monkeypatch.setattr(every, 'hook_record_discover', lambda: {'records': records, 'errors': []})
     monkeypatch.setattr(every, 'clacoto_hook_event_plugins', lambda **_: [])
@@ -218,7 +218,7 @@ def test_a_discovery_error_is_one_line_and_the_next_package_answers(monkeypatch,
     """A broken package from discovery costs one line; the core still answers."""
     from clacoto.hook_.hook_record import HookRecord
 
-    records = [HookRecord(name='core_gate', events=('Stop',), kind='gate',
+    records = [HookRecord(name='core_hook', events=('Stop',), kind='gate',
                           run='demo_hooks:deny', package='clacoto')]
     monkeypatch.setattr(every, 'hook_record_discover', lambda: {
         'records': records, 'errors': [{'package': 'broken', 'reason': 'its HOOKS do not import'}]})
@@ -236,7 +236,7 @@ def test_an_add_on_in_both_paths_runs_once_through_the_group(addon, monkeypatch)
 
     root = addon('evboth', 'tell')                            # the old path would say `evboth ...`
     sys.path.insert(0, str(root / 'hooks'))                   # the uninstalled add-on's floor
-    records = [HookRecord(name='evboth_gate', events=('PreToolUse',), kind='gate',
+    records = [HookRecord(name='evboth_hook', events=('PreToolUse',), kind='gate',
                           run='evboth_hooks:deny', tools=('Bash',), package='evboth')]
     monkeypatch.setattr(every, 'hook_record_discover', lambda: {'records': records, 'errors': []})
     monkeypatch.setenv(every.CLACOTO_HOOK_EVENT_HOST_ENV, 'dsh')

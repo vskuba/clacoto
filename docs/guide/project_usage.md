@@ -94,7 +94,7 @@ name and place when the naming rules can form one. A `search_journal` item carri
 `create` → `improve_description` reclassification keeps the original id, so an owner answer still
 reaches it; the row keeps `improve_from_create`, `improve_tool`, `missing`, and `intent_key`, and
 an `improve_tool` names the target of a `described_with_other_words` cluster that passes the
-same-project and topic-affinity gate. A suggestion drops action verbs and keeps an object chain
+same-project and topic-affinity check. A suggestion drops action verbs and keeps an object chain
 of up to three words; the file starts with the folder word, no object word means no suggestion,
 and a name never repeats a word
 (`task_task`) or truncates a stem (`count_error_issu`). The suggested place is a project tool
@@ -143,13 +143,13 @@ attribution rule is in
    `dsh-subagent` (`DSH_SHELL=1` with no Claude console), `dsh-session` (a `continuous-…` session
    id), and `dsh-worktree` (`.claude/worktrees/dsh-*`); `TOOL_USAGE_SYNTHETIC=1` marks a scope
    explicitly. A session-less event is not blanket-dropped: probe-like ones fall to the junk
-   filter and the topic gate.
+   filter and the topic check.
 2. A query with fewer than `TOOL_USAGE_DECISIONS_MIN_TOKENS` (2) concept tokens is junk and never
    becomes a decision. `TOOL_USAGE_DECISIONS_GENERIC_WORDS` (for example `page`, `file`, `open`,
    `log`, `token`, `once`, `local`, `modul`) carries no project signal.
 3. A weak cluster or new contributed signal must share a concept token with the project's
    inventory vocabulary (module names and summaries, minus generic words); without an inventory
-   the gate is skipped. A standalone contributed intent needs at least
+   the check is skipped. A standalone contributed intent needs at least
    `TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN` (2) repeats or must come from the project's own card.
 4. A shown-but-never-run tool is flagged only when its package siblings do not convert shows to
    runs (`sibling_runs ≥ sibling_shown × TOOL_USAGE_DECISIONS_SIBLING_RATIO`, ratio `1.0`), or
@@ -182,7 +182,7 @@ project inventory is used.
   a docstring.
 - A report shown to a human outside the project must not quote queries, titles, notes, or
   contributed `what`; counts, ids, and weights are safe.
-- An empty inventory skips the topic gate in the layer CLI but not in the project CLI; run from
+- An empty inventory skips the topic check in the layer CLI but not in the project CLI; run from
   the project root so the real catalog is used.
 - `--all-projects` treats no project as "own", so contributed signals appear only when their
   intent repeats.

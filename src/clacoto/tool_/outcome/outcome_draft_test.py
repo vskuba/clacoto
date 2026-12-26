@@ -219,7 +219,7 @@ def test_note_no_project(tmp_path):
 
 def test_explicit_draft_promotes_at_once(repo, tmp_path, monkeypatch):
     """Item (fix 4, law 21.12.2026): a stated MAIN-SESSION outcome is trusted at its first statement
-    — the lint gates it. (A card's retro statement is not this bar: see the retro tests below.)"""
+    — the lint checks it. (A card's retro statement is not this bar: see the retro tests below.)"""
     journal = _journal(monkeypatch, tmp_path)
     record = {'outcome': 'Capture a screen', 'kind': 'own-code', 'do': ['wrote a helper by hand'],
               'look': [], 'avoid': '', 'guard': ''}
@@ -313,7 +313,7 @@ def test_retro_draft_stays_with_its_card(repo):
     assert intent
     assert S.outcome_store_local_load(repo, intent)['session'] == 'continuous-card9'
     assert D.outcome_draft_show(root=repo, session='orchestrator-uuid') == []   # not the orchestrator's
-    assert D.outcome_draft_show(root=repo, session='continuous-card9')          # the card's own gate
+    assert D.outcome_draft_show(root=repo, session='continuous-card9')          # the card's own hook
     # a legacy session-less retro draft is never shown — owner unknown, never the orchestrator's
     D.outcome_draft_explicit(repo, 'legacy helper', record, source='retro')
     assert D.outcome_draft_show(root=repo, session='orchestrator-uuid') == []
@@ -322,7 +322,7 @@ def test_retro_draft_stays_with_its_card(repo):
 
 def test_from_retro_carries_the_card_session(repo):
     """Item 3: outcome_from_retro hands the card's id onto every draft it records, so none of them
-    blocks the orchestrator's Stop gate."""
+    blocks the orchestrator's Stop hook."""
     ids = outcome_from_retro(repo, {'searched_not_found': [{'query': 'retry payment callback'}],
                                     'hand_written': [{'what': 'csv cleaner', 'where': 'h.py'}]},
                              session='continuous-card7')
@@ -518,9 +518,9 @@ def test_cli_note_project_entry(repo, capsys):
 
 
 def test_block_reason_and_once_only(repo):
-    """The gate reason carries the draft line, the --note command and the confirm/skip instruction;
+    """The hook reason carries the draft line, the --note command and the confirm/skip instruction;
     the drafts are marked shown, so a second call is empty (once per draft). A retro draft belongs
-    to its card (item 3) — the gate speaks under that card's own session, never the orchestrator's.
+    to its card (item 3) — the hook speaks under that card's own session, never the orchestrator's.
     (A retro statement is a signal draft since 21.12.2026 — never trusted by itself, always asked.)"""
     outcome_from_retro(repo, {'searched_not_found': [
         {'query': 'block task', 'what_i_did_instead': 'wrote a script by hand'}]},
@@ -569,7 +569,7 @@ def test_retro_naming_the_solving_tool_confirms_itself(repo):
 
 
 def test_skip_marks_seen_not_trusted(repo):
-    """`skip` marks the draft shown without writing a trusted record; the gate is silent afterwards.
+    """`skip` marks the draft shown without writing a trusted record; the hook is silent afterwards.
     (A retro statement is a signal draft since 21.12.2026 — never trusted by itself, stays a draft.)"""
     outcome_from_retro(repo, {'searched_not_found': [
         {'query': 'skip task', 'what_i_did_instead': 'wrote a script by hand'}]})

@@ -50,7 +50,7 @@ def test_fallback_branch_words_split():
 
 
 def test_pipe_otherwise_is_a_second_step():
-    """`do A | otherwise B` — the shape the find-first gate shows — reads as two steps:
+    """`do A | otherwise B` — the shape the find-first hook shows — reads as two steps:
     the `|` is a branch marker here, not a wording, and leaves no tail in the step label."""
     steps = tool_find_steps_split('probe the port | otherwise restart the worker', search=_search())
     assert steps == ['probe the port', 'restart the worker']

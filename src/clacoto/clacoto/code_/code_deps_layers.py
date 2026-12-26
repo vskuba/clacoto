@@ -60,7 +60,7 @@ def code_deps_layers(root='.', base='') -> list:
 
     Args:
         root: anything `code_deps_graph` walks — a root or a single `.py` file (the
-            edit gate calls it per file of the batch).
+            edit hook calls it per file of the batch).
         base: git ref to compare against for the stop/look split; empty — the working
             tree against HEAD only.
 

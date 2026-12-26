@@ -146,5 +146,5 @@ cdp; devtools; debug; debugging; remote; отладка
 # An error and failure: an English query meets a Russian corpus
 ошибка; error; errors; сбой; exception; fail; failure; провал; unsuccessful
 
-# A hook and gate: checks before an action — hook/gate in paths and inventories
+# A hook and check: checks before an action — hook and check in paths and inventories
 хук; hook; шлюз; gate; gateway; перехват; intercept

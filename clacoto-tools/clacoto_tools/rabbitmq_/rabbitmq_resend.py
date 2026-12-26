@@ -33,7 +33,7 @@ The shovel republishes messages as they are: `x-death`/`x-first-death-*` headers
 with the message — the price of a transfer that never copies the payload through the
 tool. Payload VALUES therefore cannot leak into the reports at all.
 
-## Gates of a real move (before the first request)
+## Checks of a real move (before the first request)
 
 * the environment is not in `allow_envs` — refusal (prod opens only from the caller);
 * a prod-looking host/vhost (a name holding `prod`) without `allow_prod` — refusal;
@@ -130,7 +130,7 @@ def rabbitmq_resend_move(env: str, vhost: str, source: str, conf: dict | None = 
                          allow_envs: tuple = ('dev', 'stage'), allow_prod: bool = False,
                          allow_any_queue: bool = False,
                          plan_peek: int = PLAN_PEEK, cacertfile: str = '') -> dict:
-    """Move messages from a DLQ back into the work queue with a temporary shovel; the gates — before the first request.
+    """Move messages from a DLQ back into the work queue with a temporary shovel; the checks — before the first request.
 
     Search: re-send messages from a dead letter queue back to the work queue, move dead
     letter messages back to the queue, replay a rejected message into the original queue
@@ -145,7 +145,7 @@ def rabbitmq_resend_move(env: str, vhost: str, source: str, conf: dict | None = 
             and `unroutable` pass.
         conf: the environments config (`rabbitmq_fleet_conf`); None — the default file.
         limit: at most this many messages (`src-delete-after`); 0 — everything ready at
-            the gate moment (`queue-length`).
+            the check moment (`queue-length`).
         to_queue: force one destination queue for all messages; empty — the routing key
             of the message itself, then the `x-death` routing key.
         allow_envs: environments where a move is allowed; by default prod is closed.

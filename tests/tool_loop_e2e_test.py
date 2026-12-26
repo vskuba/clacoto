@@ -312,11 +312,11 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
                  if state.get('query') == 'grommet saddle tally test')
     assert draft['final'] is True and draft['record']['kind'] == 'own-code'
     assert not (sb.project / '.clacoto' / 'memory' / f'{outcome_intent_id("grommet saddle tally test")}.json').exists()
-    gate = sb.hook('claude_hook_outcome.py',
+    hook = sb.hook('claude_hook_outcome.py',
                    {'hook_event_name': 'Stop', 'session_id': 's1', 'cwd': str(sb.project)},
                    DAY1 + 17 * 60, 's1')
-    assert gate.returncode == 2
-    assert 'grommet saddle tally' in gate.stderr and 'cct find --note' in gate.stderr
+    assert hook.returncode == 2
+    assert 'grommet saddle tally' in hook.stderr and 'cct find --note' in hook.stderr
     silent = sb.hook('claude_hook_outcome.py',
                      {'hook_event_name': 'Stop', 'session_id': 's1', 'cwd': str(sb.project)},
                      DAY1 + 18 * 60, 's1')

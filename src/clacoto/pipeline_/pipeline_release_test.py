@@ -1,4 +1,4 @@
-"""Tests for the release check: what it writes, what it leaves alone, and the gate of `deploy_ship`."""
+"""Tests for the release check: what it writes, what it leaves alone, and the check of `deploy_ship`."""
 import subprocess
 
 import pytest
@@ -14,7 +14,7 @@ from clacoto.deploy_.deploy_ship_test_helpers import _commit, _feature, _git, _m
 from clacoto.pipeline_.pipeline_mark import pipeline_mark_fault, pipeline_mark_path, pipeline_mark_read
 
 
-def test_a_release_without_a_check_does_not_start(tmp_path, _gate):
+def test_a_release_without_a_check_does_not_start(tmp_path, _real_check):
     """No mark: nothing is landed, and the report names the command to run first."""
     repo, _remote = _make_repo(tmp_path)
     _feature(repo)
@@ -26,7 +26,7 @@ def test_a_release_without_a_check_does_not_start(tmp_path, _gate):
     assert _git(repo, 'rev-parse', 'master') == before
 
 
-def test_a_checked_branch_is_released_and_a_changed_one_is_not(tmp_path, _gate):
+def test_a_checked_branch_is_released_and_a_changed_one_is_not(tmp_path, _real_check):
     """The mark holds for the branch as it was, also after the landing with its version commit."""
     repo, _remote = _make_repo(tmp_path)
     _feature(repo)
@@ -67,7 +67,7 @@ def test_the_installer_can_fetch_the_checked_commit(tmp_path, monkeypatch):
     assert seen == ['commit']
 
 
-def test_the_landing_repeats_no_test_of_a_checked_state(tmp_path, monkeypatch, _gate):
+def test_the_landing_repeats_no_test_of_a_checked_state(tmp_path, monkeypatch, _real_check):
     """The mark stands for the checks; a mark of another tree does not."""
     repo, _remote = _make_repo(tmp_path)
     _feature(repo)
@@ -84,7 +84,7 @@ def test_the_landing_repeats_no_test_of_a_checked_state(tmp_path, monkeypatch, _
     assert _row(done, 'integrate')['result'] == 'ok', done['error']
 
 
-def test_a_neighbour_or_a_library_that_changed_asks_for_a_new_check(tmp_path, monkeypatch, _gate):
+def test_a_neighbour_or_a_library_that_changed_asks_for_a_new_check(tmp_path, monkeypatch, _real_check):
     """The tests ran with them, so the mark is of no use after they moved; the report names them."""
     repo, _remote = _make_repo(tmp_path)
     _feature(repo)
@@ -149,8 +149,8 @@ def _red(_run):
 
 
 @pytest.fixture
-def _gate(_release_mark_off):
-    """The real gate: the other release tests run without it."""
+def _real_check(_release_mark_off):
+    """The real check: the other release tests run without it."""
     _release_mark_off.undo()
 
 

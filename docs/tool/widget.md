@@ -88,7 +88,7 @@ and the three lines in `systemMessage`; a `PostToolUse` puts the full text in
 `additionalContext` (no `decision: block`) and the three lines in `systemMessage`; a `Stop`
 puts the three lines, a blank line, then the dim details in `reason`, and the full text in
 `additionalContext`. The agent text stays complete: every command, valve name and file is
-carried word for word. A new gate must use the shared answer function — the
+carried word for word. A new hook must use the shared answer function — the
 `.lekalo14/widget.yaml` pattern `hook_answer_shared` says so.
 
 ## 5. Known problems
@@ -103,9 +103,9 @@ carried word for word. A new gate must use the shared answer function — the
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8b131f82
+page          6d06ae9e
 widget        edebaf2e  unverified
-widget_message 24a433a8  unverified
+widget_message 941b4864  unverified
 widget_plain  246fec95  unverified
 widget_proof  8ef4143a  unverified
 widget_terminal 5934abfd  unverified

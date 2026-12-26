@@ -25,14 +25,14 @@ from clacoto.hook_.hook_record import HookRecord
 # ceilings (median Stop total ≈ 2 377 ms) and a slow row ahead of it could eat the dispatch
 # before the only hook that can grow the toolbox was ever evaluated.
 HOOKS = [
-    # PreToolUse on Write|Edit|MultiEdit|NotebookEdit — the write gates.
+    # PreToolUse on Write|Edit|MultiEdit|NotebookEdit — the write hooks.
     HookRecord(
         name='find_first', events=('PreToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_find_first:claude_hook_find_first',
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'),
         budget_ms=100, valve='CLAUDE_HOOK_FIND_FIRST_PASS',
         asks='ask the search before acting', follow='search'),
-        # not `cancel_once`: this gate holds until the search happens, the second
+        # not `cancel_once`: this hook holds until the search happens, the second
         # attempt does not pass — its deny is a plain deny, every time
     HookRecord(
         name='tool_exists', events=('PreToolUse',), kind='gate',
@@ -46,9 +46,9 @@ HOOKS = [
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
         budget_ms=100, cancel_once=True, valve='CLAUDE_HOOK_TOOL_SHADOW_PASS',
         asks='search the shadowed name first', follow='search'),
-    # PreToolUse on Bash — the Bash gates. The incident of 19.12: one card's
+    # PreToolUse on Bash — the Bash hooks. The incident of 19.12: one card's
     # `rm -rf /tmp/clacoto-tests-sandbox-*` killed the live test roots of three others.
-    # The gate speaks first in the Bash row — before a command with a destructive target
+    # The hook speaks first in the Bash row — before a command with a destructive target
     # reaches any other check, the refusal is the cheapest answer there is.
     HookRecord(
         name='shared_tmp', events=('PreToolUse',), kind='gate',
@@ -67,7 +67,7 @@ HOOKS = [
         asks='integrate through the loop before landing', follow='deploy_integrate'),
     # The pre-bash segment of the old route denied with stray_file and ran it last —
     # behind a deny it was never reached, so its one cancel question stayed unspent:
-    # as a gate here it is skipped the same way.
+    # as a hook here it is skipped the same way.
     HookRecord(
         name='stray_file', events=('PreToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_stray_file:claude_hook_stray_file',
@@ -88,7 +88,7 @@ HOOKS = [
         name='tool_usage', events=('PostToolUse',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_tool_usage:claude_hook_tool_usage',
         tools=('Bash',), budget_ms=400),
-    # PostToolUse on Write|Edit|MultiEdit — the code-review gate.
+    # PostToolUse on Write|Edit|MultiEdit — the code-review hook.
     HookRecord(
         name='code_review', events=('PostToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_code_review:claude_hook_code_review',
@@ -119,9 +119,9 @@ HOOKS = [
         budget_ms=100),
     # The search memory (design §7, docs/guide/search_memory.md): the record check builds the outcome
     # drafts of the closed search windows (incremental from a watermark, never holds the turn);
-    # the confirmation gate blocks the turn once with the confirm/skip commands, so the agent — not
+    # the confirmation hook blocks the turn once with the confirm/skip commands, so the agent — not
     # only the human — sees the ask. Both are silent no-ops outside a .clacoto/ project and under
-    # TOOL_USAGE_OFF; the gate is silent too on stop_hook_active and in a DSH subagent/card session.
+    # TOOL_USAGE_OFF; the hook is silent too on stop_hook_active and in a DSH subagent/card session.
     HookRecord(
         name='outcome_draft', events=('UserPromptSubmit',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_outcome_draft:claude_hook_outcome_draft',

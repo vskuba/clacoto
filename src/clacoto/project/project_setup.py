@@ -139,14 +139,14 @@ PROJECT_SETUP_CORE_DISPATCH_FILE = 'src/clacoto/clacoto/clacoto_hook.py'
 # Human labels for the dispatcher specs — the table gives names, the checklist gives sentences.
 # A row added to the table without a label here still wires itself, under the generated one.
 PROJECT_SETUP_CORE_LABELS = {
-    # the same stray_file as the pre-bash gate: the baseline at the first prompt, the reminder at turn end.
+    # the same stray_file as the pre-bash hook: the baseline at the first prompt, the reminder at turn end.
     'UserPromptSubmit': 'the stray-file baseline, the tool statistics and the stats report '
                         'self-refresh at the prompt',
-    'PostToolUse:Write|Edit|MultiEdit': 'the code-review gate on written code',
+    'PostToolUse:Write|Edit|MultiEdit': 'the code-review hook on written code',
     'Stop': 'the stray-file reminder at the turn end',
-    'PreToolUse:Write|Edit|MultiEdit|NotebookEdit': 'the write gates: search first, a ready tool, '
+    'PreToolUse:Write|Edit|MultiEdit|NotebookEdit': 'the write hooks: search first, a ready tool, '
                                                     'a same-named twin',
-    'PreToolUse:Bash': 'the Bash gates: search first, the deploy gate, the stray file',
+    'PreToolUse:Bash': 'the Bash hooks: search first, the deploy hook, the stray file',
     'PostToolUse:Bash': 'the recipe hint and the tool_usage journal',
 }
 
@@ -346,7 +346,7 @@ def project_setup_plugin_enabled(root='.') -> bool:
     Search: is the clacoto plugin enabled in settings, enabledPlugins state of the plugin, does claude code load the plugin
 
     An enabled plugin brings the table's hooks with it — from `hooks/hooks.json` — and a copy of
-    a plugin hook alongside a settings.json entry is not deduplicated: every gate would be
+    a plugin hook alongside a settings.json entry is not deduplicated: every hook would be
     called twice. So setup writes no hooks by this sign, and the checklist marks them registered
     with a reference to the plugin.
     """
@@ -479,7 +479,7 @@ def project_setup_claude_hooks(root='.', target='project', settings_file=None,
     root = Path(root).resolve()
     if project_setup_plugin_enabled(root):
         # The plugin already enables these hooks itself, and alongside a settings.json entry its
-        # copy is not deduplicated — every gate would be called twice. The file stays untouched.
+        # copy is not deduplicated — every hook would be called twice. The file stays untouched.
         return {'file': '', 'added': [], 'skipped': [spec['label'] for spec in PROJECT_SETUP_HOOKS],
                 'updated': 0, 'backup': '', 'env': '', 'permissions': [], 'plugin': True}
     modules = Path(modules) if modules else PROJECT_SETUP_MODULES_DIR
@@ -660,7 +660,7 @@ def project_setup_run(root='.', claude_hooks='', force_bin=False, with_rerank=Fa
     if hooks_report.get('error'):
         print(f'⚠ hooks are not written: {hooks_report["error"]}', file=sys.stderr)
     if hooks_report.get('plugin'):
-        print('  hooks are not written: the clacoto plugin is enabled — it brings the same gates itself, '
+        print('  hooks are not written: the clacoto plugin is enabled — it brings the same hooks itself, '
               'a second copy in settings.json would call each of them twice')
     if hooks_report.get('permissions'):
         print('  permissions without asking — read only: ' + ', '.join(hooks_report['permissions']))
@@ -1168,9 +1168,9 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) 
     The layout move goes with it: the submodule updated but the command calls the old address
     `harness/claude_/hook/`, `plugin/claude_/hook/` or the flat `claude_/hook/` — if that file is
     gone and the new one (`src/clacoto/hook_/claude_hook/`) is in place, the path is fixed. In foreign
-    commands our path is not ours — hands off. Gate names moved with the layout
+    commands our path is not ours — hands off. Hook names moved with the layout
     (`gate/claude_gate_*` and `gate/claude_hook_gate_*` → `claude_hook_*`): the old name becomes
-    the new one, out of the gate folder — when the old file is already gone and the new one
+    the new one, out of the old `gate/` folder — when the old file is already gone and the new one
     is in place.
     `modules` None (a wheel install) — no checkout to refresh against, ''.
     """

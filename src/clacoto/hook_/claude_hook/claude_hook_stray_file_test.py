@@ -1,5 +1,5 @@
 """
-Tests of the stray-file gate (`claude_hook_stray_file`).
+Tests of the stray-file hook (`claude_hook_stray_file`).
 
 The memory is pointed everywhere at `tmp_path`: the real `~/.cache/` is not touched.
 The git questions run against a temp repo (`git init`, one tracked file, one ignore
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.hook_.claude_hook import claude_hook_stray_file as gate
+from clacoto.hook_.claude_hook import claude_hook_stray_file as hook
 from clacoto.hook_.claude_hook.claude_hook_policy import CLAUDE_HOOK_POLICY_SEEN_FOR
 from clacoto.hook_.claude_hook.claude_hook_stray_file import (claude_hook_stray_file_verdict,
                                                           claude_hook_stray_file_format,
@@ -31,10 +31,10 @@ NOW = 1_800_000_000.0
 def repo():
     """A temp git repo: one tracked file, one ignore rule (`*.ign`), an empty subdir.
 
-    ⚠ Outside /tmp (in /var/tmp): the gate exempts /tmp/** by design, so a repo under
+    ⚠ Outside /tmp (in /var/tmp): the hook exempts /tmp/** by design, so a repo under
     pytest's own tmp_path would make every target exempt and the block tests vacuous.
     """
-    base = Path(tempfile.mkdtemp(prefix='stray_gate_repo_', dir='/var/tmp'))
+    base = Path(tempfile.mkdtemp(prefix='stray_hook_repo_', dir='/var/tmp'))
     root = base / 'proj'
     root.mkdir()
     _git(root, 'init', '-q')
@@ -52,7 +52,7 @@ def repo():
 @pytest.fixture
 def no_import(monkeypatch):
     """ImageMagick's `import` is absent: the import rule stays silent unless a test says otherwise."""
-    monkeypatch.setattr(gate, '_import_is_imagemagick', lambda: False)
+    monkeypatch.setattr(hook, '_import_is_imagemagick', lambda: False)
 
 
 class TestTargetParsing:
@@ -202,18 +202,18 @@ class TestWhatIsStray:
         assert got['why'] == 'no output targets'
 
     def test_valve_passes(self, repo, tmp_path, monkeypatch, no_import):
-        monkeypatch.setenv(gate.CLAUDE_HOOK_STRAY_FILE_PASS, '1')
+        monkeypatch.setenv(hook.CLAUDE_HOOK_STRAY_FILE_PASS, '1')
         got = _check('echo x > err.txt', repo, tmp_path)
 
         assert got['block'] is False
-        assert gate.CLAUDE_HOOK_STRAY_FILE_PASS in got['why']
+        assert hook.CLAUDE_HOOK_STRAY_FILE_PASS in got['why']
 
     def test_command_valve_passes(self, repo, tmp_path, no_import):
         """⚠ The prefix on the command itself: the hook's environment never sees it, the text does."""
-        got = _check(f'{gate.CLAUDE_HOOK_STRAY_FILE_PASS}=1 echo x > err.txt', repo, tmp_path)
+        got = _check(f'{hook.CLAUDE_HOOK_STRAY_FILE_PASS}=1 echo x > err.txt', repo, tmp_path)
 
         assert got['block'] is False
-        assert gate.CLAUDE_HOOK_STRAY_FILE_PASS in got['why']
+        assert hook.CLAUDE_HOOK_STRAY_FILE_PASS in got['why']
 
 
 class TestItHoldsOnlyOnce:
@@ -246,7 +246,7 @@ class TestItHoldsOnlyOnce:
         assert _check('echo x > err.txt', repo, tmp_path)['block'] is True
 
     def test_import_is_cancelled_once_too(self, repo, tmp_path, monkeypatch):
-        monkeypatch.setattr(gate, '_import_is_imagemagick', lambda: True)
+        monkeypatch.setattr(hook, '_import_is_imagemagick', lambda: True)
 
         assert _check('import tool_', repo, tmp_path)['block'] is True
         assert _check('import tool_', repo, tmp_path)['block'] is False
@@ -254,7 +254,7 @@ class TestItHoldsOnlyOnce:
 
 class TestImportRule:
     def test_imagemagick_import_is_cancelled_with_the_explanation(self, repo, tmp_path, monkeypatch):
-        monkeypatch.setattr(gate, '_import_is_imagemagick', lambda: True)
+        monkeypatch.setattr(hook, '_import_is_imagemagick', lambda: True)
         got = _check('import tool_', repo, tmp_path)
         said = claude_hook_stray_file_format(got)
 
@@ -266,20 +266,20 @@ class TestImportRule:
         assert _check('import tool_', repo, tmp_path)['block'] is False
 
     def test_no_import_on_path(self, monkeypatch):
-        monkeypatch.setattr(gate.shutil, 'which', lambda name: None)
+        monkeypatch.setattr(hook.shutil, 'which', lambda name: None)
 
-        assert gate._import_is_imagemagick() is False
+        assert hook._import_is_imagemagick() is False
 
     @pytest.mark.parametrize('version, expected', [
         ('Version: ImageMagick 6.9.11', True),
         ('some other import tool 1.0', False),
     ])
     def test_the_probe_is_evidence_based(self, monkeypatch, version, expected):
-        monkeypatch.setattr(gate.shutil, 'which', lambda name: '/usr/bin/import')
-        monkeypatch.setattr(gate.subprocess, 'run',
+        monkeypatch.setattr(hook.shutil, 'which', lambda name: '/usr/bin/import')
+        monkeypatch.setattr(hook.subprocess, 'run',
                             lambda *a, **k: subprocess.CompletedProcess(a, 0, version, ''))
 
-        assert gate._import_is_imagemagick() is expected
+        assert hook._import_is_imagemagick() is expected
 
 
 class TestWhatItSays:
@@ -290,14 +290,14 @@ class TestWhatItSays:
         said = claude_hook_stray_file_format(
             {'block': True, 'found': [{'kind': 'output', 'key': '/p/err', 'target': '/p/err'}]})
 
-        assert 'stray-file gate' in said
+        assert 'stray-file hook' in said
         assert '/p/err' in said
         assert '/tmp/err' in said
         assert 'Retrying the same command passes' in said
-        assert gate.CLAUDE_HOOK_STRAY_FILE_PASS in said
+        assert hook.CLAUDE_HOOK_STRAY_FILE_PASS in said
 
     def test_scratch_dir_from_the_env_is_suggested(self, monkeypatch):
-        monkeypatch.setenv(gate.CLAUDE_HOOK_STRAY_FILE_SCRATCH_ENV, '/tmp/claude-1000/s/scratchpad')
+        monkeypatch.setenv(hook.CLAUDE_HOOK_STRAY_FILE_SCRATCH_ENV, '/tmp/claude-1000/s/scratchpad')
         said = claude_hook_stray_file_format(
             {'block': True, 'found': [{'kind': 'output', 'key': '/p/err', 'target': '/p/err'}]})
 
@@ -351,7 +351,7 @@ class TestStopBackstop:
     def test_valve_silences_the_reminder(self, repo, tmp_path, monkeypatch, no_import):
         self._snapshot(repo, tmp_path)
         (repo / 'err.txt').write_text('x', encoding='utf-8')
-        monkeypatch.setenv(gate.CLAUDE_HOOK_STRAY_FILE_PASS, '1')
+        monkeypatch.setenv(hook.CLAUDE_HOOK_STRAY_FILE_PASS, '1')
 
         assert self._stop(repo, tmp_path) == {}
 
@@ -388,12 +388,12 @@ class TestStopBackstop:
     def test_long_list_is_cut_with_a_count(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
 
-        for i in range(gate.CLAUDE_HOOK_STRAY_FILE_LIST + 5):
+        for i in range(hook.CLAUDE_HOOK_STRAY_FILE_LIST + 5):
             (repo / f'f{i}.txt').write_text('x', encoding='utf-8')
 
         said = self._stop(repo, tmp_path)
 
-        assert '… and 5 more' in gate.claude_hook_stray_file_stop_format(said)
+        assert '… and 5 more' in hook.claude_hook_stray_file_stop_format(said)
 
     def test_another_repo_retakes_the_baseline(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
@@ -421,47 +421,47 @@ class TestHookView:
     def test_event_warns_once_then_passes(self, repo, no_import):
         data = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
                 'tool_input': {'command': 'echo x > err.txt'}, 'cwd': str(repo)}
-        answer = gate.claude_hook_stray_file(data)
+        answer = hook.claude_hook_stray_file(data)
 
         assert answer['permissionDecision'] == 'deny'
-        assert 'stray-file gate' in answer['permissionDecisionReason']
-        assert gate.claude_hook_stray_file(data) == {}
+        assert 'stray-file hook' in answer['permissionDecisionReason']
+        assert hook.claude_hook_stray_file(data) == {}
 
     def test_broken_event_stays_silent(self):
         """No command, no keys, not even a dict — the answer is empty, never a crash."""
-        assert gate.claude_hook_stray_file({}) == {}
-        assert gate.claude_hook_stray_file(None) == {}
+        assert hook.claude_hook_stray_file({}) == {}
+        assert hook.claude_hook_stray_file(None) == {}
 
     def test_prompt_event_takes_the_baseline(self, repo, no_import):
         payload = {'hook_event_name': 'UserPromptSubmit', 'session_id': 's1', 'cwd': str(repo)}
 
-        assert gate.claude_hook_stray_file(payload) == {}
+        assert hook.claude_hook_stray_file(payload) == {}
         (repo / 'err.txt').write_text('x', encoding='utf-8')
 
         stop = {'hook_event_name': 'Stop', 'session_id': 's1', 'cwd': str(repo)}
-        answer = gate.claude_hook_stray_file(stop)
+        answer = hook.claude_hook_stray_file(stop)
         assert answer['decision'] == 'block' and 'err.txt' in answer['reason']
-        assert gate.claude_hook_stray_file(stop) == {}
+        assert hook.claude_hook_stray_file(stop) == {}
 
     def test_other_tool_passes(self, repo, no_import):
         payload = {'tool_name': 'Read', 'tool_input': {'file_path': 'x'}, 'cwd': str(repo)}
 
-        assert gate.claude_hook_stray_file(payload) == {}
+        assert hook.claude_hook_stray_file(payload) == {}
 
     def test_the_card_says_what_the_wiring_says(self):
-        """The card must agree with hooks.json and the valve the gate reads."""
-        assert gate.HOOK['event'] == 'PreToolUse'
-        assert gate.HOOK['matcher'] == 'Bash'
-        assert gate.HOOK['kind'] == 'gate'
-        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_STRAY_FILE_PASS
+        """The card must agree with hooks.json and the valve the hook reads."""
+        assert hook.HOOK['event'] == 'PreToolUse'
+        assert hook.HOOK['matcher'] == 'Bash'
+        assert hook.HOOK['kind'] == 'gate'
+        assert hook.HOOK['valve'] == hook.CLAUDE_HOOK_STRAY_FILE_PASS
 
     @pytest.fixture(autouse=True)
     def _seen_in_tmp(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(gate, 'CLAUDE_HOOK_STRAY_FILE_SEEN', _seen(tmp_path))
+        monkeypatch.setattr(hook, 'CLAUDE_HOOK_STRAY_FILE_SEEN', _seen(tmp_path))
 
 
 class TestDynamicCwd:
-    """A `cd` whose target the gate can name moves the directory; one it cannot — nothing is judgeable.
+    """A `cd` whose target the hook can name moves the directory; one it cannot — nothing is judgeable.
 
     A fixture from the real-command check: a `cd $WT` into a scratch work tree was resolved
     against a literal `…/$WT` inside the repo and cancelled a committed migration write.
@@ -470,7 +470,7 @@ class TestDynamicCwd:
     @pytest.fixture
     def far_home(self, monkeypatch):
         """A HOME outside /tmp: a target landing there proves the directory was followed."""
-        base = Path(tempfile.mkdtemp(prefix='stray_gate_home_', dir='/var/tmp'))
+        base = Path(tempfile.mkdtemp(prefix='stray_hook_home_', dir='/var/tmp'))
 
         monkeypatch.setenv('HOME', str(base))
         monkeypatch.setenv('USERPROFILE', str(base))
@@ -531,7 +531,7 @@ class TestDynamicCwd:
         assert _check(command, repo, tmp_path)['block'] is False
 
     def test_the_hook_home_is_never_touched(self, repo, tmp_path, no_import, monkeypatch):
-        fake_home = Path(tempfile.mkdtemp(prefix='stray_gate_home_', dir='/var/tmp'))
+        fake_home = Path(tempfile.mkdtemp(prefix='stray_hook_home_', dir='/var/tmp'))
         monkeypatch.setenv('HOME', str(fake_home))
         monkeypatch.setenv('USERPROFILE', str(fake_home))
 
@@ -615,10 +615,10 @@ class TestPlaceholderTemplates:
 
 
 class TestJournalFacts:
-    """The gate's own facts to the unified journal: the cancel, the baseline, the reminder.
+    """The hook's own facts to the unified journal: the cancel, the baseline, the reminder.
 
     The dispatcher journals *that* this hook denied (kind `hook.decision`); these rows say
-    what only the gate can see — the targets themselves. Paths and counts: the command text
+    what only the hook can see — the targets themselves. Paths and counts: the command text
     that produced them never lands here.
     """
 
@@ -683,8 +683,8 @@ class TestJournalFacts:
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     """No valve, no foreign memory place, no scratch suggestion, no foreign git config."""
-    monkeypatch.delenv(gate.CLAUDE_HOOK_STRAY_FILE_PASS, raising=False)
-    monkeypatch.delenv(gate.CLAUDE_HOOK_STRAY_FILE_SCRATCH_ENV, raising=False)
+    monkeypatch.delenv(hook.CLAUDE_HOOK_STRAY_FILE_PASS, raising=False)
+    monkeypatch.delenv(hook.CLAUDE_HOOK_STRAY_FILE_SCRATCH_ENV, raising=False)
     monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
     monkeypatch.delenv('TMPDIR', raising=False)
     monkeypatch.setenv('GIT_CONFIG_GLOBAL', '/dev/null')

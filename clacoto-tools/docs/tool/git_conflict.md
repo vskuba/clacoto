@@ -45,7 +45,7 @@ both entries. Identical added blocks are taken once; a block contained in the ot
 contained, not doubled. Different blocks keep every line: two appended functions share `pass`
 lines, and line-wise dedupe would eat a body.
 
-## 4. The safety gates
+## 4. The safety checks
 
 - A resolved `.py` file must pass `ast.parse`. A union that breaks syntax reverts the whole file:
   markers stay, every hunk is reported as `reverted` with the parser's reason.
@@ -101,7 +101,7 @@ resolved files. If a hunk is `UNRESOLVED`, edit it by hand; the file still has i
 - `git_pick` stages and continues only when every hunk resolved; an unresolved pick is aborted.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fc69bd6f
+page          af4f368c
 git_conflict  72498d95
 git_pick      8f1280ee
 -->

@@ -1,5 +1,5 @@
 """
-The "search first" gate: code is not written and prod is not visited until the session asked the search.
+The "search first" hook: code is not written and prod is not visited until the session asked the search.
 
 Works as a `PreToolUse` hook on `Write`/`Edit`/`NotebookEdit`/`Bash`, common for all
 projects. Sees that the move **writes code** (a `.py`/`.sh`/`.sql`/`.js`/… file) or **picks
@@ -9,7 +9,7 @@ the call, until the search happens.
 
 ## ⚠⚠ Why, when there is `claude_hook_tool_exists_check`
 
-That gate stands on `Write`/`Edit` and looks at **marks** in the text. The 02–03.12.2026 session
+That hook stands on `Write`/`Edit` and looks at **marks** in the text. The 02–03.12.2026 session
 in ExampleAi passed right past it: the code was edited through `Bash` (`python3 - <<EOF` with
 `open(p, 'w')`, `sed -i`), the prod was queried with a bare `ssh … docker exec mysql`, the rollout
 was awaited in a loop over `gh run list` — while for the latter two the layer has `mysql_remote` and
@@ -17,31 +17,31 @@ was awaited in a loop over `gh run list` — while for the latter two the layer 
 straight: memory is not the solution, a hook is needed.
 
 Marks are too little: `tool_instead` on `ssh … mysql` suggests `mysql_query`, but `mysql_remote` is needed.
-A question in words finds it as the first line. So this gate requires
+A question in words finds it as the first line. So this hook requires
 not "look at the candidates", but **the search itself**.
 
 ## ⚠⚠ The search mark — the transcript, not the `tool_usage` journal
 
 The journal is written by `tool_find` itself, but only by the copy of the layer where there is `tool_usage`. In
 a project with a lagging submodule (`ExampleAi/clacoto` on 03.12.2026) the search works,
-but the record silently does not happen — a gate by the journal would never have passed it. The transcript
+but the record silently does not happen — a hook by the journal would never have passed it. The transcript
 of the session sees the call itself, whatever the copy is.
 
 ## ⚠ Holds until asked, not "once"
 
-Unlike the neighboring gates, the second attempt does **not** pass: "cancel once"
+Unlike the neighboring hooks, the second attempt does **not** pass: "cancel once"
 would make it a reminder, and a reminder here would no longer have worked. The price of a pass — one
 search per hour, one and a half seconds. The valve — `CLAUDE_HOOK_FIND_FIRST_PASS`, in the
 environment or prefixed on the Bash command itself (`claude_hook_policy_off`).
 
-## What the gate does not do
+## What the hook does not do
 
 ⚠ Does not look at prose (`.md`, `.json`, `.html`) or drafts (`scratchpad/`, `/tmp/`,
 `.venv/`, `node_modules/`): there is nothing to search there.
-⚠ No transcript or it does not read — passes: a silent gate is better than broken
+⚠ No transcript or it does not read — passes: a silent hook is better than broken
 work (`claude_hook_run`).
 
-Search: search first gate hook, transcript search window, foreign machine command gate
+Search: search first gate, transcript search window, foreign machine command hook
 Documentation: claude_hook_find_first
 """
 import os
@@ -53,10 +53,10 @@ from functools import lru_cache
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit|Bash', 'kind': 'gate',
         'budget_ms': 100, 'valve': 'CLAUDE_HOOK_FIND_FIRST_PASS'}
 
-# The tools the gate is set on.
+# The tools the hook is set on.
 CLAUDE_HOOK_FIND_FIRST_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')
 
-# The valve: the environment variable that removes the gate entirely.
+# The valve: the environment variable that removes the hook entirely.
 CLAUDE_HOOK_FIND_FIRST_PASS = 'CLAUDE_HOOK_FIND_FIRST_PASS'
 
 # How fresh a search counts. An hour: the task changes within an hour, and the search is cheap.
@@ -127,7 +127,7 @@ def claude_hook_find_first(event: dict) -> dict:
         dict: a `deny` answer with the note for the agent when the session has not asked the
         search within the hour; `{}` — pass.
 
-    Search: find first hook answer, deny until the search happened, valve lets the gate off
+    Search: find first hook answer, deny until the search happened, valve lets the hook off
     """
     verdict = claude_hook_find_first_check(event)
     if not verdict['block']:
@@ -155,7 +155,7 @@ def claude_hook_find_first_check(data: dict, now: float | None = None) -> dict:
         dict: `{block, why, instead}` — whether to cancel the call, a line about the decision, and what
         to replace the command with, when the layer has a ready one for it (empty — nothing).
 
-    Search: whether to let the write or ssh call through, search gate verdict keys
+    Search: whether to let the write or ssh call through, search hook verdict keys
     """
     from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off    # the plumbing: at call time
 
@@ -183,7 +183,7 @@ def claude_hook_find_first_check(data: dict, now: float | None = None) -> dict:
 
     if not whole:
         # ⚠ Did not reach the edge of the window even at the tail ceiling. To hold what was not seen,
-        # the gate has no right: this is the very false stop, because of which a search made
+        # the hook has no right: this is the very false stop, because of which a search made
         # half an hour ago is considered not made.
         return {'block': False, 'why': 'window is not fully visible'}
 
@@ -193,7 +193,7 @@ def claude_hook_find_first_check(data: dict, now: float | None = None) -> dict:
 
 
 def claude_hook_find_first_kind(data: dict) -> str:
-    """What kind of call: `'code'`, `'a foreign machine'` or empty — the gate is not involved.
+    """What kind of call: `'code'`, `'a foreign machine'` or empty — the hook is not involved.
 
     Search: which kind the event is, searched or edited verdict
     """
@@ -237,11 +237,11 @@ def claude_hook_find_first_searched(calls: list, now: float | None = None) -> bo
 def claude_hook_find_first_widget(verdict: dict) -> 'Widget':
     """The search-first note as the three-line message: `SEARCH FIRST [STOPPED] "<subject>"`.
 
-    Search: find first widget, three-line message, search gate look
+    Search: find first widget, three-line message, search hook look
 
     The person sees the three lines; the full note for the agent is the
     `_agent_widget` below. The widget modules are imported here, not at the
-    top, so a silent gate imports no more than before.
+    top, so a silent hook imports no more than before.
     """
     from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
@@ -269,7 +269,7 @@ def claude_hook_find_first_widget(verdict: dict) -> 'Widget':
 def claude_hook_find_first_format(verdict: dict) -> str:
     """A note for the agent: what to do to pass, drawn plain from its widget.
 
-    Search: search first gate note text, how to pass the search gate
+    Search: search first hook note text, how to pass the search hook
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
@@ -277,7 +277,7 @@ def claude_hook_find_first_format(verdict: dict) -> str:
 
 
 def _claude_hook_find_first_agent_widget(verdict: dict) -> 'Widget':
-    """The search-first note as the agent's text: the gate's wording as parts.
+    """The search-first note as the agent's text: the hook's wording as parts.
 
     The wording is the one the note always carried, drawn plain by `*_format`.
     """
@@ -294,7 +294,7 @@ def _claude_hook_find_first_agent_widget(verdict: dict) -> 'Widget':
 
     find_cmd = str(verdict.get('find_cmd') or project_find_cmd())
     parts = [
-        Text(text=f'Cancelled by the "search first" gate: the move touches {verdict["why"]}, and in the last hour'),
+        Text(text=f'Cancelled by the "search first" hook: the move touches {verdict["why"]}, and in the last hour'),
         Text(text='the session did not ask the tool search (the CLAUDE.md rule, "0 searches").'),
     ]
     if verdict.get('instead'):
@@ -309,7 +309,7 @@ def _claude_hook_find_first_agent_widget(verdict: dict) -> 'Widget':
         Gap(),
         Text(text=TOOL_FIND_STEPS_INSTRUCTION),
         Gap(),
-        Text(text='Found — take the ready one (the docstring whole); not found — write your own, the gate will pass.'),
+        Text(text='Found — take the ready one (the docstring whole); not found — write your own, the hook will pass.'),
         Text(text=f'The valve for an extreme case: {CLAUDE_HOOK_FIND_FIRST_PASS}=1 — in the session '
                   'environment, or prefixed on the Bash command itself (a Write/Edit call has no command '
                   'to prefix).'),
@@ -421,7 +421,7 @@ def _declared_reads(head: str) -> tuple:
     try:
         from clacoto.clacoto.clacoto_extensions import clacoto_extensions_cli_reads   # at call time
         return clacoto_extensions_cli_reads().get(head, ())
-    except Exception:  # noqa: BLE001 — a broken add-on must not break the gate
+    except Exception:  # noqa: BLE001 — a broken add-on must not break the hook
         return ()
 
 
@@ -502,21 +502,21 @@ def _calls(path: str, since: float) -> tuple:
 
     Args:
         path: the session journal.
-        since: epoch — the left edge of the window, which the gate needs to look past.
+        since: epoch — the left edge of the window, which the hook needs to look past.
 
     Returns:
         tuple: `(calls, whole)`; `calls` — the same as
         `claude_hook_tool_calls` gives, `whole` — `False`, if reaching `since`
         did not succeed (the tail hit the ceiling, and the file is deeper).
 
-    ⚠ A fixed tail of 2 MB is not a witness for a gate that is responsible for an **hour**:
+    ⚠ A fixed tail of 2 MB is not a witness for a hook that is responsible for an **hour**:
     the basis of a screen shot is a megabyte of base64 in one line, and in a dense move 2 MB
     run out twenty minutes ago. A search made half an hour ago is not visible behind such
-    a tail, and the gate counts it as not made — a false stop. So the tail is
+    a tail, and the hook counts it as not made — a false stop. So the tail is
     grown, until the oldest visible line turns out older than the window.
 
     ⚠ Did not reach — we release (`whole = False`): to hold what was not seen,
-    the gate has no right, this is the very false stop.
+    the hook has no right, this is the very false stop.
     """
     try:
         size = os.path.getsize(path)

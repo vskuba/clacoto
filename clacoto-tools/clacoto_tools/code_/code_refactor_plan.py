@@ -363,7 +363,7 @@ def _code_refactor_drift_plan(row: dict, ctx, rows) -> dict:
         f"completeness rises and the drifts are gone; the confidence rule keeps its own wording.",
         f"Re-run the inventory: the {row['name_en']} row shows the roles filled — a plan is done "
         f"when its own tests pass.",
-        'Gates between steps: the base precheck and this plugin\'s suite; a step that cannot go '
+        'Checks between steps: the base precheck and this plugin\'s suite; a step that cannot go '
         'green is reported, not forced.',
     ]
     contradiction = any(drift['kind'] == 'contradiction' for drift in row['drifts'])
@@ -595,7 +595,7 @@ def _code_refactor_steps(rung: dict, name: str, file: str, interfaces: list, sym
     A parameter object names its fields and call sites; a feature-envy move names the envied class
     and the foreign members. Other rungs keep the generic shape: the failing test first, then the
     seam over the reuse symbols (a device rung) or the reshape of the spot (a rung with no catalog
-    device), then the gates. A step that cannot go green is reported, not forced.
+    device), then the checks. A step that cannot go green is reported, not forced.
     """
     if smell_id == 'long_parameter_list' and rung['id'] == 'parameter_object':
         return _code_refactor_param_object_steps(rung, finding, ctx)
@@ -609,7 +609,7 @@ def _code_refactor_steps(rung: dict, name: str, file: str, interfaces: list, sym
             f"Reshape the {name} spot in {file} — {rung['why']} — keeping {reuse}.",
             f"Check the shape: the {smell_id} finding is gone or the spot reads in the "
             f"{rung['name_en']} form.",
-            'Gates between steps: the base precheck and this plugin\'s suite; a step that cannot '
+            'Checks between steps: the base precheck and this plugin\'s suite; a step that cannot '
             'go green is reported, not forced.',
         ]
     interface_step = f"Add the interfaces: {'; '.join(interfaces[:3])}" \
@@ -621,7 +621,7 @@ def _code_refactor_steps(rung: dict, name: str, file: str, interfaces: list, sym
         f"{reuse} instead of a parallel device.",
         f"Check the shape: the {smell_id} finding is gone and the {rung['name_en']} roles stay "
         f"filled.",
-        'Gates between steps: the base precheck and this plugin\'s suite; a step that cannot go '
+        'Checks between steps: the base precheck and this plugin\'s suite; a step that cannot go '
         'green is reported, not forced.',
     ]
 
@@ -653,7 +653,7 @@ def _code_refactor_param_object_steps(rung: dict, finding: dict, ctx) -> list:
         f"values from one `{carrier}` argument instead of {count} positional parameters.",
         f"Check the shape: the long_parameter_list finding is gone — `{name}` takes `{carrier}` "
         f"and the signature stays short and stable as values are added or removed.",
-        'Gates between steps: the base precheck and this plugin\'s suite; a step that cannot go '
+        'Checks between steps: the base precheck and this plugin\'s suite; a step that cannot go '
         'green is reported, not forced.',
     ]
 
@@ -688,7 +688,7 @@ def _code_refactor_feature_envy_steps(rung: dict, finding: dict, ctx) -> list:
         f"and the {rung['name_en']} carries the behavior the members imply.",
         f"Check the shape: the feature_envy finding is gone — `{cls}::{method}` treats "
         f"{members_text} as its own behavior, not as a stranger's.",
-        'Gates between steps: the base precheck and this plugin\'s suite; a step that cannot go '
+        'Checks between steps: the base precheck and this plugin\'s suite; a step that cannot go '
         'green is reported, not forced.',
     ]
 

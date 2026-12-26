@@ -92,7 +92,7 @@ on `sys.path`, walked by `claude_plugin_ext`) runs only when the resolver names 
 skipped, a malformed record dropped, and identical rows from two addresses counted once. With no
 extension, nothing is contributed.
 
-## 5. Attribution and the topic gate
+## 5. Attribution and the topic check
 
 In a project-scoped report, a signal whose `project` names this project stands on its own; a signal
 naming another project, or with no project, opens a candidate only when its intent is repeated in
@@ -100,7 +100,7 @@ at least `TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN` (2) records. `--all-projects`
 own, so only recurring intents appear. A standalone candidate must also share a concept token with
 the real inventory vocabulary, as a weak cluster does; a junk query is dropped first. The report
 gets that catalog through `tool_usage_decisions_inventory` (the project's own roots, installed
-extensions' floors, and the shared layer); an empty inventory degrades the topic gate to a no-op.
+extensions' floors, and the shared layer); an empty inventory degrades the topic check to a no-op.
 
 ## 6. Check the feed
 
@@ -118,5 +118,5 @@ an empty feed with no extension is normal.
 - A malformed provider is silent by design; `--signals-check` is the way to see it.
 - `time_sink` alone never creates a tool decision; it needs a matching intent.
 - A signal with no project must repeat to enter a project-scoped report.
-- The topic gate needs the real inventory; an empty inventory skips it in the layer CLI.
+- The topic check needs the real inventory; an empty inventory skips it in the layer CLI.
 - Contributed `what`/`note`/`query` are people's words: do not quote them in an external report.

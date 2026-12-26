@@ -246,7 +246,7 @@ def _claude_hook_tool_exists_check_agent_widget(verdict) -> 'Widget':
 def _tool_instead(code: str, root=None) -> list:
     """The inventory of candidates, imported at call time — the pattern keeps the top of the module clean.
 
-    Search: candidate inventory of the duplication gate, lazy layer import
+    Search: candidate inventory of the duplication check, lazy layer import
     """
     from clacoto.tool_.tool_instead import tool_instead as core            # the layer: at call time
 
@@ -274,7 +274,7 @@ def __getattr__(name: str):
     Until the first appeal the name lives nowhere — and `monkeypatch` takes the old value
     through the same door, so the compatibility test sees the swap and the undo.
 
-    Search: module attribute fallback, compatibility seam of the duplication gate
+    Search: module attribute fallback, compatibility seam of the duplication check
     """
     if name == 'tool_instead':
         return _tool_instead

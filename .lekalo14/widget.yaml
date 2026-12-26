@@ -41,8 +41,8 @@ widget_escape:
 
 
 hook_answer_shared:
-  description: A gate answer comes from the shared function, not a hand-built dict
-  # The gate modules that answer through `claude_hook_answer` — listed by name, since
+  description: A hook answer comes from the shared function, not a hand-built dict
+  # The hook modules that answer through `claude_hook_answer` — listed by name, since
   # the core hooks live directly under `claude_hook/` beside show hooks that do not.
   files:
     - "src/clacoto/hook_/claude_hook/claude_hook_code_review.py"

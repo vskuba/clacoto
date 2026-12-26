@@ -1,24 +1,24 @@
 """
-The gate before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown.
+The hook before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown.
 
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' \\
       | python3 src/clacoto/hook_/claude_hook/claude_hook_test_sandbox.py
 
-## ⚠⚠ There is no `pre-test` event, so the gate stands on every `Bash`
+## ⚠⚠ There is no `pre-test` event, so the hook stands on every `Bash`
 
 A test run for Claude Code is an ordinary `Bash` run, in no way distinguishable from `ls`. So
-"before a test" here comes out like this: the gate stands on every `Bash`, looks at the **command
+"before a test" here comes out like this: the hook stands on every `Bash`, looks at the **command
 text** and wakes only on the pytest marks. To everything else it answers instantly and silently.
 
-⚠ Hence the price of a mistake in the marks: a mark wider than needed — the gate climbs into every
+⚠ Hence the price of a mistake in the marks: a mark wider than needed — the hook climbs into every
 second command; narrower than needed — a test run leaves unwarned. The marks are kept short and
 checkable: `claude_hook_test_sandbox_runs` shows which one fired.
 
 ## What a "pytest run" is, and what is only a mention of pytest
 
-The gate must tell a run apart from a mention, and it does it on the **argv words**, not on
+The hook must tell a run apart from a mention, and it does it on the **argv words**, not on
 substrings. The command is cut into segments on the shell separators (`;`, `&&`, `||`, `|`, `&`,
 newlines), each segment is tokenized with quotes honoured, and the first word that is neither an
 option, an assignment, a redirection, nor a launcher is the program. pytest is a run when it is
@@ -35,7 +35,7 @@ pytest src/`) is a run — the segments judge for themselves.
 
 ⚠ The misses are cheap: a false negative is harmless — the auto re-exec in
 `clacoto_tools.tests_.tests_sandbox` still sandboxes a plain pytest run. A false hold is the expensive
-side: the gate would climb into commands that never run the suite.
+side: the hook would climb into commands that never run the suite.
 
 ## How it answers
 
@@ -49,7 +49,7 @@ side: the gate would climb into commands that never run the suite.
 Code `2` is the Claude Code contract: the call is cancelled, and stderr goes to the agent as a
 note. Not `1`: a one for a hook means "the hook itself broke", and the call goes through.
 
-## ⚠⚠ The gate can be bypassed, and this is deliberate
+## ⚠⚠ The hook can be bypassed, and this is deliberate
 
 `CLAUDE_HOOK_TEST_SANDBOX_PASS` lifts the check entirely, in either of two forms: set in the
 environment of the session, or carried by the command itself as a leading `CLAUDE_HOOK_TEST_SANDBOX_PASS=1`
@@ -58,9 +58,9 @@ into the order of functions. But the bypass is **visible**: it is written down h
 named explicitly, and it does not happen by itself.
 
 ⚠ The other way out is the sandbox's own opt-out: prefix the run with `CLACOTO_TESTS_SANDBOX_OFF=1`
-and the suite runs unsandboxed — the gate lets it through because the run names the opt-out.
+and the suite runs unsandboxed — the hook lets it through because the run names the opt-out.
 
-⚠ What the gate does not do: it does not run the suite, does not look at the results, does not
+⚠ What the hook does not do: it does not run the suite, does not look at the results, does not
 choose the sandbox shape. It is obliged to answer in seconds — otherwise it will be taken down
 together with its use.
 
@@ -71,8 +71,8 @@ Documentation: claude_hook_test_sandbox
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 100,
         'valve': 'CLAUDE_HOOK_TEST_SANDBOX_PASS'}
 
-# The gate's own valve. ⚠ Long and its own: a short one will someday be set in the common
-# environment, and the gate will go quiet forever, with no way to notice it.
+# The hook's own valve. ⚠ Long and its own: a short one will someday be set in the common
+# environment, and the hook will go quiet forever, with no way to notice it.
 CLAUDE_HOOK_TEST_SANDBOX_PASS = 'CLAUDE_HOOK_TEST_SANDBOX_PASS'
 
 # The sandbox wrapper a pytest run should go through, and the sandbox's own opt-out. A run that
@@ -85,11 +85,11 @@ CLAUDE_HOOK_TEST_SANDBOX_OFF = 'CLACOTO_TESTS_SANDBOX_OFF'
 _TESTS_SANDBOX_PYTEST_WORDS = frozenset({'pytest', 'py.test'})
 
 # The argv reading — segments, words, the program word, shells and interpreters — is shared with
-# the sibling gates in `clacoto.hook_.claude_hook.claude_hook_argv`; this module keeps only what is pytest's own.
+# the sibling hooks in `clacoto.hook_.claude_hook.claude_hook_argv`; this module keeps only what is pytest's own.
 
 
 def claude_hook_test_sandbox(event: dict) -> dict:
-    """The gate's answer on the command about to run.
+    """The hook's answer on the command about to run.
 
     Args:
         event: the hook input — `tool_input.command` is the command text.
@@ -97,7 +97,7 @@ def claude_hook_test_sandbox(event: dict) -> dict:
     Returns:
         dict: a `deny` answer with the wrapper note on a held pytest run; `{}` — silent pass.
 
-    Search: test sandbox gate hook answer, deny a pytest run with the wrapper command
+    Search: test sandbox hook answer, deny a pytest run with the wrapper command
     """
     data = event or {}
     command = (data.get('tool_input') or {}).get('command', '')
@@ -178,7 +178,7 @@ def claude_hook_test_sandbox_widget(verdict) -> 'Widget':
 
     The person sees the three lines; the full note for the agent is the
     `_agent_widget` below. The widget modules are imported here, not at the
-    top, so a silent gate imports no more than before.
+    top, so a silent hook imports no more than before.
     """
     from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget

@@ -117,7 +117,7 @@ def test_project_adapter_name_carries_no_privilege_in_the_layer(tmp_path):
 
 
 def test_project_adapter_file_alone_is_clean_a_tool_file_alone_is_a_finding(tmp_path):
-    """The edit gate judges per file: the owner namespace is read by place even for a
+    """The edit hook judges per file: the owner namespace is read by place even for a
     single file, so the adapter's own core imports are not findings while a tool's
     core import is."""
     _file(tmp_path, '.clacoto/tools/clacoto_/clacoto_find.py',

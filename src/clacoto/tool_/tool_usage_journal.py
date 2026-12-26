@@ -46,7 +46,7 @@ def tool_usage_journal_event_live(event: dict) -> bool:
     Absence of a session alone is NOT taken as synthetic: the live journal shows real project
     intents recorded without a session id (8 of 12 session-less weak clusters of a consumer project are genuine
     intents), so a blanket no-session rule would drop real decisions. The probe-like session-less
-    events are removed instead by the topic gate and the junk filter in `tool_usage_decisions`
+    events are removed instead by the topic check and the junk filter in `tool_usage_decisions`
     (they carry no project affinity / no content word).
 
     Search: is a journal event live, does a search count toward decisions, exclude synthetic events.

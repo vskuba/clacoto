@@ -623,7 +623,7 @@ def _tool_loop_creation_matured_improve(decision: dict, threshold: dict,
                                         universal: bool = False) -> bool:
     """Whether an IMPROVE candidate is mature enough for the nudge.
 
-    A converted CREATE keeps the create thresholds (it earned the create gate); a
+    A converted CREATE keeps the create thresholds (it earned the create check); a
     shown-but-never-run improve keeps its own occurrence threshold.
     """
     if decision.get('improve_from_create'):

@@ -59,7 +59,7 @@ _CLACOTO_TESTS_SEAM_JOURNAL = None
 # The launch-default journal as a string, remembered only when configure's target came from the
 # default layout (no env override). Mid-test writes into THIS path are the D1 violation — a test
 # appending to the real machine journal through a target captured at launch (settings card 3);
-# the gate `_clacoto_tests_seam_writable` skips them. A target named by the call (context
+# the check `_clacoto_tests_seam_writable` skips them. A target named by the call (context
 # `journal`), a target an env override moved, or a target a test patched elsewhere stays writable.
 _CLACOTO_TESTS_SEAM_LAUNCH_JOURNAL = ''
 
@@ -127,7 +127,7 @@ def clacoto_tests_seam_record(kind, payload, context) -> None:
 
     Search: core tests seam record, write tests run tests memory to the journal, slots set event.
 
-    The controller calls this for the suite events (the universal side gates out xdist workers and
+    The controller calls this for the suite events (the universal side filters out xdist workers and
     synthetic temp-home children); the budget setter calls it for the machine setting
     (`tests.slots.set`) — the universal `tests_` names no core module, the write is this side's.
     The envelope cwd is the repo's MAIN root — the subject the stats resolver counts a linked

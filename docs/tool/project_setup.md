@@ -120,7 +120,7 @@ text.
 | `ModuleNotFoundError: No module named 'clacoto_tools'` | The interpreter running setup has no layer dependencies. Run with `CLACOTO_PYTHON=<interpreter with clacoto-tools>`, or install the layer in that interpreter; `--no-venv` does not install anything. |
 | `cct` is missing from `PATH` | Use the plugin entry, or put `~/.local/bin` on `PATH`. `--force-bin` repairs the link to the plugin entry; setup refuses to link a temporary checkout or a `.claude/worktrees/` path. |
 | `❌ .venv` | Rerun `setup` without `--no-venv`; `python -m clacoto.project.project_venv` shows what is up with the environment. |
-| `hooks are not written: the clacoto plugin is enabled` | The plugin already brings the same gates; a second copy would run each gate twice. Nothing is broken. |
+| `hooks are not written: the clacoto plugin is enabled` | The plugin already brings the same hooks; a second copy would run each hook twice. Nothing is broken. |
 | `migrate` reports findings | Read the dry-run plan, commit or stash your tree, then run `cct migrate --apply`. It does not commit for you. |
 | `.env.example` was skipped | The project already owns that name; the layer example goes to `.clacoto/.env.example`. |
 | A scaffold file is `skipped` | `init` never overwrites existing files. Edit the file by hand or diff the templates in `.clacoto/core/src/clacoto/project/template/`. |
@@ -128,9 +128,9 @@ text.
 | The search probe fails with `no search roots` | The search class returns an empty roots list; declare roots in the search declaration. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          10f8e24b
+page          4786ebaf
 project_files d58807fa
-project_setup d2cc2462
+project_setup 56ffbdd6
 project_tools 46d8ffac
 project_venv  9b98cacb
 -->

@@ -76,9 +76,9 @@ tests as a `tests.memory` event.
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          a29a9056
 tests_install_guard e464fd86  unverified
-tests_isolation 90171ec8
+tests_isolation 5d7ce834
 tests_isolation_adopt 4973b4aa
-tests_live_home_guard 5034a9eb
+tests_live_home_guard 9011a7e2
 tests_model_guard ef87e0e1
 tests_plugin_seams 6ebe2c76
 tests_seam    81e768d8

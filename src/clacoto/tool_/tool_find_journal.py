@@ -19,7 +19,7 @@ repeated show of the same search does not happen.
 A record never throws and never holds the search: any failure — silent. `TOOL_USAGE_OFF=1`
 turns the writing off entirely (the same switch as the `tool_usage` journal). Only the text
 inputs of the search write (`tool_find`, `tool_find_steps`, `ToolFindProject.main`) — library
-calls, gates and benches do not multiply the journal. Every record is also dual-written to the
+calls, hooks and benches do not multiply the journal. Every record is also dual-written to the
 unified event journal (`find.show`), and `tool_find_journal_load` is cut over to that stream:
 the legacy file stays the compat fallback (the legacy copy wins a dedupe tie while dual-write
 runs; `CLACOTO_JOURNAL_READ=0` reads legacy only), the hook's cursor semantics are unchanged. A step

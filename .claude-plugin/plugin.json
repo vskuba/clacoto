@@ -1,7 +1,7 @@
 {
   "name": "clacoto",
   "version": "0.1.174",
-  "description": "A shared layer of Python tools: search for something ready before writing code (`cct find`), gates instead of new helpers, find/setup/tool-new skills, and the `cct` entry point on PATH. The repository is both a submodule and a Claude Code plugin.",
+  "description": "A shared layer of Python tools: search for something ready before writing code (`cct find`), hooks instead of new helpers, find/setup/tool-new skills, and the `cct` entry point on PATH. The repository is both a submodule and a Claude Code plugin.",
   "license": "MIT",
   "author": {
     "name": "vskuba",
@@ -17,8 +17,8 @@
   "userConfig": {
     "everywhere": {
       "type": "boolean",
-      "title": "Gates everywhere",
-      "description": "Let hook gates run in folders where the Clacoto layer is absent (by default — only in Clacoto projects). Replaces the deprecated CLACOTO_PLUGIN_EVERYWHERE environment variable.",
+      "title": "Hooks everywhere",
+      "description": "Let hooks run in folders where the Clacoto layer is absent (by default — only in Clacoto projects). Replaces the deprecated CLACOTO_PLUGIN_EVERYWHERE environment variable.",
       "default": false
     },
     "python": {

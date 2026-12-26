@@ -1,6 +1,6 @@
 """Tests for the tool-decisions noise filters on synthetic journals.
 
-One group per rule: synthetic-event exclusion, the junk-query filter, the project topic gate,
+One group per rule: synthetic-event exclusion, the junk-query filter, the project topic check,
 the shown-but-never-run sibling ratio / by-design rarity, the bench/test/fixture removal guard,
 the crash-vs-refusal split, and the naming grammar. Generic phrases and a fixed clock keep the
 recency deterministic; the thresholds mirror the live-journal analysis in docs/guide/project_usage.md §6.
@@ -101,7 +101,7 @@ def test_junk_signal_is_dropped():
     assert _by_kind(_report([], signals=signals), TOOL_USAGE_DECISION_CREATE) == []
 
 
-# ── Rule 3: the project topic gate ─────────────────────────────────────────────────────────
+# ── Rule 3: the project topic check ─────────────────────────────────────────────────────────
 
 def test_foreign_topic_cluster_is_dropped():
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello greeting'}]
@@ -137,13 +137,15 @@ def test_distinctive_word_gives_affinity():
     assert len(_by_kind(_report(events, inventory), TOOL_USAGE_DECISION_CREATE)) == 1
 
 
-def test_gate_skipped_without_inventory():
+def test_topic_check_skipped_without_inventory():
+    """Without an inventory the topic check is skipped and the create stays."""
     events = [_find(NOW - DAY, 'send a fax to email', session='s1'),
               _find(NOW - DAY, 'fax to email', session='s2')]
     assert len(_by_kind(_report(events, inventory=None), TOOL_USAGE_DECISION_CREATE)) == 1
 
 
-def test_foreign_signal_create_is_gated():
+def test_foreign_signal_create_is_filtered():
+    """A foreign-signal create is filtered out of the decision."""
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello greeting'}]
     signals = [{'source': 'r', 'ts': NOW - DAY, 'kind': 'searched_not_found',
                 'query': 'send a fax to email', 'session': 's1', 'project': 'alpha'}]

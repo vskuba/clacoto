@@ -103,7 +103,7 @@ pattern page links here and does not repeat the rules.
 | runtime-hooks | hooks run from the runtime environment, never a project .venv | by hand: gap § 4 is open — hook launcher order is not exercised by a test |
 | runtime-services | services run from the runtime environment | deploy_lint:services_run_current |
 | dev-separate | development and tests never touch the runtime environment | by hand: no repository check observes which interpreter a person starts |
-| runtime-write-gate | a worktree or checkout never writes the runtime data directory | scripts/claude_plugin/claude_plugin_venv_test.py::test_checkout_session_hook_leaves_data_dir_untouched |
+| runtime-write-check | a worktree or checkout never writes the runtime data directory | scripts/claude_plugin/claude_plugin_venv_test.py::test_checkout_session_hook_leaves_data_dir_untouched |
 | runtime-readers | a hook, service or card uses the environment and names the command when it is missing or stale | by hand: no check follows a card or a service's own reading of the environment |
 | runtime-tests-home | tests get a temporary home | tests/clacoto_home_guard_test.py::test_the_console_environment_is_a_probe_environment |
 | runtime-no-hand-pip | a hand-typed pip install never changes the runtime environment | by hand: no check can see a person typing pip |
@@ -127,5 +127,5 @@ pattern page links here and does not repeat the rules.
 | tests-started-uniformly | no test command in the profile and no worker or memory literal in a command, conftest or pytest options | deploy_lint:tests_started_uniformly |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          40cdba4b
+page          f3ecdf82
 -->

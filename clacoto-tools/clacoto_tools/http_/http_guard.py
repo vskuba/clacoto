@@ -1,4 +1,4 @@
-"""The gate of a loopback server: a per-machine token file plus an Origin allowlist.
+"""The access check of a loopback server: a per-machine token file plus an Origin allowlist.
 
 Search: loopback server token guard, per-machine action token file, origin allowlist gate,
 Documentation: http_pool
@@ -33,7 +33,7 @@ def http_guard_token(token_file: str, home=None) -> str:
     The token is 32 hex chars (128 bits); the file is owner-only (0600) in an owner-only dir
     (0700). A concurrent creator is harmless: the file is replaced atomically and the answer
     is re-read after the replace, so every caller returns the token that actually stands.
-    Failure-soft: an unreadable or unwritable place answers '' — the gate then refuses every
+    Failure-soft: an unreadable or unwritable place answers '' — the check then refuses every
     state-changing request (fail closed).
 
     Args:
@@ -70,7 +70,7 @@ def http_guard_token(token_file: str, home=None) -> str:
 def http_guard_allow(origin, presented, token_file, origins, home=None) -> str:
     """Whether a state-changing request may act: '' when allowed, else the refusal reason.
 
-    Search: server action gate, allowed origin and token check, refuse a foreign origin action.
+    Search: server action check, allowed origin and token check, refuse a foreign origin action.
 
     The origin question first — a foreign web origin is refused even with a token; absent,
     `null` and the caller's local origins pass to the token question. The token compare is

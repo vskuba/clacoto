@@ -57,8 +57,8 @@ def test_project_declared_crash_code_is_honored(tmp_path):
     assert agg['metrics']['nonzero_exits'] == 7
 
 
-def test_four_gate_names_are_layer_origin_and_cancel_once_is_not_deny(tmp_path):
-    """Four gate names resolve to the core; cancel_once is not a deny."""
+def test_four_hook_names_are_layer_origin_and_cancel_once_is_not_deny(tmp_path):
+    """Four old hook addresses resolve to the core; cancel_once is not a deny."""
     proj = tmp_path / 'proj'
     proj.mkdir()
     names = [('claude_.hook.gate.claude_gate_find_first', [(0, 1), (1, 1)]),
@@ -72,7 +72,7 @@ def test_four_gate_names_are_layer_origin_and_cancel_once_is_not_deny(tmp_path):
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     agg = _tool_stats_aggregate(model, 'tools', model['days'])
     assert agg['metrics']['gate_runs'] == 6
-    assert agg['metrics']['gate_failures'] == 1          # only the rc 70 gate run
+    assert agg['metrics']['gate_failures'] == 1          # only the rc 70 hook run
     assert agg['metrics']['gate_nonzero_exits'] == 3
     meta = tools['items']['gates']
     assert set(meta) == {name for name, _ in names}

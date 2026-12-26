@@ -17,13 +17,13 @@ from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
 from clacoto_tools.git_.git_ref import git_ref_default_branch
 
 # Code directories by the projects' convention. ⚠ `cyrillic` and `lint` look at
-# everything on disk: gate scripts are code too.
+# everything on disk: check scripts are code too.
 DEPLOY_PRECHECK_SRCS = (CLACOTO_DIR, CLACOTO_LEGACY_DIR, PROJECT_LEGACY_TOOLS_DIR)
                                            # code directories: the new one and, until migrate, the old ones
 # The monorepo's tools member stays OUT of these floors on purpose: its code predates the
 # core house style (docstring and naming conventions, literal fixture keys), so the house
-# gates — cyrillic, lint, debt — hold the core until a tools house-style pass lands. The
-# member is still held by every whole-tree gate: private, the graph gates, tools_face.
+# checks — cyrillic, lint, debt — hold the core until a tools house-style pass lands. The
+# member is still held by every whole-tree check: private, the graph checks, tools_face.
 DEPLOY_PRECHECK_HOOKS = 'hooks'
 DEPLOY_PRECHECK_MIGRATIONS = 'migrations'
 # The memory headroom line: the last full suite peak above this share of the profile's

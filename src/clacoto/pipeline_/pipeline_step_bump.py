@@ -37,7 +37,7 @@ def pipeline_step_bump(run) -> str:
 
 
 def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
-    """The post-land release: patch bump, bump commit, local tag — a row, not a gate.
+    """The post-land release: patch bump, bump commit, local tag — a row, not a check.
 
     The work already landed, so a refusal here is a `fail` row, not a failed run (the same
     stance as the gc step). A landing that brought no commits — a green rerun — does not

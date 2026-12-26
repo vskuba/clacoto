@@ -29,7 +29,7 @@ def tool_stats_tools_section_define(show_queries: bool) -> dict:
      'no_area_titles': True,
      'layout': {'kind': 'chart-left-stack-right', 'left': 'failtable',
                 'right': ['runs_day', 'fail_tools'],
-                'below': ['changes', 'usebands', 'tools_table', 'core_gates']},
+                'below': ['changes', 'usebands', 'tools_table', 'core_hooks']},
      'widgets': [
         # The verdict line reads the SECTION's own tiles (mode 'tiles'): the pills count tile
         # states, the head names the failing tools and the fresh ones, the sentence the worst
@@ -169,7 +169,7 @@ def tool_stats_tools_section_define(show_queries: bool) -> dict:
                      {'label': 'Use', 'use': True}]},
         # Owner 20.12 (data bug 5): the core hooks — hook machinery, not tools — stand collapsed
         # UNDER the roster, out of every tool count and rate on this page (lead decision 4).
-        {'type': 'table', 'id': 'core_gates', 'title': 'Core hooks', 'items': 'hooks_run',
+        {'type': 'table', 'id': 'core_hooks', 'title': 'Core hooks', 'items': 'hooks_run',
          'cap': 10, 'collapsed': True,
          'note': 'Hook machinery: runs apart, never counted among the tools.',
          'columns': [{'label': 'Module', 'key': 'key'},

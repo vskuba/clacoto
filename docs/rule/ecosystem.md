@@ -63,7 +63,7 @@ page (`docs/reference/clacoto_about.html`, slide "Layers") draws them.
    they register); universal tools know none of core, plugins or projects.
 7. **No cycles**: universal tools depend on each other only top-down (floors), so any one
    of them can be taken alone.
-8. **Placement**: hooks/gates, the usage journal, the extension registry and the stats
+8. **Placement**: hooks/checks, the usage journal, the extension registry and the stats
    schedule are **core**; the shared test isolation (`tests_isolation`, `tests_sandbox`) is
    a **universal tool** and must not depend on core.
 9. **Not only imports**: files on disk, env variables, HTTP ports and command calls are

@@ -185,7 +185,7 @@ The step row always says what happened:
   every touched path is documentation or a non-code asset (`deploy_.deploy_batch.deploy_batch_docs_only`:
   no source, test, config or lock file moved), so the step skips without consulting the
   selector — unless the repo declares lints, where the step runs just those; the docs that
-  matter are held by the precheck's `docs`/`env`/`alias` gates and, where declared, by the
+  matter are held by the precheck's `docs`/`env`/`alias` checks and, where declared, by the
   `counters` step's golden diff (`tool/deploy_counters.md`).
 
 A batch always runs the full suite (`tool/deploy_batch.md`).
@@ -297,12 +297,12 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          71efd4b7
+page          24c8675c
 deploy_baseland af9861e8
 deploy_command cc097635  unverified
 deploy_dependent 58a07ebc
 deploy_git    367c7737  unverified
-deploy_integrate ac8c74ec
+deploy_integrate 2ba7f45c
 deploy_meta   e714b03b  unverified
 deploy_plugin_cache 59a71567
 deploy_profile 778ec281

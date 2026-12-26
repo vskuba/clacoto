@@ -20,7 +20,7 @@ def precheck_rule_cyrillic(base: Path, going) -> list[dict]:
 
     `code_cyrillic` judges **identifiers** — `ast` sees them as nodes. A dict key
     is an ordinary string literal for it and is invisible there: `{'текст': ''}`
-    stood in a table parser for years with a green gate. Keys are judged by
+    stood in a table parser for years with a green check. Keys are judged by
     `tool_typo_cyrillic`, called right here — the code_latin.md §1 rule covers names and keys
     alike, and splitting it across two report lines would split attention too.
 

@@ -269,7 +269,7 @@ def comfyui_gen_swap(photos, workflow, out, *, base, persona='', mode='face',
 
     `parts_ask` — whether to ask a vision model what got into the pattern besides the
     face (a provider key is needed; without it — an empty list, the run proceeds).
-    A gate failure — the same run at seed+COMFYUI_GEN_QA_RETRY_SEED inside
+    A QA check failure — the same run at seed+COMFYUI_GEN_QA_RETRY_SEED inside
     comfyui_gen_batch. The measurements, stages and verdicts — in the manifest line.
     """
     from PIL import Image
@@ -464,7 +464,7 @@ def comfyui_gen_free(base, farm_ssh='', farm_container='', need=0.0, reuse=False
     if reuse:
         # For a batch on one graph unloading costs more than it saves: the model
         # weighs 17 GB and is read from disk anew before EVERY frame. If the free
-        # memory already suffices — we leave the cache alone. The gate goes nowhere
+        # memory already suffices — we leave the cache alone. The check goes nowhere
         # meanwhile: not enough — we take the regular path and unload.
         try:
             free = _gen_alive(base)
@@ -827,7 +827,7 @@ if __name__ == '__main__':
                         help='swap: do not ask vision what is in the pattern besides the face')
     parser.add_argument('--fit', type=float, default=0.0,
                         help='swap: how much of the REMAINING tone mismatch to fix '
-                             'beyond the gate (0 — only the excess, '
+                             'beyond the threshold (0 — only the excess, '
                              '1 — the full shift to the skin of the frame)')
     parser.add_argument('--reuse', action='store_true',
                         help='do not unload the models of the farm if memory already '

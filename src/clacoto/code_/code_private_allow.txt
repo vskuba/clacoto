@@ -5,10 +5,10 @@
 # The detector's teaching address (a synthetic public IPv4) and its mail shapes.
 src/clacoto/code_/code_private_test.py:*: the detector tests must show the real verdict
 
-# The same address inside the deploy-gate test's fake repo.
+# The same address inside the deploy check test's fake repo.
 src/clacoto/deploy_/deploy_precheck_test.py:*: the private-check test fixture
 
-# The same address in the gate's standalone-repository fixture: the test proves the universal
+# The same address in the deploy hook's standalone-repository fixture: the test proves the universal
 # half still holds a foreign repo, so it has to plant what the detector is made to catch.
 src/clacoto/hook_/claude_hook/claude_hook_deploy_test.py:*: the standalone-repo secret fixture
 

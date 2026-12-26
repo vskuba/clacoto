@@ -1,5 +1,5 @@
 """
-The stray-file gate: temp output belongs in /tmp, not in the project root.
+The stray-file hook: temp output belongs in /tmp, not in the project root.
 
 Works as a Claude Code hook, common to all projects, on three events of one session:
 
@@ -9,19 +9,19 @@ Works as a Claude Code hook, common to all projects, on three events of one sess
     Stop              new untracked files against the snapshot — a one-time reminder,
                       not a hard block
 
-## ⚠⚠ Why a gate, when the rule is written down
+## ⚠⚠ Why a hook, when the rule is written down
 
 The owner's rule "temp files always go to /tmp" stood in the instructions, and still a
 session root collected `it.txt` (`python -X importtime … 2> it.txt`), `err`, `err2`,
 `err.txt`, a PNG probe screenshot — and `tool_`: an agent ran `import tool_` in **bash**,
 and ImageMagick's `import` grabbed the screen into a file of that name. A reminder that
 depends on the memory of the one it is addressed to does not work by design — the same
-reason as in `claude_hook_tool_exists_check`. Hence the gate: it stands in the path.
+reason as in `claude_hook_tool_exists_check`. Hence the hook: it stands in the path.
 
 ## ⚠⚠ It cancels once, it does not hold
 
-The second identical attempt passes (the memory key is the resolved target path). A gate
-that cancels always is a gate that gets removed: sometimes the file really belongs in the
+The second identical attempt passes (the memory key is the resolved target path). A hook
+that cancels always is a hook that gets removed: sometimes the file really belongs in the
 project. Its task is to make the agent **look** at where the output lands, not to forbid it.
 
 ## What counts as an output target
@@ -41,8 +41,8 @@ fd duplicates (`2>&1`), dynamic targets (`$VAR` that does not resolve, backticks
 doc placeholders (`<file>`, `{file}` — templates, not paths), anything outside a git
 work tree, tracked files (`git ls-files`), ignored files (`git check-ignore`), and the
 layer's own artifact dirs (`CLACOTO_ARTIFACT_DIRS` — `.clacoto/report/` and the legacy
-twin). A `cd` the gate cannot resolve (`cd $(…)`, an unset `$VAR`) makes the effective
-directory unknowable: relative targets after it are exempt too — the gate must not
+twin). A `cd` the hook cannot resolve (`cd $(…)`, an unset `$VAR`) makes the effective
+directory unknowable: relative targets after it are exempt too — the hook must not
 cancel on a directory it cannot know. `~` and environment variables are expanded both
 in redirect targets and in `cd` arguments, with the hook's own environment.
 
@@ -57,13 +57,13 @@ evidence-based: `import -version` must name ImageMagick, a foreign `import` is n
 
 Only inside git repos, silent when nothing new. The baseline is the untracked set
 (`git status --porcelain -z --untracked-files=normal`) at the first prompt, kept in the
-gate spot dir under the session id. New untracked + not ignored files — a reminder naming
+hook spot dir under the session id. New untracked + not ignored files — a reminder naming
 them: delete, move to /tmp, or add to .gitignore if they are legit. One reminder per
 episode (`stop_hook_active` and the nit budget both release the turn), so the turn is
 never held to the death. No baseline (the hook was registered mid-session) — take one
 and stay silent: holding what was not seen is a false stop.
 
-The valve for the whole gate: `CLAUDE_HOOK_STRAY_FILE_PASS=1` — in the environment, or prefixed
+The valve for the whole hook: `CLAUDE_HOOK_STRAY_FILE_PASS=1` — in the environment, or prefixed
 on the Bash command itself (`claude_hook_policy_off`).
 
 Search: stray files temp output bash redirects gate, untracked files stop reminder
@@ -82,11 +82,11 @@ HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
 # The tools the PreToolUse check stands on.
 CLAUDE_HOOK_STRAY_FILE_TOOLS = ('Bash',)
 
-# The valve: the environment variable that removes the gate entirely. ⚠ The name is its own
-# and long — the same contract as in the neighbouring gates (`claude_hook_policy_off`).
+# The valve: the environment variable that removes the hook entirely. ⚠ The name is its own
+# and long — the same contract as in the neighbouring hooks (`claude_hook_policy_off`).
 CLAUDE_HOOK_STRAY_FILE_PASS = 'CLAUDE_HOOK_STRAY_FILE_PASS'
 
-# Where the shown is remembered. ⚠ Not in the project: the gate is common, and there are many projects.
+# Where the shown is remembered. ⚠ Not in the project: the hook is common, and there are many projects.
 CLAUDE_HOOK_STRAY_FILE_SEEN = Path.home() / '.cache' / 'claude_hook_stray_file_seen.json'
 
 # How many cancellations per target. One: see ⚠⚠ "cancels once" in the module docstring.
@@ -98,7 +98,7 @@ CLAUDE_HOOK_STRAY_FILE_SCRATCH_ENV = 'CLAUDE_SESSION_SCRATCH_DIR'
 # How many new files the Stop reminder names; the rest is one count line.
 CLAUDE_HOOK_STRAY_FILE_LIST = 20
 
-# Seconds for one git question. The gate stands on every Bash: a hung git must not hang the session.
+# Seconds for one git question. The hook stands on every Bash: a hung git must not hang the session.
 CLAUDE_HOOK_STRAY_FILE_GIT_TIMEOUT = 10
 
 # Shell separators and subshell bounds: between them a new simple command starts.
@@ -123,8 +123,8 @@ _CLACOTO_STRAY_PLACEHOLDER = re.compile(r"(?<!<)<[A-Za-z_](?:[^<>]*[^\s<>])?>(?!
 # What a placeholder is replaced with: one plain word, recognizable again in `_resolved`.
 _CLACOTO_STRAY_PLACEHOLDER_TOKEN = '{placeholder}'
 
-# The effective directory after a `cd` the gate could not resolve (`cd $(…)`, an unset `$VAR`):
-# relative targets are then unjudgeable — the gate must not guess a directory it cannot know.
+# The effective directory after a `cd` the hook could not resolve (`cd $(…)`, an unset `$VAR`):
+# relative targets are then unjudgeable — the hook must not guess a directory it cannot know.
 _CLACOTO_STRAY_UNKNOWN_CWD = object()
 
 # The output flags of the small evidence-based tool list: short, long, and the `=` form.
@@ -140,7 +140,7 @@ _CLACOTO_STRAY_SCRIPT_VALUE_FLAGS = frozenset({'-c', '--command', '--log-out', '
 
 
 def claude_hook_stray_file(event: dict) -> dict:
-    """The gate's answer on the event — one of three shapes by the event name.
+    """The hook's answer on the event — one of three shapes by the event name.
 
     Args:
         event: the hook input: a `PreToolUse` Bash call, a `UserPromptSubmit` prompt,
@@ -150,7 +150,7 @@ def claude_hook_stray_file(event: dict) -> dict:
         dict: a `deny` answer on a stray target (first time only), a `block` answer with
         the one-time reminder on `Stop`, `{}` everywhere else.
 
-    Search: stray gate hook answer stop reminder prompt baseline
+    Search: stray hook answer stop reminder prompt baseline
     """
     data = event or {}
     name = str(data.get('hook_event_name') or '')
@@ -254,7 +254,7 @@ def claude_hook_stray_file_targets(command, cwd='.') -> list:
         to judge (the common answer: `ls` has no targets and costs no git call).
 
     ⚠ A command that does not tokenize (an unclosed quote) gives an empty list: a silent
-    gate is better than broken work.
+    hook is better than broken work.
         Search: stray output targets, files the command writes elsewhere
     """
     here = Path(os.path.abspath(os.path.expanduser(str(cwd or '.'))))
@@ -287,7 +287,7 @@ def claude_hook_stray_file_widget(verdict) -> 'Widget':
 
     The person sees the three lines; the full note for the agent is the
     `_agent_widget` below. The widget modules are imported here, not at the
-    top, so a silent gate imports no more than before.
+    top, so a silent hook imports no more than before.
     """
     from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
@@ -496,7 +496,7 @@ def _segments(command: str) -> list:
 
     ⚠ Heredoc bodies are skipped whole (from the newline after `<< DELIM` to a line equal
     to the delimiter): a `> x` inside the body is text, not a redirect. A here-string
-    (`<<<`) word is data too. An unclosed quote — an empty list, the gate stays silent.
+    (`<<<`) word is data too. An unclosed quote — an empty list, the hook stays silent.
     """
     lexer = shlex.shlex(command, posix=True, punctuation_chars='();<>|&\n')
     lexer.whitespace = ' \t\r'                         # newline is a token: heredoc bodies are cut by lines
@@ -706,7 +706,7 @@ def _place(here, word: str):
 
     `~` and environment variables are expanded (with the hook's own environment), a relative
     directory is taken against `here`. None when the word stays dynamic — `$(…)`, backticks,
-    an unset `$VAR` — or `here` itself is already unknown: the gate must not resolve targets
+    an unset `$VAR` — or `here` itself is already unknown: the hook must not resolve targets
     against a directory a shell variable was about to name.
     """
     expanded = os.path.expanduser(os.path.expandvars(word))
@@ -726,7 +726,7 @@ def _place(here, word: str):
 
 
 def _resolved(word: str, here):
-    """The absolute target path, or None when it is not a file the gate can judge.
+    """The absolute target path, or None when it is not a file the hook can judge.
 
     None for: fd duplicates (`2>&1` — a bare number), `&`-prefixed and process-substitution
     words, placeholders (`<file>`, `{file}`), dynamic targets (`$VAR`/backticks that do not
@@ -875,14 +875,14 @@ def _import_is_imagemagick() -> bool:
 
 
 def _journal(fact: str, key: str, files=None, root: str = '') -> None:
-    """The gate's own facts to the unified journal, beside its memory writes: kind `hook.stray_file`.
+    """The hook's own facts to the unified journal, beside its memory writes: kind `hook.stray_file`.
 
-    The dispatcher's `hook.decision` says *that* this gate cancelled the call; this note says
-    what only the gate knows — the episode's targets (the output paths themselves), the size
+    The dispatcher's `hook.decision` says *that* this hook cancelled the call; this note says
+    what only the hook knows — the episode's targets (the output paths themselves), the size
     of a baseline it had to take mid-session, the files a Stop reminder named. Paths and
     counts only: the command whose redirect produced them never rides along (the dispatcher
     journaled its first token already). Failure-soft, import-lazy — the journal must not
-    break the gate, and the common silent pass must not pay for the import.
+    break the hook, and the common silent pass must not pay for the import.
     """
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
@@ -890,7 +890,7 @@ def _journal(fact: str, key: str, files=None, root: str = '') -> None:
         clacoto_journal_append('hook.stray_file',
                                {'fact': fact, 'key': str(key), 'root': root,
                                 'n': len(paths), 'files': paths[:CLAUDE_HOOK_STRAY_FILE_LIST]})
-    except Exception:                                       # noqa: BLE001 — the journal must not break the gate
+    except Exception:                                       # noqa: BLE001 — the journal must not break the hook
         pass
 
 
@@ -921,7 +921,7 @@ def _claude_hook_stray_file_agent_widget(verdict) -> 'Widget':
     scratch = str(verdict.get('scratch') or os.environ.get(
         CLAUDE_HOOK_STRAY_FILE_SCRATCH_ENV) or '/tmp')
     parts = [
-        Text(text='Cancelled by the stray-file gate — one time only: the command writes temp output'),
+        Text(text='Cancelled by the stray-file hook — one time only: the command writes temp output'),
         Text(text='into a git work tree, where it litters the project root. Temp files belong in /tmp.'),
         Gap(),
     ]
@@ -935,7 +935,7 @@ def _claude_hook_stray_file_agent_widget(verdict) -> 'Widget':
     parts += [
         Gap(),
         Text(text='Move the target to the temp dir (or the session scratch dir), or make it a legit'),
-        Text(text='project file (git add / .gitignore). Retrying the same command passes — the gate'),
+        Text(text='project file (git add / .gitignore). Retrying the same command passes — the hook'),
         Text(text='cancels once, it does not hold.'),
         Text(text=f'The valve for an extreme case: {CLAUDE_HOOK_STRAY_FILE_PASS}=1 — in the session '
                   'environment, or prefixed on the command itself.'),

@@ -80,7 +80,7 @@ with `&&`. A change that touches ONLY docs and non-code assets
 (`deploy_.deploy_batch.deploy_batch_docs_only`) takes the fast lane to its end: the test step
 skips with `docs/assets-only change`, unless the repository declares lints (`tests_lint`): then
 the step runs those lints alone. The docs that matter are also held by the precheck's
-`docs`/`env`/`alias` gates and, where the repo declares them, by the `regen_goldens` diff. A
+`docs`/`env`/`alias` checks and, where the repo declares them, by the `regen_goldens` diff. A
 BATCH never uses the fast lane (the whole point of a batch is the suite over the combined
 tree), and its checks run under `CLACOTO_TESTS_FULL=1` for the same reason.
 
@@ -153,7 +153,7 @@ directory, another repo's logs, a live worktree or any ref.
 the run. Untracked files do not block the landing: an ff-only merge does not touch them, and
 git itself refuses if one would be overwritten. Nothing is ever pushed; no ref other than
 the integration branch, (with `--land`) the default branch and the local release tag is ever
-written. The bump step after a landing is a row, not a gate: a refusal there does not undo
+written. The bump step after a landing is a row, not a check: a refusal there does not undo
 the land — the work already landed, and the dirty tree refuses the next land until a human
 looks. A landing that brought no commits (a green rerun) does not bump.
 

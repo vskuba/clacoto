@@ -77,7 +77,7 @@ def no_core(monkeypatch):
 
 
 def test_the_running_core_is_in_without_an_entry_point(monkeypatch):
-    """A checkout, or a plugin copy newer than its environment: the gates of the core still stand, first."""
+    """A checkout, or a plugin copy newer than its environment: the hooks of the core still stand, first."""
     from clacoto.hook_.hook import HOOKS
     monkeypatch.setattr(importlib.metadata, 'entry_points', lambda group: [])
     records = hook_record_discover()['records']

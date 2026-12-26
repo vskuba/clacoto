@@ -1,11 +1,11 @@
 """
-How to read a command as argv: segments, words with quotes honoured, the program word — one place for every gate.
+How to read a command as argv: segments, words with quotes honoured, the program word — one place for every hook.
 
-Gates that stand on `Bash` judge the command by its text, and the first question is the same for
+Hooks that stand on `Bash` judge the command by its text, and the first question is the same for
 all of them: which word in the text is the program, and which words are its arguments. The second
 question is whether the text carries a run at all: a heredoc body is data, not a command. This
 module answers both and judges nothing: what to make of a `pytest` or an `rm` standing as the
-program word is each gate's own business.
+program word is each hook's own business.
 
 ## The text to words
 
@@ -21,10 +21,10 @@ another is a run.
 The first word that is neither an option (`-x`, `--flag`), nor a redirection (`>`, `<`, an fd digit
 glued to one), nor an assignment (`NAME=value`), nor a translucent launcher (`sudo`, `env`,
 `systemd-run`, … — the program they run stands after them). The program word is returned as it
-stands, a full path included; a gate compares the name with `word.rsplit('/', 1)[-1]`.
+stands, a full path included; a hook compares the name with `word.rsplit('/', 1)[-1]`.
 
-⚠ What this module does not do: expand variables or globs. To most gates it is enough that a name
-*stands* in an argv word. A gate that matches paths has to expand — it does it itself, like
+⚠ What this module does not do: expand variables or globs. To most hooks it is enough that a name
+*stands* in an argv word. A hook that matches paths has to expand — it does it itself, like
 `claude_hook_shared_tmp`, which reads `$TMPDIR` and `~` because a delete is dangerous by
 *where* its target lies, not by how the target is spelled.
 
@@ -45,7 +45,7 @@ CLAUDE_HOOK_ARGV_SHELLS = frozenset({'bash', 'csh', 'dash', 'fish', 'ksh', 'sh',
 # An interpreter program that can carry `-m <module>` or `-c <code>`: `python`, `python3.12`, `pypy3`, …
 CLAUDE_HOOK_ARGV_INTERPRETER_RE = re.compile(r'^(?:python|pypy)[\d.]*$', re.IGNORECASE)
 
-# A leading assignment (`FOO=1`, a gate's valve, a systemd-run `-p` property): a setting, never a program.
+# A leading assignment (`FOO=1`, a hook's valve, a systemd-run `-p` property): a setting, never a program.
 CLAUDE_HOOK_ARGV_ASSIGN_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
 
 # A heredoc — `<<TAG`, `<<'TAG'`, `<<"TAG"`, `<<-TAG`: the body up to the terminator line is data,

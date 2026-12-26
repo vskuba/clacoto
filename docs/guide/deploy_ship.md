@@ -53,7 +53,7 @@ cct deploy_.deploy_ship <repo> --update [--dry-run]
 | # | Step row | What happens | What stops it |
 |---|---|---|---|
 | 1 | `integrate` | `deploy_integrate … --land` (`tool/deploy_integrate.md`): checks, tests, merge, version, local tag | a red check, a conflict |
-| 2 | `push` | fast-forward-only atomic push of the default branch and the release tag with `--push`; a remote tag naming another commit stops before anything is pushed | the identity or privacy gates, the remote, or a conflicting remote tag |
+| 2 | `push` | fast-forward-only atomic push of the default branch and the release tag with `--push`; a remote tag naming another commit stops before anything is pushed | the identity or privacy checks, the remote, or a conflicting remote tag |
 | 2a | `deploy_lint` | all repository release rules: versions, floors, pins, tags, clean tree, services, runtime paths, API level and rule holders | any repository rule stop; the release does not start |
 | 2b | `pattern_lock` | `lekalo14 check --base <the commit this machine runs>`: every demand of `.lekalo14` that held at the live commit still holds. The base is the live commit, so a rule softened in a landing that was never released is still found. The first release of a repository with `.lekalo14` has nothing to compare with | a lost rule, until a person repeats the command with the printed `LEKALO14_CONSENT=<code>`; a live commit missing from the checkout; a deleted `.lekalo14` |
 | 2c | `machine_lint` | machine `before` rules: no stray release lists, no masked unit of ours, no drop-in that changes `ExecStart`, registry folders present, one core data folder | any `before` machine rule stop; the release does not start |
@@ -295,5 +295,5 @@ systemctl --user cat <unit> | grep ExecStart                 # which environment
 * `rule/ecosystem.md` — layers and the API level; `guide/plugin.md` — installing; `rule/testing.md` — tests; `tool/deploy_sha.md` — static pages
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a39ad5b4
+page          76b0a16f
 -->

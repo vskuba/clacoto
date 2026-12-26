@@ -94,7 +94,7 @@ class TestRun:
         _stdin(monkeypatch, json.dumps({'tool_name': 'Edit'}))
         assert hook.claude_hook_run(['Edit'], look) == hook.CLAUDE_HOOK_PASS
         err = capsys.readouterr().err
-        assert 'gate failed, call allowed' in err and 'no journal' in err
+        assert 'hook failed, call allowed' in err and 'no journal' in err
 
     def test_check_receives_the_whole_parsed_input(self, monkeypatch, capsys):
         """The check sees both `tool_input` and the service fields — the wrapper parses the JSON."""
@@ -130,7 +130,7 @@ class TestStopRun:
 
         _stdin(monkeypatch, json.dumps({'session_id': 's'}))
         assert hook.claude_hook_stop_run(look) == hook.CLAUDE_HOOK_PASS
-        assert 'gate failed, turn released' in capsys.readouterr().err
+        assert 'hook failed, turn released' in capsys.readouterr().err
 
     def test_parsed_data_skips_stdin(self, monkeypatch, capsys):
         """The same one-read contract for an event without a tool name."""
@@ -347,11 +347,11 @@ class TestClaudePid:
 class TestCli:
     """`claude_hook_cli` — the pipe in, the answer out, the code; a hook function has none of it.
 
-    Search: hook shim answer to the pipe, hook exit code of a show and a gate, gate valve mutes
+    Search: hook shim answer to the pipe, hook exit code of a show and a hook, hook valve mutes
     """
 
     SHOW = {'event': 'PostToolUse', 'kind': 'show', 'budget_ms': 50}
-    GATE = {'event': 'PreToolUse', 'kind': 'gate', 'valve': 'CLAUDE_GATE_TEST_PASS', 'budget_ms': 50}
+    CARD = {'event': 'PreToolUse', 'kind': 'gate', 'valve': 'CLAUDE_GATE_TEST_PASS', 'budget_ms': 50}
 
     def test_silent_answer_is_nothing_on_the_pipe_and_zero(self, monkeypatch, capsys):
         """The ordinary path of a show hook: an empty answer — no byte, no remark, code 0."""
@@ -371,28 +371,28 @@ class TestCli:
         """A denied call — the reason on stderr and code 2; code 1 is not used by a hook at all."""
         _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
         answer = {'permissionDecision': 'deny', 'permissionDecisionReason': 'no such path'}
-        assert hook.claude_hook_cli(lambda event: answer, self.GATE) == hook.CLAUDE_HOOK_BLOCK
+        assert hook.claude_hook_cli(lambda event: answer, self.CARD) == hook.CLAUDE_HOOK_BLOCK
         said = capsys.readouterr()
         assert 'no such path' in said.err
         assert json.loads(said.out) == answer
 
-    def test_the_valve_mutes_its_own_gate_only(self, monkeypatch, capsys):
-        """With its env set a gate is not even called; a show ignores the valve — it stops nothing."""
+    def test_the_valve_mutes_its_own_hook_only(self, monkeypatch, capsys):
+        """With its env set a hook is not even called; a show ignores the valve — it stops nothing."""
         called = []
         monkeypatch.setenv('CLAUDE_GATE_TEST_PASS', '1')
         _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
         assert hook.claude_hook_cli(
-            lambda event: called.append(1) or {'decision': 'block', 'reason': 'x'}, self.GATE) \
+            lambda event: called.append(1) or {'decision': 'block', 'reason': 'x'}, self.CARD) \
             == hook.CLAUDE_HOOK_PASS
         assert called == []
 
-    def test_the_new_spelling_mutes_an_old_declared_gate(self, monkeypatch, capsys):
+    def test_the_new_spelling_mutes_an_old_declared_hook(self, monkeypatch, capsys):
         """A card declaring `CLAUDE_GATE_TEST_PASS` is muted by `CLAUDE_HOOK_TEST_PASS` in the env."""
         called = []
         monkeypatch.setenv('CLAUDE_HOOK_TEST_PASS', '1')
         _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
         assert hook.claude_hook_cli(
-            lambda event: called.append(1) or {'decision': 'block', 'reason': 'x'}, self.GATE) \
+            lambda event: called.append(1) or {'decision': 'block', 'reason': 'x'}, self.CARD) \
             == hook.CLAUDE_HOOK_PASS
         assert called == []
 

@@ -1,6 +1,6 @@
 # HTTP pool — shared transport, loopback guard, and a live-HTTP ban for tests
 
-> Reuse one httpx transport across one-shot clients, gate a loopback server with a token and origin allowlist, and fail tests that reach the real network.
+> Reuse one httpx transport across one-shot clients, check a loopback server with a token and origin allowlist, and fail tests that reach the real network.
 
 Search: shared httpx transport, one-shot client without closing pool, loopback server token guard, origin allowlist for local server, ban live http in tests
 
@@ -60,7 +60,7 @@ file inside a 0700 folder, written through a temporary name and moved into place
 at once still return the token that ended up standing. `http_guard_allow` answers `''` when the
 request may act and the reason when it may not: a foreign origin is refused before the token is
 even read, and an absent or wrong token is refused after. A place that cannot be read or written
-answers an empty token, and the gate fails closed. Read-only routes are the caller's own code and
+answers an empty token, and the check fails closed. Read-only routes are the caller's own code and
 stay open.
 
 ## 4. Known problems
@@ -76,7 +76,7 @@ stay open.
   httpx's own limit — 100 connections per host — is left alone.
 - The loopback guard checks both origin and token. A foreign web origin is refused even with a
   valid token. An absent `Origin` (curl, a link opened from a terminal) and `null` (a local
-  `file://` page) pass straight to the token question, so for those the token is the whole gate.
+  `file://` page) pass straight to the token question, so for those the token is the whole check.
 - `http_mock_guard` only denies; it does not stub. Tests must provide their own fake transport
   for the allowed path.
 - The ban stands in the httpx transport door (async and sync alike) and, when the library is
@@ -87,8 +87,8 @@ stay open.
   broken environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          677bbe73
-http_guard    ca0e98bc
+page          8b166167
+http_guard    962bcfcd
 http_mock     ecf01b12
 http_pool     aa5ca470
 -->

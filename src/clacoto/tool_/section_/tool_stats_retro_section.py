@@ -24,7 +24,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
      'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_input',
                 'right': ['retro_out_states', 'retro_settled', 'retro_tools'],
                 'below': ['retro_decide', 'retro_card_kinds', 'retro_card_totals',
-                          'retro_gates', 'retro_sinks_day', 'retro_suggestions',
+                          'retro_hooks', 'retro_sinks_day', 'retro_suggestions',
                           'retro_sinks']},
      'areas': [
         {'id': 'kpis', 'title': 'Loop health', 'widgets': [
@@ -37,7 +37,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
         {'id': 'side', 'title': 'What came out', 'widgets': [
             'retro_out_states', 'retro_settled', 'retro_tools']},
         {'id': 'wide', 'title': 'Decide and friction', 'widgets': [
-            'retro_decide', 'retro_card_kinds', 'retro_card_totals', 'retro_gates',
+            'retro_decide', 'retro_card_kinds', 'retro_card_totals', 'retro_hooks',
             'retro_sinks_day', 'retro_suggestions', 'retro_sinks']},
      ],
      'footer': {'text': 'How the retro block, the signals and the weights work: ',
@@ -115,13 +115,13 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
              'rows': [{'label': 'Blocks', 'metric': 'records'},
                       {'label': 'Empty blocks', 'metric': 'records_empty'},
                       {'label': 'Weak searches', 'metric': 'weak_searches'},
-                      {'label': 'Gate denies', 'metric': 'denies'}]},
+                      {'label': 'Hook denies', 'metric': 'denies'}]},
             {'step': '3', 'title': 'Signals', 'value_metric': 'signals', 'unit': 'signals',
              'who': 'core store + session stream',
              'rows': [{'label': 'From cards', 'metric': 'card_items'},
                       {'label': 'Weak searches', 'metric': 'weak_searches'},
                       {'label': 'Solved without a tool', 'metric': 'own_code'},
-                      {'label': 'Gate denies', 'metric': 'denies'}]},
+                      {'label': 'Hook denies', 'metric': 'denies'}]},
             {'step': '4', 'title': 'Decisions', 'value_report': 'counts.active',
              'unit': 'waiting',
              'who': 'one decisions engine',
@@ -193,7 +193,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
             {'label': 'suggestions (read the drawer below)', 'metric': 'suggestions_n'},
          ]},
         # — 6b. where agents lose time.
-        {'type': 'hbars', 'id': 'retro_gates', 'source': 'retro', 'items': 'hooks',
+        {'type': 'hbars', 'id': 'retro_hooks', 'source': 'retro', 'items': 'hooks',
          'meta_items': 'hook_groups', 'title': 'Hook blocks the cards hit',
          'place': {'w': 6, 'h': 8}},
         {'type': 'timeseries', 'id': 'retro_sinks_day',

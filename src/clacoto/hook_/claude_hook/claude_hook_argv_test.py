@@ -1,7 +1,7 @@
 """
 Tests of the shared argv reading (`claude_hook_argv`).
 
-The gates that stand on `Bash` all ask the same two questions of a command text: does it carry a
+The hooks that stand on `Bash` all ask the same two questions of a command text: does it carry a
 run at all (a heredoc body is data, not a command), and which word of a segment is the program.
 Checked: the text cuts into segments on the shell separators — honoring quotes, so a `;` inside a
 `-c` payload stays inside the payload; the words keep quoted spaces together; the program word

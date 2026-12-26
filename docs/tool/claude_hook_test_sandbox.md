@@ -1,6 +1,6 @@
-# Test-sandbox gate — hold a pytest run outside the sandbox
+# Test-sandbox hook — hold a pytest run outside the sandbox
 
-> There is no `pre-test` event. This `PreToolUse` gate stands on every `Bash`, reads the
+> There is no `pre-test` event. This `PreToolUse` hook stands on every `Bash`, reads the
 > command as argv, and holds a pytest run that neither names the sandbox wrapper nor opts
 > out. The wrapper gives the run a fresh HOME; the real home stays read-only.
 
@@ -9,7 +9,7 @@ Search: test sandbox gate, pytest outside sandbox, sandbox wrapper command, pyte
 ## 1. Purpose
 
 `src/clacoto/hook_/claude_hook/claude_hook_test_sandbox.py` makes a plain pytest run go
-through `python -m clacoto_tools.tests_.tests_sandbox`. The gate does not run the suite, does
+through `python -m clacoto_tools.tests_.tests_sandbox`. The hook does not run the suite, does
 not inspect results and does not choose the sandbox shape. It only recognises a run and
 shows the wrapper command. A mention of pytest in a package name, a grep pattern, a comment
 or a heredoc body is not a run. The note is a widget
@@ -40,7 +40,7 @@ word such as `mypytest` is not a run.
 
 ### 3.2 What passes
 
-The gate checks in this order: not a pytest run; the valve
+The hook checks in this order: not a pytest run; the valve
 `CLAUDE_HOOK_TEST_SANDBOX_PASS` in the environment or as a leading assignment on a segment;
 the wrapper substring `tests_sandbox` anywhere in the command; the opt-out substring
 `CLACOTO_TESTS_SANDBOX_OFF` anywhere in the command. The first matching case passes. A
@@ -62,11 +62,11 @@ The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
   checks; a mention in a comment or string can pass a real run.
 - A false negative is harmless because the sandbox re-executes a plain pytest; a false hold
   is the expensive side, so the parser stays narrow.
-- The gate does not see a pytest started by a script file or a dynamically built command.
+- The hook does not see a pytest started by a script file or a dynamically built command.
 - See the sandbox itself in
   [`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          976e24b9
-claude_hook_test_sandbox a75e3868
+page          cd18ba19
+claude_hook_test_sandbox b59729a1
 -->

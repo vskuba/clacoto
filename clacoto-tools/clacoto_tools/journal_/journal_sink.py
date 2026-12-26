@@ -28,7 +28,7 @@ Writing an error must not break what caught that error: otherwise an unavailable
 database would turn "the email did not send" into "the process fell".
 
 And the complaint goes through `logger_info`, not `logger_exception`, because the
-journal gate listens to ERROR: a complaint about an unavailable database would go on
+journal handler listens to ERROR: a complaint about an unavailable database would go on
 being written to the same unavailable database, and so on around the circle.
 """
 

@@ -32,7 +32,7 @@ names; a new tool gets a proposal from the evidence (`tool_stats_retro_propose`)
 where the evidence says nothing honest. Every row also comes WITH a name (`_retro_name`): the
 full namespaced identity of an existing tool and its `cct` call, or — for a new tool — the
 source card's proposal that passed the naming rules, else a deterministic derivation from the
-same evidence; the row says who chose it. Gate friction (the `hook.decision` denies plus the
+same evidence; the row says who chose it. Hook friction (the `hook.decision` denies plus the
 extensions' hook blocks), time sinks and suggestions ride as secondary blocks. Data + widget
 specs only; the page is the renderer's (`docs/rule/ecosystem.md`).
 
@@ -104,7 +104,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
 
     The section renders the ONE decisions report separately (`retro.decisions`); this collector
     only counts the streams the page draws (the per-day metrics and the static metadata for the
-    card item blocks and the gate/sink/suggestion drawers).
+    card item blocks and the hook/sink/suggestion drawers).
 
     Args:
         events: live usage events (find outcomes feed `weak_searches` / `own_code`).

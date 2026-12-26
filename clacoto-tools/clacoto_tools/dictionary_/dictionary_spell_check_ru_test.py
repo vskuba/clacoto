@@ -3,7 +3,7 @@
 The engine is faked at the single point where it is asked (`_ask`): the probe pair,
 the parsing of `-a` output, the four filter conditions and the output order all run
 on the real logic and a real mini-corpus in `tmp_path`. `aspell`/`hunspell` are
-never called — the check stands as a pre-commit gate and must behave like silence
+never called — the check stands as a pre-commit check and must behave like silence
 where there is no dictionary.
 """
 import subprocess
@@ -251,7 +251,7 @@ def test_root_defaults_to_current_dir(tmp_path, monkeypatch):
 
 
 def test_no_dictionary_is_silence_not_crash(tmp_path, monkeypatch):
-    """Not one live engine — an empty list, not an exception: the gate does not hold."""
+    """Not one live engine — an empty list, not an exception: the check does not hold."""
     monkeypatch.setattr(spell, '_ask', lambda command, words, timeout=60: None)
     assert dictionary_spell_check_ru(tmp_path / 'nope') == []
 

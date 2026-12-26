@@ -162,7 +162,7 @@ that travels in commits, not a key in `plugin.json`:
   declare the same namespaces, stale).
 
 The base reads the sidecar only for a plugin that is **enabled** in the Claude Code settings
-and whose manifest **depends on clacoto** (the same gates as the plugin floors). A missing,
+and whose manifest **depends on clacoto** (the same checks as the plugin floors). A missing,
 broken or wrong-contract file declares nothing — failure-soft. The base names no extension: it
 walks the installed-plugin registry and reads whatever sidecar each enabled, clacoto-dependent
 plugin carries.
@@ -192,7 +192,7 @@ extension. Reading the stores and shaping the buckets is the extension's side.
 
 The report's **Retro** section belongs to the base: its candidate list is the render of ONE
 tool-decisions report (`tool_.tool_usage_decisions`), and the section's day counters (misses,
-weak searches, solved-without-a-tool, gate denies, records with items, sink minutes) come
+weak searches, solved-without-a-tool, hook denies, records with items, sink minutes) come
 from the streams it reads directly. The OUT/IN hooks write records to
 `~/.cache/clacoto/usage/retro-signals.jsonl`; the core exposes them through the public
 `tool_retro_signal_records()` reader. There is no plugin-side retro feed. The record shape

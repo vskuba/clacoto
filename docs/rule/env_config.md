@@ -106,7 +106,7 @@ otherwise ten components will make ten requests at page start.
 Beyond the files, every variable the layer reads is **declared once** in
 `clacoto_tools/config_/config_env.py` — name, purpose, generic default, secret flag, owner.
 The machine-file template, the lint rule that flags an undeclared read (`code_lint`, the
-precheck `env` gate) and the generated
+precheck `env` check) and the generated
 [`env_registry.md`](../../clacoto-tools/docs/reference/env_registry.md) all answer from that
 one registry, so the three cannot drift. A name carrying `*` is a family: an open set derived
 at run time (`LLM_*_API_KEY`), matched with `fnmatch`.

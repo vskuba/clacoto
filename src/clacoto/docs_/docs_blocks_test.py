@@ -56,10 +56,10 @@ def test_tools_table_missing_dir_is_a_note_row():
     assert db.docs_blocks_tools_table('/tmp/does-not-exist-xyz') == '_(no tools found)_'
 
 
-def test_gate_table_rows_from_gates_and_registry(tmp_path):
-    """Rows come from the gate modules and the parsed hook registry, with doc-page links.
+def test_hook_table_rows_from_hooks_and_registry(tmp_path):
+    """Rows come from the gate-kind hook modules and the parsed hook registry, with doc-page links.
     The kind is read from the `HOOK` card, not the file name: a `show` card is left out
-    although it sits in the same folder as the gates."""
+    although it sits in the same folder as the hooks."""
     root = _fake_tree(tmp_path)
     (root / 'docs' / 'tool' / 'claude_hook_demo.md').write_text('# Demo\n', encoding='utf-8')
     show = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / 'claude_hook_show.py'
@@ -67,15 +67,15 @@ def test_gate_table_rows_from_gates_and_registry(tmp_path):
                     "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', "
                     "'budget_ms': 100}\n", encoding='utf-8')
     table = db.docs_blocks_hook_table(root)
-    assert '| Gate | Answers for | About |' in table
+    assert '| Hook | Answers for | About |' in table
     assert '[`claude_hook_demo.py`](../tool/claude_hook_demo.md)' in table
     assert '`Write`, `Edit`' in table
-    assert 'The demo gate: stands in the path of a write.' in table
+    assert 'The demo hook: stands in the path of a write.' in table
     assert '| `claude_hook_other.py` | — | — |' in table
     assert 'claude_hook_show.py' not in table
 
 
-def test_gate_table_without_registry_degrades_to_dash_tools(tmp_path):
+def test_hook_table_without_registry_degrades_to_dash_tools(tmp_path):
     """A missing or unparseable registry leaves the rows, tools become a dash."""
     root = _fake_tree(tmp_path)
     (root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_hook.py').write_text('X = 1\n', encoding='utf-8')
@@ -88,7 +88,7 @@ def test_docs_toc_rows_are_page_heads_in_numbered_folders(tmp_path):
     table = db.docs_blocks_docs_toc(_fake_tree(tmp_path))
     assert '## 1. Reference' in table
     assert '| Page | What it is about | Main point |' in table
-    assert '| [`reference/claude_hooks.md`](reference/claude_hooks.md) | Gates | — |' in table
+    assert '| [`reference/claude_hooks.md`](reference/claude_hooks.md) | Hooks | — |' in table
     assert 'guide' not in table and 'readme.md' not in table
 
 
@@ -173,7 +173,7 @@ def test_drift_reports_missing_file_marker_and_content(tmp_path):
     """A missing file, missing markers and drifted content are each a finding naming the command."""
     root = _fake_tree(tmp_path)
     (root / 'docs' / 'readme.md').unlink()
-    (root / 'docs' / 'reference' / 'claude_hooks.md').write_text('# Gates\n\nNo markers here.\n', encoding='utf-8')
+    (root / 'docs' / 'reference' / 'claude_hooks.md').write_text('# Hooks\n\nNo markers here.\n', encoding='utf-8')
     levels = {one['where']: one['level'] for one in db.docs_blocks_drift(root)}
     assert levels['docs/readme.md'] == 'look'
     assert levels['docs/reference/claude_hooks.md'] == 'stop'
@@ -384,14 +384,14 @@ def test_pattern_entities_table_starts_with_the_pattern_itself(tmp_path):
 
 
 def _fake_tree(root: Path) -> Path:
-    """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
-    gates = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
-    gates.mkdir(parents=True)
-    (gates / 'claude_hook_demo.py').write_text(
-        '"""\nThe demo gate: stands in the path of a write.\n\nLonger policy below.\n"""\n'
+    """A minimal layer tree: two hooks, a hook registry, a tools dir, two docs pages."""
+    hooks = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
+    hooks.mkdir(parents=True)
+    (hooks / 'claude_hook_demo.py').write_text(
+        '"""\nThe demo hook: stands in the path of a write.\n\nLonger policy below.\n"""\n'
         "HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit', 'kind': 'gate', "
         "'budget_ms': 100, 'valve': 'CLAUDE_GATE_DEMO_PASS'}\n", encoding='utf-8')
-    (gates / 'claude_hook_other.py').write_text('X = 1\n', encoding='utf-8')
+    (hooks / 'claude_hook_other.py').write_text('X = 1\n', encoding='utf-8')
     hook = root / 'src' / 'clacoto' / 'clacoto'
     hook.mkdir(parents=True)
     (hook / 'clacoto_hook.py').write_text(
@@ -405,7 +405,7 @@ def _fake_tree(root: Path) -> Path:
     (tools / 'demo_tool_test.py').write_text('"""Test module — not a tool."""\n', encoding='utf-8')
     for folder in ('guide', 'reference', 'rule', 'tool'):
         (root / 'docs' / folder).mkdir(parents=True)
-    (root / 'docs' / 'reference' / 'claude_hooks.md').write_text('# Gates\n\nProse around the table.\n', encoding='utf-8')
+    (root / 'docs' / 'reference' / 'claude_hooks.md').write_text('# Hooks\n\nProse around the table.\n', encoding='utf-8')
     (root / 'docs' / 'readme.md').write_text('# Docs\n\nContents below.\n', encoding='utf-8')
     manifest = root / da.DOCS_ABOUT_TOOLS_MANIFEST
     manifest.parent.mkdir(parents=True, exist_ok=True)

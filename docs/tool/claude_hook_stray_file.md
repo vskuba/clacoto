@@ -1,6 +1,6 @@
-# Stray-file gate — temp output belongs in /tmp, not the project root
+# Stray-file hook — temp output belongs in /tmp, not the project root
 
-> The gate parses a `Bash` command for output targets and cancels the first write that
+> The hook parses a `Bash` command for output targets and cancels the first write that
 > would leave an untracked file in a git work tree. At the first prompt it takes an
 > untracked-file baseline, and at `Stop` it gives one reminder about new files.
 
@@ -13,7 +13,7 @@ to /tmp" rule stand in the path. The command is parsed for redirects, `tee`, too
 flags and the ImageMagick `import` screen grabber. A target that would appear untracked and
 not ignored in a git work tree is cancelled once. A session root can collect `it.txt` from
 `python -X importtime … 2> it.txt`, `err`, `err2`, `err.txt` or a PNG screenshot; a shell
-`import tool_` can let ImageMagick's `import` grab the screen into a file of that name. The gate's remark and
+`import tool_` can let ImageMagick's `import` grab the screen into a file of that name. The hook's remark and
 its Stop reminder are widgets (`claude_hook_stray_file_widget`,
 `claude_hook_stray_file_stop_widget`) drawn with `widget_plain`. The
 `Stop` half reminds the agent about new untracked files that appeared during the session.
@@ -34,7 +34,7 @@ The hook card is `PreToolUse`, matcher `Bash`, budget 100 ms, valve
 ### 3.1 Output targets
 
 The command is cut into simple commands with `shlex` punctuation characters; heredoc
-bodies and here-strings are skipped, and an unclosed quote makes the gate silent. A
+bodies and here-strings are skipped, and an unclosed quote makes the hook silent. A
 `cd`/`pushd` segment moves the effective directory; an unresolvable `cd` makes relative
 targets after it exempt. `~` and environment variables expand from the hook environment.
 Recognised targets: redirects `>`, `>>`, `2>`, `&>`, `&>>`, `>|`, `>& file`; `tee [-a]
@@ -59,7 +59,7 @@ later stray write of that name is cancelled again. The scratch suggestion uses
 
 The refusal starts:
 
-`Cancelled by the stray-file gate — one time only: the command writes temp output`
+`Cancelled by the stray-file hook — one time only: the command writes temp output`
 
 `into a git work tree, where it litters the project root. Temp files belong in /tmp.`
 
@@ -84,11 +84,11 @@ The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_p
 
 - The parser sees command text; a target written by a script, a program or a dynamic
   variable is invisible.
-- A `cd` the gate cannot resolve exempts relative targets after it by design.
+- A `cd` the hook cannot resolve exempts relative targets after it by design.
 - The `import` check depends on the PATH's `import` answering `-version` with ImageMagick.
 - The reminder is a `Stop` block, not a hard hold; the next stop is released.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6040b558
-claude_hook_stray_file 1de4e37c
+page          7c80aa9e
+claude_hook_stray_file 6718f436
 -->

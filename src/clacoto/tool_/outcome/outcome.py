@@ -62,7 +62,7 @@ def outcome_from_retro(project, retro_dict: dict, session: str = '') -> list:
         retro_dict: the parsed retro JSON object.
         session: the card the statements belong to (its id rides onto every draft as the owning
             session): a card-born draft stays with the card and never blocks the orchestrator's
-            Stop gate (item 3). Empty — the drafts land session-less, as before.
+            Stop hook (item 3). Empty — the drafts land session-less, as before.
 
     Returns:
         list[str]: the intent ids recorded; empty when there is no `.clacoto/` project or no entries.

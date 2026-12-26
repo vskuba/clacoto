@@ -144,15 +144,15 @@ def docs_blocks_tools_table(tools_dir) -> str:
 
 
 def docs_blocks_hook_table(root) -> str:
-    """The gate table of `src/clacoto/hook_/claude_hook/`: one row per gate module.
+    """The blocking hook table of `src/clacoto/hook_/claude_hook/`: one row per gate module.
 
-    Search: hook gate table, gates from the hook registry, gate inventory with tools
+    Search: hook gate table, hooks from the hook registry, hook inventory with tools
 
     The row's About is the first line of the module docstring; the Tools column comes from the
     `CLACOTO_HOOK_CHECKS` registry of `src/clacoto/clacoto/clacoto_hook.py`, read by parsing —
     the registry is data, never imported. Whether a module is a gate is read from its own
     `HOOK` card, not from its file name: the core hooks live directly under `claude_hook/`.
-    A module without a card falls back to its registry row. The gate name links to its doc
+    A module without a card falls back to its registry row. The module name links to its doc
     page in `docs/tool/` when that page exists. A missing hook directory renders a note row.
     """
     root = Path(root)
@@ -172,8 +172,8 @@ def docs_blocks_hook_table(root) -> str:
             label = f'[`{hook.name}`](../tool/{hook.stem}.md)' if page else f'`{hook.name}`'
             rows.append(f'| {label} | {_docs_blocks_escape(tools)} | {_docs_blocks_escape(_docs_blocks_summary(hook))} |')
     if not rows:
-        return '_(no gate modules found)_'
-    return '| Gate | Answers for | About |\n|------|-------------|-------|\n' + '\n'.join(rows)
+        return '_(no hook modules found)_'
+    return '| Hook | Answers for | About |\n|------|-------------|-------|\n' + '\n'.join(rows)
 
 
 def docs_blocks_docs_toc(root) -> str:
@@ -238,7 +238,7 @@ def docs_blocks_api_names(root) -> str:
     Search: api names table, frozen public surface docs, api level from code
 
     Read by parsing `src/clacoto/clacoto/clacoto_api.py` — the declarations are data, never
-    imported. The names list and the level move together (the precheck `api` gate); this
+    imported. The names list and the level move together (the precheck `api` check); this
     block keeps `docs/reference/api_names.md` honest about both. A missing module renders a note.
     """
     spot = Path(root) / 'src' / 'clacoto' / 'clacoto' / 'clacoto_api.py'
@@ -257,7 +257,7 @@ def docs_blocks_api_names(root) -> str:
 # its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
 DOCS_BLOCKS = [
     (f'{CLACOTO_DOCS_DIR}/rule/pattern.md', 'pattern-entities', docs_blocks_pattern_entities),
-    (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-gates', docs_blocks_hook_table),
+    (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-table', docs_blocks_hook_table),
     (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
     (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),
     (f'{CLACOTO_DOCS_DIR}/reference/api_names.md', 'api-names', docs_blocks_api_names),
@@ -439,7 +439,7 @@ def _docs_blocks_is_layer(root) -> bool:
         return True
     hooks = root / CLACOTO_DOCS_DIR / 'reference' / 'claude_hooks.md'
     try:
-        return hooks.is_file() and docs_blocks_begin('hook-gates') in hooks.read_text(encoding='utf-8')
+        return hooks.is_file() and docs_blocks_begin('hook-table') in hooks.read_text(encoding='utf-8')
     except OSError:
         return False
 
@@ -592,7 +592,7 @@ def _docs_blocks_hook_checks(root: Path) -> dict:
 def _docs_blocks_is_gate(path: Path, row: dict) -> bool:
     """Whether a hook module is a gate: its own `HOOK` card says so, the registry as fallback.
 
-    Search: gate module by card kind, hook card kind for docs table
+    Search: hook module by card kind, hook card kind for docs table
 
     A card is read by `ast`, never imported. A module without a card (or a card built
     another way) is a gate when the registry row says so — `kind` or a `kind_by_event`

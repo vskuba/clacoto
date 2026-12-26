@@ -31,7 +31,7 @@ order — git cannot re-include a file under an excluded directory); with the se
 or malformed file, like a broken entry point, declares nothing — failure-soft, cached per root.
 
 `config_env_known` consults the base registry first and the extension slices after it, so the
-env lint (`code_lint`, the precheck `env` gate) knows the extension's variables when linting
+env lint (`code_lint`, the precheck `env` check) knows the extension's variables when linting
 the extension's own repo — with no extension name in the base. The committed docs page
 (`clacoto-tools/docs/reference/env_registry.md`) stays the base registry alone;
 `python -m clacoto_tools.config_.config_env --extensions` prints what the installed plugins
@@ -99,7 +99,7 @@ def extension_alias_rows():
 ```
 
 **Who holds the row.** Rule 6 keeps every plugin name out of the base's registry — a folded
-foreign row would also break the base's own gates: the precheck `alias` check resolves each
+foreign row would also break the base's own checks: the precheck `alias` check resolves each
 row's `where` against the checked-out tree and walls each passed `remove_after`, so a plugin
 path in the list would stop the base over another repository's debt. The base's readers
 (`clacoto_alias_rows`, `clacoto_alias_expired`) and the generated page therefore stay the base

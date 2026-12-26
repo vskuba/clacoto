@@ -1,7 +1,7 @@
 """`claude_plugin_hook_test`: the route of one plugin hook — whether to call, what to call, what to return.
 
 The route is the plugin's politeness: silent in a foreign project and where settings.json already
-calls the same hook, one run of the core dispatcher per event, the block of a real gate passed
+calls the same hook, one run of the core dispatcher per event, the block of a real hook passed
 through, and every own breakage — a pass with a line in stderr, never a refusal. Since M3 the
 arguments are the dispatcher's event targets; a retired group name runs nothing at all.
 

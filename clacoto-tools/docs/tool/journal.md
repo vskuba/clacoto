@@ -147,7 +147,7 @@ column may be `datetime(3)`; use `NOW(3)`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          522defd0
-journal_catch c1c62991
+journal_catch 32ec2049
 journal_key   4a9bb12b
-journal_sink  3586e97b
+journal_sink  6a11d1fb
 -->

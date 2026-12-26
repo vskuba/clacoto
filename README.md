@@ -32,7 +32,7 @@ layout and the compatibility contract.
 
 Run `/clacoto:setup` — it checks the environment and wires up this project's tools.
 From the first session the `cct find` search works from any directory, and the
-"search first" gates are active. The plugin's session-start environment installs both
+"search first" hooks are active. The plugin's session-start environment installs both
 distributions of this repository: the core `clacoto` package and the universal
 `clacoto-tools`, built from the workspace member beside it. Details —
 [`docs/guide/plugin.md`](docs/guide/plugin.md).
@@ -87,7 +87,7 @@ clacoto/
 ├── sitecustomize.py   mode (a): once the layer root is in PYTHONPATH — layers land on the path by themselves
 ├── conftest.py        our tests start from a clean shell by the same mechanism
 ├── tests/             the repo-level guards: pack, import weight, layer root, home guard, path
-├── hooks/             hooks.json + sh launcher (hook.sh) and hook code with gates (claude_hook/, gate/)
+├── hooks/             hooks.json + sh launcher (hook.sh) and hook code (claude_hook/); the old gate/ alias remains
 ├── scripts/           claude_plugin/ — plugin launcher: hook dispatcher and extension points
 ├── skills/            skills: /clacoto:setup, /find, and the rest
 ├── LICENSE            MIT — the layer is open

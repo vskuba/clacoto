@@ -1,9 +1,9 @@
-"""Claude Code hook plumbing: parse the input, answer with an exit code — one place for every gate.
+"""Claude Code hook plumbing: parse the input, answer with an exit code — one place for every hook.
 
 The hook receives JSON on stdin with the tool name and its arguments, and answers with an
 **exit code**: `0` lets the call through, `2` cancels it and hands `stderr` to the agent
 as a remark. The contract is short, but it has three places where it is easy to do harm,
-and all three are the same for any gate:
+and all three are the same for any hook:
 
     broken input             → pass, do not crash
     an error of its own      → pass, do not forbid everything
@@ -12,11 +12,11 @@ and all three are the same for any gate:
 The subject of this module is the **Claude Code hook protocol**, not a "tool": hence the
 `claude_/` folder (see `rule/code_folders.md` §1 — the folder is named after its subject).
 Before this module the plumbing existed twice — in `claude_hook_deploy` and `claude_hook_tool_exists_check` — and
-it drifted already on the second edit: one gate checked the tool name as
+it drifted already on the second edit: one hook checked the tool name as
 `not in (None, 'Bash')`, the other as `not in ('Write', 'Edit')`, that is they answered an
 empty name differently.
 
-## ⚠⚠ A gate must pass when it breaks itself
+## ⚠⚠ A hook must pass when it breaks itself
 
 A broken hook that forbids everything stops the whole work and unexplainably for the
 human: the command does not go, the cause is not visible. An unverified entry is a lesser
@@ -37,7 +37,7 @@ is what this one module is for.
 
 ## The `Stop` point: no tool, the same contract
 
-A gate at turn end (`Stop`) arrives **without** `tool_name` and `tool_input`: it has
+A hook at turn end (`Stop`) arrives **without** `tool_name` and `tool_input`: it has
 no call to cancel — the end of the turn itself is what gets cancelled. There is no tool
 name to check, but input parsing, codes, and "pass on own breakage" are the same.
 For it — `claude_hook_stop_run(look)`.
@@ -46,8 +46,8 @@ For it — `claude_hook_stop_run(look)`.
         return claude_hook_stop_run(_look)
 
 ⚠ `Stop` is called on **every** turn end, and the remark given to it comes back the same
-turn again — that is the gate calls itself. Claude Code marks such turns
-`stop_hook_active: true`, and the gate must read this flag: without it the gate holds the turn
+turn again — that is the hook calls itself. Claude Code marks such turns
+`stop_hook_active: true`, and the hook must read this flag: without it the hook holds the turn
 until exhaustion, and the look of it is like a hung session.
 
 ## The `PostToolUse` point: the edit happened, nothing to cancel
@@ -59,9 +59,9 @@ one wording of the remark changes: not "I won't let it", but "do not cancel, loo
 
 ## When the harness is not Claude Code
 
-The gates are written for Claude Code hooks, but the agent also writes code under other harnesses, where
+The hooks are written for Claude Code hooks, but the agent also writes code under other harnesses, where
 the same contract is fulfilled by a bridge to Claude Code hooks — an adapter of that harness. It gives two
-differences, and both are covered here, so no gate has a branch "and in another
+differences, and both are covered here, so no hook has a branch "and in another
 harness we also need…":
 
     tool_name           that harness calls the tool in lower case: `edit` instead of `Edit`
@@ -77,12 +77,12 @@ harness we also need…":
     claude_hook_transcript_rows(path, limit)   # the tail of the journal, not the whole file
     claude_hook_tool_calls(rows)               # tool calls + their line stamps
 
-A `Stop` gate has edits enough with their times: telling "these were cut after I already
-grumbled" from "these were before" — the same ordering distinction the gate itself makes. Parsing rows
-into calls lives here, at the transcript parsing, and not in each gate: a second copy of this
+A `Stop` hook has edits enough with their times: telling "these were cut after I already
+grumbled" from "these were before" — the same ordering distinction the hook itself makes. Parsing rows
+into calls lives here, at the transcript parsing, and not in each hook: a second copy of this
 parsing already drifted (see the module header).
 
-A `Stop` gate has nothing to look at but the transcript: neither tool name nor arguments are
+A `Stop` hook has nothing to look at but the transcript: neither tool name nor arguments are
 sent to it. Transcripts on live machines have grown to **154 MB**, so the
 helper reads only the tail — see ⚠⚠ in its docstring.
 
@@ -119,7 +119,7 @@ CLAUDE_HOOK_TAIL_BYTES = 2 * 1024 * 1024
 # Where such a journal lies is the harness's business, its extension point (`journal`); here only the row shape.
 CLAUDE_HOOK_BRIDGE_CALL = 'tool/call'
 
-# Seconds for decompressing the journal. A gate is not obliged to wait forever: no luck — we stay silent.
+# Seconds for decompressing the journal. A hook is not obliged to wait forever: no luck — we stay silent.
 CLAUDE_HOOK_ZSTD_TIMEOUT = 20
 
 
@@ -132,7 +132,7 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
         event: the already parsed event; empty — read stdin.
 
     Returns:
-        int: `CLAUDE_HOOK_PASS`, or `CLAUDE_HOOK_BLOCK` when a gate said "no".
+        int: `CLAUDE_HOOK_PASS`, or `CLAUDE_HOOK_BLOCK` when a hook said "no".
 
     Written here, and not in each of the hooks, for the reason `claude_hook_run` is here: what
     to read, what to print, which code means "stop" and which one means "the hook itself
@@ -147,7 +147,7 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
     Code does not know — the call goes through, the reason is shown on `stderr`. A hook that
     stands in the way of the work because its own file broke is worse than no hook at all.
 
-    Search: hook command line stdin, hook print answer json, hook exit code block, hook valve mute gate
+    Search: hook command line stdin, hook print answer json, hook exit code block, hook valve mute pass
     """
     raw = claude_hook_input() if event is None else event
     data = raw if isinstance(raw, dict) else {}    # a scalar on the pipe is an empty event, not a crash
@@ -186,7 +186,7 @@ def claude_hook_input() -> dict:
         dict: what Claude Code sent — `tool_name`, `tool_input`, `cwd` and the rest.
         An empty dict — the input did not parse.
 
-    ⚠⚠ Broken input is returned as an empty dict, not an exception: the gate stands on
+    ⚠⚠ Broken input is returned as an empty dict, not an exception: the hook stands on
     **every** tool call, and if it crashed — the whole work would stall.
         Search: hook input stdin json, read the hook pipe
     """
@@ -201,10 +201,10 @@ def claude_hook_is_tool(name, tools) -> bool:
 
     Args:
         name: the name from the hook input or from the session journal.
-        tools: names of the tools the gate stands on.
+        tools: names of the tools the hook stands on.
 
     ⚠ Case is deliberately not significant: Claude Code calls the tool `Edit`, DeepSeek
-    Harness — `edit`, and the gate is one for both. Comparing in the gate would mean keeping
+    Harness — `edit`, and the hook is one for both. Comparing in the hook would mean keeping
     a second name list per harness.
 
     ⚠ An empty name is never our case: that is what unparseable input looks like.
@@ -216,15 +216,15 @@ def claude_hook_is_tool(name, tools) -> bool:
 
 
 def claude_hook_wanted(data, tools) -> bool:
-    """Whether this call is the gate's one.
+    """Whether this call is the hook's one.
 
     Args:
         data: the parsed hook input.
-        tools: names of the tools the gate stands on.
+        tools: names of the tools the hook stands on.
 
     ⚠ An empty tool name is not our case: that is what unparseable input looks
     like, and it is the plumbing, not the check, that must pass it.
-        Search: is this event our tool, gate stands on the tool
+        Search: is this event our tool, hook stands on the tool
     """
     return claude_hook_is_tool((data or {}).get('tool_name'), tools)
 
@@ -237,12 +237,12 @@ def claude_hook_journal_path(data) -> str:
 
     Returns:
         str: the path to the journal that `claude_hook_transcript_rows` can read;
-        empty — there is no journal, and a gate that needs more than one call must stay silent.
+        empty — there is no journal, and a hook that needs more than one call must stay silent.
 
     Claude Code puts the path in `transcript_path`. Another harness's bridge to Claude Code hooks
     **does not fill it at all**, and the journal is compressed too: the file is supplied by
     `session_id` through the harness extension point (`journal`, `docs/tool/claude_plugin_ext.md`). Without it
-    the gates that read the session journal (`claude_hook_code_review`,
+    the hooks that read the session journal (`claude_hook_code_review`,
     `claude_hook_find_first`) would go blind in such a harness.
 
     ⚠ Empty is returned **silently**: the harness may write the journal elsewhere, and the session
@@ -259,10 +259,10 @@ def claude_hook_journal_path(data) -> str:
 
 
 def claude_hook_run(tools, look, data=None) -> int:
-    """Run the gate and return the exit code for Claude Code.
+    """Run the hook and return the exit code for Claude Code.
 
     Args:
-        tools: the tool name or a list of names the gate stands on.
+        tools: the tool name or a list of names the hook stands on.
         look: the check — receives the parsed input, returns the remark text;
             an empty string means "pass".
         data: the already parsed input; empty — read stdin. For a hook that stands on
@@ -272,8 +272,8 @@ def claude_hook_run(tools, look, data=None) -> int:
         int: `CLAUDE_HOOK_PASS` or `CLAUDE_HOOK_BLOCK`.
 
     ⚠⚠ An error of the check itself lets the call through — see ⚠⚠ in the module docstring. The error
-    text is printed anyway: a silently broken gate is worse than a visible one.
-        Search: gate command line exit code, run the look print stderr
+    text is printed anyway: a silently broken hook is worse than a visible one.
+        Search: hook command line exit code, run the look print stderr
     """
     names = (tools,) if isinstance(tools, str) else tuple(tools)
     data = claude_hook_input() if data is None else data
@@ -284,7 +284,7 @@ def claude_hook_run(tools, look, data=None) -> int:
     try:
         said = look(data)
     except Exception as bad:      # noqa: BLE001 — see ⚠⚠ above
-        print(f'gate failed, call allowed: {bad}', file=sys.stderr)
+        print(f'hook failed, call allowed: {bad}', file=sys.stderr)
 
         return CLAUDE_HOOK_PASS
 
@@ -326,7 +326,7 @@ def claude_hook_said(answer: dict) -> str:
 
 
 def claude_hook_stop_run(look, data=None) -> int:
-    """Run the gate at an event without a tool name and return the exit code for Claude Code.
+    """Run the hook at an event without a tool name and return the exit code for Claude Code.
 
     Args:
         look: the check — receives the parsed input, returns the remark text;
@@ -352,7 +352,7 @@ def claude_hook_stop_run(look, data=None) -> int:
     try:
         said = look(data)
     except Exception as bad:      # noqa: BLE001 — see ⚠⚠ above
-        print(f'gate failed, turn released: {bad}', file=sys.stderr)
+        print(f'hook failed, turn released: {bad}', file=sys.stderr)
 
         return CLAUDE_HOOK_PASS
 
@@ -371,20 +371,20 @@ def claude_hook_transcript_rows(path, limit, tail=None) -> list:
         path: `transcript_path` from the hook input — an absolute path to `.jsonl`.
         limit: how many latest rows to return; we read wider, then cut to this number.
             Zero and less — an empty list, not "all": a negative slice in Python
-            would return the whole tail, and the gate would parse megabytes instead of nothing.
+            would return the whole tail, and the hook would parse megabytes instead of nothing.
         tail: the tail size in bytes; empty — `CLAUDE_HOOK_TAIL_BYTES`.
 
     Returns:
         list: parsed row dicts. A broken row is skipped; a wholly unreadable file returns
-            an empty list — the gate stays silent in that case.
+            an empty list — the hook stays silent in that case.
 
     ⚠⚠ We read the **tail**, not the file: live transcripts have grown to 154 MB, and read whole,
-    one such would cost tens of seconds at every turn end. What the gate needs is how the turn
+    one such would cost tens of seconds at every turn end. What the hook needs is how the turn
     ended, and that is the last dozens of rows.
 
     ⚠ The bridge journal is compressed (`.jsonl.zstd`) — decompression goes outside, `zstd -dc | tail -c`;
     the whole compressed thing is not taken into memory. If the `zstd` package is missing — an empty list,
-    that is the gate stays silent, it does not crash.
+    that is the hook stays silent, it does not crash.
 
     ⚠ The row the reading started with is cut on the left and does not parse — it is
     discarded silently, this is not a file breakage. A short file is read whole,
@@ -392,8 +392,8 @@ def claude_hook_transcript_rows(path, limit, tail=None) -> list:
 
     ⚠⚠ The tail size is **bytes**, not time and not rows. In a transcript where
     rows are screen-shot bases (a megabyte of base64 per frame), 2 MB runs out at
-    twenty minutes back and at the hundredth row. A gate that needs "how the turn
-    ended" has enough; a gate responsible for a **time window** does not trust a fixed
+    twenty minutes back and at the hundredth row. A hook that needs "how the turn
+    ended" has enough; a hook responsible for a **time window** does not trust a fixed
     tail — it calls the reader several times, growing `tail`, until the window is
     covered whole (see `claude_hook_find_first._rows`).
         Search: transcript rows jsonl parse, session history lines
@@ -424,7 +424,7 @@ def claude_hook_tool_calls(rows) -> list:
         as the same string (ISO, `2026-09-25T11:49:26.264Z`), an empty string — the row has
         no time.
 
-    The stamp is here because a `Stop` gate has more than "the file was edited": it must cut
+    The stamp is here because a `Stop` hook has more than "the file was edited": it must cut
     the edits it already grumbled about from the ones cut after. The row order —
     the turn order, so comparing two stamps as strings is enough.
 
@@ -435,7 +435,7 @@ def claude_hook_tool_calls(rows) -> list:
     ⚠ The record shape depends on the harness: in Claude Code the call lives in
     `message.content[]` with `type: tool_use`; in the bridge — a separate `tool/call` row
     with `data.name` and `data.arguments` (a JSON **string**, not a dict). Parsing
-    both shapes lives here, not in each gate: one list comes out.
+    both shapes lives here, not in each hook: one list comes out.
         Search: tool calls in the transcript, files edited per session
     """
     out = []
@@ -527,7 +527,7 @@ def _row_args(arguments) -> dict:
 
 
 def _claude_hook_cli_valve_open(card, data) -> bool:
-    """Whether the card's valve mutes the gate — either spelling, env or command prefix.
+    """Whether the card's valve mutes the hook — either spelling, env or command prefix.
 
     The policy owns the two spellings; the local fallback keeps a standalone shim quiet
     when the policy module is not on the path, swapping only the `CLAUDE_HOOK_` /

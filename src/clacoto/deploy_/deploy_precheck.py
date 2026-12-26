@@ -70,7 +70,7 @@ pattern, the base isolation plugin, the env and alias registries, the frozen API
 docs blocks, the core/tools boundary. A standalone repository — its own `pyproject.toml`, no
 `clacoto` among its dependencies, nothing of the layer's layout under `.clacoto/` (a profile
 file there is not an attachment) — never asked for any of it, and holding its push for that is
-how a gate gets bypassed and then switched off.
+how a check gets bypassed and then switched off.
 
 What stays everywhere: `conflict` (a half-merged file), `private` (a secret or a machine name
 leaving), `commits` (the author's identity on a public repo), `js`, `migrations`, `collate`,
@@ -84,7 +84,7 @@ note where the files are absent.
 run the report carries one `conventions` line — `not a Clacoto project — conventions skipped` —
 so the missing sections read as a decision, not as a broken set.
 
-⚠⚠ The gate reads the same predicate through the same `deploy_precheck`, so a standalone
+⚠⚠ The check reads the same predicate through the same `deploy_precheck`, so a standalone
 repository passes the push check on its own merits: a planted secret still holds it, the missing
 isolation plugin no longer does.
 
@@ -106,7 +106,7 @@ hold the deploy — otherwise people would quickly learn to skip the whole set.
 `data/**/public/js`, `data/**/template` — the convention of these projects, not
 a setting. No directory — the check is skipped with a `missing` note, and that is
 not an error: a library without `migrations/` has nothing to look at there.
-`cyrillic` and `lint` look at every code directory on disk: gate scripts are
+`cyrillic` and `lint` look at every code directory on disk: check scripts are
 code too, the rule is the same.
 
 ⚠ `js` requires `node` on the system. Without it the check honestly says it was
@@ -162,8 +162,8 @@ from clacoto.project.project import project_is_clacoto
 # ecosystem (`clacoto.project.project.project_is_clacoto` says so, and the repository's own
 # `.clacoto/dsh.json` may override): it cannot be asked to adopt the base isolation, name its
 # folders by the tool pattern, keep the env and alias registries, freeze the API, or hold its
-# docs blocks in sync — it never asked for the layer, and a gate that demands the layer's
-# conventions from a standalone repository is a gate that gets switched off (or bypassed)
+# docs blocks in sync — it never asked for the layer, and a check that demands the layer's
+# conventions from a standalone repository is a check that gets switched off (or bypassed)
 # the first time it holds a valid push. One line replaces the whole block:
 # `not a Clacoto project — conventions skipped`.
 #
@@ -177,7 +177,7 @@ DEPLOY_PRECHECK_CONVENTIONS = ('cyrillic', 'lint', 'debt', 'env', 'alias', 'docs
 
 # What the report says when the block above is switched off. ⚠ One line, and it names the
 # reason — a reader who does not know why a third of the checks are missing will assume the set
-# is broken, and the first guess at a broken gate is the bypass.
+# is broken, and the first guess at a broken check is the bypass.
 DEPLOY_PRECHECK_CONVENTIONS_NOTE = ('not a Clacoto project — conventions skipped '
                                     '(`.clacoto/dsh.json`: `"clacoto_conventions": true` to ask '
                                     'for them)')
@@ -270,7 +270,7 @@ def deploy_precheck(root='.', only=(), skip=(), whole=False, base=None) -> list[
                 found.append(precheck_base.precheck_base_note('conventions', DEPLOY_PRECHECK_CONVENTIONS_NOTE))
 
         # ⚠ Parsing foreign files sprinkles `SyntaxWarning` (obsolete escapes in someone
-        # else's strings), and the warnings went to stderr **interleaved with the gate report**.
+        # else's strings), and the warnings went to stderr **interleaved with the check report**.
         # They have nothing to do with findings: fixing them is not the job of a pre-deploy check.
         warnings.simplefilter('ignore', SyntaxWarning)
 
@@ -316,7 +316,7 @@ def deploy_precheck_main() -> int:
     Exit code 1 — there are `stop` findings; 0 — you can deploy; 2 — the named base ref
     does not exist.
 
-    Search: precheck before deploy, deploy check command, is it safe to deploy, precheck stops before merge, precheck before merge, precheck gate before merge, precheck against base branch.
+    Search: precheck before deploy, deploy check command, is it safe to deploy, precheck stops before merge, precheck before merge, precheck check before merge, precheck against base branch.
     """
     import argparse
 

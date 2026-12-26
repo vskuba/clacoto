@@ -145,7 +145,7 @@ TOOL_STATS_MODEL_VERSION = 44  # 44: the gate words become hook words — `hooks
                                #     snapshot and lint repos carry rows plus first-measurement metadata;
                                #     tool item meta carries use days and band.
                                # 37: the guard-rail pages (dashboard-ux redesign 21.12): the four
-                              #     pages — Tests, Hooks & gates, Code lint, Deploy — speak the same
+                              #     pages — Tests, Hooks, Code lint, Deploy — speak the same
                               #     contract as the Overview (verdict + `flags` + health tiles +
                               #     declarative charts); `deploy` day buckets carry `reasons`
                               #     (reason code → [count]) from the failing step rows and the
@@ -217,7 +217,7 @@ TOOL_STATS_MODEL_VERSION = 44  # 44: the gate words become hook words — `hooks
                               #    the embedded `about_html` and `about_description` — the page lived
                               #    in an iframe of the stats report; the dashboard page server now
                               #    serves `/about.html` and its sidebar links there. The `about`
-                              #    flag stays (it gates that item), and the copy beside the report
+                              #    flag stays (it controls that item), and the copy beside the report
                               #    stays — the written page's link lands on it from `file://` too
                               # 20: the base-owned Time section (Usage, between Recipes and Retro) —
                               #    where the time of the Claude Code sessions goes. Day buckets carry
@@ -347,7 +347,7 @@ TOOL_STATS_MODEL_VERSION = 44  # 44: the gate words become hook words — `hooks
                               #     `memory_answered` numerator, records keep Fix/Forget); the
                               #     Recipes page becomes five tiles + a six-stage `pipeline` + the
                               #     decide-now candidates (chips, weight bars, chain strips, the new
-                              #     `scheduled`/`followed` executed meta, Save routes to the gated
+                              #     `scheduled`/`followed` executed meta, Save routes to the checked
                               #     action) + a grouped `assembled` table (the new per-chain
                               #     `run_after`, faded previous window) + the chains-per-day compare
                               #     with the assembled marker; saved recipes count ONLY records whose
@@ -987,7 +987,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
     hooks_old = _tool_stats_aggregate(model, 'hooks', prev, project) if prev else None
     h, ho = hooks['metrics'], hooks_old['metrics'] if hooks_old else None
     hooks_empty = hooks_old is not None and not _tool_stats_agg_has_data(hooks_old)
-    add('Gate denies', h.get('denies', 0), ho.get('denies', 0) if ho else None, invert=True,
+    add('Hook denies', h.get('denies', 0), ho.get('denies', 0) if ho else None, invert=True,
         empty_prev=hooks_empty)
     add('Converted', rate(h, 'converted', 'denies'), rate(ho, 'converted', 'denies'), pp=True,
         empty_prev=hooks_empty)

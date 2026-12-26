@@ -66,7 +66,7 @@ def test_failure_widget_names_the_short_hook_and_the_error_type():
 
 
 def test_failure_widget_shortens_other_func_prefixes():
-    """A non-gate func drops the claude_hook_ prefix too."""
+    """A non-hook func drops the claude_hook_ prefix too."""
     widget = claude_hook_answer_failure_widget(
         {'func': 'claude_hook_recipe_show', 'error': 'ValueError: bad'})
     assert widget_plain(widget).splitlines()[0] == 'HOOK  [BROKEN]  "recipe_show"'

@@ -1895,7 +1895,7 @@ def test_coverage_reports_public_functions_no_test_names(tmp_path):
 
 
 def test_cli_coverage_is_a_hint_and_exits_zero(tmp_path):
-    """`--coverage` never gates: it prints the hint and exits 0 even with unmentioned names."""
+    """`--coverage` never checks: it prints the hint and exits 0 even with unmentioned names."""
     _file(tmp_path, 'note_take.py', '''
         """Takes a note.
 
@@ -2383,7 +2383,7 @@ def test_hook_budget_why_is_a_word_of_excuse(tmp_path):
     in the card says why. An empty sentence argues nothing and reports again."""
     spot = _hook_tree(tmp_path, 'claude_hook_tool_usage.py', _hook_src(
         "HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 4000,\n"
-        "       'budget_why': 'the deploy command this gate watches runs the precheck'}",
+        "       'budget_why': 'the deploy command this hook watches runs the precheck'}",
         '        return {}\n'))
 
     assert _hook(spot) == []
@@ -2397,7 +2397,7 @@ def test_hook_budget_why_is_a_word_of_excuse(tmp_path):
     assert len(found) == 1
 
 
-def test_hook_gate_without_valve_is_reported(tmp_path):
+def test_hook_without_valve_is_reported(tmp_path):
     """A gate with nothing to mute it is a gate nobody can get past."""
     spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
         "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 200}",
@@ -2408,7 +2408,7 @@ def test_hook_gate_without_valve_is_reported(tmp_path):
     assert len(found) == 1 and 'no `valve`' in found[0]['what']
 
 
-def test_hook_gate_valve_named_otherwise_is_reported(tmp_path):
+def test_hook_valve_named_otherwise_is_reported(tmp_path):
     """One grammar for the mutes — `deploy_doctor` lists them by that shape."""
     spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
         "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 200,\n"
@@ -2419,7 +2419,7 @@ def test_hook_gate_valve_named_otherwise_is_reported(tmp_path):
     assert len(found) == 1 and 'DEPLOY_GATE_OK' in found[0]['what']
 
 
-def test_hook_gate_valve_new_and_old_spellings_are_quiet(tmp_path):
+def test_hook_valve_new_and_old_spellings_are_quiet(tmp_path):
     """`CLAUDE_HOOK_<WHAT>_PASS` is the valve now; the old `CLAUDE_GATE_` spelling still passes."""
     for valve in ('CLAUDE_HOOK_DEPLOY_PASS', 'CLAUDE_GATE_DEPLOY_PASS'):
         spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
@@ -2807,7 +2807,7 @@ def _alias_kinds(root) -> list:
 def _alias_layer(root: Path) -> Path:
     """Make `root` a layer checkout: the registry file an alias must be registered into.
 
-    The alias-registration gate is scoped to the layer; a bare tmp_path is an extension/project.
+    The alias-registration check is scoped to the layer; a bare tmp_path is an extension/project.
     """
     marker = root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_alias.py'
     marker.parent.mkdir(parents=True, exist_ok=True)

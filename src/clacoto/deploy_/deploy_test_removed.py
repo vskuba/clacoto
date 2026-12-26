@@ -1,5 +1,5 @@
 """
-A test that disappears must be named in a commit: the deploy gate's own check.
+A test that disappears must be named in a commit: the deploy check's own check.
 
 Search: test removed before deploy, test disappeared in a change, removed test commit message,
 test_removed check, test function vanished from the head, name the removed test.
@@ -47,7 +47,7 @@ DEPLOY_TEST_REMOVED_STOP = 'stop'
 DEPLOY_TEST_REMOVED_PREFIX = 'Removes test:'
 DEPLOY_TEST_REMOVED_ALL_OF = 'all of '
 
-# A git call here is local and fast; a hang must not hold a gate standing on every push.
+# A git call here is local and fast; a hang must not hold a check standing on every push.
 DEPLOY_TEST_REMOVED_TIMEOUT = 10.0
 
 

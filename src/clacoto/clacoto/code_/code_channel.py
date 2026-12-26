@@ -534,7 +534,7 @@ def _code_channel_env_lines(path: Path, lines: list, assigned: set) -> dict:
 
 
 def _code_channel_env_heads(top: Path) -> set:
-    """The first words the registries speak: the namespace gate of the shell env lane.
+    """The first words the registries speak: the namespace check of the shell env lane.
 
     Search: env namespace gate, which env prefixes belong to the layer.
 

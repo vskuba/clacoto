@@ -82,7 +82,7 @@ def _note_sample() -> str:
 - A test does not decide by the clock: a comparison of a clock difference against a number is a
   `stop` (`test_clock`, T10). A watchdog that compares two clock points is not a clock difference.
 - `--coverage` (T9) reports public functions of non-test modules that no test file references by
-  name. It is a hint, never a gate: a function may be covered indirectly, and a name search cannot
+  name. It is a hint, never a check: a function may be covered indirectly, and a name search cannot
   see that. It exits 0 whatever it says.
 
 ## 5. The rules
@@ -156,5 +156,5 @@ faults live in [deploy rules § 6](deploy.md#6-how-tests-are-started); this page
 them.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          516e34c1
+page          7e8a03f2
 -->

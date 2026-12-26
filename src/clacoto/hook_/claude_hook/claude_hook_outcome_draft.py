@@ -9,7 +9,7 @@ per-session watermark, heavy transcript parsing only for the finds not yet close
 to the project's local store and never blocks: the entry always returns ``{}``, the capture is
 failure-soft, and `TOOL_USAGE_OFF=1` turns it off. Registered `kind='record'` in the base
 dispatcher (`clacoto_hook.CLACOTO_HOOK_CHECKS`); the card's own kind is `show` (a record check is
-never gated, the dispatcher's record lane runs it within `CLACOTO_HOOK_RECORD_CAP_MS`).
+never blocked, the dispatcher's record lane runs it within `CLACOTO_HOOK_RECORD_CAP_MS`).
 """
 
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'show', 'budget_ms': 100}

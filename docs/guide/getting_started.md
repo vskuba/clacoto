@@ -74,7 +74,7 @@ search class is at `.clacoto/tools/clacoto_/clacoto_find.py`.
 | `ModuleNotFoundError: No module named 'tool_'` | A layer module was run without the layer on `PYTHONPATH`. From a project use `.clacoto/core` (and `.clacoto/tools` for its own tools); from a layer checkout run from the checkout root or set that root. |
 | `cct: command not found` | The plugin is not on `PATH`. Use the layer's setup script, or add the plugin's bin directory to `PATH`; `setup --force-bin` creates `~/.local/bin/cct`. |
 | `❌ cct` in the checklist | The `~/.local/bin/cct` link is missing and setup refused to create one from a temporary checkout or a `.claude/worktrees/` path. Run from a normal project path or install the plugin. |
-| Hooks were skipped | The plugin already provides the gates; the checklist says so. Remove `--claude-hooks` only if you do not want project-local hooks. |
+| Hooks were skipped | The plugin already provides the hooks; the checklist says so. Remove `--claude-hooks` only if you do not want project-local hooks. |
 | `setup` exits `1` | Fix the `❌` lines and rerun; `--json` names each check. |
 | The example tool is not found | The search class or the tool directory is missing. Run `cct setup` again and read `skipped` lines; an existing broken file is not overwritten. |
 
@@ -116,6 +116,6 @@ container may still mount the layer at `/app/clacoto`.
 
 - [`project_tools.md`](project_tools.md) — layout, module contract, launching, search, new tools.
 - [`project_config.md`](project_config.md) — `.env`, `.env.local`, `.clacoto/.env`, key names.
-- [`project_hooks.md`](project_hooks.md) — the search gate and how to turn it off or check it.
+- [`project_hooks.md`](project_hooks.md) — the search hook and how to turn it off or check it.
 - [`project_usage.md`](project_usage.md) — the journal, weak queries, and tool decisions.
 - [`../tool/project_setup.md`](../tool/project_setup.md) — the setup command in detail.

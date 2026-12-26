@@ -297,8 +297,8 @@ def test_cli_flat_journal_records_the_weak_verdict(project, monkeypatch, tmp_pat
     assert record['steps'][0]['weak'] is True
 
 
-def test_local_fragment_hit_is_not_gated_it_just_weighs_less(project, monkeypatch):
-    """There is no containment gate any more: a short token inside a longer word buys the module a
+def test_local_fragment_hit_is_not_checked_it_just_weighs_less(project, monkeypatch):
+    """There is no containment check any more: a short token inside a longer word buys the module a
     small real weight, and the weight alone decides the place in the list — under the strong shared
     match, not forced above it and not filtered out by a kinship ban."""
     _layer(monkeypatch, [_shared('board_line', 'ci_/board_line.py', weight=7.55)])

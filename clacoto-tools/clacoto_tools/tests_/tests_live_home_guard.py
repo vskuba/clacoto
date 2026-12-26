@@ -2,7 +2,7 @@
 
 The plugin state lives under the person's home — the session switch log under
 ``~/.local/state``, the settings under ``~/.claude`` — and 2026-12-17 showed
-what an unbound test process does there: recipe fixtures and refused-gate probes landed in the
+what an unbound test process does there: recipe fixtures and refused-hook probes landed in the
 real switch log. The shared isolation redirects ``HOME`` per test, so a leak needs a test that
 forgets it: a real-env module import, a daemon handler answering outside the redirect window, a
 subprocess started with an env that has no ``HOME`` (where ``expanduser`` silently falls back

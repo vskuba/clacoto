@@ -1,6 +1,6 @@
-# Tool-exists gate — look in the common layer before writing a new tool
+# Tool-exists hook — look in the common layer before writing a new tool
 
-> Before a code write, the gate runs the duplication search over the text about to be
+> Before a code write, the hook runs the duplication search over the text about to be
 > written. When candidates exist it cancels the write once, shows them, and lets the
 > second attempt pass.
 
@@ -22,7 +22,7 @@ PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_ho
 echo '{"tool_name":"Write","tool_input":{"file_path":"/project/a.py","content":"def x(): pass"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_tool_exists_check.py
 ```
 
-The gate is wired for `PreToolUse` on
+The hook is wired for `PreToolUse` on
 `Write|Edit|MultiEdit|NotebookEdit`; its 100 ms budget and valve
 `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS` sit in the card.
 
@@ -33,9 +33,9 @@ The gate is wired for `PreToolUse` on
 Only `.py`, `.sh`, `.sql` and `.js` files. Blind paths are those containing `scratchpad/`,
 `/.venv/`, `node_modules/` or `migrations/`, the layer's own `src/clacoto/hook_/claude_hook/`
 directory, and paths whose components include the layer submodule directories. For `Edit`
-the gate looks at `new_string` (or the new pieces of a `MultiEdit`), not the whole file;
+the hook looks at `new_string` (or the new pieces of a `MultiEdit`), not the whole file;
 a mark from existing code would cancel any later edit. The text is passed to `tool_instead`,
-which returns candidates; the gate does not judge whether they are the right ones.
+which returns candidates; the hook does not judge whether they are the right ones.
 
 ### 3.2 Cancel once
 
@@ -44,7 +44,7 @@ Per target path, the shown set sits in
 `claude_hook_policy_spot`) and expires after a day. One ask per file
 (`CLAUDE_HOOK_TOOL_EXISTS_CHECK_ASKS`). If the text has no marks, the episode is
 forgotten, so a mark returning later cancels again. A blind path, a non-code suffix, an
-already shown file and a valve all pass silently. The gate itself does not check `tool_name`
+already shown file and a valve all pass silently. The hook itself does not check `tool_name`
 and reads the write fields from any event; the dispatcher's `claude_hook_wanted` filter
 compares names case-insensitively, so lowercase writes from a foreign harness still reach it.
 
@@ -70,12 +70,12 @@ policy: [`claude_hook_policy.md`](claude_hook_policy.md).
 - The suffix check is case-sensitive; `.PY` or `.SQL` is not looked at.
 - The blind list is substring-based except for the layer submodule components; a project
   path containing `scratchpad/` is skipped even when it is real code.
-- The gate shows candidates, not a verdict; a wrong candidate can still be dismissed by
+- The hook shows candidates, not a verdict; a wrong candidate can still be dismissed by
   repeating the write.
 - If the memory file cannot be written, every attempt can look like the first; the spot
   directory selection is the fallback.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1ce07c6d
+page          0328a69a
 claude_hook_tool_exists_check 22f40fde
 -->

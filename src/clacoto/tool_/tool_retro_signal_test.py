@@ -44,7 +44,7 @@ def test_rows_map_every_kind_and_keep_identity():
     assert rows[4]['what'] == 'add a fleet tool'
 
 
-def test_old_stored_row_with_gate_blocks_reads_as_hook_block():
+def test_old_stored_row_reads_as_hook_block():
     """A stored row written before the rename keeps `gate_blocks` / `gate` and reads as `hook_block`."""
     record = {'schema': S.TOOL_RETRO_SIGNAL_SCHEMA, 'key': 'old-row', 'ts': 1000.0,
               'session': 's1', 'project': 'proj',

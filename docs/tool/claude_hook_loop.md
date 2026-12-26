@@ -1,6 +1,6 @@
 # Creation hook — offer matured tools at a turn end
 
-> A `Stop` gate that offers matured CREATE and IMPROVE candidates at a turn end, never
+> A `Stop` hook that offers matured CREATE and IMPROVE candidates at a turn end, never
 > mid-task. It asks the human or tells the agent to create the tool directly, depending on
 > the project and universal mode settings.
 
@@ -28,7 +28,7 @@ The Stop row runs this check first, before its slower siblings.
 
 ### 3.1 What is offered
 
-The gate offers matured CREATE and IMPROVE decisions, never mid-task. It reads a small
+The hook offers matured CREATE and IMPROVE decisions, never mid-task. It reads a small
 per-project JSON verdict from `~/.cache/clacoto/usage/loop-verdicts/`; the report is built
 by a detached low-priority worker, not in the hook. The worker keeps evidence belonging to
 this project: journal events by project label or cwd under the root, contributed signals
@@ -42,7 +42,7 @@ threshold is converted to IMPROVE of that tool, keeping its id.
 ### 3.2 Ask or auto
 
 `loop.create_mode` controls a project candidate; default `auto`. `loop.universal_create_mode`
-controls a universal candidate; default `ask`. In `auto`, the gate tells the agent to
+controls a universal candidate; default `ask`. In `auto`, the hook tells the agent to
 create or improve directly with the tool-new skill (tool, test, lint, probe, commit) and
 report. In `ask`, it asks `yes / later / never` and prints the
 `cct-loop-answer <id> yes|later|never` runner. The two settings are independent. For universal tools, `auto` commits inside the maintainer checkout only; it does not push
@@ -51,7 +51,7 @@ or publish, and publishing remains a manual step. The human answer CLI journals 
 
 ### 3.3 Throttle and maturity
 
-The gate is silent when `stop_hook_active` is true, `loop.enabled` is false, there is no
+The hook is silent when `stop_hook_active` is true, `loop.enabled` is false, there is no
 cwd, the session origin is synthetic, the configured quiet hours are active
 (`loop.quiet_hours`, checked by `config_retro_quiet_now`), fewer than `loop.ask_every`
 minutes (default 60) have passed,
@@ -68,7 +68,7 @@ state write releases the turn instead of repeating the prompt.
 
 ### 3.4 The verdict worker and the human message
 
-When the stored verdict is missing, failed, or older than six hours, the gate asks the
+When the stored verdict is missing, failed, or older than six hours, the hook asks the
 worker start guard, which spawns at most once per `loop.ask_every` minutes per project. A
 missing or stale verdict releases with the `verdict-being-computed` reason; a fresh failed
 verdict releases with `error`. A per-project lock allows one worker; a lock older than 30
@@ -97,6 +97,6 @@ layer rules.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b13121eb
+page          2062e237
 claude_hook_loop e03d04b2
 -->

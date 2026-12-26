@@ -787,12 +787,12 @@ def _legacy_module_parts(parts: list) -> list:
         if len(parts) > 2 and tuple(parts[:2]) == ('claude_hook', 'gate'):
             # The gate folder is gone: `gate.claude_hook_gate_deploy` and the older
             # `gate.claude_gate_deploy` both fold to `claude_hook_deploy`.
-            parts = ['claude_hook', _legacy_gate_stem(str(parts[2])), *parts[3:]]
+            parts = ['claude_hook', _legacy_hook_stem(str(parts[2])), *parts[3:]]
             changed = True
     return parts
 
 
-def _legacy_gate_stem(stem: str) -> str:
+def _legacy_hook_stem(stem: str) -> str:
     """The current stem of a former `gate` module: `claude_hook_gate_*` / `claude_gate_*`
     both become `claude_hook_*`, and the policy module becomes `claude_hook_policy`."""
     if stem in ('claude_hook_gate', 'claude_gate'):

@@ -1,4 +1,4 @@
-# Code-review gate — review a batch of three edited code files
+# Code-review hook — review a batch of three edited code files
 
 > The edit already happened. This `PostToolUse` checkpoint counts distinct code files in the
 > session, and when three unseen files gather it asks the agent to review them against the
@@ -12,7 +12,7 @@ Search: code review gate, three code files checkpoint, PostToolUse review batch,
 `docs/rule/code.md`: one functionality in one place, DDD/SOLID/GRASP and prefix names, Latin
 in names, privates below publics, dead code removed, overengineering removed, documentation
 current. One file is visible together with the edit; three files are more than one edit shows.
-The gate speaks once per batch of three unseen code files, at most three times per session
+The hook speaks once per batch of three unseen code files, at most three times per session
 per day. It stands after the write, so its answer is a remark, not a cancellation. Its
 checklist is built by `claude_hook_code_review_widget` and drawn with `widget_plain`.
 
@@ -31,7 +31,7 @@ and valve `CLAUDE_HOOK_CODE_REVIEW_PASS`.
 ### 3.1 When it speaks
 
 An `Edit` that does not find its line goes to `PostToolUseFailure`, so the batch counts
-writes that took place, not attempts. The gate reads the session transcript tail (800
+writes that took place, not attempts. The hook reads the session transcript tail (800
 rows), extracts code files touched by the edit tools in order, adds the current call's
 file, and subtracts the files already in the session's memory. Fewer than three unseen files: silent. Three or more: it raises the
 `asks` counter, records the batch in `seen`, and returns a block with the review text. The
@@ -43,11 +43,11 @@ Three questions per day
 
 Code suffixes are `.py`, `.pyi`, `.ipynb`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.tsx`, `.ts`,
 `.vue`, `.svelte`, `.php`, `.sql` and `.sh`. Prose and markup (`.md`, `.json`, `.html`) are
-not code for this gate. A path with a directory component named `node_modules`, `.git`,
+not code for this hook. A path with a directory component named `node_modules`, `.git`,
 `dist`, `build`, `.next`, `vendor`, `.venv`, `venv`, `__pycache__` or `.mypy_cache` is
 skipped. A missing transcript,
 session id or file path makes it silent. If the memory write does not raise the counter,
-the gate releases itself rather than repeat on every edit.
+the hook releases itself rather than repeat on every edit.
 
 ### 3.2 What the remark says
 
@@ -64,19 +64,19 @@ It names the rules file, then says `Do not cancel the edit — it succeeded,` an
 4. current documentation; 5. spelling; 6. overengineering. The remark ends with the instruction to give
 a verdict on every item and the line `release: CLAUDE_HOOK_CODE_REVIEW_PASS=1.`
 
-⚠ The gate runs no checks. The mechanical rules (lekalo14, names, layers, Cyrillic) are
+⚠ The hook runs no checks. The mechanical rules (lekalo14, names, layers, Cyrillic) are
 checked once, before the tests of a landing ([`deploy_ship.md`](../guide/deploy_ship.md)); a
-hook that repeated them would slow every edit down and answer twice. The gate does not judge
+hook that repeated them would slow every edit down and answer twice. The hook does not judge
 either: it lists the files, the questions and the commands `code_.code_impact`,
 `code_.code_import`, `code_.code_dead`, `commit_.commit_scope` and
 `dictionary_spell_check_ru`, and the editor decides.
 
 ## 4. Known problems
 
-- The `HOOK` matcher and the dispatcher row cover `Write|Edit|MultiEdit`; the gate's tool
+- The `HOOK` matcher and the dispatcher row cover `Write|Edit|MultiEdit`; the hook's tool
   tuple also contains `NotebookEdit`, but a notebook edit does not wake it through that row.
-- The gate is called after every edit; the threshold is by distinct files, not by calls.
-- If the memory cannot be written, the gate releases itself; a silent environment with a
+- The hook is called after every edit; the threshold is by distinct files, not by calls.
+- If the memory cannot be written, the hook releases itself; a silent environment with a
   read-only home therefore shows no review questions.
 - The transcript tail holds 800 records. The `seen` list preserves earlier batches when the
   first files fall out of the window.
@@ -84,6 +84,6 @@ either: it lists the files, the questions and the commands `code_.code_impact`,
   [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          419354fe
+page          c0178bc4
 claude_hook_code_review 0683f48d
 -->

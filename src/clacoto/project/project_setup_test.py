@@ -30,7 +30,7 @@ from clacoto.project.project_tools import PROJECT_TOOLS_ENV_FILE, PROJECT_TOOLS_
 
 REPO = Path(__file__).resolve().parents[3]
 
-# The argument of the write gates since M3 — the target that replaced the `pre-write` group.
+# The argument of the write hooks since M3 — the target that replaced the `pre-write` group.
 PRE_WRITE = 'PreToolUse:Write|Edit|MultiEdit|NotebookEdit'
 
 
@@ -44,7 +44,7 @@ def test_setup_on_bare_project_builds_and_reports(tmp_path, monkeypatch):
     assert text.startswith(f'+ {PROJECT_TOOLS_FIND_FILE}')   # the scaffold is deployed and shown
     assert '✅ search by words' in text
     # the required hooks are not registered yet — there is something to fix, rc is non-zero:
-    assert code == 1 and '❌ hook: the write gates' in text
+    assert code == 1 and '❌ hook: the write hooks' in text
     # the entry point is not put into the project — it is a link in HOME, and `.clacoto/bin/` is gone:
     link = Path(os.environ['HOME']) / '.local' / 'bin' / 'cct'
     assert link.is_symlink() and link.resolve() == entry.resolve() and '✅ cct' in text
@@ -645,7 +645,7 @@ def test_claude_hooks_skip_when_plugin_enabled(tmp_path):
     """An enabled plugin brings the hooks with it — setup leaves settings.json completely alone.
 
     A hook copy in the plugin alongside an entry in the settings is not deduplicated: appended
-    lines next to it would mean calling every gate twice.
+    lines next to it would mean calling every hook twice.
     """
     root = _project(tmp_path)
     _enable_plugin()
@@ -711,7 +711,7 @@ def test_command_refresh_without_a_checkout_is_empty():
 
 
 @pytest.mark.parametrize('old_stem', ['claude_gate_deploy', 'claude_hook_gate_deploy'])
-def test_command_refresh_moves_gate_out_of_the_gate_folder(tmp_path, old_stem):
+def test_command_refresh_moves_old_hook_names_out_of_the_legacy_folder(tmp_path, old_stem):
     """An old `gate/<stem>` hook command lands on the new `claude_hook/<topic>` file,
     out of the gate folder — for both the pre-rename and the gate stem."""
     modules = tmp_path / 'modules'

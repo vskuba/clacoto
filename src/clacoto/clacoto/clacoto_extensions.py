@@ -241,7 +241,7 @@ def clacoto_extensions_cli_reads() -> dict:
 
     Search: add-on command only looks, read-only subcommands declared by an extension.
 
-    `console_reads` of the `clacoto.extensions` registrations. The search gate asks it before it
+    `console_reads` of the `clacoto.extensions` registrations. The search hook asks it before it
     stops a command: `my-agent status` whose text mentions `ssh` acts on no machine. Failure-soft;
     the base names no command of an add-on.
 

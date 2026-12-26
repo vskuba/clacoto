@@ -138,7 +138,7 @@ TOOL_FIND_PROJECT_CONTAIN = 0.6  # containment kinship only when the shorter wor
 # receive/start/launch) are included because the ru->en map uses them as the primary translation
 # of the Russian generic verbs that dominate the live journal (the "check/verify" verb 89x,
 # the "look/show" verb 43x, "find" 18x, "capture/take" 35x, "read" 28x, plus "make" and "get")
-# — a group is judged by its first English form, so those Russian queries gate exactly like
+# — a group is judged by its first English form, so those Russian queries check exactly like
 # their English twins. The benches confirm no right tool rests on a generic word alone.
 # (The measured DF-share cut-off for "common background" behind this list was 1%.)
 TOOL_FIND_PROJECT_GENERIC = frozenset((
@@ -887,7 +887,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
         # dispatcher is never touched — `project` < `tool_`, docs/rule/ecosystem.md §1.1).
         records = project_files_index(root)
     # The generic concepts of this query: a hit resting on these alone carries no signal and
-    # does not surface (the content gate below). Judged once per query, not per record.
+    # does not surface (the content check below). Judged once per query, not per record.
     generic = {group for group in groups if _local_group_generic(group)}
 
     out = []
@@ -912,7 +912,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
                 best[group] = kin_best
                 if group not in generic:
                     content_kin = max(content_kin, kin_best)
-        # The content gate: a tool enters the local block only when a CONTENT word of the query
+        # The content check: a tool enters the local block only when a CONTENT word of the query
         # matches it — not a lone generic verb/noun (check/query/show/…). `report_check` on
         # "check a deploy in CircleCI" or `dashboard_` on "query the database" matched only the
         # generic word and pushed the real answer down; with no content concept matched the hit
@@ -928,7 +928,7 @@ def tool_find_project_local_find(query: str, root=None, records=None, limit: int
             # The best kinship any concept reached: the backend tells a real word match (1.0,
             # or a shared prefix 0.9) from a hit that rests only on containment (0.5). The
             # field rides along as a diagnostic; in the merged list a fragment-only hit no
-            # longer needs a special gate — the shared scorer multiplies by coverage, and a
+            # longer needs a special check — the shared scorer multiplies by coverage, and a
             # substring row sinks under a real answer by its weight (`_halves`).
             item['kin'] = round(max(best.values()), 2) if best else 0.0
             out.append(item)
@@ -1031,7 +1031,7 @@ def _local_group_generic(group: tuple) -> bool:
     A group is judged by its first English form: an English query word is its own group, a
     Cyrillic word groups with its `tool_find_ru_en.txt` translations and the first translation
     is the primary one (the Russian verb for "check" groups as check verify validate, judged by
-    `check`). So a Russian generic verb gates exactly like its English twin. A word with no
+    `check`). So a Russian generic verb checks exactly like its English twin. A word with no
     English form (an untranslated Cyrillic token) is content — it may name a subject. The list
     is `TOOL_FIND_PROJECT_GENERIC`, measured from the corpus DF and the live queries.
     """

@@ -14,7 +14,7 @@ def precheck_rule_lock(base: Path, going) -> list[dict]:
 
     ⚠ Like `plugin`, applicability depends on the **repository**, not the change: the check runs
     where dependency declarations live (pyproject.toml / setup.py / requirements*.txt) and is
-    skipped with a note elsewhere. The drift gate (`deploy_.deploy_lock`) compares the dep-bearing
+    skipped with a note elsewhere. The drift check (`deploy_.deploy_lock`) compares the dep-bearing
     content against the base ref itself, so the code-only `going` selection is not used.
     """
     return deploy_lock_drift(base, base_ref=precheck_base.precheck_base_base_ref(base))

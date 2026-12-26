@@ -33,9 +33,9 @@ The comparison is textual on purpose: it catches the literals both layers are wr
 - **A dead server key is not always a bug.** A field kept for an older client still shows as `only_server`; the tool names it, the owner decides.
 - **A JS read in a different router shows as `only_js`.** Point `--js` at the page that calls the checked router.
 - **The check is text, not a type or a shape.** A key with the wrong value type still matches.
-- **The exit code is the gap count capped at 125.** Use it as a gate, but read the lines for the places.
+- **The exit code is the gap count capped at 125.** Use it as a check, but read the lines for the places.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          81d1e5de
+page          65615e46
 page_contract dbb11ac9
 -->

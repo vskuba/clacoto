@@ -81,7 +81,7 @@ TESTS_TEMPORARY_ROOTS = ('/tmp/', '/var/tmp/')
 # The outcome words pytest's summary line uses, mapped to the payload's count fields.
 _SUMMARY_WORDS = (('passed', 'passed'), ('failed', 'failed'), ('skipped', 'skipped'),
                   ('errors', 'errors?'), ('xfailed', 'xfailed'), ('xpassed', 'xpassed'))
-# A summary line always names the duration ('in 112.34s' or 'in 0:01:52'); the gate below uses it.
+# A summary line always names the duration ('in 112.34s' or 'in 0:01:52'); the check below uses it.
 _SUMMARY_DURATION = re.compile(r'\bin\s+(?:[\d.]+\s*s|\d+:\d{2}(?::\d{2})?)\b')
 
 
@@ -199,7 +199,7 @@ def tool_stats_tests_callers_collect(journal: list, data: dict, items: dict, buc
 
 def tool_stats_tests_summary_line(line: str) -> str:
     """The line when it is pytest's machine summary (a duration plus outcome counts, or the
-    'no tests ran' notice), else '' — the gate that keeps people's test talk out of the journal.
+    'no tests ran' notice), else '' — the check that keeps people's test talk out of the journal.
 
     Search: recognize pytest summary line, gate test step summary for the journal.
     """

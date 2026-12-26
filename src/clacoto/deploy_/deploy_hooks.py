@@ -630,7 +630,7 @@ def _stop_material(where: str, number: float, budget: float, samples: list, agai
 
 def _marked(found: list) -> list:
     """The findings of the timing verdict, marked `timing`: one number of one moment is a measurement,
-    not a committed fact — the deploy gate reads the mark and keeps such a held verdict uncached."""
+    not a committed fact — the deploy hook reads the mark and keeps such a held verdict uncached."""
     return [dict(one, timing=True) for one in found]
 
 

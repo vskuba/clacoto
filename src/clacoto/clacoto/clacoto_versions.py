@@ -30,7 +30,7 @@ canonical, the same rule as the report sections):
   for a plugin that is not pip-installed).
 
 A mismatch is flagged, never hidden and never fatal: the report prints one line per problem
-saying what to update, and the exit code stays 0 — a status command informs, it does not gate.
+saying what to update, and the exit code stays 0 — a status command informs, it does not block.
 
     cct status                     # the table
     cct status --json              # the report model

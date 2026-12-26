@@ -349,7 +349,7 @@ def tool_find_choices_close(session: str, pending: dict | None = None,
     try:
         from clacoto.tool_.tool_missing import tool_missing_add
         _close_miss_add(tool_missing_add, session, pending)
-    except Exception:                                      # noqa: BLE001 — miss is a hint, never a gate
+    except Exception:                                      # noqa: BLE001 — miss is a hint, never a check
         pass
     return 'none_fit'
 
@@ -787,7 +787,7 @@ def _learn_chosen(pending: dict, choice: dict, session: str) -> str:
         from clacoto.tool_.outcome.outcome import outcome_confirm
         return outcome_confirm(query, module, root=root or None, query=query,
                                session=session, source='chosen')
-    except Exception:                                      # noqa: BLE001 — memory is an improvement, not a gate
+    except Exception:                                      # noqa: BLE001 — memory is an improvement, not a check
         return ''
 
 

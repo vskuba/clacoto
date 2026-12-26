@@ -661,7 +661,7 @@ def test_pending_excludes_remove_and_settled(tmp_path):
     """The pending count excludes remove and already-settled decisions."""
     state_file = str(tmp_path / 'decisions.json')
     inventory = [{'module': 'demo_.demo_idle', 'summary': 'idle'}]
-    # The intent must be about this project's tools (the topic gate): 'demo' is in the inventory.
+    # The intent must be about this project's tools (the topic check): 'demo' is in the inventory.
     events = [_find(NOW - 3 * DAY, 'demo hello world', session='s1'),
               _find(NOW - 2 * DAY, 'demo hello', session='s2')]
     report = _report(events, inventory)

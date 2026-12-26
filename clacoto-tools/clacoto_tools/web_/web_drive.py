@@ -14,7 +14,7 @@ screenshot does not read. Here is the same headless Chrome, but with
 collected by events along the way.
 
 Why CDP, and not the `--dump-dom` trick with an embedded script: a DOM dump fires the
-gate on virtual time, and real asynchrony (`FileReader`, loading an image for
+timer on virtual time, and real asynchrony (`FileReader`, loading an image for
 `naturalWidth`) does not fit into the budget — the callback never lands, the result is
 empty, and half an hour goes to hunting a bug where there is none (checked on the QR
 upload handler: a bare dump showed emptiness, CDP — a full report).

@@ -112,7 +112,7 @@ record; the next call is silent; the exit code is always `0`; its own error is a
 color does not get into the journal.
 
 Records are written only by the points that print the result to the human: `tool_find`,
-`tool_find_steps` and the `ToolFindProject` printing; library calls, gates and benches do not
+`tool_find_steps` and the `ToolFindProject` printing; library calls, hooks and benches do not
 multiply journal records. A broken journal line is
 skipped and does not drop the reading; a cursor write failure is silent, so the show repeats.
 
@@ -183,9 +183,9 @@ Known problems: a broken journal line is skipped; a cursor write failure repeats
 registry understates synonyms and can lack context in long sessions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0968ae5f
+page          d05ecc52
 tool_find_choices 6714d34c
-tool_find_journal d111ca35
+tool_find_journal 7f83b7c4
 tool_instead  79a9e703
 tool_missing  030406d0
 tool_search_results ec609f64

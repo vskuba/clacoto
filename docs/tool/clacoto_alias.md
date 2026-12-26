@@ -3,7 +3,7 @@
 > One row for every old name the layer still answers to: the old name, the canonical
 > replacement, where the old name still lives, when it landed and after which date it may go.
 > The page [../reference/alias_registry.md](../reference/alias_registry.md) is generated from
-> the registry; the precheck and the linter gate the tree against it.
+> the registry; the precheck and the linter check the tree against it.
 
 Search: deprecated name lookup, alias removal date, old import path registry, generated alias page, check alias docs drift
 
@@ -44,7 +44,7 @@ a `kind` from `function`, `module`, `cct-command`, `env-var`, `hook`, `entry-poi
 or `constant`, and a `remove_after` date naming the event the removal waits for — never a
 bare calendar date. The reader seams warn once per old name per process on stderr; the warning
 is silent under `CLACOTO_USAGE_PROBE` and under pytest unless `CLACOTO_ALIAS_WARN` asks for it.
-The generated page and the precheck read the same rows, so the table and the gate cannot
+The generated page and the precheck read the same rows, so the table and the check cannot
 disagree.
 
 ## 4. Known problems
@@ -63,7 +63,7 @@ disagree.
    fix the registry, not the page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          be6bcc3e
-clacoto_alias 70a540ea
+page          3fd3055f
+clacoto_alias 5babf403
 clacoto_alias_path 92d4ba22
 -->

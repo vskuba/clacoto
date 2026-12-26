@@ -56,8 +56,8 @@ def test_bench_covers_all_rows(bench):
     assert all({'query', 'expected', 'actual', 'ok', 'weak_path'} <= set(row) for row in bench)
 
 
-def test_bench_lazy_gate_covers_both_branches():
-    """The lazy gate inside the bench: a strong row does not call the top-up (`weak_path` false),
+def test_bench_lazy_check_covers_both_branches():
+    """The lazy check inside the bench: a strong row does not call the top-up (`weak_path` false),
     a weak one calls it and stays correct on the `weak` reference: both branches under check."""
     rows = tool_find_bench(
         flat=[('сильный', 'good'), ('слабый', 'weak')], chains=[],

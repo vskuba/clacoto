@@ -1,6 +1,6 @@
 # comfyui_gen — a batch of a person's frames through the ComfyUI API
 
-> The driver executes someone else's graph: a workflow API-JSON with markers, a memory gate before
+> The driver executes someone else's graph: a workflow API-JSON with markers, a memory check before
 > sending, the finished file — into the project, nothing extra stays on the farm.
 
 Search: batch of frames through comfyui, generate pictures on the comfyui farm, workflow json markers, free comfyui memory before a run, comfyui model inventory, collection status manifest
@@ -11,7 +11,7 @@ Run a batch of a person's frames through the ComfyUI API, from workflow to finis
 the driver stand the helpers: `comfyui_graph` answers before the queue whether the farm takes the
 workflow as is and whether the persona's copy is fresh against its template; `comfyui_node` keeps
 the node contracts — what a node requires, returns and which files it sees; `comfyui_mem` measures
-what a graph asks of memory by a short run with peak polling, so the `_mem` gate is set by
+what a graph asks of memory by a short run with peak polling, so the `_mem` check is set by
 measurement, not by eye; `comfyui_model` inventories the weights lying under the loader's name
 pattern, and `comfyui_model_hf` fetches a file's expected size and sha256 from the HF repo API
 before any download.
@@ -30,7 +30,7 @@ PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_collection <person's dire
 * the workflow — API-JSON sitting with the person; the markers `__PROMPT__` / `__ANCHOR__` / `__SEED__` /
   `__DENOISE__` / `__FACE__` / `__DETAIL__` / `__WIDTH__` / `__HEIGHT__` / `__STEPS__` / `__LORA__` are
   filled by the driver; `_mem` as a top-level key — the appetite in GiB (absent reads as 0).
-* The gate: memory is always cleared before sending via `comfyui_gen_free` (free is always
+* The check: memory is always cleared before sending via `comfyui_gen_free` (free is always
   there, a lower figure is held only by the ComfyUI model cache, not by neighbors; no `/free` handle — the tool
   itself restarts the container when `--farm-ssh/--farm-container` are given and waits for a live
   `system_stats`), and only then, if free `< _mem + COMFYUI_GEN_MEM_MARGIN (0.3)` — refusal, without
@@ -49,7 +49,7 @@ PYTHONPATH=. python3 -m clacoto_tools.comfyui_.comfyui_collection <person's dire
 The training appetite — the frame's area × the number of latents in the batch, not "the model overall"
 (free — after `comfyui_gen_free`, at the neighbors' current load):
 
-| Task | Frame area | Free at the gate | Outcome |
+| Task | Frame area | Free at the check | Outcome |
 |--------|---------------|-------------------|-------|
 | train flux1-dev-fp8, patches @ 768×1024 (0.79 MP/frame, 0.36 GB/frame) | ~24 frames | 93.5 | `torch.OutOfMemoryError`, never reached SaveLoRA |
 | train the same @ 384×384 (0.15 MP/frame) | the same patches | 92–94 | 300 steps reach SaveLoRA |
@@ -81,7 +81,7 @@ Reassembly back — four stages, and their order is rigid:
 | 3. texture | `image_grain_match` | the generator returns a sterile pixel: sigma 0.37 against 2.1 of adjacent real skin (measurement 3095684) |
 | 4. inlay | `ai_mask_face` + `ai_face_paste` | the 106-point contour minus occlusions; outside the mask the frame is byte for byte |
 
-The tone-fit gate (`ai_look_fit` fixes only the excess beyond the core's spread)
+The tone-fit threshold (`ai_look_fit` fixes only the excess beyond the core's spread)
 guards likeness but leaves the face warmer than the adjacent skin — measurement 3095684:
 minus 26 in blue against the real skin next to it. How much of the remainder to fix is
 decided by `--fit` (0 — as it was, 1 — full shift): on a frame where face and body are in
@@ -175,7 +175,7 @@ itself — minutes, but standing next to it are two expense items dearer than it
 |--------|------|-------------|
 | anchor and centroid ranking: detection over 209 patches on CPU **every run** | 8–15 minutes | the `anchors.json` (new files only) and `centroid.json` (when the frame count changes) caches next to the batch |
 | `FaceAnalysis` raises the whole pack — detection, 2d106, 3d68, gender-age, embedding | ×5 model runs per frame | `_face_app(..., modules=('detection','recognition'))` where only the cosine and the box are needed |
-| evicting the model cache before EVERY send (`comfyui_gen_free`) | a flux reload (17 GB) per run | the deliberate price of the memory gate: the farm is shared. `--reuse` skips the unload while `ram_free` already covers `_mem` + 0.3 |
+| evicting the model cache before EVERY send (`comfyui_gen_free`) | a flux reload (17 GB) per run | the deliberate price of the memory check: the farm is shared. `--reuse` skips the unload while `ram_free` already covers `_mem` + 0.3 |
 
 ### 3.9 Checking
 
@@ -191,7 +191,7 @@ curl -s <farm>/system_stats | head -c 200                # the farm is alive and
    names, silently download a blank; ls by stem only.
 2. **The lora was updated, but there was no restart** — LoraLoader returns the cache by path, generation
    runs with the old face, the manifest does not see it.
-3. **`_mem` without a measurement** — 768×1024 training fell OOM at 93.5 free: the gate
+3. **`_mem` without a measurement** — 768×1024 training fell OOM at 93.5 free: the check
    is not assembled from thin air, the number is taken from actual runs (the table in §3.2).
 4. **The intermediate was forgotten to be erased** — the farm clogs with pngs of past runs; what was
    downloaded into the project does not live on the farm.
@@ -202,11 +202,11 @@ curl -s <farm>/system_stats | head -c 200                # the farm is alive and
    the provider is silently empty — the swap graph does not start at all.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e85c38bf
+page          d9d9c4a5
 comfyui_collection 8d145963
-comfyui_gen   58c968b1
+comfyui_gen   b918bc2e
 comfyui_graph f3bb006c
-comfyui_mem   351b2566
+comfyui_mem   99a1158d
 comfyui_model c2b93248
 comfyui_model_hf eda3f8ab
 comfyui_node  ae4b7f44

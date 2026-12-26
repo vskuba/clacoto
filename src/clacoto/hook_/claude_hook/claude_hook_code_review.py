@@ -75,7 +75,7 @@ CLAUDE_HOOK_CODE_REVIEW_RULES_DIRS = ('docs',)
 CLAUDE_HOOK_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 # What counts as code, and not as prose and not as markup. ⚠ `.md`, `.json`, `.html` are absent here
 # deliberately: a text edit and a page edit are not a functionality edit; the prose has its own
-# checkpoint (`claude_hook_tool_exists_check`), the markup has no gate here.
+# checkpoint (`claude_hook_tool_exists_check`), the markup has no hook here.
 CLAUDE_HOOK_CODE_REVIEW_SUFFIXES = ('.py', '.pyi', '.ipynb', '.js', '.mjs', '.cjs', '.jsx',
                                     '.tsx', '.ts', '.vue', '.svelte', '.php', '.sql', '.sh')
 # Foreign and built: the agent's hand does not reach there, and there is no one to review.

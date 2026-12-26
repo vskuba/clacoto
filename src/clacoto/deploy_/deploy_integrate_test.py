@@ -544,12 +544,12 @@ def test_already_picked_commit_says_where_it_really_is(tmp_path):
     _git(repo, 'checkout', '-qb', 'feature')
     _commit(repo, 'a.py', 'one\n', 'leftover')
     _git(repo, 'checkout', '-q', 'master')
-    gate = tmp_path / 'gate'
-    _profile(repo, test=f'test -f {gate}')
+    check = tmp_path / 'check'
+    _profile(repo, test=f'test -f {check}')
     failed = _run(repo, ['feature'], tmp_path)
     assert not failed['ok']
     leftover = failed['ahead'][0].split(' ', 1)[0]      # the pick's own sha on the branch
-    gate.write_text('open\n', encoding='utf-8')       # the check is fixed, master stays put
+    check.write_text('open\n', encoding='utf-8')       # the check is fixed, master stays put
 
     mid = _run(repo, [leftover], tmp_path)
     assert mid['ok'], mid['error']
@@ -989,11 +989,11 @@ def test_leftover_picks_are_shown_ahead_and_landed(tmp_path):
     _commit(repo, 'a.py', 'one\n', 'leftover one')
     _commit(repo, 'b.py', 'two\n', 'leftover two')
     _git(repo, 'checkout', '-q', 'master')
-    gate = tmp_path / 'gate'
-    _profile(repo, test=f'test -f {gate}')
+    check = tmp_path / 'check'
+    _profile(repo, test=f'test -f {check}')
     failed = _run(repo, ['feature'], tmp_path)
     assert not failed['ok']
-    gate.write_text('open\n', encoding='utf-8')        # the check is fixed, master stays put
+    check.write_text('open\n', encoding='utf-8')        # the check is fixed, master stays put
 
     mid = _run(repo, ['feature'], tmp_path)
     assert mid['ok'], mid['error']
@@ -1021,11 +1021,11 @@ def test_rerun_with_the_same_refs_keeps_the_picks_and_lands(tmp_path):
     _git(repo, 'checkout', '-qb', 'feature')
     _commit(repo, 'a.py', 'one\n', 'feature work')
     _git(repo, 'checkout', '-q', 'master')
-    gate = tmp_path / 'gate'
-    _profile(repo, test=f'test -f {gate}')
+    check = tmp_path / 'check'
+    _profile(repo, test=f'test -f {check}')
     failed = _run(repo, ['feature'], tmp_path)
     assert not failed['ok'] and failed['picked']
-    gate.write_text('open\n', encoding='utf-8')       # the check is fixed, master stays put
+    check.write_text('open\n', encoding='utf-8')       # the check is fixed, master stays put
 
     res = _run(repo, ['feature'], tmp_path, land=True)
 
@@ -1048,13 +1048,13 @@ def test_rerun_after_an_auto_resolved_pick_never_conflicts_with_itself(tmp_path)
     _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'd')\n", 'theirs entry')
     _git(repo, 'checkout', '-q', 'master')
     _commit(repo, 'reg.py', "ORDER = ('a', 'b', 'c')\n", 'ours entry')
-    gate = tmp_path / 'gate'
-    _profile(repo, test=f'test -f {gate}')
+    check = tmp_path / 'check'
+    _profile(repo, test=f'test -f {check}')
     failed = _run(repo, ['feature'], tmp_path)
     assert not failed['ok']
     assert 'auto-resolved 1 hunk(s)' in next(one for one in failed['steps']
                                              if one['step'] == 'pick')['detail']
-    gate.write_text('open\n', encoding='utf-8')
+    check.write_text('open\n', encoding='utf-8')
 
     res = _run(repo, ['feature'], tmp_path, land=True)
 

@@ -30,9 +30,9 @@ next day" except by waiting a whole day.
 
 ⚠⚠ The second form exists because the first is unreachable from a command prefix: the hook
 process inherits the environment of the Claude Code process, not of the command about to run,
-so an agent's `CLAUDE_HOOK_DEPLOY_PASS=1 git push` never reaches `os.environ`. A gate standing
+so an agent's `CLAUDE_HOOK_DEPLOY_PASS=1 git push` never reaches `os.environ`. A hook standing
 on `Bash` therefore hands the command text (or the one segment it woke on) to
-`claude_hook_policy_off(name, command=…)`, and the assignment is read from the text. A gate on
+`claude_hook_policy_off(name, command=…)`, and the assignment is read from the text. A hook on
 `Write`/`Edit` has no command — for it only the environment form exists.
 
 ## How it is used
@@ -72,7 +72,7 @@ end of turn costs more than the check itself, and the project composition does n
 Rotting, cleanup, and the swallowed write error are common to both — that is the point.
 
 ⚠ The timestamp is set by the memory, not by the checkpoint: the field `at` is taken, the rest of the fields are its.
-Search: gate memory plumbing valve day, where the gate remembers
+Search: gate memory plumbing valve day, where the hook remembers
 Documentation: claude_hook_policy
 """
 import json
@@ -95,7 +95,7 @@ def claude_hook_policy_valve_names(name) -> tuple[str, ...]:
     is passed in, both come back, so a reader checks both and never has to know which one
     the writer picked. A name with neither prefix has only itself.
 
-        Search: valve spellings, hook and gate valve names, old and new switch name
+        Search: valve spellings, hook and hook valve names, old and new switch name
     """
     text = str(name or '')
     if not text:
@@ -113,8 +113,8 @@ def claude_hook_policy_off(name, command=None) -> bool:
     Args:
         name: the variable name, e.g. `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS`; the old
             `CLAUDE_GATE_<X>_PASS` spelling answers the same, in either form.
-        command: the Bash command text about to run, or the one segment the gate woke on;
-            empty — only the environment form is read (a `Write`/`Edit` gate has no command).
+        command: the Bash command text about to run, or the one segment the hook woke on;
+            empty — only the environment form is read (a `Write`/`Edit` hook has no command).
 
     ⚠ The variable name each checkpoint names **its own and long**: a short one will someday
     turn out to be set in the common environment, and the checkpoint will go quiet forever, and there is
@@ -123,7 +123,7 @@ def claude_hook_policy_off(name, command=None) -> bool:
     ⚠⚠ The command form is not a convenience but the only reachable one for an agent: the hook
     process inherits the Claude Code process environment, so a `NAME=1 cmd` prefix never arrives
     through `os.environ` — it is read from the command text (`claude_hook_policy_command_valve`).
-        Search: gate valve pass env, the gate muted by its variable, command prefix valve
+        Search: hook valve pass env, the hook muted by its variable, command prefix valve
     """
     return any(os.environ.get(one) for one in claude_hook_policy_valve_names(name)) \
         or claude_hook_policy_command_valve(name, command)
@@ -173,12 +173,12 @@ def claude_hook_policy_spot(spot):
     the home directory fails with `Errno 30`, `_dump` swallows it, the ask counter does not grow, and
     the checkpoint asks on every call. The file itself is checked by a trial open: `os.access` trusts a
     directory, but a file in a closed sandbox — it does not.
-        Search: where the gate memory lives, gate file writable fallback
+        Search: where the hook memory lives, hook file writable fallback
     """
     spot = Path(spot)
     named = next((os.environ.get(one) for one in claude_hook_policy_valve_names(CLAUDE_HOOK_POLICY_SPOT_DIR)
                   if os.environ.get(one)), '')
-    gitdir = _git_gate_dir()
+    gitdir = _git_hook_dir()
 
     for place in ((Path(named) / spot.name) if named else None, spot,
                   (gitdir / spot.name) if gitdir else None):
@@ -199,7 +199,7 @@ def claude_hook_policy_noted(key, seen_path, now=None) -> dict:
     Returns:
         dict: what was remembered; an empty dict — not remembered or the record has rotted. The field
             `at` is set by the memory itself, the rest of the fields are the checkpoint's business.
-        Search: gate episode read, noted today per key
+        Search: hook episode read, noted today per key
     """
     return dict(_load(seen_path, now=now).get(str(key)) or {})
 
@@ -219,7 +219,7 @@ def claude_hook_policy_note(key, seen_path, value, now=None) -> None:
 
     ⚠ The timestamp (`at`) is set by the memory, not by the caller: if it forgets to do that —
     and the record will never rot, that is, the episode will stay forgiven forever.
-        Search: gate memory write, keep the episode fields
+        Search: hook memory write, keep the episode fields
     """
     record = dict(value or {})
     record['at'] = float(time.time() if now is None else now)
@@ -239,7 +239,7 @@ def claude_hook_policy_asked(key, seen_path, now=None) -> int:
 
     Returns:
         int: zero if it did not nit or the nit has rotted.
-        Search: asked counter today, how often the gate asked
+        Search: asked counter today, how often the hook asked
     """
     return int(claude_hook_policy_noted(key, seen_path, now=now).get('asks') or 0)
 
@@ -272,7 +272,7 @@ def claude_hook_policy_forget(key, seen_path) -> None:
     ⚠ Called when **the check found nothing**, not when the checkpoint stayed quiet by
     budget: otherwise an exhausted budget would reset itself and the checkpoint would nit
     without end.
-        Search: forget the gate episode, drop the memory entry
+        Search: forget the hook episode, drop the memory entry
     """
     seen = _load(seen_path)
 
@@ -428,7 +428,7 @@ def _writable(spot) -> bool:
         return False
 
 
-def _git_gate_dir():
+def _git_hook_dir():
     """The checkpoints directory inside the git repository of the current directory; not a repository — None.
 
     `.git` survives both a reboot and the sandbox's private `/tmp` (every hook call has its own),

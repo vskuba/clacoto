@@ -1,4 +1,4 @@
-"""`claude_plugin_venv_test`: version-aware venv sync, carry-over, write gate, wrapper routing.
+"""`claude_plugin_venv_test`: version-aware venv sync, carry-over, write check, wrapper routing.
 
 Search: plugin venv sync test, plugin venv update imports clacoto_tools, plugin venv alias clacoto.text_,
 plugin venv degraded one line hint, venv wrapper python-legacy loop, carry-over blocks the switch,
@@ -287,7 +287,7 @@ def test_split_repo_cache_keeps_one_install_command(tmp_path):
         tmp_path / 'data', root, which=lambda name: '/usr/bin/uv')
 
 
-def test_write_gate_only_the_installed_copy(tmp_path, monkeypatch):
+def test_write_check_only_the_installed_copy(tmp_path, monkeypatch):
     """Writes are allowed with `CLAUDE_PLUGIN_DATA` set or when the registry names this root."""
     data = tmp_path / 'data'
     data.mkdir()
@@ -1680,8 +1680,8 @@ def test_sync_honours_the_ship_lock_without_a_release_list(tmp_path, monkeypatch
 def _home(tmp_path, monkeypatch):
     """Replaced home and plugin data directory: no test touches the real `~/.claude`.
 
-    `CLAUDE_PLUGIN_DATA` set (any value) is the write gate: every test here names its data
-    directory explicitly, so the gate is open by default; read-only tests clear it.
+    `CLAUDE_PLUGIN_DATA` set (any value) is the write check: every test here names its data
+    directory explicitly, so the check is open by default; read-only tests clear it.
     """
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))

@@ -26,20 +26,20 @@ import time
 import pytest
 
 import clacoto.tool_.tool_find_journal as journal
-from clacoto.hook_.claude_hook import claude_hook_recipe_show as gate
+from clacoto.hook_.claude_hook import claude_hook_recipe_show as hook
 from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli
 from clacoto.widget_ import widget_terminal as draw
 
 NOW = float(int(time.time()))   # the records are fresh: the hook reads one hour back
 SESSION = 's-1'          # the default records session: the same as in `CLAUDE_CODE_SESSION_ID`
 RECIPES = 'recipes.jsonl'   # the journal name in the tests: the path is set by the fixture below
-HOOK = os.path.join(os.path.dirname(os.path.abspath(gate.__file__)), 'claude_hook_recipe_show.py')
+HOOK = os.path.join(os.path.dirname(os.path.abspath(hook.__file__)), 'claude_hook_recipe_show.py')
 
 
 def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
     """Empty journal: not a line outward, not a cursor — the hook stands on every Bash and is silent."""
     assert _text({}) == ''
-    assert gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
+    assert hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
 
     assert not (tmp_path / RECIPES).exists()                # the read is enough, the file is not created
     assert not list(tmp_path.glob('cursor-*'))              # the cursor moves only by a show
@@ -63,10 +63,10 @@ def test_shown_once_then_silence_and_the_cursor_moves(tmp_path):
     _add(path, 'first query', when=NOW + 1.0)
     _add(path, 'second query', when=NOW + 2.0)
 
-    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    said = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
     assert _cursor(tmp_path, SESSION) == NOW + 2.0                # the cursor — the time of the last show
     _add(path, 'third query', when=NOW + 3.0)
-    rest = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    rest = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
 
     assert said['systemMessage'].startswith('\n')           # the beginning — from a new line, without a sign
     assert said['systemMessage'].splitlines()[1:] == [
@@ -75,7 +75,7 @@ def test_shown_once_then_silence_and_the_cursor_moves(tmp_path):
     assert rest['systemMessage'].splitlines()[1:] == ['TOOL SEARCH  [NOT FOUND]  "third query"']
     assert _cursor(tmp_path, SESSION) == NOW + 3.0                # the cursor went further after the next show
     assert _text({'session_id': SESSION}) == ''   # and there is nothing more
-    assert gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
+    assert hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'}) == {}
 
 
 def test_cursor_skips_older_and_survives_garbage(tmp_path):
@@ -315,7 +315,7 @@ def test_a_block_with_many_rows_is_cut_to_the_line_cap(tmp_path):
 
     lines = _text({'session_id': SESSION}).splitlines()
 
-    assert len(lines) == gate.MESSAGE_MAX_LINES
+    assert len(lines) == hook.MESSAGE_MAX_LINES
     assert lines[-1] == '…'
 
 
@@ -327,12 +327,12 @@ def test_more_recipes_than_the_cap_counts_the_rest(tmp_path):
 
     blocks = _text({'session_id': SESSION}).split('\n\n')
 
-    assert len(blocks) == gate.RECIPE_SHOW_MAX_RECIPES + 1  # the recipes plus the counter
+    assert len(blocks) == hook.RECIPE_SHOW_MAX_RECIPES + 1  # the recipes plus the counter
     assert blocks[0] == 'TOOL SEARCH  [NOT FOUND]  "query number 1"' and blocks[-1] == '… 2 more'
     assert _cursor(tmp_path, SESSION) == 0.0                # `_text` — a pure show, the cursor does not move
 
-    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
-    assert _cursor(tmp_path, SESSION) == NOW + gate.RECIPE_SHOW_MAX_RECIPES   # beyond the show — they wait
+    said = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    assert _cursor(tmp_path, SESSION) == NOW + hook.RECIPE_SHOW_MAX_RECIPES   # beyond the show — they wait
     assert said['systemMessage'].split('\n\n')[-1] == '… 2 more'
     rest = _text({'session_id': SESSION}).split('\n\n')
 
@@ -467,7 +467,7 @@ def test_unreadable_journal_says_nothing_without_crash(tmp_path, monkeypatch, ca
     """The journal does not read (the path — a directory): the show is silent, the return code zero, the move does not hold."""
     monkeypatch.setenv(journal.TOOL_FIND_JOURNAL_FILE_ENV, str(tmp_path))
 
-    assert claude_hook_cli(gate.claude_hook_recipe_show, gate.HOOK,
+    assert claude_hook_cli(hook.claude_hook_recipe_show, hook.HOOK,
                            {'session_id': SESSION, 'tool_name': 'Bash'}) == 0
     assert capsys.readouterr().out == ''                    # by contract the call goes through
 
@@ -505,7 +505,7 @@ def test_an_old_search_is_neither_shown_nor_read(tmp_path, monkeypatch):
     monkeypatch.setattr(journal, 'tool_find_journal_load',
                         lambda **named: asked.append(named['since']) or real(**named))
     assert _text({'session_id': SESSION}) == ''
-    assert asked and min(asked) >= NOW - gate.RECIPE_SHOW_BACK_S
+    assert asked and min(asked) >= NOW - hook.RECIPE_SHOW_BACK_S
 
 
 def test_end_to_end_subprocess_shows_and_moves_cursor(tmp_path):
@@ -553,7 +553,7 @@ def test_choices_ride_additional_context_inside_hook_specific_output(tmp_path):
     _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, steps=[step], search_id='sid-hook')
 
-    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    said = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
 
     assert said['hookSpecificOutput']['hookEventName'] == 'PostToolUse'
     context = said['hookSpecificOutput']['additionalContext']
@@ -590,7 +590,7 @@ def test_human_hint_hides_paths_commands_and_instruction_while_agent_text_is_byt
     _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, steps=[step], search_id='sid-byte')
 
-    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    said = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
     human = said['systemMessage']
     context = said['hookSpecificOutput']['additionalContext']
 
@@ -617,7 +617,7 @@ def test_below_the_weak_floor_lists_no_choices_and_no_rows(tmp_path):
     _add(_journal(tmp_path), 'headless chrome screenshot of a page with console errors',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, steps=[step], search_id='sid-none')
 
-    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    said = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
 
     assert said['systemMessage'].strip() == ('TOOL SEARCH  [NOT FOUND]  '
                                              '"headless chrome screenshot of a page with console errors"')
@@ -634,11 +634,11 @@ def test_public_message_renderer_is_the_shared_human_hint(tmp_path):
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('take a screenshot of a page', lexical='web_shot', weight=18.4,
                       confidence=92.0, verdict='confident', shown=rows)])
-    shown, total = gate._new_records({'session_id': SESSION})
+    shown, total = hook._new_records({'session_id': SESSION})
 
-    said = gate.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
+    said = hook.claude_hook_recipe_show({'session_id': SESSION, 'tool_name': 'Bash'})
 
-    assert said['systemMessage'] == '\n' + gate.claude_hook_recipe_show_message(shown, total, width=100)
+    assert said['systemMessage'] == '\n' + hook.claude_hook_recipe_show_message(shown, total, width=100)
 
 
 def test_bar_is_bricks_and_only_a_full_hundred_fills_it():
@@ -752,9 +752,9 @@ def _text(data: dict, width=None) -> str:
     The show entry `claude_hook_recipe_show` is checked separately; the look of the message
     is measured here straight through `_new_records` + `_message_text` + `_paint`.
     """
-    shown, total = gate._new_records(data)
+    shown, total = hook._new_records(data)
     if not shown:
         return ''
-    drawn = draw.widget_terminal(gate.claude_hook_recipe_show_widget(
+    drawn = draw.widget_terminal(hook.claude_hook_recipe_show_widget(
         {'shown': shown, 'total': total, 'width': width}))
     return drawn[1:] if drawn.startswith('\n') else drawn

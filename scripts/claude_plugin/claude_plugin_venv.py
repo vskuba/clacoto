@@ -1185,7 +1185,7 @@ def _venv_fast_report(data: Path, root: Path, stamp: str, installed: str, presen
     """The `newer`/`current` answer for a stamp read, or None when neither fast path fits.
 
     An older root never replaces a newer venv; an equal stamp is already current and repairs
-    the legacy dispatcher on the way out. Callers are behind the write gate; `locked=True`
+    the legacy dispatcher on the way out. Callers are behind the write check; `locked=True`
     is for a caller that already holds the build lock.
     """
     if installed and present_python.is_file() and \
@@ -2415,7 +2415,7 @@ def _venv_carry_verify(venv_python: Path, imports, run=None,
                        timeout=CLAUDE_PLUGIN_VENV_PROBE_TIMEOUT):
     """The import names from a carry-over that the new venv cannot import; empty means good.
 
-    One subprocess tries them all, so the switch is gated on what the user's own console
+    One subprocess tries them all, so the switch checks what the user's own console
     scripts and services actually import from the carried distributions.
     """
     names = sorted({one for one in imports if str(one).isidentifier()})

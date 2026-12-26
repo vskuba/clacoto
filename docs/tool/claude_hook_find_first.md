@@ -1,9 +1,9 @@
-# Find-first gate — search the layer before writing code or touching a foreign machine
+# Find-first hook — search the layer before writing code or touching a foreign machine
 
-> The gate holds a code write or a foreign-machine command until the session has asked the
+> The hook holds a code write or a foreign-machine command until the session has asked the
 > tool search in the last hour. It holds until the search happens, not once.
 
-Search: find first gate, search before code write, foreign machine command gate, one hour search window
+Search: find first gate, search before code write, foreign machine command hook, one hour search window
 
 ## 1. Purpose
 
@@ -14,9 +14,9 @@ session transcript shows no `tool_find`, `cct find`, project `bin/… find`, or
 `clacoto-first` / `py-modules-first` skill call in the last hour. The search mark comes
 from the transcript, not from the usage journal, so a lagging project copy cannot hide a
 search that actually happened. The neighbour `claude_hook_tool_exists_check` looks at
-marks in the text; this gate requires the search itself, because a session can write code
+marks in the text; this hook requires the search itself, because a session can write code
 through a Bash heredoc or run `ssh … docker exec mysql` with zero searches. The note is a
-widget (`claude_hook_find_first_widget`) drawn plain by `widget_plain`, so the gate
+widget (`claude_hook_find_first_widget`) drawn plain by `widget_plain`, so the hook
 carries no escape sequences of its own.
 
 ## 2. Commands
@@ -32,7 +32,7 @@ The module card asks `PreToolUse` on
 
 ## 3. How it works
 
-### 3.1 What counts as a gate event
+### 3.1 What counts as a hook event
 
 A `Write`, `Edit` or `NotebookEdit` whose path has a code suffix (`py`, `sh`, `sql`, `js`,
 `ts`, `php`) and is not under `scratchpad/`, `/tmp/`, `/.venv/` or `node_modules/` is a
@@ -45,10 +45,10 @@ the words an add-on declares for its command in `console_reads`) is skipped unle
 
 ### 3.2 The one-hour window
 
-The gate reads tool calls from the session journal, growing the tail from 2 MB by a factor
+The hook reads tool calls from the session journal, growing the tail from 2 MB by a factor
 of four until the oldest visible call is older than one hour (up to 64 MB and 1500 rows per
 2 MB). A search call with no timestamp counts as fresh. If the transcript is absent, does
-not read, or the window edge is not visible, the gate passes: holding what was not seen
+not read, or the window edge is not visible, the hook passes: holding what was not seen
 would be a false stop. `MultiEdit` is in the matcher, but `kind()` handles only `Write`,
 `Edit`, `NotebookEdit` and `Bash`, so a `MultiEdit` event is not judged as a code write.
 
@@ -56,7 +56,7 @@ would be a false stop. `MultiEdit` is in the matcher, but `kind()` handles only 
 
 A refusal starts:
 
-`Cancelled by the "search first" gate: the move touches <why>, and in the last hour`
+`Cancelled by the "search first" hook: the move touches <why>, and in the last hour`
 
 `the session did not ask the tool search (the CLAUDE.md rule, "0 searches").`
 
@@ -74,10 +74,10 @@ rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
   answered; an unusual alias of the finder is not seen.
 - A command that mentions `ssh` or a code path in a string can be denied when its
   read-only shape is not recognised.
-- If the window cannot be read whole, the gate passes rather than guess.
+- If the window cannot be read whole, the hook passes rather than guess.
 - A missing transcript means silence, not a refusal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1fe6c56a
-claude_hook_find_first 00a0bdd4
+page          52d1094c
+claude_hook_find_first 8f2c75de
 -->

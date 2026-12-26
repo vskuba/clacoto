@@ -34,7 +34,7 @@ Mid-pick the integrate loop hands the resolver to `git_.git_pick` as the regener
 | drift: names differ from the default branch, the level did not move | level: base + 1 (this is exactly the precheck `api` stop, repaired) |
 | drift: names added by two or more branches | level: max(base, tree, every contributing branch) + 1 |
 | drift: the tree's version below the default's | version: max(tree, base) + 1 |
-| anything moved | the generated docs re-render from the merged tree: the env and alias registry pages, every registered docs block (api-names, the hook-gate table, the docs contents, the About fact lists) and the packaged About copy (`deploy_.deploy_regen`) |
+| anything moved | the generated docs re-render from the merged tree: the env and alias registry pages, every registered docs block (api-names, the hook table, the docs contents, the About fact lists) and the packaged About copy (`deploy_.deploy_regen`) |
 | the profile declares `regen_goldens` | the command runs in the worktree after the picks; the files it rewrote are committed and named in the row |
 
 ## 3. ⚠ What the rules never touch
@@ -61,6 +61,6 @@ the culprit branch.
 * `reference/deploy_checks.md` — the `api` row these rules repair
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          03526355
-deploy_counters 539b4396
+page          4c37a75c
+deploy_counters 872bc091
 -->

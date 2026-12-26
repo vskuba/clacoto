@@ -16,7 +16,7 @@ from clacoto.deploy_.deploy_plugin import (deploy_plugin_installed_stale, deploy
 MARKETPLACE_JSON = {'name': 'demo', 'plugins': [{'name': 'demo', 'source': './'}]}
 HOOKS_JSON = {'hooks': {'PreToolUse': [{'matcher': '*', 'hooks': [
     {'type': 'command', 'command': '${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh', 'args': ['pre-write']},
-    {'type': 'command', 'command': 'bash ${CLAUDE_PLUGIN_ROOT}/scripts/wire.py', 'args': ['hooks/gate.py']}]}]}}
+    {'type': 'command', 'command': 'bash ${CLAUDE_PLUGIN_ROOT}/scripts/wire.py', 'args': ['hooks/hook.py']}]}]}}
 SKILL_MD = '---\nname: demo\ndescription: A demo skill.\n---\n\n# Demo\n'
 
 
@@ -95,11 +95,11 @@ def test_hook_entry_pointing_at_a_missing_file_is_a_stop(tmp_path):
     _write(tmp_path / 'hooks' / 'hooks.json', json.dumps({'hooks': {'PreToolUse': [{'hooks': [
         {'type': 'command', 'command': '${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh'},
         {'type': 'command', 'command': 'bash ${CLAUDE_PLUGIN_ROOT}/hooks/hook.sh',
-         'args': ['hooks/missing_gate.py']}]}]}}))
+         'args': ['hooks/missing_hook.py']}]}]}}))
     found = deploy_plugin_manifest_check(tmp_path)
     stops = [f for f in found if f['level'] == 'stop']
     assert any('hooks/gone.sh' in f['what'] for f in stops)
-    assert any('hooks/missing_gate.py' in f['what'] for f in stops)
+    assert any('hooks/missing_hook.py' in f['what'] for f in stops)
 
 
 def test_orphan_hook_file_is_a_look_and_wiring_clears_it(tmp_path):
@@ -231,7 +231,7 @@ def _plugin_repo(root, version=None):
     _write(root / '.claude-plugin' / 'marketplace.json', json.dumps(MARKETPLACE_JSON))
     _write(root / 'hooks' / 'hooks.json', json.dumps(HOOKS_JSON))
     _write(root / 'hooks' / 'hook.sh', '#!/bin/sh\ncat >/dev/null\n')
-    _write(root / 'hooks' / 'gate.py', '"""The gate the args name."""\n')
+    _write(root / 'hooks' / 'hook.py', '"""The hook the args name."""\n')
     _write(root / 'scripts' / 'wire.py', '"""The script the command runs."""\n')
     _write(root / 'skills' / 'demo' / 'SKILL.md', SKILL_MD)
     return root

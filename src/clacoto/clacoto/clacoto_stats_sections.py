@@ -194,7 +194,7 @@ def clacoto_stats_plugin_tool_root_rows() -> list:
     mode, newest installed plugin version roots.
 
     The optional `tool_roots` of `.clacoto/stats_sections.json` — plugin-relative directories,
-    resolved inside the install path (the same containment gate as the sidecar sections). They
+    resolved inside the install path (the same containment check as the sidecar sections). They
     mirror the `clacoto.extensions` entry-point tool roots for a plugin that is never pip-installed,
     so the shared resolver `tool_.tool_find_roots.tool_find_roots_extension_rows` (the search's
     floors AND the stats origin classification) sees the extension's namespaces under the hook

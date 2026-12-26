@@ -25,7 +25,7 @@ checkpoint that stops a deliberate person forever gets switched off by the delib
 ⚠ It does not look at prose (`.md`, `.json`): a same-named file there shadows nothing.
 
 ⚠⚠ It is blind to the common layer's own directories (the `clacoto`/`py_modules` segments, the
-layer home in the layout) — same as the siblings: there the merge is by design, and a gate on
+layer home in the layout) — same as the siblings: there the merge is by design, and a hook on
 every layer edit is noise. The project floors and the project's own `.clacoto/tools` are not
 blind — this is exactly where the checkpoint is meant to stand.
 
@@ -58,7 +58,7 @@ CLAUDE_HOOK_TOOL_SHADOW_PASS = 'CLAUDE_HOOK_TOOL_SHADOW_PASS'
 CLAUDE_HOOK_TOOL_SHADOW_SUFFIXES = ('.py',)
 
 # Paths the checkpoint does not look at — the same blindness as in `claude_hook_tool_exists_check`:
-# there the merge is the design, and the gate on every layer edit is noise.
+# there the merge is the design, and the hook on every layer edit is noise.
 CLAUDE_HOOK_TOOL_SHADOW_BLIND = ('scratchpad/', '/.venv/', 'node_modules/')
 
 

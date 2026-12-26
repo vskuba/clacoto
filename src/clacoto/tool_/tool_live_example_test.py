@@ -95,7 +95,7 @@ def test_a_different_wording_finds_the_same_tool_without_memory(tmp_path):
                                      retro=_paraphrase_retro(query))
     steps = {s['id']: s for s in chain['steps']}
     # The first search was weak; its top finding is not the tool the retro names.
-    assert steps['search']['tool'] == 'pkg.gate_tool'
+    assert steps['search']['tool'] == 'pkg.hook_tool'
     assert steps['search']['verdict'] == 'weak'
     # The task is rebuilt from the retro text, which names the chosen tool explicitly.
     assert steps['task']['tool'] == 'pkg.deploy_precheck'
@@ -176,7 +176,7 @@ def test_captured_choices_and_the_chosen_outcome_come_from_the_journal(tmp_path)
                  if event.get('kind') == 'find.show' and event.get('t') == 1000.0)
     first['payload']['search_id'] = 's1'
     first['payload']['choices'] = [
-        {'tool': 'pkg.gate_tool', 'label': 'gate_tool', 'summary': 'Gate.', 'run': 'cct pkg.gate_tool'},
+        {'tool': 'pkg.hook_tool', 'label': 'hook_tool', 'summary': 'Hook.', 'run': 'cct pkg.hook_tool'},
         {'tool': 'pkg.deploy_precheck', 'label': 'deploy_precheck',
          'summary': 'Precheck.', 'run': 'cct pkg.deploy_precheck'},
     ]
@@ -190,7 +190,7 @@ def test_captured_choices_and_the_chosen_outcome_come_from_the_journal(tmp_path)
     steps = {s['id']: s for s in chain['steps']}
     assert steps['rerank']['state'] == 'works'
     assert steps['rerank']['reconstructed'] is False
-    assert steps['rerank']['choices'][0]['tool'] == 'pkg.gate_tool'
+    assert steps['rerank']['choices'][0]['tool'] == 'pkg.hook_tool'
     assert steps['outcome']['state'] == 'works'
     assert steps['outcome']['outcome'] == 'chosen'
     assert steps['outcome']['tool'] == 'pkg.deploy_precheck'
@@ -352,13 +352,13 @@ def _paraphrase_journal(project):
     return [
         {'t': 999.9, 'kind': 'tool.find', 'session': 'card-a', 'cwd': cwd,
          'payload': {'query': 'precheck stops before merge',
-                     'hits': ['pkg.gate_tool', 'pkg.deploy_precheck'], 'n': 4,
+                     'hits': ['pkg.hook_tool', 'pkg.deploy_precheck'], 'n': 4,
                      'best': 1.0, 'weak': False}},
         {'t': 1000.0, 'kind': 'find.show', 'session': 'card-a', 'cwd': cwd,
          'origin': 'dsh-subagent',
          'payload': {'query': 'precheck stops before merge', 'memory': 'similar',
                      'steps': [{'text': 'precheck stops before merge',
-                                'lexical': 'gate_tool', 'lexical_score': 7.43,
+                                'lexical': 'hook_tool', 'lexical_score': 7.43,
                                 'verdict': 'weak'}]}},
         {'t': 1100.0, 'kind': 'hook.timing', 'session': 'worker',
          'payload': {'event': 'Stop', 'total_ms': 6.0,

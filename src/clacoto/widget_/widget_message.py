@@ -33,7 +33,7 @@ def widget_message(name: str, badge: str, tone: str, subject: str, why: str = ''
     Search: three-line hook message, widget_message builder, hook message look
 
     Args:
-        name: the gate's NAME in capitals, e.g. `SEARCH FIRST`.
+        name: the hook's NAME in capitals, e.g. `SEARCH FIRST`.
         badge: the short verdict in brackets, e.g. `STOPPED`.
         tone: the meaning word of the header — `bad`, `warn` or `good`.
         subject: the quoted subject of the line; user data is sanitized and cut

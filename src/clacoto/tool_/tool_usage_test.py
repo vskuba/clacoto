@@ -416,7 +416,7 @@ def test_crash_and_signal_are_failures_rc_one_two_are_declines():
 
 
 def test_other_nonzero_codes_are_refusals_not_crashes():
-    # A tool's documented refusal codes (not found / bad args / a gate) are not defects.
+    # A tool's documented refusal codes (not found / bad args / a check) are not defects.
     ev = [{'t': i, 'kind': 'run', 'name': 'x', 'rc': rc}
           for i, rc in enumerate((3, 4, 5, 6, 10, 23, 120), start=1)]
     got = tool_usage_stats(ev)

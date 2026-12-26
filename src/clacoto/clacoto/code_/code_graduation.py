@@ -246,7 +246,7 @@ def _edges_brief(edges) -> str:
 
 
 def _main(argv) -> int:
-    """CLI: the graduation report; the code is zero (a report, not a gate)."""
+    """CLI: the graduation report; the code is zero (a report, not a check)."""
     import argparse
     ap = argparse.ArgumentParser(description='The domain graduation report.')
     ap.add_argument('root', nargs='?', default='.', help='layer root to walk')

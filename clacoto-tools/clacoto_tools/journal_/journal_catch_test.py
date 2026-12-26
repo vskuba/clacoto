@@ -1,4 +1,4 @@
-"""Tests for the `journal_catch` gate: frame selection, context, reentrancy and install — offline.
+"""Tests for the `journal_catch` handler: frame selection, context, reentrancy and install — offline.
 
 No database: `write` is a collecting closure. The decision is checked, not the plumbing:
 which traceback frame shows up in the journal line, what counts as an exception, and

@@ -1,6 +1,6 @@
 """Cyrillic guard: a whole-repo scan of docstrings, comments and strings against the allowlist.
 
-The prose translation is complete, so the scan is a real gate: every Cyrillic line must be
+The prose translation is complete, so the scan is a real check: every Cyrillic line must be
 covered by the allowlist (tool_find_cyrillic_allow.txt) — which lists only the files where
 Russian is kept on purpose as data (Russian-by-design features) — or carry an inline
 `# cyrillic-key: reason` mark with a non-empty reason. New Russian prose fails the scan:
@@ -71,7 +71,7 @@ def test_helper_catches_cyrillic_identifier(tmp_path):
 
 
 def repo_cyrillic_hits():
-    """Every Cyrillic hit under the guarded roots — the scan both gate tests share.
+    """Every Cyrillic hit under the guarded roots — the scan both check tests share.
 
     The files are opened by absolute path and the hits come back relative to the repo:
     the scan answers the same whichever directory the suite was launched from.

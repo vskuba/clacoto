@@ -42,7 +42,7 @@ Only `used` is a verified outcome; `other` stays grey. A retro entry is a signal
 confirmation: it never promotes by itself. A claim with only an answer, only own code, or an identifier-shaped query does not commit. The trust bars and journal events are in
 [tool_outcome.md](../tool/tool_outcome.md) §3.
 
-## 4. Confirmation and the gate
+## 4. Confirmation and the hook
 
 ```bash
 cct find --note "send a payment receipt" "Outcome: tool" "Kind: tool" \
@@ -50,9 +50,9 @@ cct find --note "send a payment receipt" "Outcome: tool" "Kind: tool" \
 ```
 
 The note is the explicit path: it writes the stated outcome and settles it at once. The Stop
-confirmation gate holds a turn once when a draft is unconfirmed and the session has not settled
-it. The gate, its silent conditions and its valve are in [tool_outcome.md](../tool/tool_outcome.md) §3.
-A failed gate write releases the turn rather than blocking it. `TOOL_USAGE_OFF=1` turns the
+confirmation hook holds a turn once when a draft is unconfirmed and the session has not settled
+it. The hook, its silent conditions and its valve are in [tool_outcome.md](../tool/tool_outcome.md) §3.
+A failed hook write releases the turn rather than blocking it. `TOOL_USAGE_OFF=1` turns the
 automatic bookkeeping off; an explicit `--note` still writes.
 
 ## 5. The retro bridge
@@ -149,8 +149,8 @@ is the classifier; `outcome_base`, `outcome`, `outcome_store`, `outcome_draft` a
 are the record, store, lifecycle and matcher.
 
 Not built yet: the retro reader wired into the agent host (the bridge function exists, the caller
-is a later card), and a repo-wide deploy-precheck gate for `outcome_lint` (the lint guards every
-trusted write; the repo-wide gate is a later step).
+is a later card), and a repo-wide deploy-precheck check for `outcome_lint` (the lint guards every
+trusted write; the repo-wide check is a later step).
 
 ## 11. Check
 

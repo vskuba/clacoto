@@ -114,5 +114,5 @@ journal) and `show` (speaks, last and skippable). The first deny wins; records s
 | the extension sees the base's hooks | an add-on stands on its own `clacoto.hooks` entry point; `clacoto-hook --list` shows which package each record belongs to |
 | every check seems silent | the dispatcher's own breakage is silence and exit 0 by contract; run `deploy_hooks` and the next-door test |
 
-The `clacoto_hook` docstring gives the merged-JSON contract and the journal events; the gates'
+The `clacoto_hook` docstring gives the merged-JSON contract and the journal events; the hooks'
 protocol and the exit codes are on `docs/tool/claude_hook_protocol.md`.

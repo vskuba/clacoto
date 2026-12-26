@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from clacoto.hook_.claude_hook import claude_hook_policy
-from clacoto.hook_.claude_hook import claude_hook_code_review as gate
+from clacoto.hook_.claude_hook import claude_hook_code_review as hook
 from clacoto.hook_.claude_hook.claude_hook_code_review import (claude_hook_code_review_verdict,
                                                       claude_hook_code_review_edits,
                                                       claude_hook_code_review_format)
@@ -98,7 +98,7 @@ def test_the_hook_runs_no_checks(tmp_path):
     verdict = claude_hook_code_review_verdict(str(files[0]), transcript, SESSION, seen_path=tmp_path / 'seen.json')
 
     assert set(verdict) == {'block', 'found', 'why'} and verdict['block'] is True
-    source = Path(gate.__file__).read_text(encoding='utf-8')
+    source = Path(hook.__file__).read_text(encoding='utf-8')
     assert not re.findall(r'^\s*(?:from|import) .*(?:lint|code_deps|overengineering|tool_typo)', source, re.M)
 
 
@@ -161,26 +161,26 @@ def test_format_names_files_and_cuts_after_six(tmp_path):
 
 def test_the_event_passes_on_a_prose_edit(tmp_path):
     """The hook shape on non-code: the path is there, the batch is not — a silent answer."""
-    assert gate.claude_hook_code_review(
+    assert hook.claude_hook_code_review(
         {'session_id': SESSION, 'transcript_path': str(tmp_path / 't.jsonl'),
          'tool_input': {'file_path': str(tmp_path / 'note.md')}}) == {}
-    assert gate.claude_hook_code_review({}) == {}
-    assert gate.claude_hook_code_review(None) == {}
+    assert hook.claude_hook_code_review({}) == {}
+    assert hook.claude_hook_code_review(None) == {}
 
 
 def test_the_card_says_what_the_wiring_says():
     """The card must agree with hooks.json and the valve the checkpoint reads."""
-    assert gate.HOOK['event'] == 'PostToolUse'
-    assert gate.HOOK['matcher'] == 'Write|Edit|MultiEdit'
-    assert gate.HOOK['kind'] == 'gate'
-    assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_CODE_REVIEW_PASS
+    assert hook.HOOK['event'] == 'PostToolUse'
+    assert hook.HOOK['matcher'] == 'Write|Edit|MultiEdit'
+    assert hook.HOOK['kind'] == 'gate'
+    assert hook.HOOK['valve'] == hook.CLAUDE_HOOK_CODE_REVIEW_PASS
 
 
 def test_rules_path_without_layer_nearby(tmp_path, monkeypatch):
     """In a folder without the layer the path to the rules is the full one, inside the layer itself: the checkpoint does not fall silently."""
-    import clacoto.hook_.claude_hook.claude_hook_code_review as gate
+    import clacoto.hook_.claude_hook.claude_hook_code_review as hook
     monkeypatch.chdir(tmp_path)
-    assert Path(gate._rules_rel()).is_file()
+    assert Path(hook._rules_rel()).is_file()
 
 
 @pytest.fixture(autouse=True)

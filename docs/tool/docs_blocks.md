@@ -9,7 +9,7 @@ Search: docs blocks, generated marker, docs drift, regenerate docs, table from c
 ## 1. Purpose
 
 `src/clacoto/docs_/docs_blocks.py` regenerates and checks the markdown blocks that describe
-code: hook gate tables, docs contents and index tables, API names, and the About page's
+code: hook tables, docs contents and index tables, API names, and the About page's
 fact lists. The About page's fact blocks are rendered by
 `src/clacoto/docs_/docs_about.py`; the engine here regenerates them like any other block.
 A project registers its own blocks by passing a registry to
@@ -50,7 +50,7 @@ returns markdown.
 | File | Name | Renderer |
 |------|------|----------|
 | `docs/rule/pattern.md` | `pattern-entities` | `docs_blocks_pattern_entities` |
-| `docs/reference/claude_hooks.md` | `hook-gates` | `docs_blocks_hook_table` |
+| `docs/reference/claude_hooks.md` | `hook-table` | `docs_blocks_hook_table` |
 | `docs/readme.md` | `docs-toc` | `docs_blocks_docs_toc` |
 | `clacoto-tools/docs/readme.md` | `docs-toc` | `docs_blocks_tools_docs_toc` |
 | `docs/reference/api_names.md` | `api-names` | `docs_blocks_api_names` |
@@ -112,9 +112,9 @@ not loaded in a production process.
 - A block name must be unique in its file; only the first pair of that name is replaced.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0e57337c
+page          39c0ad99
 clacoto_settings_source_plugin 925efa86
 docs_about    a5262948
-docs_blocks   6f901a60
+docs_blocks   b68bfb3f
 docs_paths    dcd2a7b8
 -->

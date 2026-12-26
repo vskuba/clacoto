@@ -10,7 +10,7 @@ def test_cases_cover_every_search_display_and_the_agent_rerank():
     """Every requested display is one case, with the live-looking marks and the captured rerank."""
     cases = {case['id']: case for case in _cases()['cases']}
     assert list(cases) == ['found', 'weak', 'not-found', 'memory', 'chain', 'source-tags',
-                           'more', 'by-meaning', 'hook-points', 'gate', 'rerank', 'none-fits']
+                           'more', 'by-meaning', 'hook-points', 'hook', 'rerank', 'none-fits']
     assert _rows(cases['found']) == ['TOOL SEARCH  [FOUND]  "demo query"',
                                      '  ◼◼◼◼◼◼◼◼◼◼  100%  demo_tool']
     assert _rows(cases['weak']) == ['TOOL SEARCH  [NOT SURE]  "legacy query"',

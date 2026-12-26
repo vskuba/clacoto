@@ -273,7 +273,7 @@ def _namespace_of(path, spots, keep=()) -> str:
     `clacoto-tools/clacoto_tools/pkg/…` → `clacoto_tools.pkg`,
     `src/clacoto/hook_/claude_hook/…` → `claude_hook`, a walked directory → its first child part. The fold matches
     `tool_catalog_namespace`. The tools floor is read by place so a single project
-    file (the edit gate's per-file call) names its package too, not an empty owner.
+    file (the edit hook's per-file call) names its package too, not an empty owner.
     A `keep` subpackage (`pkg/sub`) stays unfolded as `pkg.sub` instead of `pkg`.
     """
     parts = str(path).replace('\\', '/').split('/')

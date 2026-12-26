@@ -4,7 +4,7 @@ How much memory a graph asks for: a short run with peak polling.
 Search: how much memory a graph asks for, measure gpu peak with a short run, set the mem gate by measurement not by eye
 Documentation: comfyui_gen
 
-`_mem` in the workflow header is the gate that decides whether to send the task
+`_mem` in the workflow header is the check that decides whether to send the task
 to the farm or refuse. Setting it by eye is forbidden: too low — the task drops
 the farm together with other processes (GB10 unified memory), too high — the
 graph is never sent. And there is nowhere to learn it: ComfyUI does not report
@@ -80,7 +80,7 @@ def comfyui_mem_probe(run, base, poll=COMFYUI_MEM_POLL):
 def comfyui_mem_fits(peak, total, stop=COMFYUI_MEM_STOP):
     """Whether to run the ladder's next step: the verdict and the margin.
 
-    Search: does the next ladder step fit in memory, verdict and margin for the step, gate the run by measured peak
+    Search: does the next ladder step fit in memory, verdict and margin for the step, check the run by measured peak
     """
     return {'fits': peak < total * stop, 'headroom': round(total * stop - peak, 1),
             'limit': round(total * stop, 1)}

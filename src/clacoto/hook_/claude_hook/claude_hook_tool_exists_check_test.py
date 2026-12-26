@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.hook_.claude_hook import claude_hook_tool_exists_check as gate
+from clacoto.hook_.claude_hook import claude_hook_tool_exists_check as hook
 from clacoto.hook_.claude_hook.claude_hook_policy import CLAUDE_HOOK_POLICY_SEEN_FOR
 from clacoto.hook_.claude_hook.claude_hook_tool_exists_check import (claude_hook_tool_exists_check_verdict,
                                                              claude_hook_tool_exists_check_format)
@@ -69,7 +69,7 @@ class TestWhatItWatches:
         '/repo/app/.venv/lib/site.py',              # foreign code in the sandbox
         '/repo/web/node_modules/lib.js',
         '/repo/db/migrations/0001_init.py',         # own commit
-        str(Path(gate.__file__).resolve().parent / 'x.py'),   # ⚠⚠ the checkpoint's own home
+        str(Path(hook.__file__).resolve().parent / 'x.py'),   # ⚠⚠ the checkpoint's own home
     ])
     def test_blind_paths_pass(self, tmp_path, _stub_marks, path):
         """Blind paths pass."""
@@ -81,11 +81,11 @@ class TestWhatItWatches:
 
     def test_valve_passes(self, tmp_path, monkeypatch):
         """Valve passes."""
-        monkeypatch.setenv(gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, '1')
+        monkeypatch.setenv(hook.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, '1')
         got = _check(tmp_path)
 
         assert got['block'] is False
-        assert gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS in got['why']
+        assert hook.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS in got['why']
 
 
 class TestItHoldsOnlyOnce:
@@ -168,11 +168,11 @@ class TestWrittenFields:
     ])
     def test_written(self, tool_input, where, code):
         """Written."""
-        assert gate._written({'tool_input': tool_input}) == (where, code)
+        assert hook._written({'tool_input': tool_input}) == (where, code)
 
     def test_written_without_input(self):
         """Written without input."""
-        assert gate._written({}) == ('', '')
+        assert hook._written({}) == ('', '')
 
 
 class TestHookView:
@@ -183,32 +183,32 @@ class TestHookView:
         """First write denied second allowed."""
         event = {'tool_name': 'Write', 'tool_input': {'file_path': FILE, 'content': CODE_WITH_MARK}}
 
-        answer = gate.claude_hook_tool_exists_check(event)
+        answer = hook.claude_hook_tool_exists_check(event)
         assert answer['permissionDecision'] == 'deny'
         assert 'write is cancelled' in answer['permissionDecisionReason']
-        assert gate.claude_hook_tool_exists_check(event) == {}
+        assert hook.claude_hook_tool_exists_check(event) == {}
 
     def test_prose_silent(self, _stub_marks):
         """Prose silent."""
         event = {'tool_name': 'Write', 'tool_input': {'file_path': '/p/README.md',
                                                       'content': CODE_WITH_MARK}}
 
-        assert gate.claude_hook_tool_exists_check(event) == {}
+        assert hook.claude_hook_tool_exists_check(event) == {}
 
     def test_broken_event_answers_silently(self, _stub_marks):
         """The shape's contract: an event without the keys is an answer, never a traceback."""
-        assert gate.claude_hook_tool_exists_check({}) == {}
-        assert gate.claude_hook_tool_exists_check(None) == {}
+        assert hook.claude_hook_tool_exists_check({}) == {}
+        assert hook.claude_hook_tool_exists_check(None) == {}
 
     def test_the_card_says_what_the_wiring_says(self):
-        """The card must agree with hooks.json and the valve the gate reads."""
-        assert gate.HOOK['event'] == 'PreToolUse'
-        assert gate.HOOK['kind'] == 'gate'
-        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS
+        """The card must agree with hooks.json and the valve the hook reads."""
+        assert hook.HOOK['event'] == 'PreToolUse'
+        assert hook.HOOK['kind'] == 'gate'
+        assert hook.HOOK['valve'] == hook.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS
 
     @pytest.fixture(autouse=True)
     def _seen_in_tmp(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(gate, 'CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN', _seen(tmp_path))
+        monkeypatch.setattr(hook, 'CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN', _seen(tmp_path))
 
 
 class TestRealMarks:
@@ -224,7 +224,7 @@ class TestRealMarks:
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     """No valve, no foreign memory place from the environment — the checkpoint looks only at the arguments."""
-    monkeypatch.delenv(gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, raising=False)
+    monkeypatch.delenv(hook.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, raising=False)
     monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
 
 

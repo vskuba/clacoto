@@ -13,7 +13,7 @@ but the parameter and its branch live on; a function is renamed and the old name
 a wrapper. Each trace looks like part of the device.
 
 The tool looks at the **whole file, not the diff**. It is useful two ways: an audit of a
-legacy directory, and point 8 of the code-review gate, which calls it over the edited
+legacy directory, and point 8 of the code-review hook, which calls it over the edited
 files. The rule it guards is [code structure](../rule/code_structure.md), § 6.
 
 ## 2. Commands
@@ -63,7 +63,7 @@ is an abstract class with children of its own is not a find.
   abstraction — "no descendants" there means "none here".
 - **The judging itself does not count**: "a redundant layer", "a flag nobody flips", a
   fallback kept for a mode that no longer exists. Without context there are more false finds than true ones,
-  and a false "simplify" gets executed. The gate states this half in words.
+  and a false "simplify" gets executed. The hook states this half in words.
 - **PHP without `php` or without the parser** prints a `skipped` line, not a silent
   "clean".
 - **A PHP interface with one implementation** is often kept for `createMock(X::class)`: a
@@ -73,7 +73,7 @@ is an abstract class with children of its own is not a find.
   into the docstring, or the next revisor removes it.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7f6ef5e4
-code_overengineering 3317d38c
+page          d2bb583b
+code_overengineering 85519b90
 code_overengineering_php 6e7417eb
 -->

@@ -241,7 +241,7 @@ def test_the_walk_up_stops_at_the_repository_boundary(tmp_path):
     """From a nested folder the file is found above; a `.git` in between closes the walk."""
     repo = _repo(tmp_path, '.clacoto/env.json', [{'name': 'DEMO_OUTER', 'purpose': 'p'}])
 
-    assert config_env_known('DEMO_OUTER', str(repo / 'hooks' / 'gate'))   # walks up to the root
+    assert config_env_known('DEMO_OUTER', str(repo / 'hooks' / 'hook'))   # walks up to the root
 
     inner = repo / 'inner'
     (inner / 'src').mkdir(parents=True)
@@ -301,7 +301,7 @@ def _repo(tmp_path, rel: str, records) -> Path:
     repo = tmp_path / 'repo'
     spot = repo / rel
     spot.parent.mkdir(parents=True, exist_ok=True)
-    (repo / 'hooks' / 'gate').mkdir(parents=True, exist_ok=True)
+    (repo / 'hooks' / 'hook').mkdir(parents=True, exist_ok=True)
     spot.write_text(json.dumps(records) if not isinstance(records, str) else records,
                     encoding='utf-8')
     ce._config_env_repo_reset()

@@ -30,7 +30,7 @@ PYTHONPATH=src:. python3 -m clacoto.clacoto.code_.code_deps . --domains  # repor
 ```
 
 `code_domain` prints the declared domains, their packages, skills, hooks and the thresholds.
-`code_graduation` is a report, not a gate: it exits 0. `code_deps --domains` prints the
+`code_graduation` is a report, not a check: it exits 0. `code_deps --domains` prints the
 graduation report and the base → domain boundary, and exits with the number of boundary
 stops.
 
@@ -65,7 +65,7 @@ nested core (`src/clacoto/clacoto/...`) is never a domain.
   or the boundary cannot see the edge.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          322f10e7
+page          9f210825
 code_domain   2b15da58
 code_graduation 2c4ff806
 -->

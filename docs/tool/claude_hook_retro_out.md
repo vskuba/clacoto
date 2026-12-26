@@ -1,7 +1,7 @@
-# Retro-out gate — append the retro contract to a configured subagent call
+# Retro-out hook — append the retro contract to a configured subagent call
 
 > When the main agent sends a task over a channel from `retro.channels` or an extension, this `PreToolUse`
-> gate appends the one retro instruction to the tool input. The channel settings decide
+> hook appends the one retro instruction to the tool input. The channel settings decide
 > which tool, pattern and field are watched; nothing is hard-coded.
 
 Search: retro OUT hook, append retro contract, configured subagent channel, updatedInput retro
@@ -44,25 +44,25 @@ is a regex search over the subject. For a shell command the subject is the comma
 For a prompt-carrying tool, if the field is absent the channel is skipped (it is an IN-only
 channel). If the field already contains `CLACOTO_RETRO_ASK`, it is left alone. Otherwise the
 contract is appended after a blank line, or replaces an empty field. For a shell command
-the gate prepends
+the hook prepends
 `export CLACOTO_RETRO_OUT=<quoted CLACOTO_RETRO_ASK>; <command>`; `export` is deliberate
 because an assignment before `cd … && task` would reach only the shell builtin. A command
 that already contains `CLACOTO_RETRO_OUT=` is skipped.
 
 The answer is `{'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput':
-updated}}`. With no matching channel, no change, a missing field or a read error, the gate
+updated}}`. With no matching channel, no change, a missing field or a read error, the hook
 returns `{}`. A missing tool name or a non-dict `tool_input` also passes.
 
 ## 4. Known problems
 
-- The gate only edits the input; the receiving program must still call
+- The hook only edits the input; the receiving program must still call
   `clacoto_retro_out_instruction` for a shell channel.
 - A prompt field that already contains the contract is trusted as done; a stale or partial
   copy is not detected.
-- Channel validation errors make the setting unusable; the gate itself stays failure-soft.
+- Channel validation errors make the setting unusable; the hook itself stays failure-soft.
 - The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d73086f8
+page          48c77018
 claude_hook_retro_out c5259ea2
 -->

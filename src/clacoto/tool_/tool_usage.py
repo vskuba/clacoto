@@ -119,7 +119,7 @@ TOOL_USAGE_SIGNAL_RC_MIN = 128
 # same way, with an `origin` label; so is a call from a `.claude/worktrees/dsh-*` card worktree.
 # The decisions report and the weak-query stats drop synthetic events (`tool_usage_event_live`,
 # also applied to old unmarked records at read time); `--with-synthetic` shows them. A
-# session-less event is not synthetic by itself — the junk filter and the topic gate remove the
+# session-less event is not synthetic by itself — the junk filter and the topic check remove the
 # probe-like ones.
 # The explicit opt-out for a verification query: `CLACOTO_USAGE_PROBE=1` (or `cct find --probe`)
 # marks the search synthetic at the source (`origin: probe`) — an agent runs a probe to check
@@ -200,7 +200,7 @@ def tool_usage_is_crash(rc, crash_codes=()) -> bool:
     A crash is the sure traceback code `TOOL_USAGE_CRASH_RC` (70, `tool_run`'s unhandled
     exception), a signal-killed process (negative rc, or the shell 128+N convention), or a
     code the tool itself declares a crash (`Crash codes: …` in its docstring). Every other
-    non-zero code is a refusal — the tool answered "no" (not found / bad args / a gate);
+    non-zero code is a refusal — the tool answered "no" (not found / bad args / a check);
     0 is success. `crash_codes` is the tool's declared extra crash codes.
     """
     try:
@@ -688,7 +688,7 @@ def _main(argv=None) -> int:
     weights = json.loads(a.weights) if a.weights else None
     signals = tool_usage_decisions_signals()
     state = tool_usage_decisions_state_load()
-    # The report always judges against the real tool catalog (not `[]`): the topic gate is alive
+    # The report always judges against the real tool catalog (not `[]`): the topic check is alive
     # and an accepted create closes when its name appears among the tools the search indexes.
     from clacoto.tool_.tool_find_roots import tool_find_roots_git_toplevel
     from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner

@@ -2,7 +2,7 @@
 
 Search: outcome draft after a find, build a draft from the classifier, promote a draft to trusted,
 promote a stated main-session outcome at once, a retro entry never commits by itself, demote on
-drift, confirm with --note, the Stop-hook record check, the Stop confirmation gate block.
+drift, confirm with --note, the Stop-hook record check, the Stop confirmation hook block.
 Documentation: tool_outcome
 
 After each find the window closes at the next find of the session, a new user prompt, or 15
@@ -33,11 +33,11 @@ search hub imports the confirmation route — that circle is what the leaf break
 re-bound here under its historical name, so `outcome_draft_explicit` keeps answering from this
 module for the retro feed and for the tests.
 
-The Stop confirmation gate (`src/clacoto/hook_/claude_hook/claude_hook_outcome.py`) blocks the turn
+The Stop confirmation hook (`src/clacoto/hook_/claude_hook/claude_hook_outcome.py`) blocks the turn
 once with `outcome_draft_block` — the unconfirmed-draft lines plus the exact `--note` commands — so
 the agent (not only the human) sees the confirmation ask; `--note "<query>" skip` dismisses a draft.
 
-`TOOL_USAGE_OFF=1` turns the automatic capture and the confirmation gate off (the usage journal's own
+`TOOL_USAGE_OFF=1` turns the automatic capture and the confirmation hook off (the usage journal's own
 switch); an explicit `--note` or retro statement still writes. Nothing here executes a Do step.
 """
 import os
@@ -236,7 +236,7 @@ def outcome_draft_show(root=None, session='') -> list:
 
 
 def outcome_draft_block(root=None, session='') -> str:
-    """The Stop gate's block reason: the unconfirmed-draft lines plus the confirm/skip instruction.
+    """The Stop hook's block reason: the unconfirmed-draft lines plus the confirm/skip instruction.
 
     Search: outcome draft block reason, the Stop gate confirm prompt, note or skip instruction.
 
@@ -244,7 +244,7 @@ def outcome_draft_block(root=None, session='') -> str:
     to close the confirmation loop (design §8.3). This builds that reason from `outcome_draft_show`
     (which marks the drafts shown — once per draft): at most three lines, each with its exact
     `--note` command, then the instruction to confirm or correct each in one line, or answer `skip`.
-    Empty — nothing to confirm, the gate releases the turn.
+    Empty — nothing to confirm, the hook releases the turn.
 
     Args:
         root: the project root; None — the store's main root of the cwd.
@@ -258,7 +258,7 @@ def outcome_draft_block(root=None, session='') -> str:
 
 
 def outcome_draft_block_with_lines(root=None, session='') -> tuple:
-    """The Stop gate's reason and its draft lines — the lines are the recorded renderer input.
+    """The Stop hook's reason and its draft lines — the lines are the recorded renderer input.
 
     Search: outcome draft block reason and lines, recorded outcome renderer input
     """
@@ -267,7 +267,7 @@ def outcome_draft_block_with_lines(root=None, session='') -> tuple:
 
 
 def outcome_draft_block_format(lines) -> str:
-    """The Stop gate's block reason from fixed draft lines (the approved look).
+    """The Stop hook's block reason from fixed draft lines (the approved look).
 
     Search: render outcome draft block, approved outcome draft look
     """
@@ -284,13 +284,13 @@ def outcome_draft_block_format(lines) -> str:
 
 
 def outcome_draft_widget(payload: dict) -> 'Widget':
-    """The Stop gate's draft block as the three-line message: `SEARCH MEMORY [CONFIRM] "<query>"`.
+    """The Stop hook's draft block as the three-line message: `SEARCH MEMORY [CONFIRM] "<query>"`.
 
     Search: outcome draft widget, three-line message, draft block look
 
     The person sees the three lines; the full block for the agent is
     `outcome_draft_block_format`. The widget modules are imported here, not
-    at the top, so a silent gate imports no more than before.
+    at the top, so a silent hook imports no more than before.
     """
     from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
@@ -310,7 +310,7 @@ def outcome_draft_widget(payload: dict) -> 'Widget':
 
 
 def outcome_draft_block_payload_format(payload: dict) -> str:
-    """The Stop gate's block reason from a recorded `{lines, why, silent}` input, drawn plain.
+    """The Stop hook's block reason from a recorded `{lines, why, silent}` input, drawn plain.
 
     Search: render outcome draft block payload, approved outcome draft look
     """
@@ -328,7 +328,7 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
     trusted record, or a fresh one). The merged record must lint clean — a STOP prints why and
     writes nothing. On success the trusted record is written, the local draft marked confirmed,
     and `memory.trusted` journaled. The bare word `skip` dismisses the draft: it is marked seen
-    (never shown again) without trusting it — the answer to the Stop gate when there is nothing to
+    (never shown again) without trusting it — the answer to the Stop hook when there is nothing to
     confirm.
 
     Args:
@@ -516,8 +516,8 @@ def _outcome_draft_look(actions: list, root) -> list:
 def _outcome_draft_skip(root, intent: str, query: str) -> tuple:
     """Dismiss a draft: mark it seen (never shown again) without trusting it — the `skip` answer.
 
-    The Stop gate offers `skip` for a draft the solver cannot confirm; skipping marks it shown so the
-    gate stays silent on it afterwards, and writes no trusted record. No draft — a harmless no-op.
+    The Stop hook offers `skip` for a draft the solver cannot confirm; skipping marks it shown so the
+    hook stays silent on it afterwards, and writes no trusted record. No draft — a harmless no-op.
     """
     try:
         with outcome_store_lock(root, intent):

@@ -114,8 +114,8 @@ def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
     the patch channels (e.g. the body skin strip under the face); without it — the central
     core of the frame.
 
-    `full` — how much of the REMAINING mismatch to correct beyond the gate: 0 —
-    as before (excess only), 1 — full shift to the target. The gate guards similarity,
+    `full` — how much of the REMAINING mismatch to correct beyond the threshold: 0 —
+    as before (excess only), 1 — full shift to the target. The threshold guards similarity,
     but leaves the face warmer than the neighbouring skin (measurement 3095684: minus 26 in blue
     against the real skin nearby), and on a frame where face and body are in one light,
     this is visible to the eye before the number.
@@ -124,7 +124,7 @@ def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
     where D = |mu_s − mu_g| — the shift magnitude, d_lo = the core spread (face shadow and highlight
     are face too). While D ≤ d_lo the gene light is already in the target tone and the affine almost
     stays silent (the second-pass lora lays the light itself; measurement 2026-09-15: full
-    shift pulled the finished face toward the body strip — 0.695 against 0.711 with the gate).
+    shift pulled the finished face toward the body strip — 0.695 against 0.711 with the threshold).
 
     `weighted` — whether to weight the correction by "faceness". The map is needed exactly when
     the target is taken from OTHER tissue (body skin under the face): it guards hair and
@@ -167,7 +167,7 @@ def ai_look_fit(patch, probe, out, region=None, full=0.0, weighted=True):
     # Only the EXCESS of mismatch beyond the natural core spread is corrected.
     # When the gene already stands in the light (D ≤ d_lo — the gene face in the target tone), a full shift
     # pulled the finished face toward the body strip and spoiled the anchor cosine (measurement 2026-09-15:
-    # D≈82 at d_lo≈72 — gate 0.711 against 0.695 of full shift; the second-pass
+    # D≈82 at d_lo≈72 — threshold 0.711 against 0.695 of full shift; the second-pass
     # lora lays the light itself, the affine finishes what remains).
     coef = max(D - d_lo, 0.0) / max(D, 1e-9)
     coef = coef + (1.0 - coef) * max(0.0, min(1.0, full))

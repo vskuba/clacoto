@@ -48,7 +48,7 @@ def test_commits_clean_ahead_passes(tmp_path, monkeypatch):
     _words_absent(tmp_path, monkeypatch)
     monkeypatch.delenv('CLACOTO_COMMIT_TRAILER', raising=False)
     repo = _commits_repo(tmp_path)
-    _commit(repo, 'deploy_: add the commits check', body='Why: the gate must see the author.')
+    _commit(repo, 'deploy_: add the commits check', body='Why: the check must see the author.')
 
     assert precheck_rule_commits(repo, going=[]) == []
 def test_commits_only_ahead_of_upstream_is_judged(tmp_path, monkeypatch):

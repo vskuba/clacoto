@@ -2,16 +2,16 @@
 
 > Every checkpoint is one process that reads JSON from stdin and answers with a return code.
 > This module owns that contract — parsing, the exit codes, the transcript tail and the
-> `Stop` path — so no gate repeats it.
+> `Stop` path — so no hook repeats it.
 
 Search: Claude hook protocol, hook stdin and exit code, hook transcript tail, Stop hook contract, hook harness bridge
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/claude_hook.py` is the shared plumbing of the hook layer. A gate or a
+`src/clacoto/hook_/claude_hook/claude_hook.py` is the shared plumbing of the hook layer. A hook or a
 show hook supplies one function `<stem>(event) -> dict`; this module turns its answer into
 Claude Code's protocol: a denial goes to stderr with code `2`, every other answer is JSON on
-stdout with code `0`. It also parses the input, decides whether the tool name is the gate's,
+stdout with code `0`. It also parses the input, decides whether the tool name is the hook's,
 finds the session journal in a foreign harness, and reads the last bytes of the transcript.
 The command-line helper `claude_hook_cli` adds the card's environment valve and the
 pass-on-own-breakage rule. The plugin hook launcher
@@ -48,9 +48,9 @@ about the result.
 
 Broken stdin, an exception inside the check, and another tool's event all let the call
 through. Broken input becomes an empty dict (`claude_hook_input`); `claude_hook_run`
-prints `gate failed, call allowed: ...` and returns code `0` when the check throws, while
+prints `hook failed, call allowed: ...` and returns code `0` when the check throws, while
 `claude_hook_cli` prints `hook failed, call allowed: ...` and returns code `0`; a foreign
-tool is filtered before the check runs (`claude_hook_wanted`). A broken gate that forbade
+tool is filtered before the check runs (`claude_hook_wanted`). A broken hook that forbade
 everything would stop the work for a reason the human cannot see, while an unchecked call
 is a smaller, visible loss.
 
@@ -59,7 +59,7 @@ is a smaller, visible loss.
 `claude_hook_is_tool` compares names case-insensitively, so `Edit` and `edit` are the same
 tool; an empty name never matches. `claude_hook_journal_path` returns `transcript_path` when
 the harness supplies it; otherwise it asks the hook extension family for `journal(session_id)`.
-A missing journal is not an error: a gate that needs history stays silent. The transcript
+A missing journal is not an error: a hook that needs history stays silent. The transcript
 reader keeps a byte tail (`CLAUDE_HOOK_TAIL_BYTES`, 2 MB by default), drops a line cut on the
 left, and parses JSONL rows. `claude_hook_transcript_rows(path, limit, tail=None)` returns
 rows from old to new; `claude_hook_tool_calls(rows)` extracts `{'name', 'input', 'at'}` from
@@ -74,10 +74,10 @@ whole journal for a tail would cost more than the check itself.
 
 `claude_hook_stop_run` is the same shape for events without a tool name: the check returns
 the remark text, an empty string releases the turn. `claude_hook_cli(run, hook=None,
-event=None)` is the whole command line of a hook. It reads stdin, honours a gate card's
+event=None)` is the whole command line of a hook. It reads stdin, honours a hook card's
 environment valve before calling the check, prints a denial on stderr with code `2`,
 otherwise prints the JSON answer on stdout with code `0`, and catches the check's own
-failure. The `Stop` event carries `stop_hook_active` on a returned turn; each gate decides
+failure. The `Stop` event carries `stop_hook_active` on a returned turn; each hook decides
 what that flag means for its own budget.
 
 ### 3.5 The harness is not always the same
@@ -86,7 +86,7 @@ Tool names may be lowercase, `transcript_path` may be empty, and a foreign journ
 store a call as `type` plus `data` with arguments as a JSON string. `claude_hook_is_tool`
 and `claude_hook_tool_calls` absorb those differences. `claude_hook_claude_pid` finds the
 Claude process that owns the session; `_row_args` normalises the argument field. The bridge
-may deliver a gate's refusal instead of the edit result: when only the gate's text came
+may deliver a hook's refusal instead of the edit result: when only the hook's text came
 back, verify the file before continuing.
 
 ### 3.6 Shared policy
@@ -95,7 +95,7 @@ The release valves, the nitpick budget and the shared memory are described once 
 [`claude_hook_policy.md`](claude_hook_policy.md). The dispatcher, argument parser and widget
 state table are in [`claude_hook_plumbing.md`](claude_hook_plumbing.md).
 
-Every gate answers through `claude_hook_answer`, which splits its three-line
+Every hook answers through `claude_hook_answer`, which splits its three-line
 message and its agent text by the event, so the person and the agent each see their part.
 The three-line look itself is described in [`widget.md`](widget.md).
 
@@ -106,14 +106,14 @@ The three-line look itself is described in [`widget.md`](widget.md).
 - A foreign session id may already contain a directory name; both the plain id and the
   `session-<id>` form are tried.
 - A transcript line cut on the left is dropped silently. A very short tail can therefore
-  lose the only tool call a gate wanted to see.
+  lose the only tool call a hook wanted to see.
 - Without a journal, without `zstd`, or with an unknown `session_id`, the reader returns an
-  empty list and the dependent gate stays silent by design.
-- Under a bridge, a gate's stderr can replace the edit result; the real error of the edit
+  empty list and the dependent hook stays silent by design.
+- Under a bridge, a hook's stderr can replace the edit result; the real error of the edit
   is not visible in that answer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7c76fca5
-claude_hook   7c1c6e24
-claude_hook_answer 5de09d0d  unverified
+page          1f310734
+claude_hook   a60775b6
+claude_hook_answer 574a17f4  unverified
 -->

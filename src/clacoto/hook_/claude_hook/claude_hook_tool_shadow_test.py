@@ -7,7 +7,7 @@ scanned and the priority is decided by the file tree, not by the machine's `sys.
 """
 import pytest
 
-from clacoto.hook_.claude_hook import claude_hook_tool_shadow as gate
+from clacoto.hook_.claude_hook import claude_hook_tool_shadow as hook
 from clacoto.hook_.claude_hook.claude_hook_tool_shadow import (claude_hook_tool_shadow_verdict,
                                                            claude_hook_tool_shadow_format)
 
@@ -111,7 +111,7 @@ def test_twin_moved_away_reopens_the_episode(tmp_path):
 
 def test_valve_releases_everything(tmp_path, monkeypatch):
     """The environment valve lets the whole checkpoint through without looking."""
-    monkeypatch.setenv(gate.CLAUDE_HOOK_TOOL_SHADOW_PASS, '1')
+    monkeypatch.setenv(hook.CLAUDE_HOOK_TOOL_SHADOW_PASS, '1')
     proj, lay = _floors(tmp_path)
     verdict = claude_hook_tool_shadow_verdict(proj / 'jira_' / 'api.py', [proj, lay],
                                            seen_path=tmp_path / 'seen.json')
@@ -123,22 +123,22 @@ def test_the_event_answers_with_a_dict():
     event = {'tool_name': 'Write', 'tool_input': {'file_path': '/p/plain_file_never_shadowing.py',
                                                   'content': 'x = 1\n'}}
 
-    assert gate.claude_hook_tool_shadow(event) == {}
-    assert gate.claude_hook_tool_shadow({}) == {}
-    assert gate.claude_hook_tool_shadow(None) == {}
+    assert hook.claude_hook_tool_shadow(event) == {}
+    assert hook.claude_hook_tool_shadow({}) == {}
+    assert hook.claude_hook_tool_shadow(None) == {}
 
 
 def test_the_card_says_what_the_wiring_says():
-    """The card must agree with hooks.json and the valve the gate reads."""
-    assert gate.HOOK['event'] == 'PreToolUse'
-    assert gate.HOOK['kind'] == 'gate'
-    assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_TOOL_SHADOW_PASS
+    """The card must agree with hooks.json and the valve the hook reads."""
+    assert hook.HOOK['event'] == 'PreToolUse'
+    assert hook.HOOK['kind'] == 'gate'
+    assert hook.HOOK['valve'] == hook.CLAUDE_HOOK_TOOL_SHADOW_PASS
 
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     """No valve, no foreign memory place from the environment — the checkpoint looks only at the arguments."""
-    monkeypatch.delenv(gate.CLAUDE_HOOK_TOOL_SHADOW_PASS, raising=False)
+    monkeypatch.delenv(hook.CLAUDE_HOOK_TOOL_SHADOW_PASS, raising=False)
     monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
 
 

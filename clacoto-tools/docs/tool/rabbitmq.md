@@ -1,6 +1,6 @@
 # RabbitMQ — management API, fleet view, safe peek, purge, resend, and stats
 
-> Inspect queues across environments and act on dead-letter queues without a management client, with explicit gates for destructive operations.
+> Inspect queues across environments and act on dead-letter queues without a management client, with explicit checks for destructive operations.
 
 Search: rabbitmq management api without client, queue overview across environments, peek dead letter queue safely, purge dlq with depth check, resend dead letter messages, rabbit queue delivery statistics
 
@@ -63,11 +63,11 @@ different destinations.
   separate and may need `--cacertfile`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          eab919eb
+page          5b69326b
 rabbitmq      08835c24
 rabbitmq_fleet 5b016ccc
 rabbitmq_peek 2f3c859c
-rabbitmq_purge e1e5c6b1
-rabbitmq_resend bf66dd1c
+rabbitmq_purge 30968756
+rabbitmq_resend 1f39a650
 rabbitmq_stats 5cfefb79
 -->

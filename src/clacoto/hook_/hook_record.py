@@ -113,7 +113,7 @@ def hook_record_discover() -> dict:
     of that package.
 
     The core that runs is always in: a checkout, or a plugin copy newer than its environment, has
-    no entry point of its own, and without this its gates would fall silent.
+    no entry point of its own, and without this its hooks would fall silent.
 
     Returns:
         dict: `{records, errors}`; records carry the package name that declared them.

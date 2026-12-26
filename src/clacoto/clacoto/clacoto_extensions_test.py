@@ -1,4 +1,4 @@
-"""Checks for `clacoto_extensions`: entry-point discovery is failure-soft and version-gated.
+"""Checks for `clacoto_extensions`: entry-point discovery is failure-soft and version-checked.
 
 Search: clacoto_extensions tests, entry point discovery fixtures.
 """
@@ -82,7 +82,7 @@ def test_entry_points_failure_is_empty_not_a_crash(monkeypatch):
 
 
 def test_version_tuple_ignores_suffixes():
-    """`X.Y[.Z]` compares as ints; a trailing suffix or junk part does not break the gate."""
+    """`X.Y[.Z]` compares as ints; a trailing suffix or junk part does not break the check."""
     assert ce._version_tuple('0.2') == (0, 2)
     assert ce._version_tuple('0.2.1rc1') == (0, 2, 1)
     assert ce._version_tuple('0.2') > ce._version_tuple('0.1.9')

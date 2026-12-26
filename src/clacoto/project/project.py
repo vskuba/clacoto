@@ -25,7 +25,7 @@ by *repository* rather than by directory must look at the main checkout —
 
 **Whose conventions a repository owes.** `project_is_clacoto` answers whether the
 tree belongs to the layer's ecosystem at all: the layer's own checkout, a project
-with tools on the layer, the layer vendored or named as a dependency. A gate reads
+with tools on the layer, the layer vendored or named as a dependency. A check reads
 it before it demands anything of the house rules; a standalone repository — one that
 never asked for Clacoto — is not to be held for not importing it. The repository's
 own `.clacoto/dsh.json` may state the answer outright.
@@ -226,7 +226,7 @@ def project_is_clacoto(root='.') -> bool:
         bool: True — the layer's own checkout, or a repository attached to it (project tools on
         the layer, the layer vendored or named as a dependency). False — a standalone repository:
         the house rules of the layer (the tool pattern, the base isolation, the env and alias
-        registries, the docs blocks, the boundaries) are not owed here, and a gate must not
+        registries, the docs blocks, the boundaries) are not owed here, and a check must not
         demand them.
 
     ⚠⚠ The check profile answers first: `<root>/.clacoto/dsh.json`, key `clacoto_conventions`
@@ -368,7 +368,7 @@ def clacoto_tool_dirs(root=None) -> list:
     Search: project tool directories that exist, which tools folders does this project have, list the tool roots on disk
 
     A single place for everyone in the layer that needs the project's namespaces:
-    the dispatcher, search, the inventory and the gates. The order matters:
+    the dispatcher, search, the inventory and the checks. The order matters:
     `.clacoto/tools/` first — the current tools are there; `.clacoto/` next — in a
     project whose topics were not moved, its entries inside the project override
     the inherited ones, and moved ones (`src/` first) are only overridden by name

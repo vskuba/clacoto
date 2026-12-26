@@ -15,7 +15,7 @@ trace is harmless on its own and looks like part of the design — the reader bu
 reasoning on it ("there must be several implementations here") and spends time on machinery
 that no longer exists.
 
-That is why the tool looks at **the whole file, not the diff**: the review gate
+That is why the tool looks at **the whole file, not the diff**: the review hook
 (`claude_hook_code_review`) calls it by the batch files, and an agent who entered an
 old file for a single line sees the remains of past edits around it.
 
@@ -75,7 +75,7 @@ def code_overengineering(paths, root=None) -> list[dict]:
             judgement questions the tool does not decide, see the module docstring).
 
     ⚠ An unreadable or unparseable file is skipped silently — the findings from the rest
-    matter more than falling on one (the gate calls this on every batch of edits).
+    matter more than falling on one (the hook calls this on every batch of edits).
     """
     files = code_overengineering_files(paths)
     php_files = code_overengineering_files(paths, ('.php',))

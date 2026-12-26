@@ -38,7 +38,7 @@ import clacoto.deploy_.deploy_service_apply as dapply
 import clacoto.deploy_.deploy_service_live as dlive
 
 STEP, KIND = os.environ.get('SHIP_STEP', ''), os.environ.get('SHIP_KIND', '')
-GATE_DIR = Path(os.environ.get('SHIP_GATE_DIR') or '')
+MARK_DIR = Path(os.environ.get('SHIP_MARK_DIR') or '')
 clock = {'now': 0.0}
 
 def advance(seconds):
@@ -49,21 +49,21 @@ def fake_sleep(seconds):
 
 switch_time.time = types.SimpleNamespace(monotonic=lambda: clock['now'], sleep=fake_sleep)
 
-def gate(stage):
-    if not GATE_DIR or not KIND.startswith('kill') or KIND.rsplit('_', 1)[-1] != stage:
+def check(stage):
+    if not MARK_DIR or not KIND.startswith('kill') or KIND.rsplit('_', 1)[-1] != stage:
         return
-    (GATE_DIR / 'entered').write_text(stage, encoding='utf-8')
+    (MARK_DIR / 'entered').write_text(stage, encoding='utf-8')
     deadline = time.monotonic() + 90
-    while not (GATE_DIR / 'go').exists() and time.monotonic() < deadline:
+    while not (MARK_DIR / 'go').exists() and time.monotonic() < deadline:
         time.sleep(0.02)
 
 def fake_build(data_dir, release, timeout=None):
-    gate('before') if STEP == 'build' else None
+    check('before') if STEP == 'build' else None
     runtime = Path(data_dir) / 'venvs' / release['stamp'] / 'bin'
     if STEP == 'build' and KIND == 'kill_middle':
         runtime.mkdir(parents=True, exist_ok=True)
         (runtime / 'partial').write_text('half a build', encoding='utf-8')
-        gate('middle')
+        check('middle')
     if STEP == 'build' and KIND == 'fail':
         return {'ok': False, 'error': 'matrix build fault'}
     if STEP == 'build' and KIND == 'timeout':
@@ -90,12 +90,12 @@ def fake_build(data_dir, release, timeout=None):
                 script.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
             script.chmod(0o755)
     if STEP == 'build':
-        gate('after')
+        check('after')
     return {'ok': True, 'stamp': release['stamp'], 'python': str(runtime / 'python')}
 
 def fake_switch(data_dir, stamp):
     if STEP == 'switch' and KIND == 'kill_before':
-        gate('before')
+        check('before')
     if STEP == 'switch' and KIND == 'fail':
         return {'ok': False, 'error': 'matrix switch fault'}
     if STEP == 'switch' and KIND == 'timeout':
@@ -119,25 +119,25 @@ def fake_switch(data_dir, stamp):
     except OSError:
         pass
     if STEP == 'switch' and KIND == 'kill_middle':
-        gate('middle')
+        check('middle')
     try:
         os.replace(temp, link)
     except OSError:
         pass
     if STEP == 'switch':
-        gate('after')
+        check('after')
     return {'ok': True, 'previous': previous}
 
 def fake_probe(python, timeout=None, isolated=False):
     if STEP == 'check':
-        gate('before')
+        check('before')
     if STEP == 'check' and KIND == 'fail':
         return {'ok': False, 'detail': 'matrix check fault'}
     if STEP == 'check' and KIND == 'timeout':
         advance(11)
     result = {'ok': True, 'detail': ''}
     if STEP == 'check':
-        gate('middle')
+        check('middle')
     return result
 
 dl.claude_plugin_venv_release_build = fake_build
@@ -148,12 +148,12 @@ if STEP == 'release_list':
     real_ranges = dlist._ship_check_ranges
     def ranges(roots, merged):
         if KIND == 'kill_before':
-            gate('before')
+            check('before')
         if KIND == 'fail':
             return 'matrix release_list fault'
         result = real_ranges(roots, merged)
         if KIND in ('kill_middle', 'kill_after'):
-            gate('after' if KIND == 'kill_after' else 'middle')
+            check('after' if KIND == 'kill_after' else 'middle')
         return result
     dlist._ship_check_ranges = ranges
 
@@ -162,7 +162,7 @@ if STEP == 'check':
     def check_step(*args, **kwargs):
         result = real_check(*args, **kwargs)
         if KIND == 'kill_after':
-            gate('after')
+            check('after')
         return result
     dcheck._ship_check_step = check_step
 
@@ -170,21 +170,21 @@ if STEP == 'restart':
     real_apply = dapply._ship_service_apply
     def apply(*args, **kwargs):
         if KIND == 'kill_before':
-            gate('before')
+            check('before')
         if KIND == 'fail':
             return [], 'matrix restart fault'
         if KIND == 'timeout':
             return [], 'matrix restart timed out after 30 s'
         result = real_apply(*args, **kwargs)
         if KIND == 'kill_middle':
-            gate('middle')
+            check('middle')
         return result
     dapply._ship_service_apply = apply
     real_restart = drestart._ship_restart_step
     def restart_step(*args, **kwargs):
         result = real_restart(*args, **kwargs)
         if KIND == 'kill_after':
-            gate('after')
+            check('after')
         return result
     drestart._ship_restart_step = restart_step
 
@@ -192,21 +192,21 @@ if STEP == 'live_check':
     real_live = dlive._ship_service_live
     def live(*args, **kwargs):
         if KIND == 'kill_before':
-            gate('before')
+            check('before')
         if KIND == 'fail':
             return 'matrix live_check fault', []
         if KIND == 'timeout':
             return 'matrix live_check timed out after 30 s', []
         result = real_live(*args, **kwargs)
         if KIND == 'kill_middle':
-            gate('middle')
+            check('middle')
         return result
     dlive._ship_service_live = live
     real_begin = drestart._ship_restart_begin
     def restart_begin(*args, **kwargs):
         result = real_begin(*args, **kwargs)
         if KIND == 'kill_after':
-            gate('after')
+            check('after')
         return result
     drestart._ship_restart_begin = restart_begin
 
@@ -215,7 +215,7 @@ if STEP == 'publish':
     calls = {'seen': False}
     def run(argv, *args, **kwargs):
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'kill_middle':
-            gate('middle')
+            check('middle')
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'timeout':
             return {'rc': None, 'out': f'timed out after {kwargs["timeout"]:g} s', 'timeout': True}
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'fail':
@@ -225,10 +225,10 @@ if STEP == 'publish':
     real_publish = dpublish._ship_publish_step
     def publish_step(*args, **kwargs):
         if KIND == 'kill_before':
-            gate('before')
+            check('before')
         result = real_publish(*args, **kwargs)
         if KIND == 'kill_after':
-            gate('after')
+            check('after')
         return result
     dpublish._ship_publish_step = publish_step
 
@@ -261,23 +261,23 @@ def test_fault_matrix(tmp_path, monkeypatch, step, kind):
     new_stamp = None
     driver = tmp_path / 'driver.py'
     driver.write_text(_DRIVER, encoding='utf-8')
-    gate_dir = tmp_path / 'gate'
-    gate_dir.mkdir()
+    mark_dir = tmp_path / 'mark'
+    mark_dir.mkdir()
     result_path = tmp_path / 'result.json'
     env = {**os.environ, 'SHIP_ROOT': str(Path(__file__).resolve().parents[4]),
            'SHIP_REPO': str(repo), 'SHIP_WORKTREE_ROOT': str(tmp_path / 'base'),
            'SHIP_CLAUDE_HOME': str(claude), 'SHIP_DATA_DIR': str(data),
-           'SHIP_STEP': step, 'SHIP_KIND': kind, 'SHIP_GATE_DIR': str(gate_dir),
+           'SHIP_STEP': step, 'SHIP_KIND': kind, 'SHIP_MARK_DIR': str(mark_dir),
            'SHIP_RESULT': str(result_path)}
     proc = subprocess.Popen([sys.executable, str(driver)], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if kind.startswith('kill'):
         deadline = time.monotonic() + 90
-        while not (gate_dir / 'entered').exists() and time.monotonic() < deadline:
+        while not (mark_dir / 'entered').exists() and time.monotonic() < deadline:
             if proc.poll() is not None:      # it ended before the break: say why, do not wait
                 break
             time.sleep(0.02)
-        assert (gate_dir / 'entered').exists(), (step, kind, 'gate never entered',
+        assert (mark_dir / 'entered').exists(), (step, kind, 'check never entered',
                                                  _driver_error(result_path))
         proc.kill()
         out, err = proc.communicate()

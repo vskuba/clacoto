@@ -1,4 +1,4 @@
-"""Tests for `deploy_ship`: command flow, landing, push gates, locking and dry runs."""
+"""Tests for `deploy_ship`: command flow, landing, push checks, locking and dry runs."""
 import json
 import os
 import re
@@ -138,8 +138,8 @@ def test_diverged_remote_is_refused_not_forced(tmp_path):
     assert _git(remote, 'rev-parse', 'master') == moved
     assert _git(repo, 'rev-parse', 'master') != moved
 
-def test_push_gate_checks_identity_of_commits_since_remote(tmp_path):
-    """The profile identity gate reads the unpushed range and refuses a foreign author."""
+def test_push_checks_identity_of_commits_since_remote(tmp_path):
+    """The profile identity check reads the unpushed range and refuses a foreign author."""
     repo, remote = _make_repo(tmp_path, profile={'identity_email': 'author@example.com',
                                                  'identity_name': 'Test Author'})
     base = _git(repo, 'rev-parse', 'master')
@@ -149,7 +149,7 @@ def test_push_gate_checks_identity_of_commits_since_remote(tmp_path):
     profile = ds.deploy_integrate_profile(repo)
     log = ds.DeployCommandLog(None)
 
-    ok, reason, tail = ds._ship_push_gates(repo, profile, base, head, log)
+    ok, reason, tail = ds._ship_push_checks(repo, profile, base, head, log)
 
     assert not ok
     assert 'identity mismatch' in reason
@@ -181,8 +181,8 @@ def test_publish_failure_is_nonzero_and_resume_updates_the_plugin(tmp_path, monk
     assert data['plugins']['demo@demo'][0]['gitCommitSha'] == head
     assert _git(remote, 'rev-parse', 'master') == head
 
-def test_privacy_gate_refuses_push_and_resume_pushes_after_it_clears(tmp_path, monkeypatch):
-    """The privacy precheck gates the push; a stop fails the row and the next resume pushes."""
+def test_privacy_check_refuses_push_and_resume_pushes_after_it_clears(tmp_path, monkeypatch):
+    """The privacy precheck checks the push; a stop fails the row and the next resume pushes."""
     repo, remote = _make_repo(tmp_path)
     _feature(repo)
     _fake_bins(tmp_path, monkeypatch)
@@ -317,7 +317,7 @@ def test_no_refs_without_resume_is_a_nonzero_refusal(tmp_path):
     assert _git(remote, 'rev-parse', 'master') == before
 
 def test_push_sends_the_checked_sha_and_dry_run_shows_the_same_ref(tmp_path, monkeypatch):
-    """A default branch that moves during the gate cannot add unchecked commits to the push."""
+    """A default branch that moves during the check cannot add unchecked commits to the push."""
     repo, remote = _make_repo(tmp_path, name='dry')
     _commit(repo, 'ahead.txt', 'ahead\n', 'ahead commit')
     ahead = _git(repo, 'rev-parse', 'master')
@@ -465,7 +465,7 @@ def test_machine_after_stop_is_named_and_the_release_stays_live(tmp_path, monkey
     assert json.loads(latest.read_text(encoding='utf-8'))['result'] == 'live'
 
 
-def test_identity_gate_refuses_when_rev_list_cannot_read(tmp_path, monkeypatch):
+def test_identity_check_refuses_when_rev_list_cannot_read(tmp_path, monkeypatch):
     """A failing git rev-list refuses the push instead of looking like an empty range."""
     repo, _remote = _make_repo(tmp_path)
     head = _git(repo, 'rev-parse', 'master')
@@ -485,12 +485,12 @@ def test_identity_gate_refuses_when_rev_list_cannot_read(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ds, 'git_command_run', broken_run)
     monkeypatch.setattr(ds, 'git_command_ask', broken_ask)
-    ok, reason, _tail = ds._ship_push_gates(
+    ok, reason, _tail = ds._ship_push_checks(
         repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployCommandLog(None))
     assert not ok
     assert 'cannot read' in reason
 
-def test_identity_gate_refuses_when_show_line_does_not_parse(tmp_path, monkeypatch):
+def test_identity_check_refuses_when_show_line_does_not_parse(tmp_path, monkeypatch):
     """An unparseable git show answer refuses the push instead of skipping the commit."""
     repo, _remote = _make_repo(tmp_path)
     head = _git(repo, 'rev-parse', 'master')
@@ -510,7 +510,7 @@ def test_identity_gate_refuses_when_show_line_does_not_parse(tmp_path, monkeypat
 
     monkeypatch.setattr(ds, 'git_command_run', broken_run)
     monkeypatch.setattr(ds, 'git_command_ask', broken_ask)
-    ok, reason, _tail = ds._ship_push_gates(
+    ok, reason, _tail = ds._ship_push_checks(
         repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployCommandLog(None))
     assert not ok
     assert 'cannot parse' in reason

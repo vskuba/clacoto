@@ -9,7 +9,7 @@ In a busy integration period several branches touch the same few SHARED numbers 
 `tool_stats.py`, plus everything rendered from them — the env/alias registry pages, the About
 page and its packaged copy, the api-names/about docs blocks. Two branches that each froze a
 name both claim the next API level: the mechanical resolver unions the name tuples but cannot
-decide the number, and the precheck `api` gate stops the result (names moved, level did not).
+decide the number, and the precheck `api` check stops the result (names moved, level did not).
 This module owns the ecosystem rules so the integrate loop applies them automatically:
 
 | situation                                                      | the resolution                 |

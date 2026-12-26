@@ -383,7 +383,7 @@ def tests_isolation_collection_modifyitems(config, items):
     Search: bench level skipped by default, run bench tests on demand, clacoto_bench marker gate.
 
     The call-back is a marker expression naming the marker (a `-m clacoto_bench` run, which makes
-    the run partial anyway) or the env switch read at configure (the run stays full). The gate
+    the run partial anyway) or the env switch read at configure (the run stays full). The check
     skips, not deselects: the bench items are visible in the run's report as skips, so a suite
     that quietly lost its bench is visible in the skip count.
     """
@@ -792,7 +792,7 @@ def _clacoto_console_env_guard(monkeypatch, request):
     the source. A test that needs a console sets the names itself — a fixture only drops what
     the console happened to carry. The plugin options the console carries (`CLAUDE_PLUGIN_OPTION_*`
     from the plugin's userConfig, the legacy `CLACOTO_PLUGIN_*` names) are dropped too: they pick
-    the interpreter and the gates' reach, and a test of that choice must see only what it set.
+    the interpreter and the hooks' reach, and a test of that choice must see only what it set.
     A test marked `clacoto_real_env` keeps the console as it is.
     """
     if _clacoto_isolation_off(request):

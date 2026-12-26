@@ -1252,7 +1252,7 @@ def _drill_candidates(ctx: dict) -> list:
     """The CREATE decisions the Stop hook would see, computed over the drill's own stream.
 
     The same call the hook makes: the drill's journal as the events, the project's tool roots as
-    the inventory (the topic gate judges against what the search really indexes), the machine's
+    the inventory (the topic check judges against what the search really indexes), the machine's
     contributed signals and settled state, `scope='project'` bound to the drill label.
     """
     from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,
@@ -1341,7 +1341,7 @@ def _drill_found(ctx: dict, events: list, created: dict) -> tuple:
     stem = str(created.get('module', '')).rsplit('.', 1)[-1]
     # Whole seconds plus one of slack: the legacy usage record stamps `int(t)` while the file's
     # mtime is fractional, so a search in the very second the tool appeared must count. A record
-    # can only pass this gate by naming the module, and a module is nameable only once it exists.
+    # can only pass this check by naming the module, and a module is nameable only once it exists.
     created_t = float(int(float(created.get('t') or 0)) - 1)
     finds = [one for one in events if one.get('kind') == 'find'
              and float(one.get('t') or 0) >= created_t]
@@ -1495,7 +1495,7 @@ def _drill_candidate_detail(related: list, decisions: list, misses: dict) -> tup
     """The candidate half: the intent stands as a CREATE decision in the report."""
     if not decisions:
         why = ('no weak finds to cluster' if not (misses.get('weak') or [])
-               else 'the clusters were dropped (junk filter or topic gate)')
+               else 'the clusters were dropped (junk filter or topic check)')
         return False, f'no CREATE decision at all — {why}'
     if not related:
         keys = ', '.join(sorted({str(one.get('key') or '')[:28] for one in decisions})[:3])

@@ -1,16 +1,16 @@
 """
-Tests of the deploy gate (`claude_hook_deploy`): the deploy marks and the root parsing — without
+Tests of the deploy hook (`claude_hook_deploy`): the deploy marks and the root parsing — without
 network and without git: `subprocess` and the record of the commit are substituted,
 the repository is a dummy path in `tmp_path`.
 
-Checked is what the gate stumbled on: the mark's position in the command (an echo with
+Checked is what the hook stumbled on: the mark's position in the command (an echo with
 `git push` inside an argument — not a deploy), the global options between `git` and `push`
 (the `git -c a=b push` evasion), the repository actually checked (`cd`/`-C`/`--git-dir`/
 `--work-tree` from the command itself, not the session directory), and the command valve
 (a `PASS=1` prefix on the deploy segment — the hook's own environment never sees it).
 
 Also checked is the record of the commit, on a real repository in `tmp_path`: checked, held, not checked
-at all, uncommitted changes, a repository outside the ecosystem. The gate itself runs no check.
+at all, uncommitted changes, a repository outside the ecosystem. The hook itself runs no check.
 """
 import re
 import subprocess
@@ -20,7 +20,7 @@ import pytest
 from clacoto.deploy_ import deploy_verdict
 from clacoto.deploy_.deploy_verdict import DEPLOY_VERDICT_DIR_ENV, deploy_verdict_put
 from clacoto.project import project
-from clacoto.hook_.claude_hook import claude_hook_deploy as gate
+from clacoto.hook_.claude_hook import claude_hook_deploy as hook
 from clacoto.hook_.claude_hook.claude_hook_deploy import (CLAUDE_HOOK_DEPLOY_MARKS,
                                                   claude_hook_deploy_verdict,
                                                   claude_hook_deploy_format,
@@ -96,7 +96,7 @@ def test_options_do_not_make_a_non_deploy_a_deploy():
 
 
 def test_marks_stay_quiet_on_everything_else():
-    """Not a deploy — empty: the gate stands on every `Bash` and has no right to make noise on `ls`."""
+    """Not a deploy — empty: the hook stands on every `Bash` and has no right to make noise on `ls`."""
     for command in ('ls', 'git status', 'git commit -m push', 'git pushy', 'digit push',
                     'docker compose up', 'npm run build', 'cat deploy.sh', 'make coffee'):
         assert claude_hook_deploy_marks(command) == '', command
@@ -117,7 +117,7 @@ def test_mark_after_separator_and_in_case_insensitive():
 
 
 def test_not_deploy_never_runs_prechecks(monkeypatch):
-    """No mark — no checks at all: two seconds of precheck on every `ls` is not a gate but a brake."""
+    """No mark — no checks at all: two seconds of precheck on every `ls` is not a check but a brake."""
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
     verdict = claude_hook_deploy_verdict('pytest -q', root='.')
@@ -138,10 +138,10 @@ def test_valve_releases_without_prechecks(monkeypatch):
 
 
 def test_command_valve_releases_the_deploy_segment(monkeypatch):
-    """⚠ The unreachable valve: a `PASS=1` prefix on the push itself releases the gate.
+    """⚠ The unreachable valve: a `PASS=1` prefix on the push itself releases the hook.
 
     The hook process inherits the Claude Code environment, not the command's — the prefix
-    never reaches `os.environ`, so the gate reads it from the command text.
+    never reaches `os.environ`, so the hook reads it from the command text.
     """
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
@@ -178,7 +178,7 @@ def test_command_valve_release_is_visible_in_the_allow_output(monkeypatch):
     """The bypass is reported: the hook answers `allow` with the valve named, not silence."""
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
-    answer = gate.claude_hook_deploy(
+    answer = hook.claude_hook_deploy(
         {'tool_name': 'Bash', 'tool_input': {'command': f'{PASS}=1 git push'}, 'cwd': '.'})
 
     out = answer['hookSpecificOutput']
@@ -192,7 +192,7 @@ def test_env_valve_release_stays_silent(monkeypatch):
     monkeypatch.setenv(PASS, '1')
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
-    assert gate.claude_hook_deploy(
+    assert hook.claude_hook_deploy(
         {'tool_name': 'Bash', 'tool_input': {'command': 'git push'}, 'cwd': '.'}) == {}
 
 
@@ -208,7 +208,7 @@ def test_clean_deploy_passes(monkeypatch):
 def test_root_is_repo_of_command_not_of_session(monkeypatch):
     """⚠ `cd` into a submodule before a push: that is what must be checked — git is called with this directory."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/sub', calls))
 
     verdict = claude_hook_deploy_verdict('cd sub && git push', root='/session')
 
@@ -219,7 +219,7 @@ def test_root_is_repo_of_command_not_of_session(monkeypatch):
 def test_root_last_change_of_directory_wins(monkeypatch):
     """A chain of cd: the last change is taken — the command will run where the shell stopped."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/deep', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/deep', calls))
 
     verdict = claude_hook_deploy_verdict('cd a && cd deeper && git push', root='.')
 
@@ -230,7 +230,7 @@ def test_root_last_change_of_directory_wins(monkeypatch):
 def test_root_explicit_dash_capital_c(monkeypatch):
     """An explicit `git -C <directory>` — the same parsing as `cd`."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/py', calls))
 
     verdict = claude_hook_deploy_verdict('git -C clacoto push', root='.')
 
@@ -241,7 +241,7 @@ def test_root_explicit_dash_capital_c(monkeypatch):
 def test_root_dash_c_survives_other_global_options(monkeypatch):
     """`-C` among other global options still names the repository of the push."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/py', calls))
 
     verdict = claude_hook_deploy_verdict('git -c a=b -C clacoto --no-pager push', root='.')
 
@@ -252,7 +252,7 @@ def test_root_dash_c_survives_other_global_options(monkeypatch):
 def test_root_last_dash_c_wins(monkeypatch):
     """Several `-C`: git chdirs through them left to right — the last one names the place."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/deep', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/deep', calls))
 
     verdict = claude_hook_deploy_verdict('git -C a -C b push', root='/session')
 
@@ -263,7 +263,7 @@ def test_root_last_dash_c_wins(monkeypatch):
 def test_root_work_tree_names_the_checked_tree(monkeypatch):
     """`--work-tree` is the tree the checks read — it wins over the session directory."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/tree', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/tree', calls))
 
     verdict = claude_hook_deploy_verdict('git --work-tree=/tree push', root='/session')
 
@@ -274,7 +274,7 @@ def test_root_work_tree_names_the_checked_tree(monkeypatch):
 def test_root_git_dir_dot_git_rises_to_the_parent(monkeypatch):
     """`--git-dir=<repo>/.git` — the tree is the parent of the `.git` directory."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/repo', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/repo', calls))
 
     verdict = claude_hook_deploy_verdict('git --git-dir=/repo/.git push', root='/session')
 
@@ -285,7 +285,7 @@ def test_root_git_dir_dot_git_rises_to_the_parent(monkeypatch):
 def test_root_git_dir_bare_is_taken_as_it_stands(monkeypatch):
     """A bare repository (`--git-dir=repo.git`) has no tree to rise from — the git dir itself."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/repo.git', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/repo.git', calls))
 
     verdict = claude_hook_deploy_verdict('git --git-dir /repo.git push', root='/session')
 
@@ -296,7 +296,7 @@ def test_root_git_dir_bare_is_taken_as_it_stands(monkeypatch):
 def test_root_git_dir_relative_resolves_after_dash_c(monkeypatch):
     """A relative `--git-dir` resolves against the directory the preceding `-C` established."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/sub', calls))
 
     verdict = claude_hook_deploy_verdict('git -C sub --git-dir=.git push', root='/session')
 
@@ -307,7 +307,7 @@ def test_root_git_dir_relative_resolves_after_dash_c(monkeypatch):
 def test_root_quotes_stripped(monkeypatch):
     """The path's quotes are parsed: the path goes to git without them."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/sub', calls))
 
     verdict = claude_hook_deploy_verdict("cd 'sub' && git push", root='.')
 
@@ -316,7 +316,7 @@ def test_root_quotes_stripped(monkeypatch):
 
 def test_root_falls_back_when_git_says_no(monkeypatch):
     """Outside a git tree (or git did not start) — the command's own directory is checked."""
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('', returncode=1))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('', returncode=1))
 
     verdict = claude_hook_deploy_verdict('cd sub && ./deploy.sh', root='/session')
 
@@ -326,7 +326,7 @@ def test_root_falls_back_when_git_says_no(monkeypatch):
 def test_root_pushd_moves_working_directory(monkeypatch):
     """`pushd` is also a cd: the push will happen in the directory pushd named; a relative one — against the hook's directory."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/web', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/web', calls))
 
     verdict = claude_hook_deploy_verdict(
         'pushd web && git add -A && git commit -m x && git push -q origin HEAD', root='/session')
@@ -338,7 +338,7 @@ def test_root_pushd_moves_working_directory(monkeypatch):
 def test_root_cd_semicolon_moves_working_directory(monkeypatch):
     """`cd <dir>;` is also a cd: the separator kind does not change the repository choice."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/sub', calls))
 
     verdict = claude_hook_deploy_verdict('cd sub; git push', root='/session')
 
@@ -349,7 +349,7 @@ def test_root_cd_semicolon_moves_working_directory(monkeypatch):
 def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
     """⚠ A cd after the push is no longer the push's directory: `git push && cd other` is checked in the session directory."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/session', calls))
 
     verdict = claude_hook_deploy_verdict('git push && cd other', root='/session')
 
@@ -360,7 +360,7 @@ def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
 def test_root_without_cd_stays_at_session_directory(monkeypatch):
     """Neither cd nor `-C` — the session's repository: the former behavior is unchanged."""
     calls = []
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root('/real/session', calls))
 
     verdict = claude_hook_deploy_verdict(
         'git add -A && git commit -m x && git push -q origin HEAD', root='/session')
@@ -397,25 +397,25 @@ def test_each_mark_is_a_compiling_pattern():
 
 def test_the_event_answers_on_a_harmless_command():
     """The hook shape: an ordinary command — a silent answer, git is not jerked."""
-    assert gate.claude_hook_deploy(
+    assert hook.claude_hook_deploy(
         {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'cwd': '.'}) == {}
-    assert gate.claude_hook_deploy({}) == {}
-    assert gate.claude_hook_deploy(None) == {}
+    assert hook.claude_hook_deploy({}) == {}
+    assert hook.claude_hook_deploy(None) == {}
 
 
 def test_the_card_says_what_the_wiring_says():
-    """The card must agree with hooks.json and the valve the gate reads."""
-    assert gate.HOOK['event'] == 'PreToolUse'
-    assert gate.HOOK['matcher'] == 'Bash'
-    assert gate.HOOK['kind'] == 'gate'
-    assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_DEPLOY_PASS
+    """The card must agree with hooks.json and the valve the hook reads."""
+    assert hook.HOOK['event'] == 'PreToolUse'
+    assert hook.HOOK['matcher'] == 'Bash'
+    assert hook.HOOK['kind'] == 'gate'
+    assert hook.HOOK['valve'] == hook.CLAUDE_HOOK_DEPLOY_PASS
 
 
-# --- The record of the commit: the gate reads it and runs nothing ------------------
+# --- The record of the commit: the hook reads it and runs nothing ------------------
 
 
-def test_the_gate_runs_no_check(repo):
-    """The only programs the gate starts are git reading the place and the state of the repository."""
+def test_the_hook_runs_no_check(repo):
+    """The only programs the hook starts are git reading the place and the state of the repository."""
     started = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(subprocess, 'run', lambda argv, **kw: started.append(argv[0]) or _REAL_RUN(argv, **kw))
@@ -425,7 +425,7 @@ def test_the_gate_runs_no_check(repo):
 
 def test_an_unchecked_commit_is_held_with_the_command_that_checks_it(repo):
     """No record: the push stops, and the note names the command and the repository."""
-    answer = gate.claude_hook_deploy({'tool_input': {'command': 'git push'}, 'cwd': str(repo)})
+    answer = hook.claude_hook_deploy({'tool_input': {'command': 'git push'}, 'cwd': str(repo)})
 
     assert answer['permissionDecision'] == 'deny'
     assert 'nobody checked this commit' in answer['permissionDecisionReason']
@@ -462,7 +462,7 @@ def test_uncommitted_changes_matter_only_to_what_carries_the_folder(repo):
     assert claude_hook_deploy_verdict('./deploy.sh', root=str(repo))['stopped'] == 1
 
 
-def test_a_standalone_repo_passes_the_gate(repo):
+def test_a_standalone_repo_passes_the_hook(repo):
     """A repository outside the ecosystem has nobody to write a record: the push goes through."""
     (repo / '.clacoto' / 'dsh.json').write_text('{"clacoto_conventions": false}', encoding='utf-8')
 
@@ -497,7 +497,7 @@ def _git(repo, *args):
 
 
 def _boom(*args, **kwargs):
-    raise AssertionError('the record was read where the gate must stay silent')
+    raise AssertionError('the record was read where the hook must stay silent')
 
 
 def _kept(monkeypatch, stopped=0, report=''):
@@ -521,6 +521,6 @@ def _git_root(stdout, calls=None, returncode=0):
 def _hermetic(monkeypatch):
     """No valve in the environment, git is a substitution, every repository is a checked Clacoto project."""
     monkeypatch.delenv(PASS, raising=False)
-    monkeypatch.setattr(gate.subprocess, 'run', _git_root(''))
+    monkeypatch.setattr(hook.subprocess, 'run', _git_root(''))
     monkeypatch.setattr(project, 'project_is_clacoto', lambda root: True)
     _kept(monkeypatch)
