@@ -27,6 +27,7 @@ halves (exit 1). Nothing is landed, pushed, switched or restarted, and the live 
 | installation | `environment`, `pipeline_step_environment` | the environment, really built in a temporary folder |
 | installation | `services`, `pipeline_step_services` | its services answer on spare ports, the hook launcher finds it, no drop-in replaces a command |
 | installation | `data`, `pipeline_step_data` | the commands of every package work, the live version reads the data the new one writes |
+| switch | `rollback`, `pipeline_step_rollback` | switch back to the previous generation and restore the saved service units |
 | switch | `cleanup`, `pipeline_step_cleanup` | the old plugin environments after a green release |
 
 The halves are the branches of `pipeline_run`: a failed step ends its own branch only. When the landing
@@ -71,7 +72,7 @@ What the steps share stands in `PipelineRelease`; a step writes only its own fie
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b3e5a0ad
+page          b808f5e9
 pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
@@ -80,6 +81,7 @@ pipeline_step_data 15ff701d  unverified
 pipeline_step_environment 706e8f30  unverified
 pipeline_step_landing f65303d1  unverified
 pipeline_step_lock 60d71df8  unverified
+pipeline_step_rollback c8285730  unverified
 pipeline_step_services 2af8173b  unverified
 pipeline_step_versions b7f1dbd8  unverified
 -->
