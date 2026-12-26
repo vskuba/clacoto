@@ -215,3 +215,44 @@ def test_writable_touches_nothing(tmp_path):
 def _no_spot_env(monkeypatch):
     """No valves and substitutions from the owner's environment: the memory tests are sealed."""
     monkeypatch.delenv(claude_hook_policy.CLAUDE_HOOK_POLICY_SPOT_DIR, raising=False)
+
+
+@pytest.mark.parametrize('path,extra_blind,expected', [
+    ('/repo/app/tool.py', (), 'first'),
+    ('/repo/app/tool.md', (), 'not_code'),
+    ('/repo/scratchpad/tool.py', ('scratchpad/',), 'blind'),
+    ('/repo/app/.venv/lib/tool.py', ('/.venv/',), 'blind'),
+    ('/repo/web/node_modules/tool.py', ('node_modules/',), 'blind'),
+    ('/repo/app/migrations/0001_init.py', ('migrations/',), 'blind'),
+    ('/repo/clacoto/tool_/x.py', (), 'blind'),
+    ('/repo/.clacoto/tool_/x.py', (), 'first'),
+])
+def test_policy_once_path_table(tmp_path, monkeypatch, path, extra_blind, expected):
+    """The shared pass answers by path alone, the same table the two write hooks used
+    before the dedup: valve first, then suffix, then blind, then find, then memory."""
+    monkeypatch.delenv('CLAUDE_HOOK_POLICY_TABLE_PASS', raising=False)
+    seen = tmp_path / 'seen.json'
+    state, findings = claude_hook_policy.claude_hook_policy_once(
+        path, seen, valve='CLAUDE_HOOK_POLICY_TABLE_PASS', suffixes=('.py',),
+        extra_blind=extra_blind, find=lambda: [('hit',)], now=NOW)
+    assert state == expected
+    assert findings == ([('hit',)] if expected in ('first', 'again') else [])
+    if expected == 'first':
+        # the same path again is `again`, the memory was written by the first call
+        state, _ = claude_hook_policy.claude_hook_policy_once(
+            path, seen, valve='CLAUDE_HOOK_POLICY_TABLE_PASS', suffixes=('.py',),
+            extra_blind=extra_blind, find=lambda: [('hit',)], now=NOW)
+        assert state == 'again'
+
+
+def test_policy_once_valve_and_no_find(tmp_path, monkeypatch):
+    """A released valve beats every path, and a find without hits closes the episode."""
+    monkeypatch.setenv('CLAUDE_HOOK_POLICY_TABLE_PASS', '1')
+    seen = tmp_path / 'seen.json'
+    assert claude_hook_policy.claude_hook_policy_once(
+        '/repo/app/tool.py', seen, valve='CLAUDE_HOOK_POLICY_TABLE_PASS', suffixes=('.py',),
+        extra_blind=(), find=lambda: [('hit',)], now=NOW)[0] == 'released'
+    monkeypatch.delenv('CLAUDE_HOOK_POLICY_TABLE_PASS')
+    assert claude_hook_policy.claude_hook_policy_once(
+        '/repo/app/tool.py', seen, valve='CLAUDE_HOOK_POLICY_TABLE_PASS', suffixes=('.py',),
+        extra_blind=(), find=lambda: [], now=NOW)[0] == 'none'

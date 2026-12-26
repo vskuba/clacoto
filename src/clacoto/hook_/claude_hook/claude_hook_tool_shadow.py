@@ -36,7 +36,6 @@ into a copy that is never imported.
 Search: tool shadow checkpoint write gate, same-named package floors hidden twin
 Documentation: claude_hook_tool_shadow
 """
-from functools import lru_cache
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'kind': 'gate',
@@ -109,35 +108,27 @@ def claude_hook_tool_shadow_verdict(path, roots=None, seen_path=None, now=None) 
     Search: cancel write twin once, checkpoint memory of shown twins
     """
     import clacoto_tools.path                                                          # the layer: at call time
-    from clacoto.hook_.claude_hook.claude_hook_policy import (claude_hook_policy_asked, claude_hook_policy_forget,
-                                                   claude_hook_policy_off, claude_hook_policy_remember,
-                                                   claude_hook_policy_spot)         # the plumbing: at call time
+    from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_once
+    from clacoto.project.project import CLACOTO_SUBMODULE_HOME                    # the layer: at call time
 
     where = str(path or '')
-    seen = claude_hook_policy_spot(seen_path or CLAUDE_HOOK_TOOL_SHADOW_SEEN)
-
-    if claude_hook_policy_off(CLAUDE_HOOK_TOOL_SHADOW_PASS):
+    state, rows = claude_hook_policy_once(
+        where, seen_path or CLAUDE_HOOK_TOOL_SHADOW_SEEN,
+        valve=CLAUDE_HOOK_TOOL_SHADOW_PASS,
+        suffixes=CLAUDE_HOOK_TOOL_SHADOW_SUFFIXES,
+        extra_blind=(*CLAUDE_HOOK_TOOL_SHADOW_BLIND, f'{CLACOTO_SUBMODULE_HOME}/'),
+        find=lambda: clacoto_tools.path.clacoto_path_shadowing(where, _shadow_roots(where, roots)),
+        asks=CLAUDE_HOOK_TOOL_SHADOW_ASKS, now=now)
+    if state == 'released':
         return {'block': False, 'rows': [], 'why': f'released via {CLAUDE_HOOK_TOOL_SHADOW_PASS}'}
-
-    if not where.endswith(CLAUDE_HOOK_TOOL_SHADOW_SUFFIXES):
+    if state == 'not_code':
         return {'block': False, 'rows': [], 'why': 'not a package file'}
-
-    if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
+    if state == 'blind':
         return {'block': False, 'rows': [], 'why': 'a blind path'}
-
-    rows = clacoto_tools.path.clacoto_path_shadowing(where, _shadow_roots(where, roots))
-
-    if not rows:
-        # ⚠ The episode is closed: the twin moved away — tomorrow's write is shown again.
-        claude_hook_policy_forget(where, seen)
-
+    if state == 'none':
         return {'block': False, 'rows': [], 'why': 'no shadow'}
-
-    if claude_hook_policy_asked(where, seen, now=now) >= CLAUDE_HOOK_TOOL_SHADOW_ASKS:
+    if state == 'again':
         return {'block': False, 'rows': rows, 'why': 'the twins were already shown'}
-
-    claude_hook_policy_remember(where, seen, now=now)
-
     return {'block': True, 'rows': rows, 'why': 'the twins are shown for the first time'}
 
 
@@ -206,30 +197,6 @@ def _claude_hook_tool_shadow_agent_widget(verdict) -> 'Widget':
         Text(text='Looked and decided — repeat the write, the second attempt passes.'),
     ]
     return Widget(state='twins', parts=tuple(parts))
-
-
-def _blind() -> tuple:
-    # Paths the checkpoint does not look at, with its own home last — from the layer root that
-    # serves this process; a wheel install has no `hooks/` at all.
-    from clacoto_tools.config_.config_root import config_root_layer_checkout            # the layer: at call time
-    from clacoto.project.project import CLACOTO_SUBMODULE_HOME                    # the layer: at call time
-
-    blind = list(CLAUDE_HOOK_TOOL_SHADOW_BLIND) + [f'{CLACOTO_SUBMODULE_HOME}/']
-
-    root = config_root_layer_checkout()
-
-    if root:
-        blind.append(f'{root / "src" / "clacoto" / "hook_" / "claude_hook"}/')
-
-    return tuple(blind)
-
-
-@lru_cache(maxsize=1)
-def _blind_dirs() -> tuple:
-    # The common layer's directories of the layout: the merge there is by design.
-    from clacoto.project.project import CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
-
-    return CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
 
 def _shadow_roots(where: str, roots) -> list:

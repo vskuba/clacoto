@@ -79,6 +79,7 @@ import json
 import os
 import re
 import time
+from functools import lru_cache
 from pathlib import Path
 
 # How long the memory of a nit lives. ⚠ A day: within a session the checkpoint must not interfere twice,
@@ -253,6 +254,71 @@ def claude_hook_policy_forget(key, seen_path) -> None:
 
     if seen.pop(str(key), None) is not None:
         _dump(seen_path, seen)
+
+
+def claude_hook_policy_once(where, seen_path, *, valve, suffixes, extra_blind, find,
+                            asks=1, now=None) -> tuple[str, list]:
+    """The whole "says it once" pass of a write hook: valve, suffix, blind, find, memory.
+
+    Search: write hook once pass, valve blind suffix first time, shared write checkpoint
+
+    The shared part of `claude_hook_tool_exists_check` and `claude_hook_tool_shadow`: the
+    hook keeps only what is its own — the suffixes it looks at, its extra blind entries,
+    the `find` that looks for the problem, and the words for the verdict. The state
+    comes back as one of `released`, `not_code`, `blind`, `none`, `again`, `first`, with
+    the findings (empty unless the state is `again` or `first`). The memory is written
+    right here: `remember` on `first`, `forget` on `none`, so the next write decides
+    afresh. Blindness is the hook's `extra_blind` plus the hooks' own home and the
+    common layer's directories, by path segment.
+
+    Args:
+        where: the path of the write about to happen.
+        seen_path: the hook's own memory file.
+        valve: the hook's `*_PASS` environment name.
+        suffixes: the file suffixes the hook looks at.
+        extra_blind: the hook's blind substrings (and its own home entries).
+        find: zero-argument callable returning the findings for `where`.
+        asks: how many times the finding may be shown per episode.
+        now: the epoch "now"; only for tests.
+    """
+    seen = claude_hook_policy_spot(seen_path)
+    if claude_hook_policy_off(valve):
+        return 'released', []
+    if not str(where or '').endswith(suffixes):
+        return 'not_code', []
+    if _claude_hook_policy_blind(where, extra_blind) or \
+            set(str(where).split('/')) & set(_claude_hook_policy_blind_dirs()):
+        return 'blind', []
+    findings = find() or []
+    if not findings:
+        claude_hook_policy_forget(where, seen)
+        return 'none', []
+    if claude_hook_policy_asked(where, seen, now=now) >= asks:
+        return 'again', findings
+    claude_hook_policy_remember(where, seen, now=now)
+    return 'first', findings
+
+
+def _claude_hook_policy_blind(where: str, extra_blind) -> bool:
+    """Whether `where` is blind: the hook's `extra_blind` or the hooks' own home.
+
+    Search: hook blind path, hooks own home blind, write checkpoint blind
+    """
+    from clacoto_tools.config_.config_root import config_root_layer_checkout             # the layer: at call time
+
+    blind = list(extra_blind or ())
+    root = config_root_layer_checkout()
+    if root:
+        blind.append(f'{root / "src" / "clacoto" / "hook_" / "claude_hook"}/')
+    return any(one in str(where or '') for one in blind)
+
+
+@lru_cache(maxsize=1)
+def _claude_hook_policy_blind_dirs() -> tuple:
+    """The common layer's directories of the layout, blind by path segment."""
+    from clacoto.project.project import CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
+
+    return CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
 
 def _read_seen(spot):

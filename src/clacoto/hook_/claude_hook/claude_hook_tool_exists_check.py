@@ -48,7 +48,6 @@ is the human or the agent. The checkpoint only ensures that someone looks.
 Search: tool exists checkpoint write gate, layer candidates before writing code, one time cancel write
 Documentation: claude_hook_tool_exists_check
 """
-from functools import lru_cache
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'kind': 'gate',
@@ -133,36 +132,26 @@ def claude_hook_tool_exists_check_verdict(path, code, seen_path=None, now=None) 
 
     Search: cancel write first time only, checkpoint memory of shown candidates
     """
-    from clacoto.hook_.claude_hook.claude_hook_policy import (claude_hook_policy_asked, claude_hook_policy_forget,
-                                                   claude_hook_policy_off, claude_hook_policy_remember,
-                                                   claude_hook_policy_spot)         # the plumbing: at call time
+    from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_once
 
-    where = str(path or '')
-    seen = claude_hook_policy_spot(seen_path or CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN)
-
-    if claude_hook_policy_off(CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS):
+    state, found = claude_hook_policy_once(
+        str(path or ''), seen_path or CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN,
+        valve=CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS,
+        suffixes=CLAUDE_HOOK_TOOL_EXISTS_CHECK_SUFFIXES,
+        extra_blind=CLAUDE_HOOK_TOOL_EXISTS_CHECK_BLIND,
+        # the seam: a test may have rewritten the name
+        find=lambda: (globals().get('tool_instead') or _tool_instead)(code),
+        asks=CLAUDE_HOOK_TOOL_EXISTS_CHECK_ASKS, now=now)
+    if state == 'released':
         return {'block': False, 'found': [], 'why': f'released via {CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS}'}
-
-    if not where.endswith(CLAUDE_HOOK_TOOL_EXISTS_CHECK_SUFFIXES):
+    if state == 'not_code':
         return {'block': False, 'found': [], 'why': 'not code'}
-
-    if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
+    if state == 'blind':
         return {'block': False, 'found': [], 'why': 'a blind path'}
-
-    found = (globals().get('tool_instead') or _tool_instead)(code)   # the seam: a test may have rewritten the name
-
-    if not found:
-        # ⚠ The episode is closed: there are no more marks in the file. If they come back tomorrow — the checkpoint will cancel
-        # once again, instead of staying silent by yesterday's memory.
-        claude_hook_policy_forget(where, seen)
-
+    if state == 'none':
         return {'block': False, 'found': [], 'why': 'no marks'}
-
-    if claude_hook_policy_asked(where, seen, now=now) >= CLAUDE_HOOK_TOOL_EXISTS_CHECK_ASKS:
+    if state == 'again':
         return {'block': False, 'found': found, 'why': 'the candidates were already shown'}
-
-    claude_hook_policy_remember(where, seen, now=now)
-
     return {'block': True, 'found': found, 'why': 'the candidates are shown for the first time'}
 
 
@@ -262,31 +251,6 @@ def _tool_instead(code: str, root=None) -> list:
     from clacoto.tool_.tool_instead import tool_instead as core            # the layer: at call time
 
     return core(code, root=root)
-
-
-def _blind() -> tuple:
-    # Paths the checkpoint does not look at, with its own home last. The home — from the layer
-    # root that serves this process: the checkpoint must be blind to itself wherever it stands;
-    # a wheel install has no `hooks/` at all.
-    from clacoto_tools.config_.config_root import config_root_layer_checkout             # the layer: at call time
-
-    blind = list(CLAUDE_HOOK_TOOL_EXISTS_CHECK_BLIND)
-
-    root = config_root_layer_checkout()
-
-    if root:
-        blind.append(f'{root / "src" / "clacoto" / "hook_" / "claude_hook"}/')
-
-    return tuple(blind)
-
-
-@lru_cache(maxsize=1)
-def _blind_dirs() -> tuple:
-    # The common layer's directories of the layout: blind by path SEGMENT — the substring
-    # 'clacoto/' would also blind the project's working folder '.clacoto/'.
-    from clacoto.project.project import CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
-
-    return CLACOTO_SUBMODULE_DIR, PROJECT_LEGACY_SUBMODULE_DIR
 
 
 def _written(data: dict) -> tuple:
