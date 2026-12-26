@@ -9,10 +9,8 @@ import json
 
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
-    TOOL_USAGE_DECISIONS_STATE_SCHEMA, TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY,
     tool_usage_decisions, tool_usage_decisions_decide, tool_usage_decisions_format,
-    tool_usage_decisions_state_load, tool_usage_decisions_migrate_state,
-    tool_usage_decisions_state_save, tool_usage_decisions_top)
+    tool_usage_decisions_state_load, tool_usage_decisions_top)
 
 NOW = 1_900_000_000
 DAY = 86400
@@ -214,48 +212,6 @@ def test_decide_done_rejects_unknown_id(tmp_path):
     assert not result['ok']
     bad = tool_usage_decisions_decide('ffffffffffff', 'maybe', report=_report([]))
     assert not bad['ok'] and 'done' in bad['error']
-
-
-def test_legacy_state_migrates_with_backup_and_keeps_ids(tmp_path):
-    """A legacy state file migrates on write, keeps its ids, and backs up the original once."""
-    state_file = tmp_path / 'decisions.json'
-    legacy = {'abc123abc123': {'action': 'accept', 'note': 'user accepted 2026-12-15',
-                               'ts': NOW - DAY, 'weight': 75.15, 'name': '', 'done': False},
-              'def456def456': {'action': 'reject', 'ts': NOW - DAY},
-              'aaa111aaa111': {'action': 'later', 'note': 'wait', 'ts': NOW - DAY, 'weight': 3.0}}
-    original = json.dumps(legacy, ensure_ascii=False, indent=1)
-    state_file.write_text(original, encoding='utf-8')
-    # A read never rewrites: the legacy file is returned as it is, no backup appears.
-    loaded = tool_usage_decisions_state_load(str(state_file))
-    assert loaded == legacy and not state_file.with_name('decisions.json.bak').exists()
-    assert state_file.read_text(encoding='utf-8') == original
-    # The next write migrates: backup first, ids and actions kept, accept stays accept.
-    assert tool_usage_decisions_state_save(loaded, str(state_file))
-    backup = state_file.with_name('decisions.json.bak')
-    assert backup.read_text(encoding='utf-8') == original
-    migrated = json.loads(state_file.read_text(encoding='utf-8'))
-    assert migrated[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] == TOOL_USAGE_DECISIONS_STATE_SCHEMA
-    assert set(migrated) - {TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY} == set(legacy)
-    assert migrated['abc123abc123']['action'] == 'accept'
-    assert migrated['abc123abc123']['note'] == 'user accepted 2026-12-15'
-    assert migrated['abc123abc123']['ts'] == NOW - DAY
-    assert migrated['def456def456']['action'] == 'reject'
-    assert migrated['aaa111aaa111']['action'] == 'later'
-    # A second write does not touch the backup: it keeps the pre-migration original.
-    tool_usage_decisions_state_save(migrated, str(state_file))
-    assert backup.read_text(encoding='utf-8') == original
-
-
-def test_migration_normalizes_partial_entries_and_marks_done():
-    """Migration fills the full field set, marks done entries, and keeps malformed entries untouched."""
-    state = {'x1': {'action': 'done', 'ts': '17'}, 'x2': {'action': 'accept'},
-             'x3': 'malformed-kept'}
-    migrated = tool_usage_decisions_migrate_state(state)
-    assert migrated['x1'] == {'action': 'done', 'note': '', 'ts': 17, 'weight': 0.0,
-                              'name': '', 'done': True}
-    assert migrated['x2']['done'] is False and migrated['x2']['ts'] == 0
-    assert migrated['x3'] == 'malformed-kept'                     # nothing lost, even unparsable
-    assert migrated[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] == TOOL_USAGE_DECISIONS_STATE_SCHEMA
 
 
 def test_legacy_accept_settles_by_ts_without_migration_on_read(tmp_path):

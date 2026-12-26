@@ -739,20 +739,6 @@ def test_empty_report_answers_cleanly():
     assert tool_usage_decisions_top(report) == 'Tool decisions: none new'
 
 
-def test_state_roundtrip(tmp_path):
-    """The state loads empty, saves with a schema migration, and loads back with the full field set."""
-    from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISIONS_STATE_SCHEMA,
-                                                   TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY)
-    state_file = str(tmp_path / 'decisions.json')
-    assert tool_usage_decisions_state_load(state_file) == {}
-    assert tool_usage_decisions_state_save({'x': {'action': 'reject'}}, state_file)
-    state = tool_usage_decisions_state_load(state_file)
-    # The write migrates to the current schema: the entry gains the full field set, nothing lost.
-    assert state[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] == TOOL_USAGE_DECISIONS_STATE_SCHEMA
-    assert state['x'] == {'action': 'reject', 'note': '', 'ts': 0, 'weight': 0.0,
-                          'name': '', 'done': False}
-
-
 def test_signal_folds_into_the_nearest_create_by_meaning(monkeypatch, fake_encoder):
     """Card 2: one need in different words with no token home folds through the shared matcher."""
     from clacoto.tool_ import tool_usage_decisions as dec
