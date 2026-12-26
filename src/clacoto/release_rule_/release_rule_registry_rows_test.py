@@ -18,11 +18,13 @@ def test_registry_rows_have_folder_breaks(tmp_path):
                              claude_home=str(fix['claude'])), 'registry_rows_have_folder')
 
 def _assert_ok(res):
+    """Deliberate duplicate: the same check in every rule test file."""
     assert res['ok'], res
     assert all(one['status'] == 'ok' for one in res['rules'])
 
 
 def _assert_stop(res, name):
+    """Deliberate duplicate: the same check in every rule test file."""
     row = _rule(res, name)
     assert row['status'] == 'stop', row
     assert row['findings'], row

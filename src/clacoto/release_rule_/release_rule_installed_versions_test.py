@@ -73,11 +73,13 @@ def test_installed_versions_match_list_ignores_the_bootstrap_packages(tmp_path):
                            claude_home=str(fix['claude'])))
 
 def _assert_ok(res):
+    """Deliberate duplicate: the same check in every rule test file."""
     assert res['ok'], res
     assert all(one['status'] == 'ok' for one in res['rules'])
 
 
 def _assert_stop(res, name):
+    """Deliberate duplicate: the same check in every rule test file."""
     row = _rule(res, name)
     assert row['status'] == 'stop', row
     assert row['findings'], row

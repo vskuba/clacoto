@@ -288,49 +288,49 @@ call `deploy_lint --machine`.
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          153bfcab
+page          c549230e
 deploy_lint   05a17241
 release_rule_api 6f179661  unverified
+release_rule_api_levels e482ff81  unverified
+release_rule_bak_units ba88ab45  unverified
 release_rule_base 16b9aa06  unverified
+release_rule_changelog_entry a26913a1  unverified
+release_rule_core_data_folder acf4bf78  unverified
+release_rule_core_pins 425b1adc  unverified
+release_rule_current_generation a74688cd  unverified
+release_rule_current_moved 491e11f2  unverified
+release_rule_dropins aa5e3dac  unverified
+release_rule_entry_points 936063b2  unverified
 release_rule_env 1efb16c9  unverified
+release_rule_floors c6a33f0d  unverified
 release_rule_generation bbcdb89d  unverified
+release_rule_git_pins b94750d2  unverified
+release_rule_holders 2bab3323  unverified
+release_rule_installed_copies 8807f107  unverified
+release_rule_installed_versions fb39e68b  unverified
+release_rule_masked_units 7de79d0a  unverified
+release_rule_package_declarations b9bca5df  unverified
 release_rule_packages fa323ffc  unverified
 release_rule_pins 8017701d  unverified
-release_rule_service d176b4e2  unverified
-release_rule_service_live 3ba412b7  unverified
-release_rule_api_levels 7d8456a7  unverified
-release_rule_bak_units 9bfc66ad  unverified
-release_rule_changelog_entry a26913a1  unverified
-release_rule_core_data_folder 2013ae23  unverified
-release_rule_core_pins 88cc2949  unverified
-release_rule_current_generation a74688cd  unverified
-release_rule_current_moved 36590dcb  unverified
-release_rule_dropins 7218ce6a  unverified
-release_rule_entry_points 7328b0d6  unverified
-release_rule_floors c6a33f0d  unverified
-release_rule_git_pins b94750d2  unverified
-release_rule_holders cf18ff76  unverified
-release_rule_installed_copies 3f325fef  unverified
-release_rule_installed_versions fb39e68b  unverified
-release_rule_masked_units e535b9e6  unverified
-release_rule_package_declarations b9bca5df  unverified
 release_rule_plugin_copies e4a6b61c  unverified
-release_rule_plugin_keep 165c8411  unverified
+release_rule_plugin_keep 74ba6bf8  unverified
 release_rule_previous_generation d17b3809  unverified
-release_rule_registry_rows 75f261a5  unverified
+release_rule_registry_rows e2cabb3b  unverified
 release_rule_release_lists 1b8639ad  unverified
-release_rule_release_tree e0e925e8  unverified
+release_rule_release_tree 660f2868  unverified
 release_rule_runtime_paths 46efd5d4  unverified
-release_rule_script_names 3b2ca37a  unverified
-release_rule_service_active f7cd1ee9  unverified
+release_rule_script_names 41fa6f5e  unverified
+release_rule_service d176b4e2  unverified
+release_rule_service_active d8e1ba25  unverified
 release_rule_service_declarations 566a62a9  unverified
-release_rule_service_health 2ae9c995  unverified
-release_rule_service_runtime 991a17d9  unverified
-release_rule_service_units eb745935  unverified
+release_rule_service_health bfdc1676  unverified
+release_rule_service_live 3ba412b7  unverified
+release_rule_service_runtime 780c4ddd  unverified
+release_rule_service_units f8f0cf61  unverified
 release_rule_services_current 39118167  unverified
-release_rule_test_commands de763e6b  unverified
+release_rule_test_commands 86510623  unverified
 release_rule_test_helpers ff1bb189  unverified
-release_rule_top_modules 8216300b  unverified
-release_rule_version_tag 534ace35  unverified
+release_rule_top_modules faec98fb  unverified
+release_rule_version_tag bcb8ae6b  unverified
 release_rule_versions 66e34cc1  unverified
 -->

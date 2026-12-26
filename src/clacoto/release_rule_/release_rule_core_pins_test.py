@@ -51,11 +51,13 @@ def test_core_pins_go_ahead_one_by_one(tmp_path, monkeypatch):
             if name == 'core_pins_agree' and stage == 'land'], 'said before the landing, not after it'
 
 def _assert_ok(res):
+    """Deliberate duplicate: the same check in every rule test file."""
     assert res['ok'], res
     assert all(one['status'] == 'ok' for one in res['rules'])
 
 
 def _assert_stop(res, name):
+    """Deliberate duplicate: the same check in every rule test file."""
     row = _rule(res, name)
     assert row['status'] == 'stop', row
     assert row['findings'], row

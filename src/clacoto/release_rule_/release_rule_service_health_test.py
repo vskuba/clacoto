@@ -34,11 +34,13 @@ def test_service_health_live_breaks(tmp_path, monkeypatch):
                for one in _rule(res, 'service_health_live')['findings'])
 
 def _assert_ok(res):
+    """Deliberate duplicate: the same check in every rule test file."""
     assert res['ok'], res
     assert all(one['status'] == 'ok' for one in res['rules'])
 
 
 def _assert_stop(res, name):
+    """Deliberate duplicate: the same check in every rule test file."""
     row = _rule(res, name)
     assert row['status'] == 'stop', row
     assert row['findings'], row

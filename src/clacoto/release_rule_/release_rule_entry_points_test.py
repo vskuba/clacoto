@@ -64,11 +64,13 @@ def test_entry_points_exist_finds_a_mapped_package_directory(tmp_path):
     _assert_ok(deploy_lint(str(root)))
 
 def _assert_ok(res):
+    """Deliberate duplicate: the same check in every rule test file."""
     assert res['ok'], res
     assert all(one['status'] == 'ok' for one in res['rules'])
 
 
 def _assert_stop(res, name):
+    """Deliberate duplicate: the same check in every rule test file."""
     row = _rule(res, name)
     assert row['status'] == 'stop', row
     assert row['findings'], row

@@ -45,11 +45,13 @@ def test_version_agrees_treats_pep440_equivalent_versions_as_one(tmp_path):
     _assert_ok(deploy_lint(str(root)))
 
 def _assert_ok(res):
+    """Deliberate duplicate: the same check in every rule test file."""
     assert res['ok'], res
     assert all(one['status'] == 'ok' for one in res['rules'])
 
 
 def _assert_stop(res, name):
+    """Deliberate duplicate: the same check in every rule test file."""
     row = _rule(res, name)
     assert row['status'] == 'stop', row
     assert row['findings'], row

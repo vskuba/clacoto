@@ -28,11 +28,13 @@ def test_plugin_copies_within_keep_breaks(tmp_path):
     assert _rule(res, 'plugin_copies_within_keep')['status'] == 'ok'
 
 def _assert_ok(res):
+    """Deliberate duplicate: the same check in every rule test file."""
     assert res['ok'], res
     assert all(one['status'] == 'ok' for one in res['rules'])
 
 
 def _assert_stop(res, name):
+    """Deliberate duplicate: the same check in every rule test file."""
     row = _rule(res, name)
     assert row['status'] == 'stop', row
     assert row['findings'], row
