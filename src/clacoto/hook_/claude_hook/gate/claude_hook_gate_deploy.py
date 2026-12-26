@@ -327,6 +327,16 @@ def claude_hook_gate_deploy_marks(command) -> str:
     return _mark_of(str(command or ''))
 
 
+def claude_hook_gate_deploy_format(verdict) -> str:
+    """The note for the agent: why the deploy did not go and what to do, drawn plain.
+
+    Search: deploy held note what to fix, commit is not checked note, valve named
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(_claude_hook_gate_deploy_agent_widget(verdict))
+
+
 def _deploy_mark_subject(why: str) -> str:
     """The deploy mark from the verdict's decision line, or `deploy` when unparsed."""
     found = re.search(r'^deploy mark: (.+?) \(repository ', str(why or ''))
@@ -382,16 +392,6 @@ def _claude_hook_gate_deploy_agent_widget(verdict) -> 'Widget':
                   'Set in the session environment, the variable works too.'),
     ]
     return Widget(state='report' if verdict.get('checked') else 'unchecked', parts=tuple(parts))
-
-
-def claude_hook_gate_deploy_format(verdict) -> str:
-    """The note for the agent: why the deploy did not go and what to do, drawn plain.
-
-    Search: deploy held note what to fix, commit is not checked note, valve named
-    """
-    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
-
-    return widget_plain(_claude_hook_gate_deploy_agent_widget(verdict))
 
 
 def _root_of(text: str, cwd) -> str:
