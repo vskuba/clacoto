@@ -58,7 +58,7 @@ above change into the hook rules of `docs/rule/pattern_hook.md` (the registratio
 `--profile hook` forces the hook folder grammar over a tree):
 
 * `hook_registry` — the module carries the `HOOK` card (`event`, `matcher`, `kind`, `budget_ms`);
-* `hook_valve` — a gate names the env that mutes it, `CLAUDE_GATE_<WHAT>_PASS`;
+* `hook_valve` — a gate names the env that mutes it, `CLAUDE_HOOK_<WHAT>_PASS`;
 * `hook_name` — the name prefix says the kind the card says;
 * `hook_func` — the module exposes `<file stem>(event: dict) -> dict`, which is what a dispatcher
   of one process per event can import and call;
@@ -389,7 +389,8 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_SHAPE: 'the module needs a `HOOK` card — `event`, `matcher`, `kind`, '
                           '`budget_ms` (docs/rule/pattern_hook.md)',
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
-                          'gate: `CLAUDE_GATE_<WHAT>_PASS`',
+                          'gate: `CLAUDE_HOOK_<WHAT>_PASS` (the old `CLAUDE_GATE_<WHAT>_PASS` '
+                          'spelling still answers, for add-ons)',
     CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
                          'an extension `claude_<name>_gate_*` is a gate, '
                          'the card `kind` says the rest — a core hook carries no kind in its name',
@@ -2139,7 +2140,8 @@ def _hook_card_checks(tree, card: dict, node, path: Path, change: dict) -> list:
             out.append(_at(str(path), line, 'HOOK', CODE_LINT_HOOK_VALVE, None,
                            CODE_LINT_HINTS[CODE_LINT_HOOK_VALVE] + ' — the card has no `valve`',
                            level))
-        elif not (isinstance(value, str) and value.startswith('CLAUDE_GATE_')
+        elif not (isinstance(value, str) and (value.startswith('CLAUDE_HOOK_')
+                  or value.startswith('CLAUDE_GATE_'))
                   and value.endswith('_PASS')):
             out.append(_at(str(path), valve.lineno, 'HOOK', CODE_LINT_HOOK_VALVE, None,
                            CODE_LINT_HINTS[CODE_LINT_HOOK_VALVE] + f' — the card says {value!r}',

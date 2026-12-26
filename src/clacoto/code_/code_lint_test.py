@@ -2419,6 +2419,16 @@ def test_hook_gate_valve_named_otherwise_is_reported(tmp_path):
     assert len(found) == 1 and 'DEPLOY_GATE_OK' in found[0]['what']
 
 
+def test_hook_gate_valve_new_and_old_spellings_are_quiet(tmp_path):
+    """`CLAUDE_HOOK_<WHAT>_PASS` is the valve now; the old `CLAUDE_GATE_` spelling still passes."""
+    for valve in ('CLAUDE_HOOK_DEPLOY_PASS', 'CLAUDE_GATE_DEPLOY_PASS'):
+        spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
+            f"HOOK = {{'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', "
+            f"'budget_ms': 200, 'valve': '{valve}'}}", '        return {}\n'))
+
+        assert [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_VALVE] == []
+
+
 def test_hook_name_says_another_kind_than_the_card(tmp_path):
     """An extension `gate_` prefix is the reader's first word about what stops a call; a card
     saying `show` there means either the name or the card lies. A core hook carries no kind
