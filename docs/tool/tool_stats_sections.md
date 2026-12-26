@@ -253,23 +253,7 @@ deploy duration or reasoned failures.
 
 ## 12. Section plugins
 
-A base section is one file of one shape: `src/clacoto/tool_/section/tool_stats_{section}_section.py`
-carries exactly two public functions — `tool_stats_{section}_section_define(show_queries)` (the
-definition, moved unchanged from the old `_tool_stats_sections` list) and
-`tool_stats_{section}_section_collect(run)` (writes its numbers into `run.data`/`run.items` from
-the present collectors). A section never imports another section; day-only behaviour is decided
-inside it from `run.hourly`. `TOOL_STATS_SECTIONS` in `tool_stats_section_order.py` is the one list
-naming every section in report order; `tool_stats.py` prepares the inputs, runs the shared row
-preparation once, walks the list twice (day pass, then the rolling-hour pass over the same
-collectors with `bucket_key` set), merges the hour buckets, caps the items and adds the extension
-sections — it knows no section by name. A new section is a new file plus one line in the list.
-The shared inputs of one pass are the `StatsRun` dataclass in `tool_stats_section.py` (fields
-only); the shared event and journal bucketing in `tool_stats_section_rows.py` runs once per pass,
-before the list (overview, tools, search, hooks and deploy read those buckets; the tokens feed
-follows, before the list). Section-owned finishing steps (tool use meta, retro decisions, the
-slots state, the lint note) run after the merge, the extension sections and `data_first`, through
-`run.finishers`. The `.lekalo14/stats.yaml` patterns pin the shape under the `stats_sections`
-design pattern of kind `plugin`.
+How a section is written, one file of one shape: [tool_stats_section.md](tool_stats_section.md).
 
 ## 13. Extensions and privacy
 
@@ -282,7 +266,6 @@ id stays the base's page. The report is local: query texts are in the model unle
 
 ```bash
 cct stats 7d --json > /tmp/clacoto-sections.json
-PYTHONPATH=. python3 -m pytest src/clacoto/tool_/section/tool_stats_section_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_lint_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_memory_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_recipes_test.py -q
@@ -295,7 +278,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a6340837
+page          6b2e8d37
 tool_stats_events d2f30d2b
 tool_stats_lekalo14 4d4bad2e
 tool_stats_lint 431240d5

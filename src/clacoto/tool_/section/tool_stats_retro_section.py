@@ -1,7 +1,7 @@
 """Definition and collection of the retro report section.
 
 Search: retro stats section definition and collection.
-Documentation: tool_stats_sections
+Documentation: tool_stats_section
 """
 from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET,

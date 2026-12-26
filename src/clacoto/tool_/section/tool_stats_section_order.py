@@ -1,7 +1,7 @@
 """The ordered list of the report's section plugins: present report order, one entry per file.
 
 Search: stats section list, report section order, section plugin registry.
-Documentation: tool_stats_sections
+Documentation: tool_stats_section
 """
 
 TOOL_STATS_SECTIONS = [
