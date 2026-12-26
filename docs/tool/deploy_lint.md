@@ -208,20 +208,71 @@ row for every rule of that mode.
 
 ## 8. Tests and the rule table
 
-`deploy_lint_test.py` holds one good case and at least one breaking case per rule.
-`test_every_rule_has_a_breaking_test` asserts that the rule-name set equals the `BREAKING`
-map, not that every failure path of a rule has its own test. The two real-release tests use the
+Each rule has its own file in `src/clacoto/release_rule_/`: one rule, one
+`def release_rule_<name>(context)`, with only the private helpers and constants it uses, and a
+`release_rule_<name>_test.py` beside it keeping the old test function names. A rule file never
+imports another rule. What several rules share lives in `release_part_*` files, told apart from
+rules by the first word: `release_part_base` (findings, versions, module lookups),
+`release_part_env`, `release_part_service`, `release_part_service_live`, `release_part_pins`,
+`release_part_packages`, `release_part_generation` and `release_part_api`, the last holding
+`_LINT_API_LEVELS`, the table edited by hand on every API change. The old
+`deploy_lint_repo` and `deploy_lint_machine` files are gone; `deploy_lint` keeps only the
+public functions, the format, the command and the one table of rules in their present order
+with their present stages: `(name, scope, stage, function, waits_for)`. The design pattern is
+`release_rule` of kind `specification` in `.lekalo14/release_rule.yaml` and
+`.lekalo14/design_patterns.yaml`. The old rule name is the report name, unchanged; the file is
+the short noun phrase for it:
+
+| Rule | File |
+|---|---|
+| `version_agrees` | `release_rule_versions` |
+| `floors_cover_pins` | `release_rule_floors` |
+| `git_pins_agree` | `release_rule_git_pins` |
+| `core_pins_agree` | `release_rule_core_pins` |
+| `declared_version_has_tag` | `release_rule_version_tag` |
+| `script_names_unique` | `release_rule_script_names` |
+| `entry_points_exist` | `release_rule_entry_points` |
+| `top_modules_unique` | `release_rule_top_modules` |
+| `release_tree_clean` | `release_rule_release_tree` |
+| `min_api_level_agrees` | `release_rule_api_levels` |
+| `services_declare_cleanly` | `release_rule_service_declarations` |
+| `runtime_paths_only_current` | `release_rule_runtime_paths` |
+| `unreleased_version_has_entry` | `release_rule_changelog_entry` |
+| `packages_declare_checks_and_data` | `release_rule_package_declarations` |
+| `rule_holders_exist` | `release_rule_holders` |
+| `tests_started_uniformly` | `release_rule_test_commands` |
+| `current_generation_complete` | `release_rule_current_generation` |
+| `installed_versions_match_list` | `release_rule_installed_versions` |
+| `services_run_current` | `release_rule_services_current` |
+| `service_unit_installed` | `release_rule_service_units` |
+| `service_active` | `release_rule_service_active` |
+| `service_health_live` | `release_rule_service_health` |
+| `service_runtime` | `release_rule_service_runtime` |
+| `previous_generation_complete` | `release_rule_previous_generation` |
+| `release_lists_not_orphaned` | `release_rule_release_lists` |
+| `plugin_copies_match_list` | `release_rule_plugin_copies` |
+| `no_bak_units` | `release_rule_bak_units` |
+| `plugin_copies_within_keep` | `release_rule_plugin_keep` |
+| `registry_rows_have_folder` | `release_rule_registry_rows` |
+| `no_dropin_changes_execstart` | `release_rule_dropins` |
+| `no_masked_unit` | `release_rule_masked_units` |
+| `one_core_data_folder` | `release_rule_core_data_folder` |
+| `current_moved_only_by_release` | `release_rule_current_moved` |
+| `installed_copies_not_newer_than_list` | `release_rule_installed_copies` |
+
+`deploy_lint_test.py` now holds only the table-wide tests (`test_every_rule_has_a_breaking_test`,
+the stage filter and the two real-release tests); the shared fixtures live in
+`release_rule_test_helpers.py`. `test_every_rule_has_a_breaking_test` asserts that the
+rule-name set equals the `BREAKING` map and that each named test exists in its rule file, not
+that every failure path of a rule has its own test. The two real-release tests use the
 `deploy_ship_test_helpers.py` helpers (`_use_real_release_env`) to build a real generation, a
 port service, a timer, two releases so `previous` exists, and a git library in the list; the
 first asserts machine lint is `ok` with every machine rule decided, and the second starts from that
-release for the old-generation and missing-fact stops. The table is the one place a rule is
-registered: `(name, scope, stage, function, waits_for)`. The code is split at the same boundary:
-`deploy_lint_repo` holds the repository rules and their helpers, `deploy_lint_machine` the
-machine rules and their helpers, and `deploy_lint` the one table, report, formatter and CLI.
-The shared file walk, git ref snapshot and process command-line reader come from
-`clacoto_tools`. `deploy_ship_test.py` proves the repository and machine lint rows run
-before the release and the `after` row after the live check; `deploy_ship_audit_test.py` keeps
-the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint --machine`.
+release for the old-generation and missing-fact stops. The shared file walk, git ref snapshot and
+process command-line reader come from `clacoto_tools`. `deploy_ship_test.py` proves the repository
+and machine lint rows run before the release and the `after` row after the live check;
+`deploy_ship_audit_test.py` keeps the status tests. The old `deploy_ship --audit` flag is gone:
+call `deploy_lint --machine`.
 
 ## 9. Adjacent
 
@@ -236,8 +287,49 @@ the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint 
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4ff2eb85
+page          153bfcab
 deploy_lint   05a17241
-deploy_lint_machine 3598ad1e
-deploy_lint_repo 187d10ec
+release_part_api 6f179661  unverified
+release_part_base 16b9aa06  unverified
+release_part_env 1efb16c9  unverified
+release_part_generation bbcdb89d  unverified
+release_part_packages fa323ffc  unverified
+release_part_pins 8017701d  unverified
+release_part_service d176b4e2  unverified
+release_part_service_live 3ba412b7  unverified
+release_rule_api_levels 7d8456a7  unverified
+release_rule_bak_units 9bfc66ad  unverified
+release_rule_changelog_entry a26913a1  unverified
+release_rule_core_data_folder 2013ae23  unverified
+release_rule_core_pins 88cc2949  unverified
+release_rule_current_generation a74688cd  unverified
+release_rule_current_moved 36590dcb  unverified
+release_rule_dropins 7218ce6a  unverified
+release_rule_entry_points 7328b0d6  unverified
+release_rule_floors c6a33f0d  unverified
+release_rule_git_pins b94750d2  unverified
+release_rule_holders cf18ff76  unverified
+release_rule_installed_copies 3f325fef  unverified
+release_rule_installed_versions fb39e68b  unverified
+release_rule_masked_units e535b9e6  unverified
+release_rule_package_declarations b9bca5df  unverified
+release_rule_plugin_copies e4a6b61c  unverified
+release_rule_plugin_keep 165c8411  unverified
+release_rule_previous_generation d17b3809  unverified
+release_rule_registry_rows 75f261a5  unverified
+release_rule_release_lists 1b8639ad  unverified
+release_rule_release_tree e0e925e8  unverified
+release_rule_runtime_paths 46efd5d4  unverified
+release_rule_script_names 3b2ca37a  unverified
+release_rule_service_active f7cd1ee9  unverified
+release_rule_service_declarations 566a62a9  unverified
+release_rule_service_health 2ae9c995  unverified
+release_rule_service_runtime 991a17d9  unverified
+release_rule_service_units eb745935  unverified
+release_rule_services_current 39118167  unverified
+release_rule_test_commands de763e6b  unverified
+release_rule_test_helpers ff1bb189  unverified
+release_rule_top_modules 8216300b  unverified
+release_rule_version_tag 534ace35  unverified
+release_rule_versions 66e34cc1  unverified
 -->

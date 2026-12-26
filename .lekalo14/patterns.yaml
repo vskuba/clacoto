@@ -5,6 +5,7 @@ import:
   - registry.yaml
   - pipeline.yaml
   - precheck.yaml
+  - release_rule.yaml
   - widget.yaml
   - proof_sample.yaml
   - config.yaml

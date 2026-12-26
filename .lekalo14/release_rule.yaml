@@ -1,0 +1,25 @@
+# Deploy lint: one release rule in one file, a specification that says what does not satisfy it.
+# A new rule is a new file `release_rule_<name>.py` and one line in the table of `deploy_lint.py`.
+# The helpers several rules share live in `release_part_<name>.py` files, never in a rule file.
+release_rule_file:
+  description: "One release rule, it answers with findings when it does not hold"
+  files: "{home}/{package}/release_rule_/release_rule_{rule}.py"
+  except:
+    - "**/*_test.py"
+    - "**/*_test_helpers.py"
+  code:
+    contain: ["def release_rule_{rule}(context):"]
+    not_contain: ["*from clacoto.release_rule_.release_rule_*"]
+
+release_rule_table:
+  description: "The ordered table of the release rules, with scope, stage and waits_for"
+  files: "{home}/{package}/deploy_/deploy_lint.py"
+  code:
+    contain: ["_DEPLOY_LINT_RULES = (*", "release_rule_*"]
+
+release_part:
+  description: "What several release rules share: findings, versions, pins, service readings"
+  files: "{home}/{package}/release_rule_/release_part_{part}.py"
+  except: "**/*_test.py"
+  code:
+    contain: ["def _lint_*"]

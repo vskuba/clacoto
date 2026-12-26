@@ -53,6 +53,14 @@ widget:
     - widget_draw_plain
     - widget_escape*
 
+release_rule:
+  description: A release rule is one specification in one file, saying what does not satisfy it
+  kind: specification
+  patterns:
+    - release_rule_file+
+    - release_rule_table
+    - release_part*
+
 stats_sections:
   description: A report section is one plugin file; the base walks the list and names no section
   kind: plugin
