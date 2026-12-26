@@ -283,7 +283,6 @@ def claude_hook_policy_forget(key, seen_path) -> None:
 # Old names for released add-ons, until the next release: the alias finder answers the
 # old `gate.claude_hook_gate` address with this module, and the old function names
 # live here as rebinds of the current ones.
-claude_hook_gate_valve_names = claude_hook_policy_valve_names
 claude_hook_gate_off = claude_hook_policy_off
 claude_hook_gate_command_valve = claude_hook_policy_command_valve
 claude_hook_gate_spot = claude_hook_policy_spot
