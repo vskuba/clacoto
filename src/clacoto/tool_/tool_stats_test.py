@@ -22,7 +22,7 @@ from clacoto.tool_.tool_stats import (TOOL_STATS_MODEL_VERSION,
                                _tool_stats_aggregate, _tool_stats_anon_key,
                                _tool_stats_delta, _tool_stats_family_days,
                                _tool_stats_interval_days,
-                               _tool_stats_interval_label,
+                               _tool_stats_interval_label, _tool_stats_origin_resolver,
                                _tool_stats_previous_days, _tool_stats_project_for_cwd,
                                _tool_stats_quantile, _tool_stats_sections,
                                _tool_stats_tool_label, _tool_stats_top_words, _tool_stats_words,
@@ -2485,3 +2485,10 @@ def _installed_project(root):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text('', encoding='utf-8')
     subprocess.run(['git', 'init', '-q', str(root)], check=True)
+
+
+def test_a_universal_tool_is_universal_in_every_environment():
+    """A run named by the universal package is a layer tool even when the inventory lacks it."""
+    classify = _tool_stats_origin_resolver(set())
+    assert classify('clacoto_tools.web_.web_shot', 'clacoto_tools.web_.web_shot') == 'layer'
+    assert classify('acme_.acme_report', 'acme_.acme_report') == 'project'

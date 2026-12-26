@@ -420,6 +420,9 @@ TOOL_STATS_RENDERER_HINT = ('The HTML report is rendered by a stats renderer ext
                             'rerun with `--html OUT`. '
                             'The terminal summary above and `cct stats --json` work without it.')
 
+# The universal tools package: a run named by it is a universal tool in every environment.
+_TOOL_STATS_UNIVERSAL_PREFIX = 'clacoto_tools.'
+
 
 def tool_stats_collect(days: int = TOOL_STATS_DEFAULT_DAYS, project: str = '', root: str = '',
                        now: float = 0.0, usage_path: str = '', recipes_path: str = '',
@@ -1957,8 +1960,9 @@ def _tool_stats_origin_resolver(modules: set):
 
     Search: tool origin layer project extension, classify run origin, extension tool namespaces.
 
-    Layer: the base inventory modules (and the `clacoto.` prefix). Extension: the module
-    addresses of the discovered extension tool roots — the one resolver the search uses
+    Layer: the base inventory modules, the `clacoto.` prefix and the `clacoto_tools.` prefix (the
+    universal tools package: its name says it, whatever inventory this environment sees).
+    Extension: the module addresses of the discovered extension tool roots — the one resolver the search uses
     (`tool_find_roots_extension_rows`: the `clacoto.extensions` entry points ∪ the installed
     plugins' sidecar roots, the plugin mode the hourly refresh runs in).
     A historical prefix is peeled segment by segment: `claude_.session.X` graduated into the
@@ -2010,7 +2014,7 @@ def _tool_stats_origin_resolver(modules: set):
         pass
 
     def classify(raw: str, key: str) -> str:
-        if raw.startswith(TOOL_USAGE_LAYER_PREFIX):
+        if raw.startswith((TOOL_USAGE_LAYER_PREFIX, _TOOL_STATS_UNIVERSAL_PREFIX)):
             return 'layer'
         parts = key.split('.')
         for i in range(len(parts)):
