@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_service as dsvc
 import clacoto.deploy_.deploy_service_live as dlive
 import clacoto.deploy_.deploy_service_snapshot as dsnap

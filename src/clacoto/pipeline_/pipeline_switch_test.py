@@ -12,7 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.pipeline_.pipeline_switch_time as switch_time
+import clacoto.pipeline_.pipeline_step_switch as dswitch
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_service_live as dlive
 import clacoto.deploy_.deploy_service_snapshot as dsnap
@@ -126,7 +127,7 @@ def _case_build_times_out(tmp_path, monkeypatch):
         got = old_build(data, payload, timeout=timeout)
         clock['now'] += dl.DEPLOY_SHIP_BUILD_TIMEOUT + 1
         return got
-    monkeypatch.setattr(dw, 'time', SimpleNamespace(
+    monkeypatch.setattr(switch_time, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'],
         sleep=lambda seconds: clock.__setitem__('now', clock['now'] + seconds)))
     monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', slow_build)
@@ -165,7 +166,7 @@ def _case_previous_generation_missing(tmp_path, monkeypatch):
 def _case_lock_replaced(tmp_path, monkeypatch):
     def still(*args, **kwargs):
         return 'the lock file was replaced by another process'
-    monkeypatch.setattr(dw, '_ship_release_lock_still', still)
+    monkeypatch.setattr(dswitch, '_ship_release_lock_still', still)
     repo, claude, go = _world(tmp_path, monkeypatch)
     data = ds._ship_data_dir('', claude)
     before = ds._ship_current_stamp(data)
@@ -184,7 +185,7 @@ def _case_switch_late(tmp_path, monkeypatch):
     repo, claude, go, data, _first = _both(tmp_path, monkeypatch)
     _bump(repo)
     clock = {'now': 0.0}
-    monkeypatch.setattr(dw, 'time', SimpleNamespace(
+    monkeypatch.setattr(switch_time, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'],
         sleep=lambda seconds: clock.__setitem__('now', clock['now'] + seconds)))
     real = dl.claude_plugin_venv_release_switch

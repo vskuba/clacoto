@@ -3,13 +3,14 @@
 Search: switch release environment, release lock replaced, switch timeout.
 Documentation: pipeline
 """
-import time
+from clacoto.pipeline_ import pipeline_switch_time
 from pathlib import Path
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_ship_release import (
     DEPLOY_SHIP_RELEASE_DIR,
     DEPLOY_SHIP_RELEASE_LOCK,
     DEPLOY_SHIP_VENVS_DIR,
+    _ship_release_lock_still,
 )
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
@@ -27,7 +28,7 @@ def pipeline_step_switch(run) -> str:
 
 def _ship_switch_step(run):
     """Move `current`; a switch timeout asks the caller to roll back after the link moved."""
-    started = time.monotonic()
+    started = pipeline_switch_time.pipeline_switch_time_monotonic()
     main, data_dir, payload, stamp = run.main, run.data_dir, run.payload, run.stamp
     previous_stamp = run.previous_stamp
     if previous_stamp and (Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{previous_stamp}.json').is_file() \
@@ -39,7 +40,7 @@ def _ship_switch_step(run):
         run.res['error'] = message
         run.res['release'].update(result='failed')
         raise PipelineStop(message, reason='previous_missing')
-    lock_error = deploy_ship_release._ship_release_lock_still(
+    lock_error = _ship_release_lock_still(
         run.lock_handle, Path(data_dir) / DEPLOY_SHIP_RELEASE_LOCK)
     if lock_error:
         deploy_ship_release._ship_release_mark(data_dir, payload, 'failed', lock_error)
@@ -77,7 +78,7 @@ def _ship_switch_step(run):
     deploy_ship_release._ship_write_release(data_dir, payload)
     run.switch_previous = switch_previous
     run.switched = True
-    if time.monotonic() - started > deploy_ship_release._ship_timeout(run.profile, 'switch'):
+    if pipeline_switch_time.pipeline_switch_time_monotonic() - started > deploy_ship_release._ship_timeout(run.profile, 'switch'):
         # The link already moved, so the slowness is an after-switch failure: go through
         # the rollback instead of leaving `current` on a release marked failed.
         message = f'switch timed out after {deploy_ship_release._ship_timeout(run.profile, "switch"):g} s'

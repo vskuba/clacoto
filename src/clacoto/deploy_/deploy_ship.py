@@ -65,11 +65,7 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_release_stamp,
 )
 from clacoto.deploy_.deploy_ship_pins import deploy_ship_pins, _ship_pins_step
-from clacoto.deploy_.deploy_ship_switch import (
-    _ship_after_switch,
-    _ship_release_flow,
-    _ship_release_lock_acquire,
-)
+from clacoto.pipeline_.pipeline_switch import pipeline_switch_run
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
 from clacoto.pipeline_.pipeline_mark import pipeline_mark_fault, pipeline_mark_read
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
@@ -166,7 +162,7 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
                 res, data, claude_home, 'before', dry_run,
                 release_live=bool(resume or update)):
             return _ship_end(res, log, None, main, base)
-        if not _ship_release_flow(
+        if not pipeline_switch_run(
                 res, log, main, head, profile, data, claude_home, update, dry_run):
             return _ship_end(res, log, None, main, base)
         if res.get('lost_rules'):

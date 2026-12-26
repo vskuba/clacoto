@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.pipeline_.pipeline_switch as psw
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
 from claude_plugin import claude_plugin_venv
@@ -166,7 +166,7 @@ def test_release_reads_its_base_after_taking_the_lock(tmp_path, monkeypatch):
     _commit(other, 'pyproject.toml', other_pyproject.read_text(encoding='utf-8'), 'other bump')
     _git(other, 'push', '-q', 'origin', 'master')
 
-    original = ds._ship_release_lock_acquire
+    original = psw._ship_release_lock_acquire
     fired = [False]
 
     def racing_acquire(data_dir, main, res):
@@ -178,7 +178,7 @@ def test_release_reads_its_base_after_taking_the_lock(tmp_path, monkeypatch):
             assert got['ok'], got['error']
         return original(data_dir, main, res)
 
-    monkeypatch.setattr(dw, '_ship_release_lock_acquire', racing_acquire)
+    monkeypatch.setattr(psw, '_ship_release_lock_acquire', racing_acquire)
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
     assert res['ok'], res['error']

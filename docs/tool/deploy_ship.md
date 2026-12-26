@@ -30,8 +30,9 @@ prepares consumer pin-bump worktree branches after the release, never lands or p
 `deploy_lint --machine` is the read-only machine release audit.
 
 The command is split by job: `deploy_ship` owns the order, report and exit codes;
-`deploy_ship_release` discovers packages, versions, stamp and states; `deploy_ship_switch` builds,
-checks, switches, applies service records and rolls back; `deploy_service`, `deploy_service_snapshot`, `deploy_service_live` and `deploy_service_apply` hold
+`deploy_ship_release` discovers packages, versions, stamp and states; `pipeline_switch` and
+its `pipeline_step_*` modules run the list, build, check, switch, restart, live check, publish,
+cleanup and rollback steps; `deploy_service`, `deploy_service_snapshot`, `deploy_service_live` and `deploy_service_apply` hold
 the service records, snapshots, live checks and unit application; `deploy_package_checks` runs the
 package-declared working checks and the old-reads-new data proof in temporary homes;
 `deploy_ship_pins` prepares consumer pins; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
@@ -188,7 +189,7 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0bd5ac86
+page          41c06f65
 checks        02d169cd
 data          ab850fb4
 deploy_package_checks be4ae629
@@ -200,6 +201,5 @@ deploy_ship   18059f58
 deploy_ship_audit 21b5c1a8
 deploy_ship_pins b1f9916d
 deploy_ship_release 5498fd7d
-deploy_ship_switch fd7032b3
 deploy_ship_test_helpers e07a78c3
 -->

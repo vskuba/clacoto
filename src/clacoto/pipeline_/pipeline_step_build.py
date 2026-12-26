@@ -3,7 +3,7 @@
 Search: build release environment, release build timeout, build release list.
 Documentation: pipeline
 """
-import time
+from clacoto.pipeline_ import pipeline_switch_time
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
@@ -27,7 +27,7 @@ def pipeline_step_build(run) -> str:
 
 def _ship_build_step(run):
     """Build one release list and mark it built; stop with build_failed or build_timeout."""
-    started = time.monotonic()
+    started = pipeline_switch_time.pipeline_switch_time_monotonic()
     if run.main:
         run.log.write(f'# build release {run.stamp}')
     timeout = deploy_ship_release._ship_timeout(run.profile, 'build')
@@ -40,14 +40,14 @@ def _ship_build_step(run):
         build = {'ok': False, 'error': f'builder returned {type(build).__name__}'}
     if build.get('ok') is not True:
         message = build.get('error') or 'release environment build failed'
-        if time.monotonic() - started > timeout:
+        if pipeline_switch_time.pipeline_switch_time_monotonic() - started > timeout:
             message = f'build timed out after {timeout:g} s: {message}'
         deploy_ship_release._ship_release_mark(run.data_dir, run.payload, 'failed', message)
         run.res['error'] = message
         run.res['release'].update(result='failed')
         raise PipelineStop(message, tail=str(build.get('log') or message),
                            reason='build_failed')
-    build_sec = time.monotonic() - started
+    build_sec = pipeline_switch_time.pipeline_switch_time_monotonic() - started
     if build_sec > timeout:
         message = (f'build timed out after {timeout:g} s '
                    f'(builder returned after {build_sec:.1f} s)')

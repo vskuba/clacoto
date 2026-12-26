@@ -15,7 +15,6 @@ import time
 from pathlib import Path
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 
 _STEPS = ('release_list', 'build', 'check', 'switch', 'restart', 'live_check', 'publish')
@@ -29,8 +28,13 @@ for one in (root, root / 'src', root / 'scripts', root / 'hooks', root / 'clacot
     if str(one) not in sys.path:
         sys.path.insert(0, str(one))
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
+import clacoto.pipeline_.pipeline_step_check as dcheck
+import clacoto.pipeline_.pipeline_step_cleanup as dcleanup
+import clacoto.pipeline_.pipeline_step_list as dlist
+import clacoto.pipeline_.pipeline_step_publish as dpublish
+import clacoto.pipeline_.pipeline_step_restart as drestart
+import clacoto.pipeline_.pipeline_switch_time as switch_time
 import clacoto.deploy_.deploy_service_apply as dapply
 import clacoto.deploy_.deploy_service_live as dlive
 
@@ -44,7 +48,7 @@ def advance(seconds):
 def fake_sleep(seconds):
     clock['now'] += seconds
 
-dw.time = types.SimpleNamespace(monotonic=lambda: clock['now'], sleep=fake_sleep)
+switch_time.time = types.SimpleNamespace(monotonic=lambda: clock['now'], sleep=fake_sleep)
 
 def gate(stage):
     if not GATE_DIR or not KIND.startswith('kill') or KIND.rsplit('_', 1)[-1] != stage:
@@ -142,7 +146,7 @@ dl.claude_plugin_venv_release_switch = fake_switch
 dl.claude_plugin_venv_probe = fake_probe
 dl.claude_plugin_venv_python_path = lambda data: Path(data) / 'venvs' / 'current' / 'bin' / 'python'
 if STEP == 'release_list':
-    real_ranges = dw._ship_check_ranges
+    real_ranges = dlist._ship_check_ranges
     def ranges(roots, merged):
         if KIND == 'kill_before':
             gate('before')
@@ -152,16 +156,16 @@ if STEP == 'release_list':
         if KIND in ('kill_middle', 'kill_after'):
             gate('after' if KIND == 'kill_after' else 'middle')
         return result
-    dw._ship_check_ranges = ranges
+    dlist._ship_check_ranges = ranges
 
 if STEP == 'check':
-    real_check = dw._ship_check_step
+    real_check = dcheck._ship_check_step
     def check_step(*args, **kwargs):
         result = real_check(*args, **kwargs)
         if KIND == 'kill_after':
             gate('after')
         return result
-    dw._ship_check_step = check_step
+    dcheck._ship_check_step = check_step
 
 if STEP == 'restart':
     real_apply = dapply._ship_service_apply
@@ -177,13 +181,13 @@ if STEP == 'restart':
             gate('middle')
         return result
     dapply._ship_service_apply = apply
-    real_restart = dw._ship_restart_step
+    real_restart = drestart._ship_restart_step
     def restart_step(*args, **kwargs):
         result = real_restart(*args, **kwargs)
         if KIND == 'kill_after':
             gate('after')
         return result
-    dw._ship_restart_step = restart_step
+    drestart._ship_restart_step = restart_step
 
 if STEP == 'live_check':
     real_live = dlive._ship_service_live
@@ -199,16 +203,16 @@ if STEP == 'live_check':
             gate('middle')
         return result
     dlive._ship_service_live = live
-    real_after = dw._ship_after_switch
+    real_after = dcleanup._ship_after_switch
     def after_switch(*args, **kwargs):
         result = real_after(*args, **kwargs)
         if KIND == 'kill_after':
             gate('after')
         return result
-    dw._ship_after_switch = after_switch
+    dcleanup._ship_after_switch = after_switch
 
 if STEP == 'publish':
-    real_run = dw.deploy_integrate_shared_run
+    real_run = dpublish.deploy_integrate_shared_run
     calls = {'seen': False}
     def run(argv, *args, **kwargs):
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'kill_middle':
@@ -218,8 +222,8 @@ if STEP == 'publish':
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'fail':
             return {'rc': 3, 'out': 'matrix publish fault', 'timeout': False}
         return real_run(argv, *args, **kwargs)
-    dw.deploy_integrate_shared_run = run
-    real_publish = dw._ship_publish_step
+    dpublish.deploy_integrate_shared_run = run
+    real_publish = dpublish._ship_publish_step
     def publish_step(*args, **kwargs):
         if KIND == 'kill_before':
             gate('before')
@@ -227,7 +231,7 @@ if STEP == 'publish':
         if KIND == 'kill_after':
             gate('after')
         return result
-    dw._ship_publish_step = publish_step
+    dpublish._ship_publish_step = publish_step
 
 res = ds.deploy_ship(os.environ['SHIP_REPO'], update=True,
                      worktree_root=os.environ['SHIP_WORKTREE_ROOT'],

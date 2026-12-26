@@ -3,10 +3,10 @@
 Search: rollback release, rollback switch, restore service snapshot, rollback plugin note.
 Documentation: pipeline
 """
-import time
+from clacoto.pipeline_ import pipeline_switch_time
 from pathlib import Path
-from clacoto.deploy_ import deploy_plugin, deploy_service_snapshot, deploy_ship_release
-from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_row
+from clacoto.deploy_ import deploy_service_snapshot, deploy_ship_release
+from clacoto.deploy_.deploy_plugin import deploy_plugin_identity, deploy_plugin_installed_info
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR
 from clacoto.pipeline_.pipeline import PipelineStop
 
@@ -17,7 +17,7 @@ def pipeline_step_rollback(run) -> str:
     Search: rollback release, rollback switch, restore service snapshot.
     """
     return _ship_release_rollback(
-        run.res, run.log, run.main, run.data_dir, run.payload, run.claude_home,
+        run, run.res, run.log, run.main, run.data_dir, run.payload, run.claude_home,
         run.rollback_previous, run.rollback_reason, run.profile)
 
 
@@ -26,7 +26,7 @@ def _ship_plugin_state(main, claude_home=None):
     if not main:
         return {}
     try:
-        identity = deploy_plugin.deploy_plugin_identity(main)
+        identity = deploy_plugin_identity(main)
     except Exception:                                # noqa: BLE001 — rollback still reports the rest
         return {}
     if not identity.get('plugin_repo'):
@@ -35,7 +35,7 @@ def _ship_plugin_state(main, claude_home=None):
     if not key:
         return {}
     try:
-        info = deploy_plugin.deploy_plugin_installed_info(main, claude_home)
+        info = deploy_plugin_installed_info(main, claude_home)
     except Exception:                                # noqa: BLE001 — report the plugin key only
         return {'key': key, 'installed': False, 'version': '', 'commit': ''}
     return {'key': key, 'installed': bool(info.get('installed')),
@@ -61,10 +61,10 @@ def _ship_plugin_rollback_note(main, claude_home, env_stamp):
             f'current is {env_stamp}')
 
 
-def _ship_release_rollback(res, log, main, data_dir, payload, claude_home, previous, reason,
-                           profile=None):
+def _ship_release_rollback(run, res, log, main, data_dir, payload, claude_home, previous,
+                           reason, profile=None):
     """Switch back, restore the snapshot and record the rollback row in the release list."""
-    started = time.monotonic()
+    started = pipeline_switch_time.pipeline_switch_time_monotonic()
     if not previous:
         message = f'rollback impossible: there is no previous release ({reason})'
         deploy_ship_release._ship_release_mark(data_dir, payload, 'failed', message)
@@ -98,9 +98,10 @@ def _ship_release_rollback(res, log, main, data_dir, payload, claude_home, previ
             Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{previous}.json'),
         'rolled_back')
     if restore_error:
-        deploy_integrate_shared_row(
-            res, 'rollback_restore', started, 'failed',
-            f'after rollback: {restore_error}', reason='rollback_restore_failed',
-            error=restore_error, tail=restore_error)
+        run.rollback_restore_row = {
+            'step': 'rollback_restore', 'result': 'failed',
+            'sec': round(pipeline_switch_time.pipeline_switch_time_monotonic() - started, 3),
+            'detail': f'after rollback: {restore_error}', 'reason': 'rollback_restore_failed',
+            'error': restore_error, 'tail': restore_error}
     res['error'] = message
     return rolled_back

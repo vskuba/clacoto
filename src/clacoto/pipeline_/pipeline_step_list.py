@@ -4,7 +4,7 @@ Search: release list step, resume after switch, pinned library skip, dry-run uni
 Documentation: pipeline
 """
 import ast
-import time
+from clacoto.pipeline_ import pipeline_switch_time
 from pathlib import Path
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_ship_release import (
@@ -27,7 +27,7 @@ def pipeline_step_list(run) -> str:
 
 def _ship_list_step(run):
     """Prepare the release; return the list line or raise the decision of this state."""
-    started = time.monotonic()
+    started = pipeline_switch_time.pipeline_switch_time_monotonic()
     prepared = deploy_ship_release._ship_release_prepare(
         run.data_dir, run.main, run.head or run.res.get('head', ''), run.claude_home, run.update)
     if not prepared['merged']:

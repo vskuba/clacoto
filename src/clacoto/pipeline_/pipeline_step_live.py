@@ -3,7 +3,7 @@
 Search: live check release, live environment probe, live service health.
 Documentation: pipeline
 """
-import time
+from clacoto.pipeline_ import pipeline_switch_time
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_ import deploy_service_live
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
@@ -24,7 +24,7 @@ def pipeline_step_live(run) -> str:
 
 def _ship_live_step(run):
     """Run the after-switch live probe and mark the step in the release list."""
-    started = time.monotonic()
+    started = pipeline_switch_time.pipeline_switch_time_monotonic()
     env_python = deploy_ship_release._ship_current_python(run.data_dir)
     error = deploy_service_live._ship_environment_probe(
         env_python, run.main, run.profile, post_switch=True)

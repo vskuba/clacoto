@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from pathlib import Path
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.pipeline_.pipeline_switch_time as switch_time
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_service_live as dlive
 import clacoto.deploy_.deploy_service as dsvc
@@ -496,7 +496,7 @@ def _fake_service_clock(monkeypatch):
         clock['now'] += seconds
 
     fake = SimpleNamespace(monotonic=lambda: clock['now'], sleep=fake_sleep)
-    for module in (dw, dsvc, dlive):
+    for module in (switch_time, dsvc, dlive):
         monkeypatch.setattr(module, 'time', fake)
     return sleeps
 

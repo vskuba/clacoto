@@ -7,7 +7,15 @@ from pathlib import Path
 from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.pipeline_.pipeline_step_cleanup as dcleanup
+import clacoto.pipeline_.pipeline_step_check as dcheck
+import clacoto.pipeline_.pipeline_step_list as dlist
+import clacoto.pipeline_.pipeline_step_publish as dpublish
+import clacoto.pipeline_.pipeline_step_restart as drestart
+import clacoto.pipeline_.pipeline_step_rollback as drollback
+import clacoto.pipeline_.pipeline_step_switch as dswitch
+import clacoto.pipeline_.pipeline_switch as psw
+import clacoto.pipeline_.pipeline_switch_time as switch_time
 import clacoto.deploy_.deploy_service as dsvc
 import clacoto.deploy_.deploy_service_apply as dapply
 import clacoto.deploy_.deploy_service_live as dlive
@@ -457,7 +465,7 @@ def test_dry_run_range_exclusion_stops_before_build(tmp_path):
 def test_release_lock_acquire_crash_is_a_release_row(tmp_path, monkeypatch):
     """A lock acquire that raises becomes a release row, not a traceback."""
     repo, _remote = _make_repo(tmp_path)
-    monkeypatch.setattr(dw, '_ship_release_lock_acquire',
+    monkeypatch.setattr(psw, '_ship_release_lock_acquire',
                         lambda *args, **kwargs: (_ for _ in ()).throw(
                             RuntimeError('lock boom')))
 
@@ -515,7 +523,7 @@ def test_probe_red_fails_check_before_any_switch(tmp_path):
 def test_switch_lock_replaced_stops_before_the_link_moves(tmp_path, monkeypatch):
     """A lock another release took stops the switch; current stays absent."""
     repo, _remote = _make_repo(tmp_path)
-    monkeypatch.setattr(dw, '_ship_release_lock_still',
+    monkeypatch.setattr(dswitch, '_ship_release_lock_still',
                         lambda handle, path: 'lock was replaced')
 
     res = _ship(repo, tmp_path, update=True)
@@ -722,14 +730,14 @@ def test_publish_timeout_is_a_publish_failure(tmp_path, monkeypatch):
     _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    real_run = dw.deploy_integrate_shared_run
+    real_run = dpublish.deploy_integrate_shared_run
 
     def run(argv, **kwargs):
         if len(argv) > 2 and argv[1:3] == ['plugin', 'update']:
             return {'rc': None, 'out': 'slow', 'timeout': True}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dpublish, 'deploy_integrate_shared_run', run)
 
     res = _ship(repo, tmp_path, ['feature'], push=True)
 
@@ -749,7 +757,7 @@ def test_publish_stale_commit_after_update_is_named(tmp_path, monkeypatch):
     _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    real_info = dw.deploy_plugin_installed_info
+    real_info = dpublish.deploy_plugin_installed_info
     calls = []
 
     def info(main, claude_home=None):
@@ -759,7 +767,7 @@ def test_publish_stale_commit_after_update_is_named(tmp_path, monkeypatch):
             return {**got, 'installed': True, 'commit': 'a' * 40, 'version': '0.9.0'}
         return got
 
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+    monkeypatch.setattr(dpublish, 'deploy_plugin_installed_info', info)
 
     res = _ship(repo, tmp_path, ['feature'], push=True)
 
@@ -777,7 +785,7 @@ def test_publish_entry_without_commit_or_version_is_named(tmp_path, monkeypatch)
     _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    real_info = dw.deploy_plugin_installed_info
+    real_info = dpublish.deploy_plugin_installed_info
     calls = []
 
     def info(main, claude_home=None):
@@ -787,7 +795,7 @@ def test_publish_entry_without_commit_or_version_is_named(tmp_path, monkeypatch)
             return {**got, 'installed': True, 'commit': '', 'version': ''}
         return got
 
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+    monkeypatch.setattr(dpublish, 'deploy_plugin_installed_info', info)
 
     res = _ship(repo, tmp_path, ['feature'], push=True)
 
@@ -954,7 +962,7 @@ def test_publish_not_installed_after_update_is_named(tmp_path, monkeypatch):
     _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    real_info = dw.deploy_plugin_installed_info
+    real_info = dpublish.deploy_plugin_installed_info
     calls = []
 
     def info(main, claude_home=None):
@@ -964,7 +972,7 @@ def test_publish_not_installed_after_update_is_named(tmp_path, monkeypatch):
             return {**got, 'installed': False, 'commit': '', 'version': ''}
         return got
 
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+    monkeypatch.setattr(dpublish, 'deploy_plugin_installed_info', info)
 
     res = _ship(repo, tmp_path, ['feature'], push=True)
 
@@ -982,7 +990,7 @@ def test_publish_version_stale_after_update_is_named(tmp_path, monkeypatch):
     _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    real_info = dw.deploy_plugin_installed_info
+    real_info = dpublish.deploy_plugin_installed_info
     calls = []
 
     def info(main, claude_home=None):
@@ -992,7 +1000,7 @@ def test_publish_version_stale_after_update_is_named(tmp_path, monkeypatch):
             return {**got, 'installed': True, 'commit': '', 'version': '9.9.9'}
         return got
 
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info', info)
+    monkeypatch.setattr(dpublish, 'deploy_plugin_installed_info', info)
 
     res = _ship(repo, tmp_path, ['feature'], push=True)
 
@@ -2555,9 +2563,9 @@ def test_plugin_only_rollback_has_no_plugin_note(tmp_path, monkeypatch):
     assert first['ok'], first['error']
     data = Path(first['data_dir'])
     _registry(claude, 'clacoto@clacoto', 'b' * 40, '0.2.0')
-    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+    monkeypatch.setattr(drollback, 'deploy_plugin_identity',
                         lambda *args, **kwargs: {'plugin_repo': True, 'key': 'demo'})
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+    monkeypatch.setattr(drollback, 'deploy_plugin_installed_info',
                         lambda *args, **kwargs: {'installed': False, 'home': str(claude),
                                                  'error': '', 'commit': '', 'version': ''})
     _FAKE_RELEASE_FLAGS['live_red'] = True
@@ -2584,7 +2592,7 @@ def test_plugin_identity_exception_still_marks_rolled_back(tmp_path, monkeypatch
     assert first['ok'], first['error']
     old_stamp = ds._ship_current_stamp(Path(first['data_dir']))
     _second_version(repo, remote)
-    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+    monkeypatch.setattr(drollback, 'deploy_plugin_identity',
                         lambda *args, **kwargs: (_ for _ in ()).throw(
                             RuntimeError('identity boom')))
     _FAKE_RELEASE_FLAGS['live_red'] = True
@@ -2610,9 +2618,9 @@ def test_non_plugin_identity_rollback_has_no_plugin_note(tmp_path, monkeypatch):
                            claude_home=claude)
     assert first['ok'], first['error']
     _second_version(repo, remote)
-    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+    monkeypatch.setattr(drollback, 'deploy_plugin_identity',
                         lambda *args, **kwargs: {'plugin_repo': False, 'key': 'demo'})
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+    monkeypatch.setattr(drollback, 'deploy_plugin_installed_info',
                         lambda *args, **kwargs: {'installed': False, 'home': str(claude),
                                                  'error': '', 'commit': '', 'version': ''})
     _FAKE_RELEASE_FLAGS['live_red'] = True
@@ -2635,9 +2643,9 @@ def test_empty_plugin_key_rollback_has_no_plugin_note(tmp_path, monkeypatch):
                            claude_home=claude)
     assert first['ok'], first['error']
     _second_version(repo, remote)
-    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+    monkeypatch.setattr(drollback, 'deploy_plugin_identity',
                         lambda *args, **kwargs: {'plugin_repo': True, 'key': ''})
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+    monkeypatch.setattr(drollback, 'deploy_plugin_installed_info',
                         lambda *args, **kwargs: {'installed': False, 'home': str(claude),
                                                  'error': '', 'commit': '', 'version': ''})
     _FAKE_RELEASE_FLAGS['live_red'] = True
@@ -2660,9 +2668,9 @@ def test_plugin_installed_info_exception_reports_not_installed(tmp_path, monkeyp
                            claude_home=claude)
     assert first['ok'], first['error']
     _second_version(repo, remote)
-    monkeypatch.setattr(dw, 'deploy_plugin_identity',
+    monkeypatch.setattr(drollback, 'deploy_plugin_identity',
                         lambda *args, **kwargs: {'plugin_repo': True, 'key': 'demo'})
-    monkeypatch.setattr(dw, 'deploy_plugin_installed_info',
+    monkeypatch.setattr(drollback, 'deploy_plugin_installed_info',
                         lambda *args, **kwargs: (_ for _ in ()).throw(
                             RuntimeError('info boom')))
     _FAKE_RELEASE_FLAGS['live_red'] = True
@@ -3231,7 +3239,7 @@ def test_switch_previous_result_is_written_before_after_switch(tmp_path, monkeyp
     def die_after_switch(*args, **kwargs):
         raise KeyboardInterrupt('killed in after switch')
 
-    monkeypatch.setattr(dw, '_ship_after_switch', die_after_switch)
+    monkeypatch.setattr(dcleanup, '_ship_after_switch', die_after_switch)
     with pytest.raises(KeyboardInterrupt):
         ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                        claude_home=claude)
@@ -3296,7 +3304,7 @@ def _port_health(monkeypatch, version, name=None):
 def _no_sleep(monkeypatch):
     """Make the switch's time seam skip sleeps while keeping the real clock."""
     clock = SimpleNamespace(monotonic=time.monotonic, sleep=lambda seconds: None)
-    for module in (dw, dsvc, dlive):
+    for module in (switch_time, dsvc, dlive):
         monkeypatch.setattr(module, 'time', clock)
 
 

@@ -36,6 +36,8 @@ halves (exit 1). Nothing is landed, pushed, switched or restarted, and the live 
 | switch | `publish`, `pipeline_step_publish` | update the installed plugin copies after the machine runs the new release |
 | switch | `rollback`, `pipeline_step_rollback` | switch back to the previous generation and restore the saved service units |
 | switch | `cleanup`, `pipeline_step_cleanup` | the old plugin environments after a green release |
+| switch | `pipeline_switch`, `PipelineSwitch` | run the switch list under the release lock and make the one rollback decision |
+| switch | `pipeline_switch_time`, `time` | the clock the switch pipeline and its steps share |
 
 The halves are the branches of `pipeline_run`: a failed step ends its own branch only. When the landing
 settles a conflict, its result is another state than the plain picks, and the installation is checked
@@ -79,7 +81,7 @@ What the steps share stands in `PipelineRelease`; a step writes only its own fie
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6c73c4d6
+page          39edee06
 pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
@@ -98,4 +100,6 @@ pipeline_step_rollback c8285730  unverified
 pipeline_step_services 2af8173b  unverified
 pipeline_step_switch 3052faaa  unverified
 pipeline_step_versions b7f1dbd8  unverified
+pipeline_switch 39658390  unverified
+pipeline_switch_time b5d79b1d  unverified
 -->

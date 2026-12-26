@@ -3,7 +3,7 @@
 Search: check release environment, package checks, service snapshot check.
 Documentation: pipeline
 """
-import time
+from clacoto.pipeline_ import pipeline_switch_time
 from pathlib import Path
 from clacoto.deploy_ import deploy_package_checks
 from clacoto.deploy_ import deploy_service
@@ -34,7 +34,7 @@ def pipeline_step_check(run) -> str:
 
 def _ship_check_step(run):
     """Run the release checks and write the services snapshot into the release list."""
-    started = time.monotonic()
+    started = pipeline_switch_time.pipeline_switch_time_monotonic()
     error, records = deploy_service_live._ship_check_environment(
         run.env_python, run.payload, run.profile, run.main, run.log)
     if not error:

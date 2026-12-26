@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.deploy_.deploy_ship_pins as dp
 from claude_plugin import claude_plugin_venv

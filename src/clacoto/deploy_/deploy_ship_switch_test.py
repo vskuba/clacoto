@@ -10,7 +10,11 @@ from pathlib import Path
 from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.deploy_.deploy_ship_switch as dw
+import clacoto.deploy_.deploy_ship_release as dl
+import clacoto.pipeline_.pipeline_step_cleanup as dcleanup
+import clacoto.pipeline_.pipeline_step_publish as dpublish
+import clacoto.pipeline_.pipeline_step_switch as dswitch
+import clacoto.pipeline_.pipeline_switch_time as switch_time
 import clacoto.deploy_.deploy_service_apply as dapply
 import clacoto.deploy_.deploy_service_live as dlive
 import clacoto.deploy_.deploy_service_snapshot as dsnap
@@ -62,7 +66,7 @@ def test_build_overrun_names_the_build_step_and_marks_the_list_failed(tmp_path, 
         clock['now'] += dl.DEPLOY_SHIP_BUILD_TIMEOUT + 1
         return got
 
-    monkeypatch.setattr(dw, 'time', SimpleNamespace(
+    monkeypatch.setattr(switch_time, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'], sleep=lambda seconds: clock.__setitem__(
             'now', clock['now'] + seconds)))
     monkeypatch.setattr(dl, 'claude_plugin_venv_release_build', slow_build)
@@ -516,7 +520,7 @@ def test_real_release_resume_after_interruption_finishes_live(tmp_path, monkeypa
     _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', pyproject.read_text(encoding='utf-8'), 'second version')
     _git(repo, 'push', '-q', 'origin', 'master')
-    original = ds._ship_after_switch
+    original = dcleanup._ship_after_switch
     calls = {'count': 0}
 
     def interrupt_once(*args, **kwargs):
@@ -525,7 +529,7 @@ def test_real_release_resume_after_interruption_finishes_live(tmp_path, monkeypa
             raise RuntimeError('interrupted after switch')
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(dw, '_ship_after_switch', interrupt_once)
+    monkeypatch.setattr(dcleanup, '_ship_after_switch', interrupt_once)
     interrupted = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                                  claude_home=claude)
     assert not interrupted['ok']
@@ -999,7 +1003,7 @@ def test_a_slow_publish_that_finished_is_published(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_TOOL_LOG', str(tmp_path / 'tool.log'))
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    clock, limits, real_run = {'now': 0.0}, [], dw.deploy_integrate_shared_run
+    clock, limits, real_run = {'now': 0.0}, [], dpublish.deploy_integrate_shared_run
 
     def slow_run(argv, *args, **kwargs):
         if argv[:2] == ['claude', 'plugin']:
@@ -1007,8 +1011,8 @@ def test_a_slow_publish_that_finished_is_published(tmp_path, monkeypatch):
             limits.append(kwargs['timeout'])
         return real_run(argv, *args, **kwargs)
 
-    monkeypatch.setattr(dw, 'time', SimpleNamespace(monotonic=lambda: clock['now'], sleep=lambda seconds: None))
-    monkeypatch.setattr(dw, 'deploy_integrate_shared_run', slow_run)
+    monkeypatch.setattr(switch_time, 'time', SimpleNamespace(monotonic=lambda: clock['now'], sleep=lambda seconds: None))
+    monkeypatch.setattr(dpublish, 'deploy_integrate_shared_run', slow_run)
     done = ds.deploy_ship(repo, ['feature'], push=True,
                           worktree_root=tmp_path / 'base', claude_home=claude)
     assert done['ok'], done['error']
@@ -1118,7 +1122,7 @@ def test_killed_run_takes_a_fresh_snapshot(tmp_path, monkeypatch):
     first = go()
     assert first['ok'], first['error']
     _attack_bump(repo, '0.2.0')
-    real = dw._ship_switch_step
+    real = dswitch._ship_switch_step
 
     class Dead(BaseException):
         pass
@@ -1126,10 +1130,10 @@ def test_killed_run_takes_a_fresh_snapshot(tmp_path, monkeypatch):
     def die(*args, **kwargs):
         raise Dead()
 
-    monkeypatch.setattr(dw, '_ship_switch_step', die)
+    monkeypatch.setattr(dswitch, '_ship_switch_step', die)
     with pytest.raises(Dead):
         go()
-    monkeypatch.setattr(dw, '_ship_switch_step', real)
+    monkeypatch.setattr(dswitch, '_ship_switch_step', real)
     unit = units / 'demo.service'
     edited = unit.read_text() + '# owner edit made after the killed release\n'
     unit.write_text(edited)
@@ -1348,7 +1352,7 @@ def test_ship_release_event_names_the_previous_version_of_each_package(monkeypat
     seen = []
     monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
-    dw._ship_release_event(tmp_path / 'clacoto', 'switch',
+    dl._ship_release_event(tmp_path / 'clacoto', 'switch',
                            {'packages': [{'name': 'core', 'version': '1.1'},
                                          {'name': 'tools', 'version': '2.1'}]},
                            {'packages': [{'name': 'core', 'version': '1.0'}]}, 'live')
@@ -1365,7 +1369,7 @@ def test_ship_release_event_carries_the_seconds_of_the_installation(monkeypatch,
     seen = []
     monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
                         lambda kind, payload, **kw: seen.append(payload))
-    dw._ship_release_event(tmp_path / 'clacoto', 'switch', {'packages': [{'name': 'core', 'version': '1.1'}]},
+    dl._ship_release_event(tmp_path / 'clacoto', 'switch', {'packages': [{'name': 'core', 'version': '1.1'}]},
                            None, 'live', [{'step': 'integrate', 'sec': 300.0}, {'step': 'build', 'sec': 20.5},
                                           {'step': 'switch', 'sec': 4.0}])
     assert [one['seconds'] for one in seen] == [24.5]
@@ -1377,7 +1381,7 @@ def test_ship_release_event_without_packages_writes_nothing(monkeypatch, tmp_pat
     seen = []
     monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
-    dw._ship_release_event(tmp_path / 'clacoto', 'rollback', {'packages': []}, None, 'rolled_back')
+    dl._ship_release_event(tmp_path / 'clacoto', 'rollback', {'packages': []}, None, 'rolled_back')
     assert seen == []
 
 
@@ -1432,7 +1436,7 @@ def _attack_slow_switch(monkeypatch):
     def sleep(seconds):
         clock['now'] += seconds
 
-    monkeypatch.setattr(dw, 'time', SimpleNamespace(
+    monkeypatch.setattr(switch_time, 'time', SimpleNamespace(
         monotonic=lambda: clock['now'], sleep=sleep))
     real = dl.claude_plugin_venv_release_switch
 
