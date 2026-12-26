@@ -9,8 +9,7 @@ from pathlib import Path
 from clacoto.deploy_.deploy_command import DEPLOY_COMMAND_GIT_TIMEOUT, deploy_command_first_line, deploy_command_step_row
 from clacoto.deploy_.deploy_counters import DEPLOY_COUNTERS_COMMIT_MARK, deploy_counters_repair
 from clacoto.deploy_.deploy_git import deploy_git_commit_env
-from clacoto.pipeline_.pipeline_step_refs import _refs_tips
-from clacoto_tools.git_.git_ref import git_ref_ahead
+from clacoto_tools.git_.git_ref import git_ref_ahead, git_ref_ahead_shas, git_ref_exists
 from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
 from clacoto.deploy_.deploy_command import deploy_command_phase
@@ -80,3 +79,22 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     if commit:
         bits.append(f'committed {commit}')
     deploy_command_step_row(res, 'counters', started, 'ok', '; '.join(bits) or 'the tree was refreshed')
+
+
+def _refs_tips(main: Path, default: str, refs: list) -> list:
+    """The tip commit of each ref: the side states the counter drift rules compare against.
+
+    A branch's side is its newest commit ahead of the default (a branch that already merged
+    contributes nothing — its names are the default's own); a bare sha is its own side.
+    """
+    out = []
+    for ref in refs:
+        if git_ref_exists(main, f'refs/heads/{ref}'):
+            ahead = git_ref_ahead_shas(main, default, ref)
+            if ahead:
+                out.append(ahead[-1])
+        else:
+            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}')
+            if sha:
+                out.append(sha)
+    return out

@@ -76,21 +76,3 @@ def _expand_refs(main: Path, default: str, refs: list) -> tuple:
                 raise RuntimeError(f'unknown ref {ref!r} in {main}')
             shas.append(sha)
     return shas, notes
-
-def _refs_tips(main: Path, default: str, refs: list) -> list:
-    """The tip commit of each ref: the side states the counter drift rules compare against.
-
-    A branch's side is its newest commit ahead of the default (a branch that already merged
-    contributes nothing — its names are the default's own); a bare sha is its own side.
-    """
-    out = []
-    for ref in refs:
-        if git_ref_exists(main, f'refs/heads/{ref}'):
-            ahead = git_ref_ahead_shas(main, default, ref)
-            if ahead:
-                out.append(ahead[-1])
-        else:
-            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}')
-            if sha:
-                out.append(sha)
-    return out

@@ -6,6 +6,7 @@ pipeline_list:
   files:
     - "{home}/{package}/pipeline_/pipeline_release.py"
     - "{home}/{package}/pipeline_/pipeline_switch.py"
+    - "{home}/{package}/pipeline_/pipeline_landing.py"
   code:
     contain: ["PIPELINE_*STEPS = (*", "PipelineStep(*", "*pipeline_run(*"]
 
