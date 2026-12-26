@@ -113,7 +113,8 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 44  # 44: the gate words become hook words — `hooks` (verdict rows),
+TOOL_STATS_MODEL_VERSION = 45  # 45: a never-shown retire decision is dated when it became a candidate, not now
+                               # 44: the gate words become hook words — `hooks` (verdict rows),
                                #     `hooks_run` (run rows), `hook_runs`/`hook_failures`/
                                #     `hook_nonzero_exits`, `hook_blocks`, `hook_groups`; the old
                                #     keys ride one more release as aliases of the same values
