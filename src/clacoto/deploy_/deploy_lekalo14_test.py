@@ -22,11 +22,19 @@ def test_a_clean_run_is_counted(tmp_path, monkeypatch):
 
 def test_faults_are_counted_per_rule(tmp_path, monkeypatch):
     """Two rules, three faults."""
-    seen = _answers(tmp_path, monkeypatch, 'ERRORS  3 in 2 files\n\na.py:1  tool: add the line\n'
+    seen = _answers(tmp_path, monkeypatch, 'ERRORS  3 in 2 files\n\na.py:1  tool: add the page\n'
                                            'a.py:4  tool: add the test\nb.md:2  page: add the title', 1)
     deploy_lekalo14.deploy_lekalo14_run(tmp_path, 'release')
     event = seen[0][1]
     assert (event['ok'], event['errors'], event['by_rule']) == (False, 3, {'tool': 2, 'page': 1})
+
+
+def test_a_line_of_a_pattern_is_recorded_whole(tmp_path, monkeypatch):
+    """The line itself may hold a colon: the order after it says whether it is missing or forbidden."""
+    seen = _answers(tmp_path, monkeypatch, 'a.py:1  Documentation: *: add the line\n'
+                                           'b.py:1  print(*: remove the line', 1)
+    deploy_lekalo14.deploy_lekalo14_run(tmp_path, 'land')
+    assert seen[0][1]['by_rule'] == {'Line is missing: Documentation: *': 1, 'Line is forbidden: print(*': 1}
 
 
 def test_a_failure_without_a_line_is_one_error(tmp_path, monkeypatch):

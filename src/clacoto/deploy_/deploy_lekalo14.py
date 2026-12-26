@@ -30,6 +30,8 @@ DEPLOY_LEKALO14_KIND = 'lekalo14.check'
 DEPLOY_LEKALO14_SETTING = 'release.lost_rules'
 DEPLOY_LEKALO14_BASES = 'pattern_lock'
 _CONSENT = 'LEKALO14_CONSENT='
+# what the check asks to do with one line of a pattern -> how its record begins, the line follows
+_LINE_FAULTS = {'add the line': 'Line is missing: ', 'remove the line': 'Line is forbidden: '}
 _FAULT = re.compile(r'(\S.*?:\d+)  (.+)')
 _COUNTS = re.compile(r'(\d+) (files|patterns|validators|rules|lost)\b')
 
@@ -152,7 +154,8 @@ def _record(root: Path, stage: str, done, seconds: float, open_since: str = '') 
         passed = bool(open_since) and _only_lost(done)
         rules = {}
         for _place, what in faults:
-            rule = what.split(':', 1)[0]
+            line, _, order = what.rpartition(': ')
+            rule = _LINE_FAULTS[order] + line if order in _LINE_FAULTS else what.split(':', 1)[0]
             rules[rule] = rules.get(rule, 0) + 1
         top = config_root_git(str(root), 'rev-parse', '--show-toplevel')
         main = Path(config_root_main_root(Path(top) if top else root))

@@ -214,6 +214,9 @@ previous interval; no target threshold is attached to followed denies, valve aft
 `tool_stats_lekalo14` fills the section `lekalo14` from the `lekalo14.check` events (`deploy_lekalo14`):
 runs, failed runs, errors and seconds of a day are sums, the size of a description is the last run's;
 `items.runs` holds the newest 500, `items.roots` the folder of each repository.
+`by_rule` counts faults by a short name: what differs from one fault to the next (names, hashes, paths) is
+left out, so equal faults add up, and a failed run without a list of faults is a row of its own. The sum of
+`by_rule` is `errors`.
 
 ## 10. Events
 
@@ -278,9 +281,9 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          977391d9
+page          d296d1ef
 tool_stats_events d2f30d2b
-tool_stats_lekalo14 4d4bad2e
+tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252

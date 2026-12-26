@@ -1,6 +1,7 @@
 """Tests for the lekalo14 section: runs and faults add up, the size of a description is the last one."""
 from clacoto.tool_.tool_stats_base import tool_stats_base_day_key, tool_stats_base_hour_key
-from clacoto.tool_.tool_stats_lekalo14 import TOOL_STATS_LEKALO14_RUNS_CAP, tool_stats_lekalo14_collect
+from clacoto.tool_.tool_stats_lekalo14 import (TOOL_STATS_LEKALO14_RUNS_CAP, TOOL_STATS_LEKALO14_UNNAMED,
+                                                 tool_stats_lekalo14_collect, tool_stats_lekalo14_rule)
 
 T = 1_700_000_000.0
 
@@ -11,11 +12,11 @@ def test_a_day_sums_runs_and_faults_and_keeps_the_last_size():
                             {'t': T, 'kind': 'tests.run', 'payload': {}}])
     bucket, = data[tool_stats_base_day_key(T)].values()
     assert bucket == {'runs': 2, 'failed': 1, 'errors': 3, 'seconds': 3.0, 'files': 10, 'patterns': 2,
-                      'validators': 1, 'rules': 120, 'by_rule': {'tool': [2, 1], 'page': [1, 1]}}
+                      'validators': 1, 'rules': 120, 'by_rule': {'Tool': [2, 1], 'Page': [1, 1]}}
     assert items['roots'] == {'alpha': {'root': '/work/alpha'}}, 'the folder of the last run that names one'
     newest, oldest = items['runs'].values()
-    assert (newest['ok'], oldest['ok'], oldest['rules_hit']) == (True, False, [['tool', 2], ['page', 1]])
-    assert set(items['by_rule']) == {'tool', 'page'}
+    assert (newest['ok'], oldest['ok'], oldest['rules_hit']) == (True, False, [['Tool', 2], ['Page', 1]])
+    assert set(items['by_rule']) == {'Tool', 'Page'}
 
 
 def test_the_hour_pass_adds_no_second_row():
@@ -32,6 +33,26 @@ def test_the_list_of_runs_is_capped():
     assert len(items['runs']) == TOOL_STATS_LEKALO14_RUNS_CAP
     assert min(row['t'] for row in items['runs'].values()) == T + 5
     assert sum(one['runs'] for day in data.values() for one in day.values()) == count
+
+
+def test_equal_faults_have_one_name():
+    """Hashes, names and paths leave the text; a line of a pattern stays whole."""
+    names = {
+        'page fingerprint 383aedf0 for the page body, found page body fingerprint 0af623bd': 'Page fingerprint is old',
+        'tool stats_maps fingerprint a8eea52d, found fingerprint fa6deac9 in src/a/stats_maps.py': 'Tool fingerprint is old',
+        'hook_sample needs a description and a list of patterns, and nothing else': 'Needs a description and a list of patterns',
+        'Line is missing: # * — *': 'Line is missing: # * — *', 'src/a.py': 'src/a.py'}
+    assert {text: tool_stats_lekalo14_rule(text) for text in names} == names
+
+
+def test_every_error_has_a_rule_and_equal_ones_add_up():
+    """The rules of a day add up to its errors: a failed run without a list is a row of its own."""
+    event = _run(T, errors=5)
+    event['payload']['by_rule'] = {'tool a_b fingerprint 11111111, found': 1, 'tool c_d fingerprint 22222222, found': 2}
+    data, _items = _collect([event, _run(T + 1, errors=1)])
+    bucket, = data[tool_stats_base_day_key(T)].values()
+    assert bucket['by_rule'] == {'Tool fingerprint is old': [3, 1], TOOL_STATS_LEKALO14_UNNAMED: [3, 2]}
+    assert sum(count for count, _runs in bucket['by_rule'].values()) == bucket['errors'] == 6
 
 
 def _run(t, errors=0, rules=100, repo='alpha', **by_rule):
