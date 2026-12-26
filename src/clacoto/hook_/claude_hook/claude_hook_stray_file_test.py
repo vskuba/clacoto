@@ -617,7 +617,7 @@ class TestPlaceholderTemplates:
 class TestJournalFacts:
     """The gate's own facts to the unified journal: the cancel, the baseline, the reminder.
 
-    The dispatcher journals *that* this gate denied (kind `gate.decision`); these rows say
+    The dispatcher journals *that* this hook denied (kind `hook.decision`); these rows say
     what only the gate can see — the targets themselves. Paths and counts: the command text
     that produced them never lands here.
     """
@@ -631,7 +631,7 @@ class TestJournalFacts:
         assert verdict['block']
         events = _journal_rows(journal)
 
-        assert len(events) == 1 and events[0]['kind'] == 'gate.stray_file'
+        assert len(events) == 1 and events[0]['kind'] == 'hook.stray_file'
         assert events[0]['payload']['fact'] == 'cancel_once'
         assert events[0]['payload']['files'] == [str(repo / 'err.txt')]
         assert events[0]['payload']['n'] == 1
@@ -646,7 +646,7 @@ class TestJournalFacts:
 
         events = _journal_rows(journal)
 
-        assert len(events) == 1 and events[0]['kind'] == 'gate.stray_file'
+        assert len(events) == 1 and events[0]['kind'] == 'hook.stray_file'
         assert events[0]['payload']['fact'] == 'baseline'
         assert events[0]['payload']['root'] == str(repo)
         assert events[0]['payload']['n'] == 1                          # `already.txt` was not seen

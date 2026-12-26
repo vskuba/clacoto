@@ -931,7 +931,7 @@ def test_live_valve_releases_the_whole_event(tmp_path):
 
 
 class TestJournaling:
-    """`gate.decision` beside every decision, `hook.timing` on by default for a CLI run.
+    """`hook.decision` beside every decision, `hook.timing` on by default for a CLI run.
 
     Without `CLACOTO_JOURNAL_FILE` the pytest guard keeps these tests silent about the real
     `~/.cache/`; here the file is named, so the body can assert both what lands and what
@@ -952,8 +952,8 @@ class TestJournaling:
             'tool_input': {'command': 'FOO=bar git push origin HEAD && echo BODYTEXT'}})
 
         event = _journal_one(journal)
-        assert event['kind'] == 'gate.decision' and event['session'] == 'sess-1'
-        assert event['payload'] == {'gate': 'stopper', 'verdict': 'cancel_once',
+        assert event['kind'] == 'hook.decision' and event['session'] == 'sess-1'
+        assert event['payload'] == {'hook': 'stopper', 'verdict': 'cancel_once',
                                     'event': 'PreToolUse', 'key': 'git', 'valve_used': ''}
         assert 'BODYTEXT' not in journal.read_text(encoding='utf-8')   # not the rest, not the reason
 
@@ -985,7 +985,7 @@ class TestJournaling:
             'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
             'tool_input': {'command': 'git push'}})
 
-        got = [(one['payload']['gate'], one['payload']['verdict'], one['payload']['key'],
+        got = [(one['payload']['hook'], one['payload']['verdict'], one['payload']['key'],
                 one['payload']['valve_used']) for one in _journal_rows(journal)]
         assert got == [('write_gate', 'deny', '/x/y.py', ''),
                        ('open_gate', 'allow', 'git', 'FAKE_OPEN_VALVE'),
