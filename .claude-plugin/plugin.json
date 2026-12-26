@@ -1,6 +1,6 @@
 {
   "name": "clacoto",
-  "version": "0.1.172",
+  "version": "0.1.173",
   "description": "A shared layer of Python tools: search for something ready before writing code (`cct find`), gates instead of new helpers, find/setup/tool-new skills, and the `cct` entry point on PATH. The repository is both a submodule and a Claude Code plugin.",
   "license": "MIT",
   "author": {
