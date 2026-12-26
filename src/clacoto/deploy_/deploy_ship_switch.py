@@ -54,6 +54,9 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_read_release,
     _ship_registry_entries,
     _ship_release_lock_acquire,
+    _ship_release_event,
+    _ship_previous_live_stamp,
+    _ship_after_mark,
     _ship_release_lock_still,
     _ship_release_mark,
     _ship_release_prepare,
@@ -68,36 +71,6 @@ from clacoto.deploy_.deploy_ship_release import (
 
 
 
-
-
-def _ship_previous_live_stamp(data_dir, stamp):
-    directory = Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR
-    try:
-        files = [one for one in directory.glob('*.json') if one.is_file()]
-    except OSError:
-        return ''
-    files.sort(key=lambda one: one.stat().st_mtime, reverse=True)
-    for path in files:
-        got = _ship_read_release(path)
-        if not got or got.get('stamp') == stamp:
-            continue
-        if str(got.get('result') or '') == 'live':
-            return str(got.get('stamp') or path.stem)
-    return ''
-
-
-def _ship_after_mark(data_dir, payload, step):
-    """Record one finished after-switch step on the release list, so a resume skips only it."""
-    if not isinstance(payload, dict) or not payload.get('stamp'):
-        return
-    progress = payload.get('after_switch')
-    if not isinstance(progress, dict):
-        progress = {}
-        payload['after_switch'] = progress
-    if progress.get(step) is True:
-        return
-    progress[step] = True
-    _ship_write_release(data_dir, payload)
 
 
 def _ship_release_fail(res, log, step, started, message, reason='release_failed'):
@@ -312,33 +285,6 @@ def _ship_plugin_rollback_note(main, claude_home, env_stamp):
     installed = ' and '.join(parts) or 'an unknown version'
     return (f'plugin {key} stays at {installed} (not downgraded) while environment '
             f'current is {env_stamp}')
-
-
-def _ship_release_event(main, action, payload, previous, result, steps=()):
-    """One `deploy.release` row per package of a finished ship action: switch or rollback.
-
-    Search: journal deploy release event, switch rollback release row.
-
-    `previous` is the previous release payload (or None); version_from is the same package
-    there, '' when there is no previous release. A payload without packages writes nothing.
-    `steps` are the step rows of this run: their seconds stand in every row as one sum; the landing
-    has a record of its own.
-    """
-    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
-    previous_packages = {str(one.get('name') or ''): str(one.get('version') or '')
-                         for one in ((previous or {}).get('packages') or [])
-                         if isinstance(one, dict)}
-    seconds = round(sum(float(one.get('sec') or 0) for one in steps if one.get('step') != 'integrate'), 2)
-    for one in payload.get('packages') or []:
-        if not isinstance(one, dict) or not one.get('name'):
-            continue
-        clacoto_journal_append('deploy.release', {
-            'repo': Path(main).name if main else '', 'action': action,
-            'package': str(one['name']),
-            'version_from': previous_packages.get(str(one['name']), ''),
-            'version_to': str(one.get('version') or ''), 'result': result,
-            **({'seconds': seconds} if seconds else {})},
-            cwd=str(main) if main else '')
 
 
 def _ship_release_rollback(res, log, main, data_dir, payload, claude_home, previous, reason,
@@ -851,35 +797,6 @@ def _ship_build_step(res, log, main, data_dir, payload, stamp, profile):
     return build
 
 
-def _ship_dropin_check(records):
-    """'' when no drop-in of our units sets an ExecStart; an error naming the file or ''.
-
-    A `<unit>.service.d/*.conf` overrides the unit file the record renders: the release
-    would restart a different command than the record declares. The check runs before the
-    switch, while the machine is still wholly old; the restart re-reads the effective
-    ExecStart from systemd and catches a drop-in that appears in between.
-    """
-    unit_dir = deploy_service._ship_unit_dir()
-    for record in records:
-        drop_dir = unit_dir / f'{record.name}.service.d'
-        try:
-            confs = sorted(drop_dir.glob('*.conf'))
-        except OSError:
-            continue
-        for conf in confs:
-            try:
-                lines = conf.read_text(encoding='utf-8').splitlines()
-            except OSError:
-                continue
-            for line in lines:
-                if line.strip().startswith('ExecStart='):
-                    return (f'drop-in {conf} sets ExecStart for {record.name}.service; '
-                            'the record renders the unit without it; next: remove the '
-                            'drop-in, or render its command into the record, then re-run '
-                            'the release')
-    return ''
-
-
 def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
                      claude_home=None):
     started = time.monotonic()
@@ -887,7 +804,7 @@ def _ship_check_step(res, log, main, profile, data_dir, payload, env_python,
     if not error:
         error = deploy_service_live._ship_installed_launcher_check(env_python, claude_home, profile, log)
     if not error:
-        error = _ship_dropin_check(records)
+        error = deploy_service._ship_dropin_check(records)
     package_result = {'error': '', 'checks': [], 'data': [], 'no_baseline': [], 'sec': 0.0}
     if not error:
         old_python = deploy_ship_release._ship_current_python(data_dir)

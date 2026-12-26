@@ -1271,11 +1271,11 @@ def test_dropin_check_only_looks_at_our_units(tmp_path, monkeypatch):
     (units / 'other.service.d').mkdir(parents=True)
     (units / 'other.service.d' / 'override.conf').write_text(
         '[Service]\nExecStart=/other/bin/other\n')
-    assert dw._ship_dropin_check([_service_record('demo')]) == ''
+    assert dsvc._ship_dropin_check([_service_record('demo')]) == ''
     (units / 'demo.service.d').mkdir(parents=True)
     (units / 'demo.service.d' / 'override.conf').write_text(
         '[Service]\nExecStart=/old/bin/demo\n')
-    error = dw._ship_dropin_check([_service_record('demo')])
+    error = dsvc._ship_dropin_check([_service_record('demo')])
     assert 'override.conf' in error
 
 

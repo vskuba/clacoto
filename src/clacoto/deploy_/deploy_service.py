@@ -203,3 +203,32 @@ def _ship_service_precheck(records, payload, env_python, main, profile, log):
         finally:
             deploy_integrate_shared_stop(proc)
     return ''
+
+
+def _ship_dropin_check(records):
+    """'' when no drop-in of our units sets an ExecStart; an error naming the file or ''.
+
+    A `<unit>.service.d/*.conf` overrides the unit file the record renders: the release
+    would restart a different command than the record declares. The check runs before the
+    switch, while the machine is still wholly old; the restart re-reads the effective
+    ExecStart from systemd and catches a drop-in that appears in between.
+    """
+    unit_dir = _ship_unit_dir()
+    for record in records:
+        drop_dir = unit_dir / f'{record.name}.service.d'
+        try:
+            confs = sorted(drop_dir.glob('*.conf'))
+        except OSError:
+            continue
+        for conf in confs:
+            try:
+                lines = conf.read_text(encoding='utf-8').splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                if line.strip().startswith('ExecStart='):
+                    return (f'drop-in {conf} sets ExecStart for {record.name}.service; '
+                            'the record renders the unit without it; next: remove the '
+                            'drop-in, or render its command into the record, then re-run '
+                            'the release')
+    return ''

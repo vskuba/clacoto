@@ -964,3 +964,61 @@ def _ship_release_lock_still(handle, path):
 
 def _ship_lock_release(handle):
     claude_plugin_release_lock_release(handle)
+
+
+def _ship_previous_live_stamp(data_dir, stamp):
+    """The newest earlier release stamped live, or '' when none is found."""
+    directory = Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR
+    try:
+        files = [one for one in directory.glob('*.json') if one.is_file()]
+    except OSError:
+        return ''
+    files.sort(key=lambda one: one.stat().st_mtime, reverse=True)
+    for path in files:
+        got = _ship_read_release(path)
+        if not got or got.get('stamp') == stamp:
+            continue
+        if str(got.get('result') or '') == 'live':
+            return str(got.get('stamp') or path.stem)
+    return ''
+
+
+def _ship_after_mark(data_dir, payload, step):
+    """Record one finished after-switch step on the release list, so a resume skips only it."""
+    if not isinstance(payload, dict) or not payload.get('stamp'):
+        return
+    progress = payload.get('after_switch')
+    if not isinstance(progress, dict):
+        progress = {}
+        payload['after_switch'] = progress
+    if progress.get(step) is True:
+        return
+    progress[step] = True
+    _ship_write_release(data_dir, payload)
+
+
+def _ship_release_event(main, action, payload, previous, result, steps=()):
+    """One `deploy.release` row per package of a finished ship action: switch or rollback.
+
+    Search: journal deploy release event, switch rollback release row.
+
+    `previous` is the previous release payload (or None); version_from is the same package
+    there, '' when there is no previous release. A payload without packages writes nothing.
+    `steps` are the step rows of this run: their seconds stand in every row as one sum; the landing
+    has a record of its own.
+    """
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    previous_packages = {str(one.get('name') or ''): str(one.get('version') or '')
+                         for one in ((previous or {}).get('packages') or [])
+                         if isinstance(one, dict)}
+    seconds = round(sum(float(one.get('sec') or 0) for one in steps if one.get('step') != 'integrate'), 2)
+    for one in payload.get('packages') or []:
+        if not isinstance(one, dict) or not one.get('name'):
+            continue
+        clacoto_journal_append('deploy.release', {
+            'repo': Path(main).name if main else '', 'action': action,
+            'package': str(one['name']),
+            'version_from': previous_packages.get(str(one['name']), ''),
+            'version_to': str(one.get('version') or ''), 'result': result,
+            **({'seconds': seconds} if seconds else {})},
+            cwd=str(main) if main else '')

@@ -4,7 +4,7 @@ Search: check services of a release on spare ports, installed launcher check bef
 Documentation: pipeline
 """
 from clacoto.deploy_ import deploy_service_live
-from clacoto.deploy_.deploy_ship_switch import _ship_dropin_check
+from clacoto.deploy_.deploy_service import _ship_dropin_check
 from clacoto.pipeline_.pipeline import PipelineStop
 
 
