@@ -101,6 +101,20 @@ _CLACOTO_ALIAS_ENV_WHERE = {
     'CLACOTO_PLUGIN_PYTHON': 'scripts/claude_plugin/claude_plugin_launcher.py:79',
     'CLACOTO_PLUGIN_EVERYWHERE': 'scripts/claude_plugin/claude_plugin_launcher.py:87',
     'LLM_*_API_URL': 'ai_/ai_local.py:72',
+    # The hook valves are read by the policy's two spellings, not by a file of their own;
+    # the spot dir by its constant in the same module.
+    'CLAUDE_GATE_SPOT_DIR': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:168',
+    'CLAUDE_GATE_CODE_REVIEW_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_DEPLOY_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_FIND_FIRST_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_STRAY_FILE_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_TOOL_SHADOW_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_RETRO_OUT_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_LOOP_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_OUTCOME_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_TEST_SANDBOX_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
+    'CLAUDE_GATE_SHARED_TMP_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
 }
 
 # The package-rename dates: the underscore drop (e341eee1) and the later tests_ move (6bfa8953).
@@ -297,6 +311,9 @@ CLACOTO_ALIASES = (
                     'mysql_/mysql_backup.py:76', '2026-12-17', '2027-06-15',
                     'consumer code names it via mysql_.backup_engine; it goes with that fold'),
     # — hook renames: the old function names, rebound in the canonical modules —
+    DeprecatedAlias('claude_hook_gate_valve_names', 'claude_hook_policy_valve_names', 'function',
+                    'src/clacoto/hook_/claude_hook/claude_hook_policy.py:293', '2026-12-26', '2027-06-15',
+                    'the gate spelling of the two-spelling valve reader; the rebind goes with the gate address'),
     DeprecatedAlias('claude_hook_gate_off', 'claude_hook_policy_off', 'function',
                     'src/clacoto/hook_/claude_hook/claude_hook_policy.py:262', '2026-12-26', '2027-06-15',
                     'released add-ons import the old gate names; the rebind goes with the gate address'),

@@ -177,28 +177,6 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
     return CLAUDE_HOOK_PASS
 
 
-def _claude_hook_cli_valve_open(card, data) -> bool:
-    """Whether the card's valve mutes the gate — either spelling, env or command prefix.
-
-    The policy owns the two spellings; the local fallback keeps a standalone shim quiet
-    when the policy module is not on the path, swapping only the `CLAUDE_HOOK_` /
-    `CLAUDE_GATE_` prefix and reading the environment form.
-    """
-    valve = str(card.get('valve') or '')
-    if not valve:
-        return False
-    tool_input = data.get('tool_input') if isinstance(data, dict) else None
-    command = str(tool_input.get('command') or '') if isinstance(tool_input, dict) else ''
-    try:
-        from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off
-        return claude_hook_policy_off(valve, command=command)
-    except Exception:                              # noqa: BLE001 — standalone shim: env, both spellings
-        names = {valve}
-        if valve.startswith('CLAUDE_HOOK_'):
-            names.add('CLAUDE_GATE_' + valve[len('CLAUDE_HOOK_'):])
-        elif valve.startswith('CLAUDE_GATE_'):
-            names.add('CLAUDE_HOOK_' + valve[len('CLAUDE_GATE_'):])
-        return any(os.environ.get(one) for one in names)
 
 
 def claude_hook_input() -> dict:
@@ -546,3 +524,27 @@ def _row_args(arguments) -> dict:
         return json.loads(str(arguments or '{}'))
     except (json.JSONDecodeError, TypeError, ValueError):
         return {}
+
+
+def _claude_hook_cli_valve_open(card, data) -> bool:
+    """Whether the card's valve mutes the gate — either spelling, env or command prefix.
+
+    The policy owns the two spellings; the local fallback keeps a standalone shim quiet
+    when the policy module is not on the path, swapping only the `CLAUDE_HOOK_` /
+    `CLAUDE_GATE_` prefix and reading the environment form.
+    """
+    valve = str(card.get('valve') or '')
+    if not valve:
+        return False
+    tool_input = data.get('tool_input') if isinstance(data, dict) else None
+    command = str(tool_input.get('command') or '') if isinstance(tool_input, dict) else ''
+    try:
+        from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off
+        return claude_hook_policy_off(valve, command=command)
+    except Exception:                              # noqa: BLE001 — standalone shim: env, both spellings
+        names = {valve}
+        if valve.startswith('CLAUDE_HOOK_'):
+            names.add('CLAUDE_GATE_' + valve[len('CLAUDE_HOOK_'):])
+        elif valve.startswith('CLAUDE_GATE_'):
+            names.add('CLAUDE_HOOK_' + valve[len('CLAUDE_GATE_'):])
+        return any(os.environ.get(one) for one in names)
