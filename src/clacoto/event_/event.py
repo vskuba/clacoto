@@ -152,11 +152,11 @@ EVENTS = [
         ),
     ),
     EventRecord(
-        kind='gate.decision',
-        meaning='One gate verdict on a hook event: the gate, the verdict, the key.',
+        kind='hook.decision',
+        meaning='One hook verdict on a hook event: the hook, the verdict, the key.',
         version=1,
         fields=(
-            EventField('gate', 'str', required=True),
+            EventField('hook', 'str', required=True),
             EventField('verdict', 'str', required=True,
                        allowed=('deny', 'cancel_once', 'allow', 'ask', 'second_try')),
             EventField('event', 'str', required=True),
@@ -165,8 +165,8 @@ EVENTS = [
         ),
     ),
     EventRecord(
-        kind='gate.stray_file',
-        meaning='One stray-file gate fact: the episode key, the targets and their count.',
+        kind='hook.stray_file',
+        meaning='One stray-file hook fact: the episode key, the targets and their count.',
         version=1,
         fields=(
             EventField('fact', 'str', required=True),

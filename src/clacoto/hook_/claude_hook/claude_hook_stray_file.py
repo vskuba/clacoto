@@ -875,9 +875,9 @@ def _import_is_imagemagick() -> bool:
 
 
 def _journal(fact: str, key: str, files=None, root: str = '') -> None:
-    """The gate's own facts to the unified journal, beside its memory writes: kind `gate.stray_file`.
+    """The gate's own facts to the unified journal, beside its memory writes: kind `hook.stray_file`.
 
-    The dispatcher's `gate.decision` says *that* this gate cancelled the call; this note says
+    The dispatcher's `hook.decision` says *that* this gate cancelled the call; this note says
     what only the gate knows — the episode's targets (the output paths themselves), the size
     of a baseline it had to take mid-session, the files a Stop reminder named. Paths and
     counts only: the command whose redirect produced them never rides along (the dispatcher
@@ -887,7 +887,7 @@ def _journal(fact: str, key: str, files=None, root: str = '') -> None:
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
         paths = sorted(str(one) for one in (files or ()))
-        clacoto_journal_append('gate.stray_file',
+        clacoto_journal_append('hook.stray_file',
                                {'fact': fact, 'key': str(key), 'root': root,
                                 'n': len(paths), 'files': paths[:CLAUDE_HOOK_STRAY_FILE_LIST]})
     except Exception:                                       # noqa: BLE001 — the journal must not break the gate

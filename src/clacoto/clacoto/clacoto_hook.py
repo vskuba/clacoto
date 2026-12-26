@@ -327,7 +327,7 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
         if why:
             skipped.setdefault(name, why)
 
-        _clacoto_hook_journal_gate(name, entry, event, kind, data, answer, why)
+        _clacoto_hook_journal_decision(name, entry, event, kind, data, answer, why)
 
         if not answer:                                # {} — silent; None — its own crash, logged
             continue
@@ -352,7 +352,7 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
         if why:
             skipped.setdefault(name, why)
 
-        _clacoto_hook_journal_gate(name, entry, event, kind, data, answer, why)
+        _clacoto_hook_journal_decision(name, entry, event, kind, data, answer, why)
 
         if not answer:
             continue
@@ -750,9 +750,9 @@ def _clacoto_hook_cancel_spend(mark: str) -> bool:
     return True
 
 
-def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
-                               data: dict, answer, why: str) -> None:
-    """One `gate.decision` journal event beside the merged answer — the verdict, never the body.
+def _clacoto_hook_journal_decision(name: str, entry: dict, event: str, kind: str,
+                                   data: dict, answer, why: str) -> None:
+    """One `hook.decision` journal event beside the merged answer — the verdict, never the body.
 
     The dispatcher is the one place that sees every check's raw answer, so the journaling
     lives here instead of in each gate. What lands: the check's name, the verdict
@@ -806,8 +806,8 @@ def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
 
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
-        clacoto_journal_append('gate.decision',
-                               {'gate': name, 'verdict': verdict, 'event': event,
+        clacoto_journal_append('hook.decision',
+                               {'hook': name, 'verdict': verdict, 'event': event,
                                 'key': _clacoto_hook_journal_key(data), 'valve_used': valve},
                                session=str((data or {}).get('session_id') or ''))
     except Exception:                                       # noqa: BLE001 — the journal must not break the event
