@@ -119,7 +119,7 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6a5d070e
+page          a8359a99
 claude_hook_outcome_draft ef994cf7
 claude_hook_recipe_show 06de77d1
 claude_hook_retro_in 6d56748b

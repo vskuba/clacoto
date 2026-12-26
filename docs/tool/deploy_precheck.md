@@ -293,7 +293,7 @@ record: its key is the repository and the tree of `HEAD`.
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          04849ec3
+page          94d1e1d0
 deploy_conflict 423c44fe
 deploy_hooks  3c1f0d03
 deploy_lekalo14 134ce12c  unverified

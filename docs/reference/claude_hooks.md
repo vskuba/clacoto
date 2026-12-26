@@ -21,8 +21,6 @@ regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`docs_bloc
 <!-- generated:hook-gates -->
 | Gate | Answers for | About |
 |------|-------------|-------|
-| [`claude_hook_policy.py`](../tool/claude_hook_policy.md) | — | When to let the checkpoint stay quiet: the memory of nits and the release valve — one place for all checkpoints. |
-| `claude_hook_answer.py` | — | The hook answer of one look: the event, the three-line widget, the text for the agent. |
 | [`claude_hook_code_review.py`](../tool/claude_hook_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
 | [`claude_hook_deploy.py`](../tool/claude_hook_deploy.md) | `Bash` | The gate before a deploy: recognize the deploy command and not let an unchecked commit through. |
 | [`claude_hook_find_first.py`](../tool/claude_hook_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" gate: code is not written and prod is not visited until the session asked the search. |

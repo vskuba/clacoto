@@ -113,7 +113,7 @@ The three-line look itself is described in [`widget.md`](widget.md).
   is not visible in that answer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9f4a924f
-claude_hook   415ea7d8
-claude_hook_answer 867e8948  unverified
+page          7c76fca5
+claude_hook   7c1c6e24
+claude_hook_answer 5de09d0d  unverified
 -->

@@ -76,6 +76,6 @@ policy: [`claude_hook_policy.md`](claude_hook_policy.md).
   directory selection is the fallback.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f50b83ab
-claude_hook_tool_exists_check 94057b83
+page          d6fddb58
+claude_hook_tool_exists_check 22f40fde
 -->

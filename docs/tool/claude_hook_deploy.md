@@ -95,6 +95,6 @@ The environment form is silent. A clean deploy returns `{}`.
 - The shared valve and memory policy are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bb3e4673
-claude_hook_deploy b81328ed
+page          7e3ea35b
+claude_hook_deploy 18b701f5
 -->

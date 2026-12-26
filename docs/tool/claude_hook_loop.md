@@ -97,6 +97,6 @@ layer rules.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5da939e0
-claude_hook_loop 48c15176
+page          f269d5ed
+claude_hook_loop e03d04b2
 -->

@@ -78,6 +78,6 @@ rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 - A missing transcript means silence, not a refusal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bbb26af9
-claude_hook_find_first f74e62a6
+page          6ccdb56c
+claude_hook_find_first 00a0bdd4
 -->

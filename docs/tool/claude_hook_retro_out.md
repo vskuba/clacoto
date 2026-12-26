@@ -63,6 +63,6 @@ returns `{}`. A missing tool name or a non-dict `tool_input` also passes.
 - The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          83289288
-claude_hook_retro_out e4396e5d
+page          6400e996
+claude_hook_retro_out c5259ea2
 -->

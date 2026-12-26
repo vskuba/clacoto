@@ -183,7 +183,7 @@ Known problems: a broken journal line is skipped; a cursor write failure repeats
 registry understates synonyms and can lack context in long sessions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          003e5808
+page          0968ae5f
 tool_find_choices 6714d34c
 tool_find_journal d111ca35
 tool_instead  79a9e703

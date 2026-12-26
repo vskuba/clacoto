@@ -150,6 +150,6 @@ names would have become finds; and the dictionary tolerates a capital at a sente
 by itself.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7aa890ec
+page          2b0b4fa8
 dictionary_spell_check_ru 8ca74cd4
 -->

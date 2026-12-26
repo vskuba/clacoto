@@ -103,7 +103,7 @@ carried word for word. A new gate must use the shared answer function — the
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8efbed42
+page          8b131f82
 widget        edebaf2e  unverified
 widget_message 24a433a8  unverified
 widget_plain  246fec95  unverified

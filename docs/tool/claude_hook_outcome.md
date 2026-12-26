@@ -63,6 +63,6 @@ returns `{'decision': 'block', 'reason': reason}`.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          83ffc149
-claude_hook_outcome 1d55f601
+page          2b2ee606
+claude_hook_outcome cbaac448
 -->

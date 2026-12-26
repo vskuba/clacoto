@@ -226,10 +226,10 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          73f074a9
+page          65f2497e
 outcome       26792a8e
 outcome_base  62cd9f1e
-outcome_draft 9166fbc3
+outcome_draft 655ded4f
 outcome_match 9b2bfcb6
 outcome_store f7683933
 tool_find_memory 009a4e5c

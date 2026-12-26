@@ -62,6 +62,6 @@ registration, so the plugin route still runs the checks in its place.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          11daea20
-claude_hook_argv 62dddad1
+claude_hook_argv 0b90aa42
 claude_hook_dispatch f1e41dd8
 -->

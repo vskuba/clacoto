@@ -72,6 +72,6 @@ that a repeat write passes. The answer is
 - A memory write that fails can leave every attempt looking like the first.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d0596d2f
-claude_hook_tool_shadow 37cc2f44
+page          1f5d1aff
+claude_hook_tool_shadow d4a43046
 -->

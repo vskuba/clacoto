@@ -67,6 +67,6 @@ The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
   [`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f1ec3d13
-claude_hook_test_sandbox 067826c4
+page          5043862d
+claude_hook_test_sandbox 3eaeefd5
 -->

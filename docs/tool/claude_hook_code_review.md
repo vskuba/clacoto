@@ -84,6 +84,6 @@ either: it lists the files, the questions and the commands `code_.code_impact`,
   [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f0737e60
-claude_hook_code_review b8c23298
+page          5a2d8bf3
+claude_hook_code_review a89b6bfb
 -->
