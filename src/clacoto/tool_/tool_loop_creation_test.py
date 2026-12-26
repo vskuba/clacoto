@@ -14,7 +14,8 @@ import time
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
-from clacoto.hook_.claude_hook import claude_hook_recipe_show as show
+from clacoto.widget_.widget import Break, Span, Topic
+from clacoto.widget_ import widget_terminal as draw
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 from clacoto.tool_ import tool_loop_creation as L
 from clacoto.tool_ import tool_loop_verdict as V
@@ -197,28 +198,37 @@ def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
     segments = [_painted_segments(line) for line in human.splitlines()]
     assert all(len({code for code, text in line if text.strip()}) > 1
                for line in segments)
-    parts = L._tool_loop_human_lines(decision, True, 'clacoto.deploy_.deploy_precheck',
-                                     True, [])
-    header_parts, first_parts, second_parts, third_parts, answer_parts = parts
-    assert _role_code(header_parts, 'Tool loop: ') == show.RECIPE_SHOW_BLUE
-    assert _role_code(header_parts, 'improve') == show.RECIPE_SHOW_GREEN
-    assert _role_code(header_parts, 'deploy_precheck') == show.RECIPE_SHOW_GREEN
-    assert _role_code(header_parts, '←') == show.RECIPE_SHOW_ORANGE
-    assert _role_code(header_parts, '"base branch flag"') == show.RECIPE_SHOW_BLUE
-    for query_parts, text, percent in (
-            (first_parts, '"base branch flag"', '82%'),
-            (second_parts, '"middle base flag"', '60%'),
-            (third_parts, '"old base branch question"', '40%')):
-        assert _role_code(query_parts, text) == show.RECIPE_SHOW_BLUE
-        assert _role_code(query_parts, '→') == show.RECIPE_SHOW_ORANGE
-        assert _role_code(query_parts, 'deploy_precheck') == show.RECIPE_SHOW_GREEN
-        assert _role_code(query_parts, percent) == show.RECIPE_SHOW_BLUE
-    assert _role_code(answer_parts, '↳ answer: ') == show.RECIPE_SHOW_DIM
-    assert _role_code(answer_parts, 'yes') == show.RECIPE_SHOW_GREEN
-    assert _role_code(answer_parts, 'later') == show.RECIPE_SHOW_YELLOW
-    assert _role_code(answer_parts, 'never') == show.RECIPE_SHOW_RED
-    assert _role_code(answer_parts, 'cct-loop-answer create-1 yes|later|never') == (
-        show.RECIPE_SHOW_BLUE)
+    widget = L.tool_loop_creation_widget(
+        {'decision': decision, 'improve': True,
+         'name': 'clacoto.deploy_.deploy_precheck', 'ask': True, 'warnings': []})
+    header, first, second, third, answer_line = _widget_lines(widget)
+    assert _part_tone(header, 'Tool loop: ') == ''                # base, not a tone
+    assert _part_tone(header, 'improve') == 'good'
+    assert _part_tone(header, 'deploy_precheck') == 'good'
+    assert _part_tone(header, '←') == 'accent'
+    assert _line_has_topic(header, 'base branch flag')            # quoted, in the base colour
+    for query_line, text, percent in (
+            (first, 'base branch flag', '82%'),
+            (second, 'middle base flag', '60%'),
+            (third, 'old base branch question', '40%')):
+        assert _line_has_topic(query_line, text)
+        assert _part_tone(query_line, '→') == 'accent'
+        assert _part_tone(query_line, 'deploy_precheck') == 'good'
+        assert _part_tone(query_line, percent) == ''
+    assert _part_tone(answer_line, '↳ answer: ') == 'quiet'       # dim over the base
+    assert _part_tone(answer_line, 'yes') == 'good'
+    assert _part_tone(answer_line, 'later') == 'warn'
+    assert _part_tone(answer_line, 'never') == 'bad'
+    assert _part_tone(answer_line, 'cct-loop-answer create-1 yes|later|never') == ''
+    drawn = draw.widget_terminal(widget, color=True)
+    assert draw.BASE + 'Tool loop: ' in drawn
+    assert draw.TONE_COLOURS['good'] + 'improve' in drawn
+    assert draw.TONE_COLOURS['good'] + 'deploy_precheck' in drawn
+    assert draw.TONE_COLOURS['accent'] + '←' in drawn
+    assert draw.DIM_BLUE + '↳ answer: ' in drawn
+    assert draw.TONE_COLOURS['good'] + 'yes' in drawn
+    assert draw.TONE_COLOURS['warn'] + 'later' in drawn
+    assert draw.TONE_COLOURS['bad'] + 'never' in drawn
     assert 'Layer rules' not in human and 'Task:' not in human
     assert 'TASK-TEXT' in answer['reason']
     assert "Record the owner's answer:" in answer['reason']
@@ -265,12 +275,19 @@ def test_human_message_lists_every_distinct_query_newest_first_and_caps_at_ten(m
     assert re.search(r'\d{4}-\d{2}-\d{2}', human) is None
     for absent in ('signals', 'sessions', 'weak searches', '↳ evidence:'):
         assert absent not in human
-    parts = L._tool_loop_human_lines(decision, False, 'toy_tool', False, [])
-    assert _role_code(parts[1], '"need 11"') == show.RECIPE_SHOW_BLUE
-    assert _role_code(parts[1], '→') == show.RECIPE_SHOW_ORANGE
-    assert _role_code(parts[1], 'toy_tool') == show.RECIPE_SHOW_GREEN
-    assert _role_code(parts[1], '50%') == show.RECIPE_SHOW_BLUE
-    assert _role_code(parts[11], '  +2 more') == show.RECIPE_SHOW_DIM
+    widget = L.tool_loop_creation_widget(
+        {'decision': decision, 'improve': False, 'name': 'toy_tool',
+         'ask': False, 'warnings': []})
+    lines = _widget_lines(widget)
+    assert _line_has_topic(lines[1], 'need 11')
+    assert _part_tone(lines[1], '→') == 'accent'
+    assert _part_tone(lines[1], 'toy_tool') == 'good'
+    assert _part_tone(lines[1], '50%') == ''
+    assert _part_tone(lines[11], '  +2 more') == 'quiet'
+    drawn = draw.widget_terminal(widget, color=True)
+    assert draw.TONE_COLOURS['accent'] + '→' in drawn
+    assert draw.TONE_COLOURS['good'] + 'toy_tool' in drawn
+    assert draw.DIM_BLUE + '  +2 more' in drawn
 
 
 def test_human_message_honours_color_off(monkeypatch):
@@ -829,7 +846,7 @@ def _painted_segments(line):
     pos = 0
     for match in _ANSI_CODE_RE.finditer(line):
         if match.start() > pos:
-            code = show.RECIPE_SHOW_DIM if dim and active == show.RECIPE_SHOW_BLUE else active
+            code = draw.DIM_BLUE if dim and active == draw.BASE else active
             segments.append((code, line[pos:match.start()]))
         params = match.group(1)
         if params == '0':
@@ -841,15 +858,34 @@ def _painted_segments(line):
             active = match.group(0)
         pos = match.end()
     if pos < len(line):
-        code = show.RECIPE_SHOW_DIM if dim and active == show.RECIPE_SHOW_BLUE else active
+        code = draw.DIM_BLUE if dim and active == draw.BASE else active
         segments.append((code, line[pos:]))
     return segments
 
 
-def _role_code(parts, text):
-    """The palette code of the role segment with exactly this text."""
-    return next(show.RECIPE_SHOW_PART_COLORS.get(role, show.RECIPE_SHOW_BLUE)
-                for role, piece in parts if piece == text)
+def _widget_lines(widget):
+    """The widget's parts split on Break into one part list per drawn line."""
+    lines, current = [], []
+    for part in widget.parts:
+        if isinstance(part, Break):
+            lines.append(current)
+            current = []
+        else:
+            current.append(part)
+    if current:
+        lines.append(current)
+    return lines
+
+
+def _part_tone(line, text):
+    """The tone of the Span with exactly this text on the line; None when absent or a Topic."""
+    return next((part.tone for part in line if isinstance(part, Span) and part.text == text),
+                None)
+
+
+def _line_has_topic(line, text):
+    """Whether the line carries a Topic with exactly this unquoted text."""
+    return any(isinstance(part, Topic) and part.text == text for part in line)
 
 
 def _verdicts(path):
