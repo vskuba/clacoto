@@ -387,7 +387,7 @@ def test_tool_page_name_may_repeat_the_folder_word_for_its_namespace(tmp_path):
         'tool_typo': 'src/clacoto/tool_/tool_typo.py',
         'tool_report': 'src/clacoto/tool_/tool_report.py',
         'tool_cost': 'src/clacoto/tool_/tool_cost.py',
-        'claude_hook_tool_shadow': 'hooks/claude_hook_policy/claude_hook_tool_shadow.py',
+        'claude_hook_tool_shadow': 'src/clacoto/hook_/claude_hook/claude_hook_tool_shadow.py',
     }
     pages = []
     for name, rel in modules.items():

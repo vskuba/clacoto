@@ -173,6 +173,7 @@ class TestTheShim:
         """The `__main__` shim answers on the pipe: a hold is a stop on `stderr`, a pass is silence."""
         env = dict(os.environ)
         env.pop(PASS, None)
+        env['PYTHONPATH'] = os.pathsep.join(sys.path)  # the hook by path must see this checkout
 
         held = subprocess.run([sys.executable, gate.__file__],
                               input=json.dumps({'tool_name': 'Bash', 'tool_input': {
