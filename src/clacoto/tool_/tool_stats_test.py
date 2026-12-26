@@ -2350,34 +2350,6 @@ def test_a_universal_tool_is_universal_in_every_environment():
     assert classify('acme_.acme_report', 'acme_.acme_report') == 'project'
 
 
-def _write(tmp_path, name, rows):
-    path = str(tmp_path / name)
-    with open(path, 'w', encoding='utf-8') as out:
-        for row in rows:
-            out.write(json.dumps(row, ensure_ascii=False) + '\n')
-    return path
-
-
-def _journal_new_words(tmp_path):
-    """The `_journal` rows rewritten in the new hook words — the same facts, new kind names."""
-    path = _journal(tmp_path)
-    with open(path, encoding='utf-8') as handle:
-        rows = [json.loads(line) for line in handle]
-    converted = []
-    for row in rows:
-        row = {**row}
-        if row.get('kind') == 'gate.decision':
-            row['kind'] = 'hook.decision'
-            payload = {**row.get('payload', {})}
-            if 'gate' in payload:
-                payload['hook'] = payload.pop('gate')
-            row['payload'] = payload
-        elif row.get('kind') == 'gate.stray_file':
-            row['kind'] = 'hook.stray_file'
-        converted.append(row)
-    return _write(tmp_path, 'journal_new_words.jsonl', converted)
-
-
 def test_old_and_new_journal_words_give_an_equal_model(tmp_path):
     """The same journal in old words and in new words builds equal hooks and retro sections."""
     old_model = _model(tmp_path, journal_path=_journal(tmp_path))
@@ -2514,6 +2486,34 @@ def _collect(tmp_path, **kwargs):
     kwargs.setdefault('missing_path', missing)
     kwargs.setdefault('catalog', CATALOG)
     return tool_stats_collect(**kwargs)
+
+
+def _write(tmp_path, name, rows):
+    path = str(tmp_path / name)
+    with open(path, 'w', encoding='utf-8') as out:
+        for row in rows:
+            out.write(json.dumps(row, ensure_ascii=False) + '\n')
+    return path
+
+
+def _journal_new_words(tmp_path):
+    """The `_journal` rows rewritten in the new hook words — the same facts, new kind names."""
+    path = _journal(tmp_path)
+    with open(path, encoding='utf-8') as handle:
+        rows = [json.loads(line) for line in handle]
+    converted = []
+    for row in rows:
+        row = {**row}
+        if row.get('kind') == 'gate.decision':
+            row['kind'] = 'hook.decision'
+            payload = {**row.get('payload', {})}
+            if 'gate' in payload:
+                payload['hook'] = payload.pop('gate')
+            row['payload'] = payload
+        elif row.get('kind') == 'gate.stray_file':
+            row['kind'] = 'hook.stray_file'
+        converted.append(row)
+    return _write(tmp_path, 'journal_new_words.jsonl', converted)
 
 
 def _model(tmp_path, **kwargs):
