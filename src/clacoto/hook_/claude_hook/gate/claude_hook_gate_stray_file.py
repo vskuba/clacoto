@@ -156,9 +156,13 @@ def claude_hook_gate_stray_file(event: dict) -> dict:
     name = str(data.get('hook_event_name') or '')
 
     if name == 'Stop':
-        text = claude_hook_gate_stray_file_stop(data)
-
-        return {} if not text else {'decision': 'block', 'reason': text}
+        staged = claude_hook_gate_stray_file_stop(data)
+        if not staged:
+            return {}
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
+        return claude_hook_gate_answer('Stop', claude_hook_gate_stray_file_widget(staged),
+                                       claude_hook_gate_stray_file_stop_format(staged),
+                                       details='\n'.join(str(one) for one in staged.get('fresh') or []))
 
     if name == 'UserPromptSubmit':
         claude_hook_gate_stray_file_snapshot(data)
@@ -175,9 +179,10 @@ def claude_hook_gate_stray_file(event: dict) -> dict:
     variant = 'import' if any(item.get('kind') == 'import' for item in found) else 'target'
     staged = {**verdict, 'scratch': scratch, 'variant': variant}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
     clacoto_hook_widgets_stage(__name__, staged, claude_hook_gate_stray_file_widget(staged).state)
-    return {'permissionDecision': 'deny',
-            'permissionDecisionReason': claude_hook_gate_stray_file_format(staged)}
+    return claude_hook_gate_answer('PreToolUse', claude_hook_gate_stray_file_widget(staged),
+                                   claude_hook_gate_stray_file_format(staged))
 
 
 def claude_hook_gate_stray_file_verdict(command, cwd='.', seen_path=None, now=None) -> dict:
@@ -276,12 +281,43 @@ def claude_hook_gate_stray_file_targets(command, cwd='.') -> list:
 
 
 def claude_hook_gate_stray_file_widget(verdict) -> 'Widget':
-    """The stray-file remark as a widget: the blocked targets and the what-to-do as Text parts.
+    """The stray-file remark as the three-line message: `STRAY FILE [STOPPED ONCE] "<target>"`.
 
-    Search: stray file widget, stray note parts without colour
+    Search: stray file widget, three-line message, stray note look
 
-    The wording is the one the remark always carried. The widget modules are
-    imported here, not at the top, so a silent gate imports no more than before.
+    The person sees the three lines; the full note for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent gate imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        return claude_hook_gate_failure_widget(verdict)
+    if 'root' in verdict and 'fresh' in verdict:
+        return claude_hook_gate_stray_file_stop_widget(verdict)
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    found = verdict.get('found') or []
+    if any(isinstance(one, dict) and one.get('kind') == 'import' for one in found):
+        return widget_message('STRAY FILE', 'STOPPED ONCE', 'bad', 'import',
+                              'in bash this takes a screenshot, it is not Python',
+                              "python -c 'import …'", state='import')
+    target = str((found[0] or {}).get('target') or '') if found and isinstance(found[0], dict) else ''
+    scratch = str(verdict.get('scratch') or os.environ.get(
+        CLAUDE_HOOK_GATE_STRAY_FILE_SCRATCH_ENV) or '/tmp')
+    name = target.rsplit('/', 1)[-1] if target else 'shot.png'
+    return widget_message('STRAY FILE', 'STOPPED ONCE', 'bad', name,
+                          'a temporary file lands in the project',
+                          f'{scratch.rstrip("/")}/{name}', state='target')
+
+
+def _claude_hook_gate_stray_file_agent_widget(verdict) -> 'Widget':
+    """The stray-file remark as the agent's text: the blocked targets and the what-to-do.
+
+    The wording is the one the remark always carried, drawn plain by `*_format`.
     """
     from clacoto.widget_.widget import Gap, Text, Widget
 
@@ -290,7 +326,7 @@ def claude_hook_gate_stray_file_widget(verdict) -> 'Widget':
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
         return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
     if 'root' in verdict and 'fresh' in verdict:
-        return claude_hook_gate_stray_file_stop_widget(verdict)
+        return _claude_hook_gate_stray_file_stop_agent_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     scratch = str(verdict.get('scratch') or os.environ.get(
@@ -327,7 +363,7 @@ def claude_hook_gate_stray_file_format(verdict) -> str:
         """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_stray_file_widget(verdict))
+    return widget_plain(_claude_hook_gate_stray_file_agent_widget(verdict))
 
 
 def claude_hook_gate_stray_file_snapshot(data: dict, seen_path=None, now=None) -> None:
@@ -365,7 +401,7 @@ def claude_hook_gate_stray_file_snapshot(data: dict, seen_path=None, now=None) -
         _journal('baseline', f'snap:{sid}', files, root=root)
 
 
-def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> str:
+def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> dict:
     """The one-time reminder at turn end: new untracked files against the session baseline.
 
     Args:
@@ -374,9 +410,10 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
         now: the epoch "now"; only for tests.
 
     Returns:
-        str: the reminder naming the new files, or empty — the turn is released. Empty on
-        any of: the valve, `stop_hook_active` (the reminder itself caused this stop), not a
-        git repo, no baseline (take one and stay silent), nothing new, already reminded.
+        dict: `{'root': root, 'fresh': fresh}` naming the new files, or `{}` — the turn
+        is released. Empty on any of: the valve, `stop_hook_active` (the reminder itself
+        caused this stop), not a git repo, no baseline (take one and stay silent), nothing
+        new, already reminded.
 
     Search: stop backstop one-time reminder new untracked files
     ⚠ The artifact dirs are exempt here too: the layer's own reports are not litter.
@@ -389,19 +426,19 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
                                       claude_hook_gate_remember, claude_hook_gate_spot)
 
     if claude_hook_gate_off(CLAUDE_HOOK_GATE_STRAY_FILE_PASS) or data.get('stop_hook_active'):
-        return ''
+        return {}
 
     seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_STRAY_FILE_SEEN)
     root = _work_tree(data.get('cwd') or '.')
     sid = str(data.get('session_id') or '')
 
     if not root or not sid:
-        return ''
+        return {}
 
     current = _untracked(root)
 
     if current is None:
-        return ''
+        return {}
 
     snap = claude_hook_gate_noted(f'snap:{sid}', seen, now=now)
 
@@ -411,7 +448,7 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
         claude_hook_gate_note(f'snap:{sid}', seen, {'root': root, 'files': sorted(current)}, now=now)
         _journal('baseline', f'snap:{sid}', current, root=root)
 
-        return ''
+        return {}
 
     fresh = sorted(_fresh_files(root, current - set(snap.get('files') or [])))
     key = f'stop:{sid}'
@@ -419,10 +456,10 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
     if not fresh:
         claude_hook_gate_forget(key, seen)
 
-        return ''
+        return {}
 
     if claude_hook_gate_asked(key, seen, now=now) >= CLAUDE_HOOK_GATE_STRAY_FILE_ASKS:
-        return ''
+        return {}
 
     claude_hook_gate_remember(key, seen, now=now)
     _journal('reminder', key, fresh, root=root)
@@ -430,16 +467,38 @@ def claude_hook_gate_stray_file_stop(data: dict, seen_path=None, now=None) -> st
     staged = {'root': root, 'fresh': fresh}
     clacoto_hook_widgets_stage(__name__, staged, claude_hook_gate_stray_file_stop_widget(staged).state)
 
-    return claude_hook_gate_stray_file_stop_format(staged)
+    return staged
 
 
 def claude_hook_gate_stray_file_stop_widget(payload) -> 'Widget':
-    """The Stop reminder as a widget: the new files named, and the three ways out.
+    """The Stop reminder as the three-line message: `STRAY FILE [N FILES] "<fresh>"`.
 
-    Search: stray file stop widget, stop reminder parts without colour
+    Search: stray file stop widget, three-line message, stop reminder look
 
-    The wording is the one `_reminder` always carried. The widget modules are
-    imported here, not at the top, so a silent Stop imports no more than before.
+    The person sees the three lines; the full reminder for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent Stop imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    payload = payload or {}
+    if payload.get('func'):
+        return claude_hook_gate_failure_widget(payload)
+    fresh = list(payload.get('fresh') or [])
+    if not fresh and not payload.get('root'):
+        return Widget(state='silent', parts=())
+    return widget_message('STRAY FILE', f'{len(fresh)} FILES', 'warn',
+                          ', '.join(str(one) for one in fresh),
+                          'new files are left in the project',
+                          'commit them, or move them to /tmp', state='stop')
+
+
+def _claude_hook_gate_stray_file_stop_agent_widget(payload) -> 'Widget':
+    """The Stop reminder as the agent's text: the new files named, and the three ways out.
+
+    The wording is the one `_reminder` always carried, drawn plain by `*_format`.
     """
     from clacoto.widget_.widget import Gap, Text, Widget
 
@@ -475,7 +534,7 @@ def claude_hook_gate_stray_file_stop_format(payload) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_stray_file_stop_widget(payload))
+    return widget_plain(_claude_hook_gate_stray_file_stop_agent_widget(payload))
 
 
 def _fresh_files(root: str, entries) -> set:

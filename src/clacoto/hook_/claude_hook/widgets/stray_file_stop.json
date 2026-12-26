@@ -3,5 +3,6 @@
   "fresh": [
     "notes.txt",
     "out/shot.png"
-  ]
+  ],
+  "color": true
 }

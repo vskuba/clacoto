@@ -1,8 +1,3 @@
-Stray-file reminder (one time): new untracked files appeared in /tmp/acme-work this session:
-
-  notes.txt
-  out/shot.png
-
-Temp files belong in /tmp: delete them or move them there. If they are legit
-project files — commit them or add them to .gitignore. This reminder is given
-once; the turn is released.
+[0m[1m[38;5;208mSTRAY FILE[0m  [0m[1m[38;5;16m[48;5;220m[2 FILES][0m  [0m[1m[38;5;231m"notes.txt, out/shot.png"[0m
+[0m[2m[38;5;245mnew files are left in the project[0m
+[38;5;75m→ commit them, or move them to /tmp[0m

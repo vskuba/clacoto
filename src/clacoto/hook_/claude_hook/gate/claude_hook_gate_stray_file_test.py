@@ -311,80 +311,79 @@ class TestStopBackstop:
 
         said = self._stop(repo, tmp_path)
 
-        assert 'err.txt' in said
-        assert '/tmp' in said and '.gitignore' in said
-        assert self._stop(repo, tmp_path) == ''          # the second stop releases the turn
+        assert said['fresh'] == ['err.txt']
+        assert self._stop(repo, tmp_path) == {}          # the second stop releases the turn
 
     def test_no_baseline_takes_one_and_stays_silent(self, repo, tmp_path, no_import):
         (repo / 'err.txt').write_text('x', encoding='utf-8')
 
-        assert self._stop(repo, tmp_path) == ''          # cannot judge what was not seen
+        assert self._stop(repo, tmp_path) == {}          # cannot judge what was not seen
 
         (repo / 'err2.txt').write_text('x', encoding='utf-8')
-        assert 'err2.txt' in self._stop(repo, tmp_path)  # from now on the baseline exists
+        assert self._stop(repo, tmp_path)['fresh'] == ['err2.txt']  # from now on the baseline exists
         # a day later the baseline rotted: retaken silently, nothing is named
-        assert self._stop(repo, tmp_path, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR + 60) == ''
+        assert self._stop(repo, tmp_path, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR + 60) == {}
 
     def test_nothing_new_is_silent(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
 
-        assert self._stop(repo, tmp_path) == ''
+        assert self._stop(repo, tmp_path) == {}
 
     def test_ignored_new_file_is_silent(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
         (repo / 'debug.ign').write_text('x', encoding='utf-8')
 
-        assert self._stop(repo, tmp_path) == ''
+        assert self._stop(repo, tmp_path) == {}
 
     def test_artifact_new_file_is_silent(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
         (repo / '.clacoto' / 'report').mkdir(parents=True)
         (repo / '.clacoto' / 'report' / 'run.md').write_text('x', encoding='utf-8')
 
-        assert self._stop(repo, tmp_path) == ''
+        assert self._stop(repo, tmp_path) == {}
 
     def test_stop_hook_active_releases_the_turn(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
         (repo / 'err.txt').write_text('x', encoding='utf-8')
 
-        assert self._stop(repo, tmp_path, stop_hook_active=True) == ''
+        assert self._stop(repo, tmp_path, stop_hook_active=True) == {}
 
     def test_valve_silences_the_reminder(self, repo, tmp_path, monkeypatch, no_import):
         self._snapshot(repo, tmp_path)
         (repo / 'err.txt').write_text('x', encoding='utf-8')
         monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_STRAY_FILE_PASS, '1')
 
-        assert self._stop(repo, tmp_path) == ''
+        assert self._stop(repo, tmp_path) == {}
 
     def test_outside_a_git_repo_is_silent(self, tmp_path, no_import):
         plain = tmp_path / 'plain'
         plain.mkdir()
         (plain / 'f.txt').write_text('x', encoding='utf-8')
 
-        assert self._stop(plain, tmp_path) == ''
+        assert self._stop(plain, tmp_path) == {}
 
     def test_no_session_id_is_silent(self, repo, tmp_path, no_import):
         data = {'cwd': str(repo), 'hook_event_name': 'Stop'}
 
-        assert claude_hook_gate_stray_file_stop(data, seen_path=_seen(tmp_path)) == ''
+        assert claude_hook_gate_stray_file_stop(data, seen_path=_seen(tmp_path)) == {}
 
     def test_cleaned_litter_closes_the_episode(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
         (repo / 'err.txt').write_text('x', encoding='utf-8')
-        assert self._stop(repo, tmp_path) != ''
+        assert self._stop(repo, tmp_path) != {}
 
         (repo / 'err.txt').unlink()
-        assert self._stop(repo, tmp_path) == ''
+        assert self._stop(repo, tmp_path) == {}
 
         (repo / 'err2.txt').write_text('x', encoding='utf-8')
-        assert 'err2.txt' in self._stop(repo, tmp_path)  # a new episode is named again
+        assert self._stop(repo, tmp_path)['fresh'] == ['err2.txt']  # a new episode is named again
 
     def test_snapshot_is_taken_only_at_the_first_prompt(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
         (repo / 'err.txt').write_text('x', encoding='utf-8')
         self._snapshot(repo, tmp_path)                   # the second prompt must not move the baseline
 
-        assert 'err.txt' in self._stop(repo, tmp_path)
+        assert self._stop(repo, tmp_path)['fresh'] == ['err.txt']
 
     def test_long_list_is_cut_with_a_count(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
@@ -394,7 +393,7 @@ class TestStopBackstop:
 
         said = self._stop(repo, tmp_path)
 
-        assert '… and 5 more' in said
+        assert '… and 5 more' in gate.claude_hook_gate_stray_file_stop_format(said)
 
     def test_another_repo_retakes_the_baseline(self, repo, tmp_path, no_import):
         self._snapshot(repo, tmp_path)
@@ -403,7 +402,7 @@ class TestStopBackstop:
         _git(other, 'init', '-q')
         (other / 'f.txt').write_text('x', encoding='utf-8')
 
-        assert self._stop(other, tmp_path) == ''
+        assert self._stop(other, tmp_path) == {}
 
     def _data(self, repo, **extra):
         return {'session_id': 's1', 'cwd': str(repo), 'hook_event_name': 'Stop', **extra}
@@ -661,7 +660,7 @@ class TestJournalFacts:
         said = claude_hook_gate_stray_file_stop(self._data(repo, name='Stop'),
                                                 seen_path=_seen(tmp_path), now=NOW)
 
-        assert 'err.txt' in said
+        assert said['fresh'] == ['err.txt']
         facts = [one for one in _journal_rows(journal) if one['payload']['fact'] == 'reminder']
 
         assert len(facts) == 1
@@ -671,7 +670,7 @@ class TestJournalFacts:
         again = claude_hook_gate_stray_file_stop(self._data(repo, name='Stop'),
                                                  seen_path=_seen(tmp_path), now=NOW)
 
-        assert again == ''                                             # the second stop adds no fact
+        assert again == {}                                             # the second stop adds no fact
 
     @staticmethod
     def _data(repo, name='UserPromptSubmit'):
