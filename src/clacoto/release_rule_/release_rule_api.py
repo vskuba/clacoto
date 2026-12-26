@@ -213,6 +213,15 @@ _LINT_API_LEVELS = {
         'clacoto.hook_.claude_hook.claude_hook_answer:claude_hook_answer_failure_widget',
         'clacoto.widget_.widget_message:widget_message',
     ),
+    30: (
+        'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_asked',
+        'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_forget',
+        'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_note',
+        'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_noted',
+        'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_off',
+        'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_remember',
+        'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_spot',
+    ),
 }
 
 def _lint_imported_frozen_names(root):
