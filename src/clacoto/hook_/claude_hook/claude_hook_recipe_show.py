@@ -65,18 +65,6 @@ HOOK = {'event': 'PostToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 
 MESSAGE_MAX_LINES = 15          # the human reads this with eyes, not as a ticker
 RECIPE_SHOW_MAX_RECIPES = 8     # a recipe at a time — there is no such thing as too many message lines: then a counter
 
-# The show color: the recipe is highlighted in blue among the gray hook lines. `CLAUDE_RECIPE_SHOW_COLOR=0` —
-# without ANSI (a terminal that prints codes as letters); with the color off `_plain` keeps the signs plain.
-RECIPE_SHOW_COLOR_ENV = 'CLAUDE_RECIPE_SHOW_COLOR'
-RECIPE_SHOW_NO_COLOR_ENV = 'NO_COLOR'
-RECIPE_SHOW_BLUE = '\x1b[38;5;75m'
-RECIPE_SHOW_RESET = '\x1b[0m'
-RECIPE_SHOW_DIM = '\x1b[2m' + RECIPE_SHOW_BLUE   # dim attribute over the base blue — not a new colour
-RECIPE_SHOW_ORANGE = '\x1b[38;5;208m'                   # the arrow →
-RECIPE_SHOW_YELLOW = '\x1b[38;5;220m'                   # the weak `?` and the warning "not found"
-RECIPE_SHOW_GREEN = '\x1b[38;5;41m'                     # the check of the final tool of the step
-RECIPE_SHOW_RED = '\x1b[38;5;196m'                      # "nothing found" — the search came back empty
-
 # The `TOOL SEARCH` hint is a widget now (see `claude_hook_recipe_show_widget`); the draw
 # in `widget_terminal` owns the colours, the badge fills and the bricks. Only the title,
 # the labels and the width math stay here.
@@ -115,7 +103,9 @@ def claude_hook_recipe_show(event: dict) -> dict:
 
     _cursor_advance(session, shown)
     contexts = _pending_and_context(session, shown)
-    color = _color_enabled()
+    # The colour rule of the draw: `CLAUDE_RECIPE_SHOW_COLOR=0` or a non-empty `NO_COLOR`
+    # — plain text; the state of the staged widget reads the same decision.
+    color = os.environ.get('CLAUDE_RECIPE_SHOW_COLOR', '1') != '0' and not os.environ.get('NO_COLOR')
     payload = {'shown': shown, 'total': total, 'color': color, 'width': _terminal_width()}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
     clacoto_hook_widgets_stage(__name__, payload, claude_hook_recipe_show_widget(payload).state)
@@ -166,70 +156,6 @@ def claude_hook_recipe_show_step_parts(step: dict) -> list:
     if step.get('affinity_moved'):
         parts.append(('plain', ' ↺'))
     return parts + [('plain', ' '), final, ('plain', tail)]
-
-
-RECIPE_SHOW_PART_COLORS = {
-    'arrow': RECIPE_SHOW_ORANGE,
-    'tool_open': RECIPE_SHOW_ORANGE,
-    'tool_final': RECIPE_SHOW_GREEN,
-    'check_final': RECIPE_SHOW_GREEN,
-    'check_weak': RECIPE_SHOW_YELLOW,
-    'not_found': RECIPE_SHOW_YELLOW,
-    'warning': RECIPE_SHOW_YELLOW,
-    'nothing': RECIPE_SHOW_RED,
-    'error': RECIPE_SHOW_RED,
-    'plain': RECIPE_SHOW_BLUE,
-    'label': RECIPE_SHOW_BLUE,
-    'query': RECIPE_SHOW_BLUE,
-    'answer': RECIPE_SHOW_BLUE,
-    # Roles the Stop nudge borrows from the same search line: the action is the search
-    # verdict/mark, numbers are the search percent, and the answer choices use the
-    # search good/weak/miss marks. Dim is an attribute over the base blue, not a new colour.
-    'action': RECIPE_SHOW_GREEN,
-    'number': RECIPE_SHOW_BLUE,
-    'dim': RECIPE_SHOW_DIM,
-    'answer_good': RECIPE_SHOW_GREEN,
-    'answer_weak': RECIPE_SHOW_YELLOW,
-    'answer_miss': RECIPE_SHOW_RED,
-    'command': RECIPE_SHOW_BLUE,
-}
-
-
-def claude_hook_recipe_show_paint_parts(parts: list, color: bool | None = None) -> str:
-    """Paint one human line from `(view, text)` parts with the search-show palette.
-
-    Search: paint parts one human line, colour step parts, show palette for hook lines
-
-    The base line is blue, the arrow orange, the tool name green and warnings yellow — the
-    same palette as `Search: "query" → tool ✓ (NN%)`. The base blue is emitted once and
-    restored after each non-blue role; `dim` is the base blue with the ANSI dim attribute.
-    `CLAUDE_RECIPE_SHOW_COLOR=0` returns the plain joined text without ANSI. Parts are one
-    line by contract; callers fold line breaks before passing text.
-    """
-    pairs = [(str(view), str(text)) for view, text in (parts or [])]
-    if color is None:
-        color = _color_enabled()
-    if not color:
-        return ''.join(text for _view, text in pairs)
-    out = []
-    active = None
-    for view, text in pairs:
-        if not text:
-            continue
-        color = RECIPE_SHOW_PART_COLORS.get(view, RECIPE_SHOW_BLUE)
-        if color == RECIPE_SHOW_BLUE:
-            if active != RECIPE_SHOW_BLUE:
-                out.append(RECIPE_SHOW_BLUE)
-                active = RECIPE_SHOW_BLUE
-            out.append(text)
-        elif color == RECIPE_SHOW_DIM:
-            out.append(f'{RECIPE_SHOW_DIM}{text}{RECIPE_SHOW_RESET}{RECIPE_SHOW_BLUE}')
-            active = RECIPE_SHOW_BLUE
-        else:
-            out.append(f'{color}{text}{RECIPE_SHOW_BLUE}')
-            active = RECIPE_SHOW_BLUE
-    out.append(RECIPE_SHOW_RESET)
-    return ''.join(out)
 
 
 def claude_hook_recipe_show_message(shown: list, total: int = 0, width: int | None = None,
@@ -503,13 +429,6 @@ def _cursor_path(session: str):
     name = re.sub(r'[^A-Za-z0-9_.-]', '_', session or '') or 'console'
 
     return TOOL_FIND_JOURNAL_DIR / f'cursor-{name}'
-
-
-def _color_enabled() -> bool:
-    """Whether ANSI color is wanted: the show switch off or `NO_COLOR` non-empty — plain text."""
-    if os.environ.get(RECIPE_SHOW_COLOR_ENV, '1') == '0':
-        return False
-    return not os.environ.get(RECIPE_SHOW_NO_COLOR_ENV)
 
 
 def _terminal_width() -> int:

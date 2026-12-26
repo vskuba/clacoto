@@ -45,45 +45,6 @@ def test_nothing_new_says_nothing_and_writes_no_cursor(tmp_path):
     assert not list(tmp_path.glob('cursor-*'))              # the cursor moves only by a show
 
 
-def test_paint_parts_uses_the_search_palette_and_color_switch(monkeypatch):
-    """The shared painter colours each role with the search line's own palette constants."""
-    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV, raising=False)
-    assert gate.RECIPE_SHOW_PART_COLORS['label'] == gate.RECIPE_SHOW_BLUE
-    assert gate.RECIPE_SHOW_PART_COLORS['query'] == gate.RECIPE_SHOW_BLUE
-    assert gate.RECIPE_SHOW_PART_COLORS['arrow'] == gate.RECIPE_SHOW_ORANGE
-    assert gate.RECIPE_SHOW_PART_COLORS['tool_final'] == gate.RECIPE_SHOW_GREEN
-    assert gate.RECIPE_SHOW_PART_COLORS['check_final'] == gate.RECIPE_SHOW_GREEN
-    assert gate.RECIPE_SHOW_PART_COLORS['check_weak'] == gate.RECIPE_SHOW_YELLOW
-    assert gate.RECIPE_SHOW_PART_COLORS['nothing'] == gate.RECIPE_SHOW_RED
-    assert gate.RECIPE_SHOW_PART_COLORS['action'] == gate.RECIPE_SHOW_GREEN
-    assert gate.RECIPE_SHOW_PART_COLORS['number'] == gate.RECIPE_SHOW_BLUE
-    assert gate.RECIPE_SHOW_PART_COLORS['dim'] == gate.RECIPE_SHOW_DIM
-    assert gate.RECIPE_SHOW_PART_COLORS['answer_good'] == gate.RECIPE_SHOW_GREEN
-    assert gate.RECIPE_SHOW_PART_COLORS['answer_weak'] == gate.RECIPE_SHOW_YELLOW
-    assert gate.RECIPE_SHOW_PART_COLORS['answer_miss'] == gate.RECIPE_SHOW_RED
-    assert gate.RECIPE_SHOW_PART_COLORS['command'] == gate.RECIPE_SHOW_BLUE
-    line = gate.claude_hook_recipe_show_paint_parts([
-        ('label', 'Search: '), ('query', '"q"'), ('plain', ' '), ('arrow', '→'),
-        ('plain', ' '), ('tool_final', 'tool'), ('warning', ' ⚠'), ('dim', ' · '),
-        ('number', '6'), ('action', 'improve'), ('answer_good', 'yes'),
-        ('answer_weak', 'later'), ('answer_miss', 'never'), ('command', 'cct-loop-answer')])
-    assert line.startswith(gate.RECIPE_SHOW_BLUE + 'Search: ')
-    assert gate.RECIPE_SHOW_ORANGE + '→' in line
-    assert gate.RECIPE_SHOW_GREEN + 'tool' in line
-    assert gate.RECIPE_SHOW_YELLOW + ' ⚠' in line
-    assert gate.RECIPE_SHOW_DIM + ' · ' in line
-    assert gate.RECIPE_SHOW_BLUE + '6' in line
-    assert gate.RECIPE_SHOW_GREEN + 'improve' in line
-    assert gate.RECIPE_SHOW_GREEN + 'yes' in line
-    assert gate.RECIPE_SHOW_YELLOW + 'later' in line
-    assert gate.RECIPE_SHOW_RED + 'never' in line
-    assert gate.RECIPE_SHOW_BLUE + 'cct-loop-answer' in line
-    assert line.endswith(gate.RECIPE_SHOW_RESET)
-    monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')
-    assert gate.claude_hook_recipe_show_paint_parts([
-        ('label', 'a'), ('arrow', '→')]) == 'a→'
-
-
 def test_only_this_session_records_are_shown(tmp_path):
     """Shows the records of its session: foreign records pass by, the cursor of each session is its own."""
     _add(_journal(tmp_path), 'query of the first session', when=NOW + 1.0)
@@ -389,21 +350,21 @@ def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
                       confidence=30.0, weak=True)])
 
     plain = _text({'session_id': SESSION})
-    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV)
+    monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR')
     painted = _text({'session_id': SESSION})
 
     assert '\x1b' not in plain and '[FOUND]' in plain and '[NOT SURE]' in plain
     assert '  logs_rollout' in plain and '  ◼◼◼◻◻◻◻◻◻◻  30%  logs_count' in plain
     assert '\ue001' not in painted and '\ue007' not in painted   # the sign marks are gone, the widget draws words
-    assert gate.RECIPE_SHOW_BLUE not in painted         # the host's default blue never wraps the hint
+    assert draw.BASE not in painted         # the host's default blue never wraps the hint
     for color in (draw.TONE_COLOURS['good'], draw.TONE_COLOURS['warn'], draw.DIM_GRAY,
                   draw.BOLD_WHITE):
         assert color in painted
     assert draw.TONE_COLOURS['good'] + 'logs_rollout' in painted
-    assert draw.TONE_COLOURS['warn'] + '◼◼◼' + gate.RECIPE_SHOW_RESET in painted
-    assert draw.TONE_COLOURS['good'] + '◼' * 9 + gate.RECIPE_SHOW_RESET in painted
+    assert draw.TONE_COLOURS['warn'] + '◼◼◼' + draw.RESET in painted
+    assert draw.TONE_COLOURS['good'] + '◼' * 9 + draw.RESET in painted
     assert draw.BOLD_WHITE + '"step confirmed"' in painted
-    assert all(line.endswith(gate.RECIPE_SHOW_RESET) for line in painted.splitlines() if line)
+    assert all(line.endswith(draw.RESET) for line in painted.splitlines() if line)
 
 
 def test_no_color_uses_bracketed_labels_and_plain_rows(tmp_path, monkeypatch):
@@ -413,8 +374,8 @@ def test_no_color_uses_bracketed_labels_and_plain_rows(tmp_path, monkeypatch):
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
          steps=[_step('take a screenshot of a page', lexical='web_shot', weight=18.4,
                       confidence=92.0, verdict='confident', shown=choices)])
-    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV)
-    monkeypatch.setenv(gate.RECIPE_SHOW_NO_COLOR_ENV, '1')
+    monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR')
+    monkeypatch.setenv('NO_COLOR', '1')
 
     plain = _text({'session_id': SESSION})
 
@@ -423,7 +384,7 @@ def test_no_color_uses_bracketed_labels_and_plain_rows(tmp_path, monkeypatch):
         'TOOL SEARCH  [FOUND]  "take a screenshot of a page"',
         '  ◼◼◼◼◼◼◼◼◼◻  92%  web_shot  A web page screenshot with headless Chrome']
 
-    monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '1')
+    monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '1')
     assert '\x1b' not in _text({'session_id': SESSION})
 
 
@@ -478,8 +439,8 @@ def test_narrow_width_shortens_descriptions_and_never_wraps(tmp_path, monkeypatc
 
 def test_ansi_colors_override_host_blue_and_reset_every_segment(tmp_path, monkeypatch):
     """Every styled segment resets first and after: bright roles never inherit or leak the blue."""
-    monkeypatch.delenv(gate.RECIPE_SHOW_COLOR_ENV)
-    monkeypatch.delenv(gate.RECIPE_SHOW_NO_COLOR_ENV, raising=False)
+    monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR')
+    monkeypatch.delenv('NO_COLOR', raising=False)
     rows = [_choice_row('web_shot', 'A web page screenshot with headless Chrome', 18.4, 92.0)]
     _add(_journal(tmp_path), 'take a screenshot of a page',
          kind=journal.TOOL_FIND_JOURNAL_KIND_FLAT, when=NOW + 1.0,
@@ -488,18 +449,18 @@ def test_ansi_colors_override_host_blue_and_reset_every_segment(tmp_path, monkey
 
     painted = _text({'session_id': SESSION})
 
-    assert gate.RECIPE_SHOW_BLUE not in painted
+    assert draw.BASE not in painted
     segment = re.compile(r'\x1b\[0m(?:\x1b\[[0-9;]*m)+[^\x1b]*\x1b\[0m')
     for line in painted.splitlines():
         if '\x1b' not in line:
             continue
-        assert line.endswith(gate.RECIPE_SHOW_RESET)
+        assert line.endswith(draw.RESET)
         rest = segment.sub('', line)
         assert rest.strip() == ''                        # only plain spaces between reset segments
         assert '\x1b' not in rest
     assert draw.TONE_COLOURS['good'] + 'web_shot' in painted
     assert draw.DIM_GRAY + 'A web page screenshot with headless Chrome' in painted
-    assert gate.RECIPE_SHOW_GREEN + '◼' * 9 + gate.RECIPE_SHOW_RESET in painted
+    assert draw.TONE_COLOURS['good'] + '◼' * 9 + draw.RESET in painted
 
 
 def test_unreadable_journal_says_nothing_without_crash(tmp_path, monkeypatch, capsys):
@@ -690,8 +651,8 @@ def test_bar_is_bricks_and_only_a_full_hundred_fills_it():
 def test_colored_empty_bricks_are_gray_not_the_bar_color():
     """Empty bricks painted in the level color would read as filled ones."""
     painted = draw._bar(40, 'good', True)
-    assert draw.TONE_COLOURS['good'] + '◼◼◼◼' + gate.RECIPE_SHOW_RESET in painted
-    assert draw.EMPTY_COLOUR + '◼' * 6 + gate.RECIPE_SHOW_RESET in painted
+    assert draw.TONE_COLOURS['good'] + '◼◼◼◼' + draw.RESET in painted
+    assert draw.EMPTY_COLOUR + '◼' * 6 + draw.RESET in painted
 
 
 # ── the implementation details: below the public ones (rule/code_layout.md, §1) ──
@@ -707,8 +668,8 @@ def _journal_to_tmp(tmp_path, monkeypatch):
     monkeypatch.delenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', raising=False)
     monkeypatch.delenv('CLACOTO_SEARCH_AMBIGUOUS_MARGIN', raising=False)
     monkeypatch.delenv('CLACOTO_SEARCH_CHOICES_K', raising=False)
-    monkeypatch.setenv(gate.RECIPE_SHOW_COLOR_ENV, '0')     # text without ANSI: the lines are comparable
-    monkeypatch.delenv(gate.RECIPE_SHOW_NO_COLOR_ENV, raising=False)
+    monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '0')     # text without ANSI: the lines are comparable
+    monkeypatch.delenv('NO_COLOR', raising=False)
     monkeypatch.delenv(journal.TOOL_FIND_JOURNAL_OFF_ENV, raising=False)
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', SESSION)
     monkeypatch.setenv('COLUMNS', '100')
@@ -729,9 +690,9 @@ def _hook_env(tmp_path):
            if key not in (journal.TOOL_FIND_JOURNAL_FILE_ENV, 'PYTEST_CURRENT_TEST',
                           'CLACOTO_SEARCH_FOUND_MIN_PERCENT', 'CLACOTO_SEARCH_WEAK_MIN_PERCENT',
                           'CLACOTO_SEARCH_AMBIGUOUS_MARGIN', 'CLACOTO_SEARCH_CHOICES_K',
-                          gate.RECIPE_SHOW_NO_COLOR_ENV)}
+                          'NO_COLOR')}
 
-    return {**env, 'HOME': str(tmp_path), gate.RECIPE_SHOW_COLOR_ENV: '0', 'COLUMNS': '100',
+    return {**env, 'HOME': str(tmp_path), 'CLAUDE_RECIPE_SHOW_COLOR': '0', 'COLUMNS': '100',
             'CLACOTO_SETTINGS_FILE': str(tmp_path / 'settings.json')}
 
 

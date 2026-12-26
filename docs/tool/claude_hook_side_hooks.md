@@ -121,7 +121,7 @@ dispatcher also registers it as `show`.
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          6a5d070e
 claude_hook_outcome_draft ef994cf7
-claude_hook_recipe_show 7cd13b71
+claude_hook_recipe_show 06de77d1
 claude_hook_retro_in 6d56748b
 claude_hook_stats_refresh 61cf7841
 claude_hook_tool_stats b5a2d850
