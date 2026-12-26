@@ -2420,13 +2420,21 @@ def test_hook_gate_valve_named_otherwise_is_reported(tmp_path):
 
 
 def test_hook_name_says_another_kind_than_the_card(tmp_path):
-    """The `gate_` prefix is the reader's first word about what stops a call; a card saying
-    `show` there means either the name or the card lies."""
-    spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
-        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 200,\n"
-        "       'valve': 'CLAUDE_GATE_DEPLOY_PASS'}", '        return {}\n'))
+    """An extension `gate_` prefix is the reader's first word about what stops a call; a card
+    saying `show` there means either the name or the card lies. A core hook carries no kind
+    in its file name, so only the extension names still speak for themselves."""
+    (tmp_path / '.claude-plugin').mkdir()
+    (tmp_path / '.claude-plugin' / 'plugin.json').write_text(
+        json.dumps({'name': 'clacoto-foo'}), encoding='utf-8')
+    spot = tmp_path / 'hooks' / 'claude_foo' / 'gate'
+    spot.mkdir(parents=True)
+    _file(spot, 'claude_foo_gate_bar.py', _hook_src(
+        "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'show', "
+        "'budget_ms': 200, 'valve': 'CLAUDE_GATE_BAR_PASS'}",
+        '        return {}\n', entry='claude_foo_gate_bar'))
+    _hook_registry(tmp_path, 'hooks/claude_foo/gate/claude_foo_gate_bar.py')
 
-    found = [one for one in _hook(spot) if one['kind'] == CODE_LINT_HOOK_NAME]
+    found = [one for one in code_lint(tmp_path / 'hooks') if one['kind'] == CODE_LINT_HOOK_NAME]
 
     assert len(found) == 1 and 'the file reads as a gate' in found[0]['what']
 
@@ -2560,12 +2568,12 @@ def test_hook_new_file_blocks_and_old_debt_advises(tmp_path):
     _git_init(tmp_path)
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, 'commit', '-q', '-m', 'hooks before the shape')
-    _file(spot, 'claude_hook_policy_new.py', _hook_src('', '        return {}\n'))
+    _file(spot, 'claude_hook_new_hook.py', _hook_src('', '        return {}\n'))
     _hook_registry(tmp_path, 'src/clacoto/hook_/claude_hook/claude_hook_tool_usage.py',
-                   'src/clacoto/hook_/claude_hook/claude_hook_policy_new.py')
+                   'src/clacoto/hook_/claude_hook/claude_hook_new_hook.py')
 
     old = [one for one in _hook(spot) if 'tool_usage' in one['file']]
-    new = [one for one in _hook(spot) if 'gate_new' in one['file']]
+    new = [one for one in _hook(spot) if 'new_hook' in one['file']]
 
     assert {one['level'] for one in old} == {'look'}
     assert {one['level'] for one in new} == {'stop'}
@@ -2613,8 +2621,8 @@ def test_hook_registered_without_a_card_is_still_a_hook(tmp_path):
 
 def test_hook_card_without_registration_is_still_a_hook(tmp_path):
     """The card is the module's own registration: a hook nothing wires yet is judged by the hook
-    rules all the same — here the name says a show while the card says a gate, a contradiction
-    only the hook profile speaks about. A tool routing would say nothing."""
+    rules all the same — here the card says a gate, so the gate owes a valve, even though the
+    file name says nothing about a kind. A tool routing would say nothing."""
     spot = tmp_path / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
     spot.mkdir(parents=True)
     _file(spot, 'claude_hook_orphan.py', _hook_src(
@@ -2624,7 +2632,7 @@ def test_hook_card_without_registration_is_still_a_hook(tmp_path):
     found = [one for one in code_lint(spot) if one['kind'] in CODE_LINT_HOOK_KINDS]
 
     assert code_lint_is_hook(spot / 'claude_hook_orphan.py')
-    assert {one['kind'] for one in found} == {CODE_LINT_HOOK_NAME}
+    assert {one['kind'] for one in found} == {CODE_LINT_HOOK_VALVE}
 
 
 def test_hook_extension_prefix_from_the_plugin_manifest(tmp_path):
@@ -2650,9 +2658,10 @@ def test_hook_extension_prefix_from_the_plugin_manifest(tmp_path):
 
 
 def test_hook_extension_prefix_comes_from_the_manifest(tmp_path):
-    """Without the manifest the base prefixes alone read: a `claude_foo_gate_*` file reads as a
-    show and the gate card contradicts it; the manifest declaring the extension's own subject
-    turns the same file quiet."""
+    """The kind comes from the card, not from the prefix: a `claude_foo_gate_*` file with a
+    gate card passes the name rule with or without the manifest — the manifest's own
+    `claude_foo_` prefix is only what admits the extension's subject to the name rule at
+    all, and a gate card owes its valve either way."""
     spot = tmp_path / 'hooks' / 'claude_foo' / 'gate'
     spot.mkdir(parents=True)
     _file(spot, 'claude_foo_gate_bar.py', _hook_src(
@@ -2665,13 +2674,17 @@ def test_hook_extension_prefix_comes_from_the_manifest(tmp_path):
         return [one for one in code_lint(tmp_path / 'hooks')
                 if one['kind'] == CODE_LINT_HOOK_NAME]
 
-    assert len(named()) == 1
+    def valved() -> list:
+        return [one for one in code_lint(tmp_path / 'hooks')
+                if one['kind'] == CODE_LINT_HOOK_VALVE]
+
+    assert named() == [] and valved() == []
 
     (tmp_path / '.claude-plugin').mkdir()
     (tmp_path / '.claude-plugin' / 'plugin.json').write_text(
         json.dumps({'name': 'clacoto-foo'}), encoding='utf-8')
 
-    assert named() == []
+    assert named() == [] and valved() == []
 
 
 # ── implementation details ──

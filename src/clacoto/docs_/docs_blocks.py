@@ -150,26 +150,66 @@ def docs_blocks_hook_table(root) -> str:
 
     The row's About is the first line of the module docstring; the Tools column comes from the
     `CLACOTO_HOOK_CHECKS` registry of `src/clacoto/clacoto/clacoto_hook.py`, read by parsing —
-    the registry is data, never imported. The gate name links to its doc page in `docs/tool/`
-    when that page exists. A missing gate directory renders a single note row.
+    the registry is data, never imported. Whether a module is a gate is read from its own
+    `HOOK` card, not from its file name: the core hooks live directly under `claude_hook/`.
+    A module without a card falls back to its registry row. The gate name links to its doc
+    page in `docs/tool/` when that page exists. A missing hook directory renders a note row.
     """
     root = Path(root)
-    gate_dir = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / 'gate'
+    hook_dir = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook'
     checks = _docs_blocks_hook_checks(root)
     rows = []
-    if gate_dir.is_dir():
-        gates = sorted((p for p in gate_dir.glob('*.py')
+    if hook_dir.is_dir():
+        hooks = sorted((p for p in hook_dir.glob('*.py')
                         if p.name != '__init__.py' and not p.stem.endswith('_test')),
                        key=lambda p: p.name)
-        for gate in gates:
-            row = checks.get(f'src/clacoto/hook_/claude_hook/{gate.name}', {})
+        for hook in hooks:
+            row = checks.get(f'src/clacoto/hook_/claude_hook/{hook.name}', {})
+            if not _docs_blocks_is_gate(hook, row):
+                continue
             tools = ', '.join(f'`{t}`' for t in row.get('tools', ()))
-            page = (root / CLACOTO_DOCS_DIR / 'tool' / f'{gate.stem}.md').is_file()
-            label = f'[`{gate.name}`](../tool/{gate.stem}.md)' if page else f'`{gate.name}`'
-            rows.append(f'| {label} | {_docs_blocks_escape(tools)} | {_docs_blocks_escape(_docs_blocks_summary(gate))} |')
+            page = (root / CLACOTO_DOCS_DIR / 'tool' / f'{hook.stem}.md').is_file()
+            label = f'[`{hook.name}`](../tool/{hook.stem}.md)' if page else f'`{hook.name}`'
+            rows.append(f'| {label} | {_docs_blocks_escape(tools)} | {_docs_blocks_escape(_docs_blocks_summary(hook))} |')
     if not rows:
         return '_(no gate modules found)_'
     return '| Gate | Answers for | About |\n|------|-------------|-------|\n' + '\n'.join(rows)
+
+
+def _docs_blocks_is_gate(path: Path, row: dict) -> bool:
+    """Whether a hook module is a gate: its own `HOOK` card says so, the registry as fallback.
+
+    Search: gate module by card kind, hook card kind for docs table
+
+    A card is read by `ast`, never imported. A module without a card (or a card built
+    another way) is a gate when the registry row says so — `kind` or a `kind_by_event`
+    value — and when the registry has no row for it, it is not a gate: the plumbing
+    modules live here too, and only a registered, card-less module keeps the old row.
+    """
+    kind = _docs_blocks_hook_kind(path)
+    if kind is not None:
+        return kind == 'gate'
+    if not row:
+        return False
+    kinds = [k for k in [row.get('kind'), *row.get('kind_by_event', {}).values()] if k]
+    return 'gate' in kinds if kinds else True
+
+
+def _docs_blocks_hook_kind(path: Path) -> str | None:
+    """The `kind` of a hook module's `HOOK` card, from `ast`; `None` — no literal card."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == 'HOOK' \
+                and isinstance(node.value, ast.Dict):
+            for key, value in zip(node.value.keys, node.value.values):
+                if isinstance(key, ast.Constant) and key.value == 'kind' \
+                        and isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    return value.value
+    return None
 
 
 def docs_blocks_docs_toc(root) -> str:

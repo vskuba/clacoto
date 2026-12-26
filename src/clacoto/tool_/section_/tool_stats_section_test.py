@@ -9,10 +9,30 @@ import clacoto_tools.path  # noqa: F401 — lays out the layers from this checko
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 from clacoto.tool_.section_.tool_stats_section import StatsRun
 from clacoto.tool_.section_.tool_stats_section_order import TOOL_STATS_SECTIONS
-from clacoto.tool_.section_.tool_stats_section_rows import tool_stats_section_rows
+from clacoto.tool_.section_.tool_stats_section_rows import (_tool_stats_is_hook,
+                                                            tool_stats_section_rows)
 import clacoto.tool_.tool_stats as stats
 
 NOW = tool_stable_test_clock_now()
+
+
+def test_is_hook_reads_the_kind_from_the_record_not_the_name():
+    """A gate is a gate by its record, not by a `gate` in its address: the new stem counts,
+    a show hook does not, and last month's journal addresses keep counting too."""
+    assert _tool_stats_is_hook('claude_hook.claude_hook_deploy') is True
+    assert _tool_stats_is_hook('claude_hook.claude_hook_tool_shadow') is True
+    assert _tool_stats_is_hook('claude_hook.claude_hook_tool_usage') is False
+    assert _tool_stats_is_hook('claude_hook.claude_hook_recipe_show') is False
+    assert _tool_stats_is_hook('tool_.tool_stats') is False
+
+
+def test_is_hook_still_counts_old_journal_addresses():
+    """The journals of the last months carry the old `gate` folder and the old stem; the
+    statistics must keep counting those runs as gates, exactly as before the rename."""
+    assert _tool_stats_is_hook('claude_hook.gate.claude_hook_gate_deploy') is True
+    assert _tool_stats_is_hook('claude_hook.gate.claude_hook_tool_shadow') is True
+    assert _tool_stats_is_hook('claude_hook.gate.claude_gate_find_first') is True
+    assert _tool_stats_is_hook('claude_toy.gate.claude_toy_gate_waiter') is True
 
 
 def test_section_definitions_match_list_order():

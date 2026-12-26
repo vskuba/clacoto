@@ -234,7 +234,7 @@ def deploy_hooks(root='.') -> list:
             ceiling = max(DEPLOY_HOOKS_TIMEOUT_FLOOR, DEPLOY_HOOKS_HANG * budget / 1000)
             event, matcher = wired[rel][0]
             argv = [sys.executable, str(base / rel)]
-            kind = 'gate' if '_gate_' in Path(rel).stem else 'show'
+            kind = card.get('kind') or 'show'   # the kind is the card's, not the file name's
             run = _cold_run(rel, argv, spot, env, event, matcher, started, ceiling)
             samples, broken = [], False
 

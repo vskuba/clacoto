@@ -710,6 +710,21 @@ def test_command_refresh_without_a_checkout_is_empty():
         'python /x/claude_/hook/g.py', 'python', None) == ''
 
 
+@pytest.mark.parametrize('old_stem', ['claude_gate_deploy', 'claude_hook_gate_deploy'])
+def test_command_refresh_moves_gate_out_of_the_gate_folder(tmp_path, old_stem):
+    """An old `gate/<stem>` hook command lands on the new `claude_hook/<topic>` file,
+    out of the gate folder — for both the pre-rename and the gate stem."""
+    modules = tmp_path / 'modules'
+    new_file = modules / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / 'claude_hook_deploy.py'
+    new_file.parent.mkdir(parents=True)
+    new_file.write_text('# hook\n', encoding='utf-8')
+    old = f'{modules}/src/clacoto/hook_/claude_hook/gate/{old_stem}.py'
+
+    got = project_setup._project_setup_command_refresh(f'python {old}', 'python3', modules)
+
+    assert got == f'python3 {new_file}'
+
+
 def test_interpreter_probe_without_a_checkout_omits_it(tmp_path, monkeypatch):
     """The probe PYTHONPATH carries no `None` floor when there is no checkout."""
     monkeypatch.setattr(project_setup, 'PROJECT_SETUP_MODULES_DIR', None)

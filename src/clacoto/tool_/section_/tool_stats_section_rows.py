@@ -91,13 +91,34 @@ def _tool_stats_is_hook(key: str) -> bool:
 
     Search: gate not a tool, core gates separated, hook machinery module shape.
 
-    The shape names it, no module list is hard-coded: the run address runs THROUGH a `gate`
-    package — `claude_toy.gate.…`, `clacoto.hook_.claude_hook.…`, `claude_.hook.gate.…` are the verdict
-    processes of the hook chain, launched on the event path, never picked by a person. They ride
-    the Tools page as the separate 'Core gates' group, out of the tool counts and rates.
+    The kind comes from the record (`CLACOTO_HOOK_CHECKS`), not from the name: a run address
+    whose module stem is a gate record — `claude_hook.claude_hook_deploy` after the rename —
+    is hook machinery. The old shape still counts: an address through a `gate` package
+    (`claude_toy.gate.…`, `claude_hook.gate.claude_hook_gate_…` from last month's journals)
+    is a gate too, so the runs written before the rename keep their group. They ride the
+    Tools page as the separate 'Core gates' group, out of the tool counts and rates.
     """
     parts = str(key or '').split('.')
-    return len(parts) > 1 and 'gate' in parts[:-1]
+    if len(parts) < 2:
+        return False
+    if _tool_stats_gate_record(parts[-1]):
+        return True
+    return 'gate' in parts[:-1] or parts[-1].startswith('claude_hook_gate_')
+
+
+def _tool_stats_gate_record(stem: str) -> bool:
+    """Whether a module stem is a gate in `CLACOTO_HOOK_CHECKS` — `kind` or a `kind_by_event`."""
+    try:
+        from clacoto.clacoto.clacoto_hook import CLACOTO_HOOK_CHECKS  # noqa: PLC0415
+    except Exception:                # noqa: BLE001 — no registry, the name shape decides alone
+        return False
+    for row in CLACOTO_HOOK_CHECKS.values():
+        module = str(row.get('module') or '')
+        if module.rsplit('.', 1)[-1] != stem:
+            continue
+        kinds = [k for k in [row.get('kind'), *row.get('kind_by_event', {}).values()] if k]
+        return 'gate' in kinds
+    return False
 
 def _tool_stats_flags_of(source) -> tuple:
     """One show record's memory/cache flags, validated: `(cache, memory)`, '' for absent or junk.

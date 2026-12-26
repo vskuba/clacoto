@@ -132,6 +132,18 @@ def clacoto_alias_path_fold_renamed(name: str) -> str:
             parts = new_parts + parts[best_len:]
 
 
+def _clacoto_alias_gate_stem(stem: str) -> str:
+    """The current stem of a former `gate` module: `claude_hook_gate_*` / `claude_gate_*`
+    both become `claude_hook_*`, and the policy module becomes `claude_hook_policy`."""
+    if stem in ('claude_hook_gate', 'claude_gate'):
+        return 'claude_hook_policy'
+    if stem.startswith('claude_hook_gate_'):
+        return 'claude_hook_' + stem[len('claude_hook_gate_'):]
+    if stem.startswith('claude_gate_'):
+        return 'claude_hook_' + stem[len('claude_gate_'):]
+    return stem
+
+
 def clacoto_alias_path_module_alias(module) -> str:
     """Fold a former core hook/plugin module address for statistics keys.
 
@@ -151,9 +163,10 @@ def clacoto_alias_path_module_alias(module) -> str:
             if tuple(parts[:len(old)]) == old:
                 parts = list(new) + parts[len(old):]
                 changed = True
-        if (len(parts) > 2 and tuple(parts[:2]) == ('claude_hook', 'gate')
-                and str(parts[2]).startswith('claude_gate')):
-            parts[2] = str(parts[2]).replace('claude_gate', 'claude_hook_policy', 1)
+        if len(parts) > 2 and tuple(parts[:2]) == ('claude_hook', 'gate'):
+            # The gate folder is gone: `gate.claude_hook_gate_deploy` and the older
+            # `gate.claude_gate_deploy` both fold to `claude_hook_deploy`.
+            parts = ['claude_hook', _clacoto_alias_gate_stem(str(parts[2])), *parts[3:]]
             changed = True
     return '.'.join(parts)
 

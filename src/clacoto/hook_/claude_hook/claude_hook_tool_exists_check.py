@@ -275,7 +275,7 @@ def _blind() -> tuple:
     root = config_root_layer_checkout()
 
     if root:
-        blind.append(f'{root / "src" / "clacoto" / "hook_" / "claude_hook" / "gate"}/')
+        blind.append(f'{root / "src" / "clacoto" / "hook_" / "claude_hook"}/')
 
     return tuple(blind)
 

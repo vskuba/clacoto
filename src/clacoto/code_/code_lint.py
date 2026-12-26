@@ -391,9 +391,8 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
                           'gate: `CLAUDE_GATE_<WHAT>_PASS`',
     CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
-                         '`claude_hook_policy_*` (or the plugin manifest\'s '
-                         'own `claude_<name>_gate_*`) is a gate, '
-                         '`claude_hook_*` is a show',
+                         'an extension `claude_<name>_gate_*` is a gate, '
+                         'the card `kind` says the rest — a core hook carries no kind in its name',
     CODE_LINT_HOOK_FUNC: 'a hook is a function `<file stem>(event: dict) -> dict` — the '
                          'dispatcher imports it, it does not run it as a script',
     CODE_LINT_HOOK_IO: 'print/stdin/stdout/exit belong to the three-line `__main__` shim, '
@@ -2123,14 +2122,16 @@ def _hook_card_checks(tree, card: dict, node, path: Path, change: dict) -> list:
 
     name = path.stem
     prefixes = _hook_prefixes(_hook_base_of(path))
-    said = 'gate' if any(name.startswith(one + 'gate_') for one in prefixes) else 'show'
+    # Only an extension `*_gate_*` name still says a kind: the core hooks live
+    # directly under `claude_hook/`, their kind is read from the card (`way`).
+    said = 'gate' if any(name.startswith(one + 'gate_') for one in prefixes) else None
 
-    if way in CODE_LINT_HOOK_WAYS and way != said:
+    if said is not None and way in CODE_LINT_HOOK_WAYS and way != said:
         out.append(_at(str(path), line, 'HOOK', CODE_LINT_HOOK_NAME, None,
                        CODE_LINT_HINTS[CODE_LINT_HOOK_NAME] + f' — the file reads as a {said}, '
                        f'the card says {way!r}', level))
 
-    if said == 'gate':
+    if way == 'gate':
         valve = card.get('valve')
         value = _hook_const(tree, valve) if valve is not None else None
 

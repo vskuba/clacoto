@@ -22,6 +22,35 @@ from clacoto.clacoto.clacoto_alias import (CLACOTO_ALIASES, CLACOTO_ALIAS_BY_OLD
 _ISO = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 
+def test_module_alias_folds_old_gate_addresses():
+    """Old statistics addresses fold to the new stems: the `gate` folder and the old
+    `claude_hook_gate_*` / `claude_gate_*` stems both land on `claude_hook_*`, and the
+    policy module on `claude_hook_policy` — in both fold tables. The tools fold is
+    loaded by file: the `clacoto_tools` package may already be loaded from the main
+    checkout, this worktree's file is the one under test."""
+    import importlib.util
+
+    from clacoto.clacoto.clacoto_alias_path import clacoto_alias_path_module_alias
+
+    tools_file = (Path(__file__).resolve().parents[3]
+                  / 'clacoto-tools' / 'clacoto_tools' / 'path.py')
+    spec = importlib.util.spec_from_file_location('clacoto_tools_path_worktree', tools_file)
+    tools_module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tools_module)
+    clacoto_path_module_alias = tools_module.clacoto_path_module_alias
+
+    for fold in (clacoto_alias_path_module_alias, clacoto_path_module_alias):
+        assert fold('clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy') == \
+            'claude_hook.claude_hook_deploy'
+        assert fold('clacoto.hook_.claude_hook.gate.claude_gate_find_first') == \
+            'claude_hook.claude_hook_find_first'
+        assert fold('clacoto.hook_.claude_hook.gate.claude_hook_gate') == \
+            'claude_hook.claude_hook_policy'
+        assert fold('claude_.hook.gate.claude_gate_tool_shadow') == \
+            'claude_hook.claude_hook_tool_shadow'
+        assert fold('claude_hook.claude_hook_deploy') == 'claude_hook.claude_hook_deploy'
+
+
 def test_every_row_has_a_valid_shape():
     """Each row names a kind, a place, an ISO since date, and an ISO-or-empty remove_after."""
     for row in clacoto_alias_rows():

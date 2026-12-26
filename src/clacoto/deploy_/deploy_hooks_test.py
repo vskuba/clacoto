@@ -134,12 +134,23 @@ def test_exit_code_one_is_a_stop(tmp_path):
 
 
 def test_a_gate_that_blocks_the_sample_event_is_not_a_finding(tmp_path):
-    """A gate that stops the made-up call works: it read the event and answered."""
+    """A gate that stops the made-up call works: it read the event and answered. The kind
+    comes from the card, not the file name — this file has no `_gate_` in its stem."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PreToolUse', 'Write|Edit', 'src/clacoto/hook_/claude_hook/claude_hook_policy_stub.py')],
-        {'src/clacoto/hook_/claude_hook/claude_hook_policy_stub.py':
+        tmp_path, [('PreToolUse', 'Write|Edit', 'src/clacoto/hook_/claude_hook/claude_hook_deploy_stub.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_deploy_stub.py':
          _stub(_card('PreToolUse', kind='gate'), _block('deny'))}))
     assert found == []
+
+
+def test_a_gate_named_file_with_a_show_card_exits_two_as_a_stop(tmp_path):
+    """The reverse: `_gate_` in the file name, `show` in the card — the card wins."""
+    found = deploy_hooks(_repo(
+        tmp_path, [('PostToolUse', 'Bash', 'src/clacoto/hook_/claude_hook/claude_hook_gate_stub.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_gate_stub.py':
+         _stub(_card('PostToolUse', kind='show'), _block('deny'))}))
+    assert _levels(found) == [DEPLOY_HOOKS_STOP]
+    assert 'a show has nothing to stop' in found[0]['what']
 
 
 def test_a_show_that_exits_two_is_a_stop(tmp_path):
