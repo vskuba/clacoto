@@ -1069,7 +1069,7 @@ def test_model_hooks_fires_overruns_cuts(tmp_path):
     assert agg['items']['events']['PreToolUse:Bash'][0] == 1
     assert agg['items']['checks']['find_first'][0] == 1
     # the pair says which hook ran on which event, so the runs and the time of one hook add up
-    assert agg['items']['event_checks']['PreToolUse:Bash|find_first'] == [1, 8.0]
+    assert agg['items']['event_checks']['PreToolUse:Bash|find_first'] == [1, 8.0, 0]
     # per-check and per-event duration lists ride in tool_durs for the p50/p95 columns
     assert agg['tool_durs']['find_first'] == [8.0]
     assert agg['tool_durs']['PreToolUse:Bash'] == [20.5]

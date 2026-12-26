@@ -566,15 +566,16 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             crow = bucket.setdefault('checks', {}).setdefault(check, [0])
             crow[0] += 1
             bucket.setdefault('tool_durs', {}).setdefault(check, []).append(round(float(ms), 1))
-            # which hook ran on which event: the page counts the runs and the time of chosen hooks
-            pair = bucket.setdefault('event_checks', {}).setdefault(f'{target}|{check}', [0, 0.0])
-            pair[0] += 1
-            pair[1] = round(pair[1] + float(ms), 1)
             cmeta = hitems.setdefault('checks', {}).setdefault(check, {})
             if not cmeta.get('budget_ms'):
                 # The gauge cap for the check: the budget the check is registered with, else the
                 # budget of the event it ran under — data, never an invented number.
                 cmeta['budget_ms'] = (CLACOTO_HOOK_CHECKS.get(check) or {}).get('budget_ms') or budget
+            # which hook ran on which event: the page counts runs, time and overruns of chosen hooks
+            pair = bucket.setdefault('event_checks', {}).setdefault(f'{target}|{check}', [0, 0.0, 0])
+            pair[0] += 1
+            pair[1] = round(pair[1] + float(ms), 1)
+            pair[2] += 1 if cmeta['budget_ms'] and float(ms) > cmeta['budget_ms'] else 0
 
     denies = []  # (t, session, gate, key, proj, day, gate row) — the row feeds the per-gate funnel
     allows_by_session: dict = {}

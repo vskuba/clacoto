@@ -111,7 +111,8 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 43  # 43: the hooks section carries `event_checks`, `event|hook` -> [runs, ms]
+TOOL_STATS_MODEL_VERSION = 43  # 43: the hooks section carries `event_checks`, `event|hook` ->
+                               #     [runs, ms, runs over the hook's own limit]
                                # 42: the report keeps value and change only: the target-threshold tables,
                                #     per-widget target keys, target references, the install override
                                #     file/env setting, the cut-next time flag/verdict, the read-only limit
