@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_release as dl
-import clacoto.pipeline_.pipeline_step_cleanup as dcleanup
+import clacoto.pipeline_.pipeline_step_restart as drestart
 import clacoto.pipeline_.pipeline_step_publish as dpublish
 import clacoto.pipeline_.pipeline_step_switch as dswitch
 import clacoto.pipeline_.pipeline_switch_time as switch_time
@@ -520,7 +520,7 @@ def test_real_release_resume_after_interruption_finishes_live(tmp_path, monkeypa
     _bump_core_version(repo)
     _commit(repo, 'pyproject.toml', pyproject.read_text(encoding='utf-8'), 'second version')
     _git(repo, 'push', '-q', 'origin', 'master')
-    original = dcleanup._ship_after_switch
+    original = drestart._ship_restart_begin
     calls = {'count': 0}
 
     def interrupt_once(*args, **kwargs):
@@ -529,7 +529,7 @@ def test_real_release_resume_after_interruption_finishes_live(tmp_path, monkeypa
             raise RuntimeError('interrupted after switch')
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(dcleanup, '_ship_after_switch', interrupt_once)
+    monkeypatch.setattr(drestart, '_ship_restart_begin', interrupt_once)
     interrupted = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                                  claude_home=claude)
     assert not interrupted['ok']

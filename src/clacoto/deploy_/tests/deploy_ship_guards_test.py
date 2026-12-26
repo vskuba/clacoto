@@ -7,7 +7,6 @@ from pathlib import Path
 from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.pipeline_.pipeline_step_cleanup as dcleanup
 import clacoto.pipeline_.pipeline_step_check as dcheck
 import clacoto.pipeline_.pipeline_step_list as dlist
 import clacoto.pipeline_.pipeline_step_publish as dpublish
@@ -3239,7 +3238,7 @@ def test_switch_previous_result_is_written_before_after_switch(tmp_path, monkeyp
     def die_after_switch(*args, **kwargs):
         raise KeyboardInterrupt('killed in after switch')
 
-    monkeypatch.setattr(dcleanup, '_ship_after_switch', die_after_switch)
+    monkeypatch.setattr(drestart, '_ship_restart_begin', die_after_switch)
     with pytest.raises(KeyboardInterrupt):
         ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                        claude_home=claude)

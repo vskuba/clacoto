@@ -22,6 +22,7 @@ def pipeline_step_restart(run) -> str:
         run.records = None
         raise PipelineSkip(
             'dry-run', 'install changed service units and restart services with may_restart')
+    _ship_restart_begin(run)
     detail = _ship_restart_step(run)
     deploy_ship_release._ship_after_mark(run.data_dir, run.payload, 'restart')
     if detail is None:
@@ -46,6 +47,11 @@ def _ship_load_records(run, discover=True):
             deploy_ship_release._ship_current_python(run.data_dir),
             deploy_ship_release._ship_timeout(run.profile, 'service'), run.log)
     run.records = records
+
+
+def _ship_restart_begin(run):
+    """First thing after the switch: remember the stored records before any restart work."""
+    _ship_load_records(run, discover=False)
 
 
 def _ship_restart_step(run):

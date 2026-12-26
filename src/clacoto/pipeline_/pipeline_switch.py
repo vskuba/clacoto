@@ -21,7 +21,7 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_shared_row,
     deploy_integrate_shared_tail,
 )
-from clacoto.pipeline_.pipeline import PipelineStep, PipelineStop, pipeline_run
+from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStep, PipelineStop, pipeline_run
 from clacoto.pipeline_.pipeline_step_build import pipeline_step_build
 from clacoto.pipeline_.pipeline_step_check import pipeline_step_check
 from clacoto.pipeline_.pipeline_step_cleanup import pipeline_step_cleanup
@@ -79,6 +79,9 @@ class PipelineSwitch:
     rollback_reason: str = ''
     rollback_trigger: str = ''
     failure_row: dict = None
+    crash: object = None
+    cleanup_bad: object = None
+    list_row_detail: str = ''
 
 
 def pipeline_switch_run(res, log, main, head, profile, data_dir, claude_home, update,
@@ -135,13 +138,33 @@ def _pipeline_switch_row(res, row):
     res['steps'].append(clean)
 
 
+def _pipeline_switch_wrapped(steps):
+    """Wrap each step to remember an unexpected exception, so a crash is the old outer answer."""
+    wrapped = []
+    for step in steps:
+        def action(run, original=step.action, name=step.name):
+            try:
+                return original(run)
+            except (PipelineSkip, PipelineStop):
+                raise
+            except Exception as bad:                         # noqa: BLE001 — crash of a step
+                if run.crash is None:
+                    run.crash = (name, bad)
+                raise
+        wrapped.append(PipelineStep(step.name, step.branch, action))
+    return wrapped
+
+
 def _pipeline_switch_execute(run, started):
-    """Run the one branch, normalize its rows and make the one rollback decision."""
-    rows = pipeline_run(PIPELINE_SWITCH_STEPS, run)
+    """Run the steps through publish, mark live, then clean up: cleanup comes last."""
+    run.crash = None
+    rows = pipeline_run(_pipeline_switch_wrapped(PIPELINE_SWITCH_STEPS[:7]), run)
     rows = [row for row in rows
             if not (row['result'] == 'skipped' and str(row.get('reason') or '').startswith('after '))]
     if run.pinned_library:
         return True
+    if run.crash:
+        return _pipeline_switch_crash(run, rows, started)
     if run.failure_row:
         for row in rows:
             if row['result'] == 'failed':
@@ -151,8 +174,6 @@ def _pipeline_switch_execute(run, started):
                     row['tail'] = run.failure_row['tail']
                 else:
                     row.pop('tail', None)
-    if run.dry_run:
-        rows = [row for row in rows if row['step'] != 'cleanup']
     for row in rows:
         _pipeline_switch_row(run.res, row)
     failed = [row for row in rows if row['result'] == 'failed']
@@ -163,19 +184,57 @@ def _pipeline_switch_execute(run, started):
             run.res['next'] = deploy_service_live._ship_after_release_next(run.records or [])
         return True
     if run.state == 'live':
-        return True
-    if run.state == 'after_switch':
-        _ship_release_mark(run.data_dir, run.payload, 'live', '')
-        run.res['release'].update(result='live')
-        return True
+        return _pipeline_switch_cleanup(run, started)
     _ship_release_mark(run.data_dir, run.payload, 'live', '')
     run.res['release'].update(result='live')
-    _ship_release_event(
-        run.main, 'switch', run.payload,
-        _ship_read_release(Path(run.data_dir) / DEPLOY_SHIP_RELEASE_DIR
-                           / f'{run.switch_previous}.json') if run.switch_previous else None,
-        'live', [one for one in run.res['steps'] if one.get('step') != 'cleanup'])
-    return True
+    if run.state != 'after_switch':
+        _ship_release_event(
+            run.main, 'switch', run.payload,
+            _ship_read_release(Path(run.data_dir) / DEPLOY_SHIP_RELEASE_DIR
+                               / f'{run.switch_previous}.json') if run.switch_previous else None,
+            'live', list(run.res['steps']))
+    return _pipeline_switch_cleanup(run, started)
+
+
+def _pipeline_switch_crash(run, rows, started):
+    """Answer one unexpected exception as the old outer `except` did: no row of its step."""
+    name, bad = run.crash
+    before = [row for row in rows if row['step'] != name]
+    if name == 'release_list' and getattr(run, 'list_row_detail', ''):
+        # The old code appended the release-list row as soon as it marked `planned`.
+        _pipeline_switch_row(run.res, {'step': 'release_list', 'result': 'ok', 'sec': 0.0,
+                                       'detail': run.list_row_detail, 'reason': '', 'error': ''})
+    for row in before:
+        _pipeline_switch_row(run.res, row)
+    message = str(bad) or type(bad).__name__
+    run.res['error'] = message
+    run.res['tail'] = deploy_integrate_shared_tail(f'{type(bad).__name__}: {bad}')
+    if not any(one['result'] == 'failed' for one in run.res['steps']):
+        deploy_integrate_shared_row(
+            run.res, 'release', started, 'failed', message, reason='release_error',
+            error=message, tail=run.res['tail'])
+    run.log.write(f'FAILED release: {message}')
+    return False
+
+
+def _pipeline_switch_cleanup(run, started):
+    """Run cleanup after the release is marked live; a non-dict report is the old outer answer."""
+    rows = pipeline_run([PipelineStep('cleanup', PIPELINE_SWITCH_BRANCH, pipeline_step_cleanup)], run)
+    row = rows[0]
+    if row['result'] == 'failed' and run.cleanup_bad:
+        typename, message = run.cleanup_bad
+        run.res['error'] = message
+        run.res['tail'] = deploy_integrate_shared_tail(f'{typename}: {message}')
+        if not any(one['result'] == 'failed' for one in run.res['steps']):
+            deploy_integrate_shared_row(
+                run.res, 'release', started, 'failed', message, reason='release_error',
+                error=message, tail=run.res['tail'])
+        run.log.write(f'FAILED release: {message}')
+        return False
+    _pipeline_switch_row(run.res, row)
+    if row['result'] == 'failed':
+        run.res['error'] = row.get('error') or row.get('detail') or ''
+    return row['result'] != 'failed'
 
 
 def _pipeline_switch_failed(run, row):
@@ -198,15 +257,15 @@ def _pipeline_switch_failed(run, row):
         run.rollback_previous = run.rollback_previous or run.switch_previous
         run.rollback_reason = str(row.get('detail') or message)
         return _pipeline_switch_rollback(run)
-    if step in ('restart', 'live') or (step == 'live_check'):
-        run.rollback_previous = (str(run.payload.get('previous') or '')
-                                 or _ship_previous_live_stamp(run.data_dir, run.stamp))
+    if step in ('restart', 'live_check'):
+        if run.state == 'after_switch':
+            run.rollback_previous = (str(run.payload.get('previous') or '')
+                                     or _ship_previous_live_stamp(run.data_dir, run.stamp))
+        else:
+            # A fresh switch goes back only to what the switch step found.
+            run.rollback_previous = run.switch_previous
         run.rollback_reason = 'post-switch step failed'
         return _pipeline_switch_rollback(run)
-    if step == 'cleanup':
-        run.res['error'] = message
-        run.res['tail'] = row.get('tail') or deploy_integrate_shared_tail(message)
-        return False
     run.res['error'] = message
     return False
 

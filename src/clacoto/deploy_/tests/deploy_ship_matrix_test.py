@@ -30,7 +30,6 @@ for one in (root, root / 'src', root / 'scripts', root / 'hooks', root / 'clacot
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_release as dl
 import clacoto.pipeline_.pipeline_step_check as dcheck
-import clacoto.pipeline_.pipeline_step_cleanup as dcleanup
 import clacoto.pipeline_.pipeline_step_list as dlist
 import clacoto.pipeline_.pipeline_step_publish as dpublish
 import clacoto.pipeline_.pipeline_step_restart as drestart
@@ -203,13 +202,13 @@ if STEP == 'live_check':
             gate('middle')
         return result
     dlive._ship_service_live = live
-    real_after = dcleanup._ship_after_switch
-    def after_switch(*args, **kwargs):
-        result = real_after(*args, **kwargs)
+    real_begin = drestart._ship_restart_begin
+    def restart_begin(*args, **kwargs):
+        result = real_begin(*args, **kwargs)
         if KIND == 'kill_after':
             gate('after')
         return result
-    dcleanup._ship_after_switch = after_switch
+    drestart._ship_restart_begin = restart_begin
 
 if STEP == 'publish':
     real_run = dpublish.deploy_integrate_shared_run

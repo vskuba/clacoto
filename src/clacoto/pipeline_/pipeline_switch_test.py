@@ -8,16 +8,20 @@ moved with the values written down from the code before the move. The cases are 
 later except for the module names of the symbols they patch.
 """
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.pipeline_.pipeline_switch_time as switch_time
+import clacoto.pipeline_.pipeline_step_list as dlist
+import clacoto.pipeline_.pipeline_step_publish as dpublish
 import clacoto.pipeline_.pipeline_step_switch as dswitch
 import clacoto.deploy_.deploy_ship_release as dl
+import clacoto.deploy_.deploy_service as dsvc
+import clacoto.deploy_.deploy_service_apply as dapply
 import clacoto.deploy_.deploy_service_live as dlive
 import clacoto.deploy_.deploy_service_snapshot as dsnap
-import clacoto.deploy_.deploy_service as dsvc
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 
 
@@ -50,6 +54,30 @@ def test_the_release_rows_are_frozen(name, tmp_path, monkeypatch):
     """One frozen release case keeps its rows, release result and current link movement."""
     got = _CASES[name](tmp_path, monkeypatch)
     assert got == _EXPECTED[name], f'{name}: {got!r}'
+
+
+# Expected values for the reviewed behaviours, each measured on the old
+# `deploy_ship_switch` in a worktree of origin/master before the fix.
+_EXPECTED_FULL = {
+    'crash_list': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['release', 'failed', 'release_error']], 'error': 'boom in list', 'tail': 'RuntimeError: boom in list', 'next': '', 'commands': [], 'result': 'planned', 'moved': False}],
+    'crash_build': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['release', 'failed', 'release_error']], 'error': 'boom in build', 'tail': 'RuntimeError: boom in build', 'next': '', 'commands': [], 'result': 'planned', 'moved': False}],
+    'crash_check': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['build', 'ok', ''], ['release', 'failed', 'release_error']], 'error': 'boom in check', 'tail': 'RuntimeError: boom in check', 'next': '', 'commands': [], 'result': 'built', 'moved': False}],
+    'crash_switch': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['build', 'ok', ''], ['check', 'ok', ''], ['release', 'failed', 'release_error']], 'error': 'boom in switch', 'tail': 'RuntimeError: boom in switch', 'next': '', 'commands': [], 'result': 'checked', 'moved': True}],
+    'crash_restart': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['build', 'ok', ''], ['check', 'ok', ''], ['switch', 'ok', ''], ['release', 'failed', 'release_error']], 'error': 'boom in restart', 'tail': 'RuntimeError: boom in restart', 'next': '', 'commands': [], 'result': 'checked', 'moved': True}],
+    'crash_live': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['build', 'ok', ''], ['check', 'ok', ''], ['switch', 'ok', ''], ['restart', 'skipped', 'not_declared'], ['release', 'failed', 'release_error']], 'error': 'boom in live', 'tail': 'RuntimeError: boom in live', 'next': '', 'commands': [], 'result': 'checked', 'moved': True}],
+    'crash_publish': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['build', 'ok', ''], ['check', 'ok', ''], ['switch', 'ok', ''], ['restart', 'skipped', 'not_declared'], ['live_check', 'ok', ''], ['release', 'failed', 'release_error']], 'error': 'boom in publish', 'tail': 'RuntimeError: boom in publish', 'next': '', 'commands': [], 'result': 'checked', 'moved': True}],
+    'cleanup_not_dict': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['build', 'ok', ''], ['check', 'ok', ''], ['switch', 'ok', ''], ['restart', 'skipped', 'not_declared'], ['live_check', 'ok', ''], ['publish', 'skipped', 'not_plugin'], ['release', 'failed', 'release_error']], 'error': "'str' object has no attribute 'get'", 'tail': "AttributeError: 'str' object has no attribute 'get'", 'next': '', 'commands': [], 'result': 'live', 'moved': True}],
+    'cleanup_kill': [{'ok': False, 'rows': [], 'result': 'live', 'moved': True}],
+    'dry_range': [{'ok': False, 'rows': [['release_list', 'skipped', 'dry-run'], ['build', 'failed', 'range_excluded']], 'error': 'range fault: package needs 9.9.9', 'tail': '', 'next': '', 'commands': ['# write release list <release>'], 'result': '', 'moved': False}],
+    'no_previous': [{'ok': False, 'rows': [['release_list', 'ok', ''], ['build', 'ok', ''], ['check', 'ok', ''], ['switch', 'ok', ''], ['restart', 'skipped', 'not_declared'], ['live_check', 'failed', 'live_check_red'], ['rollback', 'failed', 'rollback_unavailable']], 'error': 'rollback impossible: there is no previous release (post-switch step failed)', 'tail': '', 'next': '', 'commands': [], 'result': 'failed', 'moved': True}],
+}
+
+
+@pytest.mark.parametrize('name', list(_EXPECTED_FULL))
+def test_the_release_full_answer_is_frozen(name, tmp_path, monkeypatch):
+    """One reviewed release case keeps its whole answer: rows, error, tail, next and commands."""
+    got = _CASES_FULL[name](tmp_path, monkeypatch)
+    assert got == _EXPECTED_FULL[name], f'{name}: {got!r}'
 
 
 def _world(tmp_path, monkeypatch, plugin=False, records=None, name='demo'):
@@ -321,6 +349,151 @@ def _case_may_not_restart_service(tmp_path, monkeypatch):
     data = ds._ship_data_dir('', claude)
     before = ds._ship_current_stamp(data)
     return [_observe(go(), data, before)]
+
+
+def _observe_full(res, data, before):
+    """The whole release answer: rows, error, tail, next, commands, file result, movement."""
+    observed = _observe(res, data, before)
+    observed.update({
+        'error': res.get('error', ''),
+        'tail': res.get('tail', ''),
+        'next': res.get('next', ''),
+        'commands': [re.sub(r'^# write release list .*', '# write release list <release>', one)
+                     for one in res.get('commands', [])],
+    })
+    return {key: observed[key] for key in
+            ('ok', 'rows', 'error', 'tail', 'next', 'commands', 'result', 'moved')}
+
+
+def _timeout_crash(monkeypatch, kind, message):
+    """Make `_ship_timeout` raise for one kind, so the step crashes instead of stopping."""
+    real = dl._ship_timeout
+    def timeout(profile, which):
+        if which == kind:
+            raise RuntimeError(message)
+        return real(profile, which)
+    monkeypatch.setattr(dl, '_ship_timeout', timeout)
+
+
+def _case_crash_list(tmp_path, monkeypatch):
+    monkeypatch.setattr(dlist, '_ship_check_ranges',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('boom in list')))
+    repo, claude, go = _world(tmp_path, monkeypatch)
+    data = ds._ship_data_dir('', claude)
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_crash_build(tmp_path, monkeypatch):
+    _timeout_crash(monkeypatch, 'build', 'boom in build')
+    repo, claude, go = _world(tmp_path, monkeypatch)
+    data = ds._ship_data_dir('', claude)
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_crash_check(tmp_path, monkeypatch):
+    _timeout_crash(monkeypatch, 'check', 'boom in check')
+    repo, claude, go = _world(tmp_path, monkeypatch)
+    data = ds._ship_data_dir('', claude)
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_crash_switch(tmp_path, monkeypatch):
+    repo, claude, go, data, _first = _both(tmp_path, monkeypatch)
+    _bump(repo)
+    _timeout_crash(monkeypatch, 'switch', 'boom in switch')
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_crash_restart(tmp_path, monkeypatch):
+    repo, claude, go, data, _first = _both(tmp_path, monkeypatch)
+    _bump(repo)
+    monkeypatch.setattr(dapply, '_ship_service_apply',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('boom in restart')))
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_crash_live(tmp_path, monkeypatch):
+    repo, claude, go, data, _first = _both(tmp_path, monkeypatch)
+    _bump(repo)
+    monkeypatch.setattr(dlive, '_ship_service_live',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('boom in live')))
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_crash_publish(tmp_path, monkeypatch):
+    repo, claude, go, data, _first = _both(tmp_path, monkeypatch, plugin=True)
+    _bump(repo)
+    monkeypatch.setattr(dpublish, 'deploy_plugin_installed_info',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('boom in publish')))
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_cleanup_not_dict(tmp_path, monkeypatch):
+    repo, claude, go = _world(tmp_path, monkeypatch)
+    data = ds._ship_data_dir('', claude)
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_cleanup',
+                        lambda *args, **kwargs: 'not-a-dict')
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+def _case_cleanup_kill(tmp_path, monkeypatch):
+    repo, claude, go = _world(tmp_path, monkeypatch)
+    data = ds._ship_data_dir('', claude)
+    class Dead(BaseException):
+        pass
+    def cleanup(*args, **kwargs):
+        raise Dead()
+    monkeypatch.setattr(dl, 'claude_plugin_venv_release_cleanup', cleanup)
+    before = ds._ship_current_stamp(data)
+    with pytest.raises(Dead):
+        go()
+    killed_path = max((data / 'releases').glob('*.json'), key=lambda one: one.stat().st_mtime)
+    return [{'ok': False, 'rows': [],
+             'result': json.loads(killed_path.read_text(encoding='utf-8')).get('result', ''),
+             'moved': ds._ship_current_stamp(data) != before}]
+
+
+def _case_dry_range(tmp_path, monkeypatch):
+    monkeypatch.setattr(dlist, '_ship_check_ranges',
+                        lambda *args, **kwargs: 'range fault: package needs 9.9.9')
+    repo, claude, go = _world(tmp_path, monkeypatch)
+    data = ds._ship_data_dir('', claude)
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(dry_run=True), data, before)]
+
+
+def _case_no_previous(tmp_path, monkeypatch):
+    repo, claude, go, data, _first = _both(tmp_path, monkeypatch)
+    link = data / 'venvs' / 'current'
+    if link.is_symlink() or link.exists():
+        link.unlink()
+    _bump(repo)
+    _FAKE_RELEASE_FLAGS['live_red'] = True
+    before = ds._ship_current_stamp(data)
+    return [_observe_full(go(), data, before)]
+
+
+_CASES_FULL = {
+    'crash_list': _case_crash_list,
+    'crash_build': _case_crash_build,
+    'crash_check': _case_crash_check,
+    'crash_switch': _case_crash_switch,
+    'crash_restart': _case_crash_restart,
+    'crash_live': _case_crash_live,
+    'crash_publish': _case_crash_publish,
+    'cleanup_not_dict': _case_cleanup_not_dict,
+    'cleanup_kill': _case_cleanup_kill,
+    'dry_range': _case_dry_range,
+    'no_previous': _case_no_previous,
+}
 
 
 _CASES = {

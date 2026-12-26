@@ -73,6 +73,9 @@ def _ship_dry_run_prepare(run, prepared, service_roots):
             f'build release environment beside current: {payload["stamp"]}')
     run.skip_steps['check'] = ('dry-run', f'check new environment for {payload["stamp"]}')
     run.skip_steps['switch'] = ('dry-run', f'current -> {payload["stamp"]}')
+    if range_error:
+        # Nothing after the error: no unit plan, no `next`, as the old dry run returned here.
+        return
     plan, plan_error = _ship_dry_run_unit_plan(
         payload, service_roots or list(run.roots or []), run.data_dir, run.main)
     if plan:
@@ -129,6 +132,7 @@ def _ship_list_flow(run, prepared, started):
         deploy_ship_release._ship_release_mark(
             run.data_dir, payload, 'planned', '', write=True)
         state_row = True
+        run.list_row_detail = f'{stamp} -> {release_path}{dropped_note}'
         res['release'].update(result='planned', path=str(release_path))
     for error, reason in ((_ship_check_ranges(run.roots, merged), 'range_excluded'),
                           (str(prepared.get('locked_error') or ''), 'locked_conflict')):

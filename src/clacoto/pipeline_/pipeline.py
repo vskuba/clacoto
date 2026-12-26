@@ -56,6 +56,11 @@ def pipeline_run(steps, run) -> list:
     branches: dict = {}
     for step in steps:
         branches.setdefault(step.branch, []).append(step)
+    if len(branches) == 1:
+        # One branch is the calling thread: a Ctrl-C lands at once, with no pool
+        # worker still running the steps behind it.
+        rows = _branch_run(next(iter(branches.values())), run)
+        return [rows[step.name] for step in steps]
     rows: dict = {}
     with ThreadPoolExecutor(max_workers=max(1, len(branches))) as pool:
         for done in pool.map(lambda own: _branch_run(own, run), branches.values()):

@@ -17,40 +17,36 @@ def pipeline_step_cleanup(run) -> str:
         raise PipelineSkip('pinned_library', 'library pinned by an installed consumer')
     if run.dry_run:
         raise PipelineSkip('dry-run', 'cleanup old release environments')
-    _ship_after_switch(run)
-    return _ship_cleanup_generations(run.data_dir, run.payload, run.log)
-
-
-def _ship_after_switch(run):
-    """Finish after-switch reporting: the next command from the records of this run."""
     run.res['next'] = _ship_after_release_next(run.records or [])
+    return _ship_cleanup_generations(run)
 
 
-def _ship_cleanup_generations(data_dir, payload, log):
-    """Report old generations and fill `run.cleanup_detail`; keep failures non-fatal."""
+def _ship_cleanup_generations(run):
+    """Report old generations; keep failures non-fatal, a non-dict report as the old outer answer."""
     try:
         report = deploy_ship_release.claude_plugin_venv_release_cleanup(
-            str(data_dir), previous=str(payload.get('previous') or ''))
+            str(run.data_dir), previous=str(run.payload.get('previous') or ''))
     except Exception as bad:                         # noqa: BLE001 — cleanup never turns a green release red
         report = {'ok': False, 'error': str(bad) or type(bad).__name__}
     if not isinstance(report, dict):
-        raise PipelineStop(
-            f'release cleanup returned {type(report).__name__}', reason='cleanup_failed')
+        typename = 'NoneType' if report is None else type(report).__name__
+        run.cleanup_bad = ('AttributeError', f"'{typename}' object has no attribute 'get'")
+        raise PipelineStop(run.cleanup_bad[1], reason='cleanup_failed')
     if report.get('ok') is not True:
         message = f'skipped: {report.get("error") or "unknown"}'
-        log.write(f'# release cleanup {message}')
+        run.log.write(f'# release cleanup {message}')
         raise PipelineSkip('cleanup_skipped', message)
     old = list(report.get('old') or [])
     sizes = report.get('sizes') if isinstance(report.get('sizes'), dict) else {}
     names = ', '.join(f'{name} ({sizes.get(name, 0)} bytes)' for name in old)
     line = str(report.get('line') or '')
-    log.write('# release cleanup kept: ' + ', '.join(report.get('kept') or []))
+    run.log.write('# release cleanup kept: ' + ', '.join(report.get('kept') or []))
     if old:
-        log.write('# release cleanup old: ' + names)
+        run.log.write('# release cleanup old: ' + names)
         if line:
-            log.write('# release cleanup: ' + line)
+            run.log.write('# release cleanup: ' + line)
     else:
-        log.write('# release cleanup: no old plugin environments')
+        run.log.write('# release cleanup: no old plugin environments')
     if old:
         return f'old: {names}; {line}'
     return 'no old plugin environments'
