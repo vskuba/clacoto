@@ -17,46 +17,42 @@ import argparse
 import sys
 from pathlib import Path
 
-from clacoto.deploy_.deploy_lint_machine import (
-    _lint_claude_home,
-    _lint_rule_current_generation_complete,
-    _lint_rule_current_moved_only_by_release,
-    _lint_rule_installed_copies_not_newer_than_list,
-    _lint_rule_installed_versions_match_list,
-    _lint_rule_no_bak_units,
-    _lint_rule_no_dropin_changes_execstart,
-    _lint_rule_no_masked_unit,
-    _lint_rule_one_core_data_folder,
-    _lint_rule_plugin_copies_match_list,
-    _lint_rule_plugin_copies_within_keep,
-    _lint_rule_previous_generation_complete,
-    _lint_rule_registry_rows_have_folder,
-    _lint_rule_release_lists_not_orphaned,
-    _lint_rule_service_active,
-    _lint_rule_service_health_live,
-    _lint_rule_service_runtime,
-    _lint_rule_service_unit_installed,
-    _lint_rule_services_run_current,
-)
-from clacoto.deploy_.deploy_lint_repo import (
-    _lint_finding,
-    _lint_rule_core_pins_agree,
-    _lint_rule_declared_version_has_tag,
-    _lint_rule_entry_points_exist,
-    _lint_rule_floors_cover_pins,
-    _lint_rule_git_pins_agree,
-    _lint_rule_min_api_level_agrees,
-    _lint_rule_packages_declare_checks_and_data,
-    _lint_rule_release_tree_clean,
-    _lint_rule_rule_holders_exist,
-    _lint_rule_tests_started_uniformly,
-    _lint_rule_runtime_paths_only_current,
-    _lint_rule_script_names_unique,
-    _lint_rule_services_declare_cleanly,
-    _lint_rule_top_modules_unique,
-    _lint_rule_unreleased_version_has_entry,
-    _lint_rule_version_agrees,
-)
+from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_part_generation import _lint_claude_home
+from clacoto.release_rule_.release_rule_versions import release_rule_versions
+from clacoto.release_rule_.release_rule_floors import release_rule_floors
+from clacoto.release_rule_.release_rule_git_pins import release_rule_git_pins
+from clacoto.release_rule_.release_rule_core_pins import release_rule_core_pins
+from clacoto.release_rule_.release_rule_version_tag import release_rule_version_tag
+from clacoto.release_rule_.release_rule_script_names import release_rule_script_names
+from clacoto.release_rule_.release_rule_entry_points import release_rule_entry_points
+from clacoto.release_rule_.release_rule_top_modules import release_rule_top_modules
+from clacoto.release_rule_.release_rule_release_tree import release_rule_release_tree
+from clacoto.release_rule_.release_rule_api_levels import release_rule_api_levels
+from clacoto.release_rule_.release_rule_service_declarations import release_rule_service_declarations
+from clacoto.release_rule_.release_rule_runtime_paths import release_rule_runtime_paths
+from clacoto.release_rule_.release_rule_changelog_entry import release_rule_changelog_entry
+from clacoto.release_rule_.release_rule_package_declarations import release_rule_package_declarations
+from clacoto.release_rule_.release_rule_holders import release_rule_holders
+from clacoto.release_rule_.release_rule_test_commands import release_rule_test_commands
+from clacoto.release_rule_.release_rule_current_generation import release_rule_current_generation
+from clacoto.release_rule_.release_rule_installed_versions import release_rule_installed_versions
+from clacoto.release_rule_.release_rule_services_current import release_rule_services_current
+from clacoto.release_rule_.release_rule_service_units import release_rule_service_units
+from clacoto.release_rule_.release_rule_service_active import release_rule_service_active
+from clacoto.release_rule_.release_rule_service_health import release_rule_service_health
+from clacoto.release_rule_.release_rule_service_runtime import release_rule_service_runtime
+from clacoto.release_rule_.release_rule_previous_generation import release_rule_previous_generation
+from clacoto.release_rule_.release_rule_release_lists import release_rule_release_lists
+from clacoto.release_rule_.release_rule_plugin_copies import release_rule_plugin_copies
+from clacoto.release_rule_.release_rule_bak_units import release_rule_bak_units
+from clacoto.release_rule_.release_rule_plugin_keep import release_rule_plugin_keep
+from clacoto.release_rule_.release_rule_registry_rows import release_rule_registry_rows
+from clacoto.release_rule_.release_rule_dropins import release_rule_dropins
+from clacoto.release_rule_.release_rule_masked_units import release_rule_masked_units
+from clacoto.release_rule_.release_rule_core_data_folder import release_rule_core_data_folder
+from clacoto.release_rule_.release_rule_current_moved import release_rule_current_moved
+from clacoto.release_rule_.release_rule_installed_copies import release_rule_installed_copies
 from clacoto.deploy_.deploy_ship_release import _ship_current_release, _ship_data_dir
 
 
@@ -166,53 +162,53 @@ def deploy_lint_format(res) -> str:
 
 
 _DEPLOY_LINT_RULES = (
-    ('version_agrees', 'repo', 'land', _lint_rule_version_agrees, ''),
-    ('floors_cover_pins', 'repo', 'land', _lint_rule_floors_cover_pins, ''),
-    ('git_pins_agree', 'repo', 'land', _lint_rule_git_pins_agree, ''),
-    ('core_pins_agree', 'repo', 'land', _lint_rule_core_pins_agree, ''),
-    ('declared_version_has_tag', 'repo', 'release', _lint_rule_declared_version_has_tag, ''),
-    ('script_names_unique', 'repo', 'land', _lint_rule_script_names_unique, ''),
-    ('entry_points_exist', 'repo', 'land', _lint_rule_entry_points_exist, ''),
-    ('top_modules_unique', 'repo', 'land', _lint_rule_top_modules_unique, ''),
-    ('release_tree_clean', 'repo', 'release', _lint_rule_release_tree_clean, ''),
-    ('min_api_level_agrees', 'repo', 'land', _lint_rule_min_api_level_agrees, ''),
-    ('services_declare_cleanly', 'repo', 'land', _lint_rule_services_declare_cleanly, ''),
-    ('runtime_paths_only_current', 'repo', 'land', _lint_rule_runtime_paths_only_current, ''),
+    ('version_agrees', 'repo', 'land', release_rule_versions, ''),
+    ('floors_cover_pins', 'repo', 'land', release_rule_floors, ''),
+    ('git_pins_agree', 'repo', 'land', release_rule_git_pins, ''),
+    ('core_pins_agree', 'repo', 'land', release_rule_core_pins, ''),
+    ('declared_version_has_tag', 'repo', 'release', release_rule_version_tag, ''),
+    ('script_names_unique', 'repo', 'land', release_rule_script_names, ''),
+    ('entry_points_exist', 'repo', 'land', release_rule_entry_points, ''),
+    ('top_modules_unique', 'repo', 'land', release_rule_top_modules, ''),
+    ('release_tree_clean', 'repo', 'release', release_rule_release_tree, ''),
+    ('min_api_level_agrees', 'repo', 'land', release_rule_api_levels, ''),
+    ('services_declare_cleanly', 'repo', 'land', release_rule_service_declarations, ''),
+    ('runtime_paths_only_current', 'repo', 'land', release_rule_runtime_paths, ''),
     ('unreleased_version_has_entry', 'repo', 'release',
-     _lint_rule_unreleased_version_has_entry, ''),
+     release_rule_changelog_entry, ''),
     ('packages_declare_checks_and_data', 'repo', 'land',
-     _lint_rule_packages_declare_checks_and_data, ''),
-    ('rule_holders_exist', 'repo', 'land', _lint_rule_rule_holders_exist, ''),
-    ('tests_started_uniformly', 'repo', 'land', _lint_rule_tests_started_uniformly, ''),
+     release_rule_package_declarations, ''),
+    ('rule_holders_exist', 'repo', 'land', release_rule_holders, ''),
+    ('tests_started_uniformly', 'repo', 'land', release_rule_test_commands, ''),
     ('current_generation_complete', 'machine', 'after',
-     _lint_rule_current_generation_complete, ''),
+     release_rule_current_generation, ''),
     ('installed_versions_match_list', 'machine', 'after',
-     _lint_rule_installed_versions_match_list, 'current_generation_complete'),
-    ('services_run_current', 'machine', 'after', _lint_rule_services_run_current, ''),
+     release_rule_installed_versions, 'current_generation_complete'),
+    ('services_run_current', 'machine', 'after', release_rule_services_current, ''),
     ('service_unit_installed', 'machine', 'after',
-     _lint_rule_service_unit_installed, ''),
-    ('service_active', 'machine', 'after', _lint_rule_service_active, ''),
-    ('service_health_live', 'machine', 'after', _lint_rule_service_health_live, ''),
-    ('service_runtime', 'machine', 'after', _lint_rule_service_runtime, ''),
+     release_rule_service_units, ''),
+    ('service_active', 'machine', 'after', release_rule_service_active, ''),
+    ('service_health_live', 'machine', 'after', release_rule_service_health, ''),
+    ('service_runtime', 'machine', 'after', release_rule_service_runtime, ''),
     ('previous_generation_complete', 'machine', 'after',
-     _lint_rule_previous_generation_complete, 'current_generation_complete'),
+     release_rule_previous_generation, 'current_generation_complete'),
     ('release_lists_not_orphaned', 'machine', 'before',
-     _lint_rule_release_lists_not_orphaned, ''),
+     release_rule_release_lists, ''),
     ('plugin_copies_match_list', 'machine', 'after',
-     _lint_rule_plugin_copies_match_list, 'current_generation_complete'),
-    ('no_bak_units', 'machine', 'after', _lint_rule_no_bak_units, ''),
+     release_rule_plugin_copies, 'current_generation_complete'),
+    ('no_bak_units', 'machine', 'after', release_rule_bak_units, ''),
     ('plugin_copies_within_keep', 'machine', 'after',
-     _lint_rule_plugin_copies_within_keep, ''),
+     release_rule_plugin_keep, ''),
     ('registry_rows_have_folder', 'machine', 'before',
-     _lint_rule_registry_rows_have_folder, ''),
+     release_rule_registry_rows, ''),
     ('no_dropin_changes_execstart', 'machine', 'before',
-     _lint_rule_no_dropin_changes_execstart, ''),
-    ('no_masked_unit', 'machine', 'before', _lint_rule_no_masked_unit, ''),
-    ('one_core_data_folder', 'machine', 'before', _lint_rule_one_core_data_folder, ''),
+     release_rule_dropins, ''),
+    ('no_masked_unit', 'machine', 'before', release_rule_masked_units, ''),
+    ('one_core_data_folder', 'machine', 'before', release_rule_core_data_folder, ''),
     ('current_moved_only_by_release', 'machine', 'after',
-     _lint_rule_current_moved_only_by_release, 'current_generation_complete'),
+     release_rule_current_moved, 'current_generation_complete'),
     ('installed_copies_not_newer_than_list', 'machine', 'after',
-     _lint_rule_installed_copies_not_newer_than_list, 'current_generation_complete'),
+     release_rule_installed_copies, 'current_generation_complete'),
 )
 
 
