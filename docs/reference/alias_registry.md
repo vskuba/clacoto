@@ -8,7 +8,7 @@ Search: old names still answered, alias rows by kind, deprecated name removal da
 
 ## 1. How to read the table
 
-The layer answers to 101 deprecated aliases. A row records the old name, its
+The layer answers to 111 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`). Every row carries a
 date, and a past date is a wall: the precheck `alias` check and `code_lint` `alias_use`
@@ -41,6 +41,16 @@ sweep, one quiet window of the usage journal — never a calendar alone.
 | `ai_thread_framework_run` | `ai_framework_dispatch_run` | function | `ai_/framework/ai_framework_dispatch.py:173` | 2026-12-17 | 2027-06-15 | consumer workers and main_* import it via ai.ai_thread; the name goes with that fold, when the consumer copies bump past the rename |
 | `backup_engine_dump` | `mysql_backup_dump` | function | `mysql_/mysql_backup.py:73` | 2026-12-17 | 2027-06-15 | consumer panel_backup_api modules import it via mysql_.backup_engine; it goes with that fold |
 | `backup_engine_restore` | `mysql_backup_restore` | function | `mysql_/mysql_backup.py:74` | 2026-12-17 | 2027-06-15 | consumer panel_backup_api modules import it via mysql_.backup_engine; it goes with that fold |
+| `claude_hook_gate_answer` | `claude_hook_answer` | function | `src/clacoto/hook_/claude_hook/claude_hook_answer.py:100` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_answer_failure_widget` | `claude_hook_answer_failure_widget` | function | `src/clacoto/hook_/claude_hook/claude_hook_answer.py:101` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_asked` | `claude_hook_policy_asked` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:437` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_command_valve` | `claude_hook_policy_command_valve` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:433` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_forget` | `claude_hook_policy_forget` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:439` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_note` | `claude_hook_policy_note` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:436` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_noted` | `claude_hook_policy_noted` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:435` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_off` | `claude_hook_policy_off` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:432` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_remember` | `claude_hook_policy_remember` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:438` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
+| `claude_hook_gate_spot` | `claude_hook_policy_spot` | function | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:434` | 2026-12-26 | 2027-06-15 | released add-ons import the old gate names; the rebind goes with the gate address |
 | `email_latin` | `email_address_latin` | function | `email_/email_address.py:196` | 2026-12-17 | 2027-01-15 | no reader of the old name anywhere (2026-12-19); the twins stay with the fold |
 | `email_local` | `email_address_local` | function | `email_/email_address.py:195` | 2026-12-17 | 2027-06-15 | a consumer imports it via email_.email_; the name goes with that fold |
 | `email_make` | `email_address_from_name` | function | `email_/email_address.py:194` | 2026-12-17 | 2027-06-15 | a consumer imports it via email_.email_; the name goes with that fold |
