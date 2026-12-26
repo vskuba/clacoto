@@ -278,14 +278,19 @@ def _isolated(tmp_path, monkeypatch, scratch):
     return scratch, home
 
 
-def _proc_env(pid):
-    """The environment Chrome was started with."""
-    try:
-        raw = pathlib.Path(f'/proc/{pid}/environ').read_bytes()
-    except OSError:
-        return {}
-    return {item.partition('=')[0]: item.partition('=')[2]
-            for item in raw.decode('utf-8', 'replace').split('\0') if '=' in item}
+def _proc_env(pid, tries=200):
+    """The environment Chrome was started with; its start script replaces itself by the browser
+    a few times, and in such a moment the kernel shows an empty one, so ask again."""
+    for _ in range(tries):
+        try:
+            raw = pathlib.Path(f'/proc/{pid}/environ').read_bytes()
+        except OSError:
+            raw = b''
+        if raw:
+            return {item.partition('=')[0]: item.partition('=')[2]
+                    for item in raw.decode('utf-8', 'replace').split('\0') if '=' in item}
+        time.sleep(0.01)
+    return {}
 
 
 _PREV_HANDLER_CHILD = '''
