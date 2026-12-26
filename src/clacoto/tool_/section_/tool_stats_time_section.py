@@ -16,7 +16,7 @@ def tool_stats_time_section_define(show_queries: bool) -> dict:
     Search: time stats section definition, time report widgets.
     """
     # Owner 18.12: Retro — ONE base-owned section merging the session's tool gaps (searches
-    # answered nothing or weakly, tasks solved without a found tool, gate denies) with the
+    # answered nothing or weakly, tasks solved without a found tool, hook denies) with the
     # card retros of the core retro store (the OUT/IN hooks feed that one store; the base names
     # no extension). The centre is one ranked list of candidates to create or improve tools —
     # same intent, one row, counts per source, "improve <tool>" when a near existing tool answers

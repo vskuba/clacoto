@@ -149,7 +149,7 @@ TOOL_STATS_MODEL_VERSION = 44  # 44: the gate words become hook words — `hooks
                               #     contract as the Overview (verdict + `flags` + health tiles +
                               #     declarative charts); `deploy` day buckets carry `reasons`
                               #     (reason code → [count]) from the failing step rows and the
-                              #     `reasons` item map; `hooks` gates item meta carries `kind`
+                              #     `reasons` item map; `hooks` item meta carries `kind`
                               #     (search|retry|redirect|undeclared|plugin) and `budget_ms`,
                               #     checks item meta carries the observed `budget_ms` (the
                               #     registry's own budget); a KPI `agg: 'keys'` reads an optional
@@ -293,9 +293,9 @@ TOOL_STATS_MODEL_VERSION = 44  # 44: the gate words become hook words — `hooks
                               #    measurement too (a quiet day reads as flat debt, not a −62 % fall);
                               #    `deploy.integrate` steps group by the writer's `run` id (legacy rows
                               #    keep the gap rule) and a fail step journals a reason code + one
-                              #    error tail; suite durations keep `partial` and `fast` runs; the gate
-                              #    funnel counts `searched`/`converted`/`followed` ON the gate row (8
-                              #    ints) against each gate's declared `asks`/`follow` (CLACOTO_HOOK_CHECKS)
+                              #    error tail; suite durations keep `partial` and `fast` runs; the hook
+                              #    funnel counts `searched`/`converted`/`followed` ON the hook row (8
+                              #    ints) against each hook's declared `asks`/`follow` (CLACOTO_HOOK_CHECKS)
                               # 28: the Retro candidates come from the ONE tool-decisions engine:
                               #    the section renders a light `tool_usage_decisions` report (the
                               #    same rows `cct usage --decisions` and the pending line answer
@@ -597,7 +597,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             reduces queries, miss steps and recipe queries to their top words (length >= 4) and
             counts for a shareable page.
         journal_path: the unified event journal file for tests; empty — the default layout. The
-            hooks & gates, deploy/integrate and the token feed read it (`hook.timing`,
+            hooks, deploy/integrate and the token feed read it (`hook.timing`,
             `hook.decision`, `hook.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
         tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
         outcome_cache_path: the transcript outcome parse cache file for tests; empty — the default
@@ -646,7 +646,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                    or str(r.get('cwd', '')).rstrip(os.sep).rsplit(os.sep, 1)[-1] == short]
         miss_rows = [r for r in miss_rows
                      if _tool_stats_is_dir(r.get('cwd', ''), root) or r.get('project') == short]
-    # The unified event journal feeds the observability sections (hooks & gates, deploy)
+    # The unified event journal feeds the observability sections (hooks, deploy)
     # and the token feed (hook.timing overhead spread).
     journal_all = [clacoto_journal_normalize_row(one)
                    for one in clacoto_journal_load(journal_path, days=days)]
@@ -2170,7 +2170,7 @@ def _tool_stats_roster_files(catalog: list) -> list:
     The layer's catalog (the one this model was given) answers as 'layer'; the installed
     extensions' floors — the same discovery the origin resolver uses — answer as 'extension'.
     A record folds to the SAME key space the journal writes (`clacoto.` stripped); `*_test.py`,
-    package inits and core gates are not roster tools. Failure-soft: a floor whose catalog will
+    package inits and core hooks are not roster tools. Failure-soft: a floor whose catalog will
     not answer contributes no rows; the roster shrinks to what is known, the report never breaks.
     """
     out, seen = [], set()

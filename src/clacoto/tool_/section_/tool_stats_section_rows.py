@@ -2,7 +2,7 @@
 
 Search: stats section row buckets, usage event buckets, unified journal buckets,
 Documentation: stats_section
-gate effectiveness, hook timings, deploy integrate runs.
+hook effectiveness, hook timings, deploy integrate runs.
 """
 import bisect
 
@@ -92,11 +92,11 @@ def _tool_stats_is_hook(key: str) -> bool:
     Search: hook not a tool, core hooks separated, hook machinery module shape.
 
     The kind comes from the record (`CLACOTO_HOOK_CHECKS`), not from the name: a run address
-    whose module stem is a gate record — `claude_hook.claude_hook_deploy` after the rename —
+    whose module stem is a hook record — `claude_hook.claude_hook_deploy` after the rename —
     is hook machinery. The old shape still counts: an address through a `gate` package
     (`claude_toy.gate.…`, `claude_hook.gate.claude_hook_gate_…` from last month's journals)
-    is a gate too, so the runs written before the rename keep their group. They ride the
-    Tools page as the separate 'Core gates' group, out of the tool counts and rates.
+    is a hook too, so the runs written before the rename keep their group. They ride the
+    Tools page as the separate 'Core hooks' group, out of the tool counts and rates.
     """
     parts = str(key or '').split('.')
     if len(parts) < 2:

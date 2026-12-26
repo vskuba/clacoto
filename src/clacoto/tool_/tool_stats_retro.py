@@ -1,7 +1,7 @@
 """The Retro section: one merged view of the tool gaps, owned by the base.
 
 Search: retro tool gap candidates, searches answered nothing or weakly, solved without a tool
-own code, gate friction time sinks suggestions blocks, improve nearest existing tool vs new tool.
+own code, hook friction time sinks suggestions blocks, improve nearest existing tool vs new tool.
 Documentation: tool_stats_sections
 
 The centre of the section is ONE ranked list — "Candidates to create or improve tools" — and it
@@ -13,7 +13,7 @@ against the machine's decision state. The section holds no candidate engine of i
 second grouping, no second ranking, no top-20 truncation of a differently-keyed map — it was the
 §8-1 divergence (page 0 candidates while `--decisions` listed its rows). What the streams still
 feed directly are the COUNTERS of the day buckets (`misses`, `weak_searches`, `own_code`,
-`denies`, `records`, `sink_minutes`) and the secondary blocks (gate friction, time sinks,
+`denies`, `records`, `sink_minutes`) and the secondary blocks (hook friction, time sinks,
 suggestions) — metrics and evidence, not candidates.
 
 The candidate rows carry the report's own ids (`decisions[i]['id']`), so the marks a day pass and
@@ -33,7 +33,7 @@ where the evidence says nothing honest. Every row also comes WITH a name (`_retr
 full namespaced identity of an existing tool and its `cct` call, or — for a new tool — the
 source card's proposal that passed the naming rules, else a deterministic derivation from the
 same evidence; the row says who chose it. Gate friction (the `hook.decision` denies plus the
-extensions' gate blocks), time sinks and suggestions ride as secondary blocks. Data + widget
+extensions' hook blocks), time sinks and suggestions ride as secondary blocks. Data + widget
 specs only; the page is the renderer's (`docs/rule/ecosystem.md`).
 
     PYTHONPATH=src:. python -m clacoto.tool_.tool_stats_retro [days] [project]
