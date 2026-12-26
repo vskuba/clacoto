@@ -1,5 +1,3 @@
-Search memory: unconfirmed outcome draft(s) — the search did not settle what solved it.
-Memory draft (unconfirmed): "take a page screenshot" → create. Confirm: cct find --note 'take a page screenshot' 'Outcome: capture a page screenshot'
-
-Confirm or correct each in one line with its command above, or answer `skip` — then stop.
-To dismiss a draft without trusting it: cct find --note "<query>" skip
+[0m[1m[38;5;208mSEARCH MEMORY[0m  [0m[1m[38;5;16m[48;5;220m[CONFIRM][0m  [0m[1m[38;5;231m"take a page screenshot"[0m
+[0m[2m[38;5;245mit is not clear what solved this search[0m
+[38;5;75m→ cct find --note "…" "Outcome: …"[0m

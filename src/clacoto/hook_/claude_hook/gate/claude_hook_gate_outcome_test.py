@@ -42,9 +42,9 @@ def test_block_shape_then_once_only(project):
     next is silent — the draft was marked shown before the reason was returned."""
     answer = gate.claude_hook_gate_outcome(_event(project))
     assert answer['decision'] == 'block'
-    reason = answer['reason']
-    assert QUERY in reason and 'cct find --note' in reason
-    assert 'skip' in reason and 'then stop' in reason
+    assert 'SEARCH MEMORY' in answer['reason'] and QUERY in answer['reason']
+    assert 'cct find --note' in answer['additionalContext']
+    assert 'skip' in answer['additionalContext'] and 'then stop' in answer['additionalContext']
     assert 'systemMessage' not in answer                     # the agent must see it, not the human only
     assert gate.claude_hook_gate_outcome(_event(project)) == {}
 

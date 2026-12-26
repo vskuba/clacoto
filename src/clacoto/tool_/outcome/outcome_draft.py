@@ -284,30 +284,29 @@ def outcome_draft_block_format(lines) -> str:
 
 
 def outcome_draft_widget(payload: dict) -> 'Widget':
-    """The Stop gate's draft block as a widget: the header, the drafts, and the how-to.
+    """The Stop gate's draft block as the three-line message: `SEARCH MEMORY [CONFIRM] "<query>"`.
 
-    Search: outcome draft widget, draft block parts without colour
+    Search: outcome draft widget, three-line message, draft block look
 
-    The wording is the one `outcome_draft_block_format` always carried; the
-    recorded lines ride as Text parts. The widget modules are imported here,
-    not at the top, so a silent gate imports no more than before.
+    The person sees the three lines; the full block for the agent is
+    `outcome_draft_block_format`. The widget modules are imported here, not
+    at the top, so a silent gate imports no more than before.
     """
-    from clacoto.widget_.widget import Gap, Text, Widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
-        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+        return claude_hook_gate_failure_widget(payload)
     lines = [str(one) for one in (payload.get('lines') or [])]
     if payload.get('silent') or not lines:
         return Widget(state='silent', parts=())
-    return Widget(state='draft', parts=[
-        Text(text='Search memory: unconfirmed outcome draft(s) — the search did not settle what solved it.'),
-        *(Text(text=line) for line in lines),
-        Gap(),
-        Text(text='Confirm or correct each in one line with its command above, or answer `skip` — then stop.'),
-        Text(text='To dismiss a draft without trusting it: cct find --note "<query>" skip'),
-    ])
+    found = re.match(r'^Memory draft \(unconfirmed\): "([^"]+)"', lines[0])
+    subject = found.group(1) if found else lines[0]
+    return widget_message('SEARCH MEMORY', 'CONFIRM', 'warn', subject,
+                          'it is not clear what solved this search',
+                          'cct find --note "…" "Outcome: …"', state='draft')
 
 
 def outcome_draft_block_payload_format(payload: dict) -> str:

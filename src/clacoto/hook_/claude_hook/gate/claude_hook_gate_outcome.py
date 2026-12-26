@@ -57,9 +57,11 @@ def claude_hook_gate_outcome(event: dict) -> dict:
     if not reason:
         return {}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
     payload = {'lines': lines}
     clacoto_hook_widgets_stage(__name__, payload, outcome_draft_widget(payload).state)
-    return {'decision': 'block', 'reason': reason}
+    return claude_hook_gate_answer('Stop', outcome_draft_widget(payload), reason,
+                                   details='\n'.join(str(one) for one in lines))
 
 
 def _outcome_gate_dsh(session: str, cwd: str) -> bool:
