@@ -30,7 +30,7 @@ next day" except by waiting a whole day.
 
 ⚠⚠ The second form exists because the first is unreachable from a command prefix: the hook
 process inherits the environment of the Claude Code process, not of the command about to run,
-so an agent's `CLAUDE_GATE_DEPLOY_PASS=1 git push` never reaches `os.environ`. A gate standing
+so an agent's `CLAUDE_HOOK_DEPLOY_PASS=1 git push` never reaches `os.environ`. A gate standing
 on `Bash` therefore hands the command text (or the one segment it woke on) to
 `claude_hook_policy_off(name, command=…)`, and the assignment is read from the text. A gate on
 `Write`/`Edit` has no command — for it only the environment form exists.
@@ -87,11 +87,32 @@ from pathlib import Path
 CLAUDE_HOOK_POLICY_SEEN_FOR = 24 * 60 * 60
 
 
+def claude_hook_policy_valve_names(name) -> tuple[str, ...]:
+    """Both spellings of a switch, the new `CLAUDE_HOOK_<X>` first.
+
+    The switch was `CLAUDE_GATE_<X>_PASS` in step 1 and is `CLAUDE_HOOK_<X>_PASS` now; an
+    add-on may still declare either, and a person may still set either. Whichever spelling
+    is passed in, both come back, so a reader checks both and never has to know which one
+    the writer picked. A name with neither prefix has only itself.
+
+        Search: valve spellings, hook and gate valve names, old and new switch name
+    """
+    text = str(name or '')
+    if not text:
+        return ()
+    if text.startswith('CLAUDE_HOOK_'):
+        return (text, 'CLAUDE_GATE_' + text[len('CLAUDE_HOOK_'):])
+    if text.startswith('CLAUDE_GATE_'):
+        return ('CLAUDE_HOOK_' + text[len('CLAUDE_GATE_'):], text)
+    return (text,)
+
+
 def claude_hook_policy_off(name, command=None) -> bool:
     """Whether the checkpoint is released by its valve — in either of the valve's two forms.
 
     Args:
-        name: the variable name, e.g. `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS`.
+        name: the variable name, e.g. `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS`; the old
+            `CLAUDE_GATE_<X>_PASS` spelling answers the same, in either form.
         command: the Bash command text about to run, or the one segment the gate woke on;
             empty — only the environment form is read (a `Write`/`Edit` gate has no command).
 
@@ -104,14 +125,16 @@ def claude_hook_policy_off(name, command=None) -> bool:
     through `os.environ` — it is read from the command text (`claude_hook_policy_command_valve`).
         Search: gate valve pass env, the gate muted by its variable, command prefix valve
     """
-    return bool(os.environ.get(str(name))) or claude_hook_policy_command_valve(name, command)
+    return any(os.environ.get(one) for one in claude_hook_policy_valve_names(name)) \
+        or claude_hook_policy_command_valve(name, command)
 
 
 def claude_hook_policy_command_valve(name, command) -> bool:
     """Whether the command text itself carries the valve: a leading `NAME=value` on a segment.
 
     Args:
-        name: the variable name — matched exactly, environment names are case-sensitive.
+        name: the variable name — matched exactly, environment names are case-sensitive;
+            the old `CLAUDE_GATE_<X>` spelling of a `CLAUDE_HOOK_<X>` switch answers too.
         command: the command text, or one segment of it; the assignment must lead a segment.
 
     The assignment counts only in the command position: at the head of a segment, before the
@@ -127,6 +150,12 @@ def claude_hook_policy_command_valve(name, command) -> bool:
     if not text:
         return False
 
+    return any(_claude_hook_policy_command_valve_one(one, text)
+               for one in claude_hook_policy_valve_names(name))
+
+
+def _claude_hook_policy_command_valve_one(name, text) -> bool:
+    """One spelling of the valve in the command text: a leading `NAME=value` on a segment."""
     assign = r'[A-Za-z_][A-Za-z0-9_]*=(?:[^\s&;|\'"]|\'[^\']*\'|"[^"]*")*'
     head = r'(?:^|\n|;|&&|\|\||\|)\s*(?:' + assign + r'\s+)*'
     got = re.search(head + re.escape(str(name)) + r'=(\S+)', text)
@@ -136,7 +165,7 @@ def claude_hook_policy_command_valve(name, command) -> bool:
 
 # Its own directory for the memory: a place where the checkpoint may write when the usual one is closed.
 # The name is long and explicit — like the valves, see `claude_hook_policy_off`.
-CLAUDE_HOOK_POLICY_SPOT_DIR = 'CLAUDE_GATE_SPOT_DIR'
+CLAUDE_HOOK_POLICY_SPOT_DIR = 'CLAUDE_HOOK_SPOT_DIR'
 
 
 def claude_hook_policy_spot(spot):
@@ -145,15 +174,17 @@ def claude_hook_policy_spot(spot):
     Args:
         spot: where the checkpoint's author put it, usually `~/.cache/claude_hook_gate_*_seen.json`.
 
-    Order: the directory from `CLAUDE_HOOK_POLICY_SPOT_DIR`, if named; the author's place; the checkpoints
-    directory inside the git repository. They differ silently — ⚠ under the harness sandbox a write to
+    Order: the directory from `CLAUDE_HOOK_POLICY_SPOT_DIR` (the old `CLAUDE_GATE_SPOT_DIR`
+    spelling answers too), if named; the author's place; the checkpoints directory inside
+    the git repository. They differ silently — ⚠ under the harness sandbox a write to
     the home directory fails with `Errno 30`, `_dump` swallows it, the ask counter does not grow, and
     the checkpoint asks on every call. The file itself is checked by a trial open: `os.access` trusts a
     directory, but a file in a closed sandbox — it does not.
         Search: where the gate memory lives, gate file writable fallback
     """
     spot = Path(spot)
-    named = os.environ.get(CLAUDE_HOOK_POLICY_SPOT_DIR)
+    named = next((os.environ.get(one) for one in claude_hook_policy_valve_names(CLAUDE_HOOK_POLICY_SPOT_DIR)
+                  if os.environ.get(one)), '')
     gitdir = _git_gate_dir()
 
     for place in ((Path(named) / spot.name) if named else None, spot,
@@ -259,6 +290,7 @@ def claude_hook_policy_forget(key, seen_path) -> None:
 # Old names for released add-ons, until the next release: the alias finder answers the
 # old `gate.claude_hook_gate` address with this module, and the old function names
 # live here as rebinds of the current ones.
+claude_hook_gate_valve_names = claude_hook_policy_valve_names
 claude_hook_gate_off = claude_hook_policy_off
 claude_hook_gate_command_valve = claude_hook_policy_command_valve
 claude_hook_gate_spot = claude_hook_policy_spot

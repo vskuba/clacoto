@@ -478,6 +478,14 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         from clacoto.clacoto.clacoto_hook import CLACOTO_HOOK_CHECKS  # noqa: PLC0415
     except Exception:  # noqa: BLE001 — the gate declarations are context; the page stands without them
         CLACOTO_HOOK_CHECKS = {}
+    try:
+        from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_valve_names  # noqa: PLC0415
+    except Exception:  # noqa: BLE001 — a valve keeps its written spelling without the floor
+        def claude_hook_policy_valve_names(name):  # type: ignore[no-redef]
+            text = str(name or '')
+            if text.startswith('CLAUDE_GATE_'):
+                return ('CLAUDE_HOOK_' + text[len('CLAUDE_GATE_'):], text)
+            return (text,) if text else ()
     hooks, deploy = data['hooks'], data['deploy']
     hitems, ditems = items['hooks'], items['deploy']
     timings = [e for e in journal if e.get('kind') == 'hook.timing']
@@ -611,6 +619,9 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         verdict = str(payload.get('verdict') or '')
         key = str(payload.get('key') or '')
         valve = str(payload.get('valve_used') or '')
+        if valve:  # the old `CLAUDE_GATE_` spelling of a switch groups with the new one
+            names = claude_hook_policy_valve_names(valve)
+            valve = names[0] if names else valve
         session = str(event.get('session') or '')
         bucket = _tool_stats_slot(hooks, day, proj)
         # Row: [deny, ask, cancel_once, allow, valve, searched, converted, followed] —

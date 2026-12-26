@@ -630,6 +630,20 @@ def _clacoto_hook_policy_off():
         return None
 
 
+def _clacoto_hook_valve_names(valve):
+    """Both spellings of a valve, new first — via the floor's policy, or a prefix swap alone."""
+    try:
+        from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_valve_names  # noqa: PLC0415
+        return claude_hook_policy_valve_names(valve)
+    except ImportError:
+        text = str(valve or '')
+        if text.startswith('CLAUDE_HOOK_'):
+            return (text, 'CLAUDE_GATE_' + text[len('CLAUDE_HOOK_'):])
+        if text.startswith('CLAUDE_GATE_'):
+            return ('CLAUDE_HOOK_' + text[len('CLAUDE_GATE_'):], text)
+        return (text,) if text else ()
+
+
 def _clacoto_hook_wanted():
     """The floor's tool matcher, or None: without it the dispatcher trusts the event's matcher."""
     try:
@@ -767,10 +781,13 @@ def _clacoto_hook_journal_gate(name: str, entry: dict, event: str, kind: str,
             verdict = 'cancel_once' if entry.get('cancel_once') else 'deny'
         elif decision in ('allow', 'ask'):
             verdict = decision
-            if decision == 'allow' and entry.get('valve') and str(entry['valve']) in str(answer):
-                valve = str(entry['valve'])                 # the answer names its own release
+            if decision == 'allow' and entry.get('valve') and any(
+                    one in str(answer) for one in _clacoto_hook_valve_names(entry['valve'])):
+                names = _clacoto_hook_valve_names(entry['valve'])
+                valve = names[0] if names else str(entry['valve'])   # the answer names its own release
     elif why.startswith('valve '):                          # the valve decided in the gate's place
-        verdict, valve = 'allow', str(entry.get('valve') or '')
+        names = _clacoto_hook_valve_names(entry.get('valve') or '')
+        verdict, valve = 'allow', names[0] if names else str(entry.get('valve') or '')
     elif not why and entry.get('cancel_once'):
         # A silent pass: the second try of a call this gate already cancelled once — only
         # the pending state (written at the `cancel_once` below) tells it from a plain pass.

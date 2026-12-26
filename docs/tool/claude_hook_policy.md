@@ -75,5 +75,5 @@ file reads as an empty record.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          fbc93f97
-claude_hook_policy 8573338f
+claude_hook_policy 8385139f
 -->

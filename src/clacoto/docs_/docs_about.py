@@ -542,9 +542,13 @@ def _about_ns_chip(name, subject):
 
 
 def _about_valve_short(valve):
-    """The distinctive part of a `CLAUDE_GATE_<NAME>_PASS` valve; the full name stays on hover."""
-    if valve.startswith('CLAUDE_GATE_') and valve.endswith('_PASS'):
-        return valve[len('CLAUDE_GATE_'):-len('_PASS')]
+    """The distinctive part of a `CLAUDE_HOOK_<NAME>_PASS` valve; the full name stays on hover.
+
+    The old `CLAUDE_GATE_<NAME>_PASS` spelling of a valve strips the same way.
+    """
+    for prefix in ('CLAUDE_HOOK_', 'CLAUDE_GATE_'):
+        if valve.startswith(prefix) and valve.endswith('_PASS'):
+            return valve[len(prefix):-len('_PASS')]
     return valve
 
 
