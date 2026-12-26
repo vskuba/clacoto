@@ -82,13 +82,38 @@ def test_the_tool_zone_is_shared_ground_inside_the_layer(tmp_path):
     assert found == []
 
 
-def test_a_new_config_env_row_forces_the_full_run_with_this_guard():
+def test_a_new_config_env_row_forces_the_full_run_with_this_guard(monkeypatch):
     """A changed `config_env.py` row crosses into the core, so the fast way runs the full suite."""
+    import ast  # noqa: PLC0415
+
     from clacoto.clacoto.code_ import code_deps_tests  # noqa: PLC0415
     root = Path(__file__).resolve().parents[4]
+    rel = 'clacoto-tools/clacoto_tools/config_/config_env.py'
+    current = (root / rel).read_text(encoding='utf-8')
+    # The pre-image the selector compares against: the current source with ONE existing
+    # record removed, so the row really was added to an existing definition.
+    pre_image = current
+    for node in ast.parse(current).body:
+        if (isinstance(node, ast.Assign)
+                and any(isinstance(one, ast.Name) and one.id == 'CONFIG_ENV_VARS'
+                        for one in node.targets)):
+            lines = current.splitlines(True)
+            del lines[node.value.elts[0].lineno - 1:node.value.elts[0].end_lineno]
+            pre_image = ''.join(lines)
+            break
+    else:
+        raise AssertionError('CONFIG_ENV_VARS not found in config_env.py')
+    real_ask = code_deps_tests.git_command_ask
+
+    def ask(base, *args):
+        if args and args[0] == 'show' and args[-1].endswith(':' + rel):
+            return pre_image
+        return real_ask(base, *args)
+
+    monkeypatch.setattr(code_deps_tests, 'git_command_ask', ask)
     chosen = code_deps_tests.code_deps_tests_select(
-        str(root), changed=['clacoto-tools/clacoto_tools/config_/config_env.py'])
-    assert chosen['full'] and chosen['scope'] == 'both'
+        str(root), changed=[rel])
+    assert chosen['full'] and chosen['scope'] == 'tools'
     assert any('config_env' in one for one in chosen['reasons'])
     assert str(Path(__file__).resolve()) in code_deps_tests.code_deps_tests_graph(str(root))['files']
 
