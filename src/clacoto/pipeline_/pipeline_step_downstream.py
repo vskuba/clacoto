@@ -9,7 +9,7 @@ from pathlib import Path
 
 from clacoto.deploy_.deploy_command import (
     DEPLOY_COMMAND_TAIL,
-    deploy_command_check_timeout,
+    deploy_command_step_timeout,
     deploy_command_first_line,
     deploy_command_step_row,
 )
@@ -80,7 +80,7 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
             candidate_ref=deploy_git_need(wt, 'rev-parse', 'HEAD'),
             land_root=Path(wt).parent / f'{res["repo"]}-land',
             fallback_python=project_setup_python(str(main)),
-            timeout=deploy_command_check_timeout())
+            timeout=deploy_command_step_timeout())
     except (RuntimeError, OSError) as err:
         message = str(err)
         deploy_command_step_row(res, 'downstream', started, 'fail', message, reason='downstream',

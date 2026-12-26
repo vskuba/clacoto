@@ -18,8 +18,8 @@ from clacoto.deploy_.deploy_baseland import (
 from clacoto.deploy_.deploy_batch import deploy_batch_docs_only
 from clacoto.deploy_.deploy_command import (
     DEPLOY_COMMAND_TAIL,
-    deploy_command_check_run,
-    deploy_command_check_timeout,
+    deploy_command_step_run,
+    deploy_command_step_timeout,
     deploy_command_first_line,
     deploy_command_step_row,
 )
@@ -248,13 +248,13 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 fill=fill, env=step_env,
                 base_sha=res.get('base_sha') or deploy_git_need(main, 'rev-parse', res['default']),
                 land_root=Path(wt).parent / f'{res["repo"]}-land',
-                fallback_python=launch['python'], timeout=deploy_command_check_timeout())
+                fallback_python=launch['python'], timeout=deploy_command_step_timeout())
             rc = 0 if matrix_result['ok'] else 1
             out = matrix_result.get('log') or ''
         elif name == 'test' and profile.get('test') and not fast_run and not (fast and full_run):
             # A named profile test command runs in the launch environment; the launcher
             # pytest argv is for fast/full selections and profile-less repos.
-            rc, out = deploy_command_check_run(deploy_profile_command(profile['test'], fill),
+            rc, out = deploy_command_step_run(deploy_profile_command(profile['test'], fill),
                                  Path(launch['cwd']), step_env)
         elif name == 'test':
             out = ''
@@ -264,12 +264,12 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 env_one = {**suite['env'], **marks}
                 if fast_run:
                     env_one.pop(TESTS_BUDGET_FULL_ENV, None)
-                rc, said = deploy_command_check_run(suite['argv'], Path(suite['cwd']), env_one)
+                rc, said = deploy_command_step_run(suite['argv'], Path(suite['cwd']), env_one)
                 out += said
                 if rc != 0:
                     break
         else:
-            rc, out = deploy_command_check_run(launch['argv'], Path(launch['cwd']), step_env)
+            rc, out = deploy_command_step_run(launch['argv'], Path(launch['cwd']), step_env)
         check_note = ''
         if name in ('precheck', 'smoke'):
             findings = _integrate_json_findings(out)
@@ -388,9 +388,9 @@ def _fast_select(wt: Path, default: str, python: str):
     env = {**deploy_profile_env(), 'PYTHONPATH': ':'.join(paths)}
     argv = [python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
             str(wt), '--base', default, '--json']
-    rc, out = deploy_command_check_run(argv, wt, env)
+    rc, out = deploy_command_step_run(argv, wt, env)
     if rc != 0 and python != sys.executable and "No module named 'clacoto_tools" in out:
-        rc, out = deploy_command_check_run([sys.executable, *argv[1:]], wt, env)
+        rc, out = deploy_command_step_run([sys.executable, *argv[1:]], wt, env)
     if rc != 0:
         return {'unavailable': _fast_select_reason(out)}
     try:

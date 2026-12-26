@@ -10,7 +10,7 @@ from pathlib import Path
 from clacoto.deploy_.deploy_baseland import deploy_baseland_launch
 from clacoto.deploy_.deploy_command import (
     DEPLOY_COMMAND_TAIL,
-    deploy_command_check_run,
+    deploy_command_step_run,
     deploy_command_first_line,
     deploy_command_step_row,
 )
@@ -88,7 +88,7 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
                                f'{message}') from err
         ran += 1
         step_env = dict(launch['env'])
-        rc, out = deploy_command_check_run(launch['argv'], Path(launch['cwd']), step_env)
+        rc, out = deploy_command_step_run(launch['argv'], Path(launch['cwd']), step_env)
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
         if rc != 0:
             log = base / f'{res["repo"]}-integrate-dependent-{root.name}-' \

@@ -220,12 +220,12 @@ def deploy_command_phase(res, name: str, fn, *args) -> None:
         raise
 
 
-def deploy_command_check_run(argv: list, cwd: Path, env: dict) -> tuple:
+def deploy_command_step_run(argv: list, cwd: Path, env: dict) -> tuple:
     """One check command through the shared runner; timeout stays a failure with its output."""
     return _check_run(argv, cwd, env)
 
 
-def deploy_command_check_timeout() -> float:
+def deploy_command_step_timeout() -> float:
     """The check timeout setting; a wrapper leaves the private hook patchable."""
     return _deploy_integrate_check_timeout()
 
