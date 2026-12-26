@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 202 exact variables and 14 open families.
+The layer declares 216 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -94,15 +94,26 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLAUDE_RECIPE_SHOW_COLOR` | color the recipe-show hook output | `1` | no | src/clacoto/hook_/claude_hook.py | no | — |
 | `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/srv/www/*,~/*` | no | claude_/session/claude_session_transcript.py | no | — |
 | `CLAUDE_SESSION_SCRATCH_DIR` | the scratch dir the stray-file gate blesses | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_SPOT_DIR` | where the gate keeps its checkpoint spots | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_CODE_REVIEW_PASS` | release valve: skip the code-review gate once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_DEPLOY_PASS` | release valve: skip the deploy gate once (env or a prefix on the deploy segment) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_FIND_FIRST_PASS` | release valve: skip the find-first gate once (env or a Bash command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_STRAY_FILE_PASS` | release valve: skip the stray-file gate once (env or a command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists gate once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_RETRO_OUT_PASS` | release valve: skip the retro OUT hook once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_LOOP_PASS` | release valve: skip the creation-hook ask once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_HOOK_SPOT_DIR` | where the hook keeps its checkpoint spots | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_SPOT_DIR` | deprecated CLAUDE_HOOK_SPOT_DIR spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_SPOT_DIR` |
+| `CLAUDE_HOOK_CODE_REVIEW_PASS` | release valve: skip the code-review gate once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_CODE_REVIEW_PASS` | deprecated CLAUDE_HOOK_CODE_REVIEW_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_CODE_REVIEW_PASS` |
+| `CLAUDE_HOOK_DEPLOY_PASS` | release valve: skip the deploy gate once (env or a prefix on the deploy segment) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_DEPLOY_PASS` | deprecated CLAUDE_HOOK_DEPLOY_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_DEPLOY_PASS` |
+| `CLAUDE_HOOK_FIND_FIRST_PASS` | release valve: skip the find-first gate once (env or a Bash command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_FIND_FIRST_PASS` | deprecated CLAUDE_HOOK_FIND_FIRST_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_FIND_FIRST_PASS` |
+| `CLAUDE_HOOK_STRAY_FILE_PASS` | release valve: skip the stray-file gate once (env or a command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_STRAY_FILE_PASS` | deprecated CLAUDE_HOOK_STRAY_FILE_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_STRAY_FILE_PASS` |
+| `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists gate once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | deprecated CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS` |
+| `CLAUDE_HOOK_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow gate once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_TOOL_SHADOW_PASS` | deprecated CLAUDE_HOOK_TOOL_SHADOW_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_TOOL_SHADOW_PASS` |
+| `CLAUDE_HOOK_RETRO_OUT_PASS` | release valve: skip the retro OUT hook once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_RETRO_OUT_PASS` | deprecated CLAUDE_HOOK_RETRO_OUT_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_RETRO_OUT_PASS` |
+| `CLAUDE_HOOK_LOOP_PASS` | release valve: skip the creation-hook ask once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_LOOP_PASS` | deprecated CLAUDE_HOOK_LOOP_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_LOOP_PASS` |
+| `CLAUDE_HOOK_OUTCOME_PASS` | release valve: skip the outcome gate once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_OUTCOME_PASS` | deprecated CLAUDE_HOOK_OUTCOME_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_OUTCOME_PASS` |
 | `CLACOTO_RETRO_OUT` | the retro contract the OUT hook put on a shell channel's command environment; empty — no configured channel marked the call | `(empty)` | no | clacoto/clacoto_retro.py | no | — |
 | `CLACOTO_HOOK_TIMING` | the hook dispatcher timing: unset — journal the hook.timing events (default on), 0 — off, any other value — also print the timing line on stderr | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_HOOK_PLUGINS` | the plugin roots whose hooks one launch per event asks, `:` between them; empty — the switched-on plugins, `:` alone — none | `(empty)` | no | clacoto/clacoto_hook_event.py | no | — |
@@ -110,7 +121,8 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLACOTO_HOOK_RECORD_CAP_MS` | wall-time ceiling of one record check in ms, 0 — no ceiling: a record must never delay the tool it watches | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_HOOK_CANCEL_FILE` | where the dispatcher remembers the calls a cancel-once gate already stopped; empty — the cache home | `(empty)` | no | clacoto/clacoto_hook.py | no | — |
 | `CLACOTO_TOOL_USAGE_DETACH` | the tool_usage recording: 0 — record in process; unset — a detached child writes the journal, the caller answers at once (under pytest the recording always stays in process) | `(empty)` | no | clacoto/tool_/tool_usage_bash.py | no | — |
-| `CLACOTO_DEPLOY_GATE_CACHE_DIR` | the deploy gate verdict cache directory (verdicts keyed by repo, HEAD tree and check version) | `~/.cache/clacoto/deploy-gate` | no | src/clacoto/hook_/claude_hook/claude_hook_deploy.py | no | — |
+| `CLACOTO_DEPLOY_VERDICT_CACHE_DIR` | the deploy verdict cache directory (verdicts keyed by repo, HEAD tree and check version) | `~/.cache/clacoto/deploy-gate` | no | src/clacoto/hook_/claude_hook/claude_hook_deploy.py | no | — |
+| `CLACOTO_DEPLOY_GATE_CACHE_DIR` | deprecated CLACOTO_DEPLOY_VERDICT_CACHE_DIR spelling, still read as a fallback | `~/.cache/clacoto/deploy-gate` | no | src/clacoto/hook_/claude_hook/claude_hook_deploy.py | no | `CLACOTO_DEPLOY_VERDICT_CACHE_DIR` |
 | `CLACOTO_DEPLOY_ROOT` | the root of the deploy workdirs: land roots, scratch and retained sandboxes; unset — `/tmp/<user>` when `/tmp` is on disk, else `/var/tmp/<user>` when `/tmp` is tmpfs | `(empty)` | no | deploy_/deploy_workdirs.py | no | — |
 | `CLACOTO_TESTS_SANDBOX` | set inside a sandboxed test run — the marker the isolation plugin reads and does not re-exec again; the value names the shape (bwrap or the opt-out), and the bwrap word also tells a Chrome argv builder to add --no-sandbox | `(empty)` | no | tests_/tests_sandbox.py, web_/web_shot.py | no | — |
 | `CLACOTO_TESTS_SANDBOX_OFF` | run the test command without the OS sandbox — the wrapper opt-out; the sandboxed run fails closed when bubblewrap is missing | `(empty)` | no | tests_/tests_sandbox.py | no | — |
@@ -128,8 +140,10 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLACOTO_TESTS_SLOTS` | how many concurrent FULL-suite test runs one machine allows (the slot cap) — outranks the stored setting beside the slot locks; the Tests page shows and changes the setting, this variable shadows it while it stands | `2` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_SLOT_DIR` | where the full-suite slot locks live — one machine-wide pool the base sandbox contends for, under the base run dir; the slots setting file lives beside them | `~/.cache/clacoto/runs/full-suite` | no | tests_/tests_budget.py | no | — |
 | `CLACOTO_TESTS_SLOT_WAIT` | the seconds a full-suite run spent waiting for a slot — the budget wrapper marks the child, the isolation plugin reads it into the tests.run event | `(empty)` | no | tests_/tests_budget.py, tests_/tests_isolation.py | no | — |
-| `CLAUDE_GATE_TEST_SANDBOX_PASS` | release valve: skip the test-sandbox gate once (env or a command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_SHARED_TMP_PASS` | release valve: skip the shared-temp-delete gate once (env or a command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_HOOK_TEST_SANDBOX_PASS` | release valve: skip the test-sandbox gate once (env or a command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_TEST_SANDBOX_PASS` | deprecated CLAUDE_HOOK_TEST_SANDBOX_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_TEST_SANDBOX_PASS` |
+| `CLAUDE_HOOK_SHARED_TMP_PASS` | release valve: skip the shared-temp-delete gate once (env or a command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `CLAUDE_GATE_SHARED_TMP_PASS` | deprecated CLAUDE_HOOK_SHARED_TMP_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_SHARED_TMP_PASS` |
 | `TOOL_USAGE_FILE` | the usage journal file the tools append to | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_OFF` | switch the usage journal off | `(empty)` | no | tool_/tool_usage.py | no | — |
 | `TOOL_USAGE_SYNTHETIC` | mark a run as synthetic so it is not attributed to a person | `(empty)` | no | tool_/tool_usage.py | no | — |
