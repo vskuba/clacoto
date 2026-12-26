@@ -176,42 +176,6 @@ def docs_blocks_hook_table(root) -> str:
     return '| Gate | Answers for | About |\n|------|-------------|-------|\n' + '\n'.join(rows)
 
 
-def _docs_blocks_is_gate(path: Path, row: dict) -> bool:
-    """Whether a hook module is a gate: its own `HOOK` card says so, the registry as fallback.
-
-    Search: gate module by card kind, hook card kind for docs table
-
-    A card is read by `ast`, never imported. A module without a card (or a card built
-    another way) is a gate when the registry row says so — `kind` or a `kind_by_event`
-    value — and when the registry has no row for it, it is not a gate: the plumbing
-    modules live here too, and only a registered, card-less module keeps the old row.
-    """
-    kind = _docs_blocks_hook_kind(path)
-    if kind is not None:
-        return kind == 'gate'
-    if not row:
-        return False
-    kinds = [k for k in [row.get('kind'), *row.get('kind_by_event', {}).values()] if k]
-    return 'gate' in kinds if kinds else True
-
-
-def _docs_blocks_hook_kind(path: Path) -> str | None:
-    """The `kind` of a hook module's `HOOK` card, from `ast`; `None` — no literal card."""
-    try:
-        tree = ast.parse(Path(path).read_text(encoding='utf-8'))
-    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
-        return None
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
-                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == 'HOOK' \
-                and isinstance(node.value, ast.Dict):
-            for key, value in zip(node.value.keys, node.value.values):
-                if isinstance(key, ast.Constant) and key.value == 'kind' \
-                        and isinstance(value, ast.Constant) and isinstance(value.value, str):
-                    return value.value
-    return None
-
-
 def docs_blocks_docs_toc(root) -> str:
     """The contents table of a repository's `docs/`, built from page heads.
 
@@ -623,6 +587,42 @@ def _docs_blocks_hook_checks(root: Path) -> dict:
     if not isinstance(checks, dict):
         return {}
     return {row.get('file', ''): row for row in checks.values() if isinstance(row, dict)}
+
+
+def _docs_blocks_is_gate(path: Path, row: dict) -> bool:
+    """Whether a hook module is a gate: its own `HOOK` card says so, the registry as fallback.
+
+    Search: gate module by card kind, hook card kind for docs table
+
+    A card is read by `ast`, never imported. A module without a card (or a card built
+    another way) is a gate when the registry row says so — `kind` or a `kind_by_event`
+    value — and when the registry has no row for it, it is not a gate: the plumbing
+    modules live here too, and only a registered, card-less module keeps the old row.
+    """
+    kind = _docs_blocks_hook_kind(path)
+    if kind is not None:
+        return kind == 'gate'
+    if not row:
+        return False
+    kinds = [k for k in [row.get('kind'), *row.get('kind_by_event', {}).values()] if k]
+    return 'gate' in kinds if kinds else True
+
+
+def _docs_blocks_hook_kind(path: Path) -> str | None:
+    """The `kind` of a hook module's `HOOK` card, from `ast`; `None` — no literal card."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding='utf-8'))
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == 'HOOK' \
+                and isinstance(node.value, ast.Dict):
+            for key, value in zip(node.value.keys, node.value.values):
+                if isinstance(key, ast.Constant) and key.value == 'kind' \
+                        and isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    return value.value
+    return None
 
 
 def _main(argv) -> int:

@@ -7,10 +7,13 @@ where the clock has nowhere to be substituted (`claude_hook_policy_forget`) is c
 `_git_gate_dir` is checked under a fictitious git directory in `tmp_path`, not under the
 real repository of the suite.
 """
+import importlib
 import json
+import warnings
 
 import pytest
 
+from clacoto.hook_.claude_hook import claude_hook_answer as new_answer
 from clacoto.hook_.claude_hook import claude_hook_policy
 from clacoto.hook_.claude_hook.claude_hook_policy import (CLAUDE_HOOK_POLICY_SEEN_FOR, claude_hook_policy_asked,
                                            claude_hook_policy_command_valve, claude_hook_policy_forget,
@@ -211,12 +214,6 @@ def test_writable_touches_nothing(tmp_path):
     assert spot.stat().st_mtime_ns == before
 
 
-@pytest.fixture(autouse=True)
-def _no_spot_env(monkeypatch):
-    """No valves and substitutions from the owner's environment: the memory tests are sealed."""
-    monkeypatch.delenv(claude_hook_policy.CLAUDE_HOOK_POLICY_SPOT_DIR, raising=False)
-
-
 @pytest.mark.parametrize('path,extra_blind,expected', [
     ('/repo/app/tool.py', (), 'first'),
     ('/repo/app/tool.md', (), 'not_code'),
@@ -256,3 +253,43 @@ def test_policy_once_valve_and_no_find(tmp_path, monkeypatch):
     assert claude_hook_policy.claude_hook_policy_once(
         '/repo/app/tool.py', seen, valve='CLAUDE_HOOK_POLICY_TABLE_PASS', suffixes=('.py',),
         extra_blind=(), find=lambda: [], now=NOW)[0] == 'none'
+
+def test_old_policy_address_answers_with_the_new_module():
+    """`gate.claude_hook_gate` imports the canonical policy module, old names included."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', DeprecationWarning)
+        old = importlib.import_module('clacoto.hook_.claude_hook.gate.claude_hook_gate')
+    assert old is claude_hook_policy
+    for name in ('off', 'command_valve', 'spot', 'noted', 'note', 'asked', 'remember',
+                 'forget'):
+        old_name = f'claude_hook_gate_{name}'
+        assert getattr(old, old_name) is getattr(claude_hook_policy, f'claude_hook_policy_{name}')
+
+
+def test_old_answer_address_answers_with_the_new_module():
+    """`gate.claude_hook_gate_answer` imports the canonical answer module, old names too."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', DeprecationWarning)
+        old = importlib.import_module('clacoto.hook_.claude_hook.gate.claude_hook_gate_answer')
+    assert old is new_answer
+    assert old.claude_hook_gate_answer is new_answer.claude_hook_answer
+    assert (old.claude_hook_gate_answer_failure_widget
+            is new_answer.claude_hook_answer_failure_widget)
+
+
+def test_old_names_work_from_the_old_address(monkeypatch):
+    """The names add-ons actually use work through the old address, not only by identity."""
+    monkeypatch.delenv('CLAUDE_GATE_DEPLOY_PASS', raising=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', DeprecationWarning)
+        old = importlib.import_module('clacoto.hook_.claude_hook.gate.claude_hook_gate')
+    assert old.claude_hook_gate_off('CLAUDE_GATE_DEPLOY_PASS', command='echo hi') is False
+    assert old.claude_hook_gate_off('CLAUDE_GATE_DEPLOY_PASS',
+                                   command='CLAUDE_GATE_DEPLOY_PASS=1 echo hi') is True
+
+
+@pytest.fixture(autouse=True)
+def _no_spot_env(monkeypatch):
+    """No valves and substitutions from the owner's environment: the memory tests are sealed."""
+    monkeypatch.delenv(claude_hook_policy.CLAUDE_HOOK_POLICY_SPOT_DIR, raising=False)
+

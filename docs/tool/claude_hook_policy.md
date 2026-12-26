@@ -18,11 +18,10 @@ Every gate calls these helpers instead of keeping its own counter or its own fil
 ```bash
 PYTHONPATH=src:hooks:. python3 -c "from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off; print(claude_hook_policy_off('CLAUDE_GATE_DEPLOY_PASS', command='CLAUDE_GATE_DEPLOY_PASS=1 ./deploy.sh'))"
 PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_policy_test.py
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_policy_compat_test.py
 ```
 
-The first command prints `True`: the valve is read from the command segment. The compat
-test pins the old `gate.claude_hook_gate` address that released add-ons still import.
+The first command prints `True`: the valve is read from the command segment. The policy
+tests pin the old `gate.claude_hook_gate` address that released add-ons still import.
 
 ## 3. How it works
 
@@ -75,7 +74,6 @@ file reads as an empty record.
 - The module keeps the older `claude_gate_*` spelling as a read fallback for memory files.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          10791bab
+page          fbc93f97
 claude_hook_policy 8573338f
-claude_hook_policy_compat_test f80ada73  unverified
 -->

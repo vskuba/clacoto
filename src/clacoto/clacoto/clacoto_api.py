@@ -119,7 +119,9 @@ import sys
 # Level 29 froze the hook message: `widget_message` draws its three lines, and
 # `claude_hook_answer` with `claude_hook_answer_failure_widget` hand the person and
 # the agent their own text. An add-on's hook speaks in the one look without private helpers.
-CLACOTO_API_LEVEL = 29
+# Level 30 moved the gate seam out of the `gate` folder: the policy and answer names live
+# at `claude_hook_policy` / `claude_hook_answer`, the old `gate` addresses answering as aliases.
+CLACOTO_API_LEVEL = 30
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
