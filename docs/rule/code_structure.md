@@ -27,6 +27,12 @@ The file does several different things. A typical breakdown of one module of ~37
 
 Each file after the split gets **its own function prefix** per [code](code.md) §2.2. The same goes for HTTP routers: an entity's CRUD in one file, the pipeline/operations in a separate one.
 
+The same cut for a set of independent checks is `src/clacoto/precheck_/`: one check
+in a file of its own (`precheck_rule_<name>.py`), the shared ground in
+`precheck_base.py`, and the ordered list the runner walks in `precheck_list.py`.
+The runner (`deploy_.deploy_precheck`) names no check itself — a new check is a new
+file and one line in the list (`tool/deploy_precheck.md` § 1).
+
 ## 2. The approach — DDD, SOLID and GRASP
 
 Splitting is not the goal in itself, otherwise instead of one fat file you get five thin ones with the same confused knowledge. **The cut follows the subject (DDD), and responsibility goes where the data for it already lie (GRASP).** SOLID names the same discipline for a class or module: one reason to change, extension without modifying the closed part, substitutable subtypes, small interfaces and dependencies on abstractions. What this means in edits here:

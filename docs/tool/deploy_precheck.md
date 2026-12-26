@@ -3,7 +3,7 @@
 > Fast static checks over the code that **leaves** with the edit, not over the whole project.
 > Its outcome is read by the gate `claude_hook_gate_deploy` (how gates work — `tool/claude_hook_protocol.md`), and the
 > same module is used by hand. Half of the checks are the layer's house rules, asked of a Clacoto
-> repository only (§ 2). The table of every check is `docs/reference/deploy_checks.md`.
+> repository only (§ 3). The table of every check is `docs/reference/deploy_checks.md`.
 
 Search: pre-deploy checks, static checks before deploy, deploy pre-flight, precheck stops before
 merge, check only what the change leaves, gate before deploy
@@ -13,7 +13,46 @@ merge, check only what the change leaves, gate before deploy
     cct deploy_.deploy_precheck <root> --base <ref>    # summary names the base
     cct deploy_.deploy_precheck <root> --whole         # full pass, one-off debt review
 
-## 1. Why a check when there is a suite
+## 1. Where the checks live
+
+One check is one file. `clacoto.deploy_.deploy_precheck` is only the command and the
+runner: it resolves the base ref, builds the departing selection once, walks the list
+and prints the report. The checks themselves live in `clacoto.precheck_/`:
+
+| File | What it holds |
+|------|---------------|
+| `precheck_/precheck_rule_<name>.py` | one check: `precheck_rule_<name>(base, going) -> list[dict]`, plus the helpers only this check uses. It imports `precheck_base` and the tools it reads, never another rule |
+| `precheck_/precheck_list.py` | `PRECHECK_RULES`, the ordered list of `(key, function)` the runner walks; the order is the order of the report |
+| `precheck_/precheck_base.py` | the shared ground every check stands on: git answers, the base ref and its resolution, visibility and caches, the departing selection, code directories, levels and constants |
+
+A new check is a new `precheck_rule_<name>.py` file and one line in `PRECHECK_RULES`;
+`.lekalo14/precheck.yaml` guards the shape (the function named after the file, no import
+of another rule or of `deploy_precheck`). The tests travel with the check:
+`precheck_rule_<name>_test.py` next to it. The key in the list never changes — it is
+printed in the report and typed in `--only`.
+
+The checks of the set, one file each: `precheck_rule_cyrillic`, `precheck_rule_lint`,
+`precheck_rule_docs_lint`, `precheck_rule_lekalo14`, `precheck_rule_deploy_lint`,
+`precheck_rule_debt`, `precheck_rule_env`, `precheck_rule_alias`, `precheck_rule_docs`,
+`precheck_rule_isolation`, `precheck_rule_api`, `precheck_rule_lock`,
+`precheck_rule_layers`, `precheck_rule_eco`, `precheck_rule_channels`,
+`precheck_rule_surface`, `precheck_rule_tools_face`, `precheck_rule_js`,
+`precheck_rule_migrations`, `precheck_rule_collate`, `precheck_rule_pages`,
+`precheck_rule_dead`, `precheck_rule_instead`, `precheck_rule_keys`,
+`precheck_rule_smoke`, `precheck_rule_conflict`, `precheck_rule_private`,
+`precheck_rule_commits`, `precheck_rule_test_removed`, `precheck_rule_plugin`,
+`precheck_rule_hooks`, `precheck_rule_memory` — plus `precheck_base` and
+`precheck_list`. The test files are `precheck_base_test`, `precheck_rule_alias_test`,
+`precheck_rule_api_test`, `precheck_rule_channels_test`, `precheck_rule_commits_test`,
+`precheck_rule_conflict_test`, `precheck_rule_cyrillic_test`, `precheck_rule_dead_test`,
+`precheck_rule_debt_test`, `precheck_rule_deploy_lint_test`,
+`precheck_rule_docs_lint_test`, `precheck_rule_docs_test`, `precheck_rule_env_test`,
+`precheck_rule_isolation_test`, `precheck_rule_keys_test`, `precheck_rule_layers_test`,
+`precheck_rule_lekalo14_test`, `precheck_rule_lint_test`, `precheck_rule_lock_test`,
+`precheck_rule_memory_test`, `precheck_rule_plugin_test`, `precheck_rule_private_test`
+and `precheck_rule_surface_test`.
+
+## 2. Why a check when there is a suite
 
 The suite checks behavior, and for what breaks exactly at deploy it has neither eyes nor
 reason: a Cyrillic name works, the function order works, a `.js` with a typo breaks the page
@@ -21,7 +60,7 @@ silently (the suite never loads it), and a migration in a subfolder simply does 
 things — the suite, production state, applied migrations — are deliberately not here: a check
 that takes minutes stops being run before every deploy, and it is needed exactly every time.
 
-## 2. Two scopes: what any repository owes, and what only a Clacoto one does
+## 3. Two scopes: what any repository owes, and what only a Clacoto one does
 
 The checks are split in half by **whose rule they hold**, and the split is decided once, by
 `clacoto.project.project.project_is_clacoto(root)`:
@@ -49,7 +88,7 @@ The repository answers for itself through its profile, `.clacoto/dsh.json`
 switches the checks off; the structural signs decide. An explicit `--only isolation` outranks the
 predicate too: naming a check is asking a question, not requesting a scope.
 
-## 3. ⚠⚠ Two severities, and the difference is material
+## 4. ⚠⚠ Two severities, and the difference is material
 
 `stop` holds the deploy, and so does a check that crashed: could not check is not checked;
 `look` prints but does not hold; a **note** only says that a check had
@@ -64,7 +103,7 @@ not run or will run the wrong one); `unguarded`, `no-stage-markers` — `look` (
 reports non-Latin in queries. `merged-statements` means that yoyo cuts the file differently than
 it is written; why a rehearsal does not show it — `clacoto-tools/docs/tool/mysql_sync.md` § 6.
 
-## 4. ⚠⚠ What is checked is what leaves, not the whole project
+## 5. ⚠⚠ What is checked is what leaves, not the whole project
 
 The most important setting. A full pass reports the whole accumulated debt at once, and a check
 that demands fixing all of it does not get used. So only what leaves is checked: `git diff`
@@ -114,7 +153,7 @@ a separate, deliberate flip: `CODE_LINT_STOP_ALWAYS` in `code_lint.py` names the
 in **every** file, touched or not. It names `CODE_LINT_SEARCH`: every missing line stops the
 deploy, not just the ones in changed files (`tool/code_lint.md`).
 
-## 5. The two live checks: `smoke` and `hooks`
+## 6. The two live checks: `smoke` and `hooks`
 
 The other checks parse files; `smoke` **runs** the layer's entry points the way outside callers
 run them — in a subprocess, with a clean environment, from a temp dir, inside a 120-second
@@ -154,7 +193,7 @@ it worked. Standalone:
 `python -m clacoto.deploy_.deploy_hooks <checkout>` — exit 1 on a `stop`; the shape a hook is
 written for is `rule/pattern_hook.md`.
 
-## 6. `private` — traces of the private machine in a public repo
+## 7. `private` — traces of the private machine in a public repo
 
 The repo is public; the machine that works on it is not. Two kinds of traces get here.
 **Words the owner knows** — brands, machines, handles — come from the denylist file that
@@ -176,7 +215,7 @@ an untouched file. The shape detectors read the departing files (or the whole tr
 `--whole`); the layer's own fixture addresses answer for themselves in
 `code_private_allow.txt` next to the tool.
 
-## 7. `commits` — the commits that leave for the upstream
+## 8. `commits` — the commits that leave for the upstream
 
 The selection here is **commits, not files**: everything in `origin/<branch>..HEAD` is judged
 whole, and `--whole` does not widen it. No upstream (a fresh branch nobody pushed, a detached
@@ -196,7 +235,7 @@ HEAD) — the check is skipped with a note. What is judged, per commit:
   departing commit must carry; a commit without it is a `stop`. Unset by default — no check, the
   layer invents no obligations for a foreign project.
 
-## 8. `test_removed` — a test that disappears must be named in a commit
+## 9. `test_removed` — a test that disappears must be named in a commit
 
 The check compares the test functions (`def test_*`, class methods named `Class::test`) of the
 base with those of the head over the test files the diff touches, by git content — parsed with
@@ -210,7 +249,7 @@ walk. The finding names the file, the test and the ready line to paste. The modu
 `deploy_test_removed`; its commit messages are read from `base..HEAD`, so the landing runs the
 same check from its clean detached worktree.
 
-## 9. How to run it
+## 10. How to run it
 ```bash
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck .            # all checks, diff against the base branch
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_precheck --only lint,debt,docs,env .   # a subset
@@ -227,16 +266,16 @@ check itself. A landing keeps it too. A run with `--only`, `--skip` or `--whole`
 changes of tracked files, keeps nothing and says so. A linked worktree and an empty commit share the
 record: its key is the repository and the tree of `HEAD`.
 
-## 10. Known problems
+## 11. Known problems
 
 * Precheck does not run the test suite — it is seconds, not minutes; the suite is the landing's
   job (`tool/deploy_integrate.md` § 3).
 * The debt rows count findings over the whole tree and compare with the base: on a young branch
-  the counts move for reasons outside the change; read the delta, not the total (§ 4).
+  the counts move for reasons outside the change; read the delta, not the total (§ 5).
 * `smoke` imports entry points in a subprocess, so a service that dies only under systemd is
   not this check's find.
 
-## 11. Adjacent
+## 12. Adjacent
 
 * `reference/deploy_checks.md` — every check, its tool and its severity
 * `deploy_.deploy_conflict`, `deploy_.deploy_lock`, `deploy_.deploy_plugin` — three of the
@@ -253,7 +292,7 @@ record: its key is the repository and the tree of `HEAD`.
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1788f337
+page          ec4f1775
 deploy_conflict 423c44fe
 deploy_hooks  3c1f0d03
 deploy_lekalo14 5053f63e  unverified
@@ -263,4 +302,61 @@ deploy_precheck 4fc5b0b0
 deploy_smoke  d176d2b3
 deploy_test_removed ff14e6ac  unverified
 deploy_verdict 61e991da  unverified
+precheck_base 50805c38  unverified
+precheck_base_test 5ee9ba6c  unverified
+precheck_list 1b1f39d8  unverified
+precheck_rule_alias cf9849a9  unverified
+precheck_rule_alias_test ac377a3e  unverified
+precheck_rule_api 8ad1825f  unverified
+precheck_rule_api_test 7610c013  unverified
+precheck_rule_channels 5aabb94f  unverified
+precheck_rule_channels_test 41ca7b71  unverified
+precheck_rule_collate 7b891e68  unverified
+precheck_rule_commits a4909e63  unverified
+precheck_rule_commits_test dc49c1cf  unverified
+precheck_rule_conflict 5d5d1fcb  unverified
+precheck_rule_conflict_test dc6342b3  unverified
+precheck_rule_cyrillic 9b308987  unverified
+precheck_rule_cyrillic_test f6bae60d  unverified
+precheck_rule_dead 81f21126  unverified
+precheck_rule_dead_test 807be515  unverified
+precheck_rule_debt e39c368b  unverified
+precheck_rule_debt_test 7377538e  unverified
+precheck_rule_deploy_lint 07281f7c  unverified
+precheck_rule_deploy_lint_test 39058d9b  unverified
+precheck_rule_docs 759b0ab7  unverified
+precheck_rule_docs_lint 3103be3f  unverified
+precheck_rule_docs_lint_test 8b57a94d  unverified
+precheck_rule_docs_test 112d5bd2  unverified
+precheck_rule_eco 725c1859  unverified
+precheck_rule_env 5d914f3c  unverified
+precheck_rule_env_test e7d2d343  unverified
+precheck_rule_hooks faaa4ebe  unverified
+precheck_rule_instead 76c4636b  unverified
+precheck_rule_isolation 3b2fcfd3  unverified
+precheck_rule_isolation_test 81fb4cad  unverified
+precheck_rule_js 10d5efac  unverified
+precheck_rule_keys 3c24be09  unverified
+precheck_rule_keys_test 6a8df53e  unverified
+precheck_rule_layers 20b93780  unverified
+precheck_rule_layers_test 8902a25b  unverified
+precheck_rule_lekalo14 a62bf4e3  unverified
+precheck_rule_lekalo14_test d650b604  unverified
+precheck_rule_lint 8fa135ab  unverified
+precheck_rule_lint_test 3e1694f9  unverified
+precheck_rule_lock 18125a27  unverified
+precheck_rule_lock_test 3b929b9d  unverified
+precheck_rule_memory 038f7f7c  unverified
+precheck_rule_memory_test 42e227d0  unverified
+precheck_rule_migrations eb051080  unverified
+precheck_rule_pages 098e2ab8  unverified
+precheck_rule_plugin 1c8046ea  unverified
+precheck_rule_plugin_test 791731b0  unverified
+precheck_rule_private 7593349c  unverified
+precheck_rule_private_test 4bd2e0e3  unverified
+precheck_rule_smoke 1843b83b  unverified
+precheck_rule_surface d35d2057  unverified
+precheck_rule_surface_test 22af0259  unverified
+precheck_rule_test_removed f9a4d660  unverified
+precheck_rule_tools_face 6b98cbf4  unverified
 -->

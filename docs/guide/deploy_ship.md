@@ -285,7 +285,7 @@ systemctl --user cat <unit> | grep ExecStart                 # which environment
 3. **Tests are green, the machine is broken** — the suite ran on the checkout's `.venv`. Only
    the environment that will be switched on says anything about the release.
 4. **`private` or `commits` stops a private repository** — `gh` did not answer and visibility
-   fell back to "public" (`tool/deploy_precheck.md` § 7). Repeat the run before hunting for words.
+   fell back to "public" (`tool/deploy_precheck.md` § 8). Repeat the run before hunting for words.
 5. **`uv` cannot find the pinned commit** — the lower repository was landed but not pushed (§ 5).
 
 ## 15. Adjacent

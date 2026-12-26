@@ -42,7 +42,7 @@ registration is `HOOKS` in `src/<package>/hook_/hook.py`, one place in every pac
 discovered through the `clacoto.hooks` entry point — and the dispatcher tables are derived from
 it. `hooks/hooks.json` is generated from them and must not be edited by hand. The live check is
 `python -m clacoto.deploy_.deploy_hooks .`; the page of the `deploy_precheck` `hooks` line is
-`docs/tool/deploy_precheck.md` § 5; the live `hooks` rows of the shape are in § 5.
+`docs/tool/deploy_precheck.md` § 6; the live `hooks` rows of the shape are in § 6.
 
 ## 4. The shape
 

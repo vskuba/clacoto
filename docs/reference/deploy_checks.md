@@ -43,9 +43,9 @@ parentheses is the one answered with `look`. "By find type" — the tool decides
 | `smoke` | `deploy_smoke` | stop (plugin-only repo install staleness — look) | a live entry point broken — the suite imports modules one by one and never sees the call site |
 | `conflict` | `deploy_conflict` | stop | a file still carrying both sides of a conflict (`<<<<<<<` with `>>>>>>>`), or a path the index still holds unmerged: half a merge deploys as a broken artifact, and git lets you commit it |
 | `hooks` | `deploy_hooks` | stop (an unregistered file, a missing card — look) | the hook wiring run: a registered hook that is gone, a card naming another event than the wiring, a hook that dies or overruns on the event it is handed |
-| `private` | `code_private` | stop (LAN addresses — look) | traces of the private machine in a public repo (`tool/deploy_precheck.md` § 6): denylist words, routable IPv4, an e-mail at a real domain |
-| `commits` | `git log` + `code_private` | stop (message shape — look) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer (`tool/deploy_precheck.md` § 7) |
-| `test_removed` | `deploy_test_removed` | stop (no base — a note) | a test name of the base absent from every head test file, unless a commit of the range names it in `Removes test:`; a broken touched test file stops with its parse error (`tool/deploy_precheck.md` § 8) |
+| `private` | `code_private` | stop (LAN addresses — look) | traces of the private machine in a public repo (`tool/deploy_precheck.md` § 7): denylist words, routable IPv4, an e-mail at a real domain |
+| `commits` | `git log` + `code_private` | stop (message shape — look) | the commits ahead of the upstream: a non-noreply author on a public repo, a denylisted address, message shape, a required trailer (`tool/deploy_precheck.md` § 8) |
+| `test_removed` | `deploy_test_removed` | stop (no base — a note) | a test name of the base absent from every head test file, unless a commit of the range names it in `Removes test:`; a broken touched test file stops with its parse error (`tool/deploy_precheck.md` § 9) |
 | `memory` | the `tests.memory` journal | look | the last full suite took more than 85 % of the memory limit of its check profile — the next run may be killed |
 | `plugin` | `deploy_plugin` | stop (wiring is a guess — look) | a `hooks.json` entry points at a file that does not exist, a skill without frontmatter — the plugin loads with a hole in it |
 
