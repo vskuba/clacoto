@@ -27,6 +27,7 @@ halves (exit 1). Nothing is landed, pushed, switched or restarted, and the live 
 | installation | `environment`, `pipeline_step_environment` | the environment, really built in a temporary folder |
 | installation | `services`, `pipeline_step_services` | its services answer on spare ports, the hook launcher finds it, no drop-in replaces a command |
 | installation | `data`, `pipeline_step_data` | the commands of every package work, the live version reads the data the new one writes |
+| switch | `build`, `pipeline_step_build` | build the new release environment beside the current one |
 | switch | `check`, `pipeline_step_check` | check the new environment, launchers, package commands and service snapshot |
 | switch | `switch`, `pipeline_step_switch` | point `current` at the new release generation |
 | switch | `restart`, `pipeline_step_restart` | apply the stored service records and restart the services allowed to restart |
@@ -77,10 +78,11 @@ What the steps share stands in `PipelineRelease`; a step writes only its own fie
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c28284d1
+page          f17ff1be
 pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
+pipeline_step_build a06c8f4a  unverified
 pipeline_step_check bbd74561  unverified
 pipeline_step_cleanup eabf0899  unverified
 pipeline_step_data 15ff701d  unverified
