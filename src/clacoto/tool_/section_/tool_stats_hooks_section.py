@@ -12,8 +12,8 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
     Search: hooks stats section definition, hooks report widgets.
     """
 
-    return {'id': 'hooks', 'title': 'Hooks & gates', 'group': 'Quality', 'order': 6,
-     'description': 'Hook fires, gate denies, valves and event timings',
+    return {'id': 'hooks', 'title': 'Hooks', 'group': 'Quality', 'order': 6,
+     'description': 'Hook fires, hook denies, valves and event timings',
      # The guard-rail redesign (owner 21.12, dashboard-ux/hooks): the page answers "does the
      # wall work?" — a deny that changes nothing is the failure mode, so the first tile is
      # FOLLOWED (the gate's own rule applied), not "a search happened somewhere".
