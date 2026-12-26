@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_retro import clacoto_retro_parse
-from clacoto.widget_.widget import Break, Span, Topic
 from clacoto.widget_ import widget_terminal as draw
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 from clacoto.tool_ import tool_loop_creation as L
@@ -61,12 +60,12 @@ def test_project_candidate_blocks_once_with_question_task_and_skill(monkeypatch)
     _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
     assert answer['decision'] == 'block'
-    assert '2 project tool candidates ready' in answer['reason']
-    assert 'create a project tool for toy_tool? yes / later / never' in answer['reason']
-    assert 'tool-new skill' in answer['reason']
-    assert 'TASK-TEXT' in answer['reason']
-    assert 'cct-loop-answer create-1 yes|later|never' in answer['reason']
-    assert str(L._tool_loop_answer_runner()) in answer['reason']
+    assert '2 project tool candidates ready' in answer['additionalContext']
+    assert 'create a project tool for toy_tool? yes / later / never' in answer['additionalContext']
+    assert 'tool-new skill' in answer['additionalContext']
+    assert 'TASK-TEXT' in answer['additionalContext']
+    assert 'cct-loop-answer create-1 yes|later|never' in answer['additionalContext']
+    assert str(L._tool_loop_answer_runner()) in answer['additionalContext']
 
 
 def test_creation_mode_setting_registration_declares_two_independent_switches():
@@ -135,7 +134,7 @@ def test_improve_candidate_auto_improves_the_existing_tool_without_asking(monkey
                          missing='deploy_precheck has no --base', suggest={})
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
-    reason = answer['reason']
+    reason = answer['additionalContext']
     assert answer['decision'] == 'block'
     assert 'project tool improvement ready' in reason
     assert 'improve clacoto.deploy_.deploy_precheck directly, without asking' in reason
@@ -152,13 +151,13 @@ def test_improve_candidate_in_ask_mode_tells_the_agent_to_record_the_answer(monk
     _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
     assert 'project tool improvement ready — improve toy_tool? yes / later / never' in (
-        answer['reason'])
-    assert 'cct-loop-answer create-1 yes|later|never' in answer['reason']
-    assert str(L._tool_loop_answer_runner()) in answer['reason']
+        answer['additionalContext'])
+    assert 'cct-loop-answer create-1 yes|later|never' in answer['additionalContext']
+    assert str(L._tool_loop_answer_runner()) in answer['additionalContext']
 
 
-def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
-    """The human sees the header, every distinct search text and the answer; agent keeps the task."""
+def test_human_message_is_the_three_lines_and_agent_gets_the_task(monkeypatch):
+    """The person sees the three lines in `reason`; the agent keeps the task in `additionalContext`."""
     monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
     decision = _decision(
         kind='improve_description', key='clacoto.deploy_.deploy_precheck',
@@ -180,118 +179,74 @@ def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
     _wire(monkeypatch, [decision])
     _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
-    human = answer['systemMessage']
-    plain = _ANSI_CODE_RE.sub('', human)
+    assert 'systemMessage' not in answer
+    plain = _ANSI_CODE_RE.sub('', answer['reason'])
     lines = plain.splitlines()
-    assert len(lines) == 5
-    assert lines[0] == 'Tool loop: improve deploy_precheck ← "base branch flag"'
-    assert lines[1] == '  "base branch flag"  → deploy_precheck 82%'
-    assert lines[2] == '  "middle base flag"  → deploy_precheck 60%'
-    assert lines[3] == '  "old base branch question"  → deploy_precheck 40%'
-    assert lines[4].startswith('↳ answer: yes / later / never')
-    assert 'cct-loop-answer create-1 yes|later|never' in lines[4]
-    assert all(len(line) <= 120 for line in lines)
-    assert '(0.82)' not in human and '(82%)' not in human
-    assert re.search(r'\d{4}-\d{2}-\d{2}', human) is None
+    assert lines[0] == 'TOOL LOOP  [QUESTION]  "deploy_precheck"'
+    assert lines[1] == 'searched for: base branch flag'
+    assert lines[2] == '→ improve it? yes / later / never'
+    assert len(lines) == 3
+    assert re.search(r'\d{4}-\d{2}-\d{2}', plain) is None
     for absent in ('signals', 'sessions', 'weak searches', '↳ evidence:'):
-        assert absent not in human
-    segments = [_painted_segments(line) for line in human.splitlines()]
-    assert all(len({code for code, text in line if text.strip()}) > 1
-               for line in segments)
+        assert absent not in plain
+    assert 'TASK-TEXT' in answer['additionalContext']
+    assert "Record the owner's answer:" in answer['additionalContext']
+    assert str(L._tool_loop_answer_runner()) in answer['additionalContext']
     widget = L.tool_loop_creation_widget(
         {'decision': decision, 'improve': True,
          'name': 'clacoto.deploy_.deploy_precheck', 'ask': True, 'warnings': []})
-    header, first, second, third, answer_line = _widget_lines(widget)
-    assert _part_tone(header, 'Tool loop: ') == ''                # base, not a tone
-    assert _part_tone(header, 'improve') == 'good'
-    assert _part_tone(header, 'deploy_precheck') == 'good'
-    assert _part_tone(header, '←') == 'accent'
-    assert _line_has_topic(header, 'base branch flag')            # quoted, in the base colour
-    for query_line, text, percent in (
-            (first, 'base branch flag', '82%'),
-            (second, 'middle base flag', '60%'),
-            (third, 'old base branch question', '40%')):
-        assert _line_has_topic(query_line, text)
-        assert _part_tone(query_line, '→') == 'accent'
-        assert _part_tone(query_line, 'deploy_precheck') == 'good'
-        assert _part_tone(query_line, percent) == ''
-    assert _part_tone(answer_line, '↳ answer: ') == 'quiet'       # dim over the base
-    assert _part_tone(answer_line, 'yes') == 'good'
-    assert _part_tone(answer_line, 'later') == 'warn'
-    assert _part_tone(answer_line, 'never') == 'bad'
-    assert _part_tone(answer_line, 'cct-loop-answer create-1 yes|later|never') == ''
+    assert widget.state == 'ask-improve'
+    assert [type(one).__name__ for one in widget.parts] == ['Title', 'Topic', 'Note', 'Span']
+    assert widget.parts[0].text == 'TOOL LOOP' and widget.parts[0].label == 'QUESTION'
+    assert widget.parts[0].tone == 'warn' and widget.parts[1].text == 'deploy_precheck'
+    assert widget.parts[2].text == 'searched for: base branch flag'
+    assert widget.parts[3].text == '→ improve it? yes / later / never'
     drawn = draw.widget_terminal(widget, color=True)
-    assert draw.BASE + 'Tool loop: ' in drawn
-    assert draw.TONE_COLOURS['good'] + 'improve' in drawn
-    assert draw.TONE_COLOURS['good'] + 'deploy_precheck' in drawn
-    assert draw.TONE_COLOURS['accent'] + '←' in drawn
-    assert draw.DIM_BLUE + '↳ answer: ' in drawn
-    assert draw.TONE_COLOURS['good'] + 'yes' in drawn
-    assert draw.TONE_COLOURS['warn'] + 'later' in drawn
-    assert draw.TONE_COLOURS['bad'] + 'never' in drawn
-    assert 'Layer rules' not in human and 'Task:' not in human
-    assert 'TASK-TEXT' in answer['reason']
-    assert "Record the owner's answer:" in answer['reason']
-    assert str(L._tool_loop_answer_runner()) in answer['reason']
+    assert '\x1b[1m\x1b[38;5;208mTOOL LOOP' in drawn
+    assert draw.DIM_GRAY + 'searched for: base branch flag' in drawn
+    assert draw.BASE + '→ improve it? yes / later / never' in drawn
 
 
-def test_stop_merge_keeps_the_short_human_line_and_the_agent_task(monkeypatch):
-    """The dispatcher keeps `systemMessage` for the human and `reason` for the agent."""
+def test_stop_merge_keeps_the_three_lines_and_the_agent_task(monkeypatch):
+    """The dispatcher keeps `reason` for both and the full task in `additionalContext`."""
     monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
     from clacoto.clacoto.clacoto_hook import clacoto_hook_answer_merge
     _wire(monkeypatch, [_decision()])
     answer = L.tool_loop_creation_nudge(_event())
     merged = clacoto_hook_answer_merge('Stop', [answer])
-    assert merged['systemMessage'] == answer['systemMessage']
     assert merged['reason'] == answer['reason']
+    assert merged['hookSpecificOutput']['additionalContext'] == answer['additionalContext']
     assert merged['decision'] == 'block'
+    assert 'systemMessage' not in merged
 
 
-def test_human_message_lists_every_distinct_query_newest_first_and_caps_at_ten(monkeypatch):
-    """The human query column dedupes, orders newest first, shows ten and dim `+N more`."""
+def test_many_queries_still_show_the_three_lines(monkeypatch):
+    """Many distinct queries do not grow the message: the state only records `more-queries`."""
     monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
     queries = []
     for index in range(12):
         queries.append({'query': f'need {index:02d}', 't': 100 + index,
                         'best': {'hit': 'toy_tool', 'score': 0.5}})
-    queries.append({'query': 'need 05', 't': 50,
-                    'best': {'hit': 'toy_tool', 'score': 0.9}})
     decision = _decision(evidence={'search_journal': [{
         'best': {'hit': 'toy_tool', 'score': 0.5}, 'search_queries': queries}]})
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
-    human = answer['systemMessage']
-    plain = _ANSI_CODE_RE.sub('', human)
+    plain = _ANSI_CODE_RE.sub('', answer['reason'])
     lines = plain.splitlines()
-    assert len(lines) == 13
-    assert lines[0] == 'Tool loop: create toy_tool ← "toy"'
-    assert lines[1] == '  "need 11"  → toy_tool 50%'
-    assert lines[10] == '  "need 02"  → toy_tool 50%'
-    assert lines[11] == '  +2 more'
-    assert lines[12].startswith('↳ auto: create the tool now')
-    assert human.count('"need 05"') == 1
-    assert 'need 00' not in human and 'need 01' not in human
-    assert all(len(line) <= 120 for line in lines)
-    assert re.search(r'\d{4}-\d{2}-\d{2}', human) is None
-    for absent in ('signals', 'sessions', 'weak searches', '↳ evidence:'):
-        assert absent not in human
+    assert len(lines) == 3
+    assert lines[0] == 'TOOL LOOP  [CREATE]  "toy_tool"'
+    assert lines[1] == 'searched for: toy'
+    assert lines[2] == '→ create the tool now'
     widget = L.tool_loop_creation_widget(
         {'decision': decision, 'improve': False, 'name': 'toy_tool',
          'ask': False, 'warnings': []})
-    lines = _widget_lines(widget)
-    assert _line_has_topic(lines[1], 'need 11')
-    assert _part_tone(lines[1], '→') == 'accent'
-    assert _part_tone(lines[1], 'toy_tool') == 'good'
-    assert _part_tone(lines[1], '50%') == ''
-    assert _part_tone(lines[11], '  +2 more') == 'quiet'
+    assert widget.state == 'more-queries'
     drawn = draw.widget_terminal(widget, color=True)
-    assert draw.TONE_COLOURS['accent'] + '→' in drawn
-    assert draw.TONE_COLOURS['good'] + 'toy_tool' in drawn
-    assert draw.DIM_BLUE + '  +2 more' in drawn
+    assert draw.BASE + '→ create the tool now' in drawn
 
 
 def test_human_message_honours_color_off(monkeypatch):
-    """`CLAUDE_RECIPE_SHOW_COLOR=0` leaves the same short lines without ANSI."""
+    """`CLAUDE_RECIPE_SHOW_COLOR=0` leaves the same three lines without ANSI."""
     monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '0')
     decision = _decision(evidence={'search_journal': [{
         'best': {'hit': 'toy_tool', 'score': 0.82},
@@ -302,14 +257,18 @@ def test_human_message_honours_color_off(monkeypatch):
              'best': {'hit': 'toy_tool', 'score': 0.82}}]}]})
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
-    human = answer['systemMessage']
-    assert draw.RESET[0] not in human
-    assert human.splitlines()[0].startswith('Tool loop: create toy_tool')
-    assert human.splitlines()[1] == '  "base branch flag"  → toy_tool 82%'
-    assert 'older need' in human and '82%' in human
-    assert re.search(r'\d{4}-\d{2}-\d{2}', human) is None
+    assert draw.RESET[0] not in answer['reason']
+    assert answer['reason'].splitlines() == [
+        'TOOL LOOP  [CREATE]  "toy_tool"',
+        'searched for: toy',
+        '→ create the tool now']
+    assert re.search(r'\d{4}-\d{2}-\d{2}', answer['reason']) is None
     for absent in ('signals', 'sessions', 'weak searches', '↳ evidence:'):
-        assert absent not in human
+        assert absent not in answer['reason']
+    widget = L.tool_loop_creation_widget(
+        {'decision': decision, 'improve': False, 'name': 'toy_tool',
+         'ask': True, 'warnings': [], 'color': False})
+    assert widget.state == 'plain'
 
 
 def test_answer_command_uses_plugin_runner_not_project_cct(monkeypatch, tmp_path):
@@ -348,7 +307,7 @@ def test_nudge_offers_only_candidates_with_evidence_in_this_project(monkeypatch)
     _wire(monkeypatch, [own, foreign])
     answer = L.tool_loop_creation_nudge(_event())
     assert answer['decision'] == 'block'
-    assert 'toy_tool' in answer['reason'] and 'other_tool' not in answer['reason']
+    assert 'toy_tool' in answer['additionalContext'] and 'other_tool' not in answer['additionalContext']
 
 
 def test_creation_mode_falls_back_to_auto_when_the_setting_row_is_not_declared(monkeypatch):
@@ -391,7 +350,7 @@ def test_project_candidate_auto_creates_without_asking(monkeypatch):
     """The default auto mode turns a matured PROJECT candidate into a direct create task."""
     _wire(monkeypatch, [_decision()])
     answer = L.tool_loop_creation_nudge(_event())
-    reason = answer['reason']
+    reason = answer['additionalContext']
     assert answer['decision'] == 'block'
     assert 'create a project tool for toy_tool directly, without asking' in reason
     assert 'Create the project tool directly' in reason
@@ -409,7 +368,7 @@ def test_universal_candidate_asks_by_default_even_when_project_mode_is_auto(monk
         'enabled': True, 'valid': True, 'checkout': '/tmp/universal', 'warning': ''})
     assert L._tool_loop_creation_mode() == 'auto'
     answer = L.tool_loop_creation_nudge(_event())
-    reason = answer['reason']
+    reason = answer['additionalContext']
     assert answer['decision'] == 'block'
     assert 'create a universal tool toy_universal in /tmp/universal? yes / later / never' in reason
     assert 'Ask the user first' in reason
@@ -427,7 +386,7 @@ def test_universal_candidate_auto_creates_without_asking(monkeypatch):
         'enabled': True, 'valid': True, 'checkout': '/tmp/universal', 'warning': ''})
     _universal_create_mode_setting(monkeypatch, 'auto')
     answer = L.tool_loop_creation_nudge(_event())
-    reason = answer['reason']
+    reason = answer['additionalContext']
     assert answer['decision'] == 'block'
     assert 'create a universal tool toy_universal in /tmp/universal directly, without asking' in reason
     assert 'Create the universal (layer) tool directly' in reason
@@ -446,7 +405,7 @@ def test_universal_auto_does_not_auto_create_a_project_candidate(monkeypatch):
     _universal_create_mode_setting(monkeypatch, 'auto')
     _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
-    reason = answer['reason']
+    reason = answer['additionalContext']
     assert answer['decision'] == 'block'
     assert 'create a project tool for toy_tool? yes / later / never' in reason
     assert 'Create the universal (layer) tool directly' not in reason
@@ -477,8 +436,8 @@ def test_creation_threshold_defaults_to_three_and_clamps_low_values(monkeypatch)
     _wire(monkeypatch, [_decision(occurrences=3, sessions=2, days=2)])
     answer = L.tool_loop_creation_nudge(_event())
     assert answer['decision'] == 'block'
-    assert 'clamped to 3' in answer['reason']
-    assert 'below the minimum 3' in answer['reason']
+    assert 'clamped to 3' in answer['additionalContext']
+    assert 'below the minimum 3' in answer['additionalContext']
 
 
 def test_threshold_seven_waits_for_seven_misses(monkeypatch):
@@ -489,7 +448,7 @@ def test_threshold_seven_waits_for_seven_misses(monkeypatch):
     _wire(monkeypatch, [_decision(occurrences=7, sessions=2, days=2)])
     answer = L.tool_loop_creation_nudge(_event())
     assert answer['decision'] == 'block'
-    assert '1 project tool candidate ready' in answer['reason']
+    assert '1 project tool candidate ready' in answer['additionalContext']
 
 
 def test_ask_throttle_and_daily_cap(monkeypatch):
@@ -551,7 +510,7 @@ def test_retro_signals_mature_into_a_project_candidate(monkeypatch, tmp_path):
     assert config_setting_set({'loop.quiet_hours': ''})['ok']
     answer = L.tool_loop_creation_nudge(_event(cwd=str(root), session_id='s1'), compute=True)
     assert answer['decision'] == 'block'
-    assert 'export_invoice_pdf' in answer['reason']
+    assert 'export_invoice_pdf' in answer['additionalContext']
 
 
 # ── fix 3: every verdict journaled as `loop.verdict`, plus the checked-and-empty stamp ──
@@ -669,8 +628,8 @@ def test_full_chain_three_misses_over_two_sessions_mature_nudge_and_journal(tmp_
                                          compute=True)
 
     assert answer['decision'] == 'block'
-    assert '1 project tool candidate ready' in answer['reason']
-    assert 'Create the project tool directly' in answer['reason']
+    assert '1 project tool candidate ready' in answer['additionalContext']
+    assert 'Create the project tool directly' in answer['additionalContext']
     rows = _verdicts(journal)
     fired = [one for one in rows if one['fired']]
     assert len(fired) == 1, rows
@@ -678,7 +637,7 @@ def test_full_chain_three_misses_over_two_sessions_mature_nudge_and_journal(tmp_
     assert verdict['reason'] == 'fired' and verdict['mode'] == 'auto'
     assert verdict['seen'] >= 1 and verdict['matured'] >= 1
     assert verdict['scope'] == 'project' and verdict['name']
-    assert verdict['name'] in answer['reason']
+    assert verdict['name'] in answer['additionalContext']
 
 
 
@@ -836,56 +795,6 @@ def _journal(monkeypatch, tmp_path):
 
 
 _ANSI_CODE_RE = re.compile(re.escape(draw.RESET[0]) + r'\[([0-9;]*)m')
-
-
-def _painted_segments(line):
-    """The `(code, text)` segments of one painted line, with the active role code."""
-    segments = []
-    active = ''
-    dim = False
-    pos = 0
-    for match in _ANSI_CODE_RE.finditer(line):
-        if match.start() > pos:
-            code = draw.DIM_BLUE if dim and active == draw.BASE else active
-            segments.append((code, line[pos:match.start()]))
-        params = match.group(1)
-        if params == '0':
-            active = ''
-            dim = False
-        elif params == '2':
-            dim = True
-        else:
-            active = match.group(0)
-        pos = match.end()
-    if pos < len(line):
-        code = draw.DIM_BLUE if dim and active == draw.BASE else active
-        segments.append((code, line[pos:]))
-    return segments
-
-
-def _widget_lines(widget):
-    """The widget's parts split on Break into one part list per drawn line."""
-    lines, current = [], []
-    for part in widget.parts:
-        if isinstance(part, Break):
-            lines.append(current)
-            current = []
-        else:
-            current.append(part)
-    if current:
-        lines.append(current)
-    return lines
-
-
-def _part_tone(line, text):
-    """The tone of the Span with exactly this text on the line; None when absent or a Topic."""
-    return next((part.tone for part in line if isinstance(part, Span) and part.text == text),
-                None)
-
-
-def _line_has_topic(line, text):
-    """Whether the line carries a Topic with exactly this unquoted text."""
-    return any(isinstance(part, Topic) and part.text == text for part in line)
 
 
 def _verdicts(path):

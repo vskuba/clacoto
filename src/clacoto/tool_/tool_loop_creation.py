@@ -91,8 +91,6 @@ TOOL_LOOP_CREATE_MIN_OCCURRENCES_FLOOR = 3
 # The journal event one is written per nudge evaluation: the verdict, never the prompt body.
 TOOL_LOOP_VERDICT_KIND = 'loop.verdict'
 # The human line: one header, one line per distinct search text (newest first, max 10), the answer.
-TOOL_LOOP_HUMAN_LINE_MAX = 120
-TOOL_LOOP_HUMAN_QUERIES_MAX = 10
 # The installed plugin's answer runner: it always imports the plugin's own code, not a project's pin.
 TOOL_LOOP_ANSWER_RUNNER_NAME = 'cct-loop-answer'
 # Heavy report names stay off the hook's import path; they resolve lazily when the synchronous
@@ -349,57 +347,52 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
             clacoto_hook_widgets_stage(stage_module or __name__, payload, widget_state)
         except Exception:                                           # noqa: BLE001 — recording never breaks
             pass
-        system_message = tool_loop_creation_human_format(payload)
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
+        answer = claude_hook_gate_answer('Stop', tool_loop_creation_widget(payload), reason,
+                                         details='; '.join(str(one) for one in warning_parts))
         asks.append(now)
         state[session] = {'last_t': now, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
                           'decisions': [d.get('id') for d in candidates[:5]]}
         _tool_loop_ask_state_save(state)
         _tool_loop_verdict_journal('fired', session, cwd, project, fire=True, **facts)
-        return {'decision': 'block', 'reason': reason, 'systemMessage': system_message}
+        return answer
     except Exception as bad:  # noqa: BLE001 — a hook that cannot compute never holds the turn
         return silent('error', detail=f'{type(bad).__name__}: {bad}')
 
 
 def tool_loop_creation_widget(payload: dict) -> 'Widget':
-    """The Stop nudge as a widget: the (view, text) lines of the hook, mapped view by view to tones.
+    """The Stop nudge as the three-line message: `TOOL LOOP [QUESTION|CREATE|IMPROVE] "<tool>"`.
 
-    Search: tool loop widget, nudge parts without colour, what to show before how it looks
+    Search: tool loop widget, three-line message, nudge look
 
-    The lines are the ones of `_tool_loop_human_lines` — header, the distinct queries,
-    the answer or auto line, the warnings — and each view becomes a tone: `dim` is
-    `quiet`, `arrow` is `accent`, the answer choices are `good`/`warn`/`bad`. A quoted
-    query is a `Topic`; every other fragment is a `Span`, and a `Break` ends each line.
-    The widget modules are imported here, not at the top, so a silent nudge imports
-    no more than before.
+    The person sees the three lines; the full task for the agent rides in
+    `additionalContext`, and the warnings ride dim in the reason's details.
+    The widget modules are imported here, not at the top, so a silent nudge
+    imports no more than before.
     """
-    from clacoto.widget_.widget import Break, Span, Text, Topic, Widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
-        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+        return claude_hook_gate_failure_widget(payload)
     if payload.get('silent') or not payload.get('decision'):
         return Widget(state='silent', parts=())
     decision = payload.get('decision') or {}
     improve = bool(payload.get('improve'))
     ask = bool(payload.get('ask'))
     warnings = list(payload.get('warnings') or [])
-    tones = {
-        'label': '', 'plain': '', 'number': '', 'command': '',
-        'action': 'good', 'tool_final': 'good', 'answer_good': 'good',
-        'answer_weak': 'warn', 'warning': 'warn', 'answer_miss': 'bad',
-        'dim': 'quiet', 'arrow': 'accent',
-    }
-    parts = []
-    for line in _tool_loop_human_lines(decision, improve, str(payload.get('name') or ''),
-                                       ask, warnings):
-        for view, text in line:
-            if view == 'query':
-                quoted = str(text)
-                parts.append(Topic(text=quoted[1:-1] if len(quoted) >= 2 and quoted.startswith('"') else quoted))
-            else:
-                parts.append(Span(text=str(text), tone=tones.get(view, '')))
-        parts.append(Break())
+    name = str(payload.get('name') or '')
+    if improve:
+        name = name.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
+    if ask:
+        badge = 'QUESTION'
+        command = 'improve it? yes / later / never' if improve else 'create it? yes / later / never'
+    elif improve:
+        badge, command = 'IMPROVE', 'improve the tool now'
+    else:
+        badge, command = 'CREATE', 'create the tool now'
     if warnings:
         state = 'with-warning'
     elif _tool_loop_widget_queries(decision) > 10:
@@ -408,7 +401,9 @@ def tool_loop_creation_widget(payload: dict) -> 'Widget':
         state = 'plain'
     else:
         state = f"{'ask' if ask else 'auto'}-{'improve' if improve else 'create'}"
-    return Widget(state=state, parts=tuple(parts))
+    return widget_message('TOOL LOOP', badge, 'warn', name,
+                          f"searched for: {_tool_loop_human_query(decision, improve, name)}",
+                          command, state=state)
 
 
 def tool_loop_creation_human_format(payload: dict) -> str:
@@ -530,11 +525,6 @@ def _tool_loop_candidate_task(candidate: dict) -> str:
     return tool_usage_decisions_task(candidate)
 
 
-def _tool_loop_short(text, limit: int) -> str:
-    """One line within the limit, using the layer's shared `text_short`."""
-    from clacoto_tools.text_.text_short import text_short
-    return text_short(text, limit)
-
 
 def _tool_loop_plugin_root() -> Path:
     """The installed plugin root that holds the answer runner and the core source.
@@ -565,10 +555,6 @@ def _tool_loop_answer_command(decision_id, root=None) -> str:
             'yes|later|never')
 
 
-def _tool_loop_answer_short(decision_id) -> str:
-    """The short answer command shown to a human; the agent reason carries the plugin-root path."""
-    return f'{TOOL_LOOP_ANSWER_RUNNER_NAME} {decision_id} yes|later|never'
-
 
 def _tool_loop_human_query(decision: dict, improve: bool, tool: str) -> str:
     """The short intent quoted on the human header line."""
@@ -586,141 +572,8 @@ def _tool_loop_human_query(decision: dict, improve: bool, tool: str) -> str:
     return str(decision.get('title') or decision.get('key') or tool)
 
 
-def _tool_loop_human_plain(parts: list) -> str:
-    """The plain text of `(view, text)` parts, without ANSI."""
-    return ''.join(str(text) for _view, text in parts)
 
 
-def _tool_loop_human_percent(score) -> str:
-    """A best-hit score as the search line's percent: `0.82` becomes `82%`."""
-    try:
-        value = float(score)
-    except (TypeError, ValueError):
-        return ''
-    return f'{value * 100:.0f}%' if value <= 1 else f'{value:.0f}%'
-
-
-def _tool_loop_human_stamp(value) -> float:
-    """A row's sort stamp as a number; a missing or broken stamp sorts oldest."""
-    try:
-        return float(value or 0)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def _tool_loop_human_query_rows(decision: dict) -> list:
-    """Every distinct search text behind the signal, newest first, with its best hit."""
-    evidence = decision.get('evidence') or {}
-    rows = []
-    for item in evidence.get('search_journal') or []:
-        if not isinstance(item, dict):
-            continue
-        default_best = item.get('best') if isinstance(item.get('best'), dict) else {}
-        candidates = (item.get('search_queries') or item.get('queries')
-                      or item.get('examples') or [])
-        if not isinstance(candidates, (list, tuple)):
-            candidates = []
-        for candidate in candidates:
-            if isinstance(candidate, dict):
-                query = ' '.join(str(candidate.get('query') or candidate.get('text') or '').split())
-                best = candidate.get('best') if isinstance(candidate.get('best'), dict) else {}
-                hit = candidate.get('hit') or best.get('hit') or default_best.get('hit') or ''
-                score = candidate.get('score')
-                if score is None:
-                    score = candidate.get('confidence')
-                if score is None:
-                    score = best.get('score', default_best.get('score'))
-                when = candidate.get('t') or candidate.get('ts') or 0
-            else:
-                query = ' '.join(str(candidate or '').split())
-                hit = default_best.get('hit') or ''
-                score = default_best.get('score')
-                when = 0
-            if not query:
-                continue
-            rows.append({'query': query, 'hit': str(hit or ''),
-                         'score': score, 't': when})
-    if not rows:
-        for item in evidence.get('memory') or []:
-            if not isinstance(item, dict):
-                continue
-            queries = item.get('queries') or []
-            if not isinstance(queries, (list, tuple)):
-                continue
-            for query in queries:
-                normalized = ' '.join(str(query or '').split())
-                if normalized:
-                    rows.append({'query': normalized, 'hit': '', 'score': None, 't': 0})
-    if rows and any(_tool_loop_human_stamp(row.get('t')) for row in rows):
-        rows.sort(key=lambda row: (-_tool_loop_human_stamp(row.get('t')), row['query']))
-    seen = set()
-    distinct = []
-    for row in rows:
-        if row['query'] in seen:
-            continue
-        seen.add(row['query'])
-        distinct.append(row)
-    return distinct
-
-
-def _tool_loop_human_query_line(row: dict) -> list:
-    """One query line: quoted query, then the best tool and its percent, in search-show roles."""
-    query = str(row.get('query') or '')
-    raw_hit = str(row.get('hit') or '')
-    percent = _tool_loop_human_percent(row.get('score'))
-    if not raw_hit and not percent:
-        fixed = 2 + len('""')
-        query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
-        return [('plain', '  '), ('query', f'"{query}"')]
-    tool = raw_hit or '—'
-    tool = tool.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
-    tool = _tool_loop_short(tool, 48)
-    tail = [('plain', '  '), ('arrow', '→'), ('plain', ' '), ('tool_final', tool)]
-    if percent:
-        tail.extend([('plain', ' '), ('number', percent)])
-    fixed = 2 + len('""') + len(_tool_loop_human_plain(tail))
-    query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
-    return [('plain', '  '), ('query', f'"{query}"')] + tail
-
-
-def _tool_loop_human_header(decision: dict, improve: bool, name: str) -> list:
-    """The one-line header: `Tool loop: improve tool ← "need"`, with search-show roles."""
-    action = 'improve' if improve else 'create'
-    tool = str(name or 'the tool')
-    if improve:
-        tool = tool.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
-    tool = _tool_loop_short(tool, 48)
-    query = _tool_loop_human_query(decision, improve, tool)
-    head = [('label', 'Tool loop: '), ('action', action), ('plain', ' '),
-            ('tool_final', tool), ('plain', ' '), ('arrow', '←'), ('plain', ' ')]
-    fixed = len(_tool_loop_human_plain(head)) + len('""')
-    query = _tool_loop_short(query, max(8, TOOL_LOOP_HUMAN_LINE_MAX - fixed))
-    return head + [('query', f'"{query}"')]
-
-
-def _tool_loop_human_lines(decision: dict, improve: bool, name: str, ask: bool,
-                           warnings: list) -> list:
-    """The short human lines as `(view, text)` parts, never the agent's wall."""
-    lines = [_tool_loop_human_header(decision, improve, name)]
-    queries = _tool_loop_human_query_rows(decision)
-    for row in queries[:TOOL_LOOP_HUMAN_QUERIES_MAX]:
-        lines.append(_tool_loop_human_query_line(row))
-    more = len(queries) - TOOL_LOOP_HUMAN_QUERIES_MAX
-    if more > 0:
-        lines.append([('dim', f'  +{more} more')])
-    if ask:
-        short = _tool_loop_answer_short(decision.get('id'))
-        lines.append([('dim', '↳ answer: '), ('answer_good', 'yes'), ('dim', ' / '),
-                      ('answer_weak', 'later'), ('dim', ' / '), ('answer_miss', 'never'),
-                      ('plain', '   ('), ('command', short), ('plain', ')')])
-    else:
-        action = 'improve' if improve else 'create'
-        lines.append([('dim', '↳ auto: '), ('action', action), ('plain', ' the tool now')])
-    if warnings:
-        warning = _tool_loop_short('; '.join(str(one) for one in warnings),
-                                   TOOL_LOOP_HUMAN_LINE_MAX - len('↳ warning: '))
-        lines.append([('dim', '↳ warning: '), ('warning', warning)])
-    return lines
 
 
 def _tool_loop_event_mine(event: dict, labels: set, root) -> bool:

@@ -1,1 +1,2 @@
-clacoto hook claude_hook_gate_loop skipped due to its own breakage: RuntimeError: sample failure
+HOOK  [BROKEN]  "loop"
+the check was skipped: RuntimeError

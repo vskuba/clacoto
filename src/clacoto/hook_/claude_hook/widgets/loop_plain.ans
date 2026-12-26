@@ -1,2 +1,3 @@
-Tool loop: create browser_shot ← "capture a page screenshot"
-↳ answer: yes / later / never   (cct-loop-answer dec-0001 yes|later|never)
+TOOL LOOP  [QUESTION]  "browser_shot"
+searched for: capture a page screenshot
+→ create it? yes / later / never
