@@ -14,6 +14,7 @@ import pytest
 
 import clacoto.tool_.tool_find_memory as mem
 import clacoto.tool_.tool_find_journal as journal
+import clacoto.tool_.section_.tool_stats_section_rows as section_rows
 import clacoto.tool_.tool_stats as stats
 from clacoto.tool_.outcome.outcome import OutcomeRecord, outcome_intent_id
 from clacoto.tool_.outcome import outcome_store as store
@@ -479,7 +480,7 @@ def test_stats_buckets_count_cache_and_memory_hits():
         {'kind': 'find.show', 't': now, 'session': 's', 'cwd': '/tmp/x',
          'payload': {'steps': [{'verdict': 'confident'}]}},          # an old record: no flags
     ]
-    stats._tool_stats_journal_buckets(journal_events, data, items, recipes_path='', root='')
+    section_rows._tool_stats_journal_buckets(journal_events, data, items, recipes_path='', root='')
     bucket = next(iter(next(iter(data['search'].values())).values()))
     assert bucket['cache_total'] == 4 and bucket['cache_hits'] == 1
     assert bucket['memory_total'] == 4 and bucket['memory_trusted'] == 1
