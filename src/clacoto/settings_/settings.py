@@ -137,7 +137,7 @@ SETTINGS = (
                   help='Seconds one integration check command (the suite included) may run '
                        'before deploy_integrate stops it as a timeout.',
                   bounds=(1, 86400), step=60, unit='s', tab='tests', order=5,
-                  env='CLACOTO_TESTS_PROOF_TIMEOUT_S', owner='deploy_/deploy_integrate.py'),
+                  env='CLACOTO_TESTS_PROOF_TIMEOUT_S', owner='deploy_/deploy_command.py'),
     ConfigSetting(key='tests.log_keep', label='Check logs kept per repository', kind='int',
                   default=5,
                   help='How many newest deploy_integrate check logs one repository keeps; gc '
