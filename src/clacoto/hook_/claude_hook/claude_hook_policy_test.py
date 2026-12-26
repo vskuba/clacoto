@@ -19,7 +19,7 @@ from clacoto.hook_.claude_hook.claude_hook_policy import (CLAUDE_HOOK_POLICY_SEE
                                            claude_hook_policy_command_valve, claude_hook_policy_forget,
                                            claude_hook_policy_note, claude_hook_policy_noted,
                                            claude_hook_policy_off, claude_hook_policy_remember,
-                                           claude_hook_policy_spot)
+                                           claude_hook_policy_spot, claude_hook_policy_valve_names)
 
 NOW = 1_700_000_000.0
 KEY = 'session-abc'
@@ -60,6 +60,55 @@ def test_command_valve_position_and_value(monkeypatch):
     assert claude_hook_policy_command_valve(name, f'{name.lower()}=1 git push') is False
     assert claude_hook_policy_command_valve(name, '') is False
     assert claude_hook_policy_command_valve(name, None) is False
+
+
+def test_valve_names_gives_both_spellings_new_first():
+    """One function gives both spellings of a switch, whichever is passed in; a plain name has only itself."""
+    assert claude_hook_policy_valve_names('CLAUDE_HOOK_DEPLOY_PASS') == \
+        ('CLAUDE_HOOK_DEPLOY_PASS', 'CLAUDE_GATE_DEPLOY_PASS')
+    assert claude_hook_policy_valve_names('CLAUDE_GATE_DEPLOY_PASS') == \
+        ('CLAUDE_HOOK_DEPLOY_PASS', 'CLAUDE_GATE_DEPLOY_PASS')
+    assert claude_hook_policy_valve_names('FAKE_VALVE') == ('FAKE_VALVE',)
+    assert claude_hook_policy_valve_names('') == ()
+
+
+def test_valve_env_old_and_new_spellings_release_each_other(monkeypatch):
+    """An add-on declaring the old spelling is switched off by the new one, and the other way round."""
+    monkeypatch.delenv('CLAUDE_HOOK_DEPLOY_PASS', raising=False)
+    monkeypatch.delenv('CLAUDE_GATE_DEPLOY_PASS', raising=False)
+
+    monkeypatch.setenv('CLAUDE_GATE_DEPLOY_PASS', '1')
+    assert claude_hook_policy_off('CLAUDE_HOOK_DEPLOY_PASS') is True
+    assert claude_hook_policy_off('CLAUDE_GATE_DEPLOY_PASS') is True
+    monkeypatch.delenv('CLAUDE_GATE_DEPLOY_PASS')
+
+    monkeypatch.setenv('CLAUDE_HOOK_DEPLOY_PASS', '1')
+    assert claude_hook_policy_off('CLAUDE_GATE_DEPLOY_PASS') is True
+    assert claude_hook_policy_off('CLAUDE_HOOK_DEPLOY_PASS') is True
+
+
+def test_valve_command_prefix_old_and_new_spellings_release_each_other(monkeypatch):
+    """A command prefix in either spelling releases a switch declared in either spelling."""
+    monkeypatch.delenv('CLAUDE_HOOK_DEPLOY_PASS', raising=False)
+    monkeypatch.delenv('CLAUDE_GATE_DEPLOY_PASS', raising=False)
+
+    assert claude_hook_policy_off('CLAUDE_HOOK_DEPLOY_PASS',
+                                  command='CLAUDE_GATE_DEPLOY_PASS=1 git push') is True
+    assert claude_hook_policy_off('CLAUDE_GATE_DEPLOY_PASS',
+                                  command='CLAUDE_HOOK_DEPLOY_PASS=1 git push') is True
+    assert claude_hook_policy_command_valve('CLAUDE_HOOK_DEPLOY_PASS',
+                                            'CLAUDE_GATE_DEPLOY_PASS=1 git push') is True
+    assert claude_hook_policy_command_valve('CLAUDE_GATE_DEPLOY_PASS',
+                                            'CLAUDE_HOOK_DEPLOY_PASS=1 git push') is True
+    assert claude_hook_policy_off('CLAUDE_HOOK_DEPLOY_PASS', command='git push') is False
+
+
+def test_spot_prefers_old_spot_dir_spelling(tmp_path, monkeypatch):
+    """The old `CLAUDE_GATE_SPOT_DIR` still names the first place, like the new one."""
+    named = tmp_path / 'spot'
+    monkeypatch.setenv('CLAUDE_GATE_SPOT_DIR', str(named))
+
+    assert claude_hook_policy_spot(tmp_path / 'sub' / 'mem.json') == named / 'mem.json'
 
 
 def test_note_round_trip_keeps_gate_fields(tmp_path):

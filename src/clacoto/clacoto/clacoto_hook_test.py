@@ -371,6 +371,28 @@ def test_command_valve_form_releases_too(monkeypatch, fake):
     assert 'is open' in outcome['skipped']['valved']
 
 
+def test_valve_declared_old_is_released_by_new_spelling(monkeypatch, fake):
+    """An entry declaring the old valve spelling is released by the new env and command spellings."""
+    entry = {'file': 'src/clacoto/hook_/claude_hook/fake/valved.py', 'module': 'no_such_module_zz9',
+             'func': 'check_valved', 'tools': ('Bash',), 'kind': 'gate', 'budget_ms': 100,
+             'valve': 'CLAUDE_GATE_VALVED_FAKE_PASS'}
+    monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'valved', entry)
+    fake.event('PostToolUse', 'Bash', 'valved')
+    monkeypatch.setenv('CLAUDE_HOOK_VALVED_FAKE_PASS', '1')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+                                   'tool_input': {'command': 'make test'}})
+
+    assert 'is open' in outcome['skipped']['valved']
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+                                   'tool_input': {'command': 'CLAUDE_HOOK_VALVED_FAKE_PASS=1 make test'}})
+
+    assert 'is open' in outcome['skipped']['valved']
+
+
 def test_main_prints_one_json_and_exits_zero(fake, monkeypatch, capsys):
     """The whole contract on stdout: one JSON object, code 0 — the decision rides inside.
 
@@ -840,7 +862,7 @@ def test_parity_the_deploy_segment_valve_releases_only_the_deploy_gate(monkeypat
                                     'cwd': str(tmp_path), 'session_id': 't'})
 
     assert 'deploy' not in held['skipped'], 'without the valve the gate ran its own verdict'
-    assert released['skipped']['deploy'] == 'valve CLAUDE_GATE_DEPLOY_PASS is open'
+    assert released['skipped']['deploy'] == 'valve CLAUDE_HOOK_DEPLOY_PASS is open'
     assert released['answer'] == {}, 'a released gate adds nothing — the route answered code 0 and silence'
 
 

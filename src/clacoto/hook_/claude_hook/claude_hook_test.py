@@ -386,6 +386,16 @@ class TestCli:
             == hook.CLAUDE_HOOK_PASS
         assert called == []
 
+    def test_the_new_spelling_mutes_an_old_declared_gate(self, monkeypatch, capsys):
+        """A card declaring `CLAUDE_GATE_TEST_PASS` is muted by `CLAUDE_HOOK_TEST_PASS` in the env."""
+        called = []
+        monkeypatch.setenv('CLAUDE_HOOK_TEST_PASS', '1')
+        _stdin(monkeypatch, json.dumps({'tool_name': 'Bash'}))
+        assert hook.claude_hook_cli(
+            lambda event: called.append(1) or {'decision': 'block', 'reason': 'x'}, self.GATE) \
+            == hook.CLAUDE_HOOK_PASS
+        assert called == []
+
     def test_a_broken_hook_passes_the_call_and_says_so(self, monkeypatch, capsys):
         """Own breakage is never a cancelled call: a line in stderr and code 0 (`docs/rule/pattern_hook.md`)."""
         def broken(event):
