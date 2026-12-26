@@ -521,48 +521,6 @@ def tool_stats_event_checks_count(journal: list) -> dict:
     return counts
 
 
-# The gate -> hook rename of the model keys, new key -> the old key that rides one more
-# release beside it, per section. The released dashboard reads the old keys; the alias
-# points at the SAME value (same dict, same number), so both names add up identically.
-# In the tools section the run rows are `hooks_run` (the rows count runs); in the hooks
-# and retro sections `hooks` is free, so the verdict and group rows are `hooks`.
-_TOOL_STATS_LEGACY_HOOK_KEYS = {
-    'tools': {'hooks_run': 'gates', 'hook_runs': 'gate_runs',
-              'hook_failures': 'gate_failures', 'hook_nonzero_exits': 'gate_nonzero_exits'},
-    'hooks': {'hooks': 'gates'},
-    'retro': {'hooks': 'gates', 'hook_blocks': 'gate_blocks', 'hook_groups': 'gate_groups'},
-}
-
-
-def _tool_stats_legacy_hook_keys(sections: list) -> None:
-    """Add the old `gate*` keys beside the new `hook*` keys, one release only.
-
-    Search: legacy hook keys aliases, gate keys alias model, old model keys one release.
-
-    The ONE place the model carries both words: every day×project bucket and the section's
-    `items` dict of the tools, hooks and retro sections get the old key pointing at the
-    same value as the new one, when the new one exists and the old one does not. Sections
-    and keys the table does not name (extension sections included) pass through untouched.
-    """
-    for section in sections:
-        mapping = _TOOL_STATS_LEGACY_HOOK_KEYS.get(str(section.get('id') or ''))
-        if not mapping:
-            continue
-
-        def _alias(mapping_in: dict) -> None:
-            if not isinstance(mapping_in, dict):
-                return
-            for new, old in mapping.items():
-                if new in mapping_in and old not in mapping_in:
-                    mapping_in[old] = mapping_in[new]
-
-        _alias(section.get('items'))
-        for by_proj in (section.get('data') or {}).values():
-            if isinstance(by_proj, dict):
-                for bucket in by_proj.values():
-                    _alias(bucket)
-
-
 def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root: str = '',
                      now: float = 0.0, usage_path: str = '', recipes_path: str = '',
                      missing_path: str = '', catalog: list | None = None,
@@ -1491,6 +1449,48 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
                     return value
         return None
     return value
+
+
+# The gate -> hook rename of the model keys, new key -> the old key that rides one more
+# release beside it, per section. The released dashboard reads the old keys; the alias
+# points at the SAME value (same dict, same number), so both names add up identically.
+# In the tools section the run rows are `hooks_run` (the rows count runs); in the hooks
+# and retro sections `hooks` is free, so the verdict and group rows are `hooks`.
+_TOOL_STATS_LEGACY_HOOK_KEYS = {
+    'tools': {'hooks_run': 'gates', 'hook_runs': 'gate_runs',
+              'hook_failures': 'gate_failures', 'hook_nonzero_exits': 'gate_nonzero_exits'},
+    'hooks': {'hooks': 'gates'},
+    'retro': {'hooks': 'gates', 'hook_blocks': 'gate_blocks', 'hook_groups': 'gate_groups'},
+}
+
+
+def _tool_stats_legacy_hook_keys(sections: list) -> None:
+    """Add the old `gate*` keys beside the new `hook*` keys, one release only.
+
+    Search: legacy hook keys aliases, gate keys alias model, old model keys one release.
+
+    The ONE place the model carries both words: every day×project bucket and the section's
+    `items` dict of the tools, hooks and retro sections get the old key pointing at the
+    same value as the new one, when the new one exists and the old one does not. Sections
+    and keys the table does not name (extension sections included) pass through untouched.
+    """
+    for section in sections:
+        mapping = _TOOL_STATS_LEGACY_HOOK_KEYS.get(str(section.get('id') or ''))
+        if not mapping:
+            continue
+
+        def _alias(mapping_in: dict) -> None:
+            if not isinstance(mapping_in, dict):
+                return
+            for new, old in mapping.items():
+                if new in mapping_in and old not in mapping_in:
+                    mapping_in[old] = mapping_in[new]
+
+        _alias(section.get('items'))
+        for by_proj in (section.get('data') or {}).values():
+            if isinstance(by_proj, dict):
+                for bucket in by_proj.values():
+                    _alias(bucket)
 
 
 def _tool_stats_built_by() -> str:
