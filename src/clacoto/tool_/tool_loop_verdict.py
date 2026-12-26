@@ -152,12 +152,13 @@ def tool_loop_verdict_fresh(record: dict, now: float | None = None) -> bool:
 def tool_loop_verdict_decisions_state() -> dict:
     """Read the decisions state cheaply from disk (no heavy report import in the hook).
 
+    Through the store's own read (`tool_usage_decisions_state_load`): the one owner of the
+    path, the same missing/broken file behaviour, no second copy of the path here.
+
     Search: read decisions state for hook, decisions JSON for verdict, settled candidates state.
     """
-    path = os.environ.get('TOOL_USAGE_DECISIONS_STATE')
-    target = (Path(path) if path
-              else Path.home() / '.cache' / 'clacoto' / 'usage' / 'decisions.json')
-    return _tool_loop_verdict_read_json(target)
+    from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_state_load
+    return tool_usage_decisions_state_load()
 
 
 def tool_loop_verdict_candidates(record: dict, state: dict | None = None,
