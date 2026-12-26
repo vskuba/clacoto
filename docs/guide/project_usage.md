@@ -123,7 +123,10 @@ nudge can answer the same state with `cct-loop-answer <id> yes|later|never` (mod
 
 The state file is schema-versioned (`_schema: 2`). A legacy file is migrated on the next write,
 keeping ids, actions, and notes; the pre-migration original is backed up to `decisions.json.bak`
-first. A read never rewrites the state. `--pending` prints one cheap line — `N new tool decisions
+first. A read never rewrites the state. Writes go through `clacoto.tool_.tool_usage_decisions_store`:
+one `fcntl` side-file lock and an atomic 0600 replace, so concurrent answers both land, a
+broken file answers an error and keeps its bytes, and a failed save answers `ok: False`.
+`--pending` prints one cheap line — `N new tool decisions
 (create X, improve Y, fix Z)` — for a hook; it counts only new `create`/`improve`/`fix` (never
 `remove`), always exits 0, and is cached in `~/.cache/clacoto/usage/pending.json`
 (`TOOL_USAGE_DECISIONS_PENDING` overrides the path) keyed by the journal and state mtimes,
@@ -190,3 +193,7 @@ project inventory is used.
   least `remove_days`.
 - A tool younger than `remove_days` (first git commit, or file mtime when untracked) is not a
   retire candidate yet.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          c14cc044
+-->

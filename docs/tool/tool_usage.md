@@ -96,7 +96,11 @@ place. Four kinds:
   the home folder is never walked.
 
 The state is machine-wide under `~/.cache/clacoto/usage/`, keyed by decision id, so a settle
-survives a report refresh. `--pending` is the cheap one-line summary for a hook (it skips the
+survives a report refresh. Its one owner is `tool_usage_decisions_store`: the path, the format,
+the schema migration and the backup live there, every answer changes one entry under an `fcntl`
+side-file lock through an atomic 0600 replace, so two processes settling at once keep both
+answers, a broken file is refused with an error instead of overwritten, and a failed save
+answers `ok: False`. `--pending` is the cheap one-line summary for a hook (it skips the
 nearest-tool lookup, the meaning match and the name suggestion). The Retro report section renders
 this same engine in its full contract (`light=False`): nearest tools, suggested name and place,
 the meaning match and the redundancy probe.
@@ -193,20 +197,21 @@ stats journal counts a refusal as a working answer and a crash as a defect.
 cct usage --days 7 --weak --json > /tmp/clacoto-usage.json
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_bash_test.py src/clacoto/tool_/tool_usage_synthetic_test.py -q
-PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_weak_test.py src/clacoto/tool_/tool_usage_decisions_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_weak_test.py src/clacoto/tool_/tool_usage_decisions_test.py src/clacoto/tool_/tool_usage_decisions_store_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_memory_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_usage_session_test.py src/clacoto/tool_/tool_retro_signal_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/clacoto/tool_/tool_run_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          535652eb
+page          805cd5a4
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      28f624de
 tool_usage    6e7784bf
 tool_usage_bash 4716a746
-tool_usage_decisions 9de3d99f
+tool_usage_decisions 2eec4407
+tool_usage_decisions_store ced9bfcc
 tool_usage_journal c2d7eb5f
 tool_usage_memory 27d81072
 tool_usage_sections 4ab0ce24
