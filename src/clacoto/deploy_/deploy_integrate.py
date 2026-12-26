@@ -224,6 +224,7 @@ from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.pipeline_.pipeline_step_checks import _checks, _fast_select, _fast_test_command
 from clacoto.pipeline_.pipeline_step_counters import _counters_phase
 from clacoto.pipeline_.pipeline_step_pick import _pick, _pick_one
+from clacoto.pipeline_.pipeline_step_refs import _expand_refs, _merge_commit_guard, _refs_tips
 from clacoto.pipeline_.pipeline_step_worktree import _worktree
 from clacoto.pipeline_.pipeline_step_dependent import _dependent
 from clacoto.pipeline_.pipeline_step_downstream import _downstream
@@ -750,72 +751,10 @@ def _phase(res: dict, name: str, fn, *args) -> None:
         raise
 
 
-def _merge_commit_guard(main: Path, refs: list) -> None:
-    """Refuse a ref carrying a merge commit before any work, with the way out.
-
-    git cherry-pick cannot pick a merge commit (it answers `is a merge but no -m option was
-    given` only after the worktree and the picks started). The branch must be linearized
-    first; the way out is named at once, in the first second of the run.
-    """
-    default = git_ref_default_branch(main)
-    for ref in refs:
-        merges = []
-        if git_ref_exists(main, f'refs/heads/{ref}'):
-            merges = [one for one in (git_command_ask(
-                main, 'rev-list', '--merges', f'{default}..{ref}') or '').split() if one]
-        else:
-            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}') or ''
-            parents = (git_command_ask(main, 'rev-list', '--parents', '-n', '1', sha) or '').split()
-            if sha and len(parents) > 2:
-                merges = [sha]
-        if not merges:
-            continue
-        short = merges[0][:12]
-        raise RuntimeError(
-            f'{ref}: commit {short} is a merge commit — git cherry-pick cannot pick a merge '
-            f'commit. Linearize the branch first: git rebase --onto {default} '
-            f'$(git merge-base {default} {ref}) {ref}, or pass the non-merge commits '
-            f'(git log --no-merges --reverse --format=%H {default}..{ref})')
 
 
-def _expand_refs(main: Path, default: str, refs: list) -> tuple:
-    """The refs as commits, oldest first: a local branch becomes its commits ahead of the default.
-
-    Returns:
-        `([sha], [note])` — the note per branch that carried nothing; an unknown ref raises.
-    """
-    shas, notes = [], []
-    for ref in refs:
-        if git_ref_exists(main, f'refs/heads/{ref}'):
-            ahead = git_ref_ahead_shas(main, default, ref)
-            if not ahead:
-                notes.append(f'{ref}: nothing ahead of {default}')
-            shas += ahead
-        else:
-            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}')
-            if not sha:
-                raise RuntimeError(f'unknown ref {ref!r} in {main}')
-            shas.append(sha)
-    return shas, notes
 
 
-def _refs_tips(main: Path, default: str, refs: list) -> list:
-    """The tip commit of each ref: the side states the counter drift rules compare against.
-
-    A branch's side is its newest commit ahead of the default (a branch that already merged
-    contributes nothing — its names are the default's own); a bare sha is its own side.
-    """
-    out = []
-    for ref in refs:
-        if git_ref_exists(main, f'refs/heads/{ref}'):
-            ahead = git_ref_ahead_shas(main, default, ref)
-            if ahead:
-                out.append(ahead[-1])
-        else:
-            sha = git_command_ask(main, 'rev-parse', '--verify', f'{ref}^{{commit}}')
-            if sha:
-                out.append(sha)
-    return out
 
 
 
