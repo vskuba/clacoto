@@ -353,7 +353,7 @@ def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
     monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR')
     painted = _text({'session_id': SESSION})
 
-    assert '\x1b' not in plain and '[FOUND]' in plain and '[NOT SURE]' in plain
+    assert draw.RESET not in plain and '[FOUND]' in plain and '[NOT SURE]' in plain
     assert '  logs_rollout' in plain and '  ◼◼◼◻◻◻◻◻◻◻  30%  logs_count' in plain
     assert '\ue001' not in painted and '\ue007' not in painted   # the sign marks are gone, the widget draws words
     assert draw.BASE not in painted         # the host's default blue never wraps the hint
@@ -379,13 +379,13 @@ def test_no_color_uses_bracketed_labels_and_plain_rows(tmp_path, monkeypatch):
 
     plain = _text({'session_id': SESSION})
 
-    assert '\x1b' not in plain
+    assert draw.RESET not in plain
     assert plain.splitlines() == [
         'TOOL SEARCH  [FOUND]  "take a screenshot of a page"',
         '  ◼◼◼◼◼◼◼◼◼◻  92%  web_shot  A web page screenshot with headless Chrome']
 
     monkeypatch.setenv('CLAUDE_RECIPE_SHOW_COLOR', '1')
-    assert '\x1b' not in _text({'session_id': SESSION})
+    assert draw.RESET not in _text({'session_id': SESSION})
 
 
 def test_missing_weight_row_has_no_bar_and_no_percent(tmp_path):
@@ -450,14 +450,14 @@ def test_ansi_colors_override_host_blue_and_reset_every_segment(tmp_path, monkey
     painted = _text({'session_id': SESSION})
 
     assert draw.BASE not in painted
-    segment = re.compile(r'\x1b\[0m(?:\x1b\[[0-9;]*m)+[^\x1b]*\x1b\[0m')
+    segment = re.compile(re.escape(draw.RESET) + r'(?:' + re.escape(draw.RESET[0]) + r'\[[0-9;]*m)+' + '[^' + re.escape(draw.RESET[0]) + ']*' + re.escape(draw.RESET))
     for line in painted.splitlines():
-        if '\x1b' not in line:
+        if draw.RESET not in line:
             continue
         assert line.endswith(draw.RESET)
         rest = segment.sub('', line)
         assert rest.strip() == ''                        # only plain spaces between reset segments
-        assert '\x1b' not in rest
+        assert draw.RESET not in rest
     assert draw.TONE_COLOURS['good'] + 'web_shot' in painted
     assert draw.DIM_GRAY + 'A web page screenshot with headless Chrome' in painted
     assert draw.TONE_COLOURS['good'] + '◼' * 9 + draw.RESET in painted

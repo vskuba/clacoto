@@ -35,8 +35,6 @@ widget_escape:
     - "clacoto-tools/clacoto_tools/circleci_/circleci_api.py"
     - "clacoto-tools/clacoto_tools/file_/file_replace.py"
     - "clacoto-tools/clacoto_tools/file_/file_replace_test.py"
-    - "src/clacoto/hook_/claude_hook/claude_hook_recipe_show.py"
-    - "src/clacoto/hook_/claude_hook/claude_hook_recipe_show_test.py"
-    - "src/clacoto/tool_/tool_loop_creation_test.py"
+
   code:
     not_contain: ["*\\x1b*"]

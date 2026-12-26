@@ -181,7 +181,7 @@ def test_human_message_is_short_coloured_and_agent_gets_the_task(monkeypatch):
     _create_mode_setting(monkeypatch, 'ask')
     answer = L.tool_loop_creation_nudge(_event())
     human = answer['systemMessage']
-    plain = re.sub(r'\x1b\[[0-9;]*m', '', human)
+    plain = _ANSI_CODE_RE.sub('', human)
     lines = plain.splitlines()
     assert len(lines) == 5
     assert lines[0] == 'Tool loop: improve deploy_precheck ← "base branch flag"'
@@ -261,7 +261,7 @@ def test_human_message_lists_every_distinct_query_newest_first_and_caps_at_ten(m
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
     human = answer['systemMessage']
-    plain = re.sub(r'\x1b\[[0-9;]*m', '', human)
+    plain = _ANSI_CODE_RE.sub('', human)
     lines = plain.splitlines()
     assert len(lines) == 13
     assert lines[0] == 'Tool loop: create toy_tool ← "toy"'
@@ -303,7 +303,7 @@ def test_human_message_honours_color_off(monkeypatch):
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
     human = answer['systemMessage']
-    assert '\x1b[' not in human
+    assert draw.RESET not in human
     assert human.splitlines()[0].startswith('Tool loop: create toy_tool')
     assert human.splitlines()[1] == '  "base branch flag"  → toy_tool 82%'
     assert 'older need' in human and '82%' in human
@@ -835,7 +835,7 @@ def _journal(monkeypatch, tmp_path):
     return path
 
 
-_ANSI_CODE_RE = re.compile(r'\x1b\[([0-9;]*)m')
+_ANSI_CODE_RE = re.compile(re.escape(draw.RESET[0]) + r'\[([0-9;]*)m')
 
 
 def _painted_segments(line):
