@@ -20,7 +20,7 @@ from clacoto.widget_.widget import Bar, Break, Command, Gap, Note, Span, Text, T
 RESET = '\x1b[0m'
 BASE = '\x1b[38;5;75m'
 DIM_BLUE = '\x1b[2m\x1b[38;5;75m'
-DIM_GRAY = '\x1b[2m\x1b[38;5;245m'
+GRAY = '\x1b[38;5;245m'
 EMPTY_COLOUR = '\x1b[38;5;240m'
 BOLD_WHITE = '\x1b[1m\x1b[38;5;231m'
 BOLD_208 = '\x1b[1m\x1b[38;5;208m'          # the NAME of a header line: bold 208
@@ -29,7 +29,7 @@ TONE_COLOURS = {
     'good': '\x1b[38;5;41m',
     'warn': '\x1b[38;5;220m',
     'bad': '\x1b[38;5;211m',
-    'quiet': DIM_GRAY,
+    'quiet': GRAY,
     'accent': '\x1b[38;5;208m',
 }
 
@@ -101,7 +101,7 @@ def widget_terminal(widget: Widget, color: bool | None = None) -> str:
             index += 1
         elif isinstance(part, Note):
             current = _flush(current, lines, color)
-            lines.append(_seg(DIM_GRAY, part.text) if color else part.text)
+            lines.append(_seg(GRAY, part.text) if color else part.text)
             index += 1
         elif isinstance(part, Command):
             current = _flush(current, lines, color)
@@ -169,7 +169,7 @@ def _render_header(parts: list, color: bool) -> str:
         if isinstance(part, Title):
             out.append(_seg(BOLD_208, part.text))
             if part.step:
-                out.append('  ' + _seg(DIM_GRAY, part.step))
+                out.append('  ' + _seg(GRAY, part.step))
             if part.label:
                 badge = BADGE_COLOURS.get(part.tone, BADGE_COLOURS['good'])
                 out.append('  ' + _seg(badge, '[' + part.label + ']'))
@@ -246,7 +246,7 @@ def _render_bars(bars: list[Bar], color: bool) -> list[str]:
             pieces.append(_seg(TONE_COLOURS['good'], bar.name) if color else bar.name)
         pieces.append(' ' * max(0, name_width - len(bar.name)))
         if bar.note:
-            pieces.append('  ' + (_seg(DIM_GRAY, bar.note) if color else bar.note))
+            pieces.append('  ' + (_seg(GRAY, bar.note) if color else bar.note))
         lines.append(''.join(pieces))
     return lines
 

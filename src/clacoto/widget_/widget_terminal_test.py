@@ -52,7 +52,7 @@ def test_header_step_marker_stays_dim_beside_the_bold_name():
     ])
     drawn = widget_terminal(widget, color=True)
     assert drawn.startswith('\x1b[0m\x1b[1m\x1b[38;5;208mTOOL SEARCH\x1b[0m')
-    assert '  \x1b[0m\x1b[2m\x1b[38;5;245mstep 2/3\x1b[0m' in drawn
+    assert '  \x1b[0m\x1b[38;5;245mstep 2/3\x1b[0m' in drawn
 
 
 def test_fragment_line_restores_base_after_coloured_fragment():

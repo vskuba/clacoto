@@ -203,7 +203,7 @@ def test_human_message_is_the_three_lines_and_agent_gets_the_task(monkeypatch):
     assert widget.parts[3].text == '→ improve it? yes / later / never'
     drawn = draw.widget_terminal(widget, color=True)
     assert '\x1b[1m\x1b[38;5;208mTOOL LOOP' in drawn
-    assert draw.DIM_GRAY + 'searched for: base branch flag' in drawn
+    assert draw.GRAY + 'searched for: base branch flag' in drawn
     assert draw.BASE + '→ improve it? yes / later / never' in drawn
 
 

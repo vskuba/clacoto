@@ -357,7 +357,7 @@ def test_color_is_off_without_ansi_and_on_with_it(tmp_path, monkeypatch):
     assert '  logs_rollout' in plain and '  ◼◼◼◻◻◻◻◻◻◻  30%  logs_count' in plain
     assert '\ue001' not in painted and '\ue007' not in painted   # the sign marks are gone, the widget draws words
     assert draw.BASE not in painted         # the host's default blue never wraps the hint
-    for color in (draw.TONE_COLOURS['good'], draw.TONE_COLOURS['warn'], draw.DIM_GRAY,
+    for color in (draw.TONE_COLOURS['good'], draw.TONE_COLOURS['warn'], draw.GRAY,
                   draw.BOLD_WHITE):
         assert color in painted
     assert draw.TONE_COLOURS['good'] + 'logs_rollout' in painted
@@ -459,7 +459,7 @@ def test_ansi_colors_override_host_blue_and_reset_every_segment(tmp_path, monkey
         assert rest.strip() == ''                        # only plain spaces between reset segments
         assert draw.RESET[0] not in rest
     assert draw.TONE_COLOURS['good'] + 'web_shot' in painted
-    assert draw.DIM_GRAY + 'A web page screenshot with headless Chrome' in painted
+    assert draw.GRAY + 'A web page screenshot with headless Chrome' in painted
     assert draw.TONE_COLOURS['good'] + '◼' * 9 + draw.RESET in painted
 
 

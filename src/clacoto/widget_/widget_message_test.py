@@ -33,7 +33,7 @@ def test_message_colours_name_why_and_command():
     lines = drawn.split('\n')
     assert lines[0].startswith('\x1b[0m\x1b[1m\x1b[38;5;208mSEARCH FIRST\x1b[0m')
     assert '\x1b[0m\x1b[1m\x1b[38;5;231m"report_build.py"\x1b[0m' in lines[0]
-    assert lines[1] == '\x1b[0m\x1b[2m\x1b[38;5;245mno tool search in the last hour\x1b[0m'
+    assert lines[1] == '\x1b[0m\x1b[38;5;245mno tool search in the last hour\x1b[0m'
     assert lines[2] == '\x1b[38;5;75m→ cct find "…"\x1b[0m'
 
 

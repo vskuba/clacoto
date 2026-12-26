@@ -48,20 +48,26 @@ design pattern of kind `plugin`.
 
 What each section shows and where its numbers come from: [tool_stats_sections.md](../tool/tool_stats_sections.md).
 
-## 3. Add a section
+## 3. Steps to add a section
 
 1. Copy the smallest section, `tool_stats_events_section.py`, to `tool_stats_<id>_section.py` in the
    same folder and rename its two functions.
 2. Describe the widgets in `…_define` and write the numbers in `…_collect`.
 3. Add `<id>` to `TOOL_STATS_SECTIONS` in `tool_stats_section_order.py`, where the section stands.
-4. Run the checks:
+
+```bash
+cd src/clacoto/tool_/section
+cp tool_stats_events_section.py tool_stats_<id>_section.py
+```
+
+## 4. Check the result
 
 ```bash
 lekalo14 check .
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/section/tool_stats_section_test.py -q
 ```
 
-## 4. If a step fails
+## 5. If a step fails
 
 `lekalo14` names the line a section file misses: add that line. A test that fails on the order means
 that the id in the list and the `id` of `…_define` differ: make them equal. A section that shows
