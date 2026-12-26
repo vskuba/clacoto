@@ -92,7 +92,7 @@ def test_of_matches_env_exact_family_and_shape():
 
 def test_of_matches_a_hook_family():
     """A gate stem under the old hook name answers the hook family row."""
-    row = clacoto_alias_of('clacoto.hook_.claude_hook.claude_gate_design_review')
+    row = clacoto_alias_of('clacoto.hook_.claude_hook.gate.claude_gate_design_review')
     assert row is not None and row.kind == 'hook'
 
 
