@@ -200,6 +200,38 @@ def test_untracked_tool_age_from_mtime(tmp_path):
     assert [d['key'] for d in removes] == ['shop_.old_tool']
 
 
+def test_machine_inventory_walks_registered_projects_only(tmp_path, monkeypatch):
+    """The machine-wide inventory (root = the home folder) indexes the registered projects'
+    tool floors and never walks the home folder itself: old functions in an unregistered
+    folder are not retire candidates, while the registered project's own old tool still is."""
+    from clacoto.project import project_registry as reg
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_inventory
+    home = tmp_path / 'home'
+    home.mkdir()
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    project = _installed_project(home / 'shop')
+    tool = project / '.clacoto' / 'tools' / 'x_' / 'x_do.py'
+    tool.parent.mkdir(parents=True)
+    tool.write_text('"""do x."""\n\ndef x_do():\n    """Do x."""\n', encoding='utf-8')
+    os.utime(tool, (NOW - 100 * DAY, NOW - 100 * DAY))
+    foreign = home / 'foreign' / 'old_do.py'
+    foreign.parent.mkdir(parents=True)
+    foreign.write_text('"""old foreign helper."""\n\ndef old_do():\n    """Old foreign helper."""\n',
+                       encoding='utf-8')
+    os.utime(foreign, (NOW - 100 * DAY, NOW - 100 * DAY))
+    assert reg.project_registry_register(project)
+    inventory = tool_usage_decisions_inventory(str(home))
+    modules = [row['module'] for row in inventory]
+    assert 'x_.x_do' in modules
+    assert 'foreign.old_do' not in modules
+    assert not any('foreign' in row['path'] for row in inventory)
+    removes = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
+    keys = [d['key'] for d in removes]
+    assert 'x_.x_do' in keys
+    assert all('old_do' not in key for key in keys)
+
+
 def test_idle_decisions_need_a_mature_window():
     """A journal of a single day proves nothing about absence: no shown-not-run, no remove rows.
     Over a mature window the same inventory gives both absence claims."""
@@ -811,6 +843,18 @@ def _universal_checkout_on(tmp_path):
     (checkout / '.git').mkdir(parents=True)
     (checkout / 'universal_tools.json').write_text('{"marker": true}', encoding='utf-8')
     assert config_setting_set({'loop.universal_checkout': str(checkout)})['ok']
+
+
+def _installed_project(path):
+    """A git checkout with the files init lays out — an installed project root."""
+    from clacoto.project.project_registry import PROJECT_REGISTRY_REQUIRED_FILES
+    path.mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+    for rel in PROJECT_REGISTRY_REQUIRED_FILES:
+        file = path / rel
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text('', encoding='utf-8')
+    return path
 
 
 def _git_tool(root, stem, born):
