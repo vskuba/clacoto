@@ -4,10 +4,6 @@ from clacoto.widget_.widget_plain import widget_plain
 from clacoto.widget_.widget_terminal import widget_terminal
 
 
-def _drawn(widget, **kwargs):
-    return widget_terminal(widget, **kwargs)
-
-
 def test_message_plain_draw_is_the_three_lines():
     """Plain: NAME [BADGE] "subject", the why, the command with its arrow."""
     widget = widget_message('SEARCH FIRST', 'STOPPED', 'bad', 'report_build.py',
@@ -92,3 +88,9 @@ def test_message_why_and_command_are_cut_to_one_line():
     assert len(drawn.splitlines()) == 3
     assert drawn.splitlines()[1] == 'the run is outside the sandbox'
     assert drawn.splitlines()[2] == '→ python -m clacoto_tools.tests_.tests_sandbox -- pytest …'
+
+
+def _drawn(widget, **kwargs):
+    return widget_terminal(widget, **kwargs)
+
+

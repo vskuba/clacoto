@@ -81,13 +81,13 @@ def claude_hook_gate_retro_out_widget(payload) -> 'Widget':
     The widget modules are imported here, not at the top, so an unchanged
     call imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        return claude_hook_gate_failure_widget(payload)
+        return claude_hook_gate_answer_failure_widget(payload)
     if not payload.get('changed'):
         return Widget(state='silent', parts=())
     return widget_message('RETRO', 'APPENDED', 'good', str(payload.get('tool') or 'a channel'),

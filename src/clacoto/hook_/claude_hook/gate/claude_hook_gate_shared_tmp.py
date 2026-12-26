@@ -277,13 +277,13 @@ def claude_hook_gate_shared_tmp_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_failure_widget(verdict)
+        return claude_hook_gate_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     paths = verdict.get('paths') or []
@@ -293,6 +293,16 @@ def claude_hook_gate_shared_tmp_widget(verdict) -> 'Widget':
                           'other sessions may be using this folder',
                           'delete only your own folder',
                           state='scratch' if scratch else 'default')
+
+
+def claude_hook_gate_shared_tmp_format(verdict) -> str:
+    """The note for the agent: what was refused, why, and where temp files belong, drawn plain.
+
+    Search: shared tmp format deny reason, the scratch note for the agent
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(_claude_hook_gate_shared_tmp_agent_widget(verdict))
 
 
 def _claude_hook_gate_shared_tmp_agent_widget(verdict) -> 'Widget':
@@ -321,16 +331,6 @@ def _claude_hook_gate_shared_tmp_agent_widget(verdict) -> 'Widget':
             f'{where}. To run the command once anyway, prefix it with '
             f'{CLAUDE_GATE_SHARED_TMP_PASS}=1.')
     return Widget(state='scratch' if scratch else 'default', parts=[Text(text=text)])
-
-
-def claude_hook_gate_shared_tmp_format(verdict) -> str:
-    """The note for the agent: what was refused, why, and where temp files belong, drawn plain.
-
-    Search: shared tmp format deny reason, the scratch note for the agent
-    """
-    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
-
-    return widget_plain(_claude_hook_gate_shared_tmp_agent_widget(verdict))
 
 
 def _tmp_segment_found(segment, own, env) -> list:

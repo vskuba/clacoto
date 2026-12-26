@@ -292,13 +292,13 @@ def outcome_draft_widget(payload: dict) -> 'Widget':
     `outcome_draft_block_format`. The widget modules are imported here, not
     at the top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        return claude_hook_gate_failure_widget(payload)
+        return claude_hook_gate_answer_failure_widget(payload)
     lines = [str(one) for one in (payload.get('lines') or [])]
     if payload.get('silent') or not lines:
         return Widget(state='silent', parts=())

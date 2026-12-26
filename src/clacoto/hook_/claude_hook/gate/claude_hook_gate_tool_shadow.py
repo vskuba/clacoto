@@ -150,13 +150,13 @@ def claude_hook_gate_tool_shadow_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent checkpoint imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_failure_widget(verdict)
+        return claude_hook_gate_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     rows = verdict.get('rows') or []
@@ -167,6 +167,17 @@ def claude_hook_gate_tool_shadow_widget(verdict) -> 'Widget':
                           'extend that file, or rename yours', state='twins')
 
 
+def claude_hook_gate_tool_shadow_format(verdict) -> str:
+    """The remark for the agent: where the twin lives and what to do now, drawn plain.
+
+    Search: twin note never imported, hidden copy what to do
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(_claude_hook_gate_tool_shadow_agent_widget(verdict))
+
+
+@lru_cache(maxsize=1)
 def _claude_hook_gate_tool_shadow_agent_widget(verdict) -> 'Widget':
     """The twin remark as the agent's text: the twin rows and the what-to-do as Text parts.
 
@@ -198,17 +209,6 @@ def _claude_hook_gate_tool_shadow_agent_widget(verdict) -> 'Widget':
     return Widget(state='twins', parts=tuple(parts))
 
 
-def claude_hook_gate_tool_shadow_format(verdict) -> str:
-    """The remark for the agent: where the twin lives and what to do now, drawn plain.
-
-    Search: twin note never imported, hidden copy what to do
-    """
-    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
-
-    return widget_plain(_claude_hook_gate_tool_shadow_agent_widget(verdict))
-
-
-@lru_cache(maxsize=1)
 def _blind() -> tuple:
     # Paths the checkpoint does not look at, with its own home last — from the layer root that
     # serves this process; a wheel install has no `hooks/` at all.

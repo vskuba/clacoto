@@ -296,13 +296,13 @@ def claude_hook_gate_deploy_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_failure_widget(verdict)
+        return claude_hook_gate_answer_failure_widget(verdict)
     if not verdict.get('stopped'):
         return Widget(state='silent', parts=())
     subject = _deploy_mark_subject(verdict.get('why') or '')
@@ -315,6 +315,16 @@ def claude_hook_gate_deploy_widget(verdict) -> 'Widget':
     check = CLAUDE_HOOK_GATE_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
     return widget_message('DEPLOY', 'STOPPED', 'bad', subject,
                           'nobody checked this commit', check, state='unchecked')
+
+
+def claude_hook_gate_deploy_marks(command) -> str:
+    """Which deploy mark was found in the command. Empty — not a deploy.
+
+    ⚠ Put outside for checking the marks themselves: the list is short, but a mistake in it
+    either deafens the gate or gets in the way of every second command.
+        Search: deploy command marks patterns, recognise a deploy command
+    """
+    return _mark_of(str(command or ''))
 
 
 def _deploy_mark_subject(why: str) -> str:
@@ -382,16 +392,6 @@ def claude_hook_gate_deploy_format(verdict) -> str:
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
     return widget_plain(_claude_hook_gate_deploy_agent_widget(verdict))
-
-
-def claude_hook_gate_deploy_marks(command) -> str:
-    """Which deploy mark was found in the command. Empty — not a deploy.
-
-    ⚠ Put outside for checking the marks themselves: the list is short, but a mistake in it
-    either deafens the gate or gets in the way of every second command.
-        Search: deploy command marks patterns, recognise a deploy command
-    """
-    return _mark_of(str(command or ''))
 
 
 def _root_of(text: str, cwd) -> str:

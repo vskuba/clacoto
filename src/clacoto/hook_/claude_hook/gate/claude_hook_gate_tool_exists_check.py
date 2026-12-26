@@ -175,13 +175,13 @@ def claude_hook_gate_tool_exists_check_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent checkpoint imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_failure_widget(verdict)
+        return claude_hook_gate_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     found = verdict.get('found') or []
@@ -194,6 +194,18 @@ def claude_hook_gate_tool_exists_check_widget(verdict) -> 'Widget':
                           'looks like this is already written',
                           'read it, or repeat the write', state='candidates')
 
+
+def claude_hook_gate_tool_exists_check_format(verdict) -> str:
+    """The remark for the agent: what the layer already knows and what to do now, drawn plain.
+
+    Search: checkpoint note with candidates, what the layer already knows note
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(_claude_hook_gate_tool_exists_check_agent_widget(verdict))
+
+
+@lru_cache(maxsize=1)
 
 def _claude_hook_gate_tool_exists_check_agent_widget(verdict) -> 'Widget':
     """The duplication remark as the agent's text: the candidate block and the what-to-do.
@@ -243,18 +255,6 @@ def _claude_hook_gate_tool_exists_check_agent_widget(verdict) -> 'Widget':
     ]
     return Widget(state='candidates', parts=tuple(parts))
 
-
-def claude_hook_gate_tool_exists_check_format(verdict) -> str:
-    """The remark for the agent: what the layer already knows and what to do now, drawn plain.
-
-    Search: checkpoint note with candidates, what the layer already knows note
-    """
-    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
-
-    return widget_plain(_claude_hook_gate_tool_exists_check_agent_widget(verdict))
-
-
-@lru_cache(maxsize=1)
 
 def _tool_instead(code: str, root=None) -> list:
     """The inventory of candidates, imported at call time — the pattern keeps the top of the module clean.

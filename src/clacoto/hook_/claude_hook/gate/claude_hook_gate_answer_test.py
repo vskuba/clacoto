@@ -1,13 +1,8 @@
 """Tests of the shared hook answer: the event shapes, the details, the failure look."""
 from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import (
-    claude_hook_gate_answer, claude_hook_gate_failure_widget)
+    claude_hook_gate_answer, claude_hook_gate_answer_failure_widget)
 from clacoto.widget_.widget_message import widget_message
 from clacoto.widget_.widget_plain import widget_plain
-
-
-def _widget():
-    return widget_message('SEARCH FIRST', 'STOPPED', 'bad', 'report_build.py',
-                          'no tool search in the last hour', 'cct find "…"')
 
 
 def test_pre_tool_use_deny_is_full_text_in_reason_three_lines_in_system_message():
@@ -61,7 +56,7 @@ def test_answer_follows_no_color_rule(monkeypatch):
 
 def test_failure_widget_names_the_short_hook_and_the_error_type():
     """The broken hook: short name as subject, only the error type as why."""
-    widget = claude_hook_gate_failure_widget(
+    widget = claude_hook_gate_answer_failure_widget(
         {'func': 'claude_hook_gate_deploy', 'error': 'RuntimeError: sample failure',
          'kind': 'crash'})
     assert widget.state == 'failure'
@@ -72,6 +67,13 @@ def test_failure_widget_names_the_short_hook_and_the_error_type():
 
 def test_failure_widget_shortens_other_func_prefixes():
     """A non-gate func drops the claude_hook_ prefix too."""
-    widget = claude_hook_gate_failure_widget(
+    widget = claude_hook_gate_answer_failure_widget(
         {'func': 'claude_hook_recipe_show', 'error': 'ValueError: bad'})
     assert widget_plain(widget).splitlines()[0] == 'HOOK  [BROKEN]  "recipe_show"'
+
+
+def _widget():
+    return widget_message('SEARCH FIRST', 'STOPPED', 'bad', 'report_build.py',
+                          'no tool search in the last hour', 'cct find "…"')
+
+

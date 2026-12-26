@@ -30,6 +30,8 @@ def widget_message(name: str, badge: str, tone: str, subject: str, why: str = ''
                    command: str = '', *, state: str = '') -> 'Widget':
     """The three-line message of one hook as a widget: header, why, command.
 
+    Search: three-line hook message, widget_message builder, hook message look
+
     Args:
         name: the gate's NAME in capitals, e.g. `SEARCH FIRST`.
         badge: the short verdict in brackets, e.g. `STOPPED`.

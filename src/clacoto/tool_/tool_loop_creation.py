@@ -370,13 +370,13 @@ def tool_loop_creation_widget(payload: dict) -> 'Widget':
     The widget modules are imported here, not at the top, so a silent nudge
     imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        return claude_hook_gate_failure_widget(payload)
+        return claude_hook_gate_answer_failure_widget(payload)
     if payload.get('silent') or not payload.get('decision'):
         return Widget(state='silent', parts=())
     decision = payload.get('decision') or {}

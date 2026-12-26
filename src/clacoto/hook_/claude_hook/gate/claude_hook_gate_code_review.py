@@ -255,13 +255,13 @@ def claude_hook_gate_code_review_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent checkpoint imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_failure_widget(verdict)
+        return claude_hook_gate_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     found = list(verdict.get('found') or [])
@@ -270,6 +270,16 @@ def claude_hook_gate_code_review_widget(verdict) -> 'Widget':
     return widget_message('CODE REVIEW', f'{len(found)} FILES', 'warn', names,
                           f'one edit touched {count} code files',
                           'look at them together', state='batch')
+
+
+def claude_hook_gate_code_review_format(verdict) -> str:
+    """Gather the remark the agent will read instead of continuing the work, drawn plain.
+
+    Search: code review remark text, gate note format.
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(_claude_hook_gate_code_review_agent_widget(verdict))
 
 
 def _code_review_short_name(path: str) -> str:
@@ -357,16 +367,6 @@ def _claude_hook_gate_code_review_agent_widget(verdict) -> 'Widget':
         Text(text=f'release: {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}=1.'),
     ]
     return Widget(state='batch', parts=tuple(parts))
-
-
-def claude_hook_gate_code_review_format(verdict) -> str:
-    """Gather the remark the agent will read instead of continuing the work, drawn plain.
-
-    Search: code review remark text, gate note format.
-    """
-    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
-
-    return widget_plain(_claude_hook_gate_code_review_agent_widget(verdict))
 
 
 def _rules_dirs() -> tuple:

@@ -180,19 +180,35 @@ def claude_hook_gate_test_sandbox_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_failure_widget(verdict)
+        return claude_hook_gate_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     return widget_message('TESTS', 'STOPPED', 'bad', 'pytest',
                           'the run is outside the sandbox',
                           'python -m clacoto_tools.tests_.tests_sandbox -- pytest …',
                           state='plain')
+
+
+def claude_hook_gate_test_sandbox_format(verdict) -> str:
+    """The note for the agent: why the pytest run was held and what to run instead, drawn plain.
+
+    Args:
+        verdict: the verdict of `claude_hook_gate_test_sandbox_check`.
+
+    Returns:
+        str: the deny reason — the wrapper command to run, and the opt-out for one run.
+
+    Search: test sandbox format deny reason, the wrapper command note for the agent
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(_claude_hook_gate_test_sandbox_agent_widget(verdict))
 
 
 def _claude_hook_gate_test_sandbox_agent_widget(verdict) -> 'Widget':
@@ -216,22 +232,6 @@ def _claude_hook_gate_test_sandbox_agent_widget(verdict) -> 'Widget':
         Gap(),
         Text(text=f'To opt out for one run, prefix the command with {CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF}=1.'),
     ])
-
-
-def claude_hook_gate_test_sandbox_format(verdict) -> str:
-    """The note for the agent: why the pytest run was held and what to run instead, drawn plain.
-
-    Args:
-        verdict: the verdict of `claude_hook_gate_test_sandbox_check`.
-
-    Returns:
-        str: the deny reason — the wrapper command to run, and the opt-out for one run.
-
-    Search: test sandbox format deny reason, the wrapper command note for the agent
-    """
-    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
-
-    return widget_plain(_claude_hook_gate_test_sandbox_agent_widget(verdict))
 
 
 def _tests_sandbox_segment_runs(segment) -> bool:

@@ -30,6 +30,8 @@ def claude_hook_gate_answer(event: str, widget: 'Widget', agent_text: str,
                             details: str = '') -> dict:
     """The hook answer out of the event, the three-line widget and the agent text.
 
+    Search: build the hook answer, PreToolUse deny answer, PostToolUse answer, Stop answer reason
+
     Args:
         event: `PreToolUse`, `PostToolUse` or `Stop` (the last is the default
             shape: a block with the three lines and the details in `reason`).
@@ -57,8 +59,10 @@ def claude_hook_gate_answer(event: str, widget: 'Widget', agent_text: str,
             'additionalContext': agent_text}
 
 
-def claude_hook_gate_failure_widget(verdict) -> 'Widget':
+def claude_hook_gate_answer_failure_widget(verdict) -> 'Widget':
     """The broken-hook message: `HOOK [BROKEN] "short name"` / the check was skipped.
+
+    Search: hook failure message, broken hook widget, check was skipped
 
     Args:
         verdict: the failure payload — `func` (the check's function name) and

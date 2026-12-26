@@ -243,13 +243,13 @@ def claude_hook_gate_find_first_widget(verdict: dict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_failure_widget(verdict)
+        return claude_hook_gate_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     why = str(verdict.get('why') or '').lower()
@@ -264,6 +264,16 @@ def claude_hook_gate_find_first_widget(verdict: dict) -> 'Widget':
                           str(verdict.get('subject') or 'the write'),
                           'no tool search in the last hour',
                           f'{find_cmd} "…"', state=state)
+
+
+def claude_hook_gate_find_first_format(verdict: dict) -> str:
+    """A note for the agent: what to do to pass, drawn plain from its widget.
+
+    Search: search first gate note text, how to pass the search gate
+    """
+    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
+
+    return widget_plain(_claude_hook_gate_find_first_agent_widget(verdict))
 
 
 def _claude_hook_gate_find_first_agent_widget(verdict: dict) -> 'Widget':
@@ -307,16 +317,6 @@ def _claude_hook_gate_find_first_agent_widget(verdict: dict) -> 'Widget':
     why = str(verdict.get('why') or '').lower()
     state = 'code' if why == 'code' else ('foreign-ready' if verdict.get('instead') else 'foreign-no-ready')
     return Widget(state=state, parts=tuple(parts))
-
-
-def claude_hook_gate_find_first_format(verdict: dict) -> str:
-    """A note for the agent: what to do to pass, drawn plain from its widget.
-
-    Search: search first gate note text, how to pass the search gate
-    """
-    from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
-
-    return widget_plain(_claude_hook_gate_find_first_agent_widget(verdict))
 
 
 def _find_first_subject(data: dict, what: str) -> str:
