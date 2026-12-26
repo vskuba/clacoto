@@ -77,6 +77,41 @@ def test_local_save_load_list(repo):
     assert S.outcome_store_local_load(repo, 'absent') is None
 
 
+def test_folder_and_trusted_path_name_the_same_files(repo):
+    """The owner names the folder and the record file — the same places the hand-built paths used."""
+    intent = outcome_intent_id('resend callback')
+    assert S.outcome_store_folder(repo) == repo / '.clacoto' / 'memory'
+    assert S.outcome_store_trusted_path(repo, intent) == repo / '.clacoto' / 'memory' / f'{intent}.json'
+
+
+def test_local_drop_removes_the_state_under_the_lock(repo):
+    """A local drop removes exactly the draft state (lock sidecar stays); a second drop is False."""
+    intent = outcome_intent_id('a task')
+    S.outcome_store_local_save(repo, intent, {'intent': intent, 'repeats': 1})
+    assert S.outcome_store_local_drop(repo, intent) is True
+    assert S.outcome_store_local_load(repo, intent) is None
+    assert (repo / '.clacoto' / 'memory' / 'local' / f'{intent}.lock').is_file()  # the lock sidecar stays
+    assert S.outcome_store_local_drop(repo, intent) is False     # already gone
+    assert S.outcome_store_local_drop(repo, 'never-saved') is False
+
+
+def test_trusted_any_is_a_cheap_folder_check(repo, tmp_path):
+    """Any-trusted answers from the folder listing only: no store, no folder, no json — False."""
+    bare = tmp_path / 'bare'
+    bare.mkdir()
+    assert S.outcome_store_trusted_any(bare) is False            # no .clacoto/ at all
+    assert S.outcome_store_trusted_any(repo) is False            # .clacoto/, but no memory folder yet
+    (repo / '.clacoto' / 'memory').mkdir()
+    assert S.outcome_store_trusted_any(repo) is False            # a folder with no record file
+    intent = outcome_intent_id('resend callback')
+    assert S.outcome_store_trusted_save(repo, intent, OutcomeRecord(
+        outcome='Resend a callback', kind='tool', do=['cct demo_.demo_tool run'],
+        queries=['resend callback']))
+    assert S.outcome_store_trusted_any(repo) is True
+    assert S.outcome_store_trusted_drop(repo, intent)
+    assert S.outcome_store_trusted_any(repo) is False
+
+
 def test_lock_serializes_parallel_writers(repo):
     """Many threads increment one counter under the intent lock — no update is lost."""
     intent = outcome_intent_id('shared counter')

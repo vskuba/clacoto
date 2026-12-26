@@ -517,6 +517,17 @@ def outcome_base_store_root(start=None) -> Path:
     """
     return tool_recipe_store_root_of(Path(start) if start is not None else Path.cwd())
 
+def outcome_base_store_folder(root) -> Path:
+    """The project's memory folder `.clacoto/memory/` — the store's one folder address.
+
+    Search: memory folder path, the outcome store folder, where trusted records live.
+
+    Every consumer that needs the folder itself (a directory check, a record path) takes it
+    from here instead of rebuilding `.clacoto/memory` by hand; the folder name
+    (`OUTCOME_STORE_FOLDER`) is the owner's constant, not a string a caller guesses.
+    """
+    return Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER
+
 def outcome_base_store_dirs(start=None):
     """The store's three places `(root, memory, local)` — or None when there is no `.clacoto/`.
 
@@ -543,7 +554,7 @@ def outcome_base_store_dirs(start=None):
     if mark is None:
         result = None
     else:
-        memory = root / CLACOTO_DIR / OUTCOME_STORE_FOLDER
+        memory = outcome_base_store_folder(root)
         result = root, memory, memory / OUTCOME_STORE_LOCAL
     _STORE_DIRS_CACHE[start_key] = (root, mark, result)
     while len(_STORE_DIRS_CACHE) > 8:
@@ -555,7 +566,7 @@ def outcome_base_store_trusted_load(root) -> dict:
 
     Search: load trusted outcomes, read the memory records, trusted outcome store load.
     """
-    memory = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER
+    memory = outcome_base_store_folder(root)
     try:
         files = sorted(memory.glob('*.json'))
     except OSError:
@@ -591,7 +602,7 @@ def outcome_base_store_trusted_one(root, intent: str):
 
     Search: one trusted outcome, read a memory record by intent, trusted record lookup.
     """
-    path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    path = outcome_base_store_trusted_path(root, intent)
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -611,7 +622,7 @@ def outcome_base_store_trusted_save(root, intent: str, record) -> bool:
     never leaves the project) — `outcome_match_pool_sync`, silence on any pool fault.
     """
     record = record if isinstance(record, OutcomeRecord) else OutcomeRecord.from_dict(record)
-    path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    path = outcome_base_store_trusted_path(root, intent)
     text = json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True, indent=1) + '\n'
     ok = _outcome_store_atomic(path, text)
     if ok:
@@ -627,7 +638,7 @@ def outcome_base_store_trusted_drop(root, intent: str) -> bool:
     The universal pool mirror goes with the record: forgetting in one project must not leave the
     outcome answering searches in another (`outcome_match_pool_sync` with no record — a drop).
     """
-    path = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    path = outcome_base_store_trusted_path(root, intent)
     removed = False
     try:
         path.unlink()
@@ -637,6 +648,30 @@ def outcome_base_store_trusted_drop(root, intent: str) -> bool:
     from clacoto.tool_.outcome.outcome_match import outcome_match_pool_sync
     outcome_match_pool_sync(root, intent, None)
     return removed
+
+def outcome_base_store_trusted_path(root, intent: str) -> Path:
+    """The trusted record file of one intent: `<memory>/<intent-id>.json`.
+
+    Search: trusted record path, the memory record file, where a trusted record lives.
+    """
+    return outcome_base_store_folder(root) / f'{intent}.json'
+
+def outcome_base_store_trusted_any(start=None) -> bool:
+    """Whether the project has at least one trusted record — a cheap folder listing, no reading.
+
+    Search: any trusted records, cheap trusted store check, does the memory store have records.
+
+    The recipe search's empty-case exit pays not a second where there is nothing to show, so the
+    check looks at the folder only: no `.clacoto/` store, no memory folder or no `*.json` in it —
+    False. A record file that exists but is broken still counts (the load decides what is readable).
+    """
+    dirs = outcome_base_store_dirs(start)
+    if dirs is None:
+        return False
+    try:
+        return dirs[1].is_dir() and any(dirs[1].glob('*.json'))
+    except OSError:
+        return False
 
 def outcome_base_store_local_load(root, intent: str):
     """One local draft state by intent — its dict, or None; a broken/missing file is None.
@@ -664,7 +699,7 @@ def outcome_base_store_local_list(root) -> dict:
 
     Search: list local drafts, all draft states, the show check's draft source.
     """
-    local = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL
+    local = _outcome_store_local_dir(root)
     out = {}
     try:
         files = sorted(local.glob('*.json'))
@@ -681,6 +716,22 @@ def outcome_base_store_local_list(root) -> dict:
             out[path.stem] = data
     return out
 
+def outcome_base_store_local_drop(root, intent: str) -> bool:
+    """Remove a local draft state under the intent's lock — True when a file was really removed.
+
+    Search: drop a local draft, remove the draft state, delete the local outcome state.
+
+    The lock is the same one the draft writers take, so a delete never races a counter update;
+    the lock sidecar and every other record stay. The watermark is not a draft — a drop of its
+    name would take the watermark's file too, but no caller asks for it.
+    """
+    try:
+        with outcome_base_store_lock(root, intent):
+            _outcome_store_local_path(root, intent).unlink()
+            return True
+    except OSError:
+        return False
+
 
 @contextlib.contextmanager
 def outcome_base_store_lock(root, intent: str):
@@ -692,7 +743,7 @@ def outcome_base_store_lock(root, intent: str):
     so the lock cannot ride on it). The first lock creates the local dir with its self-ignore.
     Raises OSError when the place cannot be created — the caller is failure-soft.
     """
-    local = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL
+    local = _outcome_store_local_dir(root)
     outcome_base_store_local_ignore(root)
     fd = os.open(str(local / f'{intent}.lock'), os.O_WRONLY | os.O_CREAT, 0o600)
     try:
@@ -739,7 +790,7 @@ def outcome_base_store_local_ignore(root) -> bool:
     an appended line left every touched repo with an uncommitted tracked change. Idempotent: the
     ignore file already in place — nothing written. True when the file was created.
     """
-    local = Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL
+    local = _outcome_store_local_dir(root)
     file = local / '.gitignore'
     try:
         local.mkdir(parents=True, exist_ok=True)
@@ -1021,9 +1072,13 @@ def _outcome_bare_values(step: str) -> list:
                 break
     return out
 
+def _outcome_store_local_dir(root) -> Path:
+    """The machine-local half of the store: `.clacoto/memory/local/`."""
+    return outcome_base_store_folder(root) / OUTCOME_STORE_LOCAL
+
 def _outcome_store_local_path(root, intent: str) -> Path:
     """The local state file of one intent (or the watermark)."""
-    return Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / OUTCOME_STORE_LOCAL / f'{intent}.json'
+    return _outcome_store_local_dir(root) / f'{intent}.json'
 
 def _outcome_store_atomic(path: Path, text: str) -> bool:
     """Write text atomically: a temp sibling, then os.replace; failure-soft (False on OSError)."""
