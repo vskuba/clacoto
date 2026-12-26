@@ -297,6 +297,23 @@ def test_configured_project_root_wins_over_the_working_directory(tmp_path, monke
     explicit.mkdir()
     assert _tool_stats_root(root=str(explicit)) == os.path.realpath(explicit)
 
+def test_memory_project_roots_keep_only_checkouts_with_a_memory_store(tmp_path, monkeypatch):
+    """The memory scope: a `.clacoto/memory` folder (the store's own address) is the only keep."""
+    import clacoto.tool_.tool_stats_base as base
+
+    monkeypatch.setattr(base, '_tool_stats_project_index', lambda root='': {})
+    with_memory = tmp_path / 'with-memory'
+    (with_memory / '.clacoto' / 'memory').mkdir(parents=True)
+    clacoto_only = tmp_path / 'clacoto-only'
+    (clacoto_only / '.clacoto').mkdir(parents=True)             # .clacoto/ but no memory folder
+    bare = tmp_path / 'bare'
+    bare.mkdir()
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(with_memory))
+    roots = base._tool_stats_memory_project_roots(root=str(clacoto_only))
+    assert roots == [with_memory.resolve()]
+    assert base._tool_stats_memory_project_roots(root=str(bare)) == [with_memory.resolve()]
+
+
 def _homes(tmp_path, monkeypatch):
     """Read the registry from THIS temp tree only: the rule is machine-wide, the test is not.
 

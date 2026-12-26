@@ -47,7 +47,8 @@ from clacoto.tool_.recipe.tool_recipe_candidates import (tool_recipe_candidates_
                                                           tool_recipe_candidates_id,
                                                           tool_recipe_candidates_resolve_refs,
                                                           tool_recipe_candidates_task)
-from clacoto.tool_.recipe.tool_recipe_store import (TOOL_RECIPE_FOLDER, tool_recipe_split_fn,
+from clacoto.tool_.recipe.tool_recipe_store import (tool_recipe_split_fn,
+                                                    tool_recipe_store_dir_of,
                                                     tool_recipe_store_saved,
                                                     tool_recipe_store_root_of)
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
@@ -274,7 +275,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         # own subject, not a synthetic folder to drop.
         proj = _tool_stats_cwd_bucket(owner, owner) or _tool_stats_bucket_for_label(
             os.path.basename(owner.rstrip(os.sep)), root)
-        folder = os.path.join(owner, TOOL_RECIPE_FOLDER)
+        folder = str(tool_recipe_store_dir_of(owner))
         for rec in tool_recipe_store_saved(owner):
             steps = rec.get('steps') or []
             nsteps = len(steps)

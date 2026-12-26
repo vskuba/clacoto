@@ -81,6 +81,7 @@ from clacoto.tool_.recipe.tool_recipe_files import (
     tool_recipe_files_area as tool_recipe_area,
     tool_recipe_files_check as tool_recipe_check,
     tool_recipe_files_dir_load as tool_recipe_store_dir_load,
+    tool_recipe_files_dir_of as tool_recipe_store_dir_of,
     tool_recipe_files_main_root_of as _tool_recipe_root_of,
     tool_recipe_files_root_of as tool_recipe_store_root_of,
     tool_recipe_files_split_fn as tool_recipe_split_fn)
@@ -251,7 +252,7 @@ def _tool_recipe_saved_view(root, warn: bool = False) -> list[dict]:
     out = []
     # the migrate-read keeps every distinct legacy recipe (by id); a trusted record of the same
     # task intent supersedes the legacy one — one intent, one saved recipe
-    for recipe in tool_recipe_store_dir_load(root / TOOL_RECIPE_FOLDER, owner=str(root), warn=warn):
+    for recipe in tool_recipe_store_dir_load(tool_recipe_store_dir_of(root), owner=str(root), warn=warn):
         if outcome_intent_id(str(recipe.get('task') or '')) not in trusted:
             out.append(recipe)
     for intent, data in trusted.items():

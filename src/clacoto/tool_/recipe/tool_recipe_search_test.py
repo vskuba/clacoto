@@ -44,6 +44,23 @@ def test_kill_switch(monkeypatch, tree):
     assert search.tool_recipe_search_hits('screenshot', roots=[tree], encoder=_fake_encoder) == []
 
 
+def test_has_data_answers_from_the_legacy_folder_and_the_trusted_store(tmp_path, monkeypatch):
+    """The empty-case check: a legacy `.recipe/*.jsonl` or a trusted record — either one is data."""
+    empty = tmp_path / 'empty-recipe'
+    empty.mkdir()
+    monkeypatch.setenv('TOOL_RECIPE_DIR', str(empty))          # no legacy recipes
+    monkeypatch.chdir(tmp_path)                                # no .clacoto/ store here either
+    assert search._tool_recipe_has_data() is False
+    (tmp_path / '.clacoto' / 'memory').mkdir(parents=True)     # a store with no record yet
+    assert search._tool_recipe_has_data() is False
+    (tmp_path / '.clacoto' / 'memory' / 'a1b2c3d4e5f60718.json').write_text(
+        '{"outcome": "Resend a callback"}', encoding='utf-8')  # the same file the trusted load reads
+    assert search._tool_recipe_has_data() is True
+    (tmp_path / '.clacoto' / 'memory' / 'a1b2c3d4e5f60718.json').unlink()
+    (empty / 'legacy.jsonl').write_text('{"id": "x"}\n', encoding='utf-8')
+    assert search._tool_recipe_has_data() is True              # the legacy half answers on its own
+
+
 def test_hits_rrf_fusion(tree):
     """The two lists fuse by RRF: `via == 'rrf'`, a positive score, the lists are attached."""
     hits = search.tool_recipe_search_hits('page screenshot', roots=[tree], encoder=_fake_encoder)

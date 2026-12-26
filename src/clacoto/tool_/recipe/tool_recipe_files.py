@@ -192,6 +192,16 @@ def tool_recipe_files_dir_load(folder, owner: str = '', warn: bool = False) -> l
     return recipes
 
 
+def tool_recipe_files_dir_of(root) -> Path:
+    """The legacy `.recipe/` folder of an explicit project root — the one address for it.
+
+    Search: recipe folder of a project root, where a foreign root's recipes live, recipe dir of a root.
+
+    `tool_recipe_store_dir` answers for the current run's root only; a scan of many roots (the
+    stats report) takes each root's folder from here instead of rebuilding `<root>/.recipe`.
+    """
+    return Path(root) / TOOL_RECIPE_FOLDER
+
 def tool_recipe_files_root_of(start) -> Path:
     """The main recipe-owning root of an arbitrary directory (a worktree leads to its main root).
 

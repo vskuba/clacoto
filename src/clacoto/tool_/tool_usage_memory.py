@@ -39,9 +39,11 @@ from pathlib import Path
 
 from clacoto.tool_.outcome.outcome import (OUTCOME_PLACEHOLDER, OutcomeRecord,
                                            outcome_lint, outcome_phrase, outcome_placeholders)
-from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_load,
+from clacoto.tool_.outcome.outcome_store import (outcome_store_dirs, outcome_store_local_drop,
+                                                 outcome_store_local_list, outcome_store_local_load,
                                                  outcome_store_trusted_drop, outcome_store_trusted_load,
-                                                 outcome_store_trusted_one, outcome_store_trusted_save)
+                                                 outcome_store_trusted_one, outcome_store_trusted_path,
+                                                 outcome_store_trusted_save)
 # The report halves of the usage family reach each other through the sections table, not through
 # imports: this tile reads the decisions report and its naming rule from the table, and contributes
 # its own apply step there (`tool_usage_sections`).
@@ -94,15 +96,8 @@ def tool_usage_memory_drafts(root=None) -> list:
     if dirs is None:
         return []
     root = dirs[0]
-    local = dirs[2]
     out = []
-    try:
-        files = sorted(local.glob('*.json'))
-    except OSError:
-        return []
-    for path in files:
-        intent = path.stem
-        state = outcome_store_local_load(root, intent) or {}
+    for intent, state in outcome_store_local_list(root).items():
         record = state.get('record')
         if isinstance(record, dict) and record.get('outcome'):
             out.append({'intent': intent, 'state': state, 'record': OutcomeRecord.from_dict(record)})
@@ -368,17 +363,14 @@ def tool_usage_memory_forget(intent, root=None) -> dict:
         out['message'] = 'this project has no memory store (.clacoto/)'
         return out
     root = dirs[0]
-    path = dirs[1] / f'{intent}.json'
+    path = outcome_store_trusted_path(root, intent)
     if not path.is_file():
         out['message'] = f'no memory record {intent}'
         return out
     if not outcome_store_trusted_drop(root, intent):
         out['message'] = f'the memory record {intent} could not be removed'
         return out
-    try:
-        (dirs[2] / f'{intent}.json').unlink(missing_ok=True)
-    except OSError:
-        pass                                    # the pattern is gone; a stale local file is harmless
+    outcome_store_local_drop(root, intent)      # the pattern is gone; a stale local file is harmless
     out.update(ok=True, message=f'forgot memory record {intent}', path=str(path))
     return out
 
@@ -430,7 +422,8 @@ def tool_usage_memory_edit(intent, outcome='', root=None) -> dict:
     if not outcome_store_trusted_save(root, intent, record):
         out['message'] = f'the memory record {intent} could not be written'
         return out
-    out.update(ok=True, message=f'edited memory record {intent}', path=str(dirs[1] / f'{intent}.json'))
+    out.update(ok=True, message=f'edited memory record {intent}',
+               path=str(outcome_store_trusted_path(root, intent)))
     return out
 
 

@@ -122,12 +122,11 @@ def _tool_recipe_has_data() -> bool:
     reading and before the encoder: the block pays not a second where there is nothing
     to show.
     """
-    from clacoto.tool_.outcome.outcome_store import outcome_store_dirs  # noqa: PLC0415
+    from clacoto.tool_.outcome.outcome_store import outcome_store_trusted_any  # noqa: PLC0415
     folder = tool_recipe_store_dir()
     if folder.is_dir() and any(folder.glob('*' + TOOL_RECIPE_FILE_EXT)):
         return True
-    dirs = outcome_store_dirs()
-    return dirs is not None and dirs[1].is_dir() and any(dirs[1].glob('*.json'))
+    return outcome_store_trusted_any()
 
 
 def _lexical_rank(query: str, recipes: list[dict]) -> list[tuple[dict, float]]:

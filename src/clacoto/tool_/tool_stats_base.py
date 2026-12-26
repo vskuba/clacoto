@@ -1172,6 +1172,7 @@ def _tool_stats_memory_project_roots(root: str = '') -> list:
     except Exception:                      # noqa: BLE001 — discovery is context, never fatal
         index = {}
     candidates.extend(Path(path) for path, _state in index.values())
+    from clacoto.tool_.outcome.outcome_store import outcome_store_folder  # noqa: PLC0415
     out, seen = [], set()
     for one in candidates:
         try:
@@ -1179,7 +1180,7 @@ def _tool_stats_memory_project_roots(root: str = '') -> list:
         except OSError:
             continue
         key = str(path)
-        if key in seen or not (path / '.clacoto' / 'memory').is_dir():
+        if key in seen or not outcome_store_folder(path).is_dir():
             continue
         seen.add(key)
         out.append(path)

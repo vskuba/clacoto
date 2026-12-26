@@ -189,6 +189,21 @@ def test_trusted_own_code_proposes_create_with_do_look(proj):
     assert decision['evidence']['memory'][0]['do'] == ['write the code by hand']
 
 
+def test_drafts_lists_only_local_states_with_a_record(proj):
+    """The drafts read is the store's local list: only states with a record and an outcome ride."""
+    good = outcome_intent_id('package the wheel by hand')
+    rec = _record(kind='own-code', do='write the code by hand', outcome='Widget carousel layout',
+                  queries=['package the wheel by hand'])
+    store.outcome_store_local_save(proj, good, {'record': rec.to_dict(), 'intent': good, 'repeats': 1})
+    store.outcome_store_local_save(proj, 'no-record', {'repeats': 1})                # no record at all
+    store.outcome_store_local_save(proj, 'empty-outcome',
+                                   {'record': {'outcome': '', 'kind': 'shell'}, 'repeats': 1})
+    (proj / '.clacoto' / 'memory' / 'local' / 'broken.json').write_text('{not json', encoding='utf-8')
+    drafts = um.tool_usage_memory_drafts(proj)
+    assert [d['intent'] for d in drafts] == [good]
+    assert drafts[0]['state']['repeats'] == 1 and drafts[0]['record'].outcome == 'Widget carousel layout'
+
+
 def test_drafts_need_three_repeats_for_create(proj):
     """A draft feeds create only at three identical successful repeats, not at two."""
     intent = outcome_intent_id('package the wheel by hand')
@@ -430,7 +445,7 @@ def test_forget_drops_the_pattern_and_the_local_state(proj):
     sibling = outcome_intent_id('render a widget by name')
     store.outcome_store_trusted_save(proj, sibling, _record())
     out = um.tool_usage_memory_forget(intent)
-    assert out['ok'] is True and out['path'].endswith(f'{intent}.json')
+    assert out['ok'] is True and out['path'] == str(proj / '.clacoto' / 'memory' / f'{intent}.json')
     assert store.outcome_store_trusted_one(proj, intent) is None
     assert store.outcome_store_local_load(proj, intent) is None
     assert store.outcome_store_trusted_one(proj, sibling) is not None
