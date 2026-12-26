@@ -93,3 +93,9 @@ def claude_hook_answer_failure_widget(verdict) -> 'Widget':
     kind = error.split(':', 1)[0].strip() if error else 'error'
     return widget_message('HOOK', 'BROKEN', 'warn', short,
                           f'the check was skipped: {kind}', state='failure')
+
+
+# Old names for released add-ons, until the next release: the alias finder answers the
+# old `gate.claude_hook_gate_answer` address with this module.
+claude_hook_gate_answer = claude_hook_answer
+claude_hook_gate_answer_failure_widget = claude_hook_answer_failure_widget

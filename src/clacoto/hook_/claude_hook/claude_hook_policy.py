@@ -358,3 +358,16 @@ def _git_gate_dir():
         return None
 
     return (here / raw.split(':', 1)[1].strip()).resolve() / 'claude_gate'
+
+
+# Old names for released add-ons, until the next release: the alias finder answers the
+# old `gate.claude_hook_gate` address with this module, and the old function names
+# live here as rebinds of the current ones.
+claude_hook_gate_off = claude_hook_policy_off
+claude_hook_gate_command_valve = claude_hook_policy_command_valve
+claude_hook_gate_spot = claude_hook_policy_spot
+claude_hook_gate_noted = claude_hook_policy_noted
+claude_hook_gate_note = claude_hook_policy_note
+claude_hook_gate_asked = claude_hook_policy_asked
+claude_hook_gate_remember = claude_hook_policy_remember
+claude_hook_gate_forget = claude_hook_policy_forget

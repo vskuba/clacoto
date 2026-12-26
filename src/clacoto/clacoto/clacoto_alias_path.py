@@ -20,6 +20,12 @@ from pathlib import Path
 CLACOTO_ALIAS_PATH_RENAMED = {
     'project_': 'project',
     'clacoto.clacoto_model_guard': 'tests_.tests_model_guard',
+    # The gate folder is gone: released add-ons still import the old addresses until
+    # the next release. The alias finder answers with the canonical module, whose
+    # old function names are rebound there (see `claude_hook_policy` /
+    # `claude_hook_answer`).
+    'clacoto.hook_.claude_hook.gate.claude_hook_gate': 'hook_.claude_hook.claude_hook_policy',
+    'clacoto.hook_.claude_hook.gate.claude_hook_gate_answer': 'hook_.claude_hook.claude_hook_answer',
 }
 
 # Former core hook/plugin module prefixes (statistics keys written by old years).
