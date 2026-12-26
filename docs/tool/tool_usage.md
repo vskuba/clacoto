@@ -90,7 +90,10 @@ place. Four kinds:
   repair the tool.
 * `remove_merge` — never shown and never run for the retire window; merge or retire. An absence
   claim needs at least 3 distinct days in the journal, and a retire candidate must be older than
-  the window.
+  the window. The row is dated by the day the tool became a candidate (its file's first commit,
+  or mtime when untracked, plus the retire window), so a rebuild does not move it to the present.
+  On the machine-wide report the inventory reads the registered projects' tool floors only —
+  the home folder is never walked.
 
 The state is machine-wide under `~/.cache/clacoto/usage/`, keyed by decision id, so a settle
 survives a report refresh. `--pending` is the cheap one-line summary for a hook (it skips the
@@ -197,14 +200,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2ed22e75
+page          2ec50de1
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      28f624de
 tool_usage    6e7784bf
 tool_usage_bash 4716a746
-tool_usage_decisions 468731bc
-tool_usage_journal c2d7eb5f
+tool_usage_decisions 66be6c23
+tool_usage_journal 08688d69
 tool_usage_memory 27d81072
 tool_usage_sections 4ab0ce24
 tool_usage_session 47f46cf5

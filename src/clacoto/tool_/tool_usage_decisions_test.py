@@ -200,6 +200,22 @@ def test_untracked_tool_age_from_mtime(tmp_path):
     assert [d['key'] for d in removes] == ['shop_.old_tool']
 
 
+def test_remove_candidate_dated_when_it_became_one(tmp_path):
+    """A never-shown tool is dated by the day it became a candidate (the file's age start
+    plus remove_days), not by the build clock: two builds an hour apart agree."""
+    old = _git_tool(tmp_path / 'old_repo', 'old_tool', NOW - 100 * DAY)
+    inventory = [{'module': 'shop_.old_tool', 'summary': 'old', 'path': str(old)}]
+    first = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
+    later = _by_kind(_report([], inventory, now=NOW + 3600), TOOL_USAGE_DECISION_REMOVE)
+    assert first and later
+    candidate = NOW - 100 * DAY + 60 * DAY
+    day = datetime.fromtimestamp(candidate).strftime('%Y-%m-%d')
+    assert first[0]['first_t'] == later[0]['first_t'] == candidate
+    assert first[0]['last_t'] == first[0]['first_t']
+    assert first[0]['first'] == first[0]['last'] == day
+    assert first[0]['weight'] == 0.0
+
+
 def test_machine_inventory_walks_registered_projects_only(tmp_path, monkeypatch):
     """The machine-wide inventory (root = the home folder) indexes the registered projects'
     tool floors and never walks the home folder itself: old functions in an unregistered

@@ -417,6 +417,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     for decision in decisions:
         if decision.get('status') != 'new':
             continue
+        if decision['kind'] == TOOL_USAGE_DECISION_REMOVE:
+            continue            # a retire date is not fresh evidence: the row stays listed as before
         last_t = float(decision.get('last_t') or 0)
         if last_t and now - last_t >= archive_days * 86400:
             decision['status'] = 'archived'
@@ -435,7 +437,11 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                                                           decision['projects'])
     for decision in decisions:
         decision['project_names'] = _decision_project_names(decision)
-    rank = lambda d: (-d['weight'], _kind_order(d['kind']), -d['last_t'], d['key'])  # noqa: E731
+    def _rank_stamp(decision: dict) -> float:
+        # A retire row is dated the day it became a candidate; its place keeps the build stamp
+        # so the order of the rows does not move when that date changes.
+        return now if decision['kind'] == TOOL_USAGE_DECISION_REMOVE else decision['last_t']
+    rank = lambda d: (-d['weight'], _kind_order(d['kind']), -_rank_stamp(d), d['key'])  # noqa: E731
     active = sorted((d for d in decisions if d['status'] == 'new'), key=rank)
     ready = sorted((d for d in decisions if d['status'] == 'ready_to_close'), key=rank)
     settled = sorted((d for d in decisions if d['status'] in ('accepted', 'done')), key=rank)
@@ -1304,57 +1310,64 @@ def _tool_first_commit_many(files: list[Path]) -> dict[Path, float | None]:
     return out
 
 
-_AGE_CACHE: dict = {}
+_START_CACHE: dict = {}
 
 
-def _tool_ages_prefill(paths: list[str], now: float) -> None:
-    """Fill the age cache for an inventory in batched git queries instead of one per file."""
-    files = [(path, Path(path)) for path in paths if path and path not in _AGE_CACHE
+def _tool_ages_prefill(paths: list[str]) -> None:
+    """Fill the start-time cache for an inventory in batched git queries instead of one per file."""
+    files = [(path, Path(path)) for path in paths if path and path not in _START_CACHE
              and Path(path).is_file()]
     if not files:
         return
     firsts = _tool_first_commit_many([file for _, file in files])
     for path, file in files:
-        if path in _AGE_CACHE:
+        if path in _START_CACHE:
             continue
         first = firsts.get(file)
         if first is None:
             try:
                 first = file.stat().st_mtime
             except OSError:
-                _AGE_CACHE[path] = None
+                _START_CACHE[path] = None
                 continue
-        _AGE_CACHE[path] = max((now - first) / 86400.0, 0.0)
+        _START_CACHE[path] = float(first)
 
 
-def _tool_age_days(path: str, now: float) -> float | None:
-    """How old the tool file is in days: its first git commit date, or the file mtime when
-    untracked or git is not there. None — the age cannot be told (no path, no file).
+def _tool_age_start_t(path: str) -> float | None:
+    """The moment the tool file appeared: its first git commit date, or the file mtime when
+    untracked or git is not there. None — the start cannot be told (no path, no file).
 
     Memoized per path for the life of the process: a large inventory (the shared layer answers
     every report that indexes it) means one `git log` per module otherwise, and a retire scan
-    is not worth minutes of subprocesses per run.
+    is not worth minutes of subprocesses per run. The stamp is absolute, not an age, so two
+    reports built an hour apart agree on the same tool's candidate date.
     """
     if not path:
         return None
-    if path in _AGE_CACHE:
-        return _AGE_CACHE[path]
-    age = _tool_age_days_uncached(path, now)
-    _AGE_CACHE[path] = age
-    return age
-
-
-def _tool_age_days_uncached(path: str, now: float) -> float | None:
+    if path in _START_CACHE:
+        return _START_CACHE[path]
     file = Path(path)
     if not file.is_file():
+        _START_CACHE[path] = None
         return None
     first = _tool_first_commit_t(file)
     if first is None:
         try:
             first = file.stat().st_mtime
         except OSError:
+            _START_CACHE[path] = None
             return None
-    return max((now - first) / 86400.0, 0.0)
+    _START_CACHE[path] = float(first)
+    return _START_CACHE[path]
+
+
+def _tool_age_days(path: str, now: float) -> float | None:
+    """How old the tool file is in days: its first git commit date, or the file mtime when
+    untracked or git is not there. None — the age cannot be told (no path, no file)."""
+    start = _tool_age_start_t(path)
+    if start is None:
+        return None
+    return max((now - start) / 86400.0, 0.0)
 
 
 def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remove_days: int,
@@ -1381,7 +1394,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
     reword_hits = {d.get('evidence', {}).get('search_journal', [{}])[0].get('best', {}).get('hit')
                    for d in by_key.values() if d['kind'] == TOOL_USAGE_DECISION_IMPROVE}
     from clacoto_tools.config_.config_retro import config_retro_matured_improve
-    _tool_ages_prefill([str(tool.get('path') or '') for tool in inventory], now)
+    _tool_ages_prefill([str(tool.get('path') or '') for tool in inventory])
     out = []
     for tool in inventory:
         if tool.get('project_owned') is False:
@@ -1423,14 +1436,18 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                 continue
             out.append(decision)
         elif days == 0 or days >= remove_days:
-            age = _tool_age_days(str(tool.get('path') or ''), now)
+            path = str(tool.get('path') or '')
+            age = _tool_age_days(path, now)
             if age is not None and age < remove_days:
                 continue                             # younger than the window — "never" is not proved yet
+            start = _tool_age_start_t(path)
+            candidate_t = start + remove_days * 86400 if start is not None else now
             out.append({'id': _decision_id(TOOL_USAGE_DECISION_REMOVE, module),
                         'kind': TOOL_USAGE_DECISION_REMOVE, 'key': module,
                         'title': f'{module} never shown, never run', 'query': tool.get('summary', module),
                         'status': 'new', 'occurrences': 0, 'sessions': 0, 'projects': 0, 'days': 0,
-                        'first_t': now, 'last_t': now, 'first': _day(now), 'last': _day(now),
+                        'first_t': candidate_t, 'last_t': candidate_t,
+                        'first': _day(candidate_t), 'last': _day(candidate_t),
                         'minutes': 0.0, 'weight': 0.0,
                         'evidence': {'inventory': [{'module': module, 'summary': tool.get('summary', ''),
                                                     'window_days': days or remove_days,
