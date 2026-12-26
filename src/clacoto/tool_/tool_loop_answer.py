@@ -142,8 +142,11 @@ def tool_loop_answer(decision_id: str, answer: str, report: dict | None = None,
     except Exception:                        # noqa: BLE001 — journaling never cancels the answer
         journaled = False
     task = tool_usage_decisions_task(decision) if answer == 'yes' and decision else ''
-    return {'ok': bool(saved), 'id': decision_id, 'answer': answer, 'action': action,
-            'task': task, 'days': days, 'saved': saved, 'journaled': journaled}
+    out = {'ok': bool(saved), 'id': decision_id, 'answer': answer, 'action': action,
+           'task': task, 'days': days, 'saved': saved, 'journaled': journaled}
+    if not saved:
+        out['error'] = str((saved_entry or {}).get('error') or 'the answer was not saved')
+    return out
 
 
 def tool_loop_answer_main(argv=None) -> int:

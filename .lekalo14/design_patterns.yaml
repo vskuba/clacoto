@@ -76,3 +76,22 @@ hooks:
     - hook_manager
     - hook_chain
     - hook_filter+
+
+stores:
+  description: Every kind of record has one owner, all others ask it and never touch the file
+  kind: repository
+  patterns:
+    - store_decisions
+    - store_outcome
+    - store_recipe
+    - store_usage
+    - store_find
+
+creation_loop:
+  description: A need goes from the first search to a new tool through states kept between sessions
+  kind: process_manager
+  patterns:
+    - loop_manager
+    - loop_state
+    - loop_worker
+    - loop_answer

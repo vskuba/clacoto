@@ -1,0 +1,28 @@
+# The creation loop: a need seen many times becomes an offer, an answer and a new tool.
+loop_manager:
+  description: The process manager, it knows the state of every candidate and what comes next
+  files: "src/clacoto/tool_/tool_loop_creation.py"
+  code:
+    contain: ["def tool_loop_creation_nudge(event: dict, *"]
+
+
+loop_state:
+  description: The state of the process, the last verdict of every project and its lock
+  files: "src/clacoto/tool_/tool_loop_verdict.py"
+  code:
+    contain: ["def tool_loop_verdict_load(root) -> dict:",
+              "def tool_loop_verdict_save(root, record: dict) -> bool:"]
+
+
+loop_worker:
+  description: The step that runs apart, it computes the verdict and gives the lock back
+  files: "src/clacoto/tool_/tool_loop_worker.py"
+  code:
+    contain: ["def tool_loop_worker_main(argv=None) -> int:"]
+
+
+loop_answer:
+  description: The answer of a person, it moves the candidate to its next state
+  files: "src/clacoto/tool_/tool_loop_answer.py"
+  code:
+    contain: ["def tool_loop_answer(decision_id: str, answer: str, *"]

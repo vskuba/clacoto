@@ -1,0 +1,58 @@
+# The stores of the core: one file owns the path, the format, reading and writing of its records.
+store_decisions:
+  description: The repository of the owner's answers, one entry changes under a lock
+  files: "src/clacoto/tool_/tool_usage_decisions_store.py"
+  code:
+    contain: ["def tool_usage_decisions_store_state_path() -> Path:",
+              "def tool_usage_decisions_store_state_load(path: str = '') -> dict:",
+              "def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''):"]
+
+
+store_outcome:
+  description: The repository of the search memory, trusted records and local drafts
+  files: "src/clacoto/tool_/outcome/outcome_base.py"
+  code:
+    contain: ["def outcome_base_store_folder(root) -> Path:",
+              "def outcome_base_store_trusted_load(root) -> dict:",
+              "def outcome_base_store_trusted_save(root, intent: str, record) -> bool:",
+              "def outcome_base_store_trusted_drop(root, intent: str) -> bool:"]
+
+
+store_recipe:
+  description: The repository of the saved recipes, old recipe files are only read
+  files: "src/clacoto/tool_/recipe/tool_recipe_store.py"
+  code:
+    contain: ["def tool_recipe_store_save(*", "def tool_recipe_store_load(*"]
+
+
+store_usage:
+  description: The repository of the usage journal, one rule names its file
+  files: "src/clacoto/tool_/tool_usage_journal.py"
+  code:
+    contain: ["def tool_usage_journal_path(path: str = '') -> Path:", "def tool_usage_journal_load(*"]
+
+
+store_find:
+  description: The repository of the shown search results and the files of a session
+  files: "src/clacoto/tool_/tool_find_journal.py"
+  code:
+    contain: ["def tool_find_journal_dir() -> Path:", "def tool_find_journal_add(*",
+              "def tool_find_journal_load(*"]
+
+
+store_path:
+  description: Nobody builds the path of a store by hand, the owner of the store names it
+  files: "src/clacoto/**/*.py"
+  except:
+    - "**/*_test.py"
+    - "src/clacoto/tool_/tool_usage_decisions_store.py"
+    - "src/clacoto/tool_/outcome/outcome_base.py"
+    - "src/clacoto/tool_/recipe/tool_recipe_files.py"
+    - "src/clacoto/tool_/recipe/tool_recipe_store.py"
+    - "src/clacoto/tool_/tool_usage_journal.py"
+    - "src/clacoto/tool_/tool_find_journal.py"
+  code:
+    not_contain: ["*/ OUTCOME_STORE_FOLDER*", "*/ TOOL_RECIPE_FOLDER*", "*TOOL_FIND_JOURNAL_DIR /*"]
+  anywhere:
+    not_contain: ["*environ.get('TOOL_USAGE_DECISIONS_STATE')*", "*'.clacoto' / 'memory'*",
+                  "*or os.environ.get('TOOL_USAGE_FILE') or*"]

@@ -76,6 +76,17 @@ def test_cli_prints_the_answer_and_refuses_an_unknown_choice(tmp_path, monkeypat
     assert A.tool_loop_answer(decision['id'], 'maybe')['ok'] is False
 
 
+def test_an_answer_that_is_not_saved_names_the_file(tmp_path, monkeypatch):
+    """A broken state file refuses the answer, says which file it is and stays as it was."""
+    broken = tmp_path / 'decisions.json'
+    broken.write_text('{ broken', encoding='utf-8')
+    _journal(monkeypatch, tmp_path)
+    result = A.tool_loop_answer('abc', 'never', report={'decisions': []}, path=str(broken),
+                              cwd=str(tmp_path), project='shop')
+    assert result['ok'] is False and str(broken) in result['error']
+    assert broken.read_text(encoding='utf-8') == '{ broken'
+
+
 def _events():
     return [{'t': NOW - 3 * DAY, 'kind': 'find', 'project': 'alpha', 'session': 's1',
              'cwd': '/tmp/alpha', 'query': 'send a fax to email', 'hits': [], 'n': 0,
