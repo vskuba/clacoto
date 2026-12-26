@@ -1,6 +1,7 @@
 """Definition and collection of the search report section.
 
 Search: search stats section definition and collection.
+Documentation: tool_stats_sections
 """
 from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect

@@ -8,3 +8,4 @@ import:
   - proof_sample.yaml
   - config.yaml
   - other.yaml
+  - stats.yaml

@@ -1,4 +1,8 @@
-"""The prepared inputs of one stats collection pass, shared by every section plugin."""
+"""The prepared inputs of one stats collection pass, shared by every section plugin.
+
+Search: stats section run inputs, prepared stats collection pass.
+Documentation: tool_stats_sections
+"""
 from dataclasses import dataclass, field
 
 # A health tile answers in five lines — label + state, value, counts, delta, the page link —

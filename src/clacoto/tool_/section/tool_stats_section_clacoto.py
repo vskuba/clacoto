@@ -1,6 +1,7 @@
 """Definition and collection of the clacoto report section.
 
 Search: clacoto stats section definition and collection.
+Documentation: tool_stats_sections
 """
 from clacoto.tool_.section.tool_stats_section import (StatsRun, _TILE_PLACE,
                                                          TOOL_STATS_SLOT_WAIT_BORN)

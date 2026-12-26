@@ -45,3 +45,11 @@ widget:
     - widget_draw_terminal
     - widget_draw_plain
     - widget_escape*
+
+stats_sections:
+  description: A report section is one plugin file; the base walks the list and names no section
+  kind: plugin
+  patterns:
+    - stats_section+
+    - stats_section_list
+    - stats_run
