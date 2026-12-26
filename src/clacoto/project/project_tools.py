@@ -371,7 +371,8 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     Search: tool usage report for a project, the tool decisions report, shown and never shown tools.
     """
     from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_format, tool_usage_load,
-                                  tool_usage_probe, tool_usage_stats, TOOL_USAGE_FILE)
+                                  tool_usage_probe, tool_usage_stats)
+    from clacoto.tool_.tool_usage_journal import tool_usage_journal_path
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_under_roots
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide,
                                              tool_usage_decisions_format,
@@ -429,7 +430,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                 return result.get('error', 'cannot decide')
             return f"{result['action']} {result['id']}" + (('\n\n' + result['task']) if result['task'] else '')
         if pending:
-            target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+            target = tool_usage_journal_path(path)
             mtime = target.stat().st_mtime if target.is_file() else 0
             info = tool_usage_decisions_pending_info(
                 events, inventory, signals, state, days, scope, jaccard,

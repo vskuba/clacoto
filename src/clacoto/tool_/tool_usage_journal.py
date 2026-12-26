@@ -12,7 +12,9 @@ are what any reader needs — `tool_usage_journal_load` (the merged stream), the
 report `code_graduation`) can take them without pulling the reporting hub: the hub imports
 nothing from `code_`, the core reads the journal through this leaf, and no ring closes between
 them. The hub re-imports every name under the frozen `tool_usage_*` aliases, so
-`tool_usage.<name>` stays the one address everyone already uses.
+`tool_usage.<name>` stays the one address everyone already uses. The journal file itself is
+named by the one rule `tool_usage_journal_path` — an explicit path, then `TOOL_USAGE_FILE`,
+then the default — so no reader or writer derives it a second time.
 """
 import json
 import os
@@ -35,6 +37,17 @@ TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
 # count as the same tool.
 TOOL_USAGE_LAYER_PREFIX = 'clacoto.'
 
+
+def tool_usage_journal_path(path: str = '') -> Path:
+    """The legacy usage journal file: an explicit path, the `TOOL_USAGE_FILE` environment, then the default.
+
+    Search: usage journal path, resolve the journal file, TOOL_USAGE_FILE default.
+
+    The one rule every reader and writer uses — the argument wins, then the environment,
+    then `~/.cache/tool_usage/usage.jsonl` (`TOOL_USAGE_FILE`). A caller that names a path
+    takes it as-is; the environment and the default are read at call time.
+    """
+    return Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
 
 def tool_usage_journal_event_live(event: dict) -> bool:
     """Whether a journal event is live work (counts toward decisions and the weak-query stats).
@@ -108,7 +121,7 @@ def tool_usage_journal_load(path: str = '', days: int = 0, project: str = '') ->
 
     Search: journal events in order with filters, read the usage journal by days and project, load tool usage events
     """
-    target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+    target = tool_usage_journal_path(path)
     events = _usage_legacy_load(target, days, project)
     if path or os.environ.get('CLACOTO_JOURNAL_READ') == '0':
         return events

@@ -29,7 +29,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from clacoto.tool_.tool_usage import TOOL_USAGE_FILE, TOOL_USAGE_SERVICE_PREFIXES
+from clacoto.tool_.tool_usage import TOOL_USAGE_SERVICE_PREFIXES
+from clacoto.tool_.tool_usage_journal import tool_usage_journal_path
 
 # How many bytes of the journal tail to read: the session table calls the count once per ~2 s,
 # the journal grows without end — old records do not belong to live sessions.
@@ -114,8 +115,8 @@ def tool_usage_session_overall(path: str = '', days: int = TOOL_USAGE_SESSION_DA
 
 
 def _tool_usage_session_target(path: str) -> Path:
-    # The journal file: the argument, the environment, then the default — one rule for every reader.
-    return Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+    # The journal file: the argument, the environment, then the default — the leaf's one rule.
+    return tool_usage_journal_path(path)
 
 
 def _tool_usage_session_journal_stamp(path: str):

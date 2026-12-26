@@ -82,7 +82,8 @@ from clacoto.clacoto.clacoto_journal import _clacoto_journal_synthetic_origin_en
 # events (the graduation report among them). Re-imported here under the frozen names (the same
 # stance as the journal re-exports above) so every existing `tool_usage.<name>` importer keeps the
 # very same objects; the hub keeps the writer half (`tool_usage_log`) and the reports.
-from clacoto.tool_.tool_usage_journal import (TOOL_USAGE_FILE, TOOL_USAGE_LAYER_PREFIX)
+from clacoto.tool_.tool_usage_journal import (TOOL_USAGE_FILE, TOOL_USAGE_LAYER_PREFIX,
+                                              tool_usage_journal_path)
 from clacoto.tool_.tool_usage_journal import _usage_merge_key
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_event_live as tool_usage_event_live
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_load as tool_usage_load
@@ -352,7 +353,7 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     if not path and 'PYTEST_CURRENT_TEST' in os.environ and not os.environ.get('TOOL_USAGE_FILE'):
         return False  # tests do not write the real journal: an explicit `path` or TOOL_USAGE_FILE — allowed
     try:
-        target = Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+        target = tool_usage_journal_path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         # The session number to reconcile by — from the command environment (`tool_usage_session_id`):
         # the Bash hook and `cct` take it the same way; by it the session table counts the session's
@@ -720,7 +721,7 @@ def _main(argv=None) -> int:
             print('\n' + result['task'])
         return 0
     if a.pending:
-        target = Path(a.file or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
+        target = tool_usage_journal_path(a.file)
         mtime = target.stat().st_mtime if target.is_file() else 0
         info = dec['pending_info'](events, inventory, signals, state, a.days, scope, a.jaccard,
                                    journal_mtime=mtime, with_synthetic=a.with_synthetic,
