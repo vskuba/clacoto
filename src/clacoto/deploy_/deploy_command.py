@@ -209,6 +209,17 @@ def deploy_command_step_row(res, step, started, result, detail='', reason='', er
 
 
 
+def deploy_command_phase(res, name: str, fn, *args) -> None:
+    """Run one phase; a refusal becomes a `fail` row before it stops the run."""
+    started = time.monotonic()
+    try:
+        fn(*args)
+    except RuntimeError as err:
+        deploy_command_step_row(res, name, started, 'fail', str(err).splitlines()[0],
+             reason='error', error=deploy_command_first_line(str(err)))
+        raise
+
+
 def deploy_command_check_run(argv: list, cwd: Path, env: dict) -> tuple:
     """One check command through the shared runner; timeout stays a failure with its output."""
     return _check_run(argv, cwd, env)

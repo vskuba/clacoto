@@ -7,6 +7,9 @@ from pathlib import Path
 
 from clacoto_tools.git_.git_command import git_command_ask
 from clacoto_tools.git_.git_ref import git_ref_ahead_shas, git_ref_default_branch, git_ref_exists
+import time
+from clacoto.deploy_.deploy_command import deploy_command_first_line, deploy_command_step_row
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 
@@ -43,7 +46,14 @@ def pipeline_step_refs(run) -> str:
 
     Search: refs step, expand refs.
     """
-    run.shas, run.notes = _expand_refs(run.main, run.res['default'], run.refs)
+    try:
+        run.shas, run.notes = _expand_refs(run.main, run.res['default'], run.refs)
+    except RuntimeError as err:
+        deploy_command_step_row(run.res, 'pick', time.monotonic(), 'fail', str(err),
+             reason='ref_expand', error=deploy_command_first_line(str(err)))
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
     return ''
 
 

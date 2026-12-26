@@ -32,6 +32,7 @@ from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto_tools.tests_.tests_budget import TESTS_BUDGET_FULL_ENV, tests_budget_memory_mib
 from clacoto_tools.tests_.tests_lint import TESTS_LINT_FILE, tests_lint_declared
+from clacoto.pipeline_.pipeline import PipelineStop
 
 # The per-repo check profile path and the check steps in run order.
 DEPLOY_INTEGRATE_PROFILE = '.clacoto/dsh.json'
@@ -95,7 +96,20 @@ def pipeline_step_checks(run) -> str:
 
     Search: checks step, precheck lint test smoke.
     """
-    _checks(run.res, run.main, run.profile, run.no_smoke, run.base, fast=run.fast)
+    if run.checked_tree and deploy_git_need(run.res['worktree'], 'rev-parse', 'HEAD^{tree}') == run.checked_tree:
+        deploy_command_step_row(run.res, 'checks', time.monotonic(), 'skip',
+             'exactly this state passed the release check')
+        run.skip_dependent_downstream = True
+        return ''
+    try:
+        _checks(run.res, run.main, run.profile, run.no_smoke, run.base, fast=run.fast)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

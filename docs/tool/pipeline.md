@@ -21,6 +21,11 @@ halves (exit 1). Nothing is landed, pushed, switched or restarted, and the live 
 
 | Half | Step | What it does |
 |---|---|---|
+| landing | `pipeline_landing`, `PIPELINE_LANDING_STEPS` | the landing list: refs, worktree, pick, counters, checks, neighbours, identity, land, bump, verdict |
+| landing | `refs`, `pipeline_step_refs` | expand refs to commits and refuse merge commits |
+| landing | `worktree`, `pipeline_step_worktree` | reuse or create the stable integration worktree and align its scratch |
+| landing | `pick`, `pipeline_step_pick` | cherry-pick the resolved commits onto the integration branch |
+| landing | `counters`, `pipeline_step_counters` | the drift pass after the picks: counters, generated docs, goldens |
 | landing | `checks`, `pipeline_step_checks` | the profile checks in the worktree: precheck, lint, test, smoke |
 | landing | `dependent`, `pipeline_step_dependent` | extension tests against the integrated base |
 | landing | `downstream`, `pipeline_step_downstream` | the profile's downstream suites against the candidate build |
@@ -90,8 +95,9 @@ keeps the shape of the files.
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          281efa29
+page          bc6b67f1
 pipeline      4adf0aca  unverified
+pipeline_landing d849718a  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
 pipeline_step_builder 54abce3b  unverified
@@ -99,6 +105,7 @@ pipeline_step_bump 01db2e54  unverified
 pipeline_step_checker 2f245c9e  unverified
 pipeline_step_checks 5285bb9a  unverified
 pipeline_step_cleanup eabf0899  unverified
+pipeline_step_counters 612c042b  unverified
 pipeline_step_data 15ff701d  unverified
 pipeline_step_dependent 4c56249e  unverified
 pipeline_step_downstream 3203ac79  unverified
@@ -109,13 +116,16 @@ pipeline_step_landing f65303d1  unverified
 pipeline_step_live 64ed1b5b  unverified
 pipeline_step_lock 60d71df8  unverified
 pipeline_step_manifest 4b72f216  unverified
+pipeline_step_pick c7dbfe9a  unverified
 pipeline_step_publish aa702ffc  unverified
+pipeline_step_refs d5e15bf2  unverified
 pipeline_step_restart facfe664  unverified
 pipeline_step_rollback c8285730  unverified
 pipeline_step_services 2af8173b  unverified
 pipeline_step_switch 3052faaa  unverified
 pipeline_step_verdict 5b8b5646  unverified
 pipeline_step_versions b7f1dbd8  unverified
+pipeline_step_worktree 66c16730  unverified
 pipeline_switch 39658390  unverified
 pipeline_switch_time b5d79b1d  unverified
 -->

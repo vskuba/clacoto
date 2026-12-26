@@ -18,6 +18,8 @@ from clacoto_tools.git_.git_ref import (
     git_ref_reset_hard,
 )
 from clacoto_tools.git_.git_worktree import git_worktree_create, git_worktree_reuse
+from clacoto.deploy_.deploy_command import deploy_command_phase
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 
@@ -27,7 +29,15 @@ def pipeline_step_worktree(run) -> str:
 
     Search: worktree step, integration worktree.
     """
-    _worktree(run.res, run.main, run.base_tip, run.shas, run.profile)
+    try:
+        deploy_command_phase(run.res, 'worktree', _worktree, run.res, run.main, run.base_tip, run.shas, run.profile)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

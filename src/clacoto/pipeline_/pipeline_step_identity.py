@@ -7,6 +7,8 @@ import time
 
 from clacoto.deploy_.deploy_command import deploy_command_step_row
 from clacoto_tools.git_.git_commit import git_commit_ahead
+from clacoto.deploy_.deploy_command import deploy_command_phase
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 def pipeline_step_identity(run) -> str:
@@ -14,7 +16,15 @@ def pipeline_step_identity(run) -> str:
 
     Search: identity step, profile identity check.
     """
-    _identity(run.res, run.profile)
+    try:
+        deploy_command_phase(run.res, 'identity', _identity, run.res, run.profile)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

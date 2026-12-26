@@ -24,6 +24,8 @@ import clacoto.deploy_.deploy_command as dc
 from clacoto.pipeline_ import pipeline_step_bump as bump_step
 from clacoto.pipeline_ import pipeline_step_land as land_step
 from clacoto.pipeline_ import pipeline_step_checks as checks_step
+from clacoto.pipeline_ import pipeline_step_dependent as dependent_step
+from clacoto.pipeline_ import pipeline_step_counters as counters_step
 from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_ import deploy_workdirs as wd
 from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
@@ -1533,7 +1535,7 @@ def test_fast_selector_works_in_a_bare_repo(tmp_path, monkeypatch):
     selection skips the test step instead of running the whole suite."""
     repo = _base_repo(tmp_path)
     _profile(repo, test='true')
-    monkeypatch.setattr(di, 'project_setup_python', lambda root: sys.executable)
+    monkeypatch.setattr(checks_step, 'project_setup_python', lambda root: sys.executable)
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
@@ -1548,8 +1550,8 @@ def test_the_landing_leaves_the_interpreter_to_the_launcher(tmp_path, monkeypatc
     repo = _base_repo(tmp_path)
     _profile(repo, test='true')
     monkeypatch.setenv('CLAUDE_PLUGIN_OPTION_PYTHON', '/nowhere/python')
-    asked, real = [], di.deploy_baseland_launch
-    monkeypatch.setattr(di, 'deploy_baseland_launch', lambda *a, **k: (
+    asked, real = [], checks_step.deploy_baseland_launch
+    monkeypatch.setattr(checks_step, 'deploy_baseland_launch', lambda *a, **k: (
         asked.append(k) or real(*a, **k)))
 
     _run(repo, ['HEAD'], tmp_path)
@@ -1985,7 +1987,7 @@ def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
 def test_batch_lands_two_branches_with_one_counters_commit(tmp_path, monkeypatch):
     """The card's shape: both branches bump the same level, each freezes its own name — the
     batch lands the union with max+1, committed once, in a single suite cycle."""
-    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    monkeypatch.setattr(dependent_step, 'deploy_dependent_plans', lambda: [])
     repo = _counters_repo(tmp_path)
     _profile(repo)
     _counters_branch(repo, 'left', level=6, names=('a:one', 'a:two', 'a:left'))
@@ -1999,7 +2001,7 @@ def test_batch_lands_two_branches_with_one_counters_commit(tmp_path, monkeypatch
     assert 'CLACOTO_API_LEVEL = 7' in api                        # max(6, 6) + 1
     assert "'a:left'," in api and "'a:right'," in api            # the union
     subjects = _git(repo, 'log', '--format=%s', 'master')
-    assert subjects.count(di.DEPLOY_COUNTERS_COMMIT_MARK) == 1
+    assert subjects.count(counters_step.DEPLOY_COUNTERS_COMMIT_MARK) == 1
     counters = next(one for one in res['steps'] if one['step'] == 'counters')
     assert counters['result'] == 'ok' and 'CLACOTO_API_LEVEL' in counters['detail']
 
@@ -2007,7 +2009,7 @@ def test_batch_lands_two_branches_with_one_counters_commit(tmp_path, monkeypatch
 def test_counters_commit_is_kept_on_a_rerun(tmp_path, monkeypatch):
     """A red run leaves the counters commit; the rerun keeps it, repairs to the same numbers
     and does not stack a second counters commit."""
-    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    monkeypatch.setattr(dependent_step, 'deploy_dependent_plans', lambda: [])
     repo = _counters_repo(tmp_path)
     # the branch froze a name and forgot the bump: the counters pass owns the level
     _counters_branch(repo, 'left', level=5, names=('a:one', 'a:two', 'a:left'))
@@ -2022,13 +2024,13 @@ def test_counters_commit_is_kept_on_a_rerun(tmp_path, monkeypatch):
     api = _git(res['worktree'], 'show', 'HEAD:src/clacoto/clacoto/clacoto_api.py')
     assert 'CLACOTO_API_LEVEL = 6' in api                        # one side, its own bump owns
     subjects = _git(res['worktree'], 'log', '--format=%s', f'{res["default"]}..HEAD')
-    assert subjects.count(di.DEPLOY_COUNTERS_COMMIT_MARK) <= 1
+    assert subjects.count(counters_step.DEPLOY_COUNTERS_COMMIT_MARK) <= 1
 
 
 def test_batch_runs_the_declared_golden_regeneration(tmp_path, monkeypatch):
     """`regen_goldens` in the profile runs after the picks; the goldens it rewrote land
     inside the counters commit of a batch that otherwise moves no counter."""
-    monkeypatch.setattr(di, 'deploy_dependent_plans', lambda: [])
+    monkeypatch.setattr(dependent_step, 'deploy_dependent_plans', lambda: [])
     repo = _counters_repo(tmp_path)
     (repo / 'golden').mkdir()
     _commit(repo, 'golden/dashboard.html', 'old\n', 'a golden file')
@@ -2090,8 +2092,8 @@ def test_run_timeout_keeps_partial_output_and_kills_the_process_group(monkeypatc
         assert kwargs['start_new_session'] is True
         return proc
 
-    monkeypatch.setattr(di.subprocess, 'Popen', fake_popen)
-    monkeypatch.setattr(di.os, 'killpg',
+    monkeypatch.setattr(dc.subprocess, 'Popen', fake_popen)
+    monkeypatch.setattr(dc.os, 'killpg',
                         lambda pid, sig: killed.append((pid, sig)))
     done = deploy_command_run(['fake'], cwd=tmp_path, timeout=0.4)
     assert done['timeout'] and done['rc'] is None

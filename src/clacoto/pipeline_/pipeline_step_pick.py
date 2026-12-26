@@ -13,6 +13,8 @@ from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.git_.git_commit import git_commit_patch_id, git_commit_patch_ids
 from clacoto_tools.git_.git_pick import git_pick_apply
 from clacoto_tools.git_.git_ref import git_ref_is_ancestor
+from clacoto.deploy_.deploy_command import deploy_command_phase
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 
@@ -22,7 +24,15 @@ def pipeline_step_pick(run) -> str:
 
     Search: pick step, cherry-pick resolved commits.
     """
-    _pick(run.res, run.main, run.shas, run.notes, run.profile)
+    try:
+        deploy_command_phase(run.res, 'pick', _pick, run.res, run.main, run.shas, run.notes, run.profile)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

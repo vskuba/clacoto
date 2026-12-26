@@ -14,8 +14,11 @@ from clacoto.deploy_.deploy_command import (
     deploy_command_first_line,
     deploy_command_step_row,
 )
+from clacoto.deploy_.deploy_dependent import deploy_dependent_plans  # noqa: F401 — the tests patch it
 from clacoto.deploy_.deploy_git import deploy_git_need
 from clacoto.deploy_.deploy_profile import deploy_profile_env
+from clacoto.deploy_.deploy_command import deploy_command_phase
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 def pipeline_step_dependent(run) -> str:
@@ -23,7 +26,17 @@ def pipeline_step_dependent(run) -> str:
 
     Search: dependent step, extension tests against integrated base.
     """
-    _dependent(run.res, run.main, run.base)
+    if run.skip_dependent_downstream:
+        return ''
+    try:
+        deploy_command_phase(run.res, 'dependent', _dependent, run.res, run.main, run.base)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

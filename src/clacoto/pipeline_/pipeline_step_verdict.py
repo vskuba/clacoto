@@ -4,6 +4,7 @@ Search: verdict keep checked commit, deploy verdict put, checked mark before pus
 Documentation: pipeline
 """
 from clacoto.deploy_.deploy_verdict import deploy_verdict_put
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 def pipeline_step_verdict(run) -> str:
@@ -11,7 +12,14 @@ def pipeline_step_verdict(run) -> str:
 
     Search: verdict step, checked mark for landed commit.
     """
-    _verdict(run.res, run.main)
+    if not run.land:
+        return ''
+    try:
+        _verdict(run.res, run.main)
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
+    run.verdict_done = True
     return ''
 
 

@@ -18,6 +18,8 @@ from clacoto.deploy_.deploy_matrix import deploy_matrix_downstream, deploy_matri
 from clacoto.deploy_.deploy_meta import deploy_meta_layer_src
 from clacoto.deploy_.deploy_profile import deploy_profile_env
 from clacoto.project.project_setup import project_setup_python
+from clacoto.deploy_.deploy_command import deploy_command_phase
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 def pipeline_step_downstream(run) -> str:
@@ -25,7 +27,17 @@ def pipeline_step_downstream(run) -> str:
 
     Search: downstream step, downstream suites against candidate.
     """
-    _downstream(run.res, run.main, run.profile, run.base)
+    if run.skip_dependent_downstream:
+        return ''
+    try:
+        deploy_command_phase(run.res, 'downstream', _downstream, run.res, run.main, run.profile, run.base)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

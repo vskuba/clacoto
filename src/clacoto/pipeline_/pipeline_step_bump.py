@@ -10,6 +10,7 @@ from clacoto.deploy_.deploy_command import deploy_command_first_line, deploy_com
 from clacoto.deploy_.deploy_version import DEPLOY_VERSION_PACKAGES, deploy_version_release, deploy_version_tag_declared
 from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.git_.git_command import git_command_run
+from clacoto.pipeline_.pipeline import PipelineStop
 
 _TOOLS_MEMBER_DIR = 'clacoto-tools'
 
@@ -21,7 +22,17 @@ def pipeline_step_bump(run) -> str:
 
     Search: bump step, post-land patch bump.
     """
-    _bump(run.res, run.main, run.profile, run.no_bump)
+    if not run.land:
+        return ''
+    try:
+        _bump(run.res, run.main, run.profile, run.no_bump)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

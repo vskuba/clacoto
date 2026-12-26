@@ -9,8 +9,12 @@ from pathlib import Path
 from clacoto.deploy_.deploy_command import DEPLOY_COMMAND_GIT_TIMEOUT, deploy_command_first_line, deploy_command_step_row
 from clacoto.deploy_.deploy_counters import DEPLOY_COUNTERS_COMMIT_MARK, deploy_counters_repair
 from clacoto.deploy_.deploy_git import deploy_git_commit_env
+from clacoto.pipeline_.pipeline_step_refs import _refs_tips
+from clacoto_tools.git_.git_ref import git_ref_ahead
 from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.git_.git_command import git_command_ask, git_command_need, git_command_run
+from clacoto.deploy_.deploy_command import deploy_command_phase
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 def pipeline_step_counters(run) -> str:
@@ -18,7 +22,17 @@ def pipeline_step_counters(run) -> str:
 
     Search: counters step, drift pass after picks.
     """
-    _counters_phase(run.res, run.main, run.profile, _refs_tips(run.main, run.res['default'], run.refs))
+    try:
+        deploy_command_phase(run.res, 'counters', _counters_phase, run.res, run.main, run.profile, _refs_tips(run.main, run.res['default'], run.refs))
+        # What a landing would bring, set before the checks and the bump read it.
+        run.res['ahead'] = git_ref_ahead(run.res['worktree'], run.res['default'])
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 

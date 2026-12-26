@@ -9,6 +9,9 @@ from pathlib import Path
 from clacoto.deploy_.deploy_command import deploy_command_step_row
 from clacoto_tools.git_.git_command import git_command_ask
 from clacoto_tools.git_.git_ref import git_ref_branch, git_ref_fast_forward, git_ref_rev_parse
+from clacoto.deploy_.deploy_git import deploy_git_need
+from clacoto.deploy_.deploy_command import deploy_command_phase
+from clacoto.pipeline_.pipeline import PipelineStop
 
 
 def pipeline_step_land(run) -> str:
@@ -16,7 +19,20 @@ def pipeline_step_land(run) -> str:
 
     Search: land step, fast-forward default branch.
     """
-    _land(run.res, run.main, run.base_tip)
+    if not run.land:
+        run.res['head'] = deploy_git_need(run.res['worktree'], 'rev-parse', 'HEAD')
+        deploy_command_step_row(run.res, 'land', time.monotonic(), 'skip',
+             f'not requested; {run.res["branch"]} at {run.res["head"][:12]}')
+        return ''
+    try:
+        deploy_command_phase(run.res, 'land', _land, run.res, run.main, run.base_tip)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
     return ''
 
 
