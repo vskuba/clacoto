@@ -19,9 +19,11 @@ from packaging.version import Version
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
 from clacoto.deploy_.deploy_plugin import (deploy_plugin_installed_info, deploy_plugin_registry_file)
 from clacoto.deploy_.deploy_command import DEPLOY_COMMAND_TOOL_TIMEOUT
+from clacoto.deploy_.deploy_git import (
+    deploy_git_head,
+    deploy_git_source,
+)
 from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_git_head,
-    deploy_integrate_shared_git_source,
     deploy_integrate_shared_normalize_name,
     deploy_integrate_shared_number,
     deploy_integrate_shared_project,
@@ -617,7 +619,7 @@ def _ship_registry_entries(claude_home=None, known_names=()):
             commit = str(entry.get('gitCommitSha') or '').strip()
             source = _ship_installed_source(home, key, root, marketplaces)
             if not commit:
-                commit = deploy_integrate_shared_git_head(root if root is not None else Path(source))
+                commit = deploy_git_head(root if root is not None else Path(source))
             entries.append({'row': {'name': name, 'version': version, 'source': source,
                                     'commit': commit, 'plugin_copy': True},
                             'root': root, 'key': key, 'entry': entry})
@@ -645,7 +647,7 @@ def _ship_marketplaces(home):
 
 def _ship_installed_source(home, key, root, marketplaces):
     if root is not None:
-        remote = deploy_integrate_shared_git_source(root)
+        remote = deploy_git_source(root)
         if remote:
             return remote
     marketplace = str(key).split('@', 1)[1] if '@' in str(key) else ''
@@ -661,10 +663,10 @@ def _ship_installed_source(home, key, root, marketplaces):
                 return str(source['url'])
             if kind == 'directory' and source.get('path'):
                 path = Path(str(source['path'])).expanduser()
-                return deploy_integrate_shared_git_source(path) or str(path)
+                return deploy_git_source(path) or str(path)
         if location:
             path = Path(str(location)).expanduser()
-            remote = deploy_integrate_shared_git_source(path)
+            remote = deploy_git_source(path)
             if remote:
                 return remote
     return str(root) if root is not None else ''

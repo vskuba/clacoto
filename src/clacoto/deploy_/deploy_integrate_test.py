@@ -31,14 +31,16 @@ from clacoto.deploy_.deploy_command import (
     deploy_command_run,
     deploy_command_tail,
 )
+from clacoto.deploy_.deploy_git import (
+    deploy_git_commit_env,
+    deploy_git_head,
+    deploy_git_source,
+)
 from clacoto.deploy_.deploy_integrate import (
     deploy_integrate,
     deploy_integrate_format,
     deploy_integrate_profile,
-    deploy_integrate_shared_commit_env,
     deploy_integrate_shared_fill,
-    deploy_integrate_shared_git_head,
-    deploy_integrate_shared_git_source,
     deploy_integrate_shared_normalize_name,
     deploy_integrate_shared_number,
     deploy_integrate_shared_project,
@@ -2122,8 +2124,8 @@ def test_shared_git_state_and_profile_fill(tmp_path):
     """Git head/source/remote state and the profile token vocabulary read a real temp repo."""
     repo, remote = _make_repo(tmp_path, name='shared')
     head = _git(repo, 'rev-parse', 'master')
-    assert deploy_integrate_shared_git_head(repo) == head
-    assert deploy_integrate_shared_git_source(repo) == str(remote)
+    assert deploy_git_head(repo) == head
+    assert deploy_git_source(repo) == str(remote)
     name, url, sha, error = deploy_integrate_shared_remote_state(repo, 'master')
     assert name == 'origin' and url == str(remote) and sha == head and not error
     profile = deploy_integrate_shared_project(repo)[0]
@@ -2132,7 +2134,7 @@ def test_shared_git_state_and_profile_fill(tmp_path):
     fill = deploy_integrate_shared_fill(repo, tmp_path)
     assert fill['repo'] == str(repo) and fill['worktree'] == str(tmp_path)
     assert fill['python'] and fill['layer_src']
-    env = deploy_integrate_shared_commit_env(repo, {'identity_email': 'a@example.com',
+    env = deploy_git_commit_env(repo, {'identity_email': 'a@example.com',
                                               'identity_name': 'A'})
     assert env['GIT_AUTHOR_EMAIL'] == env['GIT_COMMITTER_EMAIL'] == 'a@example.com'
     assert env['GIT_AUTHOR_NAME'] == env['GIT_COMMITTER_NAME'] == 'A'

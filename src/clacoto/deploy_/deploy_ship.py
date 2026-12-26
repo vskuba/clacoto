@@ -29,12 +29,12 @@ from clacoto.deploy_.deploy_command import (
     deploy_command_run,
     deploy_command_tail,
 )
+from clacoto.deploy_.deploy_git import deploy_git_need
 from clacoto.deploy_.deploy_integrate import (
     deploy_integrate,
     deploy_integrate_format,
     deploy_integrate_profile,
     deploy_integrate_shared_fill,
-    deploy_integrate_shared_git,
     deploy_integrate_shared_remote_state,
     deploy_integrate_shared_remote_url,
 )

@@ -20,10 +20,12 @@ from clacoto.deploy_.deploy_command import (
     deploy_command_run,
     deploy_command_tail,
 )
+from clacoto.deploy_.deploy_git import (
+    deploy_git_commit_env,
+    deploy_git_need,
+)
 from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_commit_env,
     deploy_integrate_shared_fill,
-    deploy_integrate_shared_git,
     deploy_integrate_shared_repo_urls,
     deploy_integrate_shared_url_matches,
 )
@@ -236,12 +238,12 @@ def _ship_pin_consumer(plan, new_rev, log):
                     f'{deploy_command_tail(done["out"], 1)}')
             log.write(f'# pins {consumer.name}: regen_goldens ok')
         if git_command_ask(worktree, 'status', '--porcelain'):
-            deploy_integrate_shared_git(worktree, 'add', '-A')
+            deploy_git_need(worktree, 'add', '-A')
             done = deploy_command_run(
                 ['git', '-C', str(worktree), 'commit', '-m',
                  f'chore: bump pins to {new_rev[:12]}'],
                 cwd=worktree,
-                env=deploy_integrate_shared_commit_env(worktree, profile),
+                env=deploy_git_commit_env(worktree, profile),
                 log=log,
                 timeout=DEPLOY_COMMAND_GIT_TIMEOUT,
             )

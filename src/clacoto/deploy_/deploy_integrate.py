@@ -197,6 +197,7 @@ from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN, deplo
                                             deploy_baseland_repo, deploy_baseland_sha)
 from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
                                               deploy_dependent_plans)
+from clacoto.deploy_.deploy_git import deploy_git_commit_env, deploy_git_need, deploy_git_pick_env
 from clacoto.deploy_.deploy_command import (
     DEPLOY_COMMAND_GIT_TIMEOUT,
     DEPLOY_COMMAND_TIMEOUT,
@@ -358,7 +359,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         deploy_workdirs_guard(base / f'{name}-land', tool='deploy_integrate')
         res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)
-        base_tip = _git(main, 'rev-parse', res['default'])
+        base_tip = deploy_git_need(main, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
         started = time.monotonic()
         try:
@@ -374,7 +375,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         # What a landing would bring: kept picks and fresh ones alike — the report must
         # always show every commit the branch carries over the default branch.
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
-        if checked_tree and _git(res['worktree'], 'rev-parse', 'HEAD^{tree}') == checked_tree:
+        if checked_tree and deploy_git_need(res['worktree'], 'rev-parse', 'HEAD^{tree}') == checked_tree:
             deploy_command_step_row(res, 'checks', time.monotonic(), 'skip',
                  'exactly this state passed the release check')
         else:
@@ -389,7 +390,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             _gc_logs(res, base)
             groomed = True
         else:
-            res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
+            res['head'] = deploy_git_need(res['worktree'], 'rev-parse', 'HEAD')
             deploy_command_step_row(res, 'land', time.monotonic(), 'skip',
                  f'not requested; {res["branch"]} at {res["head"][:12]}')
         res['ok'] = True
@@ -457,7 +458,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
         deploy_workdirs_guard(base / f'{main.name}-land', tool='deploy_integrate')
         res['source_branches'] = _source_branches(main, refs)
         res['default'] = git_ref_default_branch(main)
-        base_tip = _git(main, 'rev-parse', res['default'])
+        base_tip = deploy_git_need(main, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
         started = time.monotonic()
         try:
@@ -484,7 +485,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
             _gc_logs(res, base)
             groomed = True
         else:
-            res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
+            res['head'] = deploy_git_need(res['worktree'], 'rev-parse', 'HEAD')
             deploy_command_step_row(res, 'land', time.monotonic(), 'skip',
                  f'not requested; {res["branch"]} at {res["head"][:12]}')
         res['ok'] = not res['skipped'] and not res['culprits']
@@ -648,11 +649,6 @@ def deploy_integrate_gc(repo, worktree_root='', claude_home='') -> dict:
 
 
 
-def deploy_integrate_shared_git(repo, *args, env=None, timeout=DEPLOY_COMMAND_GIT_TIMEOUT):
-    """One git command whose answer is needed; a refusal raises with git's own words.
-
-Search: shared deploy helper git, shared deploy deploy_integrate_shared_git."""
-    return git_command_need(repo, *args, env=env, timeout=timeout)
 
 
 def deploy_integrate_shared_layer_src() -> str:
@@ -671,20 +667,6 @@ Search: shared deploy helper fill, shared deploy deploy_integrate_shared_fill.""
             'layer_src': deploy_integrate_shared_layer_src()}
 
 
-def deploy_integrate_shared_commit_env(root, profile):
-    """The commit environment: the profile identity as author and committer when it is set.
-
-Search: shared deploy helper commit env, shared deploy deploy_integrate_shared_commit_env."""
-    env = dict(os.environ)
-    email = str(profile.get('identity_email') or '').strip()
-    if email:
-        name = (str(profile.get('identity_name') or '').strip()
-                or git_command_ask(root, 'config', 'user.name')
-                or email.split('@')[0])
-        env['GIT_AUTHOR_NAME'] = env['GIT_COMMITTER_NAME'] = name
-        env['GIT_AUTHOR_EMAIL'] = env['GIT_COMMITTER_EMAIL'] = email
-        return env
-    return env
 
 
 
@@ -739,28 +721,8 @@ Search: shared deploy helper project, shared deploy deploy_integrate_shared_proj
     return project, tool_project
 
 
-def deploy_integrate_shared_git_source(path):
-    """The origin URL of a local git checkout, or '' when it is not one.
-
-Search: shared deploy helper git source, shared deploy deploy_integrate_shared_git_source."""
-    try:
-        path = Path(path)
-        return ((git_command_ask(path, 'remote', 'get-url', 'origin') or '').strip()
-                if (path / '.git').exists() else '')
-    except Exception:                            # noqa: BLE001 — a source probe is best effort
-        return ''
 
 
-def deploy_integrate_shared_git_head(path):
-    """The HEAD commit of a local git checkout, or ''.
-
-Search: shared deploy helper git head, shared deploy deploy_integrate_shared_git_head."""
-    try:
-        path = Path(path)
-        return ((git_command_ask(path, 'rev-parse', 'HEAD') or '').strip()
-                if (path / '.git').exists() else '')
-    except Exception:                            # noqa: BLE001 — a source probe is best effort
-        return ''
 
 
 def deploy_integrate_shared_remote_state(main, default, log=None):
@@ -993,7 +955,7 @@ def _worktree(res: dict, main: Path, base_tip: str, shas: list, profile: dict) -
     else:
         git_worktree_create(main, wt, res['branch'], res['default'])
         detail = 'created'
-    if _git(wt, 'rev-parse', 'HEAD') == base_tip:
+    if deploy_git_need(wt, 'rev-parse', 'HEAD') == base_tip:
         detail += f', at {res["default"]} {base_tip[:12]}'
     else:
         detail += ', ' + _align_scratch(res, wt, base_tip, shas, profile)
@@ -1017,7 +979,7 @@ def _align_scratch(res: dict, wt: Path, base_tip: str, shas: list, profile: dict
         git_ref_fast_forward(wt, res['default'])
         return f'fast-forwarded to {res["default"]} {base_tip[:12]}'
     own = [one for one in ahead
-           if _git(wt, 'show', '-s', '--format=%s', one).startswith(DEPLOY_COUNTERS_COMMIT_MARK)]
+           if deploy_git_need(wt, 'show', '-s', '--format=%s', one).startswith(DEPLOY_COUNTERS_COMMIT_MARK)]
     foreign = [one for one in ahead if one not in own]
     ids = git_commit_patch_ids(wt, [*ahead, *shas])
     want = {ids[one] for one in shas if ids.get(one)}
@@ -1031,9 +993,9 @@ def _align_scratch(res: dict, wt: Path, base_tip: str, shas: list, profile: dict
     if not git_ref_is_ancestor(wt, res['default']):
         # The default moved under the kept picks — replay them onto its new tip; a replay that
         # conflicts is not worth arguing about: reset, the pick step redoes them in order.
-        fork = _git(wt, 'merge-base', res['default'], 'HEAD')
+        fork = deploy_git_need(wt, 'merge-base', res['default'], 'HEAD')
         rc, _, _ = git_command_run(wt, 'rebase', '--onto', base_tip, fork,
-                                   env=_pick_env(wt, profile))
+                                   env=deploy_git_pick_env(wt, profile))
         if rc != 0:
             git_command_ask(wt, 'rebase', '--abort')
             git_ref_reset_hard(wt, res['default'])
@@ -1050,7 +1012,7 @@ def _align_scratch(res: dict, wt: Path, base_tip: str, shas: list, profile: dict
 
 def _commits_note(wt, shas) -> str:
     """The commits as `'<sha> <subject>'`, joined — what a reset dropped, named one by one."""
-    return '; '.join(_git(wt, 'show', '-s', '--format=%h %s', one)[:90] for one in shas)
+    return '; '.join(deploy_git_need(wt, 'show', '-s', '--format=%h %s', one)[:90] for one in shas)
 
 
 def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None:
@@ -1061,7 +1023,7 @@ def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None
     started = time.monotonic()
     wt = res['worktree']
     kept_ids = {one for one in git_commit_patch_ids(wt, res['kept']).values() if one}
-    env = _pick_env(wt, profile)
+    env = deploy_git_pick_env(wt, profile)
     python = project_setup_python(str(main))
     picked = []
     for sha in shas:
@@ -1133,13 +1095,13 @@ def _batch_cycle(res: dict, main: Path, groups: list, notes: list, profile: dict
     skipped_before = len(res['skipped'])
     kept_ids = ({one for one in git_commit_patch_ids(wt, res['kept']).values() if one}
                 if not fresh else set())
-    env = _pick_env(wt, profile)
+    env = deploy_git_pick_env(wt, profile)
     python = project_setup_python(str(main))
     picked = []
     for grp in groups:
         if not grp['shas']:
             continue
-        mark = _git(wt, 'rev-parse', 'HEAD')
+        mark = deploy_git_need(wt, 'rev-parse', 'HEAD')
         own = []
         try:
             for sha in grp['shas']:
@@ -1175,7 +1137,7 @@ def _batch_cycle(res: dict, main: Path, groups: list, notes: list, profile: dict
         _downstream(res, main, profile, base)
     except RuntimeError as err:
         return str(err)
-    res['green_tip'] = _git(wt, 'rev-parse', 'HEAD')
+    res['green_tip'] = deploy_git_need(wt, 'rev-parse', 'HEAD')
     return None
 
 
@@ -1252,7 +1214,7 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     if not (got['changes'] or got['regenerated'] or dirty):
         deploy_command_step_row(res, 'counters', started, 'skip', 'the counters agree with the default branch')
         return
-    env = _commit_env(wt, profile)
+    env = deploy_git_commit_env(wt, profile)
     git_command_need(wt, 'add', '-A', env=env)
     commit = ''
     if git_command_run(wt, 'diff', '--cached', '--quiet', env=env,
@@ -1267,21 +1229,8 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     deploy_command_step_row(res, 'counters', started, 'ok', '; '.join(bits) or 'the tree was refreshed')
 
 
-def _commit_env(wt, profile: dict) -> dict:
-    """The commit environment: the profile identity as author AND committer when it is set."""
-    return deploy_integrate_shared_commit_env(wt, profile)
 
 
-def _pick_env(wt: str, profile: dict) -> dict:
-    """The cherry-pick environment: the profile identity as committer when it is set."""
-    env = dict(os.environ)
-    email = str(profile.get('identity_email') or '').strip()
-    if email:
-        env['GIT_COMMITTER_EMAIL'] = email
-        env['GIT_COMMITTER_NAME'] = (str(profile.get('identity_name') or '').strip()
-                                     or config_root_git(wt, 'config', 'user.name')
-                                     or email.split('@')[0])
-    return env
 
 
 def _integrate_json_findings(out: str):
@@ -1397,7 +1346,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         scope = ''
         full_run = name == 'test'
         if name == 'test' and fast:
-            changed = _git(wt, 'diff', '--name-only', f'{res["default"]}..HEAD').splitlines()
+            changed = deploy_git_need(wt, 'diff', '--name-only', f'{res["default"]}..HEAD').splitlines()
             docs_only = deploy_batch_docs_only(changed)
             if docs_only and not _declared_lints(wt):
                 # The fast lane's end: a docs/assets-only change has nothing for the suite to
@@ -1469,7 +1418,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             matrix_result = deploy_matrix_deps_run(
                 wt, profile, profile.get('test') or '{python} -m pytest -q',
                 fill=fill, env=step_env,
-                base_sha=res.get('base_sha') or _git(main, 'rev-parse', res['default']),
+                base_sha=res.get('base_sha') or deploy_git_need(main, 'rev-parse', res['default']),
                 land_root=Path(wt).parent / f'{res["repo"]}-land',
                 fallback_python=launch['python'], timeout=deploy_command_check_timeout())
             rc = 0 if matrix_result['ok'] else 1
@@ -1511,7 +1460,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         base_note = ''
         if name == 'test' and base_dep and launch.get('base_sha'):
             base_repo = Path(launch['base_repo'])
-            base_branch = _git(base_repo, 'rev-parse', '--abbrev-ref', 'HEAD') or 'HEAD'
+            base_branch = deploy_git_need(base_repo, 'rev-parse', '--abbrev-ref', 'HEAD') or 'HEAD'
             res['base_sha'] = launch['base_sha']
             res['base_branch'] = base_branch
             res['base_repo'] = str(base_repo)
@@ -1595,7 +1544,7 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
              'no extension names test files in [tool.clacoto.tests]')
         return
     wt = Path(res['worktree'])
-    base_sha = _git(wt, 'rev-parse', 'HEAD')
+    base_sha = deploy_git_need(wt, 'rev-parse', 'HEAD')
     env = deploy_profile_env()
     bus = Path(f'/run/user/{os.getuid()}/bus')
     if not env.get('DBUS_SESSION_BUS_ADDRESS') and bus.exists():
@@ -1673,8 +1622,8 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
         got = deploy_matrix_downstream_run(
             wt, specs, fill=fill, env=env,
             base_sha=(res.get('base_sha')
-                      or _git(main, 'rev-parse', res['default'])),
-            candidate_ref=_git(wt, 'rev-parse', 'HEAD'),
+                      or deploy_git_need(main, 'rev-parse', res['default'])),
+            candidate_ref=deploy_git_need(wt, 'rev-parse', 'HEAD'),
             land_root=Path(wt).parent / f'{res["repo"]}-land',
             fallback_python=project_setup_python(str(main)),
             timeout=deploy_command_check_timeout())
@@ -2091,9 +2040,6 @@ def _gc_format(res: dict) -> str:
     return '\n'.join(lines)
 
 
-def _git(repo, *args, env=None) -> str:
-    """A git command whose answer is needed; a refusal raises with git's own words."""
-    return deploy_integrate_shared_git(repo, *args, env=env, timeout=DEPLOY_COMMAND_GIT_TIMEOUT)
 
 
 _run_seq = itertools.count(1)
