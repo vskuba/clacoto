@@ -1,6 +1,7 @@
 """The `instead` precheck rule: one check, one answer.
 
 Search: instead precheck rule, own code on top of the shared layer.
+Documentation: deploy_precheck
 """
 from clacoto.tool_.tool_instead import tool_instead
 from pathlib import Path

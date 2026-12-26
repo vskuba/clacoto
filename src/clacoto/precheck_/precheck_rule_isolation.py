@@ -1,6 +1,7 @@
 """The `isolation` precheck rule: one check, one answer.
 
 Search: isolation precheck rule, base isolation in conftest.
+Documentation: deploy_precheck
 """
 from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_drift
 from pathlib import Path

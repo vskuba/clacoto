@@ -1,6 +1,7 @@
 """The `surface` precheck rule: one check, one answer.
 
 Search: surface precheck rule, frozen surface import off the public face.
+Documentation: deploy_precheck
 """
 from clacoto.clacoto.code_.code_surface import code_surface_findings
 from pathlib import Path

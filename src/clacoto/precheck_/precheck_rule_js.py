@@ -1,6 +1,7 @@
 """The `js` precheck rule: one check, one answer.
 
 Search: js precheck rule, page module parse, node check.
+Documentation: deploy_precheck
 """
 from clacoto_tools.js_.js_check import js_check
 from clacoto_tools.file_.file_walk import file_walk

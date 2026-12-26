@@ -1,6 +1,7 @@
 """The `layers` precheck rule: one check, one answer.
 
 Search: layers precheck rule, core tools boundary.
+Documentation: deploy_precheck
 """
 from clacoto.clacoto.code_.code_deps import code_deps_is_test, code_deps_layers
 from clacoto.project.project import CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR, project_code_packages

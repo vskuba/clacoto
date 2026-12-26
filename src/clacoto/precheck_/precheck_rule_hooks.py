@@ -1,6 +1,7 @@
 """The `hooks` precheck rule: one check, one answer.
 
 Search: hooks precheck rule, registered hooks run on a made-up event.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_hooks import deploy_hooks
 from pathlib import Path

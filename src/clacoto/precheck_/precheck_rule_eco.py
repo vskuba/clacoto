@@ -1,6 +1,7 @@
 """The `eco` precheck rule: one check, one answer.
 
 Search: eco precheck rule, base naming a graduated extension.
+Documentation: deploy_precheck
 """
 from clacoto.clacoto.code_.code_eco import code_eco_reverse
 from clacoto.project.project import CLACOTO_TOOLS_DIR, PROJECT_LEGACY_TOOLS_DIR, project_code_packages

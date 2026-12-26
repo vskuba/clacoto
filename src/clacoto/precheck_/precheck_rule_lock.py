@@ -1,6 +1,7 @@
 """The `lock` precheck rule: one check, one answer.
 
 Search: lock precheck rule, pinned dependencies drift.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_lock import deploy_lock_drift
 from pathlib import Path

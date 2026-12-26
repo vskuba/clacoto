@@ -1,6 +1,7 @@
 """The `private` precheck rule: one check, one answer.
 
 Search: private precheck rule, traces of the private machine, public repository.
+Documentation: deploy_precheck
 """
 from clacoto.code_.code_private import (code_private_allow, code_private_allowed,
                                          code_private_file, code_private_tracked_files,

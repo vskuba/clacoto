@@ -135,8 +135,9 @@ if __package__ in (None, ''):
             sys.path.insert(0, _spot)
     import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_NOTE_SECTIONS,
+from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_NOTE_SECTIONS,
                                            DEPLOY_PRECHECK_ORDER, DEPLOY_PRECHECK_SHOW,
+                                           DEPLOY_PRECHECK_STOP,
                                            deploy_report_format as deploy_precheck_format,
                                            deploy_report_stopped as deploy_precheck_stopped)
 from clacoto.deploy_.deploy_verdict import deploy_verdict_put

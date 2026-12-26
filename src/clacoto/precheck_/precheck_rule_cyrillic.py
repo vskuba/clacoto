@@ -1,14 +1,15 @@
 """The `cyrillic` precheck rule: one check, one answer.
 
 Search: cyrillic precheck rule, latin identifiers, cyrillic dict keys.
+Documentation: deploy_precheck
 """
-from clacoto.code_.code_cyrillic import CODE_CYRILLIC_SKIP
+from clacoto.code_.code_cyrillic import CODE_CYRILLIC_SKIP, code_cyrillic
 from clacoto.code_.code_change import code_change_map, code_change_stops
 from clacoto.project.project import CLACOTO_ARTIFACT_DIRS, CLACOTO_DIR, CLACOTO_LEGACY_DIR
 from clacoto.tool_.tool_typo import tool_typo_cyrillic
 from pathlib import Path
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS
+from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_LOOK
 
 def precheck_rule_cyrillic(base: Path, going) -> list[dict]:
     """Cyrillic in code identifiers and dict keys: names in Latin, Russian in prose.
@@ -24,10 +25,10 @@ def precheck_rule_cyrillic(base: Path, going) -> list[dict]:
     ⚠ A foreign key (a scenario step name, a protocol field) is marked in code with
     `# cyrillic-key: reason` — a mark without a reason **remains** a finding.
     """
-    spots = [base / one for one in precheck_base.precheck_base_code_dir_names(base, *DEPLOY_PRECHECK_SRCS,
-                                                    DEPLOY_PRECHECK_HOOKS)]
+    spots = [base / one for one in precheck_base.precheck_base_code_dir_names(base, *precheck_base.DEPLOY_PRECHECK_SRCS,
+                                                    precheck_base.DEPLOY_PRECHECK_HOOKS)]
     if not spots:
-        return [precheck_base.precheck_base_note('cyrillic', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
+        return [precheck_base.precheck_base_note('cyrillic', f'{precheck_base.DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
     moved = code_change_map(base, precheck_base.precheck_base_base_ref(base)) or {}
 

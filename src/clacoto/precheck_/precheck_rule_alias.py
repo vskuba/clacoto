@@ -1,6 +1,7 @@
 """The `alias` precheck rule: one check, one answer.
 
 Search: alias precheck rule, deprecated alias registry, alias sites without rows.
+Documentation: deploy_precheck
 """
 import re
 from clacoto.clacoto.clacoto_alias import (clacoto_alias_expired, clacoto_alias_of,
@@ -11,7 +12,7 @@ from clacoto_tools.config_.config_env import CONFIG_ENV_VARS
 from clacoto_tools.file_.file_walk import file_walk
 from pathlib import Path
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS
+from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_LOOK
 
 def precheck_rule_alias(base: Path, going) -> list[dict]:
     """The deprecated-alias registry held to the tree: a site without a row, a row without a place.
@@ -51,8 +52,8 @@ def precheck_rule_alias(base: Path, going) -> list[dict]:
                     'what': f'`{row.old}` is past its remove_after ({row.remove_after}) — '
                             f'remove it or push the date'})
 
-    spots = [base / one for one in precheck_base.precheck_base_code_dir_names(base, *DEPLOY_PRECHECK_SRCS,
-                                                    DEPLOY_PRECHECK_HOOKS, 'scripts')]
+    spots = [base / one for one in precheck_base.precheck_base_code_dir_names(base, *precheck_base.DEPLOY_PRECHECK_SRCS,
+                                                    precheck_base.DEPLOY_PRECHECK_HOOKS, 'scripts')]
     root_py = base / 'clacoto_path.py'
     files = [one for spot in spots for one in file_walk(spot, ('.py',))]
     if root_py.is_file():

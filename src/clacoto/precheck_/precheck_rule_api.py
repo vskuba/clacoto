@@ -1,6 +1,7 @@
 """The `api` precheck rule: one check, one answer.
 
 Search: api precheck rule, frozen API names and level move together.
+Documentation: deploy_precheck
 """
 import ast
 import subprocess

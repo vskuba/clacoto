@@ -1,6 +1,7 @@
 """The `docs` precheck rule: one check, one answer.
 
 Search: docs precheck rule, generated docs blocks drift.
+Documentation: deploy_precheck
 """
 from clacoto.docs_.docs_blocks import (docs_blocks_drift, docs_blocks_layer_dir,
                                         docs_blocks_page_home_drift,

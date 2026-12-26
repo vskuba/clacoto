@@ -1,6 +1,7 @@
 """The `tools_face` precheck rule: one check, one answer.
 
 Search: tools_face precheck rule, frozen tools face, universal names modules.
+Documentation: deploy_precheck
 """
 import ast
 import subprocess

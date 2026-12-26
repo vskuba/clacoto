@@ -1,6 +1,7 @@
 """The `docs_lint` precheck rule: one check, one answer.
 
 Search: docs_lint precheck rule, documentation pattern stops.
+Documentation: deploy_precheck
 """
 from clacoto.docs_.docs_lint import DOCS_LINT_STOP, docs_lint, docs_lint_switch
 from pathlib import Path

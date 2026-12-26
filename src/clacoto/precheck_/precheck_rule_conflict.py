@@ -1,6 +1,7 @@
 """The `conflict` precheck rule: one check, one answer.
 
 Search: conflict precheck rule, merge markers left in files.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_conflict import deploy_conflict_findings
 from pathlib import Path

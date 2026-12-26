@@ -1,6 +1,7 @@
 """The `commits` precheck rule: one check, one answer.
 
 Search: commits precheck rule, commits ahead of upstream, author identity.
+Documentation: deploy_precheck
 """
 import os
 from clacoto.code_.code_cyrillic import CODE_CYRILLIC_RE

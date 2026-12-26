@@ -1,6 +1,7 @@
 """The `env` precheck rule: one check, one answer.
 
 Search: env precheck rule, env registry docs page drift.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_regen import deploy_regen_output
 from clacoto.docs_.docs_paths import docs_paths_page

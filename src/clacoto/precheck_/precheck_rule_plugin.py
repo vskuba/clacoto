@@ -1,6 +1,7 @@
 """The `plugin` precheck rule: one check, one answer.
 
 Search: plugin precheck rule, plugin manifest hooks skills.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_plugin import deploy_plugin_manifest_check
 from pathlib import Path

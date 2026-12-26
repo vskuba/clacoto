@@ -1,6 +1,7 @@
 """The `deploy_lint` precheck rule: one check, one answer.
 
 Search: deploy_lint precheck rule, repository rules land stage.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_lint import deploy_lint
 from pathlib import Path

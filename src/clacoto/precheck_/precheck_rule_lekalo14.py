@@ -1,6 +1,7 @@
 """The `lekalo14` precheck rule: one check, one answer.
 
 Search: lekalo14 precheck rule, declared patterns validators exceptions.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_lekalo14 import (deploy_lekalo14_command, deploy_lekalo14_faults,
                                               deploy_lekalo14_run)

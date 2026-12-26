@@ -185,7 +185,7 @@ def precheck_base_visibility_answer(base: Path):
     keyed by the base path plus the current `precheck_base_gh_visibility` object so a test's
     monkeypatched answer is never reused for another repository or fixture.
     """
-    key = (str(base), _gh_visibility)
+    key = (str(base), precheck_base_gh_visibility)
     if key not in PRECHECK_VISIBILITY_CACHE:
         answer = None
         for _attempt in range(3):  # the first ask plus two retries

@@ -1,6 +1,7 @@
 """The `memory` precheck rule: one check, one answer.
 
 Search: memory precheck rule, suite memory headroom, tests.memory journal.
+Documentation: deploy_precheck
 """
 import re
 from clacoto.clacoto.clacoto_journal import clacoto_journal_events

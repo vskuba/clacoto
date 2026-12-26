@@ -1,6 +1,7 @@
 """The `smoke` precheck rule: one check, one answer.
 
 Search: smoke precheck rule, live entry points broken.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_smoke import deploy_smoke
 from pathlib import Path

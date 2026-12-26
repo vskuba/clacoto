@@ -1,6 +1,7 @@
 """The `channels` precheck rule: one check, one answer.
 
 Search: channels precheck rule, hard-coded literal of another owner.
+Documentation: deploy_precheck
 """
 from clacoto.clacoto.code_.code_channel import code_channel_findings
 from pathlib import Path

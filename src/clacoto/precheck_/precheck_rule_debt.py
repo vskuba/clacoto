@@ -1,6 +1,7 @@
 """The `debt` precheck rule: one check, one answer.
 
 Search: debt precheck rule, lint debt ratchet, whole-tree rule counts grew.
+Documentation: deploy_precheck
 """
 import hashlib
 import json
@@ -11,7 +12,7 @@ from clacoto.clacoto.clacoto_journal import clacoto_journal_append
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from pathlib import Path
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_DEBT_SHOW, DEPLOY_PRECHECK_DEBT_TOP_FILES, DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS
+from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_DEBT_SHOW, DEPLOY_PRECHECK_DEBT_TOP_FILES
 
 def precheck_rule_debt(base: Path, going) -> list[dict]:
     """The debt ratchet: a rule whose whole-tree `--full` count grew since the base holds the deploy.
@@ -33,9 +34,9 @@ def precheck_rule_debt(base: Path, going) -> list[dict]:
     ⚠ The base counts are the slow half: the base tree is unpacked once per tree hash
     into `~/.cache/clacoto/lint_debt/` and re-linted only when the base moves.
     """
-    spots = precheck_base.precheck_base_code_dir_names(base, *DEPLOY_PRECHECK_SRCS, DEPLOY_PRECHECK_HOOKS)
+    spots = precheck_base.precheck_base_code_dir_names(base, *precheck_base.DEPLOY_PRECHECK_SRCS, precheck_base.DEPLOY_PRECHECK_HOOKS)
     if not spots:
-        return [precheck_base.precheck_base_note('debt', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
+        return [precheck_base.precheck_base_note('debt', f'{precheck_base.DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
     now = _debt_now(base, spots)
     before = _debt_base(base, spots)

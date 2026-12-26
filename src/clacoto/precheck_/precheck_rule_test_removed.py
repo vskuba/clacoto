@@ -1,6 +1,7 @@
 """The `test_removed` precheck rule: one check, one answer.
 
 Search: test_removed precheck rule, test disappeared without Removes test.
+Documentation: deploy_precheck
 """
 from clacoto.deploy_.deploy_test_removed import deploy_test_removed_findings
 from pathlib import Path

@@ -1,6 +1,7 @@
 """The `keys` precheck rule: one check, one answer.
 
 Search: keys precheck rule, dict registry keys disappeared.
+Documentation: deploy_precheck
 """
 import ast
 from pathlib import Path

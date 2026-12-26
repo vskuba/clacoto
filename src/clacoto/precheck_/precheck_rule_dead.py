@@ -1,6 +1,7 @@
 """The `dead` precheck rule: one check, one answer.
 
 Search: dead precheck rule, names nobody reads, removed last caller.
+Documentation: deploy_precheck
 """
 import re
 import subprocess
@@ -9,7 +10,7 @@ _WORD = re.compile(r'\w+')
 
 from pathlib import Path
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_SRCS
+from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 
 def precheck_rule_dead(base: Path, going) -> list[dict]:
     """Names nobody reads — but only those that belong to this change.
@@ -29,9 +30,9 @@ def precheck_rule_dead(base: Path, going) -> list[dict]:
     ⚠ Across the whole project we never show them: on a live tree that is 159 findings
     of accumulated debt. A one-off sweep — `python -m code_.code_dead .clacoto`.
     """
-    srcs = [base / one for one in precheck_base.precheck_base_code_dir_names(base, *DEPLOY_PRECHECK_SRCS)]
+    srcs = [base / one for one in precheck_base.precheck_base_code_dir_names(base, *precheck_base.DEPLOY_PRECHECK_SRCS)]
     if not srcs:
-        return [precheck_base.precheck_base_note('dead', f'{DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
+        return [precheck_base.precheck_base_note('dead', f'{precheck_base.DEPLOY_PRECHECK_SRCS[0]}/ missing — skipped')]
 
     files = going if going is not None else precheck_base.precheck_base_changed(base)
     dropped = _dropped(base)

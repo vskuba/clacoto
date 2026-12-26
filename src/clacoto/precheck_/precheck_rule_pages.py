@@ -1,11 +1,12 @@
 """The `pages` precheck rule: one check, one answer.
 
 Search: pages precheck rule, router template navigation holes.
+Documentation: deploy_precheck
 """
 from clacoto_tools.page_.page_wire import page_wire_check
 from pathlib import Path
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_SRCS
+from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 
 def precheck_rule_pages(base: Path, going) -> list[dict]:
     """Three places of a page: router endpoint, template file, navigation entry.
@@ -15,9 +16,9 @@ def precheck_rule_pages(base: Path, going) -> list[dict]:
     `look` here: the router sometimes assembles the template literal in pieces, and
     the parse sees a fragment.
     """
-    routers = next((base / one / 'uvicorn' / 'routers' for one in DEPLOY_PRECHECK_SRCS
+    routers = next((base / one / 'uvicorn' / 'routers' for one in precheck_base.DEPLOY_PRECHECK_SRCS
                     if (base / one / 'uvicorn' / 'routers').exists()),
-                   base / DEPLOY_PRECHECK_SRCS[0] / 'uvicorn' / 'routers')
+                   base / precheck_base.DEPLOY_PRECHECK_SRCS[0] / 'uvicorn' / 'routers')
     templates = base / 'data' / 'uvicorn' / 'template'
     nav = templates / 'base.html'
 
@@ -28,7 +29,7 @@ def precheck_rule_pages(base: Path, going) -> list[dict]:
     # not files, and does not say which router declared one. So the check either runs
     # entirely (routers or the header touched) or not at all.
     if going is not None and not any(
-            one.startswith(tuple(f'{one}/uvicorn/routers' for one in DEPLOY_PRECHECK_SRCS)
+            one.startswith(tuple(f'{one}/uvicorn/routers' for one in precheck_base.DEPLOY_PRECHECK_SRCS)
                            + ('data/uvicorn/template',))
             for one in going):
         return [precheck_base.precheck_base_note('pages', 'routers and templates untouched — skipped')]
