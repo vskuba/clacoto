@@ -10,7 +10,7 @@ from pathlib import Path
 import json
 import os
 from clacoto_tools.config_.config_root import config_root_layer_checkout
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 try:
     from claude_plugin.claude_plugin_release_lock import claude_plugin_release_lock_held

@@ -8,6 +8,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 
 import pytest
 
+
+
 def test_services_declare_cleanly_good(tmp_path):
     """Checks services declare cleanly good."""
     root = _make_repo(tmp_path)
@@ -45,3 +47,13 @@ def test_services_declare_cleanly_breaks(tmp_path, case):
     else:
         _append_service(root, "ServiceRecord(name='demo', description='Demo', command='one', port='no')")
     _assert_stop(deploy_lint(str(root)), 'services_declare_cleanly')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

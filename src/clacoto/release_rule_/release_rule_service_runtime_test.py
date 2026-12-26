@@ -8,6 +8,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import clacoto.release_rule_.release_rule_service_runtime as dm
 
 
+
+
 def test_service_runtime_good(tmp_path, monkeypatch):
     """A process running the current generation passes the runtime rule."""
     fix = _live_service_machine(tmp_path)
@@ -26,3 +28,13 @@ def test_service_runtime_breaks(tmp_path, monkeypatch):
     _assert_stop(res, 'service_runtime')
     assert any('0.1.0@old' in one['fact']
                for one in _rule(res, 'service_runtime')['findings'])
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

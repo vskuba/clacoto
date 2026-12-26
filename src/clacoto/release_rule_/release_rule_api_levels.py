@@ -4,11 +4,12 @@ Search: min_api_level_agrees rule, deploy lint min_api_level_agrees, release rul
 Documentation: deploy_lint
 """
 import json
-from clacoto.release_rule_.release_part_api import _lint_imported_frozen_names
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_module_file, _lint_pyproject, _lint_registration_level
+from clacoto.release_rule_.release_rule_api import _lint_imported_frozen_names
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_module_file, _lint_pyproject, _lint_registration_level
 
 def release_rule_api_levels(context):
     """`min_api_level` is one number in `plugin.json` and in the registration, and covers
+    Search: release_rule_api_levels release rule, deploy lint release_rule_api_levels.
     every frozen core name the extension imports."""
     root = context['repo']
     manifest = root / '.claude-plugin' / 'plugin.json'

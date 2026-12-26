@@ -9,6 +9,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import json
 import pytest
 
+
+
 def test_plugin_copies_match_list_good(tmp_path):
     """Checks plugin copies match list good."""
     _assert_ok(deploy_lint(machine=True, data_dir=str(_make_machine(tmp_path)['data']),
@@ -73,3 +75,13 @@ def test_plugin_copies_match_list_breaks(tmp_path, case):
     res = deploy_lint(machine=True, data_dir=str(fix['data']),
                       claude_home=str(fix['claude']))
     _assert_stop(res, 'plugin_copies_match_list')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

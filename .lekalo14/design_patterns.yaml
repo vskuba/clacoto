@@ -59,7 +59,7 @@ release_rule:
   patterns:
     - release_rule_file+
     - release_rule_table
-    - release_part*
+    - release_rule_helper*
 
 stats_sections:
   description: A report section is one plugin file; the base walks the list and names no section

@@ -8,6 +8,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import clacoto.release_rule_.release_rule_service_active as dm
 
 
+
+
 def test_service_active_good(tmp_path, monkeypatch):
     """An active unit passes the live active rule."""
     fix = _live_service_machine(tmp_path)
@@ -26,3 +28,13 @@ def test_service_active_breaks(tmp_path, monkeypatch):
     _assert_stop(res, 'service_active')
     assert any('not active' in one['fact']
                for one in _rule(res, 'service_active')['findings'])
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

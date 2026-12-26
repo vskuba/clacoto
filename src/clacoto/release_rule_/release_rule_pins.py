@@ -8,7 +8,7 @@ from clacoto_tools.config_.config_root import config_root_main_root
 from pathlib import Path
 import re
 import tomllib
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_pyproject, _lint_relative, _lint_version_key
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_pyproject, _lint_relative, _lint_version_key
 
 def _lint_floor_declarations(root):
     found = {}

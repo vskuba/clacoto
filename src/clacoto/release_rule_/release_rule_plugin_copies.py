@@ -5,7 +5,7 @@ Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR, _ship_current_release, _ship_installed_rows
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_versions_equal
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_versions_equal
 
 def release_rule_plugin_copies(context):
     """Search: plugin_copies_match_list rule, deploy lint plugin_copies_match_list."""

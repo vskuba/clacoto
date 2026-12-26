@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_min_api_level_agree_good(tmp_path):
     """One number in both places, covering the frozen names the extension imports."""
     root = _extension_repo(
@@ -27,3 +29,13 @@ def test_min_api_level_agree_breaks_on_an_uncovered_frozen_name(tmp_path):
     res = deploy_lint(str(root))
     _assert_stop(res, 'min_api_level_agrees')
     assert any('21' in one['fact'] for one in _rule(res, 'min_api_level_agrees')['findings'])
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

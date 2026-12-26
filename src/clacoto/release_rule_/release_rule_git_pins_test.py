@@ -9,6 +9,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import pytest
 import re
 
+
+
 def test_git_pins_agree_good(tmp_path):
     """Checks git pins agree good."""
     _assert_ok(deploy_lint(str(_git_repo_for_pins(tmp_path))))
@@ -84,3 +86,13 @@ def test_git_pins_agree_breaks(tmp_path, case):
         root = _git_repo_for_pins(tmp_path, pyproject_rev='v1.0.0',
                                   lock_rev='v1.0.0', pinned_rev='v1.0.0')
     _assert_stop(deploy_lint(str(root)), 'git_pins_agree')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

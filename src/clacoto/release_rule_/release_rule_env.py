@@ -7,7 +7,7 @@ from clacoto_tools.file_.file_walk import file_walk
 from pathlib import Path
 import ast
 import re
-from clacoto.release_rule_.release_part_base import _lint_prune_source, _lint_relative
+from clacoto.release_rule_.release_rule_base import _lint_prune_source, _lint_relative
 
 DEPLOY_LINT_ENV_REF = re.compile(
     r'(?P<env>(?:[^\s"\'`;|&]+/)?'

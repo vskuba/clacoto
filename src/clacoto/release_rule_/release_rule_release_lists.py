@@ -4,8 +4,8 @@ Search: release_lists_not_orphaned rule, deploy lint release_lists_not_orphaned,
 Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR, _ship_read_release
-from clacoto.release_rule_.release_part_generation import DEPLOY_LINT_INTERMEDIATE, _lint_release_lock_held
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_generation import DEPLOY_LINT_INTERMEDIATE, _lint_release_lock_held
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_release_lists(context):
     """Search: release_lists_not_orphaned rule, deploy lint release_lists_not_orphaned."""

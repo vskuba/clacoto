@@ -3,8 +3,8 @@
 Search: floors_cover_pins rule, deploy lint floors_cover_pins, release rule floors_cover_pins.
 Documentation: deploy_lint
 """
-from clacoto.release_rule_.release_part_pins import _lint_floor_declarations, _lint_locked_package_versions
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_version_key
+from clacoto.release_rule_.release_rule_pins import _lint_floor_declarations, _lint_locked_package_versions
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_version_key
 
 def release_rule_floors(context):
     """Search: floors_cover_pins rule, deploy lint floors_cover_pins."""

@@ -3,10 +3,12 @@
 Search: top_modules_unique rule, deploy lint top_modules_unique, release rule top_modules_unique.
 Documentation: deploy_lint
 """
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_top_modules(context):
-    """No top module lives in two of our packages (`src/` and the tools member)."""
+    """No top module lives in two of our packages (`src/` and the tools member).
+    Search: release_rule_top_modules release rule, deploy lint release_rule_top_modules.
+    """
     root = context['repo']
     owners = {}
     found = []

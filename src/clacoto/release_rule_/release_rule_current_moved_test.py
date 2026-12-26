@@ -8,6 +8,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import clacoto.release_rule_.release_rule_current_moved as dm
 
 
+
+
 def test_current_moved_only_by_release_breaks(tmp_path):
     """A current generation whose list is not live was moved by hand, not by a release."""
     fix = _make_machine(tmp_path, result='rolled_back')
@@ -27,3 +29,13 @@ def test_current_moved_only_by_release_accepts_checked_only_with_the_lock(
     res = deploy_lint(machine=True, data_dir=str(fix['data']),
                       claude_home=str(fix['claude']))
     assert _rule(res, 'current_moved_only_by_release')['status'] == 'ok'
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

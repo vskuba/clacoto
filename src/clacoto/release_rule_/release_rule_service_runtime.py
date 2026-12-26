@@ -5,12 +5,14 @@ Documentation: deploy_lint
 """
 from clacoto_tools.proc_.proc_ps import proc_ps_list
 from clacoto_tools.systemd_.systemd_status import systemd_status_get
-from clacoto.release_rule_.release_part_generation import _lint_current_generation_stamp
-from clacoto.release_rule_.release_part_service_live import _lint_live_service_records, _lint_process_generation
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_generation import _lint_current_generation_stamp
+from clacoto.release_rule_.release_rule_service_live import _lint_live_service_records, _lint_process_generation
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_service_runtime(context):
-    """A running process comes from the current runtime generation."""
+    """A running process comes from the current runtime generation.
+    Search: release_rule_service_runtime release rule, deploy lint release_rule_service_runtime.
+    """
     data = context['data']
     found = []
     for record, _package in _lint_live_service_records(context):

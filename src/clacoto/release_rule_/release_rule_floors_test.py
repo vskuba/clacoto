@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_floors_cover_pins_good(tmp_path):
     """Checks floors cover pins good."""
     _assert_ok(deploy_lint(str(_make_repo(tmp_path))))
@@ -42,3 +44,13 @@ def test_floors_cover_pins_breaks_when_export_pins_higher(tmp_path):
     root = _make_repo(tmp_path)
     _write(root / 'requirements-pinned.txt', 'clacoto-tools==1.1.0\n')
     _assert_stop(deploy_lint(str(root)), 'floors_cover_pins')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

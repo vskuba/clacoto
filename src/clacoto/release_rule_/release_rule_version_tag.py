@@ -5,11 +5,13 @@ Documentation: deploy_lint
 """
 from clacoto_tools.git_.git_ref import git_ref_snapshot
 import re
-from clacoto.release_rule_.release_part_packages import _lint_packages
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_versions_equal
+from clacoto.release_rule_.release_rule_packages import _lint_packages
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_versions_equal
 
 def release_rule_version_tag(context):
-    """Every declared version has its git tag, on the package's own tag pattern."""
+    """Every declared version has its git tag, on the package's own tag pattern.
+    Search: release_rule_version_tag release rule, deploy lint release_rule_version_tag.
+    """
     root = context['repo']
     tags = sorted(ref[len('refs/tags/'):] for ref in git_ref_snapshot(root)
                   if ref.startswith('refs/tags/'))

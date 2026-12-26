@@ -6,7 +6,7 @@ import clacoto.deploy_.deploy_lint as dl
 import clacoto.deploy_.deploy_ship as ds
 from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
-from clacoto.release_rule_.release_part_generation import _lint_release_lock_held
+from clacoto.release_rule_.release_rule_generation import _lint_release_lock_held
 
 import json
 import subprocess

@@ -5,9 +5,9 @@ Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR, _ship_current_release
 from clacoto_tools.systemd_.systemd_service_record import systemd_service_record_discover
-from clacoto.release_rule_.release_part_generation import _lint_unit_dir
-from clacoto.release_rule_.release_part_service_live import _lint_declared_timer, _lint_declared_unit, _lint_declared_unit_names, _lint_file_outside_refs, _lint_machine_command_files, _lint_running_service
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_unique_findings
+from clacoto.release_rule_.release_rule_generation import _lint_unit_dir
+from clacoto.release_rule_.release_rule_service_live import _lint_declared_timer, _lint_declared_unit, _lint_declared_unit_names, _lint_file_outside_refs, _lint_machine_command_files, _lint_running_service
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_unique_findings
 
 def release_rule_services_current(context):
     """Search: services_run_current rule, deploy lint services_run_current."""

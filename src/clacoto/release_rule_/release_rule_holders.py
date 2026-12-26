@@ -6,7 +6,7 @@ Documentation: deploy_lint
 from pathlib import Path
 import ast
 import re
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 DEPLOY_LINT_RULE_PAGES = (
     'docs/rule/deploy.md',
@@ -20,7 +20,9 @@ DEPLOY_LINT_SHIP_STEPS = (
 )
 
 def release_rule_holders(context):
-    """Every rule page row has an id and an existing holder; no deploy_lint rule is unnamed."""
+    """Every rule page row has an id and an existing holder; no deploy_lint rule is unnamed.
+    Search: release_rule_holders release rule, deploy lint release_rule_holders.
+    """
     root = context['repo']
     pages = [root / relative for relative in DEPLOY_LINT_RULE_PAGES
              if (root / relative).is_file()]

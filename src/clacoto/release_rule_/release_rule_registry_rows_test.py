@@ -8,9 +8,21 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 
 import shutil
 
+
+
 def test_registry_rows_have_folder_breaks(tmp_path):
     """A registry row whose install folder is gone stops."""
     fix = _make_machine(tmp_path)
     shutil.rmtree(fix['claude'] / 'plugins' / 'cache' / 'clacoto' / FULL)
     _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
                              claude_home=str(fix['claude'])), 'registry_rows_have_folder')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

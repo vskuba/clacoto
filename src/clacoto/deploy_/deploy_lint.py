@@ -17,8 +17,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from clacoto.release_rule_.release_part_base import _lint_finding
-from clacoto.release_rule_.release_part_generation import _lint_claude_home
+from clacoto.release_rule_.release_rule_base import _lint_finding
+from clacoto.release_rule_.release_rule_generation import _lint_claude_home
 from clacoto.release_rule_.release_rule_versions import release_rule_versions
 from clacoto.release_rule_.release_rule_floors import release_rule_floors
 from clacoto.release_rule_.release_rule_git_pins import release_rule_git_pins

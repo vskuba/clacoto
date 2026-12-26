@@ -4,10 +4,11 @@ Search: one_core_data_folder rule, deploy lint one_core_data_folder, release rul
 Documentation: deploy_lint
 """
 from pathlib import Path
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_core_data_folder(context):
     """One folder under `plugins/data` holds the core's environments, not several.
+    Search: release_rule_core_data_folder release rule, deploy lint release_rule_core_data_folder.
 
     Only the core keeps environments (`venvs/`, or `venv/` of an old install) in its data
     folder. An extension's own folder starts with `clacoto-` too, so the name says nothing.

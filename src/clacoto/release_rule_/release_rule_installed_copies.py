@@ -5,10 +5,12 @@ Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR, _ship_current_release, _ship_installed_rows
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_version_key
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_version_key
 
 def release_rule_installed_copies(context):
-    """Installed copies are not newer than the release list they run from."""
+    """Installed copies are not newer than the release list they run from.
+    Search: release_rule_installed_copies release rule, deploy lint release_rule_installed_copies.
+    """
     data = context['data']
     payload = _ship_current_release(data)
     if not payload:

@@ -4,8 +4,8 @@ Search: git_pins_agree rule, deploy lint git_pins_agree, release rule git_pins_a
 Documentation: deploy_lint
 """
 import re
-from clacoto.release_rule_.release_part_pins import _lint_git_pin_records, _lint_no_emit_packages
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_unique_findings
+from clacoto.release_rule_.release_rule_pins import _lint_git_pin_records, _lint_no_emit_packages
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_unique_findings
 
 def release_rule_git_pins(context):
     """Search: git_pins_agree rule, deploy lint git_pins_agree."""

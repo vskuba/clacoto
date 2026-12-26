@@ -5,8 +5,8 @@ Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_CURRENT_LINK, DEPLOY_SHIP_RELEASE_DIR, DEPLOY_SHIP_VENVS_DIR, _ship_current_release
-from clacoto.release_rule_.release_part_generation import DEPLOY_LINT_BOOTSTRAP_PACKAGES, _lint_installed_versions
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_versions_equal
+from clacoto.release_rule_.release_rule_generation import DEPLOY_LINT_BOOTSTRAP_PACKAGES, _lint_installed_versions
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_versions_equal
 
 def release_rule_installed_versions(context):
     """Search: installed_versions_match_list rule, deploy lint installed_versions_match_list."""

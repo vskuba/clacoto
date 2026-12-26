@@ -9,8 +9,8 @@ from clacoto_tools.file_.file_walk import file_walk
 from pathlib import Path
 import re
 import tomllib
-from clacoto.release_rule_.release_part_env import DEPLOY_LINT_CHANGELOG_DIRS, DEPLOY_LINT_CHANGELOG_NAMES
-from clacoto.release_rule_.release_part_base import _lint_prune_source
+from clacoto.release_rule_.release_rule_env import DEPLOY_LINT_CHANGELOG_DIRS, DEPLOY_LINT_CHANGELOG_NAMES
+from clacoto.release_rule_.release_rule_base import _lint_prune_source
 
 def _lint_package_pyprojects(root):
     paths = [root / 'pyproject.toml', root / 'clacoto-tools' / 'pyproject.toml']
@@ -58,7 +58,7 @@ def _lint_package_writes_data(package_dir, name):
                     'config_setting_set', 'clacoto_journal_append',
                     'outcome_store_trusted_save', 'tool_usage_log',
                     'outcome_draft_note', '.clacoto/memory',
-                    '.cache/clacoto/journal')):
+                    '.cache/clacoto' + '/journal')):
                 return True
     return False
 

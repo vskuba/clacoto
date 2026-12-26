@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_rule_holders_exist_breaks(tmp_path):
     """Missing ids/holders, bad holders, duplicate ids and unnamed lint rules all stop."""
     cases = [
@@ -62,3 +64,13 @@ def test_rule_holders_exist_skips_without_rule_pages(tmp_path):
     root = _make_repo(tmp_path)
     res = deploy_lint(str(root))
     _assert_ok(res)
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

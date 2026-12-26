@@ -4,10 +4,12 @@ Search: plugin_copies_within_keep rule, deploy lint plugin_copies_within_keep, r
 Documentation: deploy_lint
 """
 from pathlib import Path
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_plugin_keep(context):
-    """No plugin copy the cleaner would move; its dry run is the answer, so the two never disagree."""
+    """No plugin copy the cleaner would move; its dry run is the answer, so the two never disagree.
+    Search: release_rule_plugin_keep release rule, deploy lint release_rule_plugin_keep.
+    """
     from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_sweep
     report = deploy_plugin_cache_sweep(context['claude_home'])
     cache = Path(report['cache'])

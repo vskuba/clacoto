@@ -9,6 +9,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import os
 import time
 
+
+
 def test_plugin_copies_within_keep_breaks(tmp_path):
     """More than two old copies stop; one touched in the last day is not old, as for the cleaner."""
     fix = _make_machine(tmp_path)
@@ -24,3 +26,13 @@ def test_plugin_copies_within_keep_breaks(tmp_path):
     os.utime(copies[0])
     res = deploy_lint(machine=True, data_dir=str(fix['data']), claude_home=str(fix['claude']))
     assert _rule(res, 'plugin_copies_within_keep')['status'] == 'ok'
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

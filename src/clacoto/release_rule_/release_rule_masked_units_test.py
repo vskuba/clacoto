@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_no_masked_unit_breaks(tmp_path, monkeypatch):
     """A declared unit masked to /dev/null stops."""
     fix = _service_machine(tmp_path)
@@ -15,3 +17,13 @@ def test_no_masked_unit_breaks(tmp_path, monkeypatch):
     (fix['units'] / 'svc.service').symlink_to('/dev/null')
     _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
                              claude_home=str(fix['claude'])), 'no_masked_unit')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

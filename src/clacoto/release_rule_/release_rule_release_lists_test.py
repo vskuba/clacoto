@@ -9,6 +9,8 @@ import clacoto.release_rule_.release_rule_release_lists as dm
 
 import pytest
 
+
+
 def test_release_lists_not_orphaned_live_list_is_ok(tmp_path):
     """Checks release lists not orphaned live list is ok."""
     _assert_ok(deploy_lint(machine=True, data_dir=str(_make_machine(tmp_path)['data']),
@@ -48,3 +50,13 @@ def test_release_lists_not_orphaned_unreadable_list_stops(tmp_path):
     res = deploy_lint(machine=True, data_dir=str(fix['data']),
                       claude_home=str(fix['claude']))
     _assert_stop(res, 'release_lists_not_orphaned')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

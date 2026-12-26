@@ -5,8 +5,8 @@ Documentation: deploy_lint
 """
 from clacoto_tools.git_.git_ref import git_ref_snapshot
 import re
-from clacoto.release_rule_.release_part_packages import _lint_changelog_files, _lint_changelog_target, _lint_file_mentions, _lint_packages
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_relative, _lint_version_key, _lint_versions_equal
+from clacoto.release_rule_.release_rule_packages import _lint_changelog_files, _lint_changelog_target, _lint_file_mentions, _lint_packages
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_relative, _lint_version_key, _lint_versions_equal
 
 def release_rule_changelog_entry(context):
     """Search: unreleased_version_has_entry rule, deploy lint unreleased_version_has_entry."""

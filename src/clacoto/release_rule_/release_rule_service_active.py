@@ -4,12 +4,14 @@ Search: service_active rule, deploy lint service_active, release rule service_ac
 Documentation: deploy_lint
 """
 from clacoto_tools.systemd_.systemd_status import systemd_status_get
-from clacoto.release_rule_.release_part_generation import _lint_unit_dir
-from clacoto.release_rule_.release_part_service_live import _lint_live_service_records
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_generation import _lint_unit_dir
+from clacoto.release_rule_.release_rule_service_live import _lint_live_service_records
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_service_active(context):
-    """The declared unit is active; a scheduled service is checked by its timer."""
+    """The declared unit is active; a scheduled service is checked by its timer.
+    Search: release_rule_service_active release rule, deploy lint release_rule_service_active.
+    """
     data = context['data']
     unit_dir = _lint_unit_dir()
     found = []

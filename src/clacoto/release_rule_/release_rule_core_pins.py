@@ -6,11 +6,12 @@ Documentation: deploy_lint
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
 from clacoto_tools.git_.git_command import git_command_run
 from pathlib import Path
-from clacoto.release_rule_.release_part_pins import _lint_core_checkout, _lint_core_pin, _lint_project_name
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_pins import _lint_core_checkout, _lint_core_pin, _lint_project_name
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_core_pins(context):
     """No add-on falls behind: it pins the newest core commit that any other add-on pins, or a newer one.
+    Search: release_rule_core_pins release rule, deploy lint release_rule_core_pins.
 
     One add-on is released at a time, so the first of a set may go ahead and the others catch up at their
     own release. An installed copy of the repository itself is its past, not another add-on.

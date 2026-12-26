@@ -4,8 +4,8 @@ Search: previous_generation_complete rule, deploy lint previous_generation_compl
 Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR, DEPLOY_SHIP_VENVS_DIR, _ship_current_release
-from clacoto.release_rule_.release_part_generation import _lint_generation_findings
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_generation import _lint_generation_findings
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_previous_generation(context):
     """Search: previous_generation_complete rule, deploy lint previous_generation_complete."""

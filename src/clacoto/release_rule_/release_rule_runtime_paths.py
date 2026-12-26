@@ -3,9 +3,9 @@
 Search: runtime_paths_only_current rule, deploy lint runtime_paths_only_current, release rule runtime_paths_only_current.
 Documentation: deploy_lint
 """
-from clacoto.release_rule_.release_part_env import _lint_runtime_env_references, _lint_runtime_files, _lint_setting_defaults, _lint_setting_files
-from clacoto.release_rule_.release_part_service import _lint_service_files, _lint_service_records
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_relative, _lint_unique_findings
+from clacoto.release_rule_.release_rule_env import _lint_runtime_env_references, _lint_runtime_files, _lint_setting_defaults, _lint_setting_files
+from clacoto.release_rule_.release_rule_service import _lint_service_files, _lint_service_records
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_relative, _lint_unique_findings
 
 def release_rule_runtime_paths(context):
     """Search: runtime_paths_only_current rule, deploy lint runtime_paths_only_current."""

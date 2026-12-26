@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_top_modules_unique_good(tmp_path):
     """A top module in one package only is fine."""
     root = _make_repo(tmp_path)
@@ -19,3 +21,13 @@ def test_top_modules_unique_breaks(tmp_path):
     _write(root / 'src' / 'shared_mod' / '__init__.py', '')
     _write(root / 'clacoto-tools' / 'shared_mod' / '__init__.py', '')
     _assert_stop(deploy_lint(str(root)), 'top_modules_unique')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

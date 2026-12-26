@@ -10,6 +10,8 @@ import json
 import pytest
 import shutil
 
+
+
 def test_previous_generation_complete_good(tmp_path):
     """Checks previous generation complete good."""
     _assert_ok(deploy_lint(machine=True, data_dir=str(_make_machine(tmp_path)['data']),
@@ -39,3 +41,13 @@ def test_previous_generation_complete_breaks(tmp_path, case):
     res = deploy_lint(machine=True, data_dir=str(fix['data']),
                       claude_home=str(fix['claude']))
     _assert_stop(res, 'previous_generation_complete')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

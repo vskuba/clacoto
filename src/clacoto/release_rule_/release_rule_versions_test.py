@@ -9,6 +9,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import json
 import pytest
 
+
+
 def test_version_agrees_good(tmp_path):
     """Checks version agrees good."""
     _assert_ok(deploy_lint(str(_make_repo(tmp_path))))
@@ -41,3 +43,13 @@ def test_version_agrees_treats_pep440_equivalent_versions_as_one(tmp_path):
     _write(root / '.claude-plugin' / 'plugin.json',
            json.dumps({'name': 'clacoto', 'version': '1.0.0'}))
     _assert_ok(deploy_lint(str(root)))
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

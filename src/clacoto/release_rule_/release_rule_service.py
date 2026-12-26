@@ -8,7 +8,7 @@ from clacoto_tools.systemd_.systemd_service_record import ServiceRecord
 from pathlib import Path
 import ast
 import dataclasses
-from clacoto.release_rule_.release_part_base import _lint_prune_source
+from clacoto.release_rule_.release_rule_base import _lint_prune_source
 
 _LINT_SERVICE_FIELDS = tuple(field.name for field in dataclasses.fields(ServiceRecord))
 

@@ -5,10 +5,12 @@ Documentation: deploy_lint
 """
 from pathlib import Path
 import json
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_registry_rows(context):
-    """Every registry row's install folder exists."""
+    """Every registry row's install folder exists.
+    Search: release_rule_registry_rows release rule, deploy lint release_rule_registry_rows.
+    """
     from clacoto.deploy_.deploy_plugin import deploy_plugin_registry_file
     registry = deploy_plugin_registry_file(context['claude_home'])
     if registry is None:

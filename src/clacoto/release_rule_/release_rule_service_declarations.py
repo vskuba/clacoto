@@ -3,8 +3,8 @@
 Search: services_declare_cleanly rule, deploy lint services_declare_cleanly, release rule services_declare_cleanly.
 Documentation: deploy_lint
 """
-from clacoto.release_rule_.release_part_service import _lint_service_files, _lint_service_records
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_relative
+from clacoto.release_rule_.release_rule_service import _lint_service_files, _lint_service_records
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_relative
 
 def release_rule_service_declarations(context):
     """Search: services_declare_cleanly rule, deploy lint services_declare_cleanly."""

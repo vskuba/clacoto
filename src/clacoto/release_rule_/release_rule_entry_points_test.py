@@ -8,6 +8,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 
 import pytest
 
+
+
 def test_entry_points_exist_good(tmp_path):
     """An entry point that leads to a module, or to a name in it, is fine."""
     root = _make_repo(tmp_path)
@@ -60,3 +62,13 @@ def test_entry_points_exist_finds_a_mapped_package_directory(tmp_path):
            '\n[project.entry-points."demo.group"]\nthing = "my_pkg:thing"\n'
            '\n[tool.setuptools.package-dir]\nmy_pkg = "lib/my_pkg"\n')
     _assert_ok(deploy_lint(str(root)))
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

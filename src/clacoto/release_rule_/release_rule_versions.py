@@ -4,7 +4,7 @@ Search: version_agrees rule, deploy lint version_agrees, release rule version_ag
 Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_version import deploy_version_places
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_versions_equal
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_versions_equal
 
 def release_rule_versions(context):
     """Search: version_agrees rule, deploy lint version_agrees."""

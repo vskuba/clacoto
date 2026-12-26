@@ -211,10 +211,11 @@ row for every rule of that mode.
 Each rule has its own file in `src/clacoto/release_rule_/`: one rule, one
 `def release_rule_<name>(context)`, with only the private helpers and constants it uses, and a
 `release_rule_<name>_test.py` beside it keeping the old test function names. A rule file never
-imports another rule. What several rules share lives in `release_part_*` files, told apart from
-rules by the first word: `release_part_base` (findings, versions, module lookups),
-`release_part_env`, `release_part_service`, `release_part_service_live`, `release_part_pins`,
-`release_part_packages`, `release_part_generation` and `release_part_api`, the last holding
+imports another rule. What several rules share lives in `release_rule_*` helper files, told apart from
+rules by the pattern lists in `.lekalo14/release_rule.yaml`: `release_rule_base`
+(findings, versions, module lookups), `release_rule_env`, `release_rule_service`,
+`release_rule_service_live`, `release_rule_pins`, `release_rule_packages`,
+`release_rule_generation` and `release_rule_api`, the last holding
 `_LINT_API_LEVELS`, the table edited by hand on every API change. The old
 `deploy_lint_repo` and `deploy_lint_machine` files are gone; `deploy_lint` keeps only the
 public functions, the format, the command and the one table of rules in their present order
@@ -289,14 +290,14 @@ call `deploy_lint --machine`.
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          153bfcab
 deploy_lint   05a17241
-release_part_api 6f179661  unverified
-release_part_base 16b9aa06  unverified
-release_part_env 1efb16c9  unverified
-release_part_generation bbcdb89d  unverified
-release_part_packages fa323ffc  unverified
-release_part_pins 8017701d  unverified
-release_part_service d176b4e2  unverified
-release_part_service_live 3ba412b7  unverified
+release_rule_api 6f179661  unverified
+release_rule_base 16b9aa06  unverified
+release_rule_env 1efb16c9  unverified
+release_rule_generation bbcdb89d  unverified
+release_rule_packages fa323ffc  unverified
+release_rule_pins 8017701d  unverified
+release_rule_service d176b4e2  unverified
+release_rule_service_live 3ba412b7  unverified
 release_rule_api_levels 7d8456a7  unverified
 release_rule_bak_units 9bfc66ad  unverified
 release_rule_changelog_entry a26913a1  unverified

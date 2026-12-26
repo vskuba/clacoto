@@ -5,10 +5,12 @@ Search: release_rule_services_current tests, release rule tests.
 import clacoto.deploy_.deploy_lint as dl
 from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
-import clacoto.release_rule_.release_part_service_live as dm
+import clacoto.release_rule_.release_rule_service_live as dm
 
 import json
 import pytest
+
+
 
 def test_services_run_current_good(tmp_path, monkeypatch):
     """A console-script shebang in the active generation is current, not another environment."""
@@ -117,3 +119,13 @@ def test_services_run_current_scheduled_good(tmp_path, monkeypatch):
     res = deploy_lint(machine=True, data_dir=str(fix['data']),
                       claude_home=str(fix['claude']))
     assert _rule(res, 'services_run_current')['status'] == 'ok'
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

@@ -5,10 +5,12 @@ Documentation: deploy_lint
 """
 from clacoto_tools.git_.git_command import git_command_ask
 from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_is_ancestor
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_release_tree(context):
-    """Nothing uncommitted and nothing unpushed when a release is cut."""
+    """Nothing uncommitted and nothing unpushed when a release is cut.
+    Search: release_rule_release_tree release rule, deploy lint release_rule_release_tree.
+    """
     root = context['repo']
     try:
         dirty = git_command_ask(root, 'status', '--porcelain')

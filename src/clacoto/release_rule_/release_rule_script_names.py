@@ -3,10 +3,12 @@
 Search: script_names_unique rule, deploy lint script_names_unique, release rule script_names_unique.
 Documentation: deploy_lint
 """
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_pyproject
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_pyproject
 
 def release_rule_script_names(context):
-    """No console script name is declared by two packages of the repository."""
+    """No console script name is declared by two packages of the repository.
+    Search: release_rule_script_names release rule, deploy lint release_rule_script_names.
+    """
     root = context['repo']
     declared = {}
     found = []

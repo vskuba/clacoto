@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_unreleased_version_has_entry_without_changelog(tmp_path):
     """Checks unreleased version has entry without changelog."""
     _assert_ok(deploy_lint(str(_git_repo(
@@ -52,3 +54,13 @@ def test_unreleased_version_has_entry_breaks_for_tools_tag(tmp_path):
     root = _git_repo(tmp_path, tags=['clacoto-tools-v1.1.0'])
     _write(root / 'CHANGELOG.md', '## 0.9.0\n')
     _assert_stop(deploy_lint(str(root)), 'unreleased_version_has_entry')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

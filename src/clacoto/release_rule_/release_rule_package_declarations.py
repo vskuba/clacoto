@@ -5,8 +5,8 @@ Documentation: deploy_lint
 """
 from pathlib import Path
 import tomllib
-from clacoto.release_rule_.release_part_packages import _lint_package_commands, _lint_package_pyprojects, _lint_package_records, _lint_package_writes_data
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_relative
+from clacoto.release_rule_.release_rule_packages import _lint_package_commands, _lint_package_pyprojects, _lint_package_records, _lint_package_writes_data
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_relative
 
 def release_rule_package_declarations(context):
     """Search: packages_declare_checks_and_data rule, deploy lint packages_declare_checks_and_data."""

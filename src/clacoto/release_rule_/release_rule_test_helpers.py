@@ -314,8 +314,8 @@ def _live_patch_service(fix, monkeypatch):
         f'{fix["data"]}/venvs/{fix["stamp"]}/bin/python', '-m', 'svc'])
 
 def _patch_status(monkeypatch, ps_list):
-    from clacoto.release_rule_ import release_part_service_live, release_rule_service_active, release_rule_service_runtime
-    for module in (release_part_service_live, release_rule_service_active, release_rule_service_runtime):
+    from clacoto.release_rule_ import release_rule_service_live, release_rule_service_active, release_rule_service_runtime
+    for module in (release_rule_service_live, release_rule_service_active, release_rule_service_runtime):
         monkeypatch.setattr(module, 'systemd_status_get',
                             lambda unit, user=True: {'state': 'active', 'pid': 4242})
         monkeypatch.setattr(module, 'proc_ps_list', ps_list, raising=False)

@@ -9,6 +9,8 @@ import clacoto.release_rule_.release_rule_core_pins as dr
 
 from clacoto_tools.git_.git_command import git_command_ask
 
+
+
 def test_core_pins_agree_good(tmp_path, monkeypatch):
     """All add-ons pin the same core commit: no finding."""
     
@@ -47,3 +49,13 @@ def test_core_pins_go_ahead_one_by_one(tmp_path, monkeypatch):
     assert new in found['fact'] and new in found['fix']
     assert [name for name, _scope, stage, _check, _wait in dl._DEPLOY_LINT_RULES
             if name == 'core_pins_agree' and stage == 'land'], 'said before the landing, not after it'
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

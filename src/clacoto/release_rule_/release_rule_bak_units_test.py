@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_no_bak_units_breaks(tmp_path, monkeypatch):
     """A `*.bak` file beside a unit stops the machine lint."""
     fix = _service_machine(tmp_path)
@@ -38,3 +40,13 @@ def test_no_bak_units_stops_for_a_replaced_unit_backup(tmp_path, monkeypatch):
 
     _assert_stop(deploy_lint(machine=True, data_dir=str(fix['data']),
                              claude_home=str(fix['claude'])), 'no_bak_units')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

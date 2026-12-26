@@ -3,10 +3,12 @@
 Search: entry_points_exist rule, deploy lint entry_points_exist, release rule entry_points_exist.
 Documentation: deploy_lint
 """
-from clacoto.release_rule_.release_part_base import _lint_attr_defined, _lint_finding, _lint_module_file, _lint_pyproject, _lint_relative
+from clacoto.release_rule_.release_rule_base import _lint_attr_defined, _lint_finding, _lint_module_file, _lint_pyproject, _lint_relative
 
 def release_rule_entry_points(context):
-    """Every entry point leads to an existing module and a name it defines."""
+    """Every entry point leads to an existing module and a name it defines.
+    Search: release_rule_entry_points release rule, deploy lint release_rule_entry_points.
+    """
     root = context['repo']
     found = []
     for relative in ('pyproject.toml', 'clacoto-tools/pyproject.toml'):

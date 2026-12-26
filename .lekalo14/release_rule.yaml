@@ -1,12 +1,22 @@
 # Deploy lint: one release rule in one file, a specification that says what does not satisfy it.
 # A new rule is a new file `release_rule_<name>.py` and one line in the table of `deploy_lint.py`.
-# The helpers several rules share live in `release_part_<name>.py` files, never in a rule file.
+# The helpers several rules share live in `release_rule_<helper>.py` files, never in a rule file.
+# The two patterns are told apart by an explicit list: a helper is a release_rule file
+# that holds no rule of its own, so it is named here and excepted from the rule pattern.
 release_rule_file:
   description: "One release rule, it answers with findings when it does not hold"
   files: "{home}/{package}/release_rule_/release_rule_{rule}.py"
   except:
     - "**/*_test.py"
     - "**/*_test_helpers.py"
+    - "**/release_rule_api.py"
+    - "**/release_rule_base.py"
+    - "**/release_rule_env.py"
+    - "**/release_rule_generation.py"
+    - "**/release_rule_packages.py"
+    - "**/release_rule_pins.py"
+    - "**/release_rule_service.py"
+    - "**/release_rule_service_live.py"
   code:
     contain: ["def release_rule_{rule}(context):"]
     not_contain: ["*from clacoto.release_rule_.release_rule_*"]
@@ -17,9 +27,45 @@ release_rule_table:
   code:
     contain: ["_DEPLOY_LINT_RULES = (*", "release_rule_*"]
 
-release_part:
+release_rule_helper:
   description: "What several release rules share: findings, versions, pins, service readings"
-  files: "{home}/{package}/release_rule_/release_part_{part}.py"
-  except: "**/*_test.py"
+  files: "{home}/{package}/release_rule_/release_rule_{helper}.py"
+  except:
+    - "**/*_test.py"
+    - "**/*_test_helpers.py"
+    - "**/release_rule_api_levels.py"
+    - "**/release_rule_bak_units.py"
+    - "**/release_rule_changelog_entry.py"
+    - "**/release_rule_core_data_folder.py"
+    - "**/release_rule_core_pins.py"
+    - "**/release_rule_current_generation.py"
+    - "**/release_rule_current_moved.py"
+    - "**/release_rule_dropins.py"
+    - "**/release_rule_entry_points.py"
+    - "**/release_rule_floors.py"
+    - "**/release_rule_git_pins.py"
+    - "**/release_rule_holders.py"
+    - "**/release_rule_installed_copies.py"
+    - "**/release_rule_installed_versions.py"
+    - "**/release_rule_masked_units.py"
+    - "**/release_rule_package_declarations.py"
+    - "**/release_rule_plugin_copies.py"
+    - "**/release_rule_plugin_keep.py"
+    - "**/release_rule_previous_generation.py"
+    - "**/release_rule_registry_rows.py"
+    - "**/release_rule_release_lists.py"
+    - "**/release_rule_release_tree.py"
+    - "**/release_rule_runtime_paths.py"
+    - "**/release_rule_script_names.py"
+    - "**/release_rule_service_active.py"
+    - "**/release_rule_service_declarations.py"
+    - "**/release_rule_service_health.py"
+    - "**/release_rule_service_runtime.py"
+    - "**/release_rule_service_units.py"
+    - "**/release_rule_services_current.py"
+    - "**/release_rule_test_commands.py"
+    - "**/release_rule_top_modules.py"
+    - "**/release_rule_version_tag.py"
+    - "**/release_rule_versions.py"
   code:
     contain: ["def _lint_*"]

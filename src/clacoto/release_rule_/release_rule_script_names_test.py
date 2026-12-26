@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_script_names_unique_good(tmp_path):
     """Different script names in the two packages are fine."""
     root = _make_repo(tmp_path)
@@ -33,3 +35,13 @@ def test_script_names_unique_breaks(tmp_path):
            '[project]\nname = "clacoto-tools"\nversion = "1.0.0"\n\n'
            '[project.scripts]\nshared-tool = "clacoto_tools:main"\n')
     _assert_stop(deploy_lint(str(root)), 'script_names_unique')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

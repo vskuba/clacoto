@@ -8,6 +8,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import clacoto.release_rule_.release_rule_service_health as dm
 
 
+
+
 def test_service_health_live_good(tmp_path, monkeypatch):
     """A ported service answers 200 with its name and the installed runtime version."""
     fix = _live_service_machine(tmp_path, port=18997)
@@ -30,3 +32,13 @@ def test_service_health_live_breaks(tmp_path, monkeypatch):
     _assert_stop(res, 'service_health_live')
     assert any('HTTP 503' in one['fact']
                for one in _rule(res, 'service_health_live')['findings'])
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

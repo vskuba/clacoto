@@ -7,7 +7,7 @@ from pathlib import Path
 import ast
 import json
 import re
-from clacoto.release_rule_.release_part_base import _lint_finding, _lint_relative
+from clacoto.release_rule_.release_rule_base import _lint_finding, _lint_relative
 
 DEPLOY_LINT_TEST_COMMAND_KEYS = (
     'test', 'precheck', 'lint', 'smoke', 'dependent_tests', 'dependent_python')
@@ -24,7 +24,9 @@ DEPLOY_LINT_PYTEST_OPTION_FILES = (
     'pyproject.toml', 'pytest.ini', 'setup.cfg', 'tox.ini')
 
 def release_rule_test_commands(context):
-    """No test command in the profile and no worker/memory literal in a command or conftest."""
+    """No test command in the profile and no worker/memory literal in a command or conftest.
+    Search: release_rule_test_commands release rule, deploy lint release_rule_test_commands.
+    """
     root = Path(context['repo'])
     found = []
     profile = root / '.clacoto' / 'dsh.json'

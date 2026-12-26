@@ -7,6 +7,8 @@ from clacoto.deploy_.deploy_lint import deploy_lint
 from clacoto.release_rule_.release_rule_test_helpers import *
 
 
+
+
 def test_release_tree_clean_good(tmp_path):
     """A committed tree is fit to release."""
     root = _git_repo(tmp_path, tags=('v0.1.0', 'clacoto-tools-v1.0.0'))
@@ -49,3 +51,13 @@ def test_release_tree_clean_accepts_a_checkout_behind_its_branch(tmp_path):
     _git(root, 'push', '-q', 'origin', 'master')
     _git(root, 'reset', '--hard', 'HEAD~1')
     _assert_ok(deploy_lint(str(root)))
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

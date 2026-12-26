@@ -6,12 +6,14 @@ Documentation: deploy_lint
 from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
 from clacoto_tools.systemd_.systemd_service_record import systemd_service_record_health_ask
 import json
-from clacoto.release_rule_.release_part_generation import _lint_installed_versions
-from clacoto.release_rule_.release_part_service_live import _lint_live_service_records, _lint_runtime_dir, _lint_service_package
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_generation import _lint_installed_versions
+from clacoto.release_rule_.release_rule_service_live import _lint_live_service_records, _lint_runtime_dir, _lint_service_package
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_service_health(context):
-    """The health address answers 200 with the service name and the installed version."""
+    """The health address answers 200 with the service name and the installed version.
+    Search: release_rule_service_health release rule, deploy lint release_rule_service_health.
+    """
     data = context['data']
     runtime = _lint_runtime_dir(data)
     installed = _lint_installed_versions(runtime / 'bin' / 'python')

@@ -3,12 +3,14 @@
 Search: no_dropin_changes_execstart rule, deploy lint no_dropin_changes_execstart, release rule no_dropin_changes_execstart.
 Documentation: deploy_lint
 """
-from clacoto.release_rule_.release_part_generation import _lint_unit_dir
-from clacoto.release_rule_.release_part_service_live import _lint_declared_units
-from clacoto.release_rule_.release_part_base import _lint_finding
+from clacoto.release_rule_.release_rule_generation import _lint_unit_dir
+from clacoto.release_rule_.release_rule_service_live import _lint_declared_units
+from clacoto.release_rule_.release_rule_base import _lint_finding
 
 def release_rule_dropins(context):
-    """No drop-in of our units changes ExecStart: the record renders the unit."""
+    """No drop-in of our units changes ExecStart: the record renders the unit.
+    Search: release_rule_dropins release rule, deploy lint release_rule_dropins.
+    """
     unit_dir = _lint_unit_dir()
     found = []
     for unit in sorted(_lint_declared_units(context)):

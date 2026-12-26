@@ -9,6 +9,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 import pytest
 import shutil
 
+
+
 def test_installed_plugin_versions_treat_pep440_equivalents_as_equal(tmp_path):
     """Installed 0.2.0 and list/plugin 0.2 are the same version."""
     fix = _make_machine(tmp_path)
@@ -69,3 +71,13 @@ def test_installed_versions_match_list_ignores_the_bootstrap_packages(tmp_path):
 
     _assert_ok(deploy_lint(machine=True, data_dir=str(fix['data']),
                            claude_home=str(fix['claude'])))
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row

@@ -607,10 +607,10 @@ CONFIG_ENV_VARS = (
     # --- service record live rules ---
     ConfigEnvVar('CLACOTO_SERVICE_RUNTIME', 'the runtime environment directory the live service '
                  'rules read instead of ~/.claude/plugins/data/clacoto*/venvs/current',
-                 owner='release_rule_/release_part_generation.py'),
+                 owner='release_rule_/release_rule_generation.py'),
     ConfigEnvVar('CLACOTO_SERVICE_UNIT_DIR', 'the systemd user unit directory the live service '
                  'rules read instead of ~/.config/systemd/user',
-                 default='~/.config/systemd/user', owner='release_rule_/release_part_generation.py'),
+                 default='~/.config/systemd/user', owner='release_rule_/release_rule_generation.py'),
 
     # --- open families: a name with `*` is matched with fnmatch, a run-time-derived set ---
     ConfigEnvVar('LLM_*_API_URL', 'per-role local server address (the role word stands for <SIZE>)',

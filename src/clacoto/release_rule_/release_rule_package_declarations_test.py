@@ -8,6 +8,8 @@ from clacoto.release_rule_.release_rule_test_helpers import *
 
 import pytest
 
+
+
 def test_packages_declare_checks_and_data_good(tmp_path):
     """A package with commands declares a check, and a writer declares its data."""
     root = _make_repo(tmp_path)
@@ -43,3 +45,13 @@ def test_packages_declare_checks_and_data_breaks(tmp_path, case):
         _write(root / 'src' / 'clacoto' / 'settings_' / 'settings.py',
                "def save():\n    return 'config_setting_set'\n")
     _assert_stop(deploy_lint(str(root)), 'packages_declare_checks_and_data')
+
+def _assert_ok(res):
+    assert res['ok'], res
+    assert all(one['status'] == 'ok' for one in res['rules'])
+
+
+def _assert_stop(res, name):
+    row = _rule(res, name)
+    assert row['status'] == 'stop', row
+    assert row['findings'], row
