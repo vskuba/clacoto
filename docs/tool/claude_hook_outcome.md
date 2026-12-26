@@ -8,7 +8,7 @@ Search: outcome confirmation gate, Stop block unconfirmed draft, search memory n
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome.py` is the confirmation half of the
+`src/clacoto/hook_/claude_hook/claude_hook_outcome.py` is the confirmation half of the
 search memory. After a search that ended without a settled outcome, an outcome draft waits
 in the project's local store. This gate returns the draft lines to the agent and asks it to
 confirm or correct them, or to answer `skip`. A draft is marked shown before the reason is
@@ -17,8 +17,8 @@ returned, so each draft blocks once only.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome_test.py
-echo '{"hook_event_name":"Stop","cwd":".","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome_test.py
+echo '{"hook_event_name":"Stop","cwd":".","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_outcome.py
 ```
 
 Card: event `Stop` with empty matcher, budget 100 ms, valve
@@ -60,9 +60,9 @@ returns `{'decision': 'block', 'reason': reason}`.
 - The draft reader is failure-soft, so a broken store looks like "nothing to confirm".
 - A retro statement belongs to the card that stated it and is shown only under that card's
   own session.
-- The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+- The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          83ffc149
-claude_hook_gate_outcome 1d55f601
+claude_hook_outcome 1d55f601
 -->

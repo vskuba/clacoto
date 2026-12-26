@@ -1,4 +1,4 @@
-"""Tests of the Stop confirmation gate (`claude_hook_gate_outcome`): an unconfirmed draft blocks the
+"""Tests of the Stop confirmation gate (`claude_hook_outcome`): an unconfirmed draft blocks the
 turn once with the exact `--note` commands and the confirm/skip instruction, so the AGENT sees the ask
 (a Stop `systemMessage` would reach the human only). Silent on stop_hook_active, in a DSH subagent/card
 session, outside a .clacoto/ project, under TOOL_USAGE_OFF and under its valve; failure-soft.
@@ -9,7 +9,7 @@ shape and the silence conditions, not for the capture (that is `outcome_draft_re
 """
 import pytest
 
-from clacoto.hook_.claude_hook.gate import claude_hook_gate_outcome as gate
+from clacoto.hook_.claude_hook import claude_hook_outcome as gate
 from clacoto.tool_.outcome.outcome import outcome_from_retro
 from clacoto.tool_.outcome.outcome_draft import outcome_draft_note
 
@@ -40,30 +40,30 @@ def test_hook_card_shape():
 def test_block_shape_then_once_only(project):
     """The first Stop blocks with the draft line, the --note command and the skip instruction; the
     next is silent — the draft was marked shown before the reason was returned."""
-    answer = gate.claude_hook_gate_outcome(_event(project))
+    answer = gate.claude_hook_outcome(_event(project))
     assert answer['decision'] == 'block'
     assert 'SEARCH MEMORY' in answer['reason'] and QUERY in answer['reason']
     assert 'cct find --note' in answer['additionalContext']
     assert 'skip' in answer['additionalContext'] and 'then stop' in answer['additionalContext']
     assert 'systemMessage' not in answer                     # the agent must see it, not the human only
-    assert gate.claude_hook_gate_outcome(_event(project)) == {}
+    assert gate.claude_hook_outcome(_event(project)) == {}
 
 
 def test_stop_hook_active_silent(project):
     """A Stop already in a hook loop stays silent — the gate can never re-trigger itself."""
-    assert gate.claude_hook_gate_outcome(_event(project, stop_hook_active=True)) == {}
+    assert gate.claude_hook_outcome(_event(project, stop_hook_active=True)) == {}
 
 
 def test_toy_board_session_silent(project):
     """A DSH board card session (`continuous-`) is silent — the retro block already carries the outcome."""
-    assert gate.claude_hook_gate_outcome(_event(project, session_id='continuous-abc123')) == {}
+    assert gate.claude_hook_outcome(_event(project, session_id='continuous-abc123')) == {}
 
 
 def test_card_retro_draft_never_blocks_another_session(project):
     """Item 3: a retro draft stated under one session never blocks another session's Stop — the
     orchestrator is not held by a card's unconfirmed outcome; the owning session still sees it."""
-    assert gate.claude_hook_gate_outcome(_event(project, session_id='orchestrator-uuid')) == {}
-    assert gate.claude_hook_gate_outcome(_event(project))['decision'] == 'block'
+    assert gate.claude_hook_outcome(_event(project, session_id='orchestrator-uuid')) == {}
+    assert gate.claude_hook_outcome(_event(project))['decision'] == 'block'
 
 
 def test_sessionless_retro_draft_never_blocks(tmp_path):
@@ -72,14 +72,14 @@ def test_sessionless_retro_draft_never_blocks(tmp_path):
     (tmp_path / '.clacoto').mkdir()
     outcome_from_retro(tmp_path, {'searched_not_found': [
         {'query': QUERY, 'what_i_did_instead': INSTEAD}]})   # no session
-    assert gate.claude_hook_gate_outcome(_event(tmp_path)) == {}
-    assert gate.claude_hook_gate_outcome(_event(tmp_path, session_id='orchestrator-uuid')) == {}
+    assert gate.claude_hook_outcome(_event(tmp_path)) == {}
+    assert gate.claude_hook_outcome(_event(tmp_path, session_id='orchestrator-uuid')) == {}
 
 
 def test_dsh_worktree_silent(project):
     """A cwd inside a `.claude/worktrees/dsh-*` card worktree is silent (the journal's own marking)."""
     event = _event(project, cwd='/proj/.claude/worktrees/dsh-card/main')
-    assert gate.claude_hook_gate_outcome(event) == {}
+    assert gate.claude_hook_outcome(event) == {}
 
 
 def test_dsh_shell_env_silent(project, monkeypatch):
@@ -87,33 +87,33 @@ def test_dsh_shell_env_silent(project, monkeypatch):
     monkeypatch.setenv('DSH_SHELL', '1')
     for name in ('CLACOTO_USAGE_PROBE', 'TOOL_USAGE_SYNTHETIC', 'CLAUDE_CODE_SESSION_ID'):
         monkeypatch.delenv(name, raising=False)
-    assert gate.claude_hook_gate_outcome(_event(project)) == {}
+    assert gate.claude_hook_outcome(_event(project)) == {}
 
 
 def test_valve_silent(project, monkeypatch):
     """The open valve removes the gate entirely."""
     monkeypatch.setenv('CLAUDE_GATE_OUTCOME_PASS', '1')
-    assert gate.claude_hook_gate_outcome(_event(project)) == {}
+    assert gate.claude_hook_outcome(_event(project)) == {}
 
 
 def test_outside_project_silent(tmp_path):
     """No .clacoto/ project — nothing to confirm, the turn ends."""
     bare = tmp_path / 'bare'
     bare.mkdir()
-    assert gate.claude_hook_gate_outcome(_event(bare)) == {}
+    assert gate.claude_hook_outcome(_event(bare)) == {}
 
 
 def test_usage_off_silent(project, monkeypatch):
     """TOOL_USAGE_OFF=1 turns the confirmation gate off."""
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
-    assert gate.claude_hook_gate_outcome(_event(project)) == {}
+    assert gate.claude_hook_outcome(_event(project)) == {}
 
 
 def test_skip_dismisses_then_silent(project):
     """`--note "<query>" skip` marks the draft seen without trusting it; the gate is silent afterwards."""
     ok, _text = outcome_draft_note(QUERY, 'skip', root=project)
     assert ok
-    assert gate.claude_hook_gate_outcome(_event(project)) == {}
+    assert gate.claude_hook_outcome(_event(project)) == {}
 
 
 def test_failure_soft(monkeypatch, project):
@@ -121,13 +121,13 @@ def test_failure_soft(monkeypatch, project):
     def boom(**kw):
         raise RuntimeError('store on fire')
     monkeypatch.setattr('clacoto.tool_.outcome.outcome_draft.outcome_draft_block_with_lines', boom)
-    assert gate.claude_hook_gate_outcome(_event(project)) == {}
+    assert gate.claude_hook_outcome(_event(project)) == {}
 
 
 def test_empty_event_is_safe():
     """A None/empty event is answered safely."""
-    assert gate.claude_hook_gate_outcome(None) == {}
-    assert gate.claude_hook_gate_outcome({}) == {}
+    assert gate.claude_hook_outcome(None) == {}
+    assert gate.claude_hook_outcome({}) == {}
 
 
 def _event(project, **over):

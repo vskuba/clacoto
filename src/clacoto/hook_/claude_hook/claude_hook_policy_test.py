@@ -1,9 +1,9 @@
 """
-Tests of the common checkpoint policy (`claude_hook_gate`): memory rotting, the nit counter, and
+Tests of the common checkpoint policy (`claude_hook_policy`): memory rotting, the nit counter, and
 the choice of the writable place — without a network, live hooks, or a real `~/.cache`.
 
 The memory is an ordinary json under `tmp_path`, the clock — the `now` parameter; the only branch
-where the clock has nowhere to be substituted (`claude_hook_gate_forget`) is checked on a fresh record.
+where the clock has nowhere to be substituted (`claude_hook_policy_forget`) is checked on a fresh record.
 `_git_gate_dir` is checked under a fictitious git directory in `tmp_path`, not under the
 real repository of the suite.
 """
@@ -11,12 +11,12 @@ import json
 
 import pytest
 
-from clacoto.hook_.claude_hook.gate import claude_hook_gate
-from clacoto.hook_.claude_hook.gate.claude_hook_gate import (CLAUDE_HOOK_GATE_SEEN_FOR, claude_hook_gate_asked,
-                                           claude_hook_gate_command_valve, claude_hook_gate_forget,
-                                           claude_hook_gate_note, claude_hook_gate_noted,
-                                           claude_hook_gate_off, claude_hook_gate_remember,
-                                           claude_hook_gate_spot)
+from clacoto.hook_.claude_hook import claude_hook_policy
+from clacoto.hook_.claude_hook.claude_hook_policy import (CLAUDE_HOOK_POLICY_SEEN_FOR, claude_hook_policy_asked,
+                                           claude_hook_policy_command_valve, claude_hook_policy_forget,
+                                           claude_hook_policy_note, claude_hook_policy_noted,
+                                           claude_hook_policy_off, claude_hook_policy_remember,
+                                           claude_hook_policy_spot)
 
 NOW = 1_700_000_000.0
 KEY = 'session-abc'
@@ -24,23 +24,23 @@ KEY = 'session-abc'
 
 def test_valve_reads_own_env_name(monkeypatch):
     """The release valve — its own long variable: set — the checkpoint goes silent."""
-    assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is False
-    monkeypatch.setenv('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS', '1')
-    assert claude_hook_gate_off('CLAUDE_HOOK_GATE_SOMETHING_CHECK_PASS') is True
+    assert claude_hook_policy_off('CLAUDE_HOOK_POLICY_SOMETHING_CHECK_PASS') is False
+    monkeypatch.setenv('CLAUDE_HOOK_POLICY_SOMETHING_CHECK_PASS', '1')
+    assert claude_hook_policy_off('CLAUDE_HOOK_POLICY_SOMETHING_CHECK_PASS') is True
 
 
 def test_valve_reads_a_leading_command_assignment(monkeypatch):
     """⚠ The command form: the hook's environment never sees a `NAME=1 cmd` prefix — the text does."""
     monkeypatch.delenv('CLAUDE_GATE_SOMETHING_PASS', raising=False)
 
-    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS',
+    assert claude_hook_policy_off('CLAUDE_GATE_SOMETHING_PASS',
                                 command='CLAUDE_GATE_SOMETHING_PASS=1 git push') is True
-    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS',
+    assert claude_hook_policy_off('CLAUDE_GATE_SOMETHING_PASS',
                                 command='FOO=1 CLAUDE_GATE_SOMETHING_PASS=1 git push') is True
-    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS',
+    assert claude_hook_policy_off('CLAUDE_GATE_SOMETHING_PASS',
                                 command='cd x && CLAUDE_GATE_SOMETHING_PASS=1 git push') is True
-    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS', command='git push') is False
-    assert claude_hook_gate_off('CLAUDE_GATE_SOMETHING_PASS') is False
+    assert claude_hook_policy_off('CLAUDE_GATE_SOMETHING_PASS', command='git push') is False
+    assert claude_hook_policy_off('CLAUDE_GATE_SOMETHING_PASS') is False
 
 
 def test_command_valve_position_and_value(monkeypatch):
@@ -48,15 +48,15 @@ def test_command_valve_position_and_value(monkeypatch):
     monkeypatch.delenv('CLAUDE_GATE_SOMETHING_PASS', raising=False)
     name = 'CLAUDE_GATE_SOMETHING_PASS'
 
-    assert claude_hook_gate_command_valve(name, f'{name}="1" git push') is True
-    assert claude_hook_gate_command_valve(name, f'{name}=0 git push') is True   # as the env form: set is set
-    assert claude_hook_gate_command_valve(name, f'{name}= git push') is False
-    assert claude_hook_gate_command_valve(name, f'echo {name}=1') is False
-    assert claude_hook_gate_command_valve(name, f'git push {name}=1') is False
-    assert claude_hook_gate_command_valve(name, f'X{name}=1 git push') is False
-    assert claude_hook_gate_command_valve(name, f'{name.lower()}=1 git push') is False
-    assert claude_hook_gate_command_valve(name, '') is False
-    assert claude_hook_gate_command_valve(name, None) is False
+    assert claude_hook_policy_command_valve(name, f'{name}="1" git push') is True
+    assert claude_hook_policy_command_valve(name, f'{name}=0 git push') is True   # as the env form: set is set
+    assert claude_hook_policy_command_valve(name, f'{name}= git push') is False
+    assert claude_hook_policy_command_valve(name, f'echo {name}=1') is False
+    assert claude_hook_policy_command_valve(name, f'git push {name}=1') is False
+    assert claude_hook_policy_command_valve(name, f'X{name}=1 git push') is False
+    assert claude_hook_policy_command_valve(name, f'{name.lower()}=1 git push') is False
+    assert claude_hook_policy_command_valve(name, '') is False
+    assert claude_hook_policy_command_valve(name, None) is False
 
 
 def test_note_round_trip_keeps_gate_fields(tmp_path):
@@ -66,19 +66,19 @@ def test_note_round_trip_keeps_gate_fields(tmp_path):
     new `claude_hook_gate_*`, and the next write is already put under the new name.
     """
     seen = tmp_path / 'seen.json'
-    claude_hook_gate_note(KEY, seen, {'web': True}, now=NOW)
+    claude_hook_policy_note(KEY, seen, {'web': True}, now=NOW)
 
-    got = claude_hook_gate_noted(KEY, seen, now=NOW)
+    got = claude_hook_policy_noted(KEY, seen, now=NOW)
 
     assert got['web'] is True and got['at'] == NOW
 
     legacy = tmp_path / 'claude_gate_seen.json'
-    claude_hook_gate_note('old-key', legacy, {'asks': 2}, now=NOW)
+    claude_hook_policy_note('old-key', legacy, {'asks': 2}, now=NOW)
     new = tmp_path / 'claude_hook_gate_seen.json'
 
-    assert claude_hook_gate_asked('old-key', new, now=NOW) == 2
+    assert claude_hook_policy_asked('old-key', new, now=NOW) == 2
 
-    claude_hook_gate_note('old-key', new, {'asks': 3}, now=NOW)
+    claude_hook_policy_note('old-key', new, {'asks': 3}, now=NOW)
 
     assert json.loads(new.read_text(encoding='utf-8'))['old-key']['asks'] == 3
 
@@ -86,38 +86,38 @@ def test_note_round_trip_keeps_gate_fields(tmp_path):
 def test_record_expires_exactly_on_the_day_boundary(tmp_path):
     """A day we live, exactly at a day — rotted: do not interfere within a session, say it again tomorrow."""
     seen = tmp_path / 'seen.json'
-    claude_hook_gate_note(KEY, seen, {'asks': 1}, now=NOW)
+    claude_hook_policy_note(KEY, seen, {'asks': 1}, now=NOW)
 
-    assert claude_hook_gate_noted(KEY, seen, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR - 1) != {}
-    assert claude_hook_gate_noted(KEY, seen, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR) == {}
-    assert claude_hook_gate_asked(KEY, seen, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR) == 0
+    assert claude_hook_policy_noted(KEY, seen, now=NOW + CLAUDE_HOOK_POLICY_SEEN_FOR - 1) != {}
+    assert claude_hook_policy_noted(KEY, seen, now=NOW + CLAUDE_HOOK_POLICY_SEEN_FOR) == {}
+    assert claude_hook_policy_asked(KEY, seen, now=NOW + CLAUDE_HOOK_POLICY_SEEN_FOR) == 0
 
 
 def test_remember_increments_and_keeps_other_fields(tmp_path):
     """The counter up by one, the walk verdict under the same key is not erased."""
     seen = tmp_path / 'seen.json'
-    claude_hook_gate_note(KEY, seen, {'web': True}, now=NOW)
-    claude_hook_gate_remember(KEY, seen, now=NOW)
-    claude_hook_gate_remember(KEY, seen, now=NOW)
+    claude_hook_policy_note(KEY, seen, {'web': True}, now=NOW)
+    claude_hook_policy_remember(KEY, seen, now=NOW)
+    claude_hook_policy_remember(KEY, seen, now=NOW)
 
-    got = claude_hook_gate_noted(KEY, seen, now=NOW)
+    got = claude_hook_policy_noted(KEY, seen, now=NOW)
 
     assert got['asks'] == 2 and got['web'] is True
-    assert claude_hook_gate_asked(KEY, seen, now=NOW) == 2
+    assert claude_hook_policy_asked(KEY, seen, now=NOW) == 2
 
 
 def test_forget_drops_episode_and_releaves_file_untouched(tmp_path):
     """The episode is forgotten — the counter is reset; forget does not touch a foreign key at all."""
     seen = tmp_path / 'seen.json'
-    claude_hook_gate_note(KEY, seen, {'asks': 1})
-    claude_hook_gate_note('other-key', seen, {'asks': 5})
-    claude_hook_gate_forget('missing-key', seen)                       # the foreign one is absent — the file is intact
+    claude_hook_policy_note(KEY, seen, {'asks': 1})
+    claude_hook_policy_note('other-key', seen, {'asks': 5})
+    claude_hook_policy_forget('missing-key', seen)                       # the foreign one is absent — the file is intact
 
-    assert set(claude_hook_gate._load(seen)) == {KEY, 'other-key'}
-    claude_hook_gate_forget(KEY, seen)
+    assert set(claude_hook_policy._load(seen)) == {KEY, 'other-key'}
+    claude_hook_policy_forget(KEY, seen)
 
-    assert claude_hook_gate_asked(KEY, seen) == 0
-    assert claude_hook_gate_asked('other-key', seen) == 5
+    assert claude_hook_policy_asked(KEY, seen) == 0
+    assert claude_hook_policy_asked('other-key', seen) == 5
 
 
 def test_broken_memory_reads_empty(tmp_path):
@@ -129,7 +129,7 @@ def test_broken_memory_reads_empty(tmp_path):
         seen = tmp_path / 'seen.json'
         seen.write_text(raw, encoding='utf-8')
 
-        assert claude_hook_gate_noted('a', seen, now=NOW) == {}
+        assert claude_hook_policy_noted('a', seen, now=NOW) == {}
 
 
 def test_note_swallows_unwritable_spot(tmp_path):
@@ -137,22 +137,22 @@ def test_note_swallows_unwritable_spot(tmp_path):
     afile = tmp_path / 'afile'
     afile.write_text('x', encoding='utf-8')
 
-    claude_hook_gate_note(KEY, afile / 'mem.json', {'asks': 1}, now=NOW)     # nothing can be born
+    claude_hook_policy_note(KEY, afile / 'mem.json', {'asks': 1}, now=NOW)     # nothing can be born
 
-    assert claude_hook_gate_noted(KEY, afile / 'mem.json', now=NOW) == {}
+    assert claude_hook_policy_noted(KEY, afile / 'mem.json', now=NOW) == {}
 
 
 def test_spot_prefers_named_dir(tmp_path, monkeypatch):
-    """The named `CLAUDE_HOOK_GATE_SPOT_DIR` — the first place, regardless of the author's place."""
+    """The named `CLAUDE_HOOK_POLICY_SPOT_DIR` — the first place, regardless of the author's place."""
     named = tmp_path / 'spot'
-    monkeypatch.setenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, str(named))
+    monkeypatch.setenv(claude_hook_policy.CLAUDE_HOOK_POLICY_SPOT_DIR, str(named))
 
-    assert claude_hook_gate_spot(tmp_path / 'sub' / 'mem.json') == named / 'mem.json'
+    assert claude_hook_policy_spot(tmp_path / 'sub' / 'mem.json') == named / 'mem.json'
 
 
 def test_spot_takes_author_place_when_writable(tmp_path):
     """No valve, the author's place is writable — the author it is, without touching git."""
-    assert claude_hook_gate_spot(tmp_path / 'mem.json') == tmp_path / 'mem.json'
+    assert claude_hook_policy_spot(tmp_path / 'mem.json') == tmp_path / 'mem.json'
 
 
 def test_spot_falls_back_into_git_dir(tmp_path, monkeypatch):
@@ -163,7 +163,7 @@ def test_spot_falls_back_into_git_dir(tmp_path, monkeypatch):
     blocked.write_text('x', encoding='utf-8')
     monkeypatch.chdir(repo)
 
-    assert claude_hook_gate_spot(blocked / 'mem.json') == repo / '.git' / 'claude_gate' / 'mem.json'
+    assert claude_hook_policy_spot(blocked / 'mem.json') == repo / '.git' / 'claude_gate' / 'mem.json'
 
 
 def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
@@ -177,7 +177,7 @@ def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
     blocked.write_text('x', encoding='utf-8')
     monkeypatch.chdir(work)
 
-    assert claude_hook_gate_spot(blocked / 'mem.json') == \
+    assert claude_hook_policy_spot(blocked / 'mem.json') == \
         main / '.git' / 'worktrees' / 'w1' / 'claude_gate' / 'mem.json'
 
 
@@ -187,14 +187,14 @@ def test_spot_returns_author_when_nothing_writable(tmp_path, monkeypatch):
     blocked.write_text('x', encoding='utf-8')
     monkeypatch.chdir(tmp_path)                                   # not a git repository
 
-    assert claude_hook_gate_spot(blocked / 'mem.json') == blocked / 'mem.json'
+    assert claude_hook_policy_spot(blocked / 'mem.json') == blocked / 'mem.json'
 
 
 def test_note_cleans_stale_entries_on_write(tmp_path):
     """The write cleans the rotted: the memory file does not grow with past episodes."""
     seen = tmp_path / 'seen.json'
-    claude_hook_gate_note('old', seen, {'asks': 1}, now=NOW - CLAUDE_HOOK_GATE_SEEN_FOR - 1)
-    claude_hook_gate_note('fresh', seen, {'asks': 1}, now=NOW)
+    claude_hook_policy_note('old', seen, {'asks': 1}, now=NOW - CLAUDE_HOOK_POLICY_SEEN_FOR - 1)
+    claude_hook_policy_note('fresh', seen, {'asks': 1}, now=NOW)
 
     assert set(json.loads(seen.read_text(encoding='utf-8'))) == {'fresh'}
 
@@ -205,7 +205,7 @@ def test_writable_touches_nothing(tmp_path):
     spot.write_text('{"keep": 1}', encoding='utf-8')
     before = spot.stat().st_mtime_ns
 
-    assert claude_hook_gate._writable(spot) is True
+    assert claude_hook_policy._writable(spot) is True
 
     assert spot.read_text(encoding='utf-8') == '{"keep": 1}'
     assert spot.stat().st_mtime_ns == before
@@ -214,4 +214,4 @@ def test_writable_touches_nothing(tmp_path):
 @pytest.fixture(autouse=True)
 def _no_spot_env(monkeypatch):
     """No valves and substitutions from the owner's environment: the memory tests are sealed."""
-    monkeypatch.delenv(claude_hook_gate.CLAUDE_HOOK_GATE_SPOT_DIR, raising=False)
+    monkeypatch.delenv(claude_hook_policy.CLAUDE_HOOK_POLICY_SPOT_DIR, raising=False)

@@ -704,15 +704,15 @@ def test_events_rows_match_the_hooks_json():
 # against this table and not against a memory of it: if a row of `CLACOTO_HOOK_CHECKS` starts
 # calling another function, or answers a tool the group never answered, the move changed a gate.
 RETIRED_ROUTE_CALLS = {
-    'find_first': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first',
-                   'claude_hook_gate_find_first', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')),
-    'tool_exists': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_exists_check',
-                    'claude_hook_gate_tool_exists_check', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
-    'tool_shadow': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_shadow',
-                    'claude_hook_gate_tool_shadow', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
-    'deploy': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy', 'claude_hook_gate_deploy', ('Bash',)),
-    'stray_file': ('clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file',
-                   'claude_hook_gate_stray_file', ('Bash',)),
+    'find_first': ('clacoto.hook_.claude_hook.claude_hook_find_first',
+                   'claude_hook_find_first', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')),
+    'tool_exists': ('clacoto.hook_.claude_hook.claude_hook_tool_exists_check',
+                    'claude_hook_tool_exists_check', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
+    'tool_shadow': ('clacoto.hook_.claude_hook.claude_hook_tool_shadow',
+                    'claude_hook_tool_shadow', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
+    'deploy': ('clacoto.hook_.claude_hook.claude_hook_deploy', 'claude_hook_deploy', ('Bash',)),
+    'stray_file': ('clacoto.hook_.claude_hook.claude_hook_stray_file',
+                   'claude_hook_stray_file', ('Bash',)),
     'recipe_show': ('clacoto.hook_.claude_hook.claude_hook_recipe_show', 'claude_hook_recipe_show', ('Bash', 'bash')),
     'tool_usage': ('clacoto.hook_.claude_hook.claude_hook_tool_usage', 'claude_hook_tool_usage', ('Bash', 'bash')),
 }
@@ -736,15 +736,15 @@ def test_parity_find_first_holds_the_write_the_group_route_held(tmp_path, monkey
 
     Search: parity search first gate write deny same words code 2
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
+    from clacoto.hook_.claude_hook.claude_hook_find_first import CLAUDE_HOOK_FIND_FIRST_PASS
 
-    monkeypatch.delenv(CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
+    monkeypatch.delenv(CLAUDE_HOOK_FIND_FIRST_PASS, raising=False)
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Write',
                'tool_input': {'file_path': '/p/src/a.py', 'content': 'x = 1\n'},
                'session_id': 't', 'transcript_path': _transcript(tmp_path, [('Bash', {'command': 'ls'}, 30)])}
 
-    said = _old_route('clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first',
-                      'claude_hook_gate_find_first', payload)
+    said = _old_route('clacoto.hook_.claude_hook.claude_hook_find_first',
+                      'claude_hook_find_first', payload)
     # The derived wiring stands `find_first` in its own row of all its tools.
     answer = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit|Bash',
                                  payload)['answer']
@@ -759,17 +759,17 @@ def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path
 
     Search: parity search first bash heredoc write code deny order first deny
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_PASS
+    from clacoto.hook_.claude_hook.claude_hook_find_first import CLAUDE_HOOK_FIND_FIRST_PASS
 
-    monkeypatch.delenv(CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
+    monkeypatch.delenv(CLAUDE_HOOK_FIND_FIRST_PASS, raising=False)
     payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
                'tool_input': {'command': "python3 - <<'EOF'\np='src/app/send.py'; s=open(p).read()\n"
                                          "open(p,'w').write(s)\nEOF"},
                'session_id': 't', 'cwd': str(tmp_path),
                'transcript_path': _transcript(tmp_path, [('Bash', {'command': 'ls'}, 30)])}
 
-    said = _old_route('clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first',
-                      'claude_hook_gate_find_first', payload)
+    said = _old_route('clacoto.hook_.claude_hook.claude_hook_find_first',
+                      'claude_hook_find_first', payload)
     # The derived wiring stands `find_first` in its own row of all its tools; the
     # every: run keeps it ahead of the Bash gates, as the group route held it.
     outcome = ch.clacoto_hook_run('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit|Bash',
@@ -789,10 +789,10 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
     import shutil
     import subprocess
     import tempfile
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file import CLAUDE_HOOK_GATE_STRAY_FILE_PASS
+    from clacoto.hook_.claude_hook.claude_hook_policy import CLAUDE_HOOK_POLICY_SPOT_DIR
+    from clacoto.hook_.claude_hook.claude_hook_stray_file import CLAUDE_HOOK_STRAY_FILE_PASS
 
-    monkeypatch.delenv(CLAUDE_HOOK_GATE_STRAY_FILE_PASS, raising=False)
+    monkeypatch.delenv(CLAUDE_HOOK_STRAY_FILE_PASS, raising=False)
     # ⚠ Under /var/tmp, not /tmp: the gate exempts /tmp/** by design (docs/rule/pattern_hook.md).
     base = Path(tempfile.mkdtemp(prefix='parity_stray_', dir='/var/tmp'))
     repo = base / 'proj'
@@ -805,12 +805,12 @@ def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_p
         # Two memories, two routes: the verdict writes it itself, and one shared file would make
         # the second route watches a call the first route has already forgiven.
         monkeypatch.setenv('HOME', str(base / 'home'))       # ⚠ the memory: nowhere near the real home
-        monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(base / 'core'))
+        monkeypatch.setenv(CLAUDE_HOOK_POLICY_SPOT_DIR, str(base / 'core'))
         first = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
         second = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
-        monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(base / 'route'))
-        said = _old_route('clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file',
-                          'claude_hook_gate_stray_file', payload)
+        monkeypatch.setenv(CLAUDE_HOOK_POLICY_SPOT_DIR, str(base / 'route'))
+        said = _old_route('clacoto.hook_.claude_hook.claude_hook_stray_file',
+                          'claude_hook_stray_file', payload)
 
         assert said, 'the retired route cancelled this command — the payload lost its power to cancel'
         assert first['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
@@ -825,10 +825,10 @@ def test_parity_the_deploy_segment_valve_releases_only_the_deploy_gate(monkeypat
 
     Search: parity deploy command prefix valve segment releases one gate bash
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SPOT_DIR
+    from clacoto.hook_.claude_hook.claude_hook_policy import CLAUDE_HOOK_POLICY_SPOT_DIR
 
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    monkeypatch.setenv(CLAUDE_HOOK_GATE_SPOT_DIR, str(tmp_path / 'gates'))
+    monkeypatch.setenv(CLAUDE_HOOK_POLICY_SPOT_DIR, str(tmp_path / 'gates'))
 
     held = ch.clacoto_hook_run('PreToolUse', 'Bash',
                                {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',

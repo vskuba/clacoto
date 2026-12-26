@@ -153,7 +153,7 @@ def clacoto_alias_path_module_alias(module) -> str:
                 changed = True
         if (len(parts) > 2 and tuple(parts[:2]) == ('claude_hook', 'gate')
                 and str(parts[2]).startswith('claude_gate')):
-            parts[2] = str(parts[2]).replace('claude_gate', 'claude_hook_gate', 1)
+            parts[2] = str(parts[2]).replace('claude_gate', 'claude_hook_policy', 1)
             changed = True
     return '.'.join(parts)
 

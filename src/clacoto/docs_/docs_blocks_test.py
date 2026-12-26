@@ -59,21 +59,21 @@ def test_tools_table_missing_dir_is_a_note_row():
 def test_gate_table_rows_from_gates_and_registry(tmp_path):
     """Rows come from the gate modules and the parsed hook registry, with doc-page links."""
     root = _fake_tree(tmp_path)
-    (root / 'docs' / 'tool' / 'claude_hook_gate_demo.md').write_text('# Demo\n', encoding='utf-8')
-    table = db.docs_blocks_gate_table(root)
+    (root / 'docs' / 'tool' / 'claude_hook_policy_demo.md').write_text('# Demo\n', encoding='utf-8')
+    table = db.docs_blocks_hook_table(root)
     assert '| Gate | Answers for | About |' in table
-    assert '[`claude_hook_gate_demo.py`](../tool/claude_hook_gate_demo.md)' in table
+    assert '[`claude_hook_policy_demo.py`](../tool/claude_hook_policy_demo.md)' in table
     assert '`Write`, `Edit`' in table
     assert 'The demo gate: stands in the path of a write.' in table
-    assert '| `claude_hook_gate_other.py` | — | — |' in table
+    assert '| `claude_hook_policy_other.py` | — | — |' in table
 
 
 def test_gate_table_without_registry_degrades_to_dash_tools(tmp_path):
     """A missing or unparseable registry leaves the rows, tools become a dash."""
     root = _fake_tree(tmp_path)
     (root / 'src' / 'clacoto' / 'clacoto' / 'clacoto_hook.py').write_text('X = 1\n', encoding='utf-8')
-    table = db.docs_blocks_gate_table(root)
-    assert 'claude_hook_gate_demo.py' in table and '`Write`, `Edit`' not in table
+    table = db.docs_blocks_hook_table(root)
+    assert 'claude_hook_policy_demo.py' in table and '`Write`, `Edit`' not in table
 
 
 def test_docs_toc_rows_are_page_heads_in_numbered_folders(tmp_path):
@@ -380,15 +380,15 @@ def _fake_tree(root: Path) -> Path:
     """A minimal layer tree: two gates, a hook registry, a tools dir, two docs pages."""
     gates = root / 'src' / 'clacoto' / 'hook_' / 'claude_hook' / 'gate'
     gates.mkdir(parents=True)
-    (gates / 'claude_hook_gate_demo.py').write_text(
+    (gates / 'claude_hook_policy_demo.py').write_text(
         '"""\nThe demo gate: stands in the path of a write.\n\nLonger policy below.\n"""\n', encoding='utf-8')
-    (gates / 'claude_hook_gate_other.py').write_text('X = 1\n', encoding='utf-8')
+    (gates / 'claude_hook_policy_other.py').write_text('X = 1\n', encoding='utf-8')
     hook = root / 'src' / 'clacoto' / 'clacoto'
     hook.mkdir(parents=True)
     (hook / 'clacoto_hook.py').write_text(
         "CLACOTO_HOOK_CHECKS = {\n"
-        "    'demo': {'file': 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_demo.py', 'tools': ('Write', 'Edit')},\n"
-        "    'other': {'file': 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_other.py', 'tools': ()},\n"
+        "    'demo': {'file': 'src/clacoto/hook_/claude_hook/claude_hook_policy_demo.py', 'tools': ('Write', 'Edit')},\n"
+        "    'other': {'file': 'src/clacoto/hook_/claude_hook/claude_hook_policy_other.py', 'tools': ()},\n"
         "}\n", encoding='utf-8')
     tools = root / 'tools' / 'demo_'
     tools.mkdir(parents=True)

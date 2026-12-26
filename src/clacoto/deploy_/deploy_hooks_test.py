@@ -136,8 +136,8 @@ def test_exit_code_one_is_a_stop(tmp_path):
 def test_a_gate_that_blocks_the_sample_event_is_not_a_finding(tmp_path):
     """A gate that stops the made-up call works: it read the event and answered."""
     found = deploy_hooks(_repo(
-        tmp_path, [('PreToolUse', 'Write|Edit', 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stub.py')],
-        {'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stub.py':
+        tmp_path, [('PreToolUse', 'Write|Edit', 'src/clacoto/hook_/claude_hook/claude_hook_policy_stub.py')],
+        {'src/clacoto/hook_/claude_hook/claude_hook_policy_stub.py':
          _stub(_card('PreToolUse', kind='gate'), _block('deny'))}))
     assert found == []
 

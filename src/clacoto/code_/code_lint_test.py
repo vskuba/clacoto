@@ -2399,7 +2399,7 @@ def test_hook_budget_why_is_a_word_of_excuse(tmp_path):
 
 def test_hook_gate_without_valve_is_reported(tmp_path):
     """A gate with nothing to mute it is a gate nobody can get past."""
-    spot = _hook_tree(tmp_path, 'claude_hook_gate_deploy.py', _hook_src(
+    spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
         "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 200}",
         '        return {}\n'))
 
@@ -2410,7 +2410,7 @@ def test_hook_gate_without_valve_is_reported(tmp_path):
 
 def test_hook_gate_valve_named_otherwise_is_reported(tmp_path):
     """One grammar for the mutes — `deploy_doctor` lists them by that shape."""
-    spot = _hook_tree(tmp_path, 'claude_hook_gate_deploy.py', _hook_src(
+    spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
         "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 200,\n"
         "       'valve': 'DEPLOY_GATE_OK'}", '        return {}\n'))
 
@@ -2422,7 +2422,7 @@ def test_hook_gate_valve_named_otherwise_is_reported(tmp_path):
 def test_hook_name_says_another_kind_than_the_card(tmp_path):
     """The `gate_` prefix is the reader's first word about what stops a call; a card saying
     `show` there means either the name or the card lies."""
-    spot = _hook_tree(tmp_path, 'claude_hook_gate_deploy.py', _hook_src(
+    spot = _hook_tree(tmp_path, 'claude_hook_deploy.py', _hook_src(
         "HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'show', 'budget_ms': 200,\n"
         "       'valve': 'CLAUDE_GATE_DEPLOY_PASS'}", '        return {}\n'))
 
@@ -2524,7 +2524,7 @@ def test_hook_tree_folders_follow_the_hook_grammar(tmp_path):
         '        return {}\n'))
     (spot / 'claude_hook' / 'gate').mkdir(parents=True)
     (spot / 'claude_hook' / 'tools_').mkdir()
-    _file(spot / 'claude_hook' / 'gate', 'claude_hook_gate_tool_shadow.py', GOOD)
+    _file(spot / 'claude_hook' / 'gate', 'claude_hook_tool_shadow.py', GOOD)
     _file(spot / 'claude_hook' / 'tools_', 'tools_read.py', GOOD)
 
     found = [one for one in code_lint(spot) if one['kind'] == CODE_LINT_PACKAGE_DIR]
@@ -2560,9 +2560,9 @@ def test_hook_new_file_blocks_and_old_debt_advises(tmp_path):
     _git_init(tmp_path)
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, 'commit', '-q', '-m', 'hooks before the shape')
-    _file(spot, 'claude_hook_gate_new.py', _hook_src('', '        return {}\n'))
+    _file(spot, 'claude_hook_policy_new.py', _hook_src('', '        return {}\n'))
     _hook_registry(tmp_path, 'src/clacoto/hook_/claude_hook/claude_hook_tool_usage.py',
-                   'src/clacoto/hook_/claude_hook/claude_hook_gate_new.py')
+                   'src/clacoto/hook_/claude_hook/claude_hook_policy_new.py')
 
     old = [one for one in _hook(spot) if 'tool_usage' in one['file']]
     new = [one for one in _hook(spot) if 'gate_new' in one['file']]

@@ -347,8 +347,8 @@ def tool_loop_creation_nudge(event: dict, *, compute: bool = False,
             clacoto_hook_widgets_stage(stage_module or __name__, payload, widget_state)
         except Exception:                                           # noqa: BLE001 — recording never breaks
             pass
-        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
-        answer = claude_hook_gate_answer('Stop', tool_loop_creation_widget(payload), reason,
+        from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+        answer = claude_hook_answer('Stop', tool_loop_creation_widget(payload), reason,
                                          details='; '.join(str(one) for one in warning_parts))
         asks.append(now)
         state[session] = {'last_t': now, 'asks': asks[-TOOL_LOOP_ASK_HISTORY:],
@@ -370,13 +370,13 @@ def tool_loop_creation_widget(payload: dict) -> 'Widget':
     The widget modules are imported here, not at the top, so a silent nudge
     imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        return claude_hook_gate_answer_failure_widget(payload)
+        return claude_hook_answer_failure_widget(payload)
     if payload.get('silent') or not payload.get('decision'):
         return Widget(state='silent', parts=())
     decision = payload.get('decision') or {}

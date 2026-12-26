@@ -2,7 +2,7 @@
 
 Search: creation Stop gate tests, loop hook wrapper test, project tool ask hook test.
 """
-from clacoto.hook_.claude_hook.gate import claude_hook_gate_loop as gate
+from clacoto.hook_.claude_hook import claude_hook_loop as gate
 from clacoto.tool_ import tool_loop_creation as L
 
 
@@ -17,11 +17,11 @@ def test_event_is_delegated(monkeypatch):
     """The hook returns exactly the nudge verdict."""
     monkeypatch.setattr(L, 'tool_loop_creation_nudge', lambda event, **kwargs: {'decision': 'block',
                                                                      'reason': 'ask'})
-    assert gate.claude_hook_gate_loop({'session_id': 's'}) == {'decision': 'block',
+    assert gate.claude_hook_loop({'session_id': 's'}) == {'decision': 'block',
                                                                'reason': 'ask'}
 
 
 def test_broken_event_returns_an_object(monkeypatch):
     """A missing or malformed event answers a dict, never raises."""
-    assert isinstance(gate.claude_hook_gate_loop({}), dict)
-    assert isinstance(gate.claude_hook_gate_loop(None), dict)
+    assert isinstance(gate.claude_hook_loop({}), dict)
+    assert isinstance(gate.claude_hook_loop(None), dict)

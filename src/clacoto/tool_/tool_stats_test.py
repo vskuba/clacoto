@@ -1574,7 +1574,7 @@ def test_model_core_gates_run_apart_from_tools(tmp_path):
          'cwd': str(tmp_path / 'proj'), 'name': 'claude_toy.gate.claude_toy_gate_waiter',
          'rc': 0, 'sec': 1.0},
         {'t': NOW - 3600, 'kind': 'run', 'project': 'proj', 'session': 's1',
-         'cwd': str(tmp_path / 'proj'), 'name': 'claude_hook.gate.claude_hook_gate_tool_shadow',
+         'cwd': str(tmp_path / 'proj'), 'name': 'claude_hook.gate.claude_hook_tool_shadow',
          'rc': 1, 'sec': 0.5},
         {'t': NOW - 1800, 'kind': 'run', 'project': 'proj', 'session': 's1',
          'cwd': str(tmp_path / 'proj'), 'name': 'tool_.tool_stats', 'rc': 0, 'sec': 1.0}])
@@ -1590,7 +1590,7 @@ def test_model_core_gates_run_apart_from_tools(tmp_path):
     assert agg['metrics']['gate_runs'] == 2 and agg['metrics']['gate_failures'] == 0
     assert agg['metrics']['gate_nonzero_exits'] == 1
     assert set(agg['items']['tools']) == {'tool_.tool_stats'}                  # the roster
-    shadow = 'claude_hook.gate.claude_hook_gate_tool_shadow'
+    shadow = 'claude_hook.gate.claude_hook_tool_shadow'
     assert agg['items']['gates'][shadow] == [1, 0, 1]
     assert agg['items']['gates']['claude_toy.gate.claude_toy_gate_waiter'] == [1, 0, 0]
     gmeta = tools['items']['gates']

@@ -4,7 +4,7 @@ The gate before a test run: a pytest command that does not go through the sandbo
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' \\
-      | python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox.py
+      | python3 src/clacoto/hook_/claude_hook/claude_hook_test_sandbox.py
 
 ## ⚠⚠ There is no `pre-test` event, so the gate stands on every `Bash`
 
@@ -14,7 +14,7 @@ text** and wakes only on the pytest marks. To everything else it answers instant
 
 ⚠ Hence the price of a mistake in the marks: a mark wider than needed — the gate climbs into every
 second command; narrower than needed — a test run leaves unwarned. The marks are kept short and
-checkable: `claude_hook_gate_test_sandbox_runs` shows which one fired.
+checkable: `claude_hook_test_sandbox_runs` shows which one fired.
 
 ## What a "pytest run" is, and what is only a mention of pytest
 
@@ -65,7 +65,7 @@ choose the sandbox shape. It is obliged to answer in seconds — otherwise it wi
 together with its use.
 
 Search: test sandbox gate pytest command, hold a pytest run outside the sandbox, show the wrapper command
-Documentation: claude_hook_gate_test_sandbox
+Documentation: claude_hook_test_sandbox
 """
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 100,
@@ -73,12 +73,12 @@ HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 1
 
 # The gate's own valve. ⚠ Long and its own: a short one will someday be set in the common
 # environment, and the gate will go quiet forever, with no way to notice it.
-CLAUDE_HOOK_GATE_TEST_SANDBOX_PASS = 'CLAUDE_GATE_TEST_SANDBOX_PASS'
+CLAUDE_HOOK_TEST_SANDBOX_PASS = 'CLAUDE_GATE_TEST_SANDBOX_PASS'
 
 # The sandbox wrapper a pytest run should go through, and the sandbox's own opt-out. A run that
 # names either is let through: it already knows about the sandbox.
-CLAUDE_HOOK_GATE_TEST_SANDBOX_WRAPPER = 'tests_sandbox'
-CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF = 'CLACOTO_TESTS_SANDBOX_OFF'
+CLAUDE_HOOK_TEST_SANDBOX_WRAPPER = 'tests_sandbox'
+CLAUDE_HOOK_TEST_SANDBOX_OFF = 'CLACOTO_TESTS_SANDBOX_OFF'
 
 # The program words that are a pytest run, matched as whole argv words: `mypytest` is not among
 # them. A run is pytest standing as the program of a command segment (see `_tests_sandbox_program`).
@@ -88,7 +88,7 @@ _TESTS_SANDBOX_PYTEST_WORDS = frozenset({'pytest', 'py.test'})
 # the sibling gates in `clacoto.hook_.claude_hook.claude_hook_argv`; this module keeps only what is pytest's own.
 
 
-def claude_hook_gate_test_sandbox(event: dict) -> dict:
+def claude_hook_test_sandbox(event: dict) -> dict:
     """The gate's answer on the command about to run.
 
     Args:
@@ -101,19 +101,19 @@ def claude_hook_gate_test_sandbox(event: dict) -> dict:
     """
     data = event or {}
     command = (data.get('tool_input') or {}).get('command', '')
-    verdict = claude_hook_gate_test_sandbox_check(command)
+    verdict = claude_hook_test_sandbox_check(command)
 
     if verdict['block']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
-        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_test_sandbox_widget(verdict).state)
-        return claude_hook_gate_answer('PreToolUse', claude_hook_gate_test_sandbox_widget(verdict),
-                                       claude_hook_gate_test_sandbox_format(verdict))
+        from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_test_sandbox_widget(verdict).state)
+        return claude_hook_answer('PreToolUse', claude_hook_test_sandbox_widget(verdict),
+                                       claude_hook_test_sandbox_format(verdict))
 
     return {}
 
 
-def claude_hook_gate_test_sandbox_check(command) -> dict:
+def claude_hook_test_sandbox_check(command) -> dict:
     """Whether this command is a pytest run that should go through the sandbox.
 
     Args:
@@ -126,30 +126,30 @@ def claude_hook_gate_test_sandbox_check(command) -> dict:
 
     ⚠ The valve is read on the whole command: `CLAUDE_GATE_TEST_SANDBOX_PASS=1 pytest src/`
     releases the run, an assignment in an argument position (`echo CLAUDE_GATE_TEST_SANDBOX_PASS=1`)
-    does not — `claude_hook_gate_off` reads the command position only.
+    does not — `claude_hook_policy_off` reads the command position only.
 
     Search: test sandbox check verdict block why, hold a pytest run outside the sandbox
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off    # the plumbing: at call time
+    from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off    # the plumbing: at call time
 
     text = str(command or '')
 
-    if not claude_hook_gate_test_sandbox_runs(text):
+    if not claude_hook_test_sandbox_runs(text):
         return {'block': False, 'why': 'not a pytest run'}
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_TEST_SANDBOX_PASS, command=text):
-        return {'block': False, 'why': f'released by {CLAUDE_HOOK_GATE_TEST_SANDBOX_PASS}'}
+    if claude_hook_policy_off(CLAUDE_HOOK_TEST_SANDBOX_PASS, command=text):
+        return {'block': False, 'why': f'released by {CLAUDE_HOOK_TEST_SANDBOX_PASS}'}
 
-    if CLAUDE_HOOK_GATE_TEST_SANDBOX_WRAPPER in text:
+    if CLAUDE_HOOK_TEST_SANDBOX_WRAPPER in text:
         return {'block': False, 'why': 'goes through the sandbox wrapper'}
 
-    if CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF in text:
+    if CLAUDE_HOOK_TEST_SANDBOX_OFF in text:
         return {'block': False, 'why': 'the sandbox is opted out'}
 
     return {'block': True, 'why': 'a pytest run outside the sandbox'}
 
 
-def claude_hook_gate_test_sandbox_runs(command) -> bool:
+def claude_hook_test_sandbox_runs(command) -> bool:
     """Whether the command runs pytest — as opposed to only mentioning it.
 
     Args:
@@ -171,7 +171,7 @@ def claude_hook_gate_test_sandbox_runs(command) -> bool:
     return any(_tests_sandbox_segment_runs(segment) for segment in claude_hook_argv_split(command))
 
 
-def claude_hook_gate_test_sandbox_widget(verdict) -> 'Widget':
+def claude_hook_test_sandbox_widget(verdict) -> 'Widget':
     """The sandbox note as the three-line message: `TESTS [STOPPED] "pytest"`.
 
     Search: test sandbox widget, three-line message, wrapper note look
@@ -180,13 +180,13 @@ def claude_hook_gate_test_sandbox_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_answer_failure_widget(verdict)
+        return claude_hook_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     return widget_message('TESTS', 'STOPPED', 'bad', 'pytest',
@@ -195,11 +195,11 @@ def claude_hook_gate_test_sandbox_widget(verdict) -> 'Widget':
                           state='plain')
 
 
-def claude_hook_gate_test_sandbox_format(verdict) -> str:
+def claude_hook_test_sandbox_format(verdict) -> str:
     """The note for the agent: why the pytest run was held and what to run instead, drawn plain.
 
     Args:
-        verdict: the verdict of `claude_hook_gate_test_sandbox_check`.
+        verdict: the verdict of `claude_hook_test_sandbox_check`.
 
     Returns:
         str: the deny reason — the wrapper command to run, and the opt-out for one run.
@@ -208,10 +208,10 @@ def claude_hook_gate_test_sandbox_format(verdict) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(_claude_hook_gate_test_sandbox_agent_widget(verdict))
+    return widget_plain(_claude_hook_test_sandbox_agent_widget(verdict))
 
 
-def _claude_hook_gate_test_sandbox_agent_widget(verdict) -> 'Widget':
+def _claude_hook_test_sandbox_agent_widget(verdict) -> 'Widget':
     """The sandbox note as the agent's text: the warning, the wrapper command, and the opt-out.
 
     The wording is the one the note always carried, drawn plain by `*_format`.
@@ -230,7 +230,7 @@ def _claude_hook_gate_test_sandbox_agent_widget(verdict) -> 'Widget':
         Gap(),
         Command(text='python -m clacoto_tools.tests_.tests_sandbox -- <your pytest command>'),
         Gap(),
-        Text(text=f'To opt out for one run, prefix the command with {CLAUDE_HOOK_GATE_TEST_SANDBOX_OFF}=1.'),
+        Text(text=f'To opt out for one run, prefix the command with {CLAUDE_HOOK_TEST_SANDBOX_OFF}=1.'),
     ])
 
 
@@ -300,4 +300,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_test_sandbox, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_test_sandbox, HOOK))

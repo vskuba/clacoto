@@ -8,18 +8,18 @@ Search: test sandbox gate, pytest outside sandbox, sandbox wrapper command, pyte
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox.py` makes a plain pytest run go
+`src/clacoto/hook_/claude_hook/claude_hook_test_sandbox.py` makes a plain pytest run go
 through `python -m clacoto_tools.tests_.tests_sandbox`. The gate does not run the suite, does
 not inspect results and does not choose the sandbox shape. It only recognises a run and
 shows the wrapper command. A mention of pytest in a package name, a grep pattern, a comment
 or a heredoc body is not a run. The note is a widget
-(`claude_hook_gate_test_sandbox_widget`) drawn plain by `widget_plain`.
+(`claude_hook_test_sandbox_widget`) drawn plain by `widget_plain`.
 
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox_test.py
-echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_test_sandbox_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_test_sandbox.py
 ```
 
 Card: `PreToolUse` on `Bash`, budget 100 ms, valve
@@ -30,7 +30,7 @@ Card: `PreToolUse` on `Bash`, budget 100 ms, valve
 ### 3.1 A run, not a mention
 
 The command is split by `claude_hook_argv_split` into segments, each tokenized with quotes
-honoured. `claude_hook_gate_test_sandbox_runs` is the predicate. pytest is a run when `pytest` or
+honoured. `claude_hook_test_sandbox_runs` is the predicate. pytest is a run when `pytest` or
 `py.test` is the program word, when an interpreter (`python`, `python3.12`, `pypy3`, …)
 carries `-m pytest`, or when a shell's
 `-c` text does. A launcher (`systemd-run`, `sudo`, `env`, …) is translucent, so the
@@ -54,7 +54,7 @@ then a code block with
 `python -m clacoto_tools.tests_.tests_sandbox -- <your pytest command>`, then
 `To opt out for one run, prefix the command with CLACOTO_TESTS_SANDBOX_OFF=1.`
 A held run returns `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}`.
-The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 ## 4. Known problems
 
@@ -68,5 +68,5 @@ The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f1ec3d13
-claude_hook_gate_test_sandbox 067826c4
+claude_hook_test_sandbox 067826c4
 -->

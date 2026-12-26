@@ -2,7 +2,7 @@
 
 Search: creation hook Stop gate, project tool candidate ask, universal tool candidate ask,
 automatic project tool creation, universal automatic tool creation, tool-new nudge hook.
-Documentation: claude_hook_gate_loop
+Documentation: claude_hook_loop
 
 The work is `tool_loop_creation_nudge` (settings-driven, failure-soft); this module is the thin
 hook floor and the `HOOK` card. It blocks the stop with a short yes / later / never question, or
@@ -20,7 +20,7 @@ HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
         'valve': 'CLAUDE_GATE_LOOP_PASS'}
 
 
-def claude_hook_gate_loop(event: dict) -> dict:
+def claude_hook_loop(event: dict) -> dict:
     """The creation hook's Stop answer: a block with the ask, or `{}`.
 
     Search: creation hook Stop entry, ask about project or universal tool candidates at turn
@@ -46,4 +46,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_loop, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_loop, HOOK))

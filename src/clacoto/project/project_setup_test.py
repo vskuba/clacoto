@@ -193,7 +193,7 @@ def test_claude_hooks_merge_keeps_foreign_and_second_run_noop(tmp_path):
     assert foreign, 'a foreign hook must survive the merge'
     # one command of the core dispatcher per event of its table, no duplicates
     assert _dispatcher_targets(data) == sorted(one['target'] for one in PROJECT_SETUP_HOOKS)
-    assert _glob_commands(data, 'claude_hook_gate_deploy.py') == []
+    assert _glob_commands(data, 'claude_hook_deploy.py') == []
     # the session hooks graduated with the session machinery: setup writes none of them
     assert not [cmd for event in data['hooks'].values() for group in event
                 for entry in group['hooks'] for cmd in [entry['command']]
@@ -260,10 +260,10 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
         {{"hooks": {{
           "PreToolUse": [
             {{"matcher": "Write|Edit", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_find_first.py'}"}},
               {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_dispatch.py'} pre-write"}}]}},
             {{"matcher": "Bash", "hooks": [
-              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy.py'}"}},
+              {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_deploy.py'}"}},
               {{"type": "command", "command": "python3 {REPO / 'src/clacoto/hook_/claude_hook/claude_hook_dispatch.py'} pre-bash"}},
               {{"type": "command", "command": "bash -c 'python3 /foreign/deploy_wrapper.py'"}}]}}],
           "PostToolUse": [
@@ -276,7 +276,7 @@ def test_claude_hooks_migrates_own_entries_to_dispatcher(tmp_path):
 
     data = json.loads(settings.read_text(encoding='utf-8'))
     assert _dispatcher_targets(data) == sorted(one['target'] for one in PROJECT_SETUP_HOOKS)
-    for gone in ('claude_hook_gate_find_first.py', 'claude_hook_gate_deploy.py',
+    for gone in ('claude_hook_find_first.py', 'claude_hook_deploy.py',
                  'claude_hook_tool_usage.py', 'claude_hook_dispatch.py'):
         assert _glob_commands(data, gone) == [], gone     # ours are swept, the event is under the dispatcher
     assert len(_glob_commands(data, '/foreign/deploy_wrapper.py')) == 1   # the foreign one stands

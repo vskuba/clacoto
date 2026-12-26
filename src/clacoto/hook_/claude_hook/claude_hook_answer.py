@@ -1,6 +1,6 @@
 """The hook answer of one look: the event, the three-line widget, the text for the agent.
 
-Search: hook answer by event, claude_hook_gate_answer, PreToolUse deny, PostToolUse additionalContext, Stop reason.
+Search: hook answer by event, claude_hook_answer, PreToolUse deny, PostToolUse additionalContext, Stop reason.
 Documentation: claude_hook_protocol
 
 One function builds the answer of a gate out of the event, the three-line
@@ -26,7 +26,7 @@ run by path without PYTHONPATH imports no more than before.
 """
 
 
-def claude_hook_gate_answer(event: str, widget: 'Widget', agent_text: str,
+def claude_hook_answer(event: str, widget: 'Widget', agent_text: str,
                             details: str = '') -> dict:
     """The hook answer out of the event, the three-line widget and the agent text.
 
@@ -65,7 +65,7 @@ def claude_hook_gate_answer(event: str, widget: 'Widget', agent_text: str,
             'additionalContext': agent_text}
 
 
-def claude_hook_gate_answer_failure_widget(verdict) -> 'Widget':
+def claude_hook_answer_failure_widget(verdict) -> 'Widget':
     """The broken-hook message: `HOOK [BROKEN] "short name"` / the check was skipped.
 
     Search: hook failure message, broken hook widget, check was skipped
@@ -79,13 +79,13 @@ def claude_hook_gate_answer_failure_widget(verdict) -> 'Widget':
 
     Returns:
         Widget: the three-line message, state `failure`. The subject is the
-        short hook name (`claude_hook_gate_deploy` → `deploy`).
+        short hook name (`claude_hook_deploy` → `deploy`).
     """
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     short = str(verdict.get('func') or '')
-    for prefix in ('claude_hook_gate_', 'claude_hook_'):
+    for prefix in ('claude_hook_policy_', 'claude_hook_'):
         if short.startswith(prefix):
             short = short[len(prefix):]
             break

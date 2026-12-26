@@ -42,12 +42,12 @@ widget_escape:
 
 hook_answer_shared:
   description: A gate answer comes from the shared function, not a hand-built dict
-  files: "src/clacoto/hook_/claude_hook/gate/claude_hook_gate_*.py"
+  files: "src/clacoto/hook_/claude_hook/claude_hook_policy_*.py"
   except:
-    - "src/clacoto/hook_/claude_hook/gate/claude_hook_gate_answer.py"
-    - "src/clacoto/hook_/claude_hook/gate/claude_hook_gate_retro_out.py"
-    - "src/clacoto/hook_/claude_hook/gate/claude_hook_gate_loop.py"
-    - "src/clacoto/hook_/claude_hook/gate/*_test.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_answer.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_retro_out.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_loop.py"
+    - "src/clacoto/hook_/claude_hook/*_test.py"
 
   code:
-    contain: ["*claude_hook_gate_answer(*"]
+    contain: ["*claude_hook_answer(*"]

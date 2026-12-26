@@ -91,31 +91,31 @@ class TestDotFolderIsVisible:
 
     def test_gate_tool_exists_is_blind_to_layer_but_not_to_dot_folder(self, tmp_path,
                                                                       monkeypatch):
-        from clacoto.hook_.claude_hook.gate import claude_hook_gate_tool_exists_check as gate
+        from clacoto.hook_.claude_hook import claude_hook_tool_exists_check as gate
 
         def fake(code, root=None):
             return [{'module': 'hello_.hello_world', 'funcs': ['hello_world_greet']}]
 
-        monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, raising=False)
+        monkeypatch.delenv(gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, raising=False)
         monkeypatch.setattr(gate, 'tool_instead', fake)
         code = 'def grab():\n    """Grabs a page through playwright."""\n'
         for path in ('clacoto/tool_/x.py', 'py_modules/tool_/x.py',
                      str(tmp_path / 'checkout/py_modules/tool_/x.py')):
-            assert gate.claude_hook_gate_tool_exists_check_verdict(path, code,
+            assert gate.claude_hook_tool_exists_check_verdict(path, code,
                                                       seen_path=tmp_path / 'seen.json',
                                                       now=1.0)['block'] is False, path
         for path in (f'{CLACOTO_DIR}/grab_/grab_page.py',
                      f'{CLACOTO_LEGACY_DIR}/grab_/grab_page.py'):
-            got = gate.claude_hook_gate_tool_exists_check_verdict(path, code,
+            got = gate.claude_hook_tool_exists_check_verdict(path, code,
                                                      seen_path=tmp_path / 'seen2.json', now=1.0)
             assert got['block'] is True and got['found'], path
 
     def test_gate_find_first_recognizes_legacy_entry(self):
-        from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH
+        from clacoto.hook_.claude_hook.claude_hook_find_first import CLAUDE_HOOK_FIND_FIRST_SEARCH
 
         for command in (f'{CLACOTO_ENTRY} find x', f'{CLACOTO_LEGACY_ENTRY} find x',
                         f'{PROJECT_LEGACY_ENTRY} find x', 'bin/cct find x'):
-            assert CLAUDE_HOOK_GATE_FIND_FIRST_SEARCH.search(command), command
+            assert CLAUDE_HOOK_FIND_FIRST_SEARCH.search(command), command
 
 
 class TestOldLayoutRunsUntouched:

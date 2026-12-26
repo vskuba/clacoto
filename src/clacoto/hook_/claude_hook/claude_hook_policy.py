@@ -15,7 +15,7 @@ input and the return codes is a floor below, in `src/clacoto/hook_/claude_hook/c
 
 ## ⚠⚠ The memory shape is one for all checkpoints
 
-`claude_hook_gate_tool_exists_check` once remembered `{path: epoch}` — a bare number. Because of the
+`claude_hook_tool_exists_check` once remembered `{path: epoch}` — a bare number. Because of the
 number the nit counter did not fit at all, and the rotting cleanup read one shape while the write
 used another. The record is taken here: a counter without a timestamp never fades, and an episode
 once released would stay forgiven forever — even after new edits the next day.
@@ -32,28 +32,28 @@ next day" except by waiting a whole day.
 process inherits the environment of the Claude Code process, not of the command about to run,
 so an agent's `CLAUDE_GATE_DEPLOY_PASS=1 git push` never reaches `os.environ`. A gate standing
 on `Bash` therefore hands the command text (or the one segment it woke on) to
-`claude_hook_gate_off(name, command=…)`, and the assignment is read from the text. A gate on
+`claude_hook_policy_off(name, command=…)`, and the assignment is read from the text. A gate on
 `Write`/`Edit` has no command — for it only the environment form exists.
 
 ## How it is used
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS):
+    if claude_hook_policy_off(CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS):
         return ''
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS, command=segment):
+    if claude_hook_policy_off(CLAUDE_HOOK_DEPLOY_PASS, command=segment):
         return ''
 
-    if claude_hook_gate_asked(path, CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN) >= 1:
+    if claude_hook_policy_asked(path, CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN) >= 1:
         return ''
 
     said = <the checkpoint's own check>
 
     if not said:
-        claude_hook_gate_forget(path, CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)      # nothing left to nit about
+        claude_hook_policy_forget(path, CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN)      # nothing left to nit about
 
         return ''
 
-    claude_hook_gate_remember(path, CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)
+    claude_hook_policy_remember(path, CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN)
 
     return said
 
@@ -64,8 +64,8 @@ session id. The nit budget it also chooses itself: once per file, twice per epis
 
 Under the counter lies a common pair, and the checkpoint may call it directly:
 
-    claude_hook_gate_note(root, memory, {'web': True})      # remember for a day
-    claude_hook_gate_noted(root, memory).get('web')         # recall
+    claude_hook_policy_note(root, memory, {'web': True})      # remember for a day
+    claude_hook_policy_noted(root, memory).get('web')         # recall
 
 So the design checkpoint remembers the verdict "is this a web project": walking the tree on every
 end of turn costs more than the check itself, and the project composition does not change within a day.
@@ -73,7 +73,7 @@ Rotting, cleanup, and the swallowed write error are common to both — that is t
 
 ⚠ The timestamp is set by the memory, not by the checkpoint: the field `at` is taken, the rest of the fields are its.
 Search: gate memory plumbing valve day, where the gate remembers
-Documentation: claude_hook_gate
+Documentation: claude_hook_policy
 """
 import json
 import os
@@ -83,14 +83,14 @@ from pathlib import Path
 
 # How long the memory of a nit lives. ⚠ A day: within a session the checkpoint must not interfere twice,
 # but after a day it is worth saying again — the material has changed since then.
-CLAUDE_HOOK_GATE_SEEN_FOR = 24 * 60 * 60
+CLAUDE_HOOK_POLICY_SEEN_FOR = 24 * 60 * 60
 
 
-def claude_hook_gate_off(name, command=None) -> bool:
+def claude_hook_policy_off(name, command=None) -> bool:
     """Whether the checkpoint is released by its valve — in either of the valve's two forms.
 
     Args:
-        name: the variable name, e.g. `CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS`.
+        name: the variable name, e.g. `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS`.
         command: the Bash command text about to run, or the one segment the gate woke on;
             empty — only the environment form is read (a `Write`/`Edit` gate has no command).
 
@@ -100,13 +100,13 @@ def claude_hook_gate_off(name, command=None) -> bool:
 
     ⚠⚠ The command form is not a convenience but the only reachable one for an agent: the hook
     process inherits the Claude Code process environment, so a `NAME=1 cmd` prefix never arrives
-    through `os.environ` — it is read from the command text (`claude_hook_gate_command_valve`).
+    through `os.environ` — it is read from the command text (`claude_hook_policy_command_valve`).
         Search: gate valve pass env, the gate muted by its variable, command prefix valve
     """
-    return bool(os.environ.get(str(name))) or claude_hook_gate_command_valve(name, command)
+    return bool(os.environ.get(str(name))) or claude_hook_policy_command_valve(name, command)
 
 
-def claude_hook_gate_command_valve(name, command) -> bool:
+def claude_hook_policy_command_valve(name, command) -> bool:
     """Whether the command text itself carries the valve: a leading `NAME=value` on a segment.
 
     Args:
@@ -134,17 +134,17 @@ def claude_hook_gate_command_valve(name, command) -> bool:
 
 
 # Its own directory for the memory: a place where the checkpoint may write when the usual one is closed.
-# The name is long and explicit — like the valves, see `claude_hook_gate_off`.
-CLAUDE_HOOK_GATE_SPOT_DIR = 'CLAUDE_GATE_SPOT_DIR'
+# The name is long and explicit — like the valves, see `claude_hook_policy_off`.
+CLAUDE_HOOK_POLICY_SPOT_DIR = 'CLAUDE_GATE_SPOT_DIR'
 
 
-def claude_hook_gate_spot(spot):
+def claude_hook_policy_spot(spot):
     """Where the checkpoint's memory actually lies — the first writable place of three.
 
     Args:
-        spot: where the checkpoint's author put it, usually `~/.cache/claude_hook_gate_*.json`.
+        spot: where the checkpoint's author put it, usually `~/.cache/claude_hook_gate_*_seen.json`.
 
-    Order: the directory from `CLAUDE_HOOK_GATE_SPOT_DIR`, if named; the author's place; the checkpoints
+    Order: the directory from `CLAUDE_HOOK_POLICY_SPOT_DIR`, if named; the author's place; the checkpoints
     directory inside the git repository. They differ silently — ⚠ under the harness sandbox a write to
     the home directory fails with `Errno 30`, `_dump` swallows it, the ask counter does not grow, and
     the checkpoint asks on every call. The file itself is checked by a trial open: `os.access` trusts a
@@ -152,7 +152,7 @@ def claude_hook_gate_spot(spot):
         Search: where the gate memory lives, gate file writable fallback
     """
     spot = Path(spot)
-    named = os.environ.get(CLAUDE_HOOK_GATE_SPOT_DIR)
+    named = os.environ.get(CLAUDE_HOOK_POLICY_SPOT_DIR)
     gitdir = _git_gate_dir()
 
     for place in ((Path(named) / spot.name) if named else None, spot,
@@ -163,7 +163,7 @@ def claude_hook_gate_spot(spot):
     return spot
 
 
-def claude_hook_gate_noted(key, seen_path, now=None) -> dict:
+def claude_hook_policy_noted(key, seen_path, now=None) -> dict:
     """What the checkpoint has remembered about this key for the past day.
 
     Args:
@@ -179,11 +179,11 @@ def claude_hook_gate_noted(key, seen_path, now=None) -> dict:
     return dict(_load(seen_path, now=now).get(str(key)) or {})
 
 
-def claude_hook_gate_note(key, seen_path, value, now=None) -> None:
+def claude_hook_policy_note(key, seen_path, value, now=None) -> None:
     """Remember about this key for a day.
 
     Args:
-        key: the episode — the same as in `claude_hook_gate_noted`.
+        key: the episode — the same as in `claude_hook_policy_noted`.
         seen_path: the memory file; every checkpoint has its own.
         value: what to remember — the checkpoint's dict of fields (the nit counter, the walking verdict).
         now: a timestamp instead of the current one — for tests.
@@ -204,11 +204,11 @@ def claude_hook_gate_note(key, seen_path, value, now=None) -> None:
     _dump(seen_path, seen)
 
 
-def claude_hook_gate_asked(key, seen_path, now=None) -> int:
+def claude_hook_policy_asked(key, seen_path, now=None) -> int:
     """How many times the checkpoint has already nitted about this episode within the day.
 
     Args:
-        key: the episode — the same as in `claude_hook_gate_noted`.
+        key: the episode — the same as in `claude_hook_policy_noted`.
         seen_path: the memory file; every checkpoint has its own.
         now: a timestamp instead of the current one — for tests.
 
@@ -216,14 +216,14 @@ def claude_hook_gate_asked(key, seen_path, now=None) -> int:
         int: zero if it did not nit or the nit has rotted.
         Search: asked counter today, how often the gate asked
     """
-    return int(claude_hook_gate_noted(key, seen_path, now=now).get('asks') or 0)
+    return int(claude_hook_policy_noted(key, seen_path, now=now).get('asks') or 0)
 
 
-def claude_hook_gate_remember(key, seen_path, now=None) -> None:
+def claude_hook_policy_remember(key, seen_path, now=None) -> None:
     """Remember that the checkpoint nitted about this episode: the counter up by one.
 
     Args:
-        key: the episode — the same as in `claude_hook_gate_noted`.
+        key: the episode — the same as in `claude_hook_policy_noted`.
         seen_path: the memory file; every checkpoint has its own.
         now: a timestamp instead of the current one — for tests.
 
@@ -231,17 +231,17 @@ def claude_hook_gate_remember(key, seen_path, now=None) -> None:
     one key, and raising the first must not erase the second.
         Search: remember the asked counter, increment the day
     """
-    record = claude_hook_gate_noted(key, seen_path, now=now)
+    record = claude_hook_policy_noted(key, seen_path, now=now)
     record['asks'] = int(record.get('asks') or 0) + 1
 
-    claude_hook_gate_note(key, seen_path, record, now=now)
+    claude_hook_policy_note(key, seen_path, record, now=now)
 
 
-def claude_hook_gate_forget(key, seen_path) -> None:
+def claude_hook_policy_forget(key, seen_path) -> None:
     """Forget the episode: there is nothing left to nit about, the counter is reset.
 
     Args:
-        key: the episode — the same as in `claude_hook_gate_asked`.
+        key: the episode — the same as in `claude_hook_policy_asked`.
         seen_path: the memory file; every checkpoint has its own.
 
     ⚠ Called when **the check found nothing**, not when the checkpoint stayed quiet by
@@ -299,7 +299,7 @@ def _load(seen_path, now=None) -> dict:
             continue
 
         try:
-            if (moment - float(value.get('at') or 0)) < CLAUDE_HOOK_GATE_SEEN_FOR:
+            if (moment - float(value.get('at') or 0)) < CLAUDE_HOOK_POLICY_SEEN_FOR:
                 fresh[key] = value
         except (TypeError, ValueError):
             continue
@@ -308,9 +308,9 @@ def _load(seen_path, now=None) -> dict:
 
 
 def _dump(seen_path, seen) -> None:
-    """Write the memory. ⚠ The error is swallowed — see the ⚠⚠ in `claude_hook_gate_remember`.
+    """Write the memory. ⚠ The error is swallowed — see the ⚠⚠ in `claude_hook_policy_remember`.
 
-    The place for it is chosen by `claude_hook_gate_spot`, not by the checkpoint's author: the swallowed
+    The place for it is chosen by `claude_hook_policy_spot`, not by the checkpoint's author: the swallowed
     error here is safe because the place written to is checked in advance.
     """
     spot = Path(seen_path)

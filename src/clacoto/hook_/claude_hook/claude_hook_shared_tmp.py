@@ -4,7 +4,7 @@ The gate before deleting from the shared temp roots: `rm -rf /tmp/...` that swee
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/*"}}' \\
-      | python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_shared_tmp.py
+      | python3 src/clacoto/hook_/claude_hook/claude_hook_shared_tmp.py
 
 ## ⚠⚠ Why: the shared temp roots are shared
 
@@ -82,7 +82,7 @@ variable the session exported points (`$WORK_DIR` is expanded from the hook envi
 The misses are known and cheap next to the incident; the valve covers the legitimate sweep.
 
 Search: shared tmp delete gate, refuse rm -rf /tmp glob, delete other sessions test sandbox roots
-Documentation: claude_hook_gate_shared_tmp
+Documentation: claude_hook_shared_tmp
 """
 import os
 import re
@@ -135,7 +135,7 @@ _TMP_FIND_RUN_FLAGS = frozenset({'-exec', '-execdir', '-ok', '-okdir'})
 _TMP_ARGV_NOISE = frozenset({'{}', ';', '+', '{ };'})
 
 
-def claude_hook_gate_shared_tmp(event: dict) -> dict:
+def claude_hook_shared_tmp(event: dict) -> dict:
     """The gate's answer on the command about to run.
 
     Args:
@@ -149,25 +149,25 @@ def claude_hook_gate_shared_tmp(event: dict) -> dict:
     """
     data = event or {}
     command = (data.get('tool_input') or {}).get('command', '')
-    verdict = claude_hook_gate_shared_tmp_check(command, session_id=str(data.get('session_id') or ''))
+    verdict = claude_hook_shared_tmp_check(command, session_id=str(data.get('session_id') or ''))
 
     if verdict['block']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
-        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_shared_tmp_widget(verdict).state)
-        return claude_hook_gate_answer('PreToolUse', claude_hook_gate_shared_tmp_widget(verdict),
-                                       claude_hook_gate_shared_tmp_format(verdict))
+        from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_shared_tmp_widget(verdict).state)
+        return claude_hook_answer('PreToolUse', claude_hook_shared_tmp_widget(verdict),
+                                       claude_hook_shared_tmp_format(verdict))
 
     return {}
 
 
-def claude_hook_gate_shared_tmp_check(command, session_id='', own=None, env=None) -> dict:
+def claude_hook_shared_tmp_check(command, session_id='', own=None, env=None) -> dict:
     """Whether this command deletes the shared temp family.
 
     Args:
         command: the command text about to be run.
         session_id: the id the hook payload carries, for the `temp_scratch` extension seam.
-        own: the session's own scratch roots; None — `claude_hook_gate_shared_tmp_scratch`.
+        own: the session's own scratch roots; None — `claude_hook_shared_tmp_scratch`.
         env: the environment to expand `$TMPDIR` and friends from; None — the hook's own.
 
     Returns:
@@ -175,29 +175,29 @@ def claude_hook_gate_shared_tmp_check(command, session_id='', own=None, env=None
         offending targets, the own roots the session may clean.
 
     ⚠ The valve is read on the whole command only when the command actually deletes the family:
-    `claude_hook_gate_off` reads the environment and the command position
+    `claude_hook_policy_off` reads the environment and the command position
     (`CLAUDE_GATE_SHARED_TMP_PASS=1 rm -rf /tmp/*`) — see the plumbing.
 
     Search: shared tmp check verdict block why, refuse a shared temp delete verdict
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off    # the plumbing: at call time
+    from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off    # the plumbing: at call time
 
     text = str(command or '')
-    roots = (claude_hook_gate_shared_tmp_scratch(session_id, env=env) if own is None
+    roots = (claude_hook_shared_tmp_scratch(session_id, env=env) if own is None
              else [one for one in own if one])
-    hits = claude_hook_gate_shared_tmp_deletes(text, own=roots, env=env)
+    hits = claude_hook_shared_tmp_deletes(text, own=roots, env=env)
 
     if not hits:
         return {'block': False, 'why': 'no delete of the shared temp family'}
 
-    if claude_hook_gate_off(CLAUDE_GATE_SHARED_TMP_PASS, command=text):
+    if claude_hook_policy_off(CLAUDE_GATE_SHARED_TMP_PASS, command=text):
         return {'block': False, 'why': f'released by {CLAUDE_GATE_SHARED_TMP_PASS}', 'paths': hits}
 
     return {'block': True, 'why': 'a delete of shared temp dirs of other sessions',
             'paths': hits, 'scratch': roots}
 
 
-def claude_hook_gate_shared_tmp_deletes(command, own=(), env=None) -> list:
+def claude_hook_shared_tmp_deletes(command, own=(), env=None) -> list:
     """The targets the command deletes that lie in the shared temp family — argv words, not substrings.
 
     Args:
@@ -223,7 +223,7 @@ def claude_hook_gate_shared_tmp_deletes(command, own=(), env=None) -> list:
     return found
 
 
-def claude_hook_gate_shared_tmp_dangerous(target, own=(), env=None) -> bool:
+def claude_hook_shared_tmp_dangerous(target, own=(), env=None) -> bool:
     """Whether this single path is a shared-temp-family target (not under an own root).
 
     Search: is this path a shared temp family delete target
@@ -233,7 +233,7 @@ def claude_hook_gate_shared_tmp_dangerous(target, own=(), env=None) -> bool:
     return _tmp_kind(target, [one for one in own if one], environ) == 'shared'
 
 
-def claude_hook_gate_shared_tmp_scratch(session_id='', env=None) -> list:
+def claude_hook_shared_tmp_scratch(session_id='', env=None) -> list:
     """The session's own scratch roots: the temp trio of the environment plus the extension seam.
 
     Args:
@@ -268,7 +268,7 @@ def claude_hook_gate_shared_tmp_scratch(session_id='', env=None) -> list:
     return own
 
 
-def claude_hook_gate_shared_tmp_widget(verdict) -> 'Widget':
+def claude_hook_shared_tmp_widget(verdict) -> 'Widget':
     """The scratch note as the three-line message: `SHARED TMP [STOPPED] "<first path>"`.
 
     Search: shared tmp widget, three-line message, scratch note look
@@ -277,13 +277,13 @@ def claude_hook_gate_shared_tmp_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_answer_failure_widget(verdict)
+        return claude_hook_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     paths = verdict.get('paths') or []
@@ -295,17 +295,17 @@ def claude_hook_gate_shared_tmp_widget(verdict) -> 'Widget':
                           state='scratch' if scratch else 'default')
 
 
-def claude_hook_gate_shared_tmp_format(verdict) -> str:
+def claude_hook_shared_tmp_format(verdict) -> str:
     """The note for the agent: what was refused, why, and where temp files belong, drawn plain.
 
     Search: shared tmp format deny reason, the scratch note for the agent
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(_claude_hook_gate_shared_tmp_agent_widget(verdict))
+    return widget_plain(_claude_hook_shared_tmp_agent_widget(verdict))
 
 
-def _claude_hook_gate_shared_tmp_agent_widget(verdict) -> 'Widget':
+def _claude_hook_shared_tmp_agent_widget(verdict) -> 'Widget':
     """The scratch note as the agent's text: the one-line warning as a Text part.
 
     The wording is the one the note always carried, drawn plain by `*_format`.
@@ -352,7 +352,7 @@ def _tmp_segment_found(segment, own, env) -> list:
 
     if claude_hook_argv_is_shell(base):
         return [hit for text in claude_hook_argv_c_texts(words)
-                for hit in claude_hook_gate_shared_tmp_deletes(text, own=own, env=env)]
+                for hit in claude_hook_shared_tmp_deletes(text, own=own, env=env)]
 
     if claude_hook_argv_is_interpreter(base):
         return [hit for text in claude_hook_argv_c_texts(words)
@@ -543,4 +543,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    sys.exit(claude_hook_cli(claude_hook_gate_shared_tmp, HOOK))
+    sys.exit(claude_hook_cli(claude_hook_shared_tmp, HOOK))

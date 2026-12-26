@@ -8,14 +8,14 @@ it is seen by the eyes together with the edit; at three files the change stops r
 that size "I'll look later" never arrives.
 
 Search: code review checkpoint, three files batch, rules after an edit.
-Documentation: claude_hook_gate_code_review
+Documentation: claude_hook_code_review
 
 Usage: run by Claude Code as a `PostToolUse` hook; the call's JSON arrives on stdin.
 
 ## ⚠⚠ This is a `PostToolUse`: it does not cancel the edit, and cannot
 
 The point stands **after** the write has happened (`PreToolUse` on these same tools
-is already taken by `claude_hook_gate_tool_exists_check`). Hence two rules the cancelling checkpoints do not have:
+is already taken by `claude_hook_tool_exists_check`). Hence two rules the cancelling checkpoints do not have:
 
 * the remark comes to the agent as an answer to a **successful** call, so the text says plainly:
   do not cancel the edit — it must be reviewed;
@@ -26,7 +26,7 @@ It is hung in `~/.claude/settings.json`:
 
     "PostToolUse": [{"matcher": "Write|Edit|MultiEdit|NotebookEdit",
       "hooks": [{"type": "command",
-        "command": "/usr/bin/python3 clacoto/src/clacoto/hook_/claude_hook/gate/claude_hook_gate_code_review.py",
+        "command": "/usr/bin/python3 clacoto/src/clacoto/hook_/claude_hook/claude_hook_code_review.py",
         "timeout": 60}]}]
 
 ## Batch = three files not yet spoken about
@@ -60,30 +60,30 @@ HOOK = {'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit',
         'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'}
 
 
-# The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`tool/claude_hook_gate.md`).
-CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_code_review_seen.json'
-CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES = 3                  # code files in the batch from which we speak
-CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS = 3                       # questions per day, then — silence
-CLAUDE_HOOK_GATE_CODE_REVIEW_ROWS = 800                     # transcript records to parse
-CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN = 6                      # files in the remark, then "and N more"
-CLAUDE_HOOK_GATE_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
+# The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`tool/claude_hook_policy.md`).
+CLAUDE_HOOK_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_code_review_seen.json'
+CLAUDE_HOOK_CODE_REVIEW_MIN_FILES = 3                  # code files in the batch from which we speak
+CLAUDE_HOOK_CODE_REVIEW_ASKS = 3                       # questions per day, then — silence
+CLAUDE_HOOK_CODE_REVIEW_ROWS = 800                     # transcript records to parse
+CLAUDE_HOOK_CODE_REVIEW_SHOWN = 6                      # files in the remark, then "and N more"
+CLAUDE_HOOK_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
 # Where to read the rules from: cwd — the project root; the layer lies either in the layout container
 # ('.clacoto/core/docs/…') or as a submodule ('clacoto/…'), for the not-yet-migrated — a checkout
 # ('docs/…') or 'py_modules/…'. The twin names join the row at call time, see `_rules_dirs`.
-CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS = ('docs',)
+CLAUDE_HOOK_CODE_REVIEW_RULES_DIRS = ('docs',)
 # The edit tools — they are also the matcher in `settings.json` and the cut-off in the hook's wrapping.
-CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+CLAUDE_HOOK_CODE_REVIEW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 # What counts as code, and not as prose and not as markup. ⚠ `.md`, `.json`, `.html` are absent here
 # deliberately: a text edit and a page edit are not a functionality edit; the prose has its own
-# checkpoint (`claude_hook_gate_tool_exists_check`), the markup has no gate here.
-CLAUDE_HOOK_GATE_CODE_REVIEW_SUFFIXES = ('.py', '.pyi', '.ipynb', '.js', '.mjs', '.cjs', '.jsx',
+# checkpoint (`claude_hook_tool_exists_check`), the markup has no gate here.
+CLAUDE_HOOK_CODE_REVIEW_SUFFIXES = ('.py', '.pyi', '.ipynb', '.js', '.mjs', '.cjs', '.jsx',
                                     '.tsx', '.ts', '.vue', '.svelte', '.php', '.sql', '.sh')
 # Foreign and built: the agent's hand does not reach there, and there is no one to review.
-CLAUDE_HOOK_GATE_CODE_REVIEW_SKIP = ('node_modules', '.git', 'dist', 'build', '.next', 'vendor',
+CLAUDE_HOOK_CODE_REVIEW_SKIP = ('node_modules', '.git', 'dist', 'build', '.next', 'vendor',
                                 '.venv', 'venv', '__pycache__', '.mypy_cache')
 
 
-def claude_hook_gate_code_review(event: dict) -> dict:
+def claude_hook_code_review(event: dict) -> dict:
     """The checkpoint's answer on an edit that just succeeded.
 
     Args:
@@ -100,10 +100,10 @@ def claude_hook_gate_code_review(event: dict) -> dict:
 
     data = event or {}
 
-    if not claude_hook_wanted(data, CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS):
+    if not claude_hook_wanted(data, CLAUDE_HOOK_CODE_REVIEW_TOOLS):
         return {}
 
-    transcript = claude_hook_gate_code_review_journal(data)
+    transcript = claude_hook_code_review_journal(data)
     session = str(data.get('session_id') or '')
     tool_input = data.get('tool_input') or {}
     where = str(tool_input.get('file_path') or tool_input.get('notebook_path') or '')
@@ -111,19 +111,19 @@ def claude_hook_gate_code_review(event: dict) -> dict:
     if not transcript or not session or not where:
         return {}
 
-    verdict = claude_hook_gate_code_review_verdict(where, transcript, session)
+    verdict = claude_hook_code_review_verdict(where, transcript, session)
     if not verdict['block']:
         return {}
 
     verdict = {**verdict, 'commands': _commands(), 'rules': _rules_rel()}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
-    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_code_review_widget(verdict).state)
-    return claude_hook_gate_answer('PostToolUse', claude_hook_gate_code_review_widget(verdict),
-                                   claude_hook_gate_code_review_format(verdict))
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_code_review_widget(verdict).state)
+    return claude_hook_answer('PostToolUse', claude_hook_code_review_widget(verdict),
+                                   claude_hook_code_review_format(verdict))
 
 
-def claude_hook_gate_code_review_journal(data: dict) -> str:
+def claude_hook_code_review_journal(data: dict) -> str:
     """Where the batch is counted over: the transcript of the call, with the journal behind it.
 
     Search: transcript path journal behind post-tool input
@@ -133,7 +133,7 @@ def claude_hook_gate_code_review_journal(data: dict) -> str:
     return claude_hook_journal_path(data)
 
 
-def claude_hook_gate_code_review_verdict(path, transcript_path, session_id, seen_path=None,
+def claude_hook_code_review_verdict(path, transcript_path, session_id, seen_path=None,
                             now=None) -> dict:
     """Take the verdict on this edit: a batch of three files the review has not seen yet.
 
@@ -141,7 +141,7 @@ def claude_hook_gate_code_review_verdict(path, transcript_path, session_id, seen
         path: the file of the current call — from `tool_input`; it is not in the transcript yet.
         transcript_path: the session `.jsonl` from the hook input — everything edited before this.
         session_id: the session id; by it live the nit counter and the composition of the batches.
-        seen_path: where the memory lies; empty — `CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN`.
+        seen_path: where the memory lies; empty — `CLAUDE_HOOK_CODE_REVIEW_SEEN`.
         now: a timestamp instead of the current one — for tests.
 
     ⚠ The default path is taken **at the moment of the call**, not at the moment of the declaration:
@@ -158,18 +158,18 @@ def claude_hook_gate_code_review_verdict(path, transcript_path, session_id, seen
 
     Search: review batch verdict budget of questions memory writes here
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked,          # the plumbing: at call time
-                                      claude_hook_gate_forget, claude_hook_gate_note,
-                                      claude_hook_gate_noted, claude_hook_gate_off,
-                                      claude_hook_gate_spot)
+    from clacoto.hook_.claude_hook.claude_hook_policy import (claude_hook_policy_asked,          # the plumbing: at call time
+                                      claude_hook_policy_forget, claude_hook_policy_note,
+                                      claude_hook_policy_noted, claude_hook_policy_off,
+                                      claude_hook_policy_spot)
 
-    seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN)
+    seen = claude_hook_policy_spot(seen_path or CLAUDE_HOOK_CODE_REVIEW_SEEN)
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_CODE_REVIEW_PASS):
+    if claude_hook_policy_off(CLAUDE_HOOK_CODE_REVIEW_PASS):
         return {'block': False, 'found': [],
-                'why': f'released via {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}'}
+                'why': f'released via {CLAUDE_HOOK_CODE_REVIEW_PASS}'}
 
-    touched = claude_hook_gate_code_review_edits(transcript_path)
+    touched = claude_hook_code_review_edits(transcript_path)
 
     # The current edit need not be in the transcript yet — we append it ourselves.
     if _is_code(path) and path not in touched:
@@ -177,29 +177,29 @@ def claude_hook_gate_code_review_verdict(path, transcript_path, session_id, seen
 
     if not touched:
         # No episode: no code was touched in this session. When it appears — the checkpoint will remember again.
-        claude_hook_gate_forget(session_id, seen)
+        claude_hook_policy_forget(session_id, seen)
 
         return {'block': False, 'found': [], 'why': 'no code edits'}
 
-    covered = {str(one) for one in (claude_hook_gate_noted(session_id, seen).get('seen') or [])}
+    covered = {str(one) for one in (claude_hook_policy_noted(session_id, seen).get('seen') or [])}
     pending = [one for one in touched if one not in covered]
 
-    if len(pending) < CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES:
+    if len(pending) < CLAUDE_HOOK_CODE_REVIEW_MIN_FILES:
         return {'block': False, 'found': pending,
                 'why': f'{len(pending)} new files, threshold '
-                       f'{CLAUDE_HOOK_GATE_CODE_REVIEW_MIN_FILES}'}
+                       f'{CLAUDE_HOOK_CODE_REVIEW_MIN_FILES}'}
 
-    asked = claude_hook_gate_asked(session_id, seen, now=now)
+    asked = claude_hook_policy_asked(session_id, seen, now=now)
 
-    if asked >= CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS:
+    if asked >= CLAUDE_HOOK_CODE_REVIEW_ASKS:
         return {'block': False, 'found': pending,
-                'why': f'{asked} of {CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS} questions — '
+                'why': f'{asked} of {CLAUDE_HOOK_CODE_REVIEW_ASKS} questions — '
                        'the budget is exhausted'}
 
-    claude_hook_gate_note(session_id, seen,
+    claude_hook_policy_note(session_id, seen,
                      {'asks': asked + 1, 'seen': sorted(covered | set(pending))}, now=now)
 
-    if claude_hook_gate_asked(session_id, seen, now=now) <= asked:
+    if claude_hook_policy_asked(session_id, seen, now=now) <= asked:
         # ⚠ The memory did not write — the directory turned out to be closed for writing, and `spot` did not
         # help it. Without the counter this question would repeat on every edit till the end
         # of the day; silence here is more honest than shouting, and it can be noticed by `why`.
@@ -210,7 +210,7 @@ def claude_hook_gate_code_review_verdict(path, transcript_path, session_id, seen
             'why': f'code files in the batch: {len(pending)}'}
 
 
-def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
+def claude_hook_code_review_edits(transcript_path, rows=None) -> list:
     """Code files edited in the transcript — one per file, in the order of the edits.
 
     Args:
@@ -230,11 +230,11 @@ def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
     from clacoto.hook_.claude_hook.claude_hook import (claude_hook_is_tool, claude_hook_tool_calls,     # the plumbing: at call time
                                         claude_hook_transcript_rows)
 
-    rows = claude_hook_transcript_rows(transcript_path, CLAUDE_HOOK_GATE_CODE_REVIEW_ROWS) if rows is None else rows
+    rows = claude_hook_transcript_rows(transcript_path, CLAUDE_HOOK_CODE_REVIEW_ROWS) if rows is None else rows
     out = []
 
     for call in claude_hook_tool_calls(rows):
-        if not claude_hook_is_tool(call['name'], CLAUDE_HOOK_GATE_CODE_REVIEW_TOOLS):
+        if not claude_hook_is_tool(call['name'], CLAUDE_HOOK_CODE_REVIEW_TOOLS):
             continue
 
         tool_input = call['input'] or {}
@@ -246,7 +246,7 @@ def claude_hook_gate_code_review_edits(transcript_path, rows=None) -> list:
     return out
 
 
-def claude_hook_gate_code_review_widget(verdict) -> 'Widget':
+def claude_hook_code_review_widget(verdict) -> 'Widget':
     """The checkpoint remark as the three-line message: `CODE REVIEW [N FILES] "<names>"`.
 
     Search: code review widget, three-line message, checkpoint remark look
@@ -255,13 +255,13 @@ def claude_hook_gate_code_review_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent checkpoint imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_answer_failure_widget(verdict)
+        return claude_hook_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     found = list(verdict.get('found') or [])
@@ -272,14 +272,14 @@ def claude_hook_gate_code_review_widget(verdict) -> 'Widget':
                           'look at them together', state='batch')
 
 
-def claude_hook_gate_code_review_format(verdict) -> str:
+def claude_hook_code_review_format(verdict) -> str:
     """Gather the remark the agent will read instead of continuing the work, drawn plain.
 
     Search: code review remark text, gate note format.
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(_claude_hook_gate_code_review_agent_widget(verdict))
+    return widget_plain(_claude_hook_code_review_agent_widget(verdict))
 
 
 def _code_review_short_name(path: str) -> str:
@@ -292,7 +292,7 @@ def _code_review_short_name(path: str) -> str:
     return name
 
 
-def _claude_hook_gate_code_review_agent_widget(verdict) -> 'Widget':
+def _claude_hook_code_review_agent_widget(verdict) -> 'Widget':
     """The checkpoint remark as the agent's text: the checklist wording as parts.
 
     The wording is the one the remark always carried, drawn plain by `*_format`.
@@ -328,10 +328,10 @@ def _claude_hook_gate_code_review_agent_widget(verdict) -> 'Widget':
         Text(text=f'({rules}). Do not cancel the edit — it succeeded,'),
         Text(text='it must be looked at:'),
     ]
-    for one in found[:CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN]:
+    for one in found[:CLAUDE_HOOK_CODE_REVIEW_SHOWN]:
         parts.append(Text(text=f'  {one}'))
-    if len(found) > CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN:
-        parts.append(Text(text=f'  … and {len(found) - CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN} more'))
+    if len(found) > CLAUDE_HOOK_CODE_REVIEW_SHOWN:
+        parts.append(Text(text=f'  … and {len(found) - CLAUDE_HOOK_CODE_REVIEW_SHOWN} more'))
     parts += [
         Gap(),
         Text(text='What to check for the touched functionality (the boundary is this edit and what'),
@@ -364,7 +364,7 @@ def _claude_hook_gate_code_review_agent_widget(verdict) -> 'Widget':
         Gap(),
         Text(text='We do not continue until the list is walked: name a verdict on each item — or'),
         Text(text='say aloud why the item is not about this. The question is one per batch of edits;'),
-        Text(text=f'release: {CLAUDE_HOOK_GATE_CODE_REVIEW_PASS}=1.'),
+        Text(text=f'release: {CLAUDE_HOOK_CODE_REVIEW_PASS}=1.'),
     ]
     return Widget(state='batch', parts=tuple(parts))
 
@@ -374,7 +374,7 @@ def _rules_dirs() -> tuple:
     from clacoto.project.project import (CLACOTO_SUBMODULE_DIR,       # the layer: at call time
                                          CLACOTO_SUBMODULE_HOME, PROJECT_LEGACY_SUBMODULE_DIR)
 
-    return (*CLAUDE_HOOK_GATE_CODE_REVIEW_RULES_DIRS,
+    return (*CLAUDE_HOOK_CODE_REVIEW_RULES_DIRS,
             f'{CLACOTO_SUBMODULE_HOME}/docs', f'{CLACOTO_SUBMODULE_DIR}/docs',
             f'{PROJECT_LEGACY_SUBMODULE_DIR}/docs')
 
@@ -400,10 +400,10 @@ def _is_code(where) -> bool:
     """
     spot = str(where)
 
-    if not spot.lower().endswith(CLAUDE_HOOK_GATE_CODE_REVIEW_SUFFIXES):
+    if not spot.lower().endswith(CLAUDE_HOOK_CODE_REVIEW_SUFFIXES):
         return False
 
-    return not any(part in CLAUDE_HOOK_GATE_CODE_REVIEW_SKIP for part in Path(spot).parts[:-1])
+    return not any(part in CLAUDE_HOOK_CODE_REVIEW_SKIP for part in Path(spot).parts[:-1])
 
 
 def _commands() -> dict:
@@ -436,4 +436,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_code_review, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_code_review, HOOK))

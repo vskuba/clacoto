@@ -8,7 +8,7 @@ Search: hook gate interruption policy, gate release valve, gate nitpick budget, 
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate.py` is the common policy of the gate family.
+`src/clacoto/hook_/claude_hook/claude_hook_policy.py` is the common policy of the gate family.
 It answers whether a checkpoint is released by its valve, how many times the checkpoint
 already spoke about one episode today, and where the memory can actually be written.
 Every gate calls these helpers instead of keeping its own counter or its own file.
@@ -16,8 +16,8 @@ Every gate calls these helpers instead of keeping its own counter or its own fil
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -c "from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off; print(claude_hook_gate_off('CLAUDE_GATE_DEPLOY_PASS', command='CLAUDE_GATE_DEPLOY_PASS=1 ./deploy.sh'))"
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test.py
+PYTHONPATH=src:hooks:. python3 -c "from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off; print(claude_hook_policy_off('CLAUDE_GATE_DEPLOY_PASS', command='CLAUDE_GATE_DEPLOY_PASS=1 ./deploy.sh'))"
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_policy_test.py
 ```
 
 The first command prints `True`: the valve is read from the command segment.
@@ -26,10 +26,10 @@ The first command prints `True`: the valve is read from the command segment.
 
 ### 3.1 The valve has two forms
 
-`claude_hook_gate_off(name)` reads the hook process environment. On `Bash` a gate also
+`claude_hook_policy_off(name)` reads the hook process environment. On `Bash` a gate also
 passes the command text (or the segment it woke on):
-`claude_hook_gate_off(name, command=segment)`. The command form is read by
-`claude_hook_gate_command_valve`: the assignment must lead a segment, before the command
+`claude_hook_policy_off(name, command=segment)`. The command form is read by
+`claude_hook_policy_command_valve`: the assignment must lead a segment, before the command
 word, possibly after other leading assignments. An assignment in an argument position is
 data. Any non-empty value releases, including `NAME=0`; an empty value does not. The
 command form exists because the hook inherits the Claude Code environment, not the
@@ -38,15 +38,15 @@ environment of the command about to run.
 ### 3.2 Memory is a record, not a number
 
 The memory file maps an episode key to a record with an `at` timestamp. It lives for a day
-(`CLAUDE_HOOK_GATE_SEEN_FOR`, 86400 seconds). `claude_hook_gate_asked(key, seen_path)` reads
-the `asks` counter; `claude_hook_gate_remember` raises it while keeping the record's other
-fields; `claude_hook_gate_forget` removes the episode when the check finds nothing. The
+(`CLAUDE_HOOK_POLICY_SEEN_FOR`, 86400 seconds). `claude_hook_policy_asked(key, seen_path)` reads
+the `asks` counter; `claude_hook_policy_remember` raises it while keeping the record's other
+fields; `claude_hook_policy_forget` removes the episode when the check finds nothing. The
 timestamp is written by the memory, not by the gate, so a record cannot stay forgiven
 forever. The clock is a parameter (`now=`), which makes "tomorrow" testable without waiting.
 
 ### 3.3 Where the memory lives
 
-`claude_hook_gate_spot(spot)` returns the first writable of three places: a directory named
+`claude_hook_policy_spot(spot)` returns the first writable of three places: a directory named
 by `CLAUDE_GATE_SPOT_DIR`, the author's intended path (usually under `~/.cache`), and
 `.git/claude_gate` in the current repository. Writability is checked by a trial open, not
 `os.access`, because under a sandbox the home directory may be read-only while `os.access`
@@ -55,24 +55,24 @@ inconvenience, while failing the hook cancels someone's work.
 
 ### 3.4 Remembering more than a counter
 
-`claude_hook_gate_note(key, seen_path, value)` and `claude_hook_gate_noted` store and read
+`claude_hook_policy_note(key, seen_path, value)` and `claude_hook_policy_noted` store and read
 an arbitrary dict. A gate can cache a verdict, such as whether a project is a web project,
-for the same day. `claude_hook_gate_remember` merges its counter with those fields, so
+for the same day. `claude_hook_policy_remember` merges its counter with those fields, so
 raising the counter never erases the cached verdict. A missing, broken or foreign memory
 file reads as an empty record.
 
 ## 4. Known problems
 
-- A gate that stays quiet by budget must not call `claude_hook_gate_forget`; that would reset
+- A gate that stays quiet by budget must not call `claude_hook_policy_forget`; that would reset
   the budget and let it speak forever.
 - A valve name that is short or generic may already be set in the shared environment; a
   silent gate then looks like a missing one.
 - A failed memory write means the counter cannot grow, so the gate may speak on every call.
-  `claude_hook_gate_spot` chooses a writable place to avoid this.
+  `claude_hook_policy_spot` chooses a writable place to avoid this.
 - The command valve reads text, not a shell parser: unusual quoting can hide an assignment.
 - The module keeps the older `claude_gate_*` spelling as a read fallback for memory files.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          87c02e22
-claude_hook_gate 149e720a
+claude_hook_policy 149e720a
 -->

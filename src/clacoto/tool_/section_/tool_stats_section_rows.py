@@ -86,13 +86,13 @@ def _tool_stats_search_confidence(event: dict) -> tuple:
         return 'weak', None
     return 'unknown', None
 
-def _tool_stats_is_gate(key: str) -> bool:
+def _tool_stats_is_hook(key: str) -> bool:
     """Data bug 5: a core gate is hook machinery, not a tool.
 
     Search: gate not a tool, core gates separated, hook machinery module shape.
 
     The shape names it, no module list is hard-coded: the run address runs THROUGH a `gate`
-    package — `claude_toy.gate.…`, `clacoto.hook_.claude_hook.gate.…`, `claude_.hook.gate.…` are the verdict
+    package — `claude_toy.gate.…`, `clacoto.hook_.claude_hook.…`, `claude_.hook.gate.…` are the verdict
     processes of the hook chain, launched on the event path, never picked by a person. They ride
     the Tools page as the separate 'Core gates' group, out of the tool counts and rates.
     """
@@ -230,7 +230,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             fail = 1 if tool_usage_is_crash(rc, (exit_crash_codes or {}).get(key, ())) else 0
             nonzero = 1 if rc else 0
             sec = float(event.get('sec') or 0)
-            gate_machinery = _tool_stats_is_gate(key)
+            gate_machinery = _tool_stats_is_hook(key)
             # Item 10: gate origins come from the core gate machinery, not from an address the
             # catalog never knew (`claude_.hook.gate.…`, `claude_toy.gate.…` are all core gates).
             side = 'layer' if gate_machinery else classify(raw, key)

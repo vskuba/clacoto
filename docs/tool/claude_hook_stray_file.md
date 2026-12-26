@@ -8,21 +8,21 @@ Search: stray file gate, temp output in project, output target parser, untracked
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stray_file.py` makes the "temp files always go
+`src/clacoto/hook_/claude_hook/claude_hook_stray_file.py` makes the "temp files always go
 to /tmp" rule stand in the path. The command is parsed for redirects, `tee`, tool output
 flags and the ImageMagick `import` screen grabber. A target that would appear untracked and
 not ignored in a git work tree is cancelled once. A session root can collect `it.txt` from
 `python -X importtime … 2> it.txt`, `err`, `err2`, `err.txt` or a PNG screenshot; a shell
 `import tool_` can let ImageMagick's `import` grab the screen into a file of that name. The gate's remark and
-its Stop reminder are widgets (`claude_hook_gate_stray_file_widget`,
-`claude_hook_gate_stray_file_stop_widget`) drawn with `widget_plain`. The
+its Stop reminder are widgets (`claude_hook_stray_file_widget`,
+`claude_hook_stray_file_stop_widget`) drawn with `widget_plain`. The
 `Stop` half reminds the agent about new untracked files that appeared during the session.
 
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stray_file_test.py
-echo '{"tool_name":"Bash","tool_input":{"command":"echo hi > out.txt"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_stray_file.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stray_file_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"echo hi > out.txt"},"cwd":"."}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_stray_file.py
 ```
 
 The hook card is `PreToolUse`, matcher `Bash`, budget 100 ms, valve
@@ -51,8 +51,8 @@ ImageMagick, is cancelled with the Python hint; a foreign `import` is not.
 
 ### 3.2 Cancel once
 
-The memory key is the resolved target path, stored through `claude_hook_gate_spot` at
-`~/.cache/claude_hook_gate_stray_file_seen.json` for a day. The first attempt records the key and refuses; the second identical attempt passes.
+The memory key is the resolved target path, stored through `claude_hook_policy_spot` at
+`~/.cache/claude_hook_stray_file_seen.json` for a day. The first attempt records the key and refuses; the second identical attempt passes.
 A target that became exempt (tracked, ignored, moved to `/tmp`) closes its episode, so a
 later stray write of that name is cancelled again. The scratch suggestion uses
 `CLAUDE_SESSION_SCRATCH_DIR` when set, otherwise `/tmp`.
@@ -73,12 +73,12 @@ Only inside a git repo. `UserPromptSubmit` stores the untracked set
 (`git status --porcelain -z --untracked-files=normal`) under the session id. At `Stop`,
 new untracked and not ignored files are compared with that baseline; a new untracked
 directory is expanded into its files, and artifact paths are filtered. The reminder lists
-up to 20 files (`CLAUDE_HOOK_GATE_STRAY_FILE_LIST`), then `… and N more`, and says the
+up to 20 files (`CLAUDE_HOOK_STRAY_FILE_LIST`), then `… and N more`, and says the
 files belong in `/tmp` or should be committed or ignored. One reminder per episode;
 `stop_hook_active` and the nit budget release the turn. No baseline takes one and stays
 silent.
 
-The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 ## 4. Known problems
 
@@ -90,5 +90,5 @@ The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gat
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          4fe43601
-claude_hook_gate_stray_file 2ee2b1c4
+claude_hook_stray_file 2ee2b1c4
 -->

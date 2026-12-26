@@ -70,7 +70,7 @@ cct find --note "send a payment receipt" "Outcome: tool" "Kind: tool" \
   "Do: tool_payment_send" "Look: payment id" "Avoid: reading the whole ledger"
 ```
 
-The Stop check is a gate (`claude_hook_gate_outcome`, kind `gate`, valve
+The Stop check is a gate (`claude_hook_outcome`, kind `gate`, valve
 `CLAUDE_GATE_OUTCOME_PASS`). With new unconfirmed drafts it answers
 `{'decision': 'block', 'reason': ...}`; `outcome_draft_block` carries one line per new search plus
 the exact `--note` command, never more than three per Stop. The block is a widget

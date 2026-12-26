@@ -2,7 +2,7 @@
 handing the agent the exact `cct find --note` commands so the confirmation loop closes.
 
 Search: outcome confirmation gate, stop block unconfirmed draft, the memory note gate.
-Documentation: claude_hook_gate_outcome
+Documentation: claude_hook_outcome
 
 A Stop hook's `systemMessage` reaches the HUMAN only — the agent never sees it, so a show cannot
 close the confirmation loop (design §8.3, "asked to the agent"). This is a GATE: with new
@@ -26,10 +26,10 @@ HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 100,
         'valve': 'CLAUDE_GATE_OUTCOME_PASS'}
 
 # The valve: the environment variable that removes this gate entirely.
-CLAUDE_HOOK_GATE_OUTCOME_PASS = 'CLAUDE_GATE_OUTCOME_PASS'
+CLAUDE_HOOK_OUTCOME_PASS = 'CLAUDE_GATE_OUTCOME_PASS'
 
 
-def claude_hook_gate_outcome(event: dict) -> dict:
+def claude_hook_outcome(event: dict) -> dict:
     """The confirmation verdict on Stop: a block with the note commands, or `{}` to release the turn.
 
     Search: outcome gate entry, stop block reason, the note confirmation gate answer.
@@ -37,12 +37,12 @@ def claude_hook_gate_outcome(event: dict) -> dict:
     Reads the event's cwd and session id; `outcome_draft_block` (lazy import) returns the reason
     (at most three draft lines plus the confirm/skip instruction) and marks the drafts shown.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off   # the plumbing: at call time
+    from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off   # the plumbing: at call time
 
     event = event or {}
     if event.get('stop_hook_active'):
         return {}
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_OUTCOME_PASS):
+    if claude_hook_policy_off(CLAUDE_HOOK_OUTCOME_PASS):
         return {}
     session = str(event.get('session_id') or '')
     cwd = str(event.get('cwd') or '')
@@ -57,10 +57,10 @@ def claude_hook_gate_outcome(event: dict) -> dict:
     if not reason:
         return {}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
     payload = {'lines': lines}
     clacoto_hook_widgets_stage(__name__, payload, outcome_draft_widget(payload).state)
-    return claude_hook_gate_answer('Stop', outcome_draft_widget(payload), reason,
+    return claude_hook_answer('Stop', outcome_draft_widget(payload), reason,
                                    details='\n'.join(str(one) for one in lines))
 
 
@@ -93,4 +93,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_outcome, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_outcome, HOOK))

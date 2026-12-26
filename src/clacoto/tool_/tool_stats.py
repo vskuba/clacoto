@@ -98,7 +98,7 @@ from clacoto.tool_.section_.tool_stats_section import (StatsRun, TOOL_STATS_ORIG
                                                       TOOL_STATS_SLOT_WAIT_BORN)
 from clacoto.tool_.section_.tool_stats_section_order import TOOL_STATS_SECTIONS
 from clacoto.tool_.section_.tool_stats_section_rows import (_tool_stats_flags_of,
-                                                           _tool_stats_is_gate,
+                                                           _tool_stats_is_hook,
                                                            _tool_stats_search_confidence,
                                                            tool_stats_section_rows)
 
@@ -2135,7 +2135,7 @@ def _tool_stats_roster_files(catalog: list) -> list:
             if not where.endswith('.py') or where.endswith('_test.py'):
                 continue
             key = tool_usage_name_key(tool_catalog_module_name(where))
-            if not key or '.' not in key or key in seen or _tool_stats_is_gate(key):
+            if not key or '.' not in key or key in seen or _tool_stats_is_hook(key):
                 continue
             seen.add(key)
             out.append((key, os.path.join(base, where), side))

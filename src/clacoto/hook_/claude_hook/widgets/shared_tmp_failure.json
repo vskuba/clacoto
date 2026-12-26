@@ -1,5 +1,5 @@
 {
-  "func": "claude_hook_gate_shared_tmp",
+  "func": "claude_hook_shared_tmp",
   "error": "RuntimeError: sample failure",
   "kind": "crash",
   "color": true

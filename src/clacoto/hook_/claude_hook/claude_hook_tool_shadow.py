@@ -5,7 +5,7 @@ Same-named packages of the project and the common layer merge into one — the m
 floors become visible. But the merge never decides **which copy of the same-named file wins**:
 the earlier floor simply wins, and the second copy is never imported. The checkpoint stands in
 front of the write of exactly such a file, shows the hidden twin, and **cancels the write
-once** — like its siblings, `claude_hook_gate_tool_exists_check` above all.
+once** — like its siblings, `claude_hook_tool_exists_check` above all.
 
 Two facts it reports, and only these:
   * the same-named `.py` already lives in a same-named package of another floor — one of the
@@ -34,7 +34,7 @@ one line into a twin's package already hides the twin. `Edit` of an existing twi
 into a copy that is never imported.
 
 Search: tool shadow checkpoint write gate, same-named package floors hidden twin
-Documentation: claude_hook_gate_tool_shadow
+Documentation: claude_hook_tool_shadow
 """
 from functools import lru_cache
 from pathlib import Path
@@ -43,27 +43,27 @@ HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', '
         'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_shadow_seen.json'
+CLAUDE_HOOK_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_shadow_seen.json'
 
 # How many cancellations per file. One: see ⚠⚠ "cancels once" above.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_ASKS = 1
+CLAUDE_HOOK_TOOL_SHADOW_ASKS = 1
 
 # The tools the checkpoint is placed on.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+CLAUDE_HOOK_TOOL_SHADOW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 
 # The environment variable releasing the checkpoint entirely. ⚠ The name is its own and long —
 # the same law as in the siblings.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_PASS = 'CLAUDE_GATE_TOOL_SHADOW_PASS'
+CLAUDE_HOOK_TOOL_SHADOW_PASS = 'CLAUDE_GATE_TOOL_SHADOW_PASS'
 
 # What the checkpoint looks at: python packages only — the merge law lives there.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_SUFFIXES = ('.py',)
+CLAUDE_HOOK_TOOL_SHADOW_SUFFIXES = ('.py',)
 
-# Paths the checkpoint does not look at — the same blindness as in `claude_hook_gate_tool_exists_check`:
+# Paths the checkpoint does not look at — the same blindness as in `claude_hook_tool_exists_check`:
 # there the merge is the design, and the gate on every layer edit is noise.
-CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND = ('scratchpad/', '/.venv/', 'node_modules/')
+CLAUDE_HOOK_TOOL_SHADOW_BLIND = ('scratchpad/', '/.venv/', 'node_modules/')
 
 
-def claude_hook_gate_tool_shadow(event: dict) -> dict:
+def claude_hook_tool_shadow(event: dict) -> dict:
     """The checkpoint's answer on the write about to happen.
 
     Args:
@@ -75,19 +75,19 @@ def claude_hook_gate_tool_shadow(event: dict) -> dict:
     Search: shadow checkpoint hook answer, deny the write with twins
     """
     got = (event or {}).get('tool_input') or {}
-    verdict = claude_hook_gate_tool_shadow_verdict(got.get('file_path') or got.get('notebook_path') or '')
+    verdict = claude_hook_tool_shadow_verdict(got.get('file_path') or got.get('notebook_path') or '')
 
     if not verdict['block']:
         return {}
 
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
-    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_tool_shadow_widget(verdict).state)
-    return claude_hook_gate_answer('PreToolUse', claude_hook_gate_tool_shadow_widget(verdict),
-                                   claude_hook_gate_tool_shadow_format(verdict))
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_tool_shadow_widget(verdict).state)
+    return claude_hook_answer('PreToolUse', claude_hook_tool_shadow_widget(verdict),
+                                   claude_hook_tool_shadow_format(verdict))
 
 
-def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=None) -> dict:
+def claude_hook_tool_shadow_verdict(path, roots=None, seen_path=None, now=None) -> dict:
     """Whether to let this write through.
 
     Args:
@@ -95,7 +95,7 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
         roots: the path directories in priority order; empty — the project's floors first and
             the layer's floors after, as the import machinery sees them (not `sys.path`: the
             hook process has the layer laid out but not necessarily the project's floors).
-        seen_path: where the memory lies; empty — `CLAUDE_HOOK_GATE_TOOL_SHADOW_SEEN`.
+        seen_path: where the memory lies; empty — `CLAUDE_HOOK_TOOL_SHADOW_SEEN`.
         now: the epoch "now"; only for tests.
 
     Returns:
@@ -104,22 +104,22 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
         on any of: not a `.py`, a blind path, no shadow, the file was already shown, released.
 
     ⚠⚠ The second call on the same file passes; the memory is written **right here** — see the
-    module docstring and `claude_hook_gate`.
+    module docstring and `claude_hook_policy`.
 
     Search: cancel write twin once, checkpoint memory of shown twins
     """
     import clacoto_tools.path                                                          # the layer: at call time
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,
-                                                   claude_hook_gate_off, claude_hook_gate_remember,
-                                                   claude_hook_gate_spot)         # the plumbing: at call time
+    from clacoto.hook_.claude_hook.claude_hook_policy import (claude_hook_policy_asked, claude_hook_policy_forget,
+                                                   claude_hook_policy_off, claude_hook_policy_remember,
+                                                   claude_hook_policy_spot)         # the plumbing: at call time
 
     where = str(path or '')
-    seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_TOOL_SHADOW_SEEN)
+    seen = claude_hook_policy_spot(seen_path or CLAUDE_HOOK_TOOL_SHADOW_SEEN)
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_TOOL_SHADOW_PASS):
-        return {'block': False, 'rows': [], 'why': f'released via {CLAUDE_HOOK_GATE_TOOL_SHADOW_PASS}'}
+    if claude_hook_policy_off(CLAUDE_HOOK_TOOL_SHADOW_PASS):
+        return {'block': False, 'rows': [], 'why': f'released via {CLAUDE_HOOK_TOOL_SHADOW_PASS}'}
 
-    if not where.endswith(CLAUDE_HOOK_GATE_TOOL_SHADOW_SUFFIXES):
+    if not where.endswith(CLAUDE_HOOK_TOOL_SHADOW_SUFFIXES):
         return {'block': False, 'rows': [], 'why': 'not a package file'}
 
     if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
@@ -129,19 +129,19 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
 
     if not rows:
         # ⚠ The episode is closed: the twin moved away — tomorrow's write is shown again.
-        claude_hook_gate_forget(where, seen)
+        claude_hook_policy_forget(where, seen)
 
         return {'block': False, 'rows': [], 'why': 'no shadow'}
 
-    if claude_hook_gate_asked(where, seen, now=now) >= CLAUDE_HOOK_GATE_TOOL_SHADOW_ASKS:
+    if claude_hook_policy_asked(where, seen, now=now) >= CLAUDE_HOOK_TOOL_SHADOW_ASKS:
         return {'block': False, 'rows': rows, 'why': 'the twins were already shown'}
 
-    claude_hook_gate_remember(where, seen, now=now)
+    claude_hook_policy_remember(where, seen, now=now)
 
     return {'block': True, 'rows': rows, 'why': 'the twins are shown for the first time'}
 
 
-def claude_hook_gate_tool_shadow_widget(verdict) -> 'Widget':
+def claude_hook_tool_shadow_widget(verdict) -> 'Widget':
     """The twin remark as the three-line message: `SAME NAME [STOPPED ONCE] "<hidden>"`.
 
     Search: tool shadow widget, three-line message, twin note look
@@ -150,13 +150,13 @@ def claude_hook_gate_tool_shadow_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent checkpoint imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_answer_failure_widget(verdict)
+        return claude_hook_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     rows = verdict.get('rows') or []
@@ -167,17 +167,17 @@ def claude_hook_gate_tool_shadow_widget(verdict) -> 'Widget':
                           'extend that file, or rename yours', state='twins')
 
 
-def claude_hook_gate_tool_shadow_format(verdict) -> str:
+def claude_hook_tool_shadow_format(verdict) -> str:
     """The remark for the agent: where the twin lives and what to do now, drawn plain.
 
     Search: twin note never imported, hidden copy what to do
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(_claude_hook_gate_tool_shadow_agent_widget(verdict))
+    return widget_plain(_claude_hook_tool_shadow_agent_widget(verdict))
 
 
-def _claude_hook_gate_tool_shadow_agent_widget(verdict) -> 'Widget':
+def _claude_hook_tool_shadow_agent_widget(verdict) -> 'Widget':
     """The twin remark as the agent's text: the twin rows and the what-to-do as Text parts.
 
     The wording is the one the remark always carried, drawn plain by `*_format`.
@@ -214,7 +214,7 @@ def _blind() -> tuple:
     from clacoto_tools.config_.config_root import config_root_layer_checkout            # the layer: at call time
     from clacoto.project.project import CLACOTO_SUBMODULE_HOME                    # the layer: at call time
 
-    blind = list(CLAUDE_HOOK_GATE_TOOL_SHADOW_BLIND) + [f'{CLACOTO_SUBMODULE_HOME}/']
+    blind = list(CLAUDE_HOOK_TOOL_SHADOW_BLIND) + [f'{CLACOTO_SUBMODULE_HOME}/']
 
     root = config_root_layer_checkout()
 
@@ -266,4 +266,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_tool_shadow, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_tool_shadow, HOOK))

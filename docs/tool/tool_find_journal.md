@@ -167,9 +167,9 @@ PYTHONPATH=. python3 -m tool_.tool_instead scratchpad/shot.py
 ```
 
 `tool_search_results` is the reference model of every search display the terminal can show. The
-search-hook pages are [claude_hook_gate_find_first.md](claude_hook_gate_find_first.md),
-[claude_hook_gate_tool_exists_check.md](claude_hook_gate_tool_exists_check.md) and
-[claude_hook_gate_tool_shadow.md](claude_hook_gate_tool_shadow.md).
+search-hook pages are [claude_hook_find_first.md](claude_hook_find_first.md),
+[claude_hook_tool_exists_check.md](claude_hook_tool_exists_check.md) and
+[claude_hook_tool_shadow.md](claude_hook_tool_shadow.md).
 
 ## 5. Check and known problems
 

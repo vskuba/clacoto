@@ -29,9 +29,9 @@ _RERANK_FALLBACK = [
      'summary': 'Run the whole integration loop over `repo`; the first failure stops it with a '
                 'report.',
      'run': 'python3 -m clacoto.deploy_.deploy_integrate'},
-    {'tool': 'clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy', 'label': 'claude_hook_gate_deploy',
+    {'tool': 'clacoto.hook_.claude_hook.claude_hook_deploy', 'label': 'claude_hook_deploy',
      'summary': "The gate's answer on the command about to run.",
-     'run': 'python3 -m clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy'},
+     'run': 'python3 -m clacoto.hook_.claude_hook.claude_hook_deploy'},
 ]
 
 

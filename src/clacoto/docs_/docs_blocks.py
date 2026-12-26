@@ -143,8 +143,8 @@ def docs_blocks_tools_table(tools_dir) -> str:
             + '\n'.join(rows))
 
 
-def docs_blocks_gate_table(root) -> str:
-    """The gate table of `src/clacoto/hook_/claude_hook/gate/`: one row per gate module.
+def docs_blocks_hook_table(root) -> str:
+    """The gate table of `src/clacoto/hook_/claude_hook/`: one row per gate module.
 
     Search: hook gate table, gates from the hook registry, gate inventory with tools
 
@@ -162,7 +162,7 @@ def docs_blocks_gate_table(root) -> str:
                         if p.name != '__init__.py' and not p.stem.endswith('_test')),
                        key=lambda p: p.name)
         for gate in gates:
-            row = checks.get(f'src/clacoto/hook_/claude_hook/gate/{gate.name}', {})
+            row = checks.get(f'src/clacoto/hook_/claude_hook/{gate.name}', {})
             tools = ', '.join(f'`{t}`' for t in row.get('tools', ()))
             page = (root / CLACOTO_DOCS_DIR / 'tool' / f'{gate.stem}.md').is_file()
             label = f'[`{gate.name}`](../tool/{gate.stem}.md)' if page else f'`{gate.name}`'
@@ -253,7 +253,7 @@ def docs_blocks_api_names(root) -> str:
 # its own rows here or passes its own list to `docs_blocks_regenerate`/`docs_blocks_drift`.
 DOCS_BLOCKS = [
     (f'{CLACOTO_DOCS_DIR}/rule/pattern.md', 'pattern-entities', docs_blocks_pattern_entities),
-    (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-gates', docs_blocks_gate_table),
+    (f'{CLACOTO_DOCS_DIR}/reference/claude_hooks.md', 'hook-gates', docs_blocks_hook_table),
     (f'{CLACOTO_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_docs_toc),
     (f'{CLACOTO_TOOLS_DOCS_DIR}/readme.md', 'docs-toc', docs_blocks_tools_docs_toc),
     (f'{CLACOTO_DOCS_DIR}/reference/api_names.md', 'api-names', docs_blocks_api_names),

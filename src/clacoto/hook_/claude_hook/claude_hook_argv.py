@@ -25,7 +25,7 @@ stands, a full path included; a gate compares the name with `word.rsplit('/', 1)
 
 ⚠ What this module does not do: expand variables or globs. To most gates it is enough that a name
 *stands* in an argv word. A gate that matches paths has to expand — it does it itself, like
-`claude_hook_gate_shared_tmp`, which reads `$TMPDIR` and `~` because a delete is dangerous by
+`claude_hook_shared_tmp`, which reads `$TMPDIR` and `~` because a delete is dangerous by
 *where* its target lies, not by how the target is spelled.
 
 Search: command argv words segments program, shell separators tokenize quotes, gate parse command text

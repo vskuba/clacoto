@@ -7,23 +7,23 @@ Search: find first gate, search before code write, foreign machine command gate,
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first.py` makes the "search first" rule
+`src/clacoto/hook_/claude_hook/claude_hook_find_first.py` makes the "search first" rule
 mechanical. It stands before `Write`, `Edit`, `NotebookEdit` and `Bash` (the matcher also
 lists `MultiEdit`). It cancels a code write or a command to a foreign machine when the
 session transcript shows no `tool_find`, `cct find`, project `bin/… find`, or
 `clacoto-first` / `py-modules-first` skill call in the last hour. The search mark comes
 from the transcript, not from the usage journal, so a lagging project copy cannot hide a
-search that actually happened. The neighbour `claude_hook_gate_tool_exists_check` looks at
+search that actually happened. The neighbour `claude_hook_tool_exists_check` looks at
 marks in the text; this gate requires the search itself, because a session can write code
 through a Bash heredoc or run `ssh … docker exec mysql` with zero searches. The note is a
-widget (`claude_hook_gate_find_first_widget`) drawn plain by `widget_plain`, so the gate
+widget (`claude_hook_find_first_widget`) drawn plain by `widget_plain`, so the gate
 carries no escape sequences of its own.
 
 ## 2. Commands
 
 ```bash
-echo '{"tool_name":"Edit","tool_input":{"file_path":"/project/a.py"},"transcript_path":"/tmp/t.jsonl","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first.py
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_find_first_test.py
+echo '{"tool_name":"Edit","tool_input":{"file_path":"/project/a.py"},"transcript_path":"/tmp/t.jsonl","session_id":"s"}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_find_first.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_find_first_test.py
 ```
 
 The module card asks `PreToolUse` on
@@ -66,7 +66,7 @@ command, for example `cct project_db "SELECT …" --env <env>` for a MySQL comma
 says `Ask in words what you do, — and repeat the call:`, gives the project find command
 and the steps instruction, and ends with the valve line. A `Write`/`Edit` call has no
 command to prefix, so only the environment form of the valve reaches it. The shared valve
-rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 ## 4. Known problems
 
@@ -79,5 +79,5 @@ rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          bbb26af9
-claude_hook_gate_find_first f74e62a6
+claude_hook_find_first f74e62a6
 -->

@@ -1,5 +1,5 @@
 {
-  "func": "claude_hook_gate_deploy",
+  "func": "claude_hook_deploy",
   "error": "RuntimeError: sample failure",
   "kind": "crash",
   "color": true

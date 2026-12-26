@@ -67,7 +67,7 @@ speaking `.ans` after an approved change; the real output record lives under
    `CLACOTO_HOOK_EVENTS`; `hooks.json` and project settings are generated from it. Change the
    table, regenerate, do not hand-edit the wiring.
 3. **A gate did not deny** — a check that crashed writes one stderr line and lets the event
-   continue; a released valve (`claude_hook_gate_off`) is checked before the import. Look for
+   continue; a released valve (`claude_hook_policy_off`) is checked before the import. Look for
    the line and the valve, not for a silent pass.
 4. **A record answer was dropped** — records are cut at `CLACOTO_HOOK_RECORD_CAP_MS`; the loss
    is journaled even with timing off. Gates keep waiting.

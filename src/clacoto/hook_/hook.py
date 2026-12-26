@@ -28,7 +28,7 @@ HOOKS = [
     # PreToolUse on Write|Edit|MultiEdit|NotebookEdit — the write gates.
     HookRecord(
         name='find_first', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first:claude_hook_gate_find_first',
+        run='clacoto.hook_.claude_hook.claude_hook_find_first:claude_hook_find_first',
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'),
         budget_ms=100, valve='CLAUDE_GATE_FIND_FIRST_PASS',
         asks='ask the search before acting', follow='search'),
@@ -36,13 +36,13 @@ HOOKS = [
         # attempt does not pass — its deny is a plain deny, every time
     HookRecord(
         name='tool_exists', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_exists_check:claude_hook_gate_tool_exists_check',
+        run='clacoto.hook_.claude_hook.claude_hook_tool_exists_check:claude_hook_tool_exists_check',
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
         budget_ms=100, cancel_once=True, valve='CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS',
         asks='search the tool exists before writing one', follow='search'),
     HookRecord(
         name='tool_shadow', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_shadow:claude_hook_gate_tool_shadow',
+        run='clacoto.hook_.claude_hook.claude_hook_tool_shadow:claude_hook_tool_shadow',
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
         budget_ms=100, cancel_once=True, valve='CLAUDE_GATE_TOOL_SHADOW_PASS',
         asks='search the shadowed name first', follow='search'),
@@ -52,17 +52,17 @@ HOOKS = [
     # reaches any other check, the refusal is the cheapest answer there is.
     HookRecord(
         name='shared_tmp', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_shared_tmp:claude_hook_gate_shared_tmp',
+        run='clacoto.hook_.claude_hook.claude_hook_shared_tmp:claude_hook_shared_tmp',
         tools=('Bash',), budget_ms=100, valve='CLAUDE_GATE_SHARED_TMP_PASS',
         asks='delete through the card own scratch only', follow='retry'),
     HookRecord(
         name='test_sandbox', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_test_sandbox:claude_hook_gate_test_sandbox',
+        run='clacoto.hook_.claude_hook.claude_hook_test_sandbox:claude_hook_test_sandbox',
         tools=('Bash',), budget_ms=100, valve='CLAUDE_GATE_TEST_SANDBOX_PASS',
         asks='run the suite through the sandbox wrapper', follow='tests_sandbox'),
     HookRecord(
         name='deploy', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy:claude_hook_gate_deploy',
+        run='clacoto.hook_.claude_hook.claude_hook_deploy:claude_hook_deploy',
         tools=('Bash',), budget_ms=100, valve='CLAUDE_GATE_DEPLOY_PASS',
         asks='integrate through the loop before landing', follow='deploy_integrate'),
     # The pre-bash segment of the old route denied with stray_file and ran it last —
@@ -70,14 +70,14 @@ HOOKS = [
     # as a gate here it is skipped the same way.
     HookRecord(
         name='stray_file', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file:claude_hook_gate_stray_file',
+        run='clacoto.hook_.claude_hook.claude_hook_stray_file:claude_hook_stray_file',
         tools=('Bash',), budget_ms=100, cancel_once=True,
         valve='CLAUDE_GATE_STRAY_FILE_PASS',
         asks='look where the output lands', follow='retry'),
     # PreToolUse without a tool filter — the retro OUT hook.
     HookRecord(
         name='retro_out', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_retro_out:claude_hook_gate_retro_out',
+        run='clacoto.hook_.claude_hook.claude_hook_retro_out:claude_hook_retro_out',
         budget_ms=100, valve='CLAUDE_GATE_RETRO_OUT_PASS'),
     # PostToolUse on Bash — the recipe hint and the usage journal.
     HookRecord(
@@ -91,7 +91,7 @@ HOOKS = [
     # PostToolUse on Write|Edit|MultiEdit — the code-review gate.
     HookRecord(
         name='code_review', events=('PostToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_code_review:claude_hook_gate_code_review',
+        run='clacoto.hook_.claude_hook.claude_hook_code_review:claude_hook_code_review',
         tools=('Write', 'Edit', 'MultiEdit'), budget_ms=100,
         valve='CLAUDE_GATE_CODE_REVIEW_PASS',
         asks='answer the review notes of the batch', follow='retry'),
@@ -103,7 +103,7 @@ HOOKS = [
     # UserPromptSubmit — the stray-file baseline, the statistics and the stats refresh.
     HookRecord(
         name='stray_file', events=('UserPromptSubmit',), kind='record',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file:claude_hook_gate_stray_file',
+        run='clacoto.hook_.claude_hook.claude_hook_stray_file:claude_hook_stray_file',
         budget_ms=100, cancel_once=True, valve='CLAUDE_GATE_STRAY_FILE_PASS',
         asks='look where the output lands', follow='retry'),
     HookRecord(
@@ -130,13 +130,13 @@ HOOKS = [
     # reminder and the outcome drafts.
     HookRecord(
         name='loop', events=('Stop',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_loop:claude_hook_gate_loop',
+        run='clacoto.hook_.claude_hook.claude_hook_loop:claude_hook_loop',
         budget_ms=200, valve='CLAUDE_GATE_LOOP_PASS',
         asks='create project or universal tools, or answer the candidates',
         follow='tool-new'),
     HookRecord(
         name='stray_file', events=('Stop',), kind='record',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_stray_file:claude_hook_gate_stray_file',
+        run='clacoto.hook_.claude_hook.claude_hook_stray_file:claude_hook_stray_file',
         budget_ms=100, cancel_once=True, valve='CLAUDE_GATE_STRAY_FILE_PASS',
         asks='look where the output lands', follow='retry'),
     HookRecord(
@@ -145,7 +145,7 @@ HOOKS = [
         budget_ms=100),
     HookRecord(
         name='outcome', events=('Stop',), kind='gate',
-        run='clacoto.hook_.claude_hook.gate.claude_hook_gate_outcome:claude_hook_gate_outcome',
+        run='clacoto.hook_.claude_hook.claude_hook_outcome:claude_hook_outcome',
         budget_ms=100, valve='CLAUDE_GATE_OUTCOME_PASS',
         asks='confirm or skip the outcome drafts', follow='tool_find'),
 ]

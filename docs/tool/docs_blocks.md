@@ -50,7 +50,7 @@ returns markdown.
 | File | Name | Renderer |
 |------|------|----------|
 | `docs/rule/pattern.md` | `pattern-entities` | `docs_blocks_pattern_entities` |
-| `docs/reference/claude_hooks.md` | `hook-gates` | `docs_blocks_gate_table` |
+| `docs/reference/claude_hooks.md` | `hook-gates` | `docs_blocks_hook_table` |
 | `docs/readme.md` | `docs-toc` | `docs_blocks_docs_toc` |
 | `clacoto-tools/docs/readme.md` | `docs-toc` | `docs_blocks_tools_docs_toc` |
 | `docs/reference/api_names.md` | `api-names` | `docs_blocks_api_names` |
@@ -62,7 +62,7 @@ returns markdown.
 
 `docs_blocks_tools_table(tools_dir)` is public but not in this registry: it renders a
 package/module/first-docstring-line table over any tools directory and skips test modules and an
-`__init__.py` without a docstring. `docs_blocks_gate_table(root)` reads `CLACOTO_HOOK_CHECKS` by parsing the dispatcher
+`__init__.py` without a docstring. `docs_blocks_hook_table(root)` reads `CLACOTO_HOOK_CHECKS` by parsing the dispatcher
 (`ast.literal_eval` over the assignment), uses the first docstring line as About, and
 links `docs/tool/<stem>.md` when the page exists.
 `docs_blocks_docs_toc` and `docs_blocks_tools_docs_toc` build the numbered folder tables

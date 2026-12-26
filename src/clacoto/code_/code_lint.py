@@ -273,7 +273,7 @@ CODE_LINT_HOOK_BASE_PREFIXES = ('claude_hook_',)
 # the wiring does not reference and that carries no `HOOK` card is an ordinary tool.
 # `claude_hook_dispatch.py` earns its place by standing retired: it is a notice for stale
 # settings entries, not a check anyone may register.
-CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_hook_gate.py')
+CODE_LINT_HOOK_PLUMBING = ('claude_hook.py', 'claude_hook_dispatch.py', 'claude_hook_policy.py')
 
 # What a hook module must not touch outside its `__main__` shim: the shim is one process's worth
 # of CLI, and the dispatcher is going to own those moves later.
@@ -391,7 +391,7 @@ CODE_LINT_HINTS = {
     CODE_LINT_HOOK_VALVE: 'a gate needs a `valve` in the card — the env that mutes this one '
                           'gate: `CLAUDE_GATE_<WHAT>_PASS`',
     CODE_LINT_HOOK_NAME: 'the name prefix says another kind than the card does: '
-                         '`claude_hook_gate_*` (or the plugin manifest\'s '
+                         '`claude_hook_policy_*` (or the plugin manifest\'s '
                          'own `claude_<name>_gate_*`) is a gate, '
                          '`claude_hook_*` is a show',
     CODE_LINT_HOOK_FUNC: 'a hook is a function `<file stem>(event: dict) -> dict` — the '

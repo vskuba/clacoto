@@ -1,5 +1,5 @@
 {
-  "func": "claude_hook_gate_loop",
+  "func": "claude_hook_loop",
   "error": "RuntimeError: sample failure",
   "kind": "crash"
 }

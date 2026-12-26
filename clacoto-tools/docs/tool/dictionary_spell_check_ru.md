@@ -120,7 +120,7 @@ parses a long word list as commands the moment a `*` or `+` starts a line.
 
 An empty find list and the line "no Russian dictionary on the system — check skipped." Not an
 exception and not a nonzero exit code: the check is hung as a gate before a commit, and a gate
-on its own breakage passes, not holds (`docs/tool/claude_hook_gate.md`).
+on its own breakage passes, not holds (`docs/tool/claude_hook_policy.md`).
 
 ## 4. Known problems
 

@@ -8,19 +8,19 @@ Search: tool shadow gate, hidden twin package, same-named python file, layer mer
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_shadow.py` checks a `.py` write against the
+`src/clacoto/hook_/claude_hook/claude_hook_tool_shadow.py` checks a `.py` write against the
 package directories the import machinery will see. It asks
 `clacoto_tools.path.clacoto_path_shadowing` for rows where the written file is the hidden
 copy or the winner of a same-named module, or where a new `__init__.py` would hide a living
 `__init__.py` with code. On the first finding it cancels the write once with the twins
 listed. It reports the file tree, not the file's text. The twin remark is a widget
-(`claude_hook_gate_tool_shadow_widget`) drawn plain by `widget_plain`.
+(`claude_hook_tool_shadow_widget`) drawn plain by `widget_plain`.
 
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_shadow_test.py
-echo '{"tool_name":"Write","tool_input":{"file_path":"/project/pkg/mod.py"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_shadow.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_tool_shadow_test.py
+echo '{"tool_name":"Write","tool_input":{"file_path":"/project/pkg/mod.py"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_tool_shadow.py
 ```
 
 Card values: event `PreToolUse`, matcher `Write|Edit|MultiEdit|NotebookEdit`, budget
@@ -34,7 +34,7 @@ The roots are the project's tool directories from `clacoto_tool_dirs(Path.cwd())
 layer root from `clacoto_path_layer_root()`, then the topic directories and the extension
 floor directories when available. Only `.py` files are checked. Blind paths are those
 containing `scratchpad/`, `/.venv/` or `node_modules/`, the `CLACOTO_SUBMODULE_HOME` prefix,
-the layer's `src/clacoto/hook_/claude_hook/gate/` directory, and path components equal to the layer
+the layer's `src/clacoto/hook_/claude_hook/` directory, and path components equal to the layer
 submodule directories (`CLACOTO_SUBMODULE_DIR`, `PROJECT_LEGACY_SUBMODULE_DIR`). The
 project floors and the project's own tools are not blind.
 
@@ -42,8 +42,8 @@ project floors and the project's own tools are not blind.
 
 The two row kinds are `module` (a same-named module in a same-named package on another
 floor) and `init` (a `__init__.py` with code that a new `__init__.py` would hide). A per-path record in
-`~/.cache/claude_hook_gate_tool_shadow_seen.json` (found via `claude_hook_gate_spot`) keeps
-the shown state for a day. One ask per file (`CLAUDE_HOOK_GATE_TOOL_SHADOW_ASKS`). No rows forgets the episode,
+`~/.cache/claude_hook_tool_shadow_seen.json` (found via `claude_hook_policy_spot`) keeps
+the shown state for a day. One ask per file (`CLAUDE_HOOK_TOOL_SHADOW_ASKS`). No rows forgets the episode,
 so a twin that moves away and returns is shown again. A non-`.py` path, a blind path, an
 already shown file and a valve pass silently.
 
@@ -60,7 +60,7 @@ It lists each row as
 open the hidden copy, rename the new one, or move the package into its own namespace, and
 that a repeat write passes. The answer is
 `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}`. See
-[`claude_hook_gate.md`](claude_hook_gate.md) for the shared valve and memory policy.
+[`claude_hook_policy.md`](claude_hook_policy.md) for the shared valve and memory policy.
 
 ## 4. Known problems
 
@@ -73,5 +73,5 @@ that a repeat write passes. The answer is
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          d0596d2f
-claude_hook_gate_tool_shadow 37cc2f44
+claude_hook_tool_shadow 37cc2f44
 -->

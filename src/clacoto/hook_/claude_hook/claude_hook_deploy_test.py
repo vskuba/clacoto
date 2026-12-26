@@ -1,5 +1,5 @@
 """
-Tests of the deploy gate (`claude_hook_gate_deploy`): the deploy marks and the root parsing — without
+Tests of the deploy gate (`claude_hook_deploy`): the deploy marks and the root parsing — without
 network and without git: `subprocess` and the record of the commit are substituted,
 the repository is a dummy path in `tmp_path`.
 
@@ -20,11 +20,11 @@ import pytest
 from clacoto.deploy_ import deploy_verdict
 from clacoto.deploy_.deploy_verdict import DEPLOY_VERDICT_DIR_ENV, deploy_verdict_put
 from clacoto.project import project
-from clacoto.hook_.claude_hook.gate import claude_hook_gate_deploy as gate
-from clacoto.hook_.claude_hook.gate.claude_hook_gate_deploy import (CLAUDE_HOOK_GATE_DEPLOY_MARKS,
-                                                  claude_hook_gate_deploy_verdict,
-                                                  claude_hook_gate_deploy_format,
-                                                  claude_hook_gate_deploy_marks)
+from clacoto.hook_.claude_hook import claude_hook_deploy as gate
+from clacoto.hook_.claude_hook.claude_hook_deploy import (CLAUDE_HOOK_DEPLOY_MARKS,
+                                                  claude_hook_deploy_verdict,
+                                                  claude_hook_deploy_format,
+                                                  claude_hook_deploy_marks)
 
 PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 
@@ -38,7 +38,7 @@ def test_marks_recognize_deploy_forms():
                     'git push origin master', 'git -C clacoto push', 'docker compose up -d',
                     'docker compose -f docker/ci.yml up -d', 'ssh user@prod docker compose up -d',
                     'ls && ./deploy.sh', 'git add -A; git push', 'FOO=1 git push'):
-        assert claude_hook_gate_deploy_marks(command), command
+        assert claude_hook_deploy_marks(command), command
 
 
 def test_marks_recognize_git_global_options():
@@ -59,7 +59,7 @@ def test_marks_recognize_git_global_options():
                     'git --no-optional-locks push', 'git --literal-pathspecs push',
                     'git --exec-path=/usr/lib/git push', 'git --exec-path push',
                     'git -c a=b -C dir --no-pager --namespace=ns push origin master'):
-        assert claude_hook_gate_deploy_marks(command), command
+        assert claude_hook_deploy_marks(command), command
 
 
 def test_marks_recognize_options_of_the_other_deploy_commands():
@@ -74,7 +74,7 @@ def test_marks_recognize_options_of_the_other_deploy_commands():
                     'ssh -i key user@prod docker compose up -d',
                     'ssh -o StrictHostKeyChecking=no prod docker compose up -d',
                     'ssh -l user prod docker compose up -d'):
-        assert claude_hook_gate_deploy_marks(command), command
+        assert claude_hook_deploy_marks(command), command
 
 
 def test_marks_recognize_chained_commands_with_options():
@@ -83,7 +83,7 @@ def test_marks_recognize_chained_commands_with_options():
                     'git add -A && git -c a=b -C sub push',
                     'ls || make -C sub deploy', 'FOO=1 git -c a=b push',
                     'cd x && CLAUDE_GATE_DEPLOY_PASS=1 git -c a=b push'):
-        assert claude_hook_gate_deploy_marks(command), command
+        assert claude_hook_deploy_marks(command), command
 
 
 def test_options_do_not_make_a_non_deploy_a_deploy():
@@ -92,35 +92,35 @@ def test_options_do_not_make_a_non_deploy_a_deploy():
                     'git -c a=b status', 'git -C dir status', 'git --no-pager log',
                     'make -C sub clean', 'docker --context prod compose ps',
                     'ssh -p 2222 staging docker compose up -d'):
-        assert claude_hook_gate_deploy_marks(command) == '', command
+        assert claude_hook_deploy_marks(command) == '', command
 
 
 def test_marks_stay_quiet_on_everything_else():
     """Not a deploy — empty: the gate stands on every `Bash` and has no right to make noise on `ls`."""
     for command in ('ls', 'git status', 'git commit -m push', 'git pushy', 'digit push',
                     'docker compose up', 'npm run build', 'cat deploy.sh', 'make coffee'):
-        assert claude_hook_gate_deploy_marks(command) == '', command
+        assert claude_hook_deploy_marks(command) == '', command
 
 
 def test_mark_inside_argument_is_not_deploy():
     """⚠ The historical self-blocking: an `echo` with `git push` inside an argument — not a deploy."""
-    assert claude_hook_gate_deploy_marks('echo "git push" | tee log') == ''
-    assert claude_hook_gate_deploy_marks('python -m x --cmd "./deploy.sh"') == ''
+    assert claude_hook_deploy_marks('echo "git push" | tee log') == ''
+    assert claude_hook_deploy_marks('python -m x --cmd "./deploy.sh"') == ''
 
 
 def test_mark_after_separator_and_in_case_insensitive():
     """The mark searches for a command after separators and case-insensitively — as the shell does."""
-    assert claude_hook_gate_deploy_marks('git push')
-    assert claude_hook_gate_deploy_marks('git status\ngit push')
-    assert claude_hook_gate_deploy_marks('a || git push')
-    assert claude_hook_gate_deploy_marks('GIT PUSH')
+    assert claude_hook_deploy_marks('git push')
+    assert claude_hook_deploy_marks('git status\ngit push')
+    assert claude_hook_deploy_marks('a || git push')
+    assert claude_hook_deploy_marks('GIT PUSH')
 
 
 def test_not_deploy_never_runs_prechecks(monkeypatch):
     """No mark — no checks at all: two seconds of precheck on every `ls` is not a gate but a brake."""
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
-    verdict = claude_hook_gate_deploy_verdict('pytest -q', root='.')
+    verdict = claude_hook_deploy_verdict('pytest -q', root='.')
 
     assert verdict == {'deploy': False, 'stopped': 0, 'why': '', 'root': '', 'valve': '', 'report': '',
                        'checked': False}
@@ -131,7 +131,7 @@ def test_valve_releases_without_prechecks(monkeypatch):
     monkeypatch.setenv(PASS, '1')
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
-    verdict = claude_hook_gate_deploy_verdict('git push', root='.')
+    verdict = claude_hook_deploy_verdict('git push', root='.')
 
     assert verdict['deploy'] is True and verdict['stopped'] == 0
     assert PASS in verdict['why'] and verdict['valve'] == 'env'
@@ -148,7 +148,7 @@ def test_command_valve_releases_the_deploy_segment(monkeypatch):
     for command in (f'{PASS}=1 git push', f'{PASS}=1 git -c a=b push origin master',
                     f'cd sub && {PASS}=1 git push', f'FOO=1 {PASS}=1 git push',
                     f'{PASS}=1 ./deploy.sh', f'git add -A && {PASS}=1 git push'):
-        verdict = claude_hook_gate_deploy_verdict(command, root='.')
+        verdict = claude_hook_deploy_verdict(command, root='.')
 
         assert verdict['deploy'] is True and verdict['stopped'] == 0, command
         assert verdict['valve'] == 'command' and PASS in verdict['why'], command
@@ -160,7 +160,7 @@ def test_command_valve_on_another_segment_does_not_release(monkeypatch):
 
     for command in (f'{PASS}=1 ls && git push', f'git push && {PASS}=1 ls',
                     f'echo {PASS}=1 && git push', f'git push {PASS}=1'):
-        verdict = claude_hook_gate_deploy_verdict(command, root='.')
+        verdict = claude_hook_deploy_verdict(command, root='.')
 
         assert verdict['stopped'] == 1 and verdict['valve'] == '', command
 
@@ -169,7 +169,7 @@ def test_command_valve_empty_value_does_not_release(monkeypatch):
     """An empty assignment is an unset variable in the shell — the two valve forms agree."""
     _kept(monkeypatch, stopped=1, report='a.py:3 cyrillic name')
 
-    verdict = claude_hook_gate_deploy_verdict(f'{PASS}= git push', root='.')
+    verdict = claude_hook_deploy_verdict(f'{PASS}= git push', root='.')
 
     assert verdict['stopped'] == 1 and verdict['valve'] == ''
 
@@ -178,7 +178,7 @@ def test_command_valve_release_is_visible_in_the_allow_output(monkeypatch):
     """The bypass is reported: the hook answers `allow` with the valve named, not silence."""
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
-    answer = gate.claude_hook_gate_deploy(
+    answer = gate.claude_hook_deploy(
         {'tool_name': 'Bash', 'tool_input': {'command': f'{PASS}=1 git push'}, 'cwd': '.'})
 
     out = answer['hookSpecificOutput']
@@ -192,14 +192,14 @@ def test_env_valve_release_stays_silent(monkeypatch):
     monkeypatch.setenv(PASS, '1')
     monkeypatch.setattr(deploy_verdict, 'deploy_verdict_get', _boom)
 
-    assert gate.claude_hook_gate_deploy(
+    assert gate.claude_hook_deploy(
         {'tool_name': 'Bash', 'tool_input': {'command': 'git push'}, 'cwd': '.'}) == {}
 
 
 def test_clean_deploy_passes(monkeypatch):
     """A deploy with no holding findings passes; `why` carries the mark and the checked root."""
 
-    verdict = claude_hook_gate_deploy_verdict('./deploy.sh', root='.')
+    verdict = claude_hook_deploy_verdict('./deploy.sh', root='.')
 
     assert verdict['deploy'] is True and verdict['stopped'] == 0
     assert 'deploy mark' in verdict['why']
@@ -210,7 +210,7 @@ def test_root_is_repo_of_command_not_of_session(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('cd sub && git push', root='/session')
+    verdict = claude_hook_deploy_verdict('cd sub && git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
     assert calls and calls[0][1:3] == ['-C', '/session/sub']
@@ -221,7 +221,7 @@ def test_root_last_change_of_directory_wins(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/deep', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('cd a && cd deeper && git push', root='.')
+    verdict = claude_hook_deploy_verdict('cd a && cd deeper && git push', root='.')
 
     assert verdict['root'] == '/real/deep'
     assert calls[0][1:3] == ['-C', 'a/deeper']
@@ -232,7 +232,7 @@ def test_root_explicit_dash_capital_c(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git -C clacoto push', root='.')
+    verdict = claude_hook_deploy_verdict('git -C clacoto push', root='.')
 
     assert verdict['root'] == '/real/py'
     assert calls[0][1:3] == ['-C', 'clacoto']
@@ -243,7 +243,7 @@ def test_root_dash_c_survives_other_global_options(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/py', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git -c a=b -C clacoto --no-pager push', root='.')
+    verdict = claude_hook_deploy_verdict('git -c a=b -C clacoto --no-pager push', root='.')
 
     assert verdict['root'] == '/real/py'
     assert calls[0][1:3] == ['-C', 'clacoto']
@@ -254,7 +254,7 @@ def test_root_last_dash_c_wins(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/deep', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git -C a -C b push', root='/session')
+    verdict = claude_hook_deploy_verdict('git -C a -C b push', root='/session')
 
     assert verdict['root'] == '/real/deep'
     assert calls[0][1:3] == ['-C', '/session/a/b']
@@ -265,7 +265,7 @@ def test_root_work_tree_names_the_checked_tree(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/tree', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git --work-tree=/tree push', root='/session')
+    verdict = claude_hook_deploy_verdict('git --work-tree=/tree push', root='/session')
 
     assert verdict['root'] == '/real/tree'
     assert calls[0][1:3] == ['-C', '/tree']
@@ -276,7 +276,7 @@ def test_root_git_dir_dot_git_rises_to_the_parent(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/repo', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git --git-dir=/repo/.git push', root='/session')
+    verdict = claude_hook_deploy_verdict('git --git-dir=/repo/.git push', root='/session')
 
     assert verdict['root'] == '/real/repo'
     assert calls[0][1:3] == ['-C', '/repo']
@@ -287,7 +287,7 @@ def test_root_git_dir_bare_is_taken_as_it_stands(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/repo.git', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git --git-dir /repo.git push', root='/session')
+    verdict = claude_hook_deploy_verdict('git --git-dir /repo.git push', root='/session')
 
     assert verdict['root'] == '/real/repo.git'
     assert calls[0][1:3] == ['-C', '/repo.git']
@@ -298,7 +298,7 @@ def test_root_git_dir_relative_resolves_after_dash_c(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git -C sub --git-dir=.git push', root='/session')
+    verdict = claude_hook_deploy_verdict('git -C sub --git-dir=.git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
     assert calls[0][1:3] == ['-C', '/session/sub']
@@ -309,7 +309,7 @@ def test_root_quotes_stripped(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
 
-    verdict = claude_hook_gate_deploy_verdict("cd 'sub' && git push", root='.')
+    verdict = claude_hook_deploy_verdict("cd 'sub' && git push", root='.')
 
     assert calls[0][1:3] == ['-C', 'sub']
 
@@ -318,7 +318,7 @@ def test_root_falls_back_when_git_says_no(monkeypatch):
     """Outside a git tree (or git did not start) — the command's own directory is checked."""
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('', returncode=1))
 
-    verdict = claude_hook_gate_deploy_verdict('cd sub && ./deploy.sh', root='/session')
+    verdict = claude_hook_deploy_verdict('cd sub && ./deploy.sh', root='/session')
 
     assert verdict['root'] == '/session/sub'
 
@@ -328,7 +328,7 @@ def test_root_pushd_moves_working_directory(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/web', calls))
 
-    verdict = claude_hook_gate_deploy_verdict(
+    verdict = claude_hook_deploy_verdict(
         'pushd web && git add -A && git commit -m x && git push -q origin HEAD', root='/session')
 
     assert verdict['root'] == '/real/web'
@@ -340,7 +340,7 @@ def test_root_cd_semicolon_moves_working_directory(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/sub', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('cd sub; git push', root='/session')
+    verdict = claude_hook_deploy_verdict('cd sub; git push', root='/session')
 
     assert verdict['root'] == '/real/sub'
     assert calls[0][1:3] == ['-C', '/session/sub']
@@ -351,7 +351,7 @@ def test_root_cd_after_push_does_not_move_the_check(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
 
-    verdict = claude_hook_gate_deploy_verdict('git push && cd other', root='/session')
+    verdict = claude_hook_deploy_verdict('git push && cd other', root='/session')
 
     assert verdict['root'] == '/real/session'
     assert calls[0][1:3] == ['-C', '/session']
@@ -362,7 +362,7 @@ def test_root_without_cd_stays_at_session_directory(monkeypatch):
     calls = []
     monkeypatch.setattr(gate.subprocess, 'run', _git_root('/real/session', calls))
 
-    verdict = claude_hook_gate_deploy_verdict(
+    verdict = claude_hook_deploy_verdict(
         'git add -A && git commit -m x && git push -q origin HEAD', root='/session')
 
     assert verdict['root'] == '/real/session'
@@ -371,9 +371,9 @@ def test_root_without_cd_stays_at_session_directory(monkeypatch):
 
 def test_format_empty_when_nothing_stops():
     """Nothing holds — nothing said: an empty string both on a clean deploy and on a non-deploy."""
-    assert claude_hook_gate_deploy_format({'deploy': False, 'stopped': 0, 'found': [],
+    assert claude_hook_deploy_format({'deploy': False, 'stopped': 0, 'found': [],
                                       'why': '', 'root': ''}) == ''
-    assert claude_hook_gate_deploy_format({'deploy': True, 'stopped': 0, 'found': [],
+    assert claude_hook_deploy_format({'deploy': True, 'stopped': 0, 'found': [],
                                       'why': 'clean', 'root': 'r'}) == ''
 
 
@@ -381,8 +381,8 @@ def test_format_names_count_valve_and_why(monkeypatch):
     """Held — the note names the stop-finding count, the reason, and the valve by name."""
     _kept(monkeypatch, stopped=1, report='a.py:3 cyrillic name')
 
-    verdict = claude_hook_gate_deploy_verdict('git push', root='.')
-    text = claude_hook_gate_deploy_format(verdict)
+    verdict = claude_hook_deploy_verdict('git push', root='.')
+    text = claude_hook_deploy_format(verdict)
 
     assert 'stop findings — 1' in text and PASS in text
     assert 'cyrillic name' in text
@@ -391,16 +391,16 @@ def test_format_names_count_valve_and_why(monkeypatch):
 
 def test_each_mark_is_a_compiling_pattern():
     """The mark list is short and checkable: every mark compiles on its own; no-assert."""
-    for one in CLAUDE_HOOK_GATE_DEPLOY_MARKS:
+    for one in CLAUDE_HOOK_DEPLOY_MARKS:
         re.compile(one)
 
 
 def test_the_event_answers_on_a_harmless_command():
     """The hook shape: an ordinary command — a silent answer, git is not jerked."""
-    assert gate.claude_hook_gate_deploy(
+    assert gate.claude_hook_deploy(
         {'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, 'cwd': '.'}) == {}
-    assert gate.claude_hook_gate_deploy({}) == {}
-    assert gate.claude_hook_gate_deploy(None) == {}
+    assert gate.claude_hook_deploy({}) == {}
+    assert gate.claude_hook_deploy(None) == {}
 
 
 def test_the_card_says_what_the_wiring_says():
@@ -408,7 +408,7 @@ def test_the_card_says_what_the_wiring_says():
     assert gate.HOOK['event'] == 'PreToolUse'
     assert gate.HOOK['matcher'] == 'Bash'
     assert gate.HOOK['kind'] == 'gate'
-    assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_DEPLOY_PASS
+    assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_DEPLOY_PASS
 
 
 # --- The record of the commit: the gate reads it and runs nothing ------------------
@@ -419,13 +419,13 @@ def test_the_gate_runs_no_check(repo):
     started = []
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(subprocess, 'run', lambda argv, **kw: started.append(argv[0]) or _REAL_RUN(argv, **kw))
-        assert claude_hook_gate_deploy_verdict('git push', root=str(repo))['stopped'] == 1
+        assert claude_hook_deploy_verdict('git push', root=str(repo))['stopped'] == 1
     assert started and set(started) == {'git'}
 
 
 def test_an_unchecked_commit_is_held_with_the_command_that_checks_it(repo):
     """No record: the push stops, and the note names the command and the repository."""
-    answer = gate.claude_hook_gate_deploy({'tool_input': {'command': 'git push'}, 'cwd': str(repo)})
+    answer = gate.claude_hook_deploy({'tool_input': {'command': 'git push'}, 'cwd': str(repo)})
 
     assert answer['permissionDecision'] == 'deny'
     assert 'nobody checked this commit' in answer['permissionDecisionReason']
@@ -435,22 +435,22 @@ def test_an_unchecked_commit_is_held_with_the_command_that_checks_it(repo):
 def test_a_checked_commit_goes_through_until_the_next_one(repo):
     """The record belongs to one commit: a new commit has to be checked again."""
     assert deploy_verdict_put(repo, stopped=0, by='test')
-    assert claude_hook_gate_deploy_verdict('git push', root=str(repo))['stopped'] == 0
+    assert claude_hook_deploy_verdict('git push', root=str(repo))['stopped'] == 0
 
     (repo / 'a.txt').write_text('two\n', encoding='utf-8')
     _git(repo, 'commit', '-qam', 'two')
-    assert claude_hook_gate_deploy_verdict('git push', root=str(repo))['stopped'] == 1
+    assert claude_hook_deploy_verdict('git push', root=str(repo))['stopped'] == 1
 
 
 def test_the_kept_findings_hold_the_push(repo):
     """The findings of the check are shown as they were kept."""
     deploy_verdict_put(repo, stopped=2, report='a.py:3 cyrillic name', by='test')
 
-    verdict = claude_hook_gate_deploy_verdict('git push', root=str(repo))
+    verdict = claude_hook_deploy_verdict('git push', root=str(repo))
 
     assert (verdict['stopped'], verdict['checked']) == (2, True)
-    assert 'stop findings — 2' in claude_hook_gate_deploy_format(verdict)
-    assert 'a.py:3 cyrillic name' in claude_hook_gate_deploy_format(verdict)
+    assert 'stop findings — 2' in claude_hook_deploy_format(verdict)
+    assert 'a.py:3 cyrillic name' in claude_hook_deploy_format(verdict)
 
 
 def test_uncommitted_changes_matter_only_to_what_carries_the_folder(repo):
@@ -458,15 +458,15 @@ def test_uncommitted_changes_matter_only_to_what_carries_the_folder(repo):
     deploy_verdict_put(repo, stopped=0, by='test')
     (repo / 'a.txt').write_text('changed\n', encoding='utf-8')
 
-    assert claude_hook_gate_deploy_verdict('git push', root=str(repo))['stopped'] == 0
-    assert claude_hook_gate_deploy_verdict('./deploy.sh', root=str(repo))['stopped'] == 1
+    assert claude_hook_deploy_verdict('git push', root=str(repo))['stopped'] == 0
+    assert claude_hook_deploy_verdict('./deploy.sh', root=str(repo))['stopped'] == 1
 
 
 def test_a_standalone_repo_passes_the_gate(repo):
     """A repository outside the ecosystem has nobody to write a record: the push goes through."""
     (repo / '.clacoto' / 'dsh.json').write_text('{"clacoto_conventions": false}', encoding='utf-8')
 
-    assert claude_hook_gate_deploy_verdict('git push', root=str(repo))['stopped'] == 0
+    assert claude_hook_deploy_verdict('git push', root=str(repo))['stopped'] == 0
 
 
 @pytest.fixture

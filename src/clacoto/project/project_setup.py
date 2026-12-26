@@ -1169,7 +1169,7 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) 
     `harness/claude_/hook/`, `plugin/claude_/hook/` or the flat `claude_/hook/` — if that file is
     gone and the new one (`src/clacoto/hook_/claude_hook/`) is in place, the path is fixed. In foreign
     commands our path is not ours — hands off. Gate names moved with the layout
-    (`gate/claude_gate_*` → `gate/claude_hook_gate_*`): the old name becomes the new one in the
+    (`gate/claude_gate_*` → `gate/claude_hook_policy_*`): the old name becomes the new one in the
     same place — when the old file is already gone and the new one is in place.
     `modules` None (a wheel install) — no checkout to refresh against, ''.
     """
@@ -1186,7 +1186,7 @@ def _project_setup_command_refresh(cmd: str, python: str, modules: Path | None) 
         better = token.replace('/harness/claude_/hook/', '/src/clacoto/hook_/claude_hook/')
         better = better.replace('/plugin/claude_/hook/', '/src/clacoto/hook_/claude_hook/')
         better = better.replace(f'{modules}/claude_/hook/', f'{modules}/src/clacoto/hook_/claude_hook/')
-        better = better.replace('/gate/claude_gate_', '/gate/claude_hook_gate_')
+        better = better.replace('/gate/claude_gate_', '/gate/claude_hook_policy_')
         if token != better and not Path(token).exists() and Path(better).exists():
             tokens[i] = better
             moved = True

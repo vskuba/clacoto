@@ -3,7 +3,7 @@
 > The creation loop is the Stop hook that offers matured CREATE and IMPROVE decisions at a turn
 > end. It reads a per-project verdict built in the background, honours throttle and maturity
 > settings, asks or auto-creates, and records the human answer. The hook page is
-> [claude_hook_gate_loop.md](claude_hook_gate_loop.md); the decisions engine is in
+> [claude_hook_loop.md](claude_hook_loop.md); the decisions engine is in
 > [tool_usage.md](tool_usage.md) §4.
 
 Search: creation loop, matured tool candidates, loop answer, loop verdict worker, loop drill, universal maintainer mode

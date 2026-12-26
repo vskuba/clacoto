@@ -51,7 +51,7 @@ That is why the check sits in mechanics, not in memory, via two entrances:
 | Entrance | When | What it does |
 |------|-------|------------|
 | `src/clacoto/tool_/tool_instead.py` | by hand, on finished text | searches by **craft marks** (`docker exec … mysqldump`, `playwright`, `ssh … bash -s`), not by the task's words |
-| `src/clacoto/hook_/claude_hook/gate/claude_hook_gate_tool_exists_check.py` | `PreToolUse` hook on `Write`/`Edit` | **cancels the write once**, showing the candidates |
+| `src/clacoto/hook_/claude_hook/claude_hook_tool_exists_check.py` | `PreToolUse` hook on `Write`/`Edit` | **cancels the write once**, showing the candidates |
 
 The difference from `tool_find` is fundamental: to it you must say in words what you want —
 that is, you must already have decided what you are searching for. `tool_instead` takes

@@ -298,7 +298,7 @@ CLACOTO_ALIASES = (
                     'consumer code names it via mysql_.backup_engine; it goes with that fold'),
     # — hook renames —
     DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
-                    'src/clacoto/hook_/claude_hook/gate/claude_hook_gate.py:266', '2026-12-13', '2027-02-15',
+                    'src/clacoto/hook_/claude_hook/claude_hook_policy.py:266', '2026-12-13', '2027-02-15',
                     'one release read-old-write-new (_seen_legacy). Old-name `*_seen.json` files are still '
                     'under the hook cache today, so the lift goes once a release has rewritten them — the '
                     'cost is one re-ask per project'),
@@ -787,7 +787,7 @@ def _clacoto_alias_path_rows() -> list:
                                    'former address folded for statistics keys (clacoto_path_module_alias); '
                                    'the event is the journal window — CLACOTO_JOURNAL_DAYS (90) drops the '
                                    'last record written under the old address by 2027-03-13'))
-    out.append(DeprecatedAlias('clacoto.hook_.claude_hook.gate.claude_gate_*', 'clacoto.hook_.claude_hook.gate.claude_hook_gate_*',
+    out.append(DeprecatedAlias('clacoto.hook_.claude_hook.claude_gate_*', 'clacoto.hook_.claude_hook.claude_hook_policy_*',
                                'hook', 'clacoto_tools/path.py:43', '2026-12-13', _CLACOTO_ALIAS_STATS_UNTIL,
                                'the gates moved once; folded to saturation in statistics — the same '
                                'journal window retires the fold'))

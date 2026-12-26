@@ -1,6 +1,6 @@
 """
 Tests of the "first look whether this is already in the common layer" checkpoint
-(`claude_hook_gate_tool_exists_check`).
+(`claude_hook_tool_exists_check`).
 
 The checkpoint's memory is pointed everywhere at `tmp_path`: the real `~/.cache/` is not
 touched in the tests. The marks (`tool_instead`) are stubbed almost everywhere — otherwise each test
@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from clacoto.hook_.claude_hook.gate import claude_hook_gate_tool_exists_check as gate
-from clacoto.hook_.claude_hook.gate.claude_hook_gate import CLAUDE_HOOK_GATE_SEEN_FOR
-from clacoto.hook_.claude_hook.gate.claude_hook_gate_tool_exists_check import (claude_hook_gate_tool_exists_check_verdict,
-                                                             claude_hook_gate_tool_exists_check_format)
+from clacoto.hook_.claude_hook import claude_hook_tool_exists_check as gate
+from clacoto.hook_.claude_hook.claude_hook_policy import CLAUDE_HOOK_POLICY_SEEN_FOR
+from clacoto.hook_.claude_hook.claude_hook_tool_exists_check import (claude_hook_tool_exists_check_verdict,
+                                                             claude_hook_tool_exists_check_format)
 from clacoto.tool_ import tool_instead as instead_core
 
 NOW = 1_800_000_000.0
@@ -81,11 +81,11 @@ class TestWhatItWatches:
 
     def test_valve_passes(self, tmp_path, monkeypatch):
         """Valve passes."""
-        monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, '1')
+        monkeypatch.setenv(gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, '1')
         got = _check(tmp_path)
 
         assert got['block'] is False
-        assert gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS in got['why']
+        assert gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS in got['why']
 
 
 class TestItHoldsOnlyOnce:
@@ -124,7 +124,7 @@ class TestItHoldsOnlyOnce:
         """After a day the same file is cancelled one more time — the episode starts over."""
         assert _check(tmp_path)['block'] is True
         assert _check(tmp_path)['block'] is False
-        assert _check(tmp_path, now=NOW + CLAUDE_HOOK_GATE_SEEN_FOR + 60)['block'] is True
+        assert _check(tmp_path, now=NOW + CLAUDE_HOOK_POLICY_SEEN_FOR + 60)['block'] is True
 
     def test_forgotten_when_markers_leave(self, tmp_path, _stub_marks):
         """The episode is closed (no more marks) — tomorrow the same write is cancelled again."""
@@ -138,11 +138,11 @@ class TestWhatItSays:
     """What It Says — the tests of it."""
     def test_silent_when_passing(self):
         """Silent when passing."""
-        assert claude_hook_gate_tool_exists_check_format({'block': False, 'found': []}) == ''
+        assert claude_hook_tool_exists_check_format({'block': False, 'found': []}) == ''
 
     def test_shows_candidates_and_way_out(self):
         """Shows candidates and way out."""
-        said = claude_hook_gate_tool_exists_check_format({'block': True, 'found': CANDIDATES})
+        said = claude_hook_tool_exists_check_format({'block': True, 'found': CANDIDATES})
 
         assert 'write is cancelled' in said
         assert 'web_/web_drive_page.py:web_drive_page' in said
@@ -183,32 +183,32 @@ class TestHookView:
         """First write denied second allowed."""
         event = {'tool_name': 'Write', 'tool_input': {'file_path': FILE, 'content': CODE_WITH_MARK}}
 
-        answer = gate.claude_hook_gate_tool_exists_check(event)
+        answer = gate.claude_hook_tool_exists_check(event)
         assert answer['permissionDecision'] == 'deny'
         assert 'write is cancelled' in answer['permissionDecisionReason']
-        assert gate.claude_hook_gate_tool_exists_check(event) == {}
+        assert gate.claude_hook_tool_exists_check(event) == {}
 
     def test_prose_silent(self, _stub_marks):
         """Prose silent."""
         event = {'tool_name': 'Write', 'tool_input': {'file_path': '/p/README.md',
                                                       'content': CODE_WITH_MARK}}
 
-        assert gate.claude_hook_gate_tool_exists_check(event) == {}
+        assert gate.claude_hook_tool_exists_check(event) == {}
 
     def test_broken_event_answers_silently(self, _stub_marks):
         """The shape's contract: an event without the keys is an answer, never a traceback."""
-        assert gate.claude_hook_gate_tool_exists_check({}) == {}
-        assert gate.claude_hook_gate_tool_exists_check(None) == {}
+        assert gate.claude_hook_tool_exists_check({}) == {}
+        assert gate.claude_hook_tool_exists_check(None) == {}
 
     def test_the_card_says_what_the_wiring_says(self):
         """The card must agree with hooks.json and the valve the gate reads."""
         assert gate.HOOK['event'] == 'PreToolUse'
         assert gate.HOOK['kind'] == 'gate'
-        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS
+        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS
 
     @pytest.fixture(autouse=True)
     def _seen_in_tmp(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(gate, 'CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN', _seen(tmp_path))
+        monkeypatch.setattr(gate, 'CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN', _seen(tmp_path))
 
 
 class TestRealMarks:
@@ -224,7 +224,7 @@ class TestRealMarks:
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
     """No valve, no foreign memory place from the environment — the checkpoint looks only at the arguments."""
-    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS, raising=False)
+    monkeypatch.delenv(gate.CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS, raising=False)
     monkeypatch.delenv('CLAUDE_GATE_SPOT_DIR', raising=False)
 
 
@@ -248,7 +248,7 @@ def _seen(tmp_path) -> Path:
 
 
 def _check(tmp_path, path=FILE, code=CODE_WITH_MARK, now=NOW) -> dict:
-    return claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=_seen(tmp_path), now=now)
+    return claude_hook_tool_exists_check_verdict(path, code, seen_path=_seen(tmp_path), now=now)
 
 
 def _memory(tmp_path) -> dict:

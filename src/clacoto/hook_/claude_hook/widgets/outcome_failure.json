@@ -1,5 +1,5 @@
 {
-  "func": "claude_hook_gate_outcome",
+  "func": "claude_hook_outcome",
   "error": "RuntimeError: sample failure",
   "kind": "crash",
   "color": true

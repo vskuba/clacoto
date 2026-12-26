@@ -84,7 +84,7 @@ import sys
 # the frozen public face, never through the core modules behind them.
 # Level 16 added the gate seam: the hook-input readers the delegating gates read (`claude_hook_cli`,
 # `claude_hook_is_tool`, `claude_hook_wanted`, `claude_hook_journal_path`, `claude_hook_transcript_rows`,
-# `claude_hook_tool_calls`, `claude_hook_claude_pid`), the gate valve and seen-key memory (`claude_hook_gate_*`),
+# `claude_hook_tool_calls`, `claude_hook_claude_pid`), the gate valve and seen-key memory (`claude_hook_policy_*`),
 # the argv parsing kit of the command-inspecting gates (`claude_hook_argv_*` and its constants), the
 # hooks.json builders the plugin regeneration scripts call (`claude_plugin_hooks_*_from`) and the
 # runnable-line builder `project_exec`: a plugin gate reaches the base's hook plumbing only at these
@@ -117,7 +117,7 @@ import sys
 # (`clacoto_hook_widgets_failure_format`): add-ons prove their approved looks and print the
 # failure line through the frozen public face.
 # Level 29 froze the hook message: `widget_message` draws its three lines, and
-# `claude_hook_gate_answer` with `claude_hook_gate_answer_failure_widget` hand the person and
+# `claude_hook_answer` with `claude_hook_answer_failure_widget` hand the person and
 # the agent their own text. An add-on's hook speaks in the one look without private helpers.
 CLACOTO_API_LEVEL = 29
 
@@ -250,15 +250,15 @@ CLACOTO_API_NAMES = (
     'clacoto.hook_.claude_hook.claude_hook_argv:claude_hook_argv_is_interpreter',
     'clacoto.hook_.claude_hook.claude_hook_argv:claude_hook_argv_split',
     'clacoto.hook_.claude_hook.claude_hook_argv:claude_hook_argv_words',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_asked',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_forget',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_note',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_noted',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_off',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_remember',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_spot',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate_answer:claude_hook_gate_answer',
-    'clacoto.hook_.claude_hook.gate.claude_hook_gate_answer:claude_hook_gate_answer_failure_widget',
+    'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_asked',
+    'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_forget',
+    'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_note',
+    'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_noted',
+    'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_off',
+    'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_remember',
+    'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_spot',
+    'clacoto.hook_.claude_hook.claude_hook_answer:claude_hook_answer',
+    'clacoto.hook_.claude_hook.claude_hook_answer:claude_hook_answer_failure_widget',
     'claude_plugin.claude_plugin_hooks:CLAUDE_PLUGIN_HOOKS_COMMAND',
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_build_from',
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_text_from',

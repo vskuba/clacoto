@@ -238,7 +238,7 @@ class Sandbox:
         deadline = time.monotonic() + timeout
         answer = None
         while time.monotonic() < deadline:
-            answer = self.hook('gate/claude_hook_gate_loop.py', event, now, session)
+            answer = self.hook('gate/claude_hook_loop.py', event, now, session)
             if answer.returncode != 0:
                 return answer
             time.sleep(0.1)
@@ -312,12 +312,12 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
                  if state.get('query') == 'grommet saddle tally test')
     assert draft['final'] is True and draft['record']['kind'] == 'own-code'
     assert not (sb.project / '.clacoto' / 'memory' / f'{outcome_intent_id("grommet saddle tally test")}.json').exists()
-    gate = sb.hook('gate/claude_hook_gate_outcome.py',
+    gate = sb.hook('gate/claude_hook_outcome.py',
                    {'hook_event_name': 'Stop', 'session_id': 's1', 'cwd': str(sb.project)},
                    DAY1 + 17 * 60, 's1')
     assert gate.returncode == 2
     assert 'grommet saddle tally' in gate.stderr and 'cct find --note' in gate.stderr
-    silent = sb.hook('gate/claude_hook_gate_outcome.py',
+    silent = sb.hook('gate/claude_hook_outcome.py',
                      {'hook_event_name': 'Stop', 'session_id': 's1', 'cwd': str(sb.project)},
                      DAY1 + 18 * 60, 's1')
     assert silent.returncode == 0
@@ -407,8 +407,8 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
                 'src/clacoto/tool_/tool_retro_signal.py',
                 'src/clacoto/tool_/tool_loop_creation.py',
                 'src/clacoto/hook_/claude_hook/claude_hook_retro_in.py',
-                'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_retro_out.py',
-                'src/clacoto/hook_/claude_hook/gate/claude_hook_gate_loop.py'):
+                'src/clacoto/hook_/claude_hook/claude_hook_retro_out.py',
+                'src/clacoto/hook_/claude_hook/claude_hook_loop.py'):
         assert 'dsh' not in (WORKTREE / rel).read_text(encoding='utf-8').lower(), rel
     retro_spec = importlib.util.find_spec('clacoto_tools.config_.config_retro')
     assert retro_spec and retro_spec.origin
@@ -433,7 +433,7 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     assert 'commit in the project checkout' in auto_reason
     assert 'yes / later / never' not in auto_reason
     assert 'Project mode does not create universal (layer) tools' in auto_reason
-    again = sb.hook('gate/claude_hook_gate_loop.py', primary, DAY2 + 45 * 60, 'p1')
+    again = sb.hook('gate/claude_hook_loop.py', primary, DAY2 + 45 * 60, 'p1')
     assert again.returncode == 0
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     assert len(asks['p1']['asks']) == 1 and asks['p1']['decisions'] == [target['id']]
@@ -459,17 +459,17 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     daily = {'hook_event_name': 'Stop', 'session_id': 'd1', 'cwd': str(sb.project)}
     sb.settings({'loop.daily_max': 1})
     assert sb.stop_offer(daily, DAY2 + 25 * 60, 'd1').returncode == 2
-    assert sb.hook('gate/claude_hook_gate_loop.py', daily, DAY2 + 26 * 60 + 61 * 60, 'd1').returncode == 0
+    assert sb.hook('gate/claude_hook_loop.py', daily, DAY2 + 26 * 60 + 61 * 60, 'd1').returncode == 0
     sb.settings({'loop.daily_max': 3})
 
     light = {'hook_event_name': 'Stop', 'session_id': 'w1', 'cwd': str(sb.project)}
     sb.settings({'loop.min_weight': 1000.0})
-    assert sb.hook('gate/claude_hook_gate_loop.py', light, DAY2 + 20 * 60, 'w1').returncode == 0
+    assert sb.hook('gate/claude_hook_loop.py', light, DAY2 + 20 * 60, 'w1').returncode == 0
     sb.settings({'loop.min_weight': 1.0})
 
     quiet = {'hook_event_name': 'Stop', 'session_id': 'q1', 'cwd': str(sb.project)}
     sb.settings({'loop.quiet_hours': '09:00-11:00'})
-    assert sb.hook('gate/claude_hook_gate_loop.py', quiet, DAY2 + 20 * 60, 'q1').returncode == 0
+    assert sb.hook('gate/claude_hook_loop.py', quiet, DAY2 + 20 * 60, 'q1').returncode == 0
     sb.settings({'loop.quiet_hours': ''})
     asks = json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     # Fix 3 (live audit 2026-12-21): a check that reached the report and offered nothing stamps
@@ -609,7 +609,7 @@ def test_toy_board_answers_reach_the_core_retro_store_and_the_retro_page(tmp_pat
 
     # OUT: a configured Bash channel gets the contract marker even though the owner set no row.
     command = 'toy-board new /acme "tally grommets" --ask "tally the grommets"'
-    out = sb.hook('gate/claude_hook_gate_retro_out.py', {
+    out = sb.hook('gate/claude_hook_retro_out.py', {
         'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
         'tool_input': {'command': command}, 'session_id': 's1', 'cwd': str(sb.project)},
         DAY1, 's1')
@@ -672,7 +672,7 @@ def test_threshold_seven_waits_for_the_seventh_miss(tmp_path, monkeypatch):
     for index in range(6):
         miss = sb.cct('find', 'grommet saddle tally test', now=DAY1 + index * 60, session='s1')
         assert miss.returncode == 0, miss.stderr
-    early = sb.hook('gate/claude_hook_gate_loop.py',
+    early = sb.hook('gate/claude_hook_loop.py',
                     {'hook_event_name': 'Stop', 'session_id': 't6', 'cwd': str(sb.project)},
                     DAY1 + 10 * 60, 't6')
     assert early.returncode == 0, early.stderr
@@ -791,7 +791,7 @@ def _send_retro(sb, query, now, session):
     out_event = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
                  'tool_input': {'command': command}, 'session_id': session,
                  'cwd': str(sb.project)}
-    out = sb.hook('gate/claude_hook_gate_retro_out.py', out_event, now, session)
+    out = sb.hook('gate/claude_hook_retro_out.py', out_event, now, session)
     assert out.returncode == 0, out.stderr
     answer = json.loads(out.stdout)
     updated = answer['hookSpecificOutput']['updatedInput']['command']

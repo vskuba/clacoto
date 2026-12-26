@@ -30,7 +30,7 @@ The card has four required keys — `event`, `matcher`, `kind`, `budget_ms` — 
 and `budget_why` when the budget is over 1 s. `event` is one of `PreToolUse`, `PostToolUse`,
 `UserPromptSubmit`, `Notification`, `Stop`, `SubagentStop`, `SessionStart`, `SessionEnd`,
 `PreCompact`; `kind` is `gate` or `show`. The file name says the kind: a gate is
-`claude_hook_gate_*`; a show is `claude_hook_*`. An extension
+`claude_hook_policy_*`; a show is `claude_hook_*`. An extension
 uses its manifest's own subject `claude_<name>_` with the same grammar.
 
 ## 3. Where it lives

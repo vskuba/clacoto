@@ -11,7 +11,7 @@ and all three are the same for any gate:
 
 The subject of this module is the **Claude Code hook protocol**, not a "tool": hence the
 `claude_/` folder (see `rule/code_folders.md` §1 — the folder is named after its subject).
-Before this module the plumbing existed twice — in `claude_hook_gate_deploy` and `claude_hook_gate_tool_exists_check` — and
+Before this module the plumbing existed twice — in `claude_hook_deploy` and `claude_hook_tool_exists_check` — and
 it drifted already on the second edit: one gate checked the tool name as
 `not in (None, 'Bash')`, the other as `not in ('Write', 'Edit')`, that is they answered an
 empty name differently.
@@ -55,7 +55,7 @@ until exhaustion, and the look of it is like a hung session.
 The tool has already run, so a two here **does not cancel** the call — it hands `stderr`
 to the agent as a remark on what has happened. The plumbing is the same, `claude_hook_run(tools, look)`;
 one wording of the remark changes: not "I won't let it", but "do not cancel, look at it". That is how
-`claude_hook_gate_code_review` stands.
+`claude_hook_code_review` stands.
 
 ## When the harness is not Claude Code
 
@@ -154,7 +154,7 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
     card = hook or {}
 
     if card.get('kind') == 'gate' and os.environ.get(str(card.get('valve') or '')):
-        return CLAUDE_HOOK_PASS            # muted by its own valve, see `docs/tool/claude_hook_gate.md`
+        return CLAUDE_HOOK_PASS            # muted by its own valve, see `docs/tool/claude_hook_policy.md`
 
     try:
         answer = run(data) or {}
@@ -240,8 +240,8 @@ def claude_hook_journal_path(data) -> str:
     Claude Code puts the path in `transcript_path`. Another harness's bridge to Claude Code hooks
     **does not fill it at all**, and the journal is compressed too: the file is supplied by
     `session_id` through the harness extension point (`journal`, `docs/tool/claude_plugin_ext.md`). Without it
-    the gates that read the session journal (`claude_hook_gate_code_review`,
-    `claude_hook_gate_find_first`) would go blind in such a harness.
+    the gates that read the session journal (`claude_hook_code_review`,
+    `claude_hook_find_first`) would go blind in such a harness.
 
     ⚠ Empty is returned **silently**: the harness may write the journal elsewhere, and the session
     id may turn out foreign — that is not a breakage, but "no history today".
@@ -393,7 +393,7 @@ def claude_hook_transcript_rows(path, limit, tail=None) -> list:
     twenty minutes back and at the hundredth row. A gate that needs "how the turn
     ended" has enough; a gate responsible for a **time window** does not trust a fixed
     tail — it calls the reader several times, growing `tail`, until the window is
-    covered whole (see `claude_hook_gate_find_first._rows`).
+    covered whole (see `claude_hook_find_first._rows`).
         Search: transcript rows jsonl parse, session history lines
     """
     chunk, cut = _tail_bytes(str(path), CLAUDE_HOOK_TAIL_BYTES if tail is None else int(tail))

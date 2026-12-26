@@ -10,7 +10,7 @@ src/clacoto/deploy_/deploy_precheck_test.py:*: the private-check test fixture
 
 # The same address in the gate's standalone-repository fixture: the test proves the universal
 # half still holds a foreign repo, so it has to plant what the detector is made to catch.
-src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy_test.py:*: the standalone-repo secret fixture
+src/clacoto/hook_/claude_hook/claude_hook_deploy_test.py:*: the standalone-repo secret fixture
 
 # The monorepo's workspace member: LAN fixtures and bind defaults shipped with the tools
 # package — synthetic `10.x` addresses and `0.0.0.0` wildcards, public since 1.0.0.

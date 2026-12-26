@@ -29,9 +29,9 @@ A checkpoint that cancels always is a checkpoint that gets removed: writing has 
 task is not to forbid the own, but not to let it be written **without looking**. Looked and
 decided it is not the one (half of the "wrong ones" turn out to be the ones — but not all), — write.
 
-⚠ The memory of what was shown lives a day and lies on disk (`CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN`): a day
+⚠ The memory of what was shown lives a day and lies on disk (`CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN`): a day
 later the same write will show the candidates again. The file is lost — the memory is lost too, and one
-extra cancellation. This is cheaper than the reverse. The memory's design — `claude_hook_gate`.
+extra cancellation. This is cheaper than the reverse. The memory's design — `claude_hook_policy`.
 
 ## What the checkpoint does not do
 
@@ -46,7 +46,7 @@ text means nothing, and the noise it gives is just as much.
 is the human or the agent. The checkpoint only ensures that someone looks.
 
 Search: tool exists checkpoint write gate, layer candidates before writing code, one time cancel write
-Documentation: claude_hook_gate_tool_exists_check
+Documentation: claude_hook_tool_exists_check
 """
 from functools import lru_cache
 from pathlib import Path
@@ -55,21 +55,21 @@ HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', '
         'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_exists_check_seen.json'
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_exists_check_seen.json'
 
 # How many cancellations per file. One: see ⚠⚠ "cancels once" above.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_ASKS = 1
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_ASKS = 1
 
 # The tools the checkpoint is placed on.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 
 # The environment variable releasing the checkpoint entirely. ⚠ The name is its own and long: the valve is
 # a deal with the human, it is written in the documentation and is needed at three in the morning. A foreign
 # short name from a foreign namespace gets lost in the `env` output next to dozens of foreign ones.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS = 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS = 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'
 
 # What the checkpoint looks at: code, and only it.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
 
 # Paths the checkpoint does not look at.
 #
@@ -78,11 +78,11 @@ CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')
 # to itself, wherever it is put.
 # The common layer's directories: blind by path SEGMENT — the substring 'clacoto/' would also blind
 # the project's working folder '.clacoto/'.
-CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND = ('scratchpad/', '/.venv/',
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_BLIND = ('scratchpad/', '/.venv/',
                           'node_modules/', 'migrations/')
 
 
-def claude_hook_gate_tool_exists_check(event: dict) -> dict:
+def claude_hook_tool_exists_check(event: dict) -> dict:
     """The checkpoint's answer on the write about to happen.
 
     Args:
@@ -94,7 +94,7 @@ def claude_hook_gate_tool_exists_check(event: dict) -> dict:
     Search: write checkpoint hook answer, deny the write with candidates
     """
     where, code = _written(event or {})
-    verdict = claude_hook_gate_tool_exists_check_verdict(where, code)
+    verdict = claude_hook_tool_exists_check_verdict(where, code)
     if not verdict['block']:
         return {}
 
@@ -103,19 +103,19 @@ def claude_hook_gate_tool_exists_check(event: dict) -> dict:
     verdict = {**verdict, 'find_cmd': project_find_cmd(),
                'exec_cmd': project_exec('clacoto.tool_.tool_find_steps')}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
-    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_tool_exists_check_widget(verdict).state)
-    return claude_hook_gate_answer('PreToolUse', claude_hook_gate_tool_exists_check_widget(verdict),
-                                   claude_hook_gate_tool_exists_check_format(verdict))
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+    clacoto_hook_widgets_stage(__name__, verdict, claude_hook_tool_exists_check_widget(verdict).state)
+    return claude_hook_answer('PreToolUse', claude_hook_tool_exists_check_widget(verdict),
+                                   claude_hook_tool_exists_check_format(verdict))
 
 
-def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=None) -> dict:
+def claude_hook_tool_exists_check_verdict(path, code, seen_path=None, now=None) -> dict:
     """Whether to let this write through.
 
     Args:
         path: where the write goes.
         code: what is written — the whole text or the new piece of an edit.
-        seen_path: where the memory lies; empty — `CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN`.
+        seen_path: where the memory lies; empty — `CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN`.
         now: the epoch "now"; only for tests.
 
     Returns:
@@ -133,17 +133,17 @@ def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=N
 
     Search: cancel write first time only, checkpoint memory of shown candidates
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import (claude_hook_gate_asked, claude_hook_gate_forget,
-                                                   claude_hook_gate_off, claude_hook_gate_remember,
-                                                   claude_hook_gate_spot)         # the plumbing: at call time
+    from clacoto.hook_.claude_hook.claude_hook_policy import (claude_hook_policy_asked, claude_hook_policy_forget,
+                                                   claude_hook_policy_off, claude_hook_policy_remember,
+                                                   claude_hook_policy_spot)         # the plumbing: at call time
 
     where = str(path or '')
-    seen = claude_hook_gate_spot(seen_path or CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SEEN)
+    seen = claude_hook_policy_spot(seen_path or CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN)
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS):
-        return {'block': False, 'found': [], 'why': f'released via {CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_PASS}'}
+    if claude_hook_policy_off(CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS):
+        return {'block': False, 'found': [], 'why': f'released via {CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS}'}
 
-    if not where.endswith(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_SUFFIXES):
+    if not where.endswith(CLAUDE_HOOK_TOOL_EXISTS_CHECK_SUFFIXES):
         return {'block': False, 'found': [], 'why': 'not code'}
 
     if any(one in where for one in _blind()) or set(where.split('/')) & set(_blind_dirs()):
@@ -154,19 +154,19 @@ def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=N
     if not found:
         # ⚠ The episode is closed: there are no more marks in the file. If they come back tomorrow — the checkpoint will cancel
         # once again, instead of staying silent by yesterday's memory.
-        claude_hook_gate_forget(where, seen)
+        claude_hook_policy_forget(where, seen)
 
         return {'block': False, 'found': [], 'why': 'no marks'}
 
-    if claude_hook_gate_asked(where, seen, now=now) >= CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_ASKS:
+    if claude_hook_policy_asked(where, seen, now=now) >= CLAUDE_HOOK_TOOL_EXISTS_CHECK_ASKS:
         return {'block': False, 'found': found, 'why': 'the candidates were already shown'}
 
-    claude_hook_gate_remember(where, seen, now=now)
+    claude_hook_policy_remember(where, seen, now=now)
 
     return {'block': True, 'found': found, 'why': 'the candidates are shown for the first time'}
 
 
-def claude_hook_gate_tool_exists_check_widget(verdict) -> 'Widget':
+def claude_hook_tool_exists_check_widget(verdict) -> 'Widget':
     """The duplication remark as the three-line message: `TOOL EXISTS [STOPPED ONCE] "<tool>"`.
 
     Search: tool exists widget, three-line message, candidate note look
@@ -175,13 +175,13 @@ def claude_hook_gate_tool_exists_check_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent checkpoint imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_answer_failure_widget(verdict)
+        return claude_hook_answer_failure_widget(verdict)
     if not verdict.get('block'):
         return Widget(state='silent', parts=())
     found = verdict.get('found') or []
@@ -195,17 +195,17 @@ def claude_hook_gate_tool_exists_check_widget(verdict) -> 'Widget':
                           'read it, or repeat the write', state='candidates')
 
 
-def claude_hook_gate_tool_exists_check_format(verdict) -> str:
+def claude_hook_tool_exists_check_format(verdict) -> str:
     """The remark for the agent: what the layer already knows and what to do now, drawn plain.
 
     Search: checkpoint note with candidates, what the layer already knows note
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(_claude_hook_gate_tool_exists_check_agent_widget(verdict))
+    return widget_plain(_claude_hook_tool_exists_check_agent_widget(verdict))
 
 
-def _claude_hook_gate_tool_exists_check_agent_widget(verdict) -> 'Widget':
+def _claude_hook_tool_exists_check_agent_widget(verdict) -> 'Widget':
     """The duplication remark as the agent's text: the candidate block and the what-to-do.
 
     The wording is the one the remark always carried — the candidate block is the
@@ -270,7 +270,7 @@ def _blind() -> tuple:
     # a wheel install has no `hooks/` at all.
     from clacoto_tools.config_.config_root import config_root_layer_checkout             # the layer: at call time
 
-    blind = list(CLAUDE_HOOK_GATE_TOOL_EXISTS_CHECK_BLIND)
+    blind = list(CLAUDE_HOOK_TOOL_EXISTS_CHECK_BLIND)
 
     root = config_root_layer_checkout()
 
@@ -334,4 +334,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_tool_exists_check, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_tool_exists_check, HOOK))

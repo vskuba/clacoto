@@ -16,7 +16,7 @@ reasoning on it ("there must be several implementations here") and spends time o
 that no longer exists.
 
 That is why the tool looks at **the whole file, not the diff**: the review gate
-(`claude_hook_gate_code_review`) calls it by the batch files, and an agent who entered an
+(`claude_hook_code_review`) calls it by the batch files, and an agent who entered an
 old file for a single line sees the remains of past edits around it.
 
 ## The signs — only those that are decidable without context

@@ -92,10 +92,10 @@ back, verify the file before continuing.
 ### 3.6 Shared policy
 
 The release valves, the nitpick budget and the shared memory are described once in
-[`claude_hook_gate.md`](claude_hook_gate.md). The dispatcher, argument parser and widget
+[`claude_hook_policy.md`](claude_hook_policy.md). The dispatcher, argument parser and widget
 state table are in [`claude_hook_plumbing.md`](claude_hook_plumbing.md).
 
-Every gate answers through `claude_hook_gate_answer`, which splits its three-line
+Every gate answers through `claude_hook_answer`, which splits its three-line
 message and its agent text by the event, so the person and the agent each see their part.
 The three-line look itself is described in [`widget.md`](widget.md).
 
@@ -115,5 +115,5 @@ The three-line look itself is described in [`widget.md`](widget.md).
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          9f4a924f
 claude_hook   415ea7d8
-claude_hook_gate_answer 867e8948  unverified
+claude_hook_answer 867e8948  unverified
 -->

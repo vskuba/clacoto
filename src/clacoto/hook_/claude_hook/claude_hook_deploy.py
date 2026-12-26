@@ -4,7 +4,7 @@ The gate before a deploy: recognize the deploy command and not let an unchecked 
 Runs as a Claude Code hook, common to all projects, and by the same command — by hand:
 
     echo '{"tool_name":"Bash","tool_input":{"command":"./deploy.sh"},"cwd":"."}' \\
-      | python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_deploy.py
+      | python3 src/clacoto/hook_/claude_hook/claude_hook_deploy.py
 
 ## ⚠⚠ There is no `pre_deploy` event in Claude Code, and this is a device, not a workaround
 
@@ -12,12 +12,12 @@ Hooks there hang on **their own** events: `PreToolUse`, `PostToolUse`,
 `UserPromptSubmit`, `Stop` and the rest. A deploy for them is an ordinary `Bash` run,
 in no way distinguishable from `ls`. So "before a deploy" here comes out like this:
 the gate stands on every `Bash`, looks at the **command text** and wakes only on
-the deploy marks (`CLAUDE_HOOK_GATE_DEPLOY_MARKS`). To everything else it answers instantly
+the deploy marks (`CLAUDE_HOOK_DEPLOY_MARKS`). To everything else it answers instantly
 and silently.
 
 ⚠ Hence the price of a mistake in the marks: a mark wider than needed — the gate climbs into every
 second command; narrower than needed — the deploy leaves unchecked. The list is kept
-short and checkable: `claude_hook_gate_deploy_marks` shows which one fired.
+short and checkable: `claude_hook_deploy_marks` shows which one fired.
 
 ## How it answers
 
@@ -35,7 +35,7 @@ a note. Not `1`: a one for a hook means "the hook itself broke", and the call go
 
 ## ⚠⚠ The gate can be bypassed, and this is deliberate
 
-`CLAUDE_HOOK_GATE_DEPLOY_PASS` lifts the check entirely, in either of two forms: set in the
+`CLAUDE_HOOK_DEPLOY_PASS` lifts the check entirely, in either of two forms: set in the
 environment of the session, or carried by the command itself as a leading `CLAUDE_GATE_DEPLOY_PASS=1`
 on the deploy segment. A deploy can be urgent — fixing prod at three in the morning must not bump
 into the order of functions. But the bypass is **visible**: it is written down here, it must be named
@@ -44,7 +44,7 @@ explicitly, and it does not happen by itself.
 ⚠⚠ The command form is the one an agent can actually reach: the hook process inherits the
 environment of the Claude Code process, not of the command about to run, so a `NAME=1 git push`
 prefix never arrives through `os.environ` — the gate reads it from the command text
-(`claude_hook_gate_command_valve`), on the same segment as the matched deploy. A release by the
+(`claude_hook_policy_command_valve`), on the same segment as the matched deploy. A release by the
 command valve is reported in the hook's `allow` output, so the transcript shows it.
 
 ## ⚠⚠ The gate runs no checks
@@ -61,7 +61,7 @@ the folder itself, so there they count as unchecked.
 ⚠ A repository outside the Clacoto ecosystem has nobody to write such records: the gate lets it through.
 
 Search: deploy gate before push, was the commit checked before the push, bash command deploy marks
-Documentation: claude_hook_gate_deploy
+Documentation: claude_hook_deploy
 """
 import re
 import subprocess
@@ -74,26 +74,26 @@ HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
 # with the human, it is written in the documentation and needed at three in the morning. A foreign short name
 # will one day turn out set in the shared environment for a foreign purpose, and the gate will fall silent
 # forever.
-CLAUDE_HOOK_GATE_DEPLOY_PASS = 'CLAUDE_GATE_DEPLOY_PASS'
+CLAUDE_HOOK_DEPLOY_PASS = 'CLAUDE_GATE_DEPLOY_PASS'
 
 # The tools the gate is set on.
-CLAUDE_HOOK_GATE_DEPLOY_TOOLS = ('Bash',)
+CLAUDE_HOOK_DEPLOY_TOOLS = ('Bash',)
 
 # A value token of a command option: bare characters and quoted chunks mixed —
 # `-c user.name='A B'` carries spaces inside the quotes, and the quotes belong to the token.
-CLAUDE_HOOK_GATE_DEPLOY_VALUE = r'(?:[^\s&;|\'"]|\'[^\']*\'|"[^"]*")+'
+CLAUDE_HOOK_DEPLOY_VALUE = r'(?:[^\s&;|\'"]|\'[^\']*\'|"[^"]*")+'
 
 # Git global options before the subcommand: any number, in any order —
 # `git -c a=b -C dir --no-pager push` is a push exactly like `git push`.
 #
 # ⚠ Only the global options git(1) documents are listed, not "any dash token": a permissive
 # option would recognize `git checkout -b push` as a deploy — a branch named push is not a push.
-CLAUDE_HOOK_GATE_DEPLOY_GIT_OPT = (
-    r'(?:-c\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
-    r'|-C\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
+CLAUDE_HOOK_DEPLOY_GIT_OPT = (
+    r'(?:-c\s+' + CLAUDE_HOOK_DEPLOY_VALUE +
+    r'|-C\s+' + CLAUDE_HOOK_DEPLOY_VALUE +
     r'|--(?:git-dir|work-tree|namespace|super-prefix|config-env)'
-    r'(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')' +
-    r'|--exec-path(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')?' +
+    r'(?:=' + CLAUDE_HOOK_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_DEPLOY_VALUE + r')' +
+    r'|--exec-path(?:=' + CLAUDE_HOOK_DEPLOY_VALUE + r')?' +
     r'|--(?:no-pager|paginate|bare|no-replace-objects|no-optional-locks'
     r'|literal-pathspecs|glob-pathspecs|noglob-pathspecs|icase-pathspecs'
     r'|html-path|man-path|info-path)' +
@@ -102,33 +102,33 @@ CLAUDE_HOOK_GATE_DEPLOY_GIT_OPT = (
 
 # Make options before the target: `make -C dir deploy`, `make -j4 deploy`, and a variable
 # override `make FOO=1 deploy` — all of them reach the same `deploy` target.
-CLAUDE_HOOK_GATE_DEPLOY_MAKE_OPT = (
+CLAUDE_HOOK_DEPLOY_MAKE_OPT = (
     r'(?:(?:-[CfIoW]|--(?:directory|file|makefile|include-dir|old-file|assume-old'
-    r'|what-if|new-file|assume-new))(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
-    r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+    r'|what-if|new-file|assume-new))(?:=' + CLAUDE_HOOK_DEPLOY_VALUE +
+    r'|\s+' + CLAUDE_HOOK_DEPLOY_VALUE + r')'
     r'|(?:-[jloO]|--(?:jobs|load-average|output-sync|shuffle))'
-    r'(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
-    r'|' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')?'
+    r'(?:=' + CLAUDE_HOOK_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_DEPLOY_VALUE +
+    r'|' + CLAUDE_HOOK_DEPLOY_VALUE + r')?'
     r'|--(?:always-make|environment-overrides|ignore-errors|keep-going|no-builtin-rules'
     r'|no-builtin-variables|no-print-directory|print-directory|check-symlink-times'
     r'|silent|quiet|trace)'
     r'|-[BeiknpqrstvwhdS]'
-    r'|[A-Za-z_][A-Za-z0-9_]*=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+    r'|[A-Za-z_][A-Za-z0-9_]*=' + CLAUDE_HOOK_DEPLOY_VALUE + r')'
 )
 
 # Docker global options before the subcommand: `docker --context prod compose up -d`.
-CLAUDE_HOOK_GATE_DEPLOY_DOCKER_OPT = (
+CLAUDE_HOOK_DEPLOY_DOCKER_OPT = (
     r'(?:(?:--(?:config|context|host|log-level|tlscacert|tlscert|tlskey)|-[Hl])'
-    r'(?:=' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
+    r'(?:=' + CLAUDE_HOOK_DEPLOY_VALUE + r'|\s+' + CLAUDE_HOOK_DEPLOY_VALUE + r')'
     r'|--(?:debug|tls|tlsverify)'
     r'|-D)'
 )
 
 # Ssh options before the destination: `ssh -p 2222 -i key user@prod docker compose …`.
 # The common options are listed; `-M`/`-S` may carry a control-socket value.
-CLAUDE_HOOK_GATE_DEPLOY_SSH_OPT = (
-    r'(?:-[bcDEeFIiJLlmOoPpQRWw]\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE +
-    r'|-[MS](?:\s+' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')?'
+CLAUDE_HOOK_DEPLOY_SSH_OPT = (
+    r'(?:-[bcDEeFIiJLlmOoPpQRWw]\s+' + CLAUDE_HOOK_DEPLOY_VALUE +
+    r'|-[MS](?:\s+' + CLAUDE_HOOK_DEPLOY_VALUE + r')?'
     r'|-[46AaCfGgKkNnqstTVvXxYy])'
 )
 
@@ -145,12 +145,12 @@ CLAUDE_HOOK_GATE_DEPLOY_SSH_OPT = (
 # ⚠⚠ Every mark lets the command's own options stand between the name and the act:
 # `git -c push.default=current push` slipped past the former `git push` mark — an option
 # is not a reason to deploy unchecked.
-CLAUDE_HOOK_GATE_DEPLOY_MARKS = (
+CLAUDE_HOOK_DEPLOY_MARKS = (
     r'\./deploy\.sh',
-    r'make\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_MAKE_OPT + r'\s+)*deploy\b',
-    r'git\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_GIT_OPT + r')*push\b',
-    r'docker\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_DOCKER_OPT + r'\s+)*compose[^\n]*\bup\b[^\n]*-d',
-    r'ssh\s+(?:' + CLAUDE_HOOK_GATE_DEPLOY_SSH_OPT + r'\s+)*\S*prod\S*[^\n]*docker\s+compose',
+    r'make\s+(?:' + CLAUDE_HOOK_DEPLOY_MAKE_OPT + r'\s+)*deploy\b',
+    r'git\s+(?:' + CLAUDE_HOOK_DEPLOY_GIT_OPT + r')*push\b',
+    r'docker\s+(?:' + CLAUDE_HOOK_DEPLOY_DOCKER_OPT + r'\s+)*compose[^\n]*\bup\b[^\n]*-d',
+    r'ssh\s+(?:' + CLAUDE_HOOK_DEPLOY_SSH_OPT + r'\s+)*\S*prod\S*[^\n]*docker\s+compose',
 )
 
 # The start of a command: the whole line, or after a shell command separator.
@@ -161,39 +161,39 @@ CLAUDE_HOOK_GATE_DEPLOY_MARKS = (
 # mark. Quotes are not parsed along the way (there will be no full shell parsing here),
 # but "a deploy inside an argument" is cut off precisely by the position.
 # ⚠ The assignment value may be empty (`FOO= git push` is a push too): `\S*`, not `\S+`.
-CLAUDE_HOOK_GATE_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S*\s+)*'
+CLAUDE_HOOK_DEPLOY_HEAD = r'(?:^|\n|;|&&|\|\||\|)\s*(?:[A-Z_]+=\S*\s+)*'
 
 # Shell command separators: the command is cut into segments so that a directory change
 # is searched before the push, not after it (`git push && cd other` — the push is in the session
 # directory, not in `other`).
-CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS = r'\n|;|&&|\|\||\|'
+CLAUDE_HOOK_DEPLOY_SEGMENTS = r'\n|;|&&|\|\||\|'
 
 # A directory change in the command position: `cd <dir>` or `pushd <dir>` — both behave
 # the same, and the gate is obliged to read both.
-CLAUDE_HOOK_GATE_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S*\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
+CLAUDE_HOOK_DEPLOY_STEP = re.compile(r'\s*(?:[A-Z_]+=\S*\s+)*(?:cd|pushd)\s+([^\s&;|]+)')
 
 # A push with an explicitly named repository: `git -C <dir> push`, and the same through any
 # global options (`git -c a=b --git-dir=… push`). `-C` without `push`
 # (`git -C a status && git push`) — the directory is only for status, and does not change the push.
 # Group 1 — the whole run of global options; the repository is read out of it by `_repo_of`.
-CLAUDE_HOOK_GATE_DEPLOY_PUSH = re.compile(
-    r'\s*(?:[A-Z_]+=\S*\s+)*git\s+((?:' + CLAUDE_HOOK_GATE_DEPLOY_GIT_OPT + r')*)push\b',
+CLAUDE_HOOK_DEPLOY_PUSH = re.compile(
+    r'\s*(?:[A-Z_]+=\S*\s+)*git\s+((?:' + CLAUDE_HOOK_DEPLOY_GIT_OPT + r')*)push\b',
     re.IGNORECASE)
 
 # The options that name a place: `-C <dir>` moves the directory, `--work-tree` names the tree
 # the checks read, `--git-dir` names the repository itself.
 # ⚠ Case-sensitive, unlike the mark: git tells `-C` (directory) from `-c` (config) by case,
 # and an IGNORECASE read would take `-c a=b` for a directory named `a=b`.
-CLAUDE_HOOK_GATE_DEPLOY_PLACE = re.compile(
-    r'-C\s+(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
-    r'|--git-dir(?:=|\s+)(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')'
-    r'|--work-tree(?:=|\s+)(' + CLAUDE_HOOK_GATE_DEPLOY_VALUE + r')')
+CLAUDE_HOOK_DEPLOY_PLACE = re.compile(
+    r'-C\s+(' + CLAUDE_HOOK_DEPLOY_VALUE + r')'
+    r'|--git-dir(?:=|\s+)(' + CLAUDE_HOOK_DEPLOY_VALUE + r')'
+    r'|--work-tree(?:=|\s+)(' + CLAUDE_HOOK_DEPLOY_VALUE + r')')
 
 # The command that checks a commit and keeps the outcome; the note names it when there is no record.
-CLAUDE_HOOK_GATE_DEPLOY_CHECK = 'cct deploy_.deploy_precheck {root}'
+CLAUDE_HOOK_DEPLOY_CHECK = 'cct deploy_.deploy_precheck {root}'
 
 
-def claude_hook_gate_deploy(event: dict) -> dict:
+def claude_hook_deploy(event: dict) -> dict:
     """The gate's answer on the command about to run.
 
     Args:
@@ -206,15 +206,15 @@ def claude_hook_gate_deploy(event: dict) -> dict:
     Search: deploy gate hook answer, deny the deploy command with findings
     """
     data = event or {}
-    verdict = claude_hook_gate_deploy_verdict(
+    verdict = claude_hook_deploy_verdict(
         (data.get('tool_input') or {}).get('command', ''), data.get('cwd') or '.')
 
     if verdict['stopped']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
-        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
-        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_deploy_widget(verdict).state)
-        return claude_hook_gate_answer('PreToolUse', claude_hook_gate_deploy_widget(verdict),
-                                       claude_hook_gate_deploy_format(verdict))
+        from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+        clacoto_hook_widgets_stage(__name__, verdict, claude_hook_deploy_widget(verdict).state)
+        return claude_hook_answer('PreToolUse', claude_hook_deploy_widget(verdict),
+                                       claude_hook_deploy_format(verdict))
 
     if verdict.get('valve') == 'command':
         # The release is visible in the transcript: an `allow` reason is shown to the human,
@@ -223,13 +223,13 @@ def claude_hook_gate_deploy(event: dict) -> dict:
             'hookEventName': 'PreToolUse',
             'permissionDecision': 'allow',
             'permissionDecisionReason': (
-                f'Deploy gate released by the command valve {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 '
+                f'Deploy gate released by the command valve {CLAUDE_HOOK_DEPLOY_PASS}=1 '
                 'on the deploy segment — the checks were skipped. Tell the human.')}}
 
     return {}
 
 
-def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
+def claude_hook_deploy_verdict(command, root='.') -> dict:
     """Whether to let this command through.
 
     Args:
@@ -253,8 +253,8 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
 
     Search: deploy command verdict, kept findings of the commit
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate import (claude_hook_gate_command_valve,  # the plumbing: at call time
-                                                   claude_hook_gate_off)
+    from clacoto.hook_.claude_hook.claude_hook_policy import (claude_hook_policy_command_valve,  # the plumbing: at call time
+                                                   claude_hook_policy_off)
 
     text = str(command or '')
     mark = _mark_of(text)
@@ -265,12 +265,12 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
     where = _root_of(text, root)
     passed = {'deploy': True, 'stopped': 0, 'root': where, 'valve': '', 'report': '', 'checked': False}
 
-    if claude_hook_gate_off(CLAUDE_HOOK_GATE_DEPLOY_PASS):
-        return {**passed, 'valve': 'env', 'why': f'gate released via {CLAUDE_HOOK_GATE_DEPLOY_PASS}'}
+    if claude_hook_policy_off(CLAUDE_HOOK_DEPLOY_PASS):
+        return {**passed, 'valve': 'env', 'why': f'gate released via {CLAUDE_HOOK_DEPLOY_PASS}'}
 
-    if claude_hook_gate_command_valve(CLAUDE_HOOK_GATE_DEPLOY_PASS, _deploy_segment(text)):
+    if claude_hook_policy_command_valve(CLAUDE_HOOK_DEPLOY_PASS, _deploy_segment(text)):
         return {**passed, 'valve': 'command',
-                'why': f'gate released by the command valve {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1'}
+                'why': f'gate released by the command valve {CLAUDE_HOOK_DEPLOY_PASS}=1'}
 
     from clacoto.deploy_.deploy_verdict import deploy_verdict_get            # the layer: only for a deploy
     from clacoto.project.project import project_is_clacoto
@@ -280,14 +280,14 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
 
     why = f'deploy mark: {mark} (repository {where})'
     kept = deploy_verdict_get(where)
-    folder = not CLAUDE_HOOK_GATE_DEPLOY_PUSH.match(_deploy_segment(text))
+    folder = not CLAUDE_HOOK_DEPLOY_PUSH.match(_deploy_segment(text))
     if not kept or (folder and not kept['clean']):
         return {**passed, 'stopped': 1, 'why': why}
 
     return {**passed, 'stopped': kept['stopped'], 'why': why, 'report': kept.get('report') or '', 'checked': True}
 
 
-def claude_hook_gate_deploy_widget(verdict) -> 'Widget':
+def claude_hook_deploy_widget(verdict) -> 'Widget':
     """The deploy note as the three-line message: `DEPLOY [STOPPED|N ERROR(S)] "<mark>"`.
 
     Search: deploy widget, three-line message, held note look
@@ -296,13 +296,13 @@ def claude_hook_gate_deploy_widget(verdict) -> 'Widget':
     `_agent_widget` below. The widget modules are imported here, not at the
     top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     verdict = verdict or {}
     if verdict.get('func'):
-        return claude_hook_gate_answer_failure_widget(verdict)
+        return claude_hook_answer_failure_widget(verdict)
     if not verdict.get('stopped'):
         return Widget(state='silent', parts=())
     subject = _deploy_mark_subject(verdict.get('why') or '')
@@ -312,12 +312,12 @@ def claude_hook_gate_deploy_widget(verdict) -> 'Widget':
         return widget_message('DEPLOY', badge, 'bad', subject,
                               _deploy_first_finding(verdict.get('report') or ''),
                               'fix it, then check the commit again', state='report')
-    check = CLAUDE_HOOK_GATE_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
+    check = CLAUDE_HOOK_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
     return widget_message('DEPLOY', 'STOPPED', 'bad', subject,
                           'nobody checked this commit', check, state='unchecked')
 
 
-def claude_hook_gate_deploy_marks(command) -> str:
+def claude_hook_deploy_marks(command) -> str:
     """Which deploy mark was found in the command. Empty — not a deploy.
 
     ⚠ Put outside for checking the marks themselves: the list is short, but a mistake in it
@@ -327,14 +327,14 @@ def claude_hook_gate_deploy_marks(command) -> str:
     return _mark_of(str(command or ''))
 
 
-def claude_hook_gate_deploy_format(verdict) -> str:
+def claude_hook_deploy_format(verdict) -> str:
     """The note for the agent: why the deploy did not go and what to do, drawn plain.
 
     Search: deploy held note what to fix, commit is not checked note, valve named
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(_claude_hook_gate_deploy_agent_widget(verdict))
+    return widget_plain(_claude_hook_deploy_agent_widget(verdict))
 
 
 def _deploy_mark_subject(why: str) -> str:
@@ -357,7 +357,7 @@ def _deploy_first_finding(report: str) -> str:
     return 'the commit has findings'
 
 
-def _claude_hook_gate_deploy_agent_widget(verdict) -> 'Widget':
+def _claude_hook_deploy_agent_widget(verdict) -> 'Widget':
     """The deploy note as the agent's text: the held lines and the report as Text parts.
 
     The wording is the one the note always carried; the report rides as its own
@@ -371,7 +371,7 @@ def _claude_hook_gate_deploy_agent_widget(verdict) -> 'Widget':
         return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(verdict))])
     if not verdict.get('stopped'):
         return Widget(state='silent', parts=())
-    check = CLAUDE_HOOK_GATE_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
+    check = CLAUDE_HOOK_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
     if verdict.get('checked'):
         body = [f"Deploy held by the gate: stop findings — {verdict['stopped']}.",
                 f"({verdict['why']})", '']
@@ -386,7 +386,7 @@ def _claude_hook_gate_deploy_agent_widget(verdict) -> 'Widget':
         Text(text=f'  {check}'),
         Gap(),
         Text(text='If the deploy is urgent and the check must wait — '
-                  f'prefix the deploy command itself with {CLAUDE_HOOK_GATE_DEPLOY_PASS}=1 '
+                  f'prefix the deploy command itself with {CLAUDE_HOOK_DEPLOY_PASS}=1 '
                   '(on the same segment as the deploy) and tell the human: the hook reads the valve '
                   'from the command text, a prefix never reaches its environment. '
                   'Set in the session environment, the variable works too.'),
@@ -413,12 +413,12 @@ def _root_of(text: str, cwd) -> str:
     """
     here = Path(str(cwd or '.'))
 
-    for one in re.split(CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS, text):
-        step = CLAUDE_HOOK_GATE_DEPLOY_STEP.match(one)
+    for one in re.split(CLAUDE_HOOK_DEPLOY_SEGMENTS, text):
+        step = CLAUDE_HOOK_DEPLOY_STEP.match(one)
         if step:
             here = _place_of(here, step.group(1))
 
-        push = CLAUDE_HOOK_GATE_DEPLOY_PUSH.match(one)
+        push = CLAUDE_HOOK_DEPLOY_PUSH.match(one)
         if push:
             here = _repo_of(here, push.group(1))
 
@@ -445,7 +445,7 @@ def _deploy_segment(text: str) -> str:
     ⚠ `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` must not release the push: the assignment
     leads another command. The segment is the same cut `_root_of` walks.
     """
-    for one in re.split(CLAUDE_HOOK_GATE_DEPLOY_SEGMENTS, text):
+    for one in re.split(CLAUDE_HOOK_DEPLOY_SEGMENTS, text):
         if _mark_of(one):
             return one
 
@@ -464,7 +464,7 @@ def _repo_of(here: Path, options: str) -> Path:
     git_dir = None
     work_tree = False
 
-    for got in CLAUDE_HOOK_GATE_DEPLOY_PLACE.finditer(options or ''):
+    for got in CLAUDE_HOOK_DEPLOY_PLACE.finditer(options or ''):
         if got.group(1):
             here = _place_of(here, got.group(1))
         elif got.group(2):
@@ -481,8 +481,8 @@ def _repo_of(here: Path, options: str) -> Path:
 
 def _mark_of(text: str) -> str:
     """The first deploy mark standing in the command position — it is also the explanation."""
-    for one in CLAUDE_HOOK_GATE_DEPLOY_MARKS:
-        if re.search(CLAUDE_HOOK_GATE_DEPLOY_HEAD + one, text, re.IGNORECASE):
+    for one in CLAUDE_HOOK_DEPLOY_MARKS:
+        if re.search(CLAUDE_HOOK_DEPLOY_HEAD + one, text, re.IGNORECASE):
             return one
 
     return ''
@@ -504,4 +504,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_deploy, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_deploy, HOOK))

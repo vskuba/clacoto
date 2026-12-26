@@ -61,7 +61,7 @@ answer dropped, one line said in `stderr`. Gates keep waiting — a deny is wort
 
 ## The per-check contract
 
-* its valve is checked **before its module is imported** (`claude_hook_gate_off`, the command
+* its valve is checked **before its module is imported** (`claude_hook_policy_off`, the command
   form included) — a released check costs nothing, not even an import;
 * its own stumble is one line in `stderr`, the event goes on — as in any hook, a broken check
   must not silence the others, and must not forbid anything;
@@ -311,7 +311,7 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
                 ' `cct setup --claude-hooks`',
               file=sys.stderr)
     budget_ms = sum(float(entry.get('budget_ms') or 0) for _, entry in pairs)
-    gate_off = _clacoto_hook_gate_off()
+    gate_off = _clacoto_hook_policy_off()
     wanted = _clacoto_hook_wanted()
     denied = ''
 
@@ -621,11 +621,11 @@ def _clacoto_hook_target_from_payload(data: dict, events: dict = None):
     return None
 
 
-def _clacoto_hook_gate_off():
+def _clacoto_hook_policy_off():
     """The floor's valve reader, or None where the floor is unreachable (a wheel install)."""
     try:
-        from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off      # noqa: PLC0415
-        return claude_hook_gate_off
+        from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off      # noqa: PLC0415
+        return claude_hook_policy_off
     except ImportError:
         return None
 

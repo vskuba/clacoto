@@ -37,7 +37,7 @@ that truly cannot be sandboxed. `tests_budget status` shows which full-suite slo
 
 * **the wrapper CLI** — `python -m clacoto_tools.tests_.tests_sandbox [--no-sandbox] [--full] -- <command...>` —
   runs any test command in the sandbox. The profile test commands of the ecosystem repos use it; the
-  gate `claude_hook_gate_test_sandbox` holds a plain `pytest` command that does not go through the
+  gate `claude_hook_test_sandbox` holds a plain `pytest` command that does not go through the
   wrapper and prints this command.
 * **the automatic re-exec** — a plain `pytest` / `python -m pytest` also lands in the sandbox: the
   isolation plugin's `pytest_cmdline_main` hook sees the sandbox marker absent and re-runs the same
@@ -193,7 +193,7 @@ Who holds the slots now: `PYTHONPATH=src:. python -m clacoto_tools.tests_.tests_
 * `clacoto_tools/tests_/tests_budget.py` — the run plan: selection, the full-suite slots, the workers.
 * `src/clacoto/clacoto/code_/code_deps_tests.py` — the selector behind the seam answer.
 * `clacoto_tools/tests_/tests_isolation_adopt.py` — the adoption check behind the `isolation` precheck line.
-* `src/clacoto/hook_/claude_hook/gate/claude_hook_gate_test_sandbox.py` — the gate that holds a plain pytest run.
+* `src/clacoto/hook_/claude_hook/claude_hook_test_sandbox.py` — the gate that holds a plain pytest run.
 
 The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/deploy_integrate.md) § 3
 (the fast lane), § 1 (the `test` step).

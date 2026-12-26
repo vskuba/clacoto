@@ -1,7 +1,7 @@
 # Deploy Precheck — what holds a deploy
 
 > Fast static checks over the code that **leaves** with the edit, not over the whole project.
-> Its outcome is read by the gate `claude_hook_gate_deploy` (how gates work — `tool/claude_hook_protocol.md`), and the
+> Its outcome is read by the gate `claude_hook_deploy` (how gates work — `tool/claude_hook_protocol.md`), and the
 > same module is used by hand. Half of the checks are the layer's house rules, asked of a Clacoto
 > repository only (§ 3). The table of every check is `docs/reference/deploy_checks.md`.
 
@@ -259,10 +259,10 @@ same check from its clean detached worktree.
 ```
 Exit code 0 with no stops means the deploy is not held, 1 means stops, and 2 means the ref named
 with `--base` does not exist. The deploy gate runs the same module
-(`tool/claude_hook_gate_deploy.md`).
+(`tool/claude_hook_deploy.md`).
 
 The outcome of a whole run is kept for the commit (`deploy_verdict`, `~/.cache/clacoto/deploy-gate`): the
-hook before `git push` ([`claude_hook_gate_deploy.md`](claude_hook_gate_deploy.md)) reads it and runs no
+hook before `git push` ([`claude_hook_deploy.md`](claude_hook_deploy.md)) reads it and runs no
 check itself. A landing keeps it too. A run with `--only`, `--skip` or `--whole`, or with uncommitted
 changes of tracked files, keeps nothing and says so. A linked worktree and an empty commit share the
 record: its key is the repository and the tree of `HEAD`.

@@ -8,7 +8,7 @@ Search: retro OUT hook, append retro contract, configured subagent channel, upda
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_retro_out.py` puts the retro contract on the way
+`src/clacoto/hook_/claude_hook/claude_hook_retro_out.py` puts the retro contract on the way
 out. A subagent receiving a task through a configured channel is asked to end its answer
 with the fenced `retro` JSON block. For a prompt-carrying tool the instruction joins the
 channel's `out_field` (default `prompt`); for a shell command it is exported as
@@ -19,7 +19,7 @@ channel's `out_field` (default `prompt`); for a shell command it is exported as
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_retro_out_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_retro_out_test.py
 PYTHONPATH=src:hooks:. python3 -c "from clacoto.clacoto.clacoto_retro import CLACOTO_RETRO_ASK; print(CLACOTO_RETRO_ASK.splitlines()[0])"
 ```
 
@@ -60,9 +60,9 @@ returns `{}`. A missing tool name or a non-dict `tool_input` also passes.
 - A prompt field that already contains the contract is trusted as done; a stale or partial
   copy is not detected.
 - Channel validation errors make the setting unusable; the gate itself stays failure-soft.
-- The shared valve rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+- The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          83289288
-claude_hook_gate_retro_out e4396e5d
+claude_hook_retro_out e4396e5d
 -->

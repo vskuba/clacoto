@@ -8,7 +8,7 @@ Search: creation hook, matured tool candidate, Stop gate tool offer, universal c
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_loop.py` is the thin Stop hook. The work is
+`src/clacoto/hook_/claude_hook/claude_hook_loop.py` is the thin Stop hook. The work is
 `tool_loop_creation_nudge` in `src/clacoto/tool_/tool_loop_creation.py`. It reads a
 per-project background verdict, picks the best matured candidate, and blocks the turn with
 a question or a direct create/improve instruction. It only offers: the agent follows the
@@ -17,7 +17,7 @@ tool-new rules, and the human answers `yes`, `later` or `never`.
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_loop_test.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_loop_test.py
 PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/tool_/tool_loop_creation_test.py tests/tool_loop_e2e_test.py -q
 ```
 
@@ -94,9 +94,9 @@ layer rules.
 - A failed verdict or state write releases the turn; silence is the failure mode.
 - The threshold floor is 3; the dashboard refuses lower values and the base clamps a
   hand-edited value.
-- The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
+- The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          5da939e0
-claude_hook_gate_loop 48c15176
+claude_hook_loop 48c15176
 -->

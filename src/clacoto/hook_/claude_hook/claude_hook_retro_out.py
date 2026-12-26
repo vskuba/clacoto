@@ -1,7 +1,7 @@
 """PreToolUse OUT hook: append the one retro contract to a configured subagent channel.
 
 Search: retro OUT hook, append retro instruction, updatedInput contract, configured subagent channel.
-Documentation: claude_hook_gate_retro_out
+Documentation: claude_hook_retro_out
 
 When the main agent sends a task over a channel from `retro.channels`, the contract instruction
 is appended to the tool input: for a prompt-carrying tool it joins the channel's `out_field`
@@ -16,7 +16,7 @@ HOOK = {'event': 'PreToolUse', 'matcher': '', 'kind': 'gate', 'budget_ms': 100,
         'valve': 'CLAUDE_GATE_RETRO_OUT_PASS'}
 
 
-def claude_hook_gate_retro_out(event: dict) -> dict:
+def claude_hook_retro_out(event: dict) -> dict:
     """Append the retro instruction to a configured channel call's input; `updatedInput` or `{}`.
 
     Search: retro OUT hook entry, append retro contract to a configured subagent task.
@@ -68,12 +68,12 @@ def claude_hook_gate_retro_out(event: dict) -> dict:
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
     from clacoto.widget_.widget_terminal import widget_terminal
     staged = {'changed': True, 'tool': tool}
-    clacoto_hook_widgets_stage(__name__, staged, claude_hook_gate_retro_out_widget(staged).state)
+    clacoto_hook_widgets_stage(__name__, staged, claude_hook_retro_out_widget(staged).state)
     return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'updatedInput': updated},
-            'systemMessage': widget_terminal(claude_hook_gate_retro_out_widget(staged))}
+            'systemMessage': widget_terminal(claude_hook_retro_out_widget(staged))}
 
 
-def claude_hook_gate_retro_out_widget(payload) -> 'Widget':
+def claude_hook_retro_out_widget(payload) -> 'Widget':
     """The appended contract as the three-line message: `RETRO [APPENDED] "<tool>"`.
 
     Search: retro out widget, three-line message, appended contract look
@@ -81,13 +81,13 @@ def claude_hook_gate_retro_out_widget(payload) -> 'Widget':
     The widget modules are imported here, not at the top, so an unchanged
     call imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        return claude_hook_gate_answer_failure_widget(payload)
+        return claude_hook_answer_failure_widget(payload)
     if not payload.get('changed'):
         return Widget(state='silent', parts=())
     return widget_message('RETRO', 'APPENDED', 'good', str(payload.get('tool') or 'a channel'),
@@ -110,4 +110,4 @@ if __name__ == '__main__':
 
     from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli             # noqa: E402 — the pipe in, the answer out, the code
 
-    raise SystemExit(claude_hook_cli(claude_hook_gate_retro_out, HOOK))
+    raise SystemExit(claude_hook_cli(claude_hook_retro_out, HOOK))

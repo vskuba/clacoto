@@ -151,7 +151,7 @@ def test_surface_top_level_core_imports_are_judged(tmp_path):
     _surface_file(tmp_path, 'src/app.py',
                   'import clacoto.hook_.claude_hook.claude_hook\n'                                # module level
                   'from clacoto.hook_.claude_hook.claude_hook import claude_hook_cli\n'           # frozen
-                  'from clacoto.hook_.claude_hook.gate.claude_hook_gate import claude_hook_gate_off\n'   # frozen
+                  'from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off\n'   # frozen
                   'from clacoto.hook_.claude_hook.claude_hook import _hook_internals\n'           # private
                   'from clacoto.hook_.claude_hook.claude_hook import a_public_unfrozen_name\n'    # unfrozen
                   'from tool_.ghost_tool import thing\n')                           # phantom

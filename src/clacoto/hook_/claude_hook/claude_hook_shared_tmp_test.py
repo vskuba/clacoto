@@ -1,5 +1,5 @@
 """
-Tests of the shared-temp gate (`claude_hook_gate_shared_tmp`).
+Tests of the shared-temp gate (`claude_hook_shared_tmp`).
 
 The incident of 19.12: a card ran `rm -rf /tmp/clacoto-tests-sandbox-* /var/tmp/clacoto-tests-sandbox-*`
 and deleted the live run roots of three concurrent cards. Checked: the incident command itself is
@@ -18,12 +18,12 @@ import sys
 
 import pytest
 
-from clacoto.hook_.claude_hook.gate import claude_hook_gate_shared_tmp as gate
-from clacoto.hook_.claude_hook.gate.claude_hook_gate_shared_tmp import (CLAUDE_GATE_SHARED_TMP_PASS,
-                                                         claude_hook_gate_shared_tmp_check,
-                                                         claude_hook_gate_shared_tmp_deletes,
-                                                         claude_hook_gate_shared_tmp_format,
-                                                         claude_hook_gate_shared_tmp_scratch)
+from clacoto.hook_.claude_hook import claude_hook_shared_tmp as gate
+from clacoto.hook_.claude_hook.claude_hook_shared_tmp import (CLAUDE_GATE_SHARED_TMP_PASS,
+                                                         claude_hook_shared_tmp_check,
+                                                         claude_hook_shared_tmp_deletes,
+                                                         claude_hook_shared_tmp_format,
+                                                         claude_hook_shared_tmp_scratch)
 
 PASS = 'CLAUDE_GATE_SHARED_TMP_PASS'
 INCIDENT = 'rm -rf /tmp/clacoto-tests-sandbox-* /var/tmp/clacoto-tests-sandbox-*'
@@ -67,7 +67,7 @@ class TestWhatCountsAsASharedDelete:
         'rmdir /var/tmp/clacoto-tests-sandbox-9a1b',
     ])
     def test_a_sweep_of_the_shared_roots_is_found(self, command):
-        assert claude_hook_gate_shared_tmp_deletes(command, own=[], env=SHARED), command
+        assert claude_hook_shared_tmp_deletes(command, own=[], env=SHARED), command
 
     @pytest.mark.parametrize('command', [
         'ls /tmp',
@@ -90,27 +90,27 @@ class TestWhatCountsAsASharedDelete:
         'python -c "print(open(\'/tmp/pytest-of-root/x\').read())"',
     ])
     def test_a_mention_or_an_ordinary_path_is_not(self, command):
-        assert not claude_hook_gate_shared_tmp_deletes(command, own=[], env=SHARED), command
+        assert not claude_hook_shared_tmp_deletes(command, own=[], env=SHARED), command
 
 
 class TestTheScratch:
     def test_the_environment_temp_trio_are_scratch(self):
-        assert claude_hook_gate_shared_tmp_scratch('', env=SCRATCH) == [CARD_TMP]
+        assert claude_hook_shared_tmp_scratch('', env=SCRATCH) == [CARD_TMP]
 
     def test_a_delete_inside_the_scratch_is_free(self):
         for command in (f'rm -rf {CARD_TMP}/*',
                         f'rm -rf "$TMPDIR"/clacoto-tests-sandbox-*',
                         f'rm -rf {CARD_TMP}/pytest-of-x/deep/down'):
-            assert not claude_hook_gate_shared_tmp_deletes(command, own=[CARD_TMP], env=SCRATCH), \
+            assert not claude_hook_shared_tmp_deletes(command, own=[CARD_TMP], env=SCRATCH), \
                 command
 
     def test_the_scratchpad_files_are_free_and_its_root_is_not(self):
-        assert not claude_hook_gate_shared_tmp_deletes(
+        assert not claude_hook_shared_tmp_deletes(
             'rm -rf /tmp/claude-1000/scratch-ab12', own=[], env=SHARED)
-        assert claude_hook_gate_shared_tmp_deletes('rm -rf /tmp/claude-1000', own=[], env=SHARED)
+        assert claude_hook_shared_tmp_deletes('rm -rf /tmp/claude-1000', own=[], env=SHARED)
 
     def test_the_incident_command_is_refused_even_with_a_scratch(self):
-        got = claude_hook_gate_shared_tmp_check(INCIDENT, own=[CARD_TMP], env=SCRATCH)
+        got = claude_hook_shared_tmp_check(INCIDENT, own=[CARD_TMP], env=SCRATCH)
 
         assert got['block'] is True
         assert got['paths'] == ['/tmp/clacoto-tests-sandbox-*', '/var/tmp/clacoto-tests-sandbox-*']
@@ -125,7 +125,7 @@ class TestTheScratch:
         sys.modules.pop('claude_hook_ext_seamtest', None)
 
         try:
-            assert claude_hook_gate_shared_tmp_scratch(
+            assert claude_hook_shared_tmp_scratch(
                 'card-b', env={'PATH': '/usr/bin'}) == [str(tmp_path / 'scratch-card-b')]
         finally:
             sys.modules.pop('claude_hook_ext_seamtest', None)
@@ -147,17 +147,17 @@ class TestScratchUnderASharedRoot:
         f'find {CARD_SHORT} -depth -name "pytest-of-*" -delete',
     ])
     def test_deleting_inside_the_scratch_is_free_wherever_it_lives(self, command):
-        assert not claude_hook_gate_shared_tmp_deletes(command, own=[CARD_SHORT], env=SHORT), command
+        assert not claude_hook_shared_tmp_deletes(command, own=[CARD_SHORT], env=SHORT), command
 
     @pytest.mark.parametrize('command', [
         'rm -rf /tmp/c-*',                                # every sibling card's scratch at once
         'rm -rf /tmp/c-72fb158a /var/tmp/clacoto-tests-sandbox-*',   # one's own plus someone else's
     ])
     def test_a_glob_beyond_the_scratch_is_refused(self, command):
-        assert claude_hook_gate_shared_tmp_deletes(command, own=[CARD_SHORT], env=SHORT), command
+        assert claude_hook_shared_tmp_deletes(command, own=[CARD_SHORT], env=SHORT), command
 
     def test_the_incident_command_is_refused_with_a_scratch_under_tmp(self):
-        got = claude_hook_gate_shared_tmp_check(INCIDENT, own=[CARD_SHORT], env=SHORT)
+        got = claude_hook_shared_tmp_check(INCIDENT, own=[CARD_SHORT], env=SHORT)
 
         assert got['block'] is True
         assert got['paths'] == ['/tmp/clacoto-tests-sandbox-*', '/var/tmp/clacoto-tests-sandbox-*']
@@ -165,19 +165,19 @@ class TestScratchUnderASharedRoot:
 
 class TestTheCheck:
     def test_the_incident_command_is_refused(self):
-        got = claude_hook_gate_shared_tmp_check(INCIDENT, own=[], env=SHARED)
+        got = claude_hook_shared_tmp_check(INCIDENT, own=[], env=SHARED)
 
         assert got['block'] is True
         assert 'shared temp' in got['why']
 
     def test_an_ordinary_command_passes(self):
-        got = claude_hook_gate_shared_tmp_check('ls /tmp', own=[], env=SHARED)
+        got = claude_hook_shared_tmp_check('ls /tmp', own=[], env=SHARED)
 
         assert got['block'] is False
         assert 'no delete' in got['why']
 
     def test_the_command_valve_releases_a_delete(self):
-        got = claude_hook_gate_shared_tmp_check(f'{PASS}=1 rm -rf /tmp/*', own=[], env=SHARED)
+        got = claude_hook_shared_tmp_check(f'{PASS}=1 rm -rf /tmp/*', own=[], env=SHARED)
 
         assert got['block'] is False
         assert PASS in got['why']
@@ -186,36 +186,36 @@ class TestTheCheck:
         """⚠ The valve is read in the environment too, not only on the command line."""
         monkeypatch.setenv(PASS, '1')
 
-        assert claude_hook_gate_shared_tmp_check('rm -rf /tmp/*', own=[], env=SHARED)['block'] is False
+        assert claude_hook_shared_tmp_check('rm -rf /tmp/*', own=[], env=SHARED)['block'] is False
 
 
 class TestTheFormat:
     def test_the_deny_reason_names_the_scratch_and_the_valve(self):
-        verdict = claude_hook_gate_shared_tmp_check(INCIDENT, own=[CARD_TMP], env=SCRATCH)
+        verdict = claude_hook_shared_tmp_check(INCIDENT, own=[CARD_TMP], env=SCRATCH)
 
-        said = claude_hook_gate_shared_tmp_format(verdict)
+        said = claude_hook_shared_tmp_format(verdict)
 
         assert CARD_TMP in said
         assert PASS in said
         assert verdict['why'] in said
 
     def test_without_a_known_scratch_the_reason_shows_mktemp(self):
-        said = claude_hook_gate_shared_tmp_format(
-            claude_hook_gate_shared_tmp_check('rm -rf /tmp/*', own=[], env=SHARED))
+        said = claude_hook_shared_tmp_format(
+            claude_hook_shared_tmp_check('rm -rf /tmp/*', own=[], env=SHARED))
 
         assert 'mktemp' in said
 
 
 class TestTheHookAnswer:
     def test_the_incident_command_is_denied_with_a_reason(self):
-        got = gate.claude_hook_gate_shared_tmp(
+        got = gate.claude_hook_shared_tmp(
             {'tool_name': 'Bash', 'tool_input': {'command': INCIDENT}, 'session_id': 'session-x'})
 
         assert got['permissionDecision'] == 'deny'
         assert 'clacoto-tests-sandbox' in got['permissionDecisionReason']
 
     def test_an_ordinary_command_is_silent(self):
-        got = gate.claude_hook_gate_shared_tmp(
+        got = gate.claude_hook_shared_tmp(
             {'tool_name': 'Bash', 'tool_input': {'command': 'ls /tmp'}, 'session_id': 'session-x'})
 
         assert got == {}
@@ -223,7 +223,7 @@ class TestTheHookAnswer:
     def test_a_delete_in_the_env_scratch_is_silent(self, monkeypatch):
         monkeypatch.setenv('TMPDIR', CARD_TMP)
 
-        got = gate.claude_hook_gate_shared_tmp(
+        got = gate.claude_hook_shared_tmp(
             {'tool_name': 'Bash', 'tool_input': {'command': f'rm -rf "$TMPDIR"/*'}})
 
         assert got == {}

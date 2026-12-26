@@ -33,7 +33,7 @@ search hub imports the confirmation route — that circle is what the leaf break
 re-bound here under its historical name, so `outcome_draft_explicit` keeps answering from this
 module for the retro feed and for the tests.
 
-The Stop confirmation gate (`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_outcome.py`) blocks the turn
+The Stop confirmation gate (`src/clacoto/hook_/claude_hook/claude_hook_outcome.py`) blocks the turn
 once with `outcome_draft_block` — the unconfirmed-draft lines plus the exact `--note` commands — so
 the agent (not only the human) sees the confirmation ask; `--note "<query>" skip` dismisses a draft.
 
@@ -292,13 +292,13 @@ def outcome_draft_widget(payload: dict) -> 'Widget':
     `outcome_draft_block_format`. The widget modules are imported here, not
     at the top, so a silent gate imports no more than before.
     """
-    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer_failure_widget
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer_failure_widget
     from clacoto.widget_.widget import Widget
     from clacoto.widget_.widget_message import widget_message
 
     payload = payload or {}
     if payload.get('func'):
-        return claude_hook_gate_answer_failure_widget(payload)
+        return claude_hook_answer_failure_widget(payload)
     lines = [str(one) for one in (payload.get('lines') or [])]
     if payload.get('silent') or not lines:
         return Widget(state='silent', parts=())

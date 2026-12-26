@@ -1,5 +1,5 @@
 """
-Tests for the "search first" gate (`claude_hook_gate_find_first`).
+Tests for the "search first" gate (`claude_hook_find_first`).
 
 The transcript is a real `.jsonl` in a temporary directory of the same shape that Claude
 Code writes: an `assistant` line with `message.content[].type == 'tool_use'`. The time — a line stamp.
@@ -9,10 +9,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from clacoto.hook_.claude_hook.gate import claude_hook_gate_find_first as gate
-from clacoto.hook_.claude_hook.gate.claude_hook_gate_find_first import (claude_hook_gate_find_first_check,
-                                                      claude_hook_gate_find_first_format,
-                                                      claude_hook_gate_find_first_kind)
+from clacoto.hook_.claude_hook import claude_hook_find_first as gate
+from clacoto.hook_.claude_hook.claude_hook_find_first import (claude_hook_find_first_check,
+                                                      claude_hook_find_first_format,
+                                                      claude_hook_find_first_kind)
 
 NOW = 1_800_000_000.0
 
@@ -41,7 +41,7 @@ class TestWhatItWatches:
         ('Bash', {'command': 'python run.py > out.txt'}, ''),
     ])
     def test_kind(self, tool, given, kind):
-        assert claude_hook_gate_find_first_kind({'tool_name': tool, 'tool_input': given}) == kind
+        assert claude_hook_find_first_kind({'tool_name': tool, 'tool_input': given}) == kind
 
 
 class TestReadOnlyHeadsGoUnscanned:
@@ -59,7 +59,7 @@ class TestReadOnlyHeadsGoUnscanned:
         'FOO=bar ls -la',
     ])
     def test_a_look_with_ssh_inside_is_not_an_act(self, command):
-        assert claude_hook_gate_find_first_kind(
+        assert claude_hook_find_first_kind(
             {'tool_name': 'Bash', 'tool_input': {'command': command}}) == ''
 
     @pytest.mark.parametrize('command, kind', [
@@ -71,7 +71,7 @@ class TestReadOnlyHeadsGoUnscanned:
         """The base names no command of an add-on: the words come from the registration."""
         monkeypatch.setattr('clacoto.clacoto.clacoto_extensions.clacoto_extensions_cli_reads',
                             lambda: {'toy-board': ('status',)})
-        assert claude_hook_gate_find_first_kind(
+        assert claude_hook_find_first_kind(
             {'tool_name': 'Bash', 'tool_input': {'command': command}}) == kind
 
     @pytest.mark.parametrize('command', [
@@ -83,27 +83,27 @@ class TestReadOnlyHeadsGoUnscanned:
     def test_an_act_behind_a_read_only_head_is_still_named(self, command):
         """⚠ The skip forgives strings, never acts: one non-read-only head, or a write mark
         anywhere, and the full scan runs as before."""
-        assert claude_hook_gate_find_first_kind(
+        assert claude_hook_find_first_kind(
             {'tool_name': 'Bash', 'tool_input': {'command': command}})
 
 
 class TestItHoldsUntilSearched:
     def test_code_without_search_is_held(self, tmp_path):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is True
-        assert 'tool_find' in claude_hook_gate_find_first_format(got)
+        assert 'tool_find' in claude_hook_find_first_format(got)
 
     def test_second_try_is_still_held(self, tmp_path):
         """⚠⚠ Not "once": a reminder here has already failed."""
         data = _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER))
 
-        assert claude_hook_gate_find_first_check(data, now=NOW)['block'] is True
-        assert claude_hook_gate_find_first_check(data, now=NOW)['block'] is True
+        assert claude_hook_find_first_check(data, now=NOW)['block'] is True
+        assert claude_hook_find_first_check(data, now=NOW)['block'] is True
 
     def test_a_fresh_search_lets_it_through(self, tmp_path):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER + SEARCHED)),
             now=NOW)
 
@@ -121,15 +121,15 @@ class TestItHoldsUntilSearched:
         ('Skill', {'skill': 'clacoto-first'}, 60),
     ])
     def test_project_search_and_skill_count(self, tmp_path, search):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Bash', {'command': 'gh run list'}, _transcript(tmp_path, [search])), now=NOW)
 
         assert got['block'] is False
 
     def test_an_old_search_does_not_count(self, tmp_path):
         old = [('Bash', {'command': 'python -m clacoto.tool_.tool_find "x"'},
-                gate.CLAUDE_HOOK_GATE_FIND_FIRST_WINDOW + 60)]
-        got = claude_hook_gate_find_first_check(
+                gate.CLAUDE_HOOK_FIND_FIRST_WINDOW + 60)]
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, old)), now=NOW)
 
         assert got['block'] is True
@@ -145,7 +145,7 @@ class TestTheHourIsNotByteLimited:
                                  [('Bash', {'command': 'project_ai/bin/project_ai find "publish a page"'}, 2280)]
                                  + _bulky(3 * 1024 * 1024))
 
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Bash', {'command': "sed -i 's/a/b/' src/app.py"}, transcript), now=NOW)
 
         assert got['block'] is False and got['why'] == 'search happened'
@@ -155,7 +155,7 @@ class TestTheHourIsNotByteLimited:
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'ls'}, 60)])
 
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
 
         assert got['block'] is True
@@ -164,10 +164,10 @@ class TestTheHourIsNotByteLimited:
         """Tail growth does not cancel the window: a search half an hour ago is accepted, a search two hours ago — not."""
         transcript = _transcript(tmp_path, _bulky(3 * 1024 * 1024)
                                  + [('Bash', {'command': 'clacoto.tool_.tool_find "x"'},
-                                     gate.CLAUDE_HOOK_GATE_FIND_FIRST_WINDOW + 600),
+                                     gate.CLAUDE_HOOK_FIND_FIRST_WINDOW + 600),
                                     ('Bash', {'command': 'ls'}, 60)])
 
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
 
         assert got['block'] is True
@@ -175,10 +175,10 @@ class TestTheHourIsNotByteLimited:
     def test_window_too_deep_to_read_releases(self, tmp_path, monkeypatch):
         """⚠ Even at the tail ceiling the window edge was not reached — the gate lets go: holding what
         it did not see, it has no right to."""
-        monkeypatch.setattr(gate, 'CLAUDE_HOOK_GATE_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
+        monkeypatch.setattr(gate, 'CLAUDE_HOOK_FIND_FIRST_TAIL_MAX', 2 * 1024 * 1024)
         transcript = _transcript(tmp_path, _bulky(4 * 1024 * 1024) + [('Bash', {'command': 'ls'}, 60)])
 
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, transcript), now=NOW)
 
         assert got['block'] is False and 'window is not fully visible' in got['why']
@@ -186,64 +186,64 @@ class TestTheHourIsNotByteLimited:
 
 class TestItNeverBreaksWork:
     def test_prose_passes(self, tmp_path):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/README.md'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is False
 
     def test_no_transcript_passes(self):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             {'tool_name': 'Write', 'tool_input': {'file_path': '/p/a.py'}}, now=NOW)
 
         assert got['block'] is False
 
     def test_valve_passes(self, tmp_path, monkeypatch):
-        monkeypatch.setenv(gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS, '1')
-        got = claude_hook_gate_find_first_check(
+        monkeypatch.setenv(gate.CLAUDE_HOOK_FIND_FIRST_PASS, '1')
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is False
 
     def test_command_valve_passes_a_bash_call(self, tmp_path):
         """⚠ The prefix on the command itself: the hook's environment never sees it, the text does."""
-        got = claude_hook_gate_find_first_check(
-            _call('Bash', {'command': f'{gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS}=1 '
+        got = claude_hook_find_first_check(
+            _call('Bash', {'command': f'{gate.CLAUDE_HOOK_FIND_FIRST_PASS}=1 '
                                       'ssh prod docker exec app mysql -e "SELECT 1"'},
                   _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is False
-        assert gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS in got['why']
+        assert gate.CLAUDE_HOOK_FIND_FIRST_PASS in got['why']
 
 
 class TestItNamesTheReadyTool:
     """If the gate holds the road to a foreign machine — it is unkind not to say what to replace with."""
 
     def test_mysql_via_docker_shows_the_query_tool(self, tmp_path):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Bash', {'command': 'docker exec app mysql -e "SELECT 1"'},
                   _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is True
-        assert 'project_db "SELECT …" --env' in claude_hook_gate_find_first_format(got)
+        assert 'project_db "SELECT …" --env' in claude_hook_find_first_format(got)
 
     def test_code_block_adds_no_replacement(self, tmp_path):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Write', {'file_path': '/p/src/a.py'}, _transcript(tmp_path, EARLIER)), now=NOW)
 
         assert got['block'] is True and got['instead'] == ''
-        assert 'project_db' not in claude_hook_gate_find_first_format(got)
+        assert 'project_db' not in claude_hook_find_first_format(got)
 
     def test_ops_without_ready_tool_stays_generic(self, tmp_path):
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Bash', {'command': 'gh run list -L 3'}, _transcript(tmp_path, EARLIER)),
             now=NOW)
 
         assert got['block'] is True and got['instead'] == ''
-        assert 'tool_find' in claude_hook_gate_find_first_format(got)
+        assert 'tool_find' in claude_hook_find_first_format(got)
 
     def test_mysqldump_takes_no_bait(self, tmp_path):
         """A dump is not a query: forcing a query substitution is wrong, the line stays generic."""
-        got = claude_hook_gate_find_first_check(
+        got = claude_hook_find_first_check(
             _call('Bash', {'command': 'docker exec db mysqldump main > dump.sql'},
                   _transcript(tmp_path, EARLIER)), now=NOW)
 
@@ -281,4 +281,4 @@ def _call(tool: str, given: dict, transcript: str) -> dict:
 
 @pytest.fixture(autouse=True)
 def _no_valve(monkeypatch):
-    monkeypatch.delenv(gate.CLAUDE_HOOK_GATE_FIND_FIRST_PASS, raising=False)
+    monkeypatch.delenv(gate.CLAUDE_HOOK_FIND_FIRST_PASS, raising=False)

@@ -81,7 +81,7 @@ the NAME is bold 256-colour 208, the subject is bold white in quotes, the why is
 the command line with its arrow is base blue, and the `bad` badge is bold black on 211.
 Under `NO_COLOR` / `CLAUDE_RECIPE_SHOW_COLOR=0` there are no colours at all.
 
-`claude_hook_gate_answer(event, widget, agent_text, details='')` builds the hook answer out
+`claude_hook_answer(event, widget, agent_text, details='')` builds the hook answer out
 of the event, the three-line widget and the full text for the agent, by what Claude Code
 2.1.354 shows to whom: a `PreToolUse` deny puts the full text in `permissionDecisionReason`
 and the three lines in `systemMessage`; a `PostToolUse` puts the full text in

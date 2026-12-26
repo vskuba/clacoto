@@ -8,18 +8,18 @@ Search: shared temp gate, delete test roots, /tmp family delete, temp scratch ga
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_shared_tmp.py` protects the shared temp roots
+`src/clacoto/hook_/claude_hook/claude_hook_shared_tmp.py` protects the shared temp roots
 from a cleanup that reaches another session's live runs. The families are
 `clacoto-tests-sandbox-*` and `pytest-of-*`; the roots are `/tmp`, `/var/tmp` and the
 machine's `tempfile.gettempdir()`. The gate shows the session's own scratch instead of
 sweeping the shared one. Its note is a
-widget (`claude_hook_gate_shared_tmp_widget`) drawn plain by `widget_plain`.
+widget (`claude_hook_shared_tmp_widget`) drawn plain by `widget_plain`.
 
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_shared_tmp_test.py
-echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/clacoto-tests-sandbox-*"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_shared_tmp.py
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_shared_tmp_test.py
+echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/clacoto-tests-sandbox-*"}}' | PYTHONPATH=src:hooks:. python3 src/clacoto/hook_/claude_hook/claude_hook_shared_tmp.py
 ```
 
 On the hook card: event `PreToolUse`, matcher `Bash`, 100 ms, valve
@@ -65,7 +65,7 @@ It ends with the valve instruction
 The valve is read in both forms: the environment or a leading assignment on the command.
 The gate returns `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}` on a
 block. The shared valve and memory policy are in
-[`claude_hook_gate.md`](claude_hook_gate.md).
+[`claude_hook_policy.md`](claude_hook_policy.md).
 
 ## 4. Known problems
 
@@ -79,5 +79,5 @@ block. The shared valve and memory policy are in
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          1a5fea1b
-claude_hook_gate_shared_tmp 40ab9b8b
+claude_hook_shared_tmp 40ab9b8b
 -->

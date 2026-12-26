@@ -8,19 +8,19 @@ Search: code review gate, three code files checkpoint, PostToolUse review batch,
 
 ## 1. Purpose
 
-`src/clacoto/hook_/claude_hook/gate/claude_hook_gate_code_review.py` guards the code rules of
+`src/clacoto/hook_/claude_hook/claude_hook_code_review.py` guards the code rules of
 `docs/rule/code.md`: one functionality in one place, DDD/SOLID/GRASP and prefix names, Latin
 in names, privates below publics, dead code removed, overengineering removed, documentation
 current. One file is visible together with the edit; three files are more than one edit shows.
 The gate speaks once per batch of three unseen code files, at most three times per session
 per day. It stands after the write, so its answer is a remark, not a cancellation. Its
-checklist is built by `claude_hook_gate_code_review_widget` and drawn with `widget_plain`.
+checklist is built by `claude_hook_code_review_widget` and drawn with `widget_plain`.
 
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/gate/claude_hook_gate_code_review_test.py
-CLAUDE_GATE_CODE_REVIEW_PASS=1 python3 src/clacoto/hook_/claude_hook/gate/claude_hook_gate_code_review.py < event.json
+PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_code_review_test.py
+CLAUDE_GATE_CODE_REVIEW_PASS=1 python3 src/clacoto/hook_/claude_hook/claude_hook_code_review.py < event.json
 ```
 
 Its card declares `PostToolUse` with matcher `Write|Edit|MultiEdit`, a 100 ms budget
@@ -35,11 +35,11 @@ writes that took place, not attempts. The gate reads the session transcript tail
 rows), extracts code files touched by the edit tools in order, adds the current call's
 file, and subtracts the files already in the session's memory. Fewer than three unseen files: silent. Three or more: it raises the
 `asks` counter, records the batch in `seen`, and returns a block with the review text. The
-memory is the module constant `CLAUDE_HOOK_GATE_CODE_REVIEW_SEEN`
-(`~/.cache/claude_hook_gate_code_review_seen.json`), found through
-`claude_hook_gate_spot`, keyed by session id, with `{asks, seen, at}` living one day.
+memory is the module constant `CLAUDE_HOOK_CODE_REVIEW_SEEN`
+(`~/.cache/claude_hook_code_review_seen.json`), found through
+`claude_hook_policy_spot`, keyed by session id, with `{asks, seen, at}` living one day.
 Three questions per day
-(`CLAUDE_HOOK_GATE_CODE_REVIEW_ASKS`); after that it is silent.
+(`CLAUDE_HOOK_CODE_REVIEW_ASKS`); after that it is silent.
 
 Code suffixes are `.py`, `.pyi`, `.ipynb`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.tsx`, `.ts`,
 `.vue`, `.svelte`, `.php`, `.sql` and `.sh`. Prose and markup (`.md`, `.json`, `.html`) are
@@ -58,7 +58,7 @@ The text starts:
 `is seen together with the edit, three no longer read as a whole`
 
 It names the rules file, then says `Do not cancel the edit — it succeeded,` and
-`it must be looked at:`, lists up to six files (`CLAUDE_HOOK_GATE_CODE_REVIEW_SHOWN`, then
+`it must be looked at:`, lists up to six files (`CLAUDE_HOOK_CODE_REVIEW_SHOWN`, then
 `… and N more`), and asks what to check for the touched functionality. Items 1–6 cover:
 1. smeared functionality; 2. DDD/SOLID/GRASP and names; 3. dead code left by the edit;
 4. current documentation; 5. spelling; 6. overengineering. The remark ends with the instruction to give
@@ -81,9 +81,9 @@ either: it lists the files, the questions and the commands `code_.code_impact`,
 - The transcript tail holds 800 records. The `seen` list preserves earlier batches when the
   first files fall out of the window.
 - The valve is `CLAUDE_GATE_CODE_REVIEW_PASS`; the shared valve and memory rules are in
-  [`claude_hook_gate.md`](claude_hook_gate.md).
+  [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f0737e60
-claude_hook_gate_code_review b8c23298
+claude_hook_code_review b8c23298
 -->

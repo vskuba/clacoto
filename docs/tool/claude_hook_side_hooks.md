@@ -116,7 +116,7 @@ dispatcher also registers it as `show`.
   the session history.
 - The recipe cursor is per session, always under the default cache directory even when
   `TOOL_FIND_JOURNAL_FILE` moves the journal; deleting the cursor replays the recipes of the last hour.
-- The shared valve rules for gate hooks are in [`claude_hook_gate.md`](claude_hook_gate.md).
+- The shared valve rules for gate hooks are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          6a5d070e
