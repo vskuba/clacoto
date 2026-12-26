@@ -71,13 +71,13 @@ def test_four_hook_names_are_layer_origin_and_cancel_once_is_not_deny(tmp_path):
     model = _model(tmp_path, events)
     tools = next(s for s in model['sections'] if s['id'] == 'tools')
     agg = _tool_stats_aggregate(model, 'tools', model['days'])
-    assert agg['metrics']['gate_runs'] == 6
-    assert agg['metrics']['gate_failures'] == 1          # only the rc 70 hook run
-    assert agg['metrics']['gate_nonzero_exits'] == 3
-    meta = tools['items']['gates']
+    assert agg['metrics']['hook_runs'] == 6
+    assert agg['metrics']['hook_failures'] == 1          # only the rc 70 hook run
+    assert agg['metrics']['hook_nonzero_exits'] == 3
+    meta = tools['items']['hooks_run']
     assert set(meta) == {name for name, _ in names}
     assert all(one['origin'] == 'layer' for one in meta.values())
-    assert all(len(row) >= 3 for row in agg['items']['gates'].values())
+    assert all(len(row) >= 3 for row in agg['items']['hooks_run'].values())
 
 def _model(tmp_path, events):
     proj = tmp_path / 'proj'
