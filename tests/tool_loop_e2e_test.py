@@ -344,8 +344,9 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
         {'hook_event_name': 'Stop', 'session_id': 'u1', 'cwd': str(sb.project)},
         DAY1 + 25 * 60, 'u1')
     assert universal_probe.returncode == 2, universal_probe.stderr
-    assert 'project tool candidate' in universal_probe.stderr
-    assert 'create a project tool for' in universal_probe.stderr
+    universal_text = json.loads(universal_probe.stdout)['additionalContext']
+    assert 'project tool candidate' in universal_text
+    assert 'create a project tool for' in universal_text
     asks_file = sb.home / '.cache' / 'clacoto' / 'usage' / 'loop-asks.json'
     assert asks_file.exists() and 'u1' in json.loads(asks_file.read_text(encoding='utf-8'))['sessions']
     sb.settings({'loop.create_min_occurrences': 3, 'loop.create_min_sessions': 2,
@@ -420,7 +421,7 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
     primary = {'hook_event_name': 'Stop', 'session_id': 'p1', 'cwd': str(sb.project)}
     auto = sb.stop_offer(primary, DAY2 + 15 * 60, 'p1')
     assert auto.returncode == 2
-    auto_reason = auto.stderr
+    auto_reason = json.loads(auto.stdout)['additionalContext']
     assert '1 project tool candidate ready' in auto_reason
     assert ('create a project tool for grommet_saddle_tally directly, without asking'
             in auto_reason)
@@ -443,8 +444,9 @@ def test_the_whole_tool_loop_from_a_miss_to_a_found_and_run_tool(tmp_path, monke
         {'hook_event_name': 'Stop', 'session_id': 'k1', 'cwd': str(sb.project)},
         DAY2 + 16 * 60, 'k1')
     assert asked.returncode == 2
-    assert 'create a project tool for grommet_saddle_tally? yes / later / never' in asked.stderr
-    assert 'Ask the user first' in asked.stderr
+    asked_text = json.loads(asked.stdout)['additionalContext']
+    assert 'create a project tool for grommet_saddle_tally? yes / later / never' in asked_text
+    assert 'Ask the user first' in asked_text
     sb.settings({'loop.create_mode': 'auto'})
 
     # The throttle settings: interval, daily cap, minimum weight, quiet hours.
@@ -680,7 +682,7 @@ def test_threshold_seven_waits_for_the_seventh_miss(tmp_path, monkeypatch):
         {'hook_event_name': 'Stop', 'session_id': 't7', 'cwd': str(sb.project)},
         DAY1 + 12 * 60, 't7')
     assert late.returncode == 2, late.stderr
-    assert '1 project tool candidate ready' in late.stderr
+    assert '1 project tool candidate ready' in json.loads(late.stdout)['additionalContext']
 
 
 def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypatch):
@@ -724,7 +726,7 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
         {'hook_event_name': 'Stop', 'session_id': 'm1', 'cwd': str(sb.project)},
         DAY1 + 90 * 60, 'm1')
     assert asked.returncode == 2
-    reason = asked.stderr
+    reason = json.loads(asked.stdout)['additionalContext']
     assert 'universal tool candidate' in reason
     assert str(checkout) in reason
     assert 'create a universal tool' in reason
@@ -737,7 +739,7 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
         {'hook_event_name': 'Stop', 'session_id': 'm-auto', 'cwd': str(sb.project)},
         DAY1 + 100 * 60, 'm-auto')
     assert direct.returncode == 2
-    direct_reason = direct.stderr
+    direct_reason = json.loads(direct.stdout)['additionalContext']
     assert 'create a universal tool' in direct_reason
     assert 'directly, without asking' in direct_reason
     assert 'Create the universal (layer) tool directly' in direct_reason
@@ -755,11 +757,11 @@ def test_the_tool_loop_maintainer_mode_offers_universal_tools(tmp_path, monkeypa
         {'hook_event_name': 'Stop', 'session_id': 'm2', 'cwd': str(sb.project)},
         DAY1 + 120 * 60, 'm2')
     assert probe.returncode == 2
-    probe_reason = probe.stderr
+    probe_reason = json.loads(probe.stdout)['additionalContext']
     assert 'create a project tool for' in probe_reason
     assert 'universal tool candidate' not in probe_reason
     assert 'staying project-only' not in probe_reason
-    assert 'clacoto loop:' in probe_reason and 'does not exist' in probe_reason
+    assert 'clacoto loop:' in probe.stderr and 'does not exist' in probe.stderr
 
 
 def _retro_answer(query):

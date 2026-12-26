@@ -167,6 +167,7 @@ def claude_hook_cli(run, hook=None, event=None) -> int:
 
     if said:
         print(said, file=sys.stderr)
+        print(json.dumps(answer, ensure_ascii=False))
 
         return CLAUDE_HOOK_BLOCK
 

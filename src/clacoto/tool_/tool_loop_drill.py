@@ -496,7 +496,8 @@ def tool_loop_drill_verdict(ctx: dict, session_id: str = '') -> dict:
         return {'fired': False, 'reason': 'absent', 'detail': 'the creation hook answered nothing',
                 'message': ''}
     if isinstance(answer, dict) and answer.get('decision') == 'block':
-        message = str(answer.get('reason') or '')
+        # The agent text rides in `additionalContext`; `reason` is the three lines for the eye.
+        message = str(answer.get('additionalContext') or answer.get('reason') or '')
         return {'fired': True, 'reason': 'fired',
                 'detail': ' '.join(message.split())[:200], 'message': message}
     return {'fired': False, 'reason': 'silent', 'detail': 'the hook released the turn',

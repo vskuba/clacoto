@@ -177,7 +177,6 @@ def claude_hook_gate_tool_shadow_format(verdict) -> str:
     return widget_plain(_claude_hook_gate_tool_shadow_agent_widget(verdict))
 
 
-@lru_cache(maxsize=1)
 def _claude_hook_gate_tool_shadow_agent_widget(verdict) -> 'Widget':
     """The twin remark as the agent's text: the twin rows and the what-to-do as Text parts.
 

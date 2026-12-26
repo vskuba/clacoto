@@ -373,7 +373,8 @@ class TestCli:
         answer = {'permissionDecision': 'deny', 'permissionDecisionReason': 'no such path'}
         assert hook.claude_hook_cli(lambda event: answer, self.GATE) == hook.CLAUDE_HOOK_BLOCK
         said = capsys.readouterr()
-        assert 'no such path' in said.err and said.out == ''
+        assert 'no such path' in said.err
+        assert json.loads(said.out) == answer
 
     def test_the_valve_mutes_its_own_gate_only(self, monkeypatch, capsys):
         """With its env set a gate is not even called; a show ignores the valve — it stops nothing."""

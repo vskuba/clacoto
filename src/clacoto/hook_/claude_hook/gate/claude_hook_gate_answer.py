@@ -20,10 +20,10 @@ widget (`widget_message`) and the text for the agent, by what Claude Code
 
 `color=None` follows the NO_COLOR rule: no colours at all, the badge written as
 `[BADGE]`. No hook repeats this logic.
+
+The widget modules are imported inside the functions, not at the top, so a gate
+run by path without PYTHONPATH imports no more than before.
 """
-from clacoto.widget_.widget import Gap, Note, Widget
-from clacoto.widget_.widget_message import widget_message
-from clacoto.widget_.widget_terminal import widget_terminal
 
 
 def claude_hook_gate_answer(event: str, widget: 'Widget', agent_text: str,
@@ -31,6 +31,9 @@ def claude_hook_gate_answer(event: str, widget: 'Widget', agent_text: str,
     """The hook answer out of the event, the three-line widget and the agent text.
 
     Search: build the hook answer, PreToolUse deny answer, PostToolUse answer, Stop answer reason
+
+    The widget modules are imported here, not at the top, so a gate run by path
+    without PYTHONPATH imports no more than before.
 
     Args:
         event: `PreToolUse`, `PostToolUse` or `Stop` (the last is the default
@@ -43,6 +46,9 @@ def claude_hook_gate_answer(event: str, widget: 'Widget', agent_text: str,
     Returns:
         dict: the answer object of the event's shape (see the module docstring).
     """
+    from clacoto.widget_.widget import Gap, Note, Widget
+    from clacoto.widget_.widget_terminal import widget_terminal
+
     if event == 'PreToolUse':
         return {'permissionDecision': 'deny',
                 'permissionDecisionReason': agent_text,
@@ -64,6 +70,9 @@ def claude_hook_gate_answer_failure_widget(verdict) -> 'Widget':
 
     Search: hook failure message, broken hook widget, check was skipped
 
+    The widget module is imported here, not at the top, so a gate run by path
+    without PYTHONPATH imports no more than before.
+
     Args:
         verdict: the failure payload — `func` (the check's function name) and
             `error` (the `Type: message` line the dispatcher caught).
@@ -72,6 +81,8 @@ def claude_hook_gate_answer_failure_widget(verdict) -> 'Widget':
         Widget: the three-line message, state `failure`. The subject is the
         short hook name (`claude_hook_gate_deploy` → `deploy`).
     """
+    from clacoto.widget_.widget_message import widget_message
+
     verdict = verdict or {}
     short = str(verdict.get('func') or '')
     for prefix in ('claude_hook_gate_', 'claude_hook_'):

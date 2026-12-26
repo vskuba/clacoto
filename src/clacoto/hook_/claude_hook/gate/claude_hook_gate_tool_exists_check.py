@@ -205,8 +205,6 @@ def claude_hook_gate_tool_exists_check_format(verdict) -> str:
     return widget_plain(_claude_hook_gate_tool_exists_check_agent_widget(verdict))
 
 
-@lru_cache(maxsize=1)
-
 def _claude_hook_gate_tool_exists_check_agent_widget(verdict) -> 'Widget':
     """The duplication remark as the agent's text: the candidate block and the what-to-do.
 
