@@ -1,2 +1,2 @@
 # The search-refinement extra: the reranker and semantic top-up live in clacoto-tools.
-clacoto-tools[rerank]>=1.0.7,<2
+clacoto-tools[rerank]>=1.0.8,<2
