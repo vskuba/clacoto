@@ -211,7 +211,7 @@ row for every rule of that mode.
 `deploy_lint_test.py` holds one good case and at least one breaking case per rule.
 `test_every_rule_has_a_breaking_test` asserts that the rule-name set equals the `BREAKING`
 map, not that every failure path of a rule has its own test. The two real-release tests use the
-`deploy_ship_switch_test.py` helpers (`_use_real_release_env`) to build a real generation, a
+`deploy_ship_test_helpers.py` helpers (`_use_real_release_env`) to build a real generation, a
 port service, a timer, two releases so `previous` exists, and a git library in the list; the
 first asserts machine lint is `ok` with every machine rule decided, and the second starts from that
 release for the old-generation and missing-fact stops. The table is the one place a rule is
@@ -236,7 +236,7 @@ the status tests. The old `deploy_ship --audit` flag is gone: call `deploy_lint 
 * `tool/deploy_integrate.md` — bump and tag steps
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          80da2e7d
+page          4ff2eb85
 deploy_lint   05a17241
 deploy_lint_machine 3598ad1e
 deploy_lint_repo 187d10ec

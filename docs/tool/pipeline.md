@@ -3,7 +3,7 @@
 > One command does on a copy everything a release does before the switch, both halves at once,
 > and names every failure. Only a state with its mark is released.
 
-Search: check a release before releasing, release pipeline steps, add a release step, release mark
+Search: check a release before releasing, release switch pipeline, release pipeline steps, add a release step, release mark
 
 ## 1. Purpose and command
 
@@ -68,10 +68,12 @@ The tree is compared, not the commit: a landing picks commits anew and adds the 
 1. A file `pipeline_step_<name>.py` with `pipeline_step_<name>(run) -> str`: return one line for the
    report, raise `PipelineStop` to say no, with an optional reason code for the row; raise
    `PipelineSkip` with a reason and a line when the branch does not need the step, and the branch goes on.
-2. One line in `PIPELINE_RELEASE_STEPS` of `pipeline_release`: its name, half and function.
+2. One line in `PIPELINE_RELEASE_STEPS` of `pipeline_release` for the check, or in
+   `PIPELINE_SWITCH_STEPS` of `pipeline_switch` for the release: its name, branch and function.
 
-What the steps share stands in `PipelineRelease`; a step writes only its own fields. The design pattern
-`pipeline` of `.lekalo14/design_patterns.yaml` keeps the shape of the files.
+What the steps share stands in `PipelineRelease` for the check and `PipelineSwitch` for the release;
+a step writes only its own fields. The design pattern `pipeline` of `.lekalo14/design_patterns.yaml`
+keeps the shape of the files.
 
 ## 5. Known problems
 
@@ -81,7 +83,7 @@ What the steps share stands in `PipelineRelease`; a step writes only its own fie
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          39edee06
+page          14d93620
 pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified

@@ -1,15 +1,19 @@
-# The release check: a row of independent steps, each in a file of its own. A new step is a new file
-# `pipeline_step_<name>.py` and one line in the list of `pipeline_release.py`.
+# The release check and the release switch: a row of independent steps, each in a file of its own.
+# A new step is a new file `pipeline_step_<name>.py` and one line in the list of `pipeline_release.py`
+# or `pipeline_switch.py`.
 pipeline_list:
   description: The list of the steps of a release, in their order
-  files: "{home}/{package}/pipeline_/pipeline_release.py"
+  files:
+    - "{home}/{package}/pipeline_/pipeline_release.py"
+    - "{home}/{package}/pipeline_/pipeline_switch.py"
   code:
-    contain: ["PIPELINE_RELEASE_STEPS = (*", "PipelineStep(*", "*pipeline_run(*"]
+    contain: ["PIPELINE_*STEPS = (*", "PipelineStep(*", "*pipeline_run(*"]
 
 
 pipeline_step:
   description: One step of a release, it answers with a line or stops
   files: "{home}/{package}/pipeline_/pipeline_step_{step}.py"
+  except: "**/*_test.py"
   code:
     contain: ["def pipeline_step_{step}(run) -> str:", "*raise PipelineStop(*"]
     not_contain: ["*from clacoto.pipeline_.pipeline_step_*", "*from clacoto.pipeline_.pipeline_release*"]

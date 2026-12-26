@@ -5,7 +5,7 @@ Documentation: pipeline
 """
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_service_live import _ship_after_release_next
-from clacoto.pipeline_.pipeline import PipelineSkip
+from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
 
 def pipeline_step_cleanup(run) -> str:
@@ -33,6 +33,9 @@ def _ship_cleanup_generations(data_dir, payload, log):
             str(data_dir), previous=str(payload.get('previous') or ''))
     except Exception as bad:                         # noqa: BLE001 — cleanup never turns a green release red
         report = {'ok': False, 'error': str(bad) or type(bad).__name__}
+    if not isinstance(report, dict):
+        raise PipelineStop(
+            f'release cleanup returned {type(report).__name__}', reason='cleanup_failed')
     if report.get('ok') is not True:
         message = f'skipped: {report.get("error") or "unknown"}'
         log.write(f'# release cleanup {message}')
