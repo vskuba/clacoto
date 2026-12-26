@@ -113,7 +113,11 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 43  # 43: the hooks section carries `event_checks`, `event|hook` ->
+TOOL_STATS_MODEL_VERSION = 44  # 44: the gate words become hook words — `hooks` (verdict rows),
+                               #     `hooks_run` (run rows), `hook_runs`/`hook_failures`/
+                               #     `hook_nonzero_exits`, `hook_blocks`, `hook_groups`; the old
+                               #     keys ride one more release as aliases of the same values
+                               # 43: the hooks section carries `event_checks`, `event|hook` ->
                                #     [runs, ms, runs over the hook's own limit]
                                # 42: the report keeps value and change only: the target-threshold tables,
                                #     per-widget target keys, target references, the install override
@@ -277,9 +281,9 @@ TOOL_STATS_MODEL_VERSION = 43  # 43: the hooks section carries `event_checks`, `
                               #    build from the catalog floor its file stands on now (the inventory's
                               #    `clacoto.` addresses fold into the journal key space), not from the first
                               #    event; the Tools item map also lists born/changed tools that never ran
-                              #    (`never_run`, provenance from the git roots); core gates (a `gate` package
-                              #    in the run address) bucket apart — day `gates` rows and the
-                              #    `gate_runs`/`gate_failures` metrics, out of every tool count and rate;
+                              #    (`never_run`, provenance from the git roots); core hooks (a `gate` package
+                              #    in the run address) bucket apart — day `hooks_run` rows and the
+                              #    `hook_runs`/`hook_failures` metrics, out of every tool count and rate;
                               #    the 6–7 Dec bench burst (bare finds under the machinery's own module
                               #    label) reads synthetic (`origin: bench`), excluded like every other
                               #    probe; the guard-rail pages (second batch, 20.12): coverage keys by
@@ -515,6 +519,48 @@ def tool_stats_event_checks_count(journal: list) -> dict:
         else:
             counts['unmarked'] += 1
     return counts
+
+
+# The gate -> hook rename of the model keys, new key -> the old key that rides one more
+# release beside it, per section. The released dashboard reads the old keys; the alias
+# points at the SAME value (same dict, same number), so both names add up identically.
+# In the tools section the run rows are `hooks_run` (the rows count runs); in the hooks
+# and retro sections `hooks` is free, so the verdict and group rows are `hooks`.
+_TOOL_STATS_LEGACY_HOOK_KEYS = {
+    'tools': {'hooks_run': 'gates', 'hook_runs': 'gate_runs',
+              'hook_failures': 'gate_failures', 'hook_nonzero_exits': 'gate_nonzero_exits'},
+    'hooks': {'hooks': 'gates'},
+    'retro': {'hooks': 'gates', 'hook_blocks': 'gate_blocks', 'hook_groups': 'gate_groups'},
+}
+
+
+def _tool_stats_legacy_hook_keys(sections: list) -> None:
+    """Add the old `gate*` keys beside the new `hook*` keys, one release only.
+
+    Search: legacy hook keys aliases, gate keys alias model, old model keys one release.
+
+    The ONE place the model carries both words: every day×project bucket and the section's
+    `items` dict of the tools, hooks and retro sections get the old key pointing at the
+    same value as the new one, when the new one exists and the old one does not. Sections
+    and keys the table does not name (extension sections included) pass through untouched.
+    """
+    for section in sections:
+        mapping = _TOOL_STATS_LEGACY_HOOK_KEYS.get(str(section.get('id') or ''))
+        if not mapping:
+            continue
+
+        def _alias(mapping_in: dict) -> None:
+            if not isinstance(mapping_in, dict):
+                return
+            for new, old in mapping.items():
+                if new in mapping_in and old not in mapping_in:
+                    mapping_in[old] = mapping_in[new]
+
+        _alias(section.get('items'))
+        for by_proj in (section.get('data') or {}).values():
+            if isinstance(by_proj, dict):
+                for bucket in by_proj.values():
+                    _alias(bucket)
 
 
 def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root: str = '',
@@ -810,6 +856,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     # meta) run after the merge, extensions and data_first: a finisher may read the whole list.
     for _finish in day_run.finishers:
         _finish(sections, project_keys, day_list)
+    _tool_stats_legacy_hook_keys(sections)
     windows = tool_stats_base_windows(day_list, hour_slots, now)
     return {
         'version': TOOL_STATS_MODEL_VERSION,

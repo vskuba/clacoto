@@ -1097,7 +1097,7 @@ def test_model_hooks_verdicts_and_valves(tmp_path):
     assert m['denies'] == 2 and m['asks'] == 1 and m['cancel_once'] == 1 and m['valves'] == 1
     assert m['stray_events'] == 1
     # row: deny, ask, cancel, allow, valve, searched, converted, followed (data bug 7 widened it)
-    assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]
+    assert agg['items']['hooks']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]
     assert agg['items']['valve_names']['CLAUDE_HOOK_DEPLOY_PASS'] == [1]
     assert agg['items']['stray_facts']['reminder'] == [1]
 
@@ -1114,49 +1114,49 @@ def test_model_hooks_effectiveness_funnel(tmp_path):
                      if w['id'] == 'deny_pipe')
     assert [s['metric'] for s in deny_pipe['stages'] if 'metric' in s] == \
         ['denies', 'searched', 'followed', 'second_try']
-    # Data bug 7 (owner 20.12): the funnel counts stand on the GATE row, and every base gate
-    # declares what it asks for; the same gate's denies that were searched/converted/paid-for
+    # Data bug 7 (owner 20.12): the funnel counts stand on the HOOK row, and every base hook
+    # declares what it asks for; the same hook's denies that were searched/converted/paid-for
     # by its own ask no longer hide inside a day-only number.
-    g = _tool_stats_aggregate(model, 'hooks', model['days'])['items']['gates']
+    g = _tool_stats_aggregate(model, 'hooks', model['days'])['items']['hooks']
     assert g['find_first'] == [1, 0, 0, 0, 0, 1, 1, 1, 0]  # the search gate: searched and answered
     assert g['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]      # redirect: its tool never ran after the deny
     assert g['tool_exists'] == [0, 0, 1, 0, 0, 0, 0, 0, 0] # cancel-once is its own slot, not a deny
-    meta = next(s for s in model['sections'] if s['id'] == 'hooks')['items']['gates']
+    meta = next(s for s in model['sections'] if s['id'] == 'hooks')['items']['hooks']
     assert meta['find_first'] == {'asks': 'ask the search before acting', 'follow': 'search',
                                   'owner': 'clacoto', 'kind': 'search', 'budget_ms': 100,
                                   'cancel_once': False}
     assert meta['deploy']['follow'] == 'deploy_integrate' and meta['deploy']['kind'] == 'redirect'
 
 
-def test_hooks_page_names_gate_asks_and_puts_a_hook_block_under_denies(tmp_path):
-    """The ask column counts gate decisions with verdict=ask only — the creation hook's block is
+def test_hooks_page_names_hook_asks_and_puts_a_hook_block_under_denies(tmp_path):
+    """The ask column counts hook decisions with verdict=ask only — the creation hook's block is
     journaled deny/cancel-once and stands in the loop row's Denies / Cancel-once, never as an
     ask; the column label, the table info and the notes say so."""
     model = _model_j(tmp_path)
     hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
     table = next(w for w in hooks['widgets'] if w.get('id') == 'gates_table')
-    assert {'label': 'Gate asks', 'key': 1} in table['columns']
+    assert {'label': 'Hook asks', 'key': 1} in table['columns']
     assert not any(c.get('label') == 'Asks' for c in table['columns'])
     assert 'verdict=ask' in table['info'] and 'loop' in table['info']
     assert 'cancel-once' in table['info'] and 'Denies' in table['info']
     notes = next(w for w in hooks['widgets'] if w.get('id') == 'hooks_notes')
     assert any('verdict=ask' in line and 'loop' in line for line in notes['lines'])
 
-    def gate(name, verdict, t):
+    def decision(name, verdict, t):
         return {'v': 1, 't': t, 'kind': 'gate.decision', 'session': 's1', 'project': 'proj',
                 'cwd': str(tmp_path / 'proj'),
                 'payload': {'gate': name, 'verdict': verdict, 'event': 'Stop', 'key': '',
                             'valve_used': ''}}
 
     journal = _write(tmp_path, 'loop_journal.jsonl', [
-        gate('loop', 'deny', NOW - 300),
-        gate('loop', 'cancel_once', NOW - 200),
-        gate('loop', 'second_try', NOW - 100)])
+        decision('loop', 'deny', NOW - 300),
+        decision('loop', 'cancel_once', NOW - 200),
+        decision('loop', 'second_try', NOW - 100)])
     model = _model_j(tmp_path, journal_path=journal)
     agg = _tool_stats_aggregate(model, 'hooks', model['days'])
     # model 34: a cancel-once is the gate's one cancel, not a deny — it never joins slot 0.
-    assert agg['items']['gates']['loop'][:3] == [1, 0, 1]     # deny, ask, cancel-once
-    assert agg['items']['gates']['loop'][8] == 1              # the second try, its own slot
+    assert agg['items']['hooks']['loop'][:3] == [1, 0, 1]     # deny, ask, cancel-once
+    assert agg['items']['hooks']['loop'][8] == 1              # the second try, its own slot
     assert agg['metrics'].get('asks', 0) == 0
     assert agg['metrics']['second_try'] == 1
 
@@ -1563,12 +1563,12 @@ def test_model_origin_reads_the_current_floor_for_bare_run_names(tmp_path):
     assert m['runs'] == 2 and m['layer_runs'] == 2 and m.get('project_runs', 0) == 0
 
 
-def test_model_core_gates_run_apart_from_tools(tmp_path):
+def test_model_core_hooks_run_apart_from_tools(tmp_path):
     """Data bug 5: a module address that runs through a `gate` package is hook machinery.
 
     The waiter and the shadow processes of the hook chain are not tools a person picks: their
-    runs bucket in a separate `gates` day map and item meta, and stand out of the tool totals,
-    the rates and the roster the change bar and the All-tools table read."""
+    runs bucket in a separate `hooks_run` day map and item meta, and stand out of the tool
+    totals, the rates and the roster the change bar and the All-tools table read."""
     usage = _write(tmp_path, 'usage.jsonl', [
         {'t': NOW - 7200, 'kind': 'run', 'project': 'proj', 'session': 's1',
          'cwd': str(tmp_path / 'proj'), 'name': 'claude_toy.gate.claude_toy_gate_waiter',
@@ -1587,23 +1587,23 @@ def test_model_core_gates_run_apart_from_tools(tmp_path):
     agg = _tool_stats_aggregate(model, 'tools', model['days'])
     assert agg['metrics']['runs'] == 1 and agg['metrics']['failures'] == 0     # the tool count
     # rc 1 is an expected gate answer, not a crash (model 34): failures 0, non-zero exits 1.
-    assert agg['metrics']['gate_runs'] == 2 and agg['metrics']['gate_failures'] == 0
-    assert agg['metrics']['gate_nonzero_exits'] == 1
+    assert agg['metrics']['hook_runs'] == 2 and agg['metrics']['hook_failures'] == 0
+    assert agg['metrics']['hook_nonzero_exits'] == 1
     assert set(agg['items']['tools']) == {'tool_.tool_stats'}                  # the roster
     shadow = 'claude_hook.gate.claude_hook_tool_shadow'
-    assert agg['items']['gates'][shadow] == [1, 0, 1]
-    assert agg['items']['gates']['claude_toy.gate.claude_toy_gate_waiter'] == [1, 0, 0]
-    gmeta = tools['items']['gates']
-    assert set(gmeta) == {shadow, 'claude_toy.gate.claude_toy_gate_waiter'}
-    assert all('origin' in one and 'run_first' in one for one in gmeta.values())
+    assert agg['items']['hooks_run'][shadow] == [1, 0, 1]
+    assert agg['items']['hooks_run']['claude_toy.gate.claude_toy_gate_waiter'] == [1, 0, 0]
+    hmeta = tools['items']['hooks_run']
+    assert set(hmeta) == {shadow, 'claude_toy.gate.claude_toy_gate_waiter'}
+    assert all('origin' in one and 'run_first' in one for one in hmeta.values())
     # Item 10: even the legacy gate addresses are core hook machinery, never a project tool.
-    assert all(one['origin'] == 'layer' for one in gmeta.values())
+    assert all(one['origin'] == 'layer' for one in hmeta.values())
     # the Overview tool counts read the same exclusion
     ov = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
     assert ov['runs'] == 1 and ov['failures'] == 0
     # the page has a declared place for the collapsed group
     widget = next(w for w in tools['widgets'] if w['id'] == 'core_gates')
-    assert widget['type'] == 'table' and widget['items'] == 'gates'
+    assert widget['type'] == 'table' and widget['items'] == 'hooks_run'
     assert 'core_gates' in tools['layout']['below']
 
 

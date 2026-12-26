@@ -16,11 +16,10 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
      'description': 'Hook fires, hook denies, valves and event timings',
      # The guard-rail redesign (owner 21.12, dashboard-ux/hooks): the page answers "does the
      # wall work?" — a deny that changes nothing is the failure mode, so the first tile is
-     # FOLLOWED (the gate's own rule applied), not "a search happened somewhere".
+     # FOLLOWED (the hook's own rule applied), not "a search happened somewhere".
      'no_area_titles': True,
      'loop': {'steps': [{'n': '1', 'label': 'A need'}, {'n': '3', 'label': 'Outcome memory'}],
-              'parts': [{'label': 'hooks & gates', 'kind': 'core'},
-                        {'label': 'plugin gates', 'kind': 'plugin'},
+              'parts': [{'label': 'hooks', 'kind': 'core'},
                         {'label': 'plugin hooks', 'kind': 'plugin'}]},
      'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['denies_day'],
                 'below': ['deny_pipe', 'gates_table', 'events_day', 'events_table',
@@ -49,25 +48,25 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
          'clear': 'All clear',
          'rules': [
             {'id': 'followed', 'tile': 'denies_followed', 'page': 'hooks',
-             'short': 'gates block without effect', 'num': 'followed', 'den': 'denies',
-             'text': 'of {d} gate denies only {t} did what the gate asked',
-             'clear': 'gate denies: {t} of {d} followed',
-             'culprits': [{'items': 'gates', 'slot': 0, 'label': 'Top gates',
+             'short': 'hooks block without effect', 'num': 'followed', 'den': 'denies',
+             'text': 'of {d} hook denies only {t} did what the hook asked',
+             'clear': 'hook denies: {t} of {d} followed',
+             'culprits': [{'items': 'hooks', 'slot': 0, 'label': 'Top hooks',
                            'extra_slot': 7, 'extra': '{e} followed'}]},
             {'id': 'valve', 'tile': 'valve_after_deny', 'page': 'hooks',
              'short': 'a valve right after a deny', 'metric': 'valve_after_deny',
-             'text': '{t} valve release(s) came minutes after a deny of the same gate — the '
-                     'gate was stepped around, not heeded',
+             'text': '{t} valve release(s) came minutes after a deny of the same hook — the '
+                     'hook was stepped around, not heeded',
              'clear': 'no valve was used right after a deny'},
             {'id': 'stray', 'page': 'hooks', 'short': 'stray-file facts',
              'metric': 'stray_events', 'amber_any': 1,
              'text': '{t} stray-file facts: writes landing outside any project folder',
              'clear': 'no stray-file facts in this window'}]},
-        # Denies split by what the gate ASKS (search / redirect / retry / undeclared): the
+        # Denies split by what the hook ASKS (search / redirect / retry / undeclared): the
         # stack shows which kind of wall is doing the blocking; `followed` rides the tooltip.
-        {'type': 'timeseries', 'id': 'denies_day', 'title': 'Denies per day by gate kind',
+        {'type': 'timeseries', 'id': 'denies_day', 'title': 'Denies per day by hook kind',
          'style': 'stack', 'empty': True,
-         'series_by': {'items': 'gates', 'slot': 0, 'meta': 'kind',
+         'series_by': {'items': 'hooks', 'slot': 0, 'meta': 'kind',
                        'order': ['search', 'redirect', 'retry', 'undeclared', 'plugin']},
          'tip_extra': {'metric': 'followed', 'label': 'followed'},
          'totals': [{'label': 'Denies', 'metric': 'denies', 'delta': 'pct'},
@@ -78,19 +77,19 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
         {'type': 'stagepipe', 'id': 'deny_pipe', 'title': 'What happens after a deny',
          'stages': [{'label': 'Denied', 'metric': 'denies'},
                     {'label': 'Searched within 10 min', 'metric': 'searched'},
-                    {'label': 'Followed the gate', 'metric': 'followed'},
+                    {'label': 'Followed the hook', 'metric': 'followed'},
                     {'label': 'Second try passes', 'metric': 'second_try'}],
-         'note': 'searching is the RIGHT answer only for a search gate; "Followed" applies '
-                 'each gate’s own declared rule — delegate, wait and deploy ask for their '
+         'note': 'searching is the RIGHT answer only for a search hook; "Followed" applies '
+                 'each hook’s own declared rule — delegate, wait and deploy ask for their '
                  'own action'},
-        {'type': 'table', 'id': 'gates_table', 'title': 'Gates', 'items': 'gates',
+        {'type': 'table', 'id': 'gates_table', 'title': 'Hooks', 'items': 'hooks',
          'groups': 'kind',
-         'info': 'grouped by what the gate asks the agent to do · Asks counts gate decisions '
-                 'with verdict=ask only; a hook block (the loop gate) is journaled as a '
+         'info': 'grouped by what the hook asks the agent to do · Asks counts hook decisions '
+                 'with verdict=ask only; a hook block (the loop hook) is journaled as a '
                  'deny or a cancel-once — the deny reads under Denies, the cancel-once '
                  'under Cancel-once (a cancel is not a deny), never under Asks',
-         'columns': [{'label': 'Gate', 'key': 'key'},
-                     {'label': 'Gate asks', 'key': 1},
+         'columns': [{'label': 'Hook', 'key': 'key'},
+                     {'label': 'Hook asks', 'key': 1},
                      {'label': 'Denies', 'key': 0, 'delta': True},
                      {'label': 'Cancel-once', 'key': 2, 'phone_hide': True},
                      {'label': 'Valves', 'key': 4},
@@ -115,19 +114,19 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
                  '×n badge counts how many times over the budget the check runs'},
         {'type': 'bar', 'id': 'valves_bar', 'title': 'Valves used', 'items': 'valve_names',
          'value': 0, 'top': 10},
-        {'type': 'table', 'id': 'stray_table', 'title': 'Stray-file gate facts',
+        {'type': 'table', 'id': 'stray_table', 'title': 'Stray-file hook facts',
          'items': 'stray_facts', 'columns': [{'label': 'Fact', 'key': 'key'},
                                              {'label': 'Count', 'key': 0}]},
         {'type': 'list', 'id': 'hooks_notes', 'title': 'How to read this', 'lines': [
-            'Denies followed applies the gate’s own declared rule, so a delegate-ask deny '
+            'Denies followed applies the hook’s own declared rule, so a delegate-ask deny '
             'is followed when the delegation happened, not when someone searched',
             'Searched within 10 min is shown as the sub-line only: it is the right measure '
-            'for search gates, the wrong promise for the rest',
-            'Asks counts gate decisions with verdict=ask only; a hook block (the creation '
-            'loop gate) is journaled as a deny or a cancel-once (a cancel is not a deny) '
+            'for search hooks, the wrong promise for the rest',
+            'Asks counts hook decisions with verdict=ask only; a hook block (the creation '
+            'loop hook) is journaled as a deny or a cancel-once (a cancel is not a deny) '
             '— it reads in the loop row under Denies or Cancel-once, never under Asks',
             'Valve right after a deny: an allow released within 10 min of a deny of the same '
-            'gate in the same session — the false-positive signal the owner asked to see',
+            'hook in the same session — the false-positive signal the owner asked to see',
             'Budgets: checks are measured against the budget the registry declares; p50/p95 '
             'are nearest-rank quantiles over the milliseconds of the window; record-cap cuts '
             'count checks stopped over the record ceiling',

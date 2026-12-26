@@ -21,7 +21,7 @@ from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_is_crash
 TOOL_STATS_SEARCHLOG_ROW_LEN = 1 + len(TOOL_FIND_OUTCOME_KINDS) + 1
 
 # The effectiveness window: a deny converted by a search (and then a pass) within these minutes.
-TOOL_STATS_GATE_WINDOW_MIN = 10
+TOOL_STATS_HOOK_WINDOW_MIN = 10
 
 # A deploy run of the LEGACY journal rows: consecutive `deploy.integrate` step events of one
 # repo within this gap are one run. Steps written since 20.12 carry the writer's own `run` id
@@ -87,9 +87,9 @@ def _tool_stats_search_confidence(event: dict) -> tuple:
     return 'unknown', None
 
 def _tool_stats_is_hook(key: str) -> bool:
-    """Data bug 5: a core gate is hook machinery, not a tool.
+    """Data bug 5: a core hook is hook machinery, not a tool.
 
-    Search: gate not a tool, core gates separated, hook machinery module shape.
+    Search: hook not a tool, core hooks separated, hook machinery module shape.
 
     The kind comes from the record (`CLACOTO_HOOK_CHECKS`), not from the name: a run address
     whose module stem is a gate record — `claude_hook.claude_hook_deploy` after the rename —
@@ -101,13 +101,13 @@ def _tool_stats_is_hook(key: str) -> bool:
     parts = str(key or '').split('.')
     if len(parts) < 2:
         return False
-    if _tool_stats_gate_record(parts[-1]):
+    if _tool_stats_hook_record(parts[-1]):
         return True
     return 'gate' in parts[:-1] or parts[-1].startswith('claude_hook_gate_')
 
 
-def _tool_stats_gate_record(stem: str) -> bool:
-    """Whether a module stem is a gate in `CLACOTO_HOOK_CHECKS` — `kind` or a `kind_by_event`."""
+def _tool_stats_hook_record(stem: str) -> bool:
+    """Whether a module stem is a hook in `CLACOTO_HOOK_CHECKS` — `kind` or a `kind_by_event`."""
     try:
         from clacoto.clacoto.clacoto_hook import CLACOTO_HOOK_CHECKS  # noqa: PLC0415
     except Exception:                # noqa: BLE001 — no registry, the name shape decides alone
@@ -251,26 +251,26 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             fail = 1 if tool_usage_is_crash(rc, (exit_crash_codes or {}).get(key, ())) else 0
             nonzero = 1 if rc else 0
             sec = float(event.get('sec') or 0)
-            gate_machinery = _tool_stats_is_hook(key)
-            # Item 10: gate origins come from the core gate machinery, not from an address the
-            # catalog never knew (`claude_.hook.gate.…`, `claude_toy.gate.…` are all core gates).
-            side = 'layer' if gate_machinery else classify(raw, key)
-            if gate_machinery:
-                # Data bug 5: a core gate is hook machinery, not a tool — it runs apart, in its
+            hook_machinery = _tool_stats_is_hook(key)
+            # Item 10: hook origins come from the core hook machinery, not from an address the
+            # catalog never knew (`claude_.hook.gate.…`, `claude_toy.gate.…` are all core hooks).
+            side = 'layer' if hook_machinery else classify(raw, key)
+            if hook_machinery:
+                # Data bug 5: a core hook is hook machinery, not a tool — it runs apart, in its
                 # own item map and day metrics, out of the tool counts, rates and the roster.
-                gmeta = items['tools'].setdefault('gates', {})
-                grow = gmeta.get(key)
-                if grow is None:
-                    gmeta[key] = {'origin': side, 'run_first': t}
+                hmeta = items['tools'].setdefault('hooks_run', {})
+                hrow = hmeta.get(key)
+                if hrow is None:
+                    hmeta[key] = {'origin': side, 'run_first': t}
                 else:
-                    if t < grow.get('run_first', t):
-                        grow['run_first'] = t
-                    grow['origin'] = side      # the current floor, like every other origin here
+                    if t < hrow.get('run_first', t):
+                        hrow['run_first'] = t
+                    hrow['origin'] = side      # the current floor, like every other origin here
                 gtb = _tool_stats_slot(data['tools'], day, proj)
-                gtb['gate_runs'] = gtb.get('gate_runs', 0) + 1
-                gtb['gate_failures'] = gtb.get('gate_failures', 0) + fail
-                gtb['gate_nonzero_exits'] = gtb.get('gate_nonzero_exits', 0) + nonzero
-                gk = gtb.setdefault('gates', {}).setdefault(key, [0, 0, 0])
+                gtb['hook_runs'] = gtb.get('hook_runs', 0) + 1
+                gtb['hook_failures'] = gtb.get('hook_failures', 0) + fail
+                gtb['hook_nonzero_exits'] = gtb.get('hook_nonzero_exits', 0) + nonzero
+                gk = gtb.setdefault('hooks_run', {}).setdefault(key, [0, 0, 0])
                 gk[0] += 1
                 gk[1] += fail
                 gk[2] += nonzero
@@ -445,18 +445,18 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                                 root: str = '', aliases: dict | None = None,
                                 recipe_show_keys: set | None = None,
                                 bucket_key=None) -> None:
-    """Fill the hooks & gates and deploy/integrate sections from the unified event journal.
+    """Fill the hooks and deploy/integrate sections from the unified event journal.
 
-    Search: bucket hook timings and gate decisions per day, gate effectiveness funnel,
+    Search: bucket hook timings and hook decisions per day, hook effectiveness funnel,
     deploy integrate runs per repo, land count
 
     `hook.timing` gives fires per event and per check, the p50/p95 duration lists, budget overruns
     and record-cap cuts; `hook.decision` gives the verdicts, the valves and the effectiveness funnel
     (a deny → a `find.show` search in the same session within 10 min → the same action passes) —
-    the funnel counts `searched`/`converted` and the per-gate `followed` on the gate's own row:
-    each gate declares what it ASKS (`clacoto_hook.CLACOTO_HOOK_CHECKS`, 'asks'/'follow'), and a
+    the funnel counts `searched`/`converted` and the per-hook `followed` on the hook's own row:
+    each hook declares what it ASKS (`clacoto_hook.CLACOTO_HOOK_CHECKS`, 'asks'/'follow'), and a
     deny counts followed when within the window the session answered THAT ask (searched, ran the
-    tool the gate redirects to, or passed the retried action);
+    tool the hook redirects to, or passed the retried action);
     `hook.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
     steps within the gap) with per-step pass/fail and the land count. Funnel metrics bucket by the
     deny's day; deploy runs by the run's first step day, steps by their own day. A journal event
@@ -476,7 +476,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     recipe_show_keys = recipe_show_keys or set()
     try:
         from clacoto.clacoto.clacoto_hook import CLACOTO_HOOK_CHECKS  # noqa: PLC0415
-    except Exception:  # noqa: BLE001 — the gate declarations are context; the page stands without them
+    except Exception:  # noqa: BLE001 — the hook declarations are context; the page stands without them
         CLACOTO_HOOK_CHECKS = {}
     try:
         from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_valve_names  # noqa: PLC0415
@@ -606,7 +606,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             pair[1] = round(pair[1] + float(ms), 1)
             pair[2] += 1 if cmeta['budget_ms'] and float(ms) > cmeta['budget_ms'] else 0
 
-    denies = []  # (t, session, gate, key, proj, day, gate row) — the row feeds the per-gate funnel
+    denies = []  # (t, session, hook, key, proj, day, hook row) — the row feeds the per-hook funnel
     allows_by_session: dict = {}
     for event in decisions:
         t = float(event.get('t') or 0)
@@ -615,7 +615,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         if proj is None:
             proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
-        gate = str(payload.get('hook') or '') or '(unknown)'
+        hook = str(payload.get('hook') or '') or '(unknown)'
         verdict = str(payload.get('verdict') or '')
         key = str(payload.get('key') or '')
         valve = str(payload.get('valve_used') or '')
@@ -626,47 +626,47 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         bucket = _tool_stats_slot(hooks, day, proj)
         # Row: [deny, ask, cancel_once, allow, valve, searched, converted, followed] —
         # the last three ride the funnel below (data bug 7: the funnel was per day×project
-        # only, never per gate; owner 20.12: each gate declares what it ASKS, `followed`
-        # measures exactly that ask, gate by gate).
-        grow = bucket.setdefault('gates', {}).setdefault(gate, [0, 0, 0, 0, 0, 0, 0, 0, 0])
-        if gate not in hitems.setdefault('gates', {}):
-            spec = CLACOTO_HOOK_CHECKS.get(gate) or {}
+        # only, never per hook; owner 20.12: each hook declares what it ASKS, `followed`
+        # measures exactly that ask, hook by hook).
+        hrow = bucket.setdefault('hooks', {}).setdefault(hook, [0, 0, 0, 0, 0, 0, 0, 0, 0])
+        if hook not in hitems.setdefault('hooks', {}):
+            spec = CLACOTO_HOOK_CHECKS.get(hook) or {}
             follow_spec = str(spec.get('follow') or '')
             kind = ('search' if follow_spec == 'search' else
                     'retry' if follow_spec == 'retry' else
                     'redirect' if follow_spec else 'undeclared')
-            hitems['gates'][gate] = ({'asks': str(spec.get('asks') or ''),
+            hitems['hooks'][hook] = ({'asks': str(spec.get('asks') or ''),
                                       'follow': follow_spec,
                                       'owner': 'clacoto',
                                       'kind': kind,
                                       'budget_ms': spec.get('budget_ms'),
                                       'cancel_once': bool(spec.get('cancel_once'))}
                                      if spec else {'kind': 'plugin'})
-        # Item 10 (model 34): `cancel_once` is the gate's one cancel of an episode, not a deny.
+        # Item 10 (model 34): `cancel_once` is the hook's one cancel of an episode, not a deny.
         # It has its own metric/row slot and never enters the deny funnel (a cancel is not an
         # ask the agent has to answer with a search or a retry).
         if verdict == 'deny':
             bucket['denies'] = bucket.get('denies', 0) + 1
-            grow[0] += 1
-            denies.append((t, session, gate, key, proj, day, grow))
+            hrow[0] += 1
+            denies.append((t, session, hook, key, proj, day, hrow))
         elif verdict == 'cancel_once':
             bucket['cancel_once'] = bucket.get('cancel_once', 0) + 1
-            grow[2] += 1
+            hrow[2] += 1
         elif verdict == 'second_try':
             bucket['second_try'] = bucket.get('second_try', 0) + 1
-            grow[8] += 1
+            hrow[8] += 1
         elif verdict == 'ask':
             bucket['asks'] = bucket.get('asks', 0) + 1
-            grow[1] += 1
+            hrow[1] += 1
         elif verdict == 'allow':
-            grow[3] += 1
+            hrow[3] += 1
             if valve:
                 bucket['valves'] = bucket.get('valves', 0) + 1
-                grow[4] += 1
+                hrow[4] += 1
                 vrow = bucket.setdefault('valve_names', {}).setdefault(valve, [0])
                 vrow[0] += 1
                 hitems.setdefault('valve_names', {}).setdefault(valve, {})
-            allows_by_session.setdefault(session, []).append((t, gate, key, valve))
+            allows_by_session.setdefault(session, []).append((t, hook, key, valve))
 
     for event in stray:
         t = float(event.get('t') or 0)
@@ -745,8 +745,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         lst.sort(key=lambda row: row[0])
     for lst in allows_by_session.values():
         lst.sort(key=lambda row: row[0])
-    window = TOOL_STATS_GATE_WINDOW_MIN * 60
-    for t, session, gate, key, proj, day, grow in denies:
+    window = TOOL_STATS_HOOK_WINDOW_MIN * 60
+    for t, session, hook, key, proj, day, hrow in denies:
         bucket = _tool_stats_slot(hooks, day, proj)
         search = None
         for st, hits in shows_by_session.get(session, []):
@@ -758,15 +758,15 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             break
         if search:
             bucket['searched'] = bucket.get('searched', 0) + 1
-            grow[5] += 1
+            hrow[5] += 1
             st, hits = search
             converted = False
-            for at, agate, akey, _valve in allows_by_session.get(session, []):
+            for at, ahook, akey, _valve in allows_by_session.get(session, []):
                 if at <= st:
                     continue
                 if at > st + window:
                     break
-                if agate == gate and akey == key:
+                if ahook == hook and akey == key:
                     converted = True
                     break
             if not converted and hits:
@@ -780,25 +780,25 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                         break
             if converted:
                 bucket['converted'] = bucket.get('converted', 0) + 1
-                grow[6] += 1
-        # Data bug 7: the deny is followed per GATE, by what that gate asked for. A search gate
-        # is answered by the search itself; a redirect gate by a clean run of the tool it names
-        # inside the window; a retry gate by the same action passing after the deny. A gate with
-        # no declared follow (a plugin gate until its owner declares one) is not measured — the
+                hrow[6] += 1
+        # Data bug 7: the deny is followed per HOOK, by what that hook asked for. A search hook
+        # is answered by the search itself; a redirect hook by a clean run of the tool it names
+        # inside the window; a retry hook by the same action passing after the deny. A hook with
+        # no declared follow (a plugin hook until its owner declares one) is not measured — the
         # row stays 0 and the item meta says `follow: ''`; the page must read it as silence.
-        follow = str(CLACOTO_HOOK_CHECKS.get(gate, {}).get('follow') or '')
+        follow = str(CLACOTO_HOOK_CHECKS.get(hook, {}).get('follow') or '')
         if follow == 'search':
             if search:
-                grow[7] += 1
+                hrow[7] += 1
                 bucket['followed'] = bucket.get('followed', 0) + 1
         elif follow == 'retry':
-            for at, agate, akey, _valve in allows_by_session.get(session, []):
+            for at, ahook, akey, _valve in allows_by_session.get(session, []):
                 if at <= t:
                     continue
                 if at > t + window:
                     break
-                if agate == gate and akey == key:
-                    grow[7] += 1
+                if ahook == hook and akey == key:
+                    hrow[7] += 1
                     bucket['followed'] = bucket.get('followed', 0) + 1
                     break
         elif follow:
@@ -812,18 +812,18 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                     ran = True
                     break
             if not ran and follow == 'tool_find' and search:
-                # The confirmation command the outcome gate hands out IS a `cct find --note`
+                # The confirmation command the outcome hook hands out IS a `cct find --note`
                 # call; its show line answers the ask even when the run line is absent.
                 ran = True
             if ran:
-                grow[7] += 1
+                hrow[7] += 1
                 bucket['followed'] = bucket.get('followed', 0) + 1
-        for at, agate, _akey, valve in allows_by_session.get(session, []):
+        for at, ahook, _akey, valve in allows_by_session.get(session, []):
             if at <= t:
                 continue
             if at > t + window:
                 break
-            if valve and agate == gate:
+            if valve and ahook == hook:
                 bucket['valve_after_deny'] = bucket.get('valve_after_deny', 0) + 1
                 break
 
