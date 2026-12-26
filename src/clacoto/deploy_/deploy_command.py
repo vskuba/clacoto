@@ -194,13 +194,19 @@ Search: shared deploy helper env for python, shared deploy deploy_command_env_fo
     return env
 
 def deploy_command_first_line(text: str) -> str:
-    """The first non-empty line of a multi-line failure — enough for a table cell."""
+    """The first non-empty line of a multi-line failure — enough for a table cell.
+
+    Search: first line of a failure, error tail for a row, first non-empty line.
+    """
     return next((one.strip() for one in str(text).splitlines() if one.strip()), str(text))
 
 
 
 def deploy_command_step_row(res, step, started, result, detail='', reason='', error=''):
-    """Append one integration row: result, seconds rounded to two, error capped at 200 chars."""
+    """Append one integration row: result, seconds rounded to two, error capped at 200 chars.
+
+    Search: append an integration step row, step result row, record a check result.
+    """
     row = {'step': step, 'result': result, 'sec': round(time.monotonic() - started, 2),
            'detail': detail or '', 'reason': reason or '', 'error': (error or '')[:DEPLOY_COMMAND_ERROR_CHARS]}
     res['steps'].append(row)
@@ -210,7 +216,10 @@ def deploy_command_step_row(res, step, started, result, detail='', reason='', er
 
 
 def deploy_command_phase(res, name: str, fn, *args) -> None:
-    """Run one phase; a refusal becomes a `fail` row before it stops the run."""
+    """Run one phase; a refusal becomes a `fail` row before it stops the run.
+
+    Search: run a phase with a fail row, phase wrapper, step phase error row.
+    """
     started = time.monotonic()
     try:
         fn(*args)
@@ -221,12 +230,18 @@ def deploy_command_phase(res, name: str, fn, *args) -> None:
 
 
 def deploy_command_step_run(argv: list, cwd: Path, env: dict) -> tuple:
-    """One check command through the shared runner; timeout stays a failure with its output."""
+    """One check command through the shared runner; timeout stays a failure with its output.
+
+    Search: run a check command, run a suite step, check command with timeout.
+    """
     return _check_run(argv, cwd, env)
 
 
 def deploy_command_step_timeout() -> float:
-    """The check timeout setting; a wrapper leaves the private hook patchable."""
+    """The check timeout setting; a wrapper leaves the private hook patchable.
+
+    Search: check timeout seconds, suite timeout setting, check command ceiling.
+    """
     return _deploy_integrate_check_timeout()
 
 

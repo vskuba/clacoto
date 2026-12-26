@@ -38,7 +38,10 @@ Search: shared deploy helper commit env, shared deploy deploy_git_commit_env."""
     return env
 
 def deploy_git_pick_env(wt: str, profile: dict) -> dict:
-    """The cherry-pick environment: the profile identity as committer when it is set."""
+    """The cherry-pick environment: the profile identity as committer when it is set.
+
+    Search: cherry-pick environment, pick committer identity, profile identity for picks.
+    """
     env = dict(os.environ)
     email = str(profile.get('identity_email') or '').strip()
     if email:
