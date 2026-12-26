@@ -679,6 +679,8 @@ def _prune_branch(path: Path) -> bool:
     if path.name in CLACOTO_ARTIFACT_DIRS and path.parent.name in (CLACOTO_DIR,
                                                                     CLACOTO_LEGACY_DIR):
         return True                                    # a layer output, not a tool
+    if path.name == 'section' and (path / 'tool_stats_section.py').is_file():
+        return True                                    # stats section plugins are report parts
     if path.name in (CLACOTO_TOOLS_NAME, CLACOTO_SRC_LEGACY_NAME) \
             and path.parent.name in (CLACOTO_DIR, CLACOTO_LEGACY_DIR):
         return True                          # `.clacoto/tools` is walked by its own root, not twice
