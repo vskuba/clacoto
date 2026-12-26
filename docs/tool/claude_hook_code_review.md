@@ -20,11 +20,11 @@ checklist is built by `claude_hook_code_review_widget` and drawn with `widget_pl
 
 ```bash
 PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_code_review_test.py
-CLAUDE_GATE_CODE_REVIEW_PASS=1 python3 src/clacoto/hook_/claude_hook/claude_hook_code_review.py < event.json
+CLAUDE_HOOK_CODE_REVIEW_PASS=1 python3 src/clacoto/hook_/claude_hook/claude_hook_code_review.py < event.json
 ```
 
 Its card declares `PostToolUse` with matcher `Write|Edit|MultiEdit`, a 100 ms budget
-and valve `CLAUDE_GATE_CODE_REVIEW_PASS`.
+and valve `CLAUDE_HOOK_CODE_REVIEW_PASS`.
 
 ## 3. How it works
 
@@ -62,7 +62,7 @@ It names the rules file, then says `Do not cancel the edit — it succeeded,` an
 `… and N more`), and asks what to check for the touched functionality. Items 1–6 cover:
 1. smeared functionality; 2. DDD/SOLID/GRASP and names; 3. dead code left by the edit;
 4. current documentation; 5. spelling; 6. overengineering. The remark ends with the instruction to give
-a verdict on every item and the line `release: CLAUDE_GATE_CODE_REVIEW_PASS=1.`
+a verdict on every item and the line `release: CLAUDE_HOOK_CODE_REVIEW_PASS=1.`
 
 ⚠ The gate runs no checks. The mechanical rules (lekalo14, names, layers, Cyrillic) are
 checked once, before the tests of a landing ([`deploy_ship.md`](../guide/deploy_ship.md)); a
@@ -80,10 +80,10 @@ either: it lists the files, the questions and the commands `code_.code_impact`,
   read-only home therefore shows no review questions.
 - The transcript tail holds 800 records. The `seen` list preserves earlier batches when the
   first files fall out of the window.
-- The valve is `CLAUDE_GATE_CODE_REVIEW_PASS`; the shared valve and memory rules are in
+- The valve is `CLAUDE_HOOK_CODE_REVIEW_PASS`; the shared valve and memory rules are in
   [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5a2d8bf3
-claude_hook_code_review a89b6bfb
+page          419354fe
+claude_hook_code_review 0683f48d
 -->

@@ -101,8 +101,9 @@ def test_claude_hook_tool_usage_answers_silent(monkeypatch):
   `dict`. A `gate` returns the block object or `{}`; a `show` returns `{'systemMessage': …}` or `{}`.
 - The `HOOK` card is written literally, not built by a call or comprehension — the validator and
   the live check read it statically. `matcher` is the tool-name pattern `hooks.json` writes.
-- A gate carries `valve`: the `CLAUDE_GATE_<WHAT>_PASS` variable that removes it. A `show` has no
-  valve. Over 1 s a card carries `budget_why`, a non-empty sentence.
+- A gate carries `valve`: the `CLAUDE_HOOK_<WHAT>_PASS` variable that removes it (the old
+  `CLAUDE_GATE_<WHAT>_PASS` spelling still answers). A `show` has no valve. Over 1 s a card
+  carries `budget_why`, a non-empty sentence.
 - The module top imports only the standard library. Layer imports, project tools and heavy
   libraries are imported inside the function, on the events that need them.
 - The launcher lays the floors; the module body never finds the layer root (`__file__` walking,
@@ -135,7 +136,7 @@ def test_claude_hook_tool_usage_answers_silent(monkeypatch):
 | `test_file` | stop | lint | a `<stem>_test.py` stands next to the hook, with a minimal and a broken event | the hook's test travels beside it, proving the event contract |
 | `hook_registry` | stop | lint | the module has a literal `HOOK` card with the required keys, known event and kind, valid matcher and positive `budget_ms` | the card is what the dispatcher and the live check read; a missing key makes registration lie |
 | `hook_budget` | stop | lint | a `budget_ms` over 1 s carries a non-empty `budget_why` string | a hook runs on every tool call; over a second needs a reason in the card |
-| `hook_valve` | stop | lint | a gate's card carries a `CLAUDE_GATE_<WHAT>_PASS` valve | a broken gate without one blocks all work |
+| `hook_valve` | stop | lint | a gate's card carries a `CLAUDE_HOOK_<WHAT>_PASS` valve | a broken gate without one blocks all work |
 | `hook_name` | stop | lint | the name prefix says `gate` or `show` as the card's `kind` does | the prefix is the registration: `claude_hook_` or the plugin's own subject |
 | `hook_func` | stop | lint | the file stem names a top-level `<stem>(event)` function of one parameter | the dispatcher imports `<stem>` and calls it; no such function means nothing to call |
 | `hook_io` | stop | lint | no `print`, `sys.stdout`, `sys.stdin` or `sys.exit` outside the `__main__` shim | the shim owns the pipe and the exit code; a hook that prints or exits steps on it |
@@ -177,3 +178,7 @@ The registration moves with the hook: a `HookRecord` for its `(name, event)` lan
 `CLACOTO_HOOK_EVENTS` row is derived from the records. How to register a new one is on
 [`docs/guide/hook_dispatcher.md`](../guide/hook_dispatcher.md); how to choose its budget is on
 [`pattern_hook_budget.md`](pattern_hook_budget.md).
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          b7d6e5c3
+-->

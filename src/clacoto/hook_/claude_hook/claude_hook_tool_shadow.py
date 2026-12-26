@@ -39,7 +39,7 @@ Documentation: claude_hook_tool_shadow
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'kind': 'gate',
-        'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_SHADOW_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_HOOK_TOOL_SHADOW_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
 CLAUDE_HOOK_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_shadow_seen.json'
@@ -52,7 +52,7 @@ CLAUDE_HOOK_TOOL_SHADOW_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 
 # The environment variable releasing the checkpoint entirely. ⚠ The name is its own and long —
 # the same law as in the siblings.
-CLAUDE_HOOK_TOOL_SHADOW_PASS = 'CLAUDE_GATE_TOOL_SHADOW_PASS'
+CLAUDE_HOOK_TOOL_SHADOW_PASS = 'CLAUDE_HOOK_TOOL_SHADOW_PASS'
 
 # What the checkpoint looks at: python packages only — the merge law lives there.
 CLAUDE_HOOK_TOOL_SHADOW_SUFFIXES = ('.py',)

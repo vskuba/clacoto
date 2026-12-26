@@ -33,7 +33,7 @@ def project(tmp_path):
 def test_hook_card_shape():
     """A blocking Stop check is a gate with a valve (pattern_hook: a show never stops)."""
     assert gate.HOOK['event'] == 'Stop' and gate.HOOK['kind'] == 'gate'
-    assert gate.HOOK['valve'] == 'CLAUDE_GATE_OUTCOME_PASS'
+    assert gate.HOOK['valve'] == 'CLAUDE_HOOK_OUTCOME_PASS'
     assert gate.HOOK['budget_ms'] == 100
 
 
@@ -92,7 +92,7 @@ def test_dsh_shell_env_silent(project, monkeypatch):
 
 def test_valve_silent(project, monkeypatch):
     """The open valve removes the gate entirely."""
-    monkeypatch.setenv('CLAUDE_GATE_OUTCOME_PASS', '1')
+    monkeypatch.setenv('CLAUDE_HOOK_OUTCOME_PASS', '1')
     assert gate.claude_hook_outcome(_event(project)) == {}
 
 

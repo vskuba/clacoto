@@ -24,7 +24,7 @@ echo '{"tool_name":"Write","tool_input":{"file_path":"/project/pkg/mod.py"}}' | 
 ```
 
 Card values: event `PreToolUse`, matcher `Write|Edit|MultiEdit|NotebookEdit`, budget
-100 ms, valve `CLAUDE_GATE_TOOL_SHADOW_PASS`.
+100 ms, valve `CLAUDE_HOOK_TOOL_SHADOW_PASS`.
 
 ## 3. How it works
 
@@ -72,6 +72,6 @@ that a repeat write passes. The answer is
 - A memory write that fails can leave every attempt looking like the first.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1f5d1aff
+page          668ff6fd
 claude_hook_tool_shadow d4a43046
 -->

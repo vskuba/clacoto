@@ -24,7 +24,7 @@ echo '{"tool_name":"Write","tool_input":{"file_path":"/project/a.py","content":"
 
 The gate is wired for `PreToolUse` on
 `Write|Edit|MultiEdit|NotebookEdit`; its 100 ms budget and valve
-`CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` sit in the card.
+`CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS` sit in the card.
 
 ## 3. How it works
 
@@ -76,6 +76,6 @@ policy: [`claude_hook_policy.md`](claude_hook_policy.md).
   directory selection is the fallback.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d6fddb58
+page          1ce07c6d
 claude_hook_tool_exists_check 22f40fde
 -->

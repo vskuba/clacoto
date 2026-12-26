@@ -25,7 +25,7 @@ PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_ho
 ```
 
 The first command prints the matching mark pattern, or nothing. Declared as
-`PreToolUse` on `Bash`, 100 ms, released by `CLAUDE_GATE_DEPLOY_PASS`.
+`PreToolUse` on `Bash`, 100 ms, released by `CLAUDE_HOOK_DEPLOY_PASS`.
 
 ## 3. How it works
 
@@ -76,10 +76,10 @@ A held deploy returns a denial. The text starts with one of two lines:
 `Deploy held by the gate: nobody checked this commit.`
 
 Then come the reason, the kept findings, the command that checks the commit, and the valve sentence. The command
-valve is read on the deploy segment only: `CLAUDE_GATE_DEPLOY_PASS=1 git push` releases
-the push, while `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` does not. A command-valve
+valve is read on the deploy segment only: `CLAUDE_HOOK_DEPLOY_PASS=1 git push` releases
+the push, while `CLAUDE_HOOK_DEPLOY_PASS=1 ls && git push` does not. A command-valve
 release returns an `allow` answer with
-`Deploy gate released by the command valve CLAUDE_GATE_DEPLOY_PASS=1 on the deploy segment — the checks were skipped. Tell the human.`
+`Deploy gate released by the command valve CLAUDE_HOOK_DEPLOY_PASS=1 on the deploy segment — the checks were skipped. Tell the human.`
 The environment form is silent. A clean deploy returns `{}`.
 
 ## 4. Known problems
@@ -95,6 +95,6 @@ The environment form is silent. A clean deploy returns `{}`.
 - The shared valve and memory policy are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7e3ea35b
-claude_hook_deploy 18b701f5
+page          0ca28bc5
+claude_hook_deploy 64d044a8
 -->

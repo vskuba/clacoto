@@ -23,7 +23,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf /tmp/clacoto-tests-san
 ```
 
 On the hook card: event `PreToolUse`, matcher `Bash`, 100 ms, valve
-`CLAUDE_GATE_SHARED_TMP_PASS`.
+`CLAUDE_HOOK_SHARED_TMP_PASS`.
 
 ## 3. How it works
 
@@ -60,7 +60,7 @@ names the incident, and says `Instead, <where>.` The where line is either
 `clean only inside your own scratch — <scratch[0]>` or
 `give the run its own scratch first (\`TMPDIR=$(mktemp -d)\`), write temp files there, and clean only there`.
 It ends with the valve instruction
-`To run the command once anyway, prefix it with CLAUDE_GATE_SHARED_TMP_PASS=1.`
+`To run the command once anyway, prefix it with CLAUDE_HOOK_SHARED_TMP_PASS=1.`
 
 The valve is read in both forms: the environment or a leading assignment on the command.
 The gate returns `{'permissionDecision': 'deny', 'permissionDecisionReason': ...}` on a
@@ -78,6 +78,6 @@ block. The shared valve and memory policy are in
   environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          df1669f0
-claude_hook_shared_tmp 415fa7ac
+page          4c07c884
+claude_hook_shared_tmp d808a2c2
 -->

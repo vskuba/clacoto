@@ -28,7 +28,7 @@ PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_ho
 
 The module card asks `PreToolUse` on
 `Write|Edit|MultiEdit|NotebookEdit|Bash`; budget 100 ms; valve
-`CLAUDE_GATE_FIND_FIRST_PASS`.
+`CLAUDE_HOOK_FIND_FIRST_PASS`.
 
 ## 3. How it works
 
@@ -78,6 +78,6 @@ rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 - A missing transcript means silence, not a refusal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6ccdb56c
+page          1fe6c56a
 claude_hook_find_first 00a0bdd4
 -->

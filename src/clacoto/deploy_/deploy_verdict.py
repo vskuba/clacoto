@@ -23,7 +23,8 @@ import time
 from pathlib import Path
 
 # Where the records live; under pytest without this variable nothing is kept.
-DEPLOY_VERDICT_DIR_ENV = 'CLACOTO_DEPLOY_GATE_CACHE_DIR'
+DEPLOY_VERDICT_DIR_ENV = 'CLACOTO_DEPLOY_VERDICT_CACHE_DIR'
+DEPLOY_VERDICT_DIR_ENV_OLD = 'CLACOTO_DEPLOY_GATE_CACHE_DIR'
 DEPLOY_VERDICT_DIR = '~/.cache/clacoto/deploy-gate'
 
 # How many lines of the report a record keeps: the end, where the summary stands.
@@ -99,7 +100,7 @@ def deploy_verdict_get(root) -> dict:
 
 def _file(state: dict):
     """The file of the record of this content; None — git did not answer or there is no place."""
-    folder = os.environ.get(DEPLOY_VERDICT_DIR_ENV)
+    folder = os.environ.get(DEPLOY_VERDICT_DIR_ENV) or os.environ.get(DEPLOY_VERDICT_DIR_ENV_OLD)
     if not state or (not folder and 'PYTEST_CURRENT_TEST' in os.environ):
         return None
     name = hashlib.sha256(f"{state['repo']}\n{state['tree']}".encode()).hexdigest()[:24]

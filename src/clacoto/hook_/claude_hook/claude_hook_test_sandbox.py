@@ -51,8 +51,8 @@ note. Not `1`: a one for a hook means "the hook itself broke", and the call goes
 
 ## ⚠⚠ The gate can be bypassed, and this is deliberate
 
-`CLAUDE_GATE_TEST_SANDBOX_PASS` lifts the check entirely, in either of two forms: set in the
-environment of the session, or carried by the command itself as a leading `CLAUDE_GATE_TEST_SANDBOX_PASS=1`
+`CLAUDE_HOOK_TEST_SANDBOX_PASS` lifts the check entirely, in either of two forms: set in the
+environment of the session, or carried by the command itself as a leading `CLAUDE_HOOK_TEST_SANDBOX_PASS=1`
 on the run segment. A test can be urgent — a one-line check at three in the morning must not bump
 into the order of functions. But the bypass is **visible**: it is written down here, it must be
 named explicitly, and it does not happen by itself.
@@ -69,11 +69,11 @@ Documentation: claude_hook_test_sandbox
 """
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 100,
-        'valve': 'CLAUDE_GATE_TEST_SANDBOX_PASS'}
+        'valve': 'CLAUDE_HOOK_TEST_SANDBOX_PASS'}
 
 # The gate's own valve. ⚠ Long and its own: a short one will someday be set in the common
 # environment, and the gate will go quiet forever, with no way to notice it.
-CLAUDE_HOOK_TEST_SANDBOX_PASS = 'CLAUDE_GATE_TEST_SANDBOX_PASS'
+CLAUDE_HOOK_TEST_SANDBOX_PASS = 'CLAUDE_HOOK_TEST_SANDBOX_PASS'
 
 # The sandbox wrapper a pytest run should go through, and the sandbox's own opt-out. A run that
 # names either is let through: it already knows about the sandbox.
@@ -124,8 +124,8 @@ def claude_hook_test_sandbox_check(command) -> dict:
         when it runs pytest and neither names the wrapper nor opts the sandbox out; everything
         else passes.
 
-    ⚠ The valve is read on the whole command: `CLAUDE_GATE_TEST_SANDBOX_PASS=1 pytest src/`
-    releases the run, an assignment in an argument position (`echo CLAUDE_GATE_TEST_SANDBOX_PASS=1`)
+    ⚠ The valve is read on the whole command: `CLAUDE_HOOK_TEST_SANDBOX_PASS=1 pytest src/`
+    releases the run, an assignment in an argument position (`echo CLAUDE_HOOK_TEST_SANDBOX_PASS=1`)
     does not — `claude_hook_policy_off` reads the command position only.
 
     Search: test sandbox check verdict block why, hold a pytest run outside the sandbox

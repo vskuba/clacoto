@@ -19,13 +19,13 @@ import sys
 import pytest
 
 from clacoto.hook_.claude_hook import claude_hook_shared_tmp as gate
-from clacoto.hook_.claude_hook.claude_hook_shared_tmp import (CLAUDE_GATE_SHARED_TMP_PASS,
+from clacoto.hook_.claude_hook.claude_hook_shared_tmp import (CLAUDE_HOOK_SHARED_TMP_PASS,
                                                          claude_hook_shared_tmp_check,
                                                          claude_hook_shared_tmp_deletes,
                                                          claude_hook_shared_tmp_format,
                                                          claude_hook_shared_tmp_scratch)
 
-PASS = 'CLAUDE_GATE_SHARED_TMP_PASS'
+PASS = 'CLAUDE_HOOK_SHARED_TMP_PASS'
 INCIDENT = 'rm -rf /tmp/clacoto-tests-sandbox-* /var/tmp/clacoto-tests-sandbox-*'
 
 # The environment of the incident machine: no `TMPDIR` — the temp root is `/tmp`, shared.
@@ -235,7 +235,7 @@ class TestTheCard:
         assert gate.HOOK['event'] == 'PreToolUse'
         assert gate.HOOK['matcher'] == 'Bash'
         assert gate.HOOK['kind'] == 'gate'
-        assert gate.HOOK['valve'] == gate.CLAUDE_GATE_SHARED_TMP_PASS
+        assert gate.HOOK['valve'] == gate.CLAUDE_HOOK_SHARED_TMP_PASS
 
 
 class TestTheShim:

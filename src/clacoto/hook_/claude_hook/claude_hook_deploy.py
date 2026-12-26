@@ -36,7 +36,7 @@ a note. Not `1`: a one for a hook means "the hook itself broke", and the call go
 ## ⚠⚠ The gate can be bypassed, and this is deliberate
 
 `CLAUDE_HOOK_DEPLOY_PASS` lifts the check entirely, in either of two forms: set in the
-environment of the session, or carried by the command itself as a leading `CLAUDE_GATE_DEPLOY_PASS=1`
+environment of the session, or carried by the command itself as a leading `CLAUDE_HOOK_DEPLOY_PASS=1`
 on the deploy segment. A deploy can be urgent — fixing prod at three in the morning must not bump
 into the order of functions. But the bypass is **visible**: it is written down here, it must be named
 explicitly, and it does not happen by itself.
@@ -68,13 +68,13 @@ import subprocess
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
-        'budget_ms': 100, 'valve': 'CLAUDE_GATE_DEPLOY_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_HOOK_DEPLOY_PASS'}
 
 # The environment variable that lifts the gate. ⚠ The name is its own and long: the valve is a contract
 # with the human, it is written in the documentation and needed at three in the morning. A foreign short name
 # will one day turn out set in the shared environment for a foreign purpose, and the gate will fall silent
 # forever.
-CLAUDE_HOOK_DEPLOY_PASS = 'CLAUDE_GATE_DEPLOY_PASS'
+CLAUDE_HOOK_DEPLOY_PASS = 'CLAUDE_HOOK_DEPLOY_PASS'
 
 # The tools the gate is set on.
 CLAUDE_HOOK_DEPLOY_TOOLS = ('Bash',)
@@ -248,7 +248,7 @@ def claude_hook_deploy_verdict(command, root='.') -> dict:
     would be checked against the project: the first push of the shared layer would stand
     blocked by another repository's debt, unrelated to the deploy.
 
-    ⚠⚠ The command valve is read on the **deploy segment only**: `CLAUDE_GATE_DEPLOY_PASS=1 ls
+    ⚠⚠ The command valve is read on the **deploy segment only**: `CLAUDE_HOOK_DEPLOY_PASS=1 ls
     && git push` does not release the push — the assignment leads another command, not this one.
 
     Search: deploy command verdict, kept findings of the commit
@@ -442,7 +442,7 @@ def _place_of(here: Path, word: str) -> Path:
 def _deploy_segment(text: str) -> str:
     """The command segment that carries the deploy mark — the valve is read on it, not on the line.
 
-    ⚠ `CLAUDE_GATE_DEPLOY_PASS=1 ls && git push` must not release the push: the assignment
+    ⚠ `CLAUDE_HOOK_DEPLOY_PASS=1 ls && git push` must not release the push: the assignment
     leads another command. The segment is the same cut `_root_of` walks.
     """
     for one in re.split(CLAUDE_HOOK_DEPLOY_SEGMENTS, text):

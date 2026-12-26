@@ -13,7 +13,7 @@ import copy
 import shlex
 
 HOOK = {'event': 'PreToolUse', 'matcher': '', 'kind': 'gate', 'budget_ms': 100,
-        'valve': 'CLAUDE_GATE_RETRO_OUT_PASS'}
+        'valve': 'CLAUDE_HOOK_RETRO_OUT_PASS'}
 
 
 def claude_hook_retro_out(event: dict) -> dict:

@@ -21,7 +21,7 @@ PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_ho
 PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/tool_/tool_loop_creation_test.py tests/tool_loop_e2e_test.py -q
 ```
 
-The hook card is `Stop`, empty matcher, budget 200 ms, valve `CLAUDE_GATE_LOOP_PASS`.
+The hook card is `Stop`, empty matcher, budget 200 ms, valve `CLAUDE_HOOK_LOOP_PASS`.
 The Stop row runs this check first, before its slower siblings.
 
 ## 3. How it works
@@ -97,6 +97,6 @@ layer rules.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f269d5ed
+page          b13121eb
 claude_hook_loop e03d04b2
 -->

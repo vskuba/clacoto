@@ -1098,7 +1098,7 @@ def test_model_hooks_verdicts_and_valves(tmp_path):
     assert m['stray_events'] == 1
     # row: deny, ask, cancel, allow, valve, searched, converted, followed (data bug 7 widened it)
     assert agg['items']['gates']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]
-    assert agg['items']['valve_names']['CLAUDE_GATE_DEPLOY_PASS'] == [1]
+    assert agg['items']['valve_names']['CLAUDE_HOOK_DEPLOY_PASS'] == [1]
     assert agg['items']['stray_facts']['reminder'] == [1]
 
 

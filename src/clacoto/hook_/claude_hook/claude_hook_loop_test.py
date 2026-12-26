@@ -9,7 +9,7 @@ from clacoto.tool_ import tool_loop_creation as L
 def test_hook_card_shape():
     """The creation check is a Stop gate under its valve card."""
     assert gate.HOOK['event'] == 'Stop' and gate.HOOK['kind'] == 'gate'
-    assert gate.HOOK['valve'] == 'CLAUDE_GATE_LOOP_PASS'
+    assert gate.HOOK['valve'] == 'CLAUDE_HOOK_LOOP_PASS'
     assert gate.HOOK['matcher'] == ''
 
 

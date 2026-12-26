@@ -26,7 +26,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"echo hi > out.txt"},"cwd":"."
 ```
 
 The hook card is `PreToolUse`, matcher `Bash`, budget 100 ms, valve
-`CLAUDE_GATE_STRAY_FILE_PASS`. The dispatcher also runs this function on
+`CLAUDE_HOOK_STRAY_FILE_PASS`. The dispatcher also runs this function on
 `UserPromptSubmit` and `Stop`.
 
 ## 3. How it works
@@ -65,7 +65,7 @@ The refusal starts:
 
 It lists each target as `<target>  →  use <scratch>/<name> instead`, or explains the
 `import` screen grabber. It ends with the retry note and the valve sentence
-`The valve for an extreme case: CLAUDE_GATE_STRAY_FILE_PASS=1 — in the session environment, or prefixed on the command itself.`
+`The valve for an extreme case: CLAUDE_HOOK_STRAY_FILE_PASS=1 — in the session environment, or prefixed on the command itself.`
 
 ### 3.3 The Stop backstop
 
@@ -89,6 +89,6 @@ The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_p
 - The reminder is a `Stop` block, not a hard hold; the next stop is released.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d0c61aa0
-claude_hook_stray_file 3043af59
+page          6040b558
+claude_hook_stray_file 1de4e37c
 -->

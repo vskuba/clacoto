@@ -43,7 +43,7 @@ def test_derived_checks_match_the_old_shape():
     assert checks['find_first']['tools'] == ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')
     assert checks['tool_usage']['budget_ms'] == 400
     assert checks['loop']['budget_ms'] == 200
-    assert checks['code_review']['valve'] == 'CLAUDE_GATE_CODE_REVIEW_PASS'
+    assert checks['code_review']['valve'] == 'CLAUDE_HOOK_CODE_REVIEW_PASS'
     assert checks['tool_stats']['tools'] == ()
     assert 'kind_by_event' not in checks['find_first']
 

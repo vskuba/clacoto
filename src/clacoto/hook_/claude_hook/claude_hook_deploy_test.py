@@ -26,7 +26,7 @@ from clacoto.hook_.claude_hook.claude_hook_deploy import (CLAUDE_HOOK_DEPLOY_MAR
                                                   claude_hook_deploy_format,
                                                   claude_hook_deploy_marks)
 
-PASS = 'CLAUDE_GATE_DEPLOY_PASS'
+PASS = 'CLAUDE_HOOK_DEPLOY_PASS'
 
 # The real `subprocess.run`: the tests on a real repository need a real git.
 _REAL_RUN = subprocess.run
@@ -82,7 +82,7 @@ def test_marks_recognize_chained_commands_with_options():
     for command in ('cd x && git -c a=b push', 'cd x; git --no-pager push',
                     'git add -A && git -c a=b -C sub push',
                     'ls || make -C sub deploy', 'FOO=1 git -c a=b push',
-                    'cd x && CLAUDE_GATE_DEPLOY_PASS=1 git -c a=b push'):
+                    'cd x && CLAUDE_HOOK_DEPLOY_PASS=1 git -c a=b push'):
         assert claude_hook_deploy_marks(command), command
 
 

@@ -42,7 +42,7 @@ HOOKS = [
         run='demo_hooks.gate.demo_gate:demo_gate',
         tools=('Write', 'Edit'),
         budget_ms=100,
-        valve='CLAUDE_GATE_DEMO_PASS',
+        valve='CLAUDE_HOOK_DEMO_PASS',
         asks='search first',
         follow='search',
     ),
@@ -95,7 +95,7 @@ has a valve or says why not, `name` is unique per event.
    group entry is ready.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0d18c296
+page          7c70143b
 hook          de288824  unverified
 hook_cli      873394f9  unverified
 hook_contract f8392eb0  unverified

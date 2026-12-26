@@ -71,7 +71,7 @@ cct find --note "send a payment receipt" "Outcome: tool" "Kind: tool" \
 ```
 
 The Stop check is a gate (`claude_hook_outcome`, kind `gate`, valve
-`CLAUDE_GATE_OUTCOME_PASS`). With new unconfirmed drafts it answers
+`CLAUDE_HOOK_OUTCOME_PASS`). With new unconfirmed drafts it answers
 `{'decision': 'block', 'reason': ...}`; `outcome_draft_block` carries one line per new search plus
 the exact `--note` command, never more than three per Stop. The block is a widget
 (`outcome_draft_widget`) drawn plain by `widget_plain`. A shown draft is marked before the
@@ -226,7 +226,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          65f2497e
+page          ede16420
 outcome       26792a8e
 outcome_base  62cd9f1e
 outcome_draft 655ded4f

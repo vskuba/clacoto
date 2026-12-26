@@ -14,7 +14,7 @@ from clacoto_tools.config_.config_setting import config_setting_set
 def test_hook_card_shape():
     """The OUT check is a PreToolUse gate under its valve card."""
     assert gate.HOOK['event'] == 'PreToolUse' and gate.HOOK['kind'] == 'gate'
-    assert gate.HOOK['valve'] == 'CLAUDE_GATE_RETRO_OUT_PASS'
+    assert gate.HOOK['valve'] == 'CLAUDE_HOOK_RETRO_OUT_PASS'
     assert gate.HOOK['budget_ms'] == 100
 
 

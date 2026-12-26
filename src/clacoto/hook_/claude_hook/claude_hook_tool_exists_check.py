@@ -51,7 +51,7 @@ Documentation: claude_hook_tool_exists_check
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', 'kind': 'gate',
-        'budget_ms': 100, 'valve': 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
 CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_exists_check_seen.json'
@@ -65,7 +65,7 @@ CLAUDE_HOOK_TOOL_EXISTS_CHECK_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEd
 # The environment variable releasing the checkpoint entirely. ⚠ The name is its own and long: the valve is
 # a deal with the human, it is written in the documentation and is needed at three in the morning. A foreign
 # short name from a foreign namespace gets lost in the `env` output next to dozens of foreign ones.
-CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS = 'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS'
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS = 'CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS'
 
 # What the checkpoint looks at: code, and only it.
 CLAUDE_HOOK_TOOL_EXISTS_CHECK_SUFFIXES = ('.py', '.sh', '.sql', '.js')

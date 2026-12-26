@@ -23,7 +23,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"pytest src/"}}' | PYTHONPATH=
 ```
 
 Card: `PreToolUse` on `Bash`, budget 100 ms, valve
-`CLAUDE_GATE_TEST_SANDBOX_PASS`.
+`CLAUDE_HOOK_TEST_SANDBOX_PASS`.
 
 ## 3. How it works
 
@@ -41,7 +41,7 @@ word such as `mypytest` is not a run.
 ### 3.2 What passes
 
 The gate checks in this order: not a pytest run; the valve
-`CLAUDE_GATE_TEST_SANDBOX_PASS` in the environment or as a leading assignment on a segment;
+`CLAUDE_HOOK_TEST_SANDBOX_PASS` in the environment or as a leading assignment on a segment;
 the wrapper substring `tests_sandbox` anywhere in the command; the opt-out substring
 `CLACOTO_TESTS_SANDBOX_OFF` anywhere in the command. The first matching case passes. A
 valve release and the wrapper/opt-out cases return `{}` and print nothing.
@@ -67,6 +67,6 @@ The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
   [`tests_sandbox.md`](../../clacoto-tools/docs/tool/tests_sandbox.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5043862d
-claude_hook_test_sandbox 3eaeefd5
+page          976e24b9
+claude_hook_test_sandbox a75e3868
 -->

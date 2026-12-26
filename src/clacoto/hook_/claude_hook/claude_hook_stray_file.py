@@ -63,7 +63,7 @@ episode (`stop_hook_active` and the nit budget both release the turn), so the tu
 never held to the death. No baseline (the hook was registered mid-session) — take one
 and stay silent: holding what was not seen is a false stop.
 
-The valve for the whole gate: `CLAUDE_GATE_STRAY_FILE_PASS=1` — in the environment, or prefixed
+The valve for the whole gate: `CLAUDE_HOOK_STRAY_FILE_PASS=1` — in the environment, or prefixed
 on the Bash command itself (`claude_hook_policy_off`).
 
 Search: stray files temp output bash redirects gate, untracked files stop reminder
@@ -77,14 +77,14 @@ import subprocess
 from pathlib import Path
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate',
-        'budget_ms': 100, 'valve': 'CLAUDE_GATE_STRAY_FILE_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_HOOK_STRAY_FILE_PASS'}
 
 # The tools the PreToolUse check stands on.
 CLAUDE_HOOK_STRAY_FILE_TOOLS = ('Bash',)
 
 # The valve: the environment variable that removes the gate entirely. ⚠ The name is its own
 # and long — the same contract as in the neighbouring gates (`claude_hook_policy_off`).
-CLAUDE_HOOK_STRAY_FILE_PASS = 'CLAUDE_GATE_STRAY_FILE_PASS'
+CLAUDE_HOOK_STRAY_FILE_PASS = 'CLAUDE_HOOK_STRAY_FILE_PASS'
 
 # Where the shown is remembered. ⚠ Not in the project: the gate is common, and there are many projects.
 CLAUDE_HOOK_STRAY_FILE_SEEN = Path.home() / '.cache' / 'claude_hook_gate_stray_file_seen.json'

@@ -17,7 +17,7 @@ journals one `loop.verdict` line — the counts, thresholds, mode and suppressio
 hook is diagnosable from the journal.
 """
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 200,
-        'valve': 'CLAUDE_GATE_LOOP_PASS'}
+        'valve': 'CLAUDE_HOOK_LOOP_PASS'}
 
 
 def claude_hook_loop(event: dict) -> dict:

@@ -22,13 +22,13 @@ echo '{"hook_event_name":"Stop","cwd":".","session_id":"s"}' | PYTHONPATH=src:ho
 ```
 
 Card: event `Stop` with empty matcher, budget 100 ms, valve
-`CLAUDE_GATE_OUTCOME_PASS`.
+`CLAUDE_HOOK_OUTCOME_PASS`.
 
 ## 3. How it works
 
 ### 3.1 When it speaks
 
-The gate is silent when `stop_hook_active` is true, when `CLAUDE_GATE_OUTCOME_PASS` is set,
+The gate is silent when `stop_hook_active` is true, when `CLAUDE_HOOK_OUTCOME_PASS` is set,
 when the session is a DSH subagent or card session, when the store has no unconfirmed
 draft, or when `outcome_draft_block_with_lines` returns an empty reason. The DSH check uses
 the synthetic-origin marking of `tool_usage`: a `dsh` origin or the environment marker
@@ -63,6 +63,6 @@ returns `{'decision': 'block', 'reason': reason}`.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2b2ee606
-claude_hook_outcome cbaac448
+page          f56d0f28
+claude_hook_outcome 9f42122a
 -->

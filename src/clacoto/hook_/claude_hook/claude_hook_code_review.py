@@ -52,12 +52,12 @@ abstraction outlived its reason. The checkpoint lists the files and the question
 
 ## How to step aside
 
-    CLAUDE_GATE_CODE_REVIEW_PASS=1                     # one call, without editing the config
+    CLAUDE_HOOK_CODE_REVIEW_PASS=1                     # one call, without editing the config
 """
 from pathlib import Path
 
 HOOK = {'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit',
-        'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_GATE_CODE_REVIEW_PASS'}
+        'kind': 'gate', 'budget_ms': 100, 'valve': 'CLAUDE_HOOK_CODE_REVIEW_PASS'}
 
 
 # The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`tool/claude_hook_policy.md`).
@@ -66,7 +66,7 @@ CLAUDE_HOOK_CODE_REVIEW_MIN_FILES = 3                  # code files in the batch
 CLAUDE_HOOK_CODE_REVIEW_ASKS = 3                       # questions per day, then — silence
 CLAUDE_HOOK_CODE_REVIEW_ROWS = 800                     # transcript records to parse
 CLAUDE_HOOK_CODE_REVIEW_SHOWN = 6                      # files in the remark, then "and N more"
-CLAUDE_HOOK_CODE_REVIEW_PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
+CLAUDE_HOOK_CODE_REVIEW_PASS = 'CLAUDE_HOOK_CODE_REVIEW_PASS'
 # Where to read the rules from: cwd — the project root; the layer lies either in the layout container
 # ('.clacoto/core/docs/…') or as a submodule ('clacoto/…'), for the not-yet-migrated — a checkout
 # ('docs/…') or 'py_modules/…'. The twin names join the row at call time, see `_rules_dirs`.

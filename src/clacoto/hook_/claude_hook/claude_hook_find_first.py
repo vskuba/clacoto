@@ -51,13 +51,13 @@ from datetime import datetime
 from functools import lru_cache
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit|Bash', 'kind': 'gate',
-        'budget_ms': 100, 'valve': 'CLAUDE_GATE_FIND_FIRST_PASS'}
+        'budget_ms': 100, 'valve': 'CLAUDE_HOOK_FIND_FIRST_PASS'}
 
 # The tools the gate is set on.
 CLAUDE_HOOK_FIND_FIRST_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')
 
 # The valve: the environment variable that removes the gate entirely.
-CLAUDE_HOOK_FIND_FIRST_PASS = 'CLAUDE_GATE_FIND_FIRST_PASS'
+CLAUDE_HOOK_FIND_FIRST_PASS = 'CLAUDE_HOOK_FIND_FIRST_PASS'
 
 # How fresh a search counts. An hour: the task changes within an hour, and the search is cheap.
 CLAUDE_HOOK_FIND_FIRST_WINDOW = 60 * 60

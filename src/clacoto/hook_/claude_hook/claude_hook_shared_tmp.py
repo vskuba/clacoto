@@ -69,8 +69,8 @@ note. Not `1`: a one for a hook means "the hook itself broke", and the call goes
 
 ## ⚠⚠ The gate can be bypassed, and this is deliberate
 
-`CLAUDE_GATE_SHARED_TMP_PASS` lifts the check, in either of its two forms: set in the environment
-of the session, or carried by the command itself as a leading `CLAUDE_GATE_SHARED_TMP_PASS=1`.
+`CLAUDE_HOOK_SHARED_TMP_PASS` lifts the check, in either of its two forms: set in the environment
+of the session, or carried by the command itself as a leading `CLAUDE_HOOK_SHARED_TMP_PASS=1`.
 A delete may be legitimate — the machine's own maintenance — but the bypass is **visible**: it is
 written down here, it must be named explicitly, and it does not happen by itself.
 
@@ -89,11 +89,11 @@ import re
 import tempfile
 
 HOOK = {'event': 'PreToolUse', 'matcher': 'Bash', 'kind': 'gate', 'budget_ms': 100,
-        'valve': 'CLAUDE_GATE_SHARED_TMP_PASS'}
+        'valve': 'CLAUDE_HOOK_SHARED_TMP_PASS'}
 
 # The gate's own valve. ⚠ Long and its own: a short one will someday be set in the common
 # environment, and the gate will go quiet forever, with no way to notice it.
-CLAUDE_GATE_SHARED_TMP_PASS = 'CLAUDE_GATE_SHARED_TMP_PASS'
+CLAUDE_HOOK_SHARED_TMP_PASS = 'CLAUDE_HOOK_SHARED_TMP_PASS'
 
 # The shared temp roots: one directory for every session on the machine. The machine's own temp
 # root (the one `tempfile.gettempdir()` answers) joins them at call time.
@@ -176,7 +176,7 @@ def claude_hook_shared_tmp_check(command, session_id='', own=None, env=None) -> 
 
     ⚠ The valve is read on the whole command only when the command actually deletes the family:
     `claude_hook_policy_off` reads the environment and the command position
-    (`CLAUDE_GATE_SHARED_TMP_PASS=1 rm -rf /tmp/*`) — see the plumbing.
+    (`CLAUDE_HOOK_SHARED_TMP_PASS=1 rm -rf /tmp/*`) — see the plumbing.
 
     Search: shared tmp check verdict block why, refuse a shared temp delete verdict
     """
@@ -190,8 +190,8 @@ def claude_hook_shared_tmp_check(command, session_id='', own=None, env=None) -> 
     if not hits:
         return {'block': False, 'why': 'no delete of the shared temp family'}
 
-    if claude_hook_policy_off(CLAUDE_GATE_SHARED_TMP_PASS, command=text):
-        return {'block': False, 'why': f'released by {CLAUDE_GATE_SHARED_TMP_PASS}', 'paths': hits}
+    if claude_hook_policy_off(CLAUDE_HOOK_SHARED_TMP_PASS, command=text):
+        return {'block': False, 'why': f'released by {CLAUDE_HOOK_SHARED_TMP_PASS}', 'paths': hits}
 
     return {'block': True, 'why': 'a delete of shared temp dirs of other sessions',
             'paths': hits, 'scratch': roots}
@@ -329,7 +329,7 @@ def _claude_hook_shared_tmp_agent_widget(verdict) -> 'Widget':
             'that are not yours — the incident of 19.12: '
             '`rm -rf /tmp/clacoto-tests-sandbox-*` killed three concurrent cards. Instead, '
             f'{where}. To run the command once anyway, prefix it with '
-            f'{CLAUDE_GATE_SHARED_TMP_PASS}=1.')
+            f'{CLAUDE_HOOK_SHARED_TMP_PASS}=1.')
     return Widget(state='scratch' if scratch else 'default', parts=[Text(text=text)])
 
 

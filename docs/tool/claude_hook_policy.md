@@ -16,7 +16,7 @@ Every gate calls these helpers instead of keeping its own counter or its own fil
 ## 2. Commands
 
 ```bash
-PYTHONPATH=src:hooks:. python3 -c "from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off; print(claude_hook_policy_off('CLAUDE_GATE_DEPLOY_PASS', command='CLAUDE_GATE_DEPLOY_PASS=1 ./deploy.sh'))"
+PYTHONPATH=src:hooks:. python3 -c "from clacoto.hook_.claude_hook.claude_hook_policy import claude_hook_policy_off; print(claude_hook_policy_off('CLAUDE_HOOK_DEPLOY_PASS', command='CLAUDE_HOOK_DEPLOY_PASS=1 ./deploy.sh'))"
 PYTHONPATH=src:hooks:. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_policy_test.py
 ```
 
@@ -34,7 +34,9 @@ passes the command text (or the segment it woke on):
 word, possibly after other leading assignments. An assignment in an argument position is
 data. Any non-empty value releases, including `NAME=0`; an empty value does not. The
 command form exists because the hook inherits the Claude Code environment, not the
-environment of the command about to run.
+environment of the command about to run. A switch has two spellings, `CLAUDE_HOOK_<X>_PASS`
+and the old `CLAUDE_GATE_<X>_PASS`; `claude_hook_policy_valve_names` gives both, and every
+reader of a valve checks both, in either form.
 
 ### 3.2 Memory is a record, not a number
 
@@ -48,7 +50,8 @@ forever. The clock is a parameter (`now=`), which makes "tomorrow" testable with
 ### 3.3 Where the memory lives
 
 `claude_hook_policy_spot(spot)` returns the first writable of three places: a directory named
-by `CLAUDE_GATE_SPOT_DIR`, the author's intended path (usually under `~/.cache`), and
+by `CLAUDE_HOOK_SPOT_DIR` (the old `CLAUDE_GATE_SPOT_DIR` spelling answers too), the author's
+intended path (usually under `~/.cache`), and
 `.git/claude_gate` in the current repository. Writability is checked by a trial open, not
 `os.access`, because under a sandbox the home directory may be read-only while `os.access`
 still says yes. A write failure is swallowed: remembering one extra time is an
@@ -74,6 +77,6 @@ file reads as an empty record.
 - The module keeps the older `claude_gate_*` spelling as a read fallback for memory files.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fbc93f97
+page          be52bc0b
 claude_hook_policy 8385139f
 -->

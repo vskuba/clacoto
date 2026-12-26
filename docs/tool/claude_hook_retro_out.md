@@ -24,7 +24,7 @@ PYTHONPATH=src:hooks:. python3 -c "from clacoto.clacoto.clacoto_retro import CLA
 ```
 
 The module declares `PreToolUse` (empty matcher), 100 ms, valve
-`CLAUDE_GATE_RETRO_OUT_PASS`.
+`CLAUDE_HOOK_RETRO_OUT_PASS`.
 
 ## 3. How it works
 
@@ -63,6 +63,6 @@ returns `{}`. A missing tool name or a non-dict `tool_input` also passes.
 - The shared valve rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6400e996
+page          d73086f8
 claude_hook_retro_out c5259ea2
 -->

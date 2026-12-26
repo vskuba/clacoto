@@ -25,7 +25,7 @@ from clacoto.hook_.claude_hook.claude_hook_test_sandbox import (CLAUDE_HOOK_TEST
                                                       claude_hook_test_sandbox_format,
                                                       claude_hook_test_sandbox_runs)
 
-PASS = 'CLAUDE_GATE_TEST_SANDBOX_PASS'
+PASS = 'CLAUDE_HOOK_TEST_SANDBOX_PASS'
 
 
 class TestWhatCountsAsARun:

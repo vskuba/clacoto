@@ -16,17 +16,17 @@ Silent (the turn ends) when:
 * a DSH subagent/card session — the retro block already carries the outcome (detected the same way
   the journal marks DSH shells: `tool_usage`'s synthetic origin);
 * outside a `.clacoto/` project, or under `TOOL_USAGE_OFF=1` — `outcome_draft_block` returns '';
-* the valve `CLAUDE_GATE_OUTCOME_PASS` is open.
+* the valve `CLAUDE_HOOK_OUTCOME_PASS` is open.
 
 A draft is marked shown before the reason is returned, so each draft blocks once only. Failure-soft:
 any error returns `{}` — a gate that cannot read the store never holds the turn.
 """
 
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 100,
-        'valve': 'CLAUDE_GATE_OUTCOME_PASS'}
+        'valve': 'CLAUDE_HOOK_OUTCOME_PASS'}
 
 # The valve: the environment variable that removes this gate entirely.
-CLAUDE_HOOK_OUTCOME_PASS = 'CLAUDE_GATE_OUTCOME_PASS'
+CLAUDE_HOOK_OUTCOME_PASS = 'CLAUDE_HOOK_OUTCOME_PASS'
 
 
 def claude_hook_outcome(event: dict) -> dict:

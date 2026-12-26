@@ -18,7 +18,7 @@ from clacoto.hook_.claude_hook.claude_hook_code_review import (claude_hook_code_
                                                       claude_hook_code_review_edits,
                                                       claude_hook_code_review_format)
 
-PASS = 'CLAUDE_GATE_CODE_REVIEW_PASS'
+PASS = 'CLAUDE_HOOK_CODE_REVIEW_PASS'
 SESSION = 'sess-code-1'
 
 
@@ -155,7 +155,7 @@ def test_format_names_files_and_cuts_after_six(tmp_path):
     text = claude_hook_code_review_format({'block': True, 'found': found})
 
     assert found[5] in text and found[6] not in text and '… and 2 more' in text
-    assert 'CLAUDE_GATE_CODE_REVIEW_PASS' in text
+    assert 'CLAUDE_HOOK_CODE_REVIEW_PASS' in text
     assert claude_hook_code_review_format({'block': False, 'found': found}) == ''
 
 
