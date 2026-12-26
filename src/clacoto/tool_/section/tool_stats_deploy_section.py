@@ -6,7 +6,7 @@ Documentation: tool_stats_sections
 from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 
 
-def tool_stats_section_deploy_define(show_queries: bool) -> dict:
+def tool_stats_deploy_section_define(show_queries: bool) -> dict:
     """Return the deploy section definition.
 
     Search: deploy stats section definition, deploy report widgets.
@@ -130,7 +130,7 @@ def tool_stats_section_deploy_define(show_queries: bool) -> dict:
     ]}
 
 
-def tool_stats_section_deploy_collect(run: StatsRun) -> None:
+def tool_stats_deploy_section_collect(run: StatsRun) -> None:
     """Collect the deploy section's data and items into the run.
 
     Search: collect deploy stats section, deploy report buckets.

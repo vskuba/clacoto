@@ -15,7 +15,7 @@ from clacoto.tool_.tool_stats_tests import (tool_stats_tests_callers_collect,
                                             tool_stats_tests_slots_state)
 
 
-def tool_stats_section_clacoto_define(show_queries: bool) -> dict:
+def tool_stats_clacoto_section_define(show_queries: bool) -> dict:
     """Return the clacoto section definition.
 
     Search: clacoto stats section definition, clacoto report widgets.
@@ -139,7 +139,7 @@ def tool_stats_section_clacoto_define(show_queries: bool) -> dict:
     ]}
 
 
-def tool_stats_section_clacoto_collect(run: StatsRun) -> None:
+def tool_stats_clacoto_section_collect(run: StatsRun) -> None:
     """Collect the clacoto section's data and items into the run.
 
     Search: collect clacoto stats section, clacoto report buckets.

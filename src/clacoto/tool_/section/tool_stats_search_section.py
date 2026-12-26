@@ -7,7 +7,7 @@ from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.tool_stats_memory import tool_stats_memory_collect
 
 
-def tool_stats_section_search_define(show_queries: bool) -> dict:
+def tool_stats_search_section_define(show_queries: bool) -> dict:
     """Return the search section definition.
 
     Search: search stats section definition, search report widgets.
@@ -212,7 +212,7 @@ def tool_stats_section_search_define(show_queries: bool) -> dict:
     ]}
 
 
-def tool_stats_section_search_collect(run: StatsRun) -> None:
+def tool_stats_search_section_collect(run: StatsRun) -> None:
     """Collect the search section's data and items into the run.
 
     Search: collect search stats section, search report buckets.

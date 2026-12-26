@@ -253,12 +253,12 @@ deploy duration or reasoned failures.
 
 ## 12. Section plugins
 
-A base section is one file of one shape: `src/clacoto/tool_/section/tool_stats_section_{section}.py`
-carries exactly two public functions — `tool_stats_section_{section}_define(show_queries)` (the
+A base section is one file of one shape: `src/clacoto/tool_/section/tool_stats_{section}_section.py`
+carries exactly two public functions — `tool_stats_{section}_section_define(show_queries)` (the
 definition, moved unchanged from the old `_tool_stats_sections` list) and
-`tool_stats_section_{section}_collect(run)` (writes its numbers into `run.data`/`run.items` from
+`tool_stats_{section}_section_collect(run)` (writes its numbers into `run.data`/`run.items` from
 the present collectors). A section never imports another section; day-only behaviour is decided
-inside it from `run.hourly`. `TOOL_STATS_SECTIONS` in `tool_stats_section_list.py` is the one list
+inside it from `run.hourly`. `TOOL_STATS_SECTIONS` in `tool_stats_section_order.py` is the one list
 naming every section in report order; `tool_stats.py` prepares the inputs, runs the shared row
 preparation once, walks the list twice (day pass, then the rolling-hour pass over the same
 collectors with `bucket_key` set), merges the hour buckets, caps the items and adds the extension
@@ -295,7 +295,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8c0a509b
+page          a6340837
 tool_stats_events d2f30d2b
 tool_stats_lekalo14 4d4bad2e
 tool_stats_lint 431240d5

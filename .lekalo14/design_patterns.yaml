@@ -51,5 +51,5 @@ stats_sections:
   kind: plugin
   patterns:
     - stats_section+
-    - stats_section_list
+    - stats_section_order
     - stats_run

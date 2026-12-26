@@ -7,7 +7,7 @@ from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.tool_stats_events import tool_stats_events_collect
 
 
-def tool_stats_section_events_define(show_queries: bool) -> dict:
+def tool_stats_events_section_define(show_queries: bool) -> dict:
     """Return the events section definition.
 
     Search: events stats section definition, events report widgets.
@@ -59,7 +59,7 @@ def tool_stats_section_events_define(show_queries: bool) -> dict:
      ]}
 
 
-def tool_stats_section_events_collect(run: StatsRun) -> None:
+def tool_stats_events_section_collect(run: StatsRun) -> None:
     """Collect the events section's data and items into the run.
 
     Search: collect events stats section, events report buckets.

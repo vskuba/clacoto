@@ -6,7 +6,7 @@ Documentation: tool_stats_sections
 from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 
 
-def tool_stats_section_hooks_define(show_queries: bool) -> dict:
+def tool_stats_hooks_section_define(show_queries: bool) -> dict:
     """Return the hooks section definition.
 
     Search: hooks stats section definition, hooks report widgets.
@@ -136,7 +136,7 @@ def tool_stats_section_hooks_define(show_queries: bool) -> dict:
     ]}
 
 
-def tool_stats_section_hooks_collect(run: StatsRun) -> None:
+def tool_stats_hooks_section_collect(run: StatsRun) -> None:
     """Collect the hooks section's data and items into the run.
 
     Search: collect hooks stats section, hooks report buckets.

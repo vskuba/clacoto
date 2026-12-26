@@ -7,7 +7,7 @@ from clacoto.tool_.section.tool_stats_section import StatsRun
 from clacoto.tool_.tool_stats_lekalo14 import tool_stats_lekalo14_collect
 
 
-def tool_stats_section_lekalo14_define(show_queries: bool) -> dict:
+def tool_stats_lekalo14_section_define(show_queries: bool) -> dict:
     """Return the lekalo14 section definition.
 
     Search: lekalo14 stats section definition, lekalo14 report widgets.
@@ -27,7 +27,7 @@ def tool_stats_section_lekalo14_define(show_queries: bool) -> dict:
          'value': 'errors', 'group': 'project', 'full': True, 'top': 200}]}
 
 
-def tool_stats_section_lekalo14_collect(run: StatsRun) -> None:
+def tool_stats_lekalo14_section_collect(run: StatsRun) -> None:
     """Collect the lekalo14 section's data and items into the run.
 
     Search: collect lekalo14 stats section, lekalo14 report buckets.

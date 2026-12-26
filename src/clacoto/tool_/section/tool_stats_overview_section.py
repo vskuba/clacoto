@@ -8,7 +8,7 @@ from clacoto.tool_.section.tool_stats_section import (TOOL_STATS_ORIGIN_LABELS,
                                                          TOOL_STATS_TOOL_FAIL_RULES)
 
 
-def tool_stats_section_overview_define(show_queries: bool) -> dict:
+def tool_stats_overview_section_define(show_queries: bool) -> dict:
     """Return the overview section definition.
 
     Search: overview stats section definition, overview report widgets.
@@ -171,7 +171,7 @@ def tool_stats_section_overview_define(show_queries: bool) -> dict:
     ]}
 
 
-def tool_stats_section_overview_collect(run: StatsRun) -> None:
+def tool_stats_overview_section_collect(run: StatsRun) -> None:
     """Collect the overview section's data and items into the run.
 
     Search: collect overview stats section, overview report buckets.

@@ -94,7 +94,7 @@ from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVIC
 
 from clacoto.tool_.section.tool_stats_section import (StatsRun, TOOL_STATS_ORIGIN_LABELS,
                                                       TOOL_STATS_SLOT_WAIT_BORN)
-from clacoto.tool_.section.tool_stats_section_list import TOOL_STATS_SECTIONS
+from clacoto.tool_.section.tool_stats_section_order import TOOL_STATS_SECTIONS
 from clacoto.tool_.section.tool_stats_section_rows import (_tool_stats_flags_of,
                                                            _tool_stats_is_gate,
                                                            _tool_stats_search_confidence,
@@ -712,7 +712,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                               tokens_data, tokens_items)
     for _name in TOOL_STATS_SECTIONS:
         _module = _tool_stats_section_module(_name)
-        getattr(_module, f'tool_stats_section_{_name}_collect')(day_run)
+        getattr(_module, f'tool_stats_{_name}_section_collect')(day_run)
     # Hour buckets for the rolling 24 h window (model 21) — the ONE bucketing place: a SECOND
     # pass of the SAME collectors (never a copy of their logic) over the rows of the last
     # TOOL_STATS_HOUR_BUCKETS h, each threading `bucket_key=tool_stats_base_hour_key`. The hour keys
@@ -754,7 +754,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     tool_stats_section_rows(hour_run)
     for _name in TOOL_STATS_SECTIONS:
         _module = _tool_stats_section_module(_name)
-        getattr(_module, f'tool_stats_section_{_name}_collect')(hour_run)
+        getattr(_module, f'tool_stats_{_name}_section_collect')(hour_run)
     for sid in data:
         data[sid].update(hdata[sid])
     # The latest-occurrence timestamp is bookkeeping for the merge above, not item metadata.
@@ -1915,10 +1915,10 @@ def _tool_stats_section_module(name: str):
     Search: load stats section plugin module, typed stats section import.
 
     The base knows only the list names; the plugin path and function names follow the same
-    `tool_stats_section_{name}` shape, so a new section needs no base edit.
+    `tool_stats_{name}_section` shape, so a new section needs no base edit.
     """
     import importlib
-    return importlib.import_module(f'clacoto.tool_.section.tool_stats_section_{name}')
+    return importlib.import_module(f'clacoto.tool_.section.tool_stats_{name}_section')
 
 
 def _tool_stats_sections(show_queries: bool = True) -> list:
@@ -1926,14 +1926,14 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
 
     Search: stats report sections, section definitions and widgets.
 
-    Each plugin supplies `tool_stats_section_{section}_define`; the list names the plugins and
+    Each plugin supplies `tool_stats_{section}_section_define`; the list names the plugins and
     this wrapper adds the default containers and the flag page labels as before. With
     `show_queries` False the text widgets show top words instead of full query texts.
     """
     sections = []
     for name in TOOL_STATS_SECTIONS:
         module = _tool_stats_section_module(name)
-        define = getattr(module, f'tool_stats_section_{name}_define')
+        define = getattr(module, f'tool_stats_{name}_section_define')
         sections.append(define(show_queries))
     titles = {section.get('id'): section.get('title') or section.get('id')
               for section in sections}

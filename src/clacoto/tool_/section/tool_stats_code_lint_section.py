@@ -7,7 +7,7 @@ from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.tool_stats_lint import tool_stats_lint_collect
 
 
-def tool_stats_section_code_lint_define(show_queries: bool) -> dict:
+def tool_stats_code_lint_section_define(show_queries: bool) -> dict:
     """Return the code_lint section definition.
 
     Search: code_lint stats section definition, code_lint report widgets.
@@ -120,7 +120,7 @@ def tool_stats_section_code_lint_define(show_queries: bool) -> dict:
     ]}
 
 
-def tool_stats_section_code_lint_collect(run: StatsRun) -> None:
+def tool_stats_code_lint_section_collect(run: StatsRun) -> None:
     """Collect the code_lint section's data and items into the run.
 
     Search: collect code_lint stats section, code_lint report buckets.

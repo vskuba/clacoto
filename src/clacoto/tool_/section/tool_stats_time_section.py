@@ -10,7 +10,7 @@ from clacoto.tool_.tool_stats_time import (tool_stats_time_buckets,
                                            tool_stats_time_suites)
 
 
-def tool_stats_section_time_define(show_queries: bool) -> dict:
+def tool_stats_time_section_define(show_queries: bool) -> dict:
     """Return the time section definition.
 
     Search: time stats section definition, time report widgets.
@@ -129,7 +129,7 @@ def tool_stats_section_time_define(show_queries: bool) -> dict:
      ]}
 
 
-def tool_stats_section_time_collect(run: StatsRun) -> None:
+def tool_stats_time_section_collect(run: StatsRun) -> None:
     """Collect the time section's data and items into the run.
 
     Search: collect time stats section, time report buckets.

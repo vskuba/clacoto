@@ -12,7 +12,7 @@ from clacoto.tool_.tool_stats_retro import (tool_stats_retro_collect,
                                             tool_stats_retro_decisions)
 
 
-def tool_stats_section_retro_define(show_queries: bool) -> dict:
+def tool_stats_retro_section_define(show_queries: bool) -> dict:
     """Return the retro section definition.
 
     Search: retro stats section definition, retro report widgets.
@@ -211,7 +211,7 @@ def tool_stats_section_retro_define(show_queries: bool) -> dict:
      ]}
 
 
-def tool_stats_section_retro_collect(run: StatsRun) -> None:
+def tool_stats_retro_section_collect(run: StatsRun) -> None:
     """Collect the retro section's data and items into the run.
 
     Search: collect retro stats section, retro report buckets.

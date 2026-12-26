@@ -10,7 +10,7 @@ from clacoto.tool_.tool_stats_base import _tool_stats_tool_label
 from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
 
 
-def tool_stats_section_tools_define(show_queries: bool) -> dict:
+def tool_stats_tools_section_define(show_queries: bool) -> dict:
     """Return the tools section definition.
 
     Search: tools stats section definition, tools report widgets.
@@ -179,7 +179,7 @@ def tool_stats_section_tools_define(show_queries: bool) -> dict:
     ]}
 
 
-def tool_stats_section_tools_collect(run: StatsRun) -> None:
+def tool_stats_tools_section_collect(run: StatsRun) -> None:
     """Collect the tools section's data and items into the run.
 
     Search: collect tools stats section, tools report buckets.
