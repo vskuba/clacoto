@@ -2,6 +2,7 @@
   "stopped": 1,
   "why": "deploy mark: make deploy (repository /tmp/acme)",
   "root": "/tmp/acme",
-  "report": "✗ smoke — 1 findings, of them stop 1\n    stop   tests/test_demo.py: entry point returns None",
-  "checked": true
+  "report": "\u2717 smoke \u2014 1 findings, of them stop 1\n    stop   tests/test_demo.py: entry point returns None",
+  "checked": true,
+  "color": true
 }

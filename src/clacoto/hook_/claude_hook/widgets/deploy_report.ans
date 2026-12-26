@@ -1,10 +1,3 @@
-Deploy held by the gate: stop findings — 1.
-(deploy mark: make deploy (repository /tmp/acme))
-
-✗ smoke — 1 findings, of them stop 1
-    stop   tests/test_demo.py: entry point returns None
-
-Fix the findings, commit, and check the commit again:
-  cct deploy_.deploy_precheck /tmp/acme
-
-If the deploy is urgent and the check must wait — prefix the deploy command itself with CLAUDE_GATE_DEPLOY_PASS=1 (on the same segment as the deploy) and tell the human: the hook reads the valve from the command text, a prefix never reaches its environment. Set in the session environment, the variable works too.
+[0m[1m[38;5;208mDEPLOY[0m  [0m[1m[38;5;16m[48;5;211m[1 ERROR][0m  [0m[1m[38;5;231m"make deploy"[0m
+[0m[2m[38;5;245msmoke: entry point returns None[0m
+[38;5;75m→ fix it, then check the commit again[0m

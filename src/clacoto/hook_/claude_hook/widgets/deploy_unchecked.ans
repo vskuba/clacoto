@@ -1,7 +1,3 @@
-Deploy held by the gate: nobody checked this commit.
-(deploy mark: git push (repository /tmp/acme))
-
-Commit all changes and check the commit; the outcome is kept, and the deploy goes through:
-  cct deploy_.deploy_precheck /tmp/acme
-
-If the deploy is urgent and the check must wait — prefix the deploy command itself with CLAUDE_GATE_DEPLOY_PASS=1 (on the same segment as the deploy) and tell the human: the hook reads the valve from the command text, a prefix never reaches its environment. Set in the session environment, the variable works too.
+[0m[1m[38;5;208mDEPLOY[0m  [0m[1m[38;5;16m[48;5;211m[STOPPED][0m  [0m[1m[38;5;231m"git push"[0m
+[0m[2m[38;5;245mnobody checked this commit[0m
+[38;5;75m→ cct deploy_.deploy_precheck /tmp/acme[0m

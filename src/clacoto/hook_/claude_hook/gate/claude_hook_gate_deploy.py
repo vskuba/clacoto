@@ -211,9 +211,10 @@ def claude_hook_gate_deploy(event: dict) -> dict:
 
     if verdict['stopped']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
         clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_deploy_widget(verdict).state)
-        return {'permissionDecision': 'deny',
-                'permissionDecisionReason': claude_hook_gate_deploy_format(verdict)}
+        return claude_hook_gate_answer('PreToolUse', claude_hook_gate_deploy_widget(verdict),
+                                       claude_hook_gate_deploy_format(verdict))
 
     if verdict.get('valve') == 'command':
         # The release is visible in the transcript: an `allow` reason is shown to the human,
@@ -287,13 +288,60 @@ def claude_hook_gate_deploy_verdict(command, root='.') -> dict:
 
 
 def claude_hook_gate_deploy_widget(verdict) -> 'Widget':
-    """The deploy note as a widget: the held lines and the report as Text parts.
+    """The deploy note as the three-line message: `DEPLOY [STOPPED|N ERROR(S)] "<mark>"`.
 
-    Search: deploy widget, held note parts without colour
+    Search: deploy widget, three-line message, held note look
+
+    The person sees the three lines; the full note for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent gate imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        return claude_hook_gate_failure_widget(verdict)
+    if not verdict.get('stopped'):
+        return Widget(state='silent', parts=())
+    subject = _deploy_mark_subject(verdict.get('why') or '')
+    if verdict.get('checked'):
+        stopped = int(verdict.get('stopped') or 0)
+        badge = f'{stopped} ERROR' if stopped == 1 else f'{stopped} ERRORS'
+        return widget_message('DEPLOY', badge, 'bad', subject,
+                              _deploy_first_finding(verdict.get('report') or ''),
+                              'fix it, then check the commit again', state='report')
+    check = CLAUDE_HOOK_GATE_DEPLOY_CHECK.format(root=verdict.get('root') or '.')
+    return widget_message('DEPLOY', 'STOPPED', 'bad', subject,
+                          'nobody checked this commit', check, state='unchecked')
+
+
+def _deploy_mark_subject(why: str) -> str:
+    """The deploy mark from the verdict's decision line, or `deploy` when unparsed."""
+    found = re.search(r'^deploy mark: (.+?) \(repository ', str(why or ''))
+    return found.group(1) if found else 'deploy'
+
+
+def _deploy_first_finding(report: str) -> str:
+    """The first finding of the kept report as `check: what`, for the why line."""
+    check = ''
+    for line in str(report or '').splitlines():
+        header = re.match(r'^[✗·] (\S+) —', line)
+        if header:
+            check = header.group(1)
+            continue
+        detail = re.match(r'^\s+\S+\s+(?:(\S+): )?(\S.*)$', line)
+        if detail:
+            return f'{check}: {detail.group(2)}' if check else (detail.group(2) or 'the commit has findings')
+    return 'the commit has findings'
+
+
+def _claude_hook_gate_deploy_agent_widget(verdict) -> 'Widget':
+    """The deploy note as the agent's text: the held lines and the report as Text parts.
 
     The wording is the one the note always carried; the report rides as its own
-    Text lines. The widget modules are imported here, not at the top, so a silent
-    gate imports no more than before.
+    Text lines.
     """
     from clacoto.widget_.widget import Gap, Text, Widget
 
@@ -333,7 +381,7 @@ def claude_hook_gate_deploy_format(verdict) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_deploy_widget(verdict))
+    return widget_plain(_claude_hook_gate_deploy_agent_widget(verdict))
 
 
 def claude_hook_gate_deploy_marks(command) -> str:

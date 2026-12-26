@@ -3,5 +3,6 @@
   "why": "deploy mark: git push (repository /tmp/acme)",
   "root": "/tmp/acme",
   "report": "",
-  "checked": false
+  "checked": false,
+  "color": true
 }
