@@ -4,6 +4,7 @@ import:
   - plugin.yaml
   - registry.yaml
   - pipeline.yaml
+  - precheck.yaml
   - widget.yaml
   - proof_sample.yaml
   - config.yaml

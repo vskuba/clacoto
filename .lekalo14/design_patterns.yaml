@@ -37,6 +37,13 @@ pipeline:
     - pipeline_step+
     - pipeline_mark
 
+precheck:
+  description: A deploy is held by a row of independent checks, each in a file of its own
+  kind: specification
+  patterns:
+    - precheck_list
+    - precheck_rule+
+
 widget:
   description: A hook says what to show as parts without a colour, one place decides how it looks
   kind: two_step_view
