@@ -6,5 +6,6 @@
   ],
   "scratch": [
     "/tmp/acme-scratch-a"
-  ]
+  ],
+  "color": true
 }

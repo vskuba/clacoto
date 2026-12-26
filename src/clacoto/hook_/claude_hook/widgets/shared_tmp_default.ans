@@ -1,1 +1,3 @@
-a delete of shared temp dirs of other sessions: /tmp/acme-tests-sandbox-a /tmp/pytest-of-acme. The shared temp roots are one directory for every session on the machine, and their top level holds the live run roots of test sandboxes (`clacoto-tests-sandbox-*`, `pytest-of-*`); sweeping them deletes runs that are not yours — the incident of 19.12: `rm -rf /tmp/clacoto-tests-sandbox-*` killed three concurrent cards. Instead, give the run its own scratch first (`TMPDIR=$(mktemp -d)`), write temp files there, and clean only there. To run the command once anyway, prefix it with CLAUDE_GATE_SHARED_TMP_PASS=1.
+[0m[1m[38;5;208mSHARED TMP[0m  [0m[1m[38;5;16m[48;5;211m[STOPPED][0m  [0m[1m[38;5;231m"/tmp/acme-tests-sandbox-a"[0m
+[0m[2m[38;5;245mother sessions may be using this folder[0m
+[38;5;75m→ delete only your own folder[0m

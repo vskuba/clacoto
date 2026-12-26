@@ -153,9 +153,10 @@ def claude_hook_gate_shared_tmp(event: dict) -> dict:
 
     if verdict['block']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
         clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_shared_tmp_widget(verdict).state)
-        return {'permissionDecision': 'deny',
-                'permissionDecisionReason': claude_hook_gate_shared_tmp_format(verdict)}
+        return claude_hook_gate_answer('PreToolUse', claude_hook_gate_shared_tmp_widget(verdict),
+                                       claude_hook_gate_shared_tmp_format(verdict))
 
     return {}
 
@@ -268,12 +269,36 @@ def claude_hook_gate_shared_tmp_scratch(session_id='', env=None) -> list:
 
 
 def claude_hook_gate_shared_tmp_widget(verdict) -> 'Widget':
-    """The scratch note as a widget: the one-line warning as a Text part.
+    """The scratch note as the three-line message: `SHARED TMP [STOPPED] "<first path>"`.
 
-    Search: shared tmp widget, scratch note part without colour
+    Search: shared tmp widget, three-line message, scratch note look
 
-    The wording is the one the note always carried. The widget modules are
-    imported here, not at the top, so a silent gate imports no more than before.
+    The person sees the three lines; the full note for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent gate imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        return claude_hook_gate_failure_widget(verdict)
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    paths = verdict.get('paths') or []
+    subject = str(paths[0]) if paths else 'shared temp'
+    scratch = [one for one in verdict.get('scratch') or [] if one]
+    return widget_message('SHARED TMP', 'STOPPED', 'bad', subject,
+                          'other sessions may be using this folder',
+                          'delete only your own folder',
+                          state='scratch' if scratch else 'default')
+
+
+def _claude_hook_gate_shared_tmp_agent_widget(verdict) -> 'Widget':
+    """The scratch note as the agent's text: the one-line warning as a Text part.
+
+    The wording is the one the note always carried, drawn plain by `*_format`.
     """
     from clacoto.widget_.widget import Text, Widget
 
@@ -305,7 +330,7 @@ def claude_hook_gate_shared_tmp_format(verdict) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_shared_tmp_widget(verdict))
+    return widget_plain(_claude_hook_gate_shared_tmp_agent_widget(verdict))
 
 
 def _tmp_segment_found(segment, own, env) -> list:

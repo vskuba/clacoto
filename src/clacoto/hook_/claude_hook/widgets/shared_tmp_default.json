@@ -5,5 +5,6 @@
     "/tmp/acme-tests-sandbox-a",
     "/tmp/pytest-of-acme"
   ],
-  "scratch": []
+  "scratch": [],
+  "color": true
 }
