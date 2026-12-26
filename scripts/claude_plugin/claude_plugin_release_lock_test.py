@@ -6,7 +6,7 @@ from claude_plugin import claude_plugin_release_lock
 
 def test_release_lock_helper_sees_release_hold_in_lint_and_session(tmp_path):
     """A release lock is visible through the one helper and both wrapper callers."""
-    from clacoto.deploy_ import deploy_lint_machine as dm
+    from clacoto.release_rule_ import release_part_generation as dm
     from clacoto.deploy_ import deploy_ship_release as release
     from claude_plugin import claude_plugin_venv
 

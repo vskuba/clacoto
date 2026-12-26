@@ -90,7 +90,7 @@ def test_cli_prints_the_level_and_names(capsys):
 
 def test_every_frozen_name_has_its_level():
     """The lint table knows the level of every frozen name: without it an add-on may ask too old a core."""
-    from clacoto.deploy_.deploy_lint_repo import _LINT_API_LEVELS
+    from clacoto.release_rule_.release_part_api import _LINT_API_LEVELS
     known = {name for names in _LINT_API_LEVELS.values() for name in names}
     assert sorted(set(ca.CLACOTO_API_NAMES) - known) == []
     assert max(_LINT_API_LEVELS) == ca.CLACOTO_API_LEVEL
