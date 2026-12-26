@@ -79,7 +79,10 @@ def clacoto_hook_widgets_human_texts(answer) -> list:
     specific = answer.get('hookSpecificOutput')
     specific = specific if isinstance(specific, dict) else {}
     if answer.get('systemMessage'):
+        # The person sees the systemMessage only: a PreToolUse deny's reason is folded away
+        # and a PostToolUse has no block, so the full agent text never reaches the eye.
         out.append({'field': 'systemMessage', 'text': str(answer['systemMessage'])})
+        return out
     denied = (answer.get('permissionDecision') == 'deny'
               or answer.get('decision') == 'block'
               or specific.get('permissionDecision') == 'deny')
