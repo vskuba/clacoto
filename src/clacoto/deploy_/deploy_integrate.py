@@ -221,7 +221,7 @@ from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_dep
                                              deploy_matrix_downstream_run)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
-from clacoto.deploy_.deploy_verdict import deploy_verdict_put
+from clacoto.pipeline_.pipeline_step_verdict import _verdict
 from clacoto.deploy_.deploy_version import (DEPLOY_VERSION_PACKAGES, deploy_version_release,
                                             deploy_version_tag_declared)
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_gc, deploy_workdirs_guard,
@@ -1764,13 +1764,6 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
     deploy_command_step_row(res, 'bump', started, 'ok', f'{got["old"]} -> {got["new"]}, tag {tag}')
 
 
-def _verdict(res: dict, main: Path) -> None:
-    """Keep "this commit is checked" for the landed commit: the hook before a push reads it and runs nothing.
-
-    Only a landing whose precheck really passed says so; a repository without one stays unchecked.
-    """
-    if any(one['step'] == 'precheck' and one['result'] == 'ok' for one in res['steps']):
-        deploy_verdict_put(main, stopped=0, by='deploy_integrate')
 
 
 def _bump_release_events(main, got) -> None:
