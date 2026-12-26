@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clacoto"
-version = "0.1.169"
+version = "0.1.170"
 description = "The Clacoto core: hooks, journal, registry, stats, settings, cct and docs"
 readme = "README.md"
 license = {file = "LICENSE"}
