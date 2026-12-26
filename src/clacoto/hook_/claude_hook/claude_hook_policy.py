@@ -154,13 +154,6 @@ def claude_hook_policy_command_valve(name, command) -> bool:
                for one in claude_hook_policy_valve_names(name))
 
 
-def _claude_hook_policy_command_valve_one(name, text) -> bool:
-    """One spelling of the valve in the command text: a leading `NAME=value` on a segment."""
-    assign = r'[A-Za-z_][A-Za-z0-9_]*=(?:[^\s&;|\'"]|\'[^\']*\'|"[^"]*")*'
-    head = r'(?:^|\n|;|&&|\|\||\|)\s*(?:' + assign + r'\s+)*'
-    got = re.search(head + re.escape(str(name)) + r'=(\S+)', text)
-
-    return bool(got and got.group(1).strip('\'"'))
 
 
 # Its own directory for the memory: a place where the checkpoint may write when the usual one is closed.
@@ -456,3 +449,12 @@ def _git_gate_dir():
         return None
 
     return (here / raw.split(':', 1)[1].strip()).resolve() / 'claude_hook'
+
+
+def _claude_hook_policy_command_valve_one(name, text) -> bool:
+    """One spelling of the valve in the command text: a leading `NAME=value` on a segment."""
+    assign = r'[A-Za-z_][A-Za-z0-9_]*=(?:[^\s&;|\'"]|\'[^\']*\'|"[^"]*")*'
+    head = r'(?:^|\n|;|&&|\|\||\|)\s*(?:' + assign + r'\s+)*'
+    got = re.search(head + re.escape(str(name)) + r'=(\S+)', text)
+
+    return bool(got and got.group(1).strip('\'"'))
