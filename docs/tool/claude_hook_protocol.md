@@ -95,6 +95,10 @@ The release valves, the nitpick budget and the shared memory are described once 
 [`claude_hook_gate.md`](claude_hook_gate.md). The dispatcher, argument parser and widget
 state table are in [`claude_hook_plumbing.md`](claude_hook_plumbing.md).
 
+Every gate answers through `claude_hook_gate_answer`, which splits its three-line
+message and its agent text by the event, so the person and the agent each see their part.
+The three-line look itself is described in [`widget.md`](widget.md).
+
 ## 4. Known problems
 
 - The matcher in `settings.json` is not Python: it compares each tool name whole and
@@ -109,6 +113,7 @@ state table are in [`claude_hook_plumbing.md`](claude_hook_plumbing.md).
   is not visible in that answer.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1a689458
+page          9f4a924f
 claude_hook   415ea7d8
+claude_hook_gate_answer 633fc985  unverified
 -->

@@ -79,5 +79,5 @@ rules are in [`claude_hook_gate.md`](claude_hook_gate.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          bbb26af9
-claude_hook_gate_find_first 8bf43ebe
+claude_hook_gate_find_first f74e62a6
 -->

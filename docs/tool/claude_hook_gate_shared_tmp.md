@@ -79,5 +79,5 @@ block. The shared valve and memory policy are in
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          1a5fea1b
-claude_hook_gate_shared_tmp 8c3a0323
+claude_hook_gate_shared_tmp 40ab9b8b
 -->

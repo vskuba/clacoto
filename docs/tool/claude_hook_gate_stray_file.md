@@ -90,5 +90,5 @@ The shared valve and memory rules are in [`claude_hook_gate.md`](claude_hook_gat
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          4fe43601
-claude_hook_gate_stray_file 3896f91d
+claude_hook_gate_stray_file 2ee2b1c4
 -->

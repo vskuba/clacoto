@@ -10,9 +10,9 @@ Search: widget two step view, hook widget parts, what to show before how it look
 The hook widgets used to paint their own text: two painters kept their own escape sequences
 and their own tone tables, and a new look meant re-writing the words. The base splits the
 work into two steps, so a hook says what to show once, as parts, and one common draw decides
-the colour. All twelve core hooks build their widget and decide their own state there.
+the colour. All thirteen core hooks build their widget and decide their own state there.
 
-The proof is one call of `widget_proof` over the twelve core hooks; the helper has its own
+The proof is one call of `widget_proof` over the thirteen core hooks; the helper has its own
 test with invented hooks for every failure rule:
 
 ```bash
@@ -63,7 +63,35 @@ and every hook has at least one speaking sample and exactly one silent sample wi
 `CLACOTO_HOOK_WIDGETS_BLESS=1` rewrites the speaking `.ans` files; the silent payload is a
 hook decision, not a look.
 
-## 4. Known problems
+## 4. One look for the hook messages
+
+Every core hook shows the person the same three-line message, at most three lines:
+
+```
+NAME [BADGE] "subject"
+why, one line
+→ command            (left out when there is no command)
+```
+
+`widget_message(name, badge, tone, subject, why, command='')` builds it from ready parts —
+a `Title` + `Topic` header, a `Note` for the why, a base-blue `Span` for the command with
+its arrow. The subject is cut to one terminal line, with an ellipsis, and never carries a
+line break or an escape sequence from user data. The colours live in `widget_terminal.py`:
+the NAME is bold 256-colour 208, the subject is bold white in quotes, the why is dim gray,
+the command line with its arrow is base blue, and the `bad` badge is bold black on 211.
+Under `NO_COLOR` / `CLAUDE_RECIPE_SHOW_COLOR=0` there are no colours at all.
+
+`claude_hook_gate_answer(event, widget, agent_text, details='')` builds the hook answer out
+of the event, the three-line widget and the full text for the agent, by what Claude Code
+2.1.354 shows to whom: a `PreToolUse` deny puts the full text in `permissionDecisionReason`
+and the three lines in `systemMessage`; a `PostToolUse` puts the full text in
+`additionalContext` (no `decision: block`) and the three lines in `systemMessage`; a `Stop`
+puts the three lines, a blank line, then the dim details in `reason`, and the full text in
+`additionalContext`. The agent text stays complete: every command, valve name and file is
+carried word for word. A new gate must use the shared answer function — the
+`.lekalo14/widget.yaml` pattern `hook_answer_shared` says so.
+
+## 5. Known problems
 
 * Parts as few as the existing widgets really need; a part only one hook needs is a sign
   to think again and try the common ones first.
@@ -75,8 +103,9 @@ hook decision, not a look.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4efab6bf
+page          8efbed42
 widget        edebaf2e  unverified
+widget_message 6cede119  unverified
 widget_plain  246fec95  unverified
 widget_proof  8ef4143a  unverified
 widget_terminal 5934abfd  unverified

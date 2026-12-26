@@ -108,7 +108,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_loop_drill_test.py -q
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          463e8368
 tool_loop_answer 99c72976
-tool_loop_creation 48ba18ae
+tool_loop_creation 21c48856
 tool_loop_drill 1fb04f8a
 tool_loop_universal fa1542a7
 tool_loop_verdict 2a302b17
