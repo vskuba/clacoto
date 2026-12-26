@@ -303,7 +303,7 @@ def test_human_message_honours_color_off(monkeypatch):
     _wire(monkeypatch, [decision])
     answer = L.tool_loop_creation_nudge(_event())
     human = answer['systemMessage']
-    assert draw.RESET not in human
+    assert draw.RESET[0] not in human
     assert human.splitlines()[0].startswith('Tool loop: create toy_tool')
     assert human.splitlines()[1] == '  "base branch flag"  → toy_tool 82%'
     assert 'older need' in human and '82%' in human
