@@ -18,7 +18,7 @@ from clacoto.deploy_.deploy_command import (
     deploy_command_stop,
     deploy_command_tail,
 )
-from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_normalize_name
+from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
 from clacoto_tools.systemd_.systemd_service_record import (
     SERVICE_RECORD_UNIT_DIR,
     ServiceRecord,
@@ -125,7 +125,7 @@ def _ship_service_version(record, packages):
     best = ''
     version = ''
     for one in packages or []:
-        name = deploy_integrate_shared_normalize_name(one.get('name'))
+        name = deploy_meta_normalize_name(one.get('name'))
         if record.name == name or record.name.startswith(name + '-'):
             if len(name) > len(best):
                 best, version = name, str(one.get('version') or '')

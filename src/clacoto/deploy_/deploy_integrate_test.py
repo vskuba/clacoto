@@ -36,15 +36,18 @@ from clacoto.deploy_.deploy_git import (
     deploy_git_head,
     deploy_git_source,
 )
+from clacoto.deploy_.deploy_meta import (
+    deploy_meta_fill,
+    deploy_meta_layer_src,
+    deploy_meta_normalize_name,
+    deploy_meta_number,
+    deploy_meta_project,
+    deploy_meta_pyprojects,
+)
 from clacoto.deploy_.deploy_integrate import (
     deploy_integrate,
     deploy_integrate_format,
     deploy_integrate_profile,
-    deploy_integrate_shared_fill,
-    deploy_integrate_shared_normalize_name,
-    deploy_integrate_shared_number,
-    deploy_integrate_shared_project,
-    deploy_integrate_shared_pyprojects,
     deploy_integrate_shared_remote_state,
     deploy_integrate_shared_url_matches,
     deploy_integrate_shared_url_normalize,
@@ -1380,7 +1383,7 @@ def test_fast_select_carries_the_layer_src_beside_the_worktree_floors(tmp_path, 
     assert seen['cwd'] == wt
     assert seen['env']['PYTHONPATH'].split(':') == [
         str(wt / 'src'), str(wt), str(wt / 'scripts'), str(wt / 'hooks'),
-        str(wt / 'clacoto-tools'), di._deploy_integrate_layer_src()]
+        str(wt / 'clacoto-tools'), deploy_meta_layer_src()]
 
 
 def test_fast_select_a_broken_selector_reports_its_error(tmp_path, monkeypatch):
@@ -2100,10 +2103,10 @@ def test_shared_pure_helpers_keep_their_contract():
     res = {'steps': []}
     row = deploy_command_row(res, 'step', time.monotonic(), 'ok', reason='')
     assert row['reason'] == '' and res['steps'] == [row]
-    assert deploy_integrate_shared_number('4', 10) == 4.0
-    assert deploy_integrate_shared_number('-1', 10) == 10
-    assert deploy_integrate_shared_number('x', 10) == 10
-    assert deploy_integrate_shared_normalize_name('My_Pkg.Name') == 'my-pkg-name'
+    assert deploy_meta_number('4', 10) == 4.0
+    assert deploy_meta_number('-1', 10) == 10
+    assert deploy_meta_number('x', 10) == 10
+    assert deploy_meta_normalize_name('My_Pkg.Name') == 'my-pkg-name'
 
 
 def test_shared_url_and_python_environment_helpers(tmp_path):
@@ -2128,10 +2131,10 @@ def test_shared_git_state_and_profile_fill(tmp_path):
     assert deploy_git_source(repo) == str(remote)
     name, url, sha, error = deploy_integrate_shared_remote_state(repo, 'master')
     assert name == 'origin' and url == str(remote) and sha == head and not error
-    profile = deploy_integrate_shared_project(repo)[0]
+    profile = deploy_meta_project(repo)[0]
     assert profile['name'] == 'clacoto'
-    assert deploy_integrate_shared_pyprojects(repo) == [repo / 'pyproject.toml']
-    fill = deploy_integrate_shared_fill(repo, tmp_path)
+    assert deploy_meta_pyprojects(repo) == [repo / 'pyproject.toml']
+    fill = deploy_meta_fill(repo, tmp_path)
     assert fill['repo'] == str(repo) and fill['worktree'] == str(tmp_path)
     assert fill['python'] and fill['layer_src']
     env = deploy_git_commit_env(repo, {'identity_email': 'a@example.com',

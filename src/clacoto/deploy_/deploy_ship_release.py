@@ -23,13 +23,13 @@ from clacoto.deploy_.deploy_git import (
     deploy_git_head,
     deploy_git_source,
 )
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_normalize_name,
-    deploy_integrate_shared_number,
-    deploy_integrate_shared_project,
-    deploy_integrate_shared_pyprojects,
-    deploy_integrate_shared_repo_urls,
+from clacoto.deploy_.deploy_meta import (
+    deploy_meta_normalize_name,
+    deploy_meta_number,
+    deploy_meta_project,
+    deploy_meta_pyprojects,
 )
+from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_repo_urls
 from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto_tools.git_.git_command import git_command_ask
@@ -108,7 +108,7 @@ def deploy_ship_release_roots(main) -> list:
 
 def _ship_timeout(profile, kind):
     key = DEPLOY_SHIP_TIMEOUT_KEYS.get(kind)
-    return deploy_integrate_shared_number(
+    return deploy_meta_number(
         profile.get(key) if key else None, DEPLOY_SHIP_TIMEOUTS[kind])
 
 
@@ -213,7 +213,7 @@ def _ship_data_dir_mismatch(data_dir='', claude_home=None):
 def _ship_release_prepare(data_dir, main, head, claude_home, update):
     base = _ship_release_base(data_dir)
     base_rows = base.get('packages') if isinstance(base.get('packages'), list) else []
-    known = {deploy_integrate_shared_normalize_name(one.get('name')) for one in base_rows
+    known = {deploy_meta_normalize_name(one.get('name')) for one in base_rows
              if isinstance(one, dict)}
     known.update(_ship_repo_dependency_names(main))
     installed_rows, installed_roots = _ship_installed_rows(
@@ -227,16 +227,16 @@ def _ship_release_prepare(data_dir, main, head, claude_home, update):
     # the list (a disabled plugin keeps its registry entry and stays). Repo and library
     # rows (`plugin_copy` false, or a subdirectory member) stay: their discovery comes
     # from the repositories, not the registry.
-    registry_names = {deploy_integrate_shared_normalize_name(one.get('name'))
+    registry_names = {deploy_meta_normalize_name(one.get('name'))
                       for one in installed_rows if isinstance(one, dict) and one.get('name')}
     dropped = [str(one.get('name')) for one in base.get('packages') or []
                if isinstance(one, dict) and one.get('name')
                and not one.get('subdirectory') and one.get('plugin_copy') is not False
-               and deploy_integrate_shared_normalize_name(one.get('name')) not in registry_names]
-    dropped_names = {deploy_integrate_shared_normalize_name(one) for one in dropped}
+               and deploy_meta_normalize_name(one.get('name')) not in registry_names]
+    dropped_names = {deploy_meta_normalize_name(one) for one in dropped}
     base_rows = [one for one in base.get('packages') or []
                  if not (isinstance(one, dict) and one.get('name')
-                         and deploy_integrate_shared_normalize_name(one['name']) in dropped_names)]
+                         and deploy_meta_normalize_name(one['name']) in dropped_names)]
     base = {**base, 'packages': base_rows}
     merged = _ship_release_merge(base_rows, target_rows)
     if not merged:
@@ -397,25 +397,25 @@ def _ship_now():
 
 def _ship_package_rows(main, head, update=False, claude_home=None, known_names=()):
     repo_rows = _ship_repo_rows(main, head, update=update, claude_home=claude_home)
-    known = {deploy_integrate_shared_normalize_name(one.get('name')) for one in repo_rows
+    known = {deploy_meta_normalize_name(one.get('name')) for one in repo_rows
              if one.get('name')}
     known.update(_ship_repo_dependency_names(main))
-    known.update(deploy_integrate_shared_normalize_name(one) for one in known_names if one)
+    known.update(deploy_meta_normalize_name(one) for one in known_names if one)
     installed_rows, roots = _ship_installed_rows(claude_home, known_names=known, with_roots=True)
-    plugin_names = {deploy_integrate_shared_normalize_name(one.get('name'))
+    plugin_names = {deploy_meta_normalize_name(one.get('name'))
                     for one in installed_rows if one.get('plugin_copy')}
     for one in repo_rows:
         one['plugin_copy'] = bool(
             not one.get('subdirectory')
-            and deploy_integrate_shared_normalize_name(one.get('name')) in plugin_names)
+            and deploy_meta_normalize_name(one.get('name')) in plugin_names)
     # The installed copy of this repository still pins its OLD libraries: the released one decides.
     # A package that is a plugin or a tools member keeps the version of its own release.
-    released = {deploy_integrate_shared_normalize_name(one.get('name')) for one in installed_rows
+    released = {deploy_meta_normalize_name(one.get('name')) for one in installed_rows
                 if one.get('plugin_copy') or one.get('subdirectory')}
-    repo_names = {deploy_integrate_shared_normalize_name(one.get('name')) for one in repo_rows}
+    repo_names = {deploy_meta_normalize_name(one.get('name')) for one in repo_rows}
     repo_roots = _ship_repo_roots(main)
     libraries = [one for one in _ship_add_git_libraries(repo_rows, repo_roots)
-                 if deploy_integrate_shared_normalize_name(one['name']) not in released | repo_names]
+                 if deploy_meta_normalize_name(one['name']) not in released | repo_names]
     rows = _ship_release_merge(installed_rows, [*libraries, *repo_rows])
     roots.update(repo_roots)
     return _ship_add_git_libraries(rows, roots)
@@ -450,7 +450,7 @@ def _ship_pinned_consumer_conflicts(main, head, roots, packages=()):
     urls = deploy_integrate_shared_repo_urls(main)
     if not urls:
         return []
-    by_name = {deploy_integrate_shared_normalize_name(one.get('name')): one
+    by_name = {deploy_meta_normalize_name(one.get('name')): one
                for one in packages if isinstance(one, dict) and one.get('name')}
     try:
         main_path = Path(main).resolve()
@@ -549,14 +549,14 @@ def _ship_live_commit(data_dir, main, claude_home=None) -> str:
     own = [one for one in _ship_repo_rows(main, '') if not one.get('subdirectory')]
     if not own:
         return ''
-    name = deploy_integrate_shared_normalize_name(own[0]['name'])
+    name = deploy_meta_normalize_name(own[0]['name'])
     stamp = _ship_current_list_stamp(data_dir)
     current = _ship_read_release(
         Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json') if stamp else None
     listed = (current or {}).get('packages') or []
     for row in listed or _ship_installed_rows(claude_home, known_names=[name]):
         if (isinstance(row, dict) and not row.get('subdirectory')
-                and deploy_integrate_shared_normalize_name(row.get('name')) == name):
+                and deploy_meta_normalize_name(row.get('name')) == name):
             return str(row.get('commit') or '')
     return ''
 
@@ -585,7 +585,7 @@ def _ship_registry_entries(claude_home=None, known_names=()):
     if not isinstance(plugins, dict):
         raise RuntimeError(f'installed plugin registry {registry} has no plugins table')
     marketplaces = _ship_marketplaces(home)
-    known = {deploy_integrate_shared_normalize_name(one) for one in known_names if one}
+    known = {deploy_meta_normalize_name(one) for one in known_names if one}
     entries, roots = [], {}
     for key in sorted(plugins):
         raw_entries = plugins[key]
@@ -598,7 +598,7 @@ def _ship_registry_entries(claude_home=None, known_names=()):
                 continue
             install = str(entry.get('installPath') or '').strip()
             root = Path(install) if install else None
-            project, tool_project = deploy_integrate_shared_project(root, tools=True) if root else ({}, {})
+            project, tool_project = deploy_meta_project(root, tools=True) if root else ({}, {})
             name = str(project.get('name') or '').strip()
             version = str(project.get('version') or '').strip()
             if not name and root is not None:
@@ -614,7 +614,7 @@ def _ship_registry_entries(claude_home=None, known_names=()):
                 name = str(key).split('@', 1)[0]
                 version = str(entry.get('version') or '').strip()
             if not name or (not project and
-                            deploy_integrate_shared_normalize_name(name) not in known):
+                            deploy_meta_normalize_name(name) not in known):
                 continue
             commit = str(entry.get('gitCommitSha') or '').strip()
             source = _ship_installed_source(home, key, root, marketplaces)
@@ -624,7 +624,7 @@ def _ship_registry_entries(claude_home=None, known_names=()):
                                     'commit': commit, 'plugin_copy': True},
                             'root': root, 'key': key, 'entry': entry})
             if root is not None:
-                roots[deploy_integrate_shared_normalize_name(name)] = root
+                roots[deploy_meta_normalize_name(name)] = root
             if tool_project.get('name'):
                 tool_row = {'name': str(tool_project['name']),
                             'version': str(tool_project.get('version') or ''),
@@ -632,7 +632,7 @@ def _ship_registry_entries(claude_home=None, known_names=()):
                             'plugin_copy': False}
                 entries.append({'row': tool_row, 'root': root / 'clacoto-tools',
                                 'key': key, 'entry': entry})
-                roots[deploy_integrate_shared_normalize_name(tool_row['name'])] = root / 'clacoto-tools'
+                roots[deploy_meta_normalize_name(tool_row['name'])] = root / 'clacoto-tools'
     return entries, roots
 
 
@@ -676,7 +676,7 @@ def _ship_repo_dependency_names(main):
     names = set()
     if not main:
         return names
-    for pyproject in deploy_integrate_shared_pyprojects(Path(main)):
+    for pyproject in deploy_meta_pyprojects(Path(main)):
         try:
             with open(pyproject, 'rb') as handle:
                 data = tomllib.load(handle)
@@ -687,7 +687,7 @@ def _ship_repo_dependency_names(main):
         for one in deps if isinstance(deps, list) else []:
             name = re.split(r'[\s<>=!~;\[@]', str(one).strip(), maxsplit=1)[0]
             if name:
-                names.add(deploy_integrate_shared_normalize_name(name))
+                names.add(deploy_meta_normalize_name(name))
     return names
 
 
@@ -695,7 +695,7 @@ def _ship_repo_roots(main):
     roots = {}
     if not main:
         return roots
-    for pyproject in deploy_integrate_shared_pyprojects(Path(main)):
+    for pyproject in deploy_meta_pyprojects(Path(main)):
         try:
             with open(pyproject, 'rb') as handle:
                 data = tomllib.load(handle)
@@ -703,12 +703,12 @@ def _ship_repo_roots(main):
             continue
         project = data.get('project') if isinstance(data, dict) else None
         if isinstance(project, dict) and project.get('name'):
-            roots[deploy_integrate_shared_normalize_name(project['name'])] = pyproject.parent
+            roots[deploy_meta_normalize_name(project['name'])] = pyproject.parent
     return roots
 
 
 def _ship_add_git_libraries(rows, roots):
-    by_name = {deploy_integrate_shared_normalize_name(one.get('name')): dict(one)
+    by_name = {deploy_meta_normalize_name(one.get('name')): dict(one)
                for one in rows if isinstance(one, dict) and one.get('name')}
     for name in list(by_name):
         root = roots.get(name)
@@ -727,7 +727,7 @@ def _ship_add_git_libraries(rows, roots):
                     if isinstance(source, dict) else ''
                 rev = str((source or {}).get('rev') or '').strip() \
                     if isinstance(source, dict) else ''
-                key = deploy_integrate_shared_normalize_name(library)
+                key = deploy_meta_normalize_name(library)
                 if git and rev and key not in by_name:
                     by_name[key] = {
                         'name': str(library), 'source': git, 'commit': rev,
@@ -739,7 +739,7 @@ def _ship_add_git_libraries(rows, roots):
                              r'git\+(?P<url>[^\s@]+?)@(?P<rev>[0-9a-fA-F]{40,64})(?:#.*)?$', line)
             if not match:
                 continue
-            key = deploy_integrate_shared_normalize_name(match.group(1))
+            key = deploy_meta_normalize_name(match.group(1))
             if key not in by_name:
                 by_name[key] = {
                     'name': match.group(1), 'source': match.group('url'), 'commit': match.group('rev'),
@@ -759,8 +759,8 @@ def _ship_locked_library_version(root, name, git, rev):
     if isinstance(packages, list):
         for one in packages:
             if not isinstance(one, dict) or \
-                    deploy_integrate_shared_normalize_name(one.get('name')) != \
-                    deploy_integrate_shared_normalize_name(name):
+                    deploy_meta_normalize_name(one.get('name')) != \
+                    deploy_meta_normalize_name(name):
                 continue
             source = one.get('source')
             if isinstance(source, dict) and rev and (
@@ -771,7 +771,7 @@ def _ship_locked_library_version(root, name, git, rev):
 
 
 def _ship_release_locked(packages, roots):
-    package_names = {deploy_integrate_shared_normalize_name(one.get('name'))
+    package_names = {deploy_meta_normalize_name(one.get('name'))
                      for one in packages if one.get('name')}
     origins, any_root = {}, False
     for name, root in sorted(roots.items()):
@@ -819,7 +819,7 @@ def _ship_requirement(line):
     if req.url or (req.marker is not None and not req.marker.evaluate(default_environment())):
         return None
     version = next((spec.version for spec in req.specifier if spec.operator in ('==', '===')), '')
-    return deploy_integrate_shared_normalize_name(req.name), version, True
+    return deploy_meta_normalize_name(req.name), version, True
 
 
 def _ship_release_merge(base_packages, target_rows):
@@ -831,10 +831,10 @@ def _ship_release_merge(base_packages, target_rows):
     by_name = {}
     for one in base_packages:
         if isinstance(one, dict) and one.get('name'):
-            by_name[deploy_integrate_shared_normalize_name(one['name'])] = dict(one)
+            by_name[deploy_meta_normalize_name(one['name'])] = dict(one)
     for one in target_rows:
         if isinstance(one, dict) and one.get('name'):
-            by_name[deploy_integrate_shared_normalize_name(one['name'])] = dict(one)
+            by_name[deploy_meta_normalize_name(one['name'])] = dict(one)
     return [by_name[name] for name in sorted(by_name)]
 
 
@@ -870,10 +870,10 @@ def _ship_package_roots(main):
 
 
 def _ship_check_ranges(roots, packages):
-    versions = {deploy_integrate_shared_normalize_name(one.get('name')): str(one.get('version') or '')
-                for one in packages if deploy_integrate_shared_normalize_name(one.get('name'))}
+    versions = {deploy_meta_normalize_name(one.get('name')): str(one.get('version') or '')
+                for one in packages if deploy_meta_normalize_name(one.get('name'))}
     for root in roots:
-        for pyproject in deploy_integrate_shared_pyprojects(Path(root)):
+        for pyproject in deploy_meta_pyprojects(Path(root)):
             try:
                 with open(pyproject, 'rb') as handle:
                     data = tomllib.load(handle)
@@ -902,7 +902,7 @@ def _ship_check_ranges(roots, packages):
                     requirement)
                 if not match:
                     continue
-                name = deploy_integrate_shared_normalize_name(match.group(1))
+                name = deploy_meta_normalize_name(match.group(1))
                 spec = (match.group(2) or '').strip()
                 if name in versions and spec and not _ship_version_matches(versions[name], spec):
                     floor_higher = False
@@ -922,7 +922,7 @@ def _ship_check_ranges(roots, packages):
                     provider = ''
                     if floor_higher:
                         for row in packages:
-                            if deploy_integrate_shared_normalize_name(row.get('name')) != name:
+                            if deploy_meta_normalize_name(row.get('name')) != name:
                                 continue
                             source = str(row.get('source') or '').split('#', 1)[0].rstrip('/')
                             provider = Path(source).name

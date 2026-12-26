@@ -197,6 +197,7 @@ from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN, deplo
                                             deploy_baseland_repo, deploy_baseland_sha)
 from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
                                               deploy_dependent_plans)
+from clacoto.deploy_.deploy_meta import deploy_meta_layer_src
 from clacoto.deploy_.deploy_git import deploy_git_commit_env, deploy_git_need, deploy_git_pick_env
 from clacoto.deploy_.deploy_command import (
     DEPLOY_COMMAND_GIT_TIMEOUT,
@@ -651,74 +652,20 @@ def deploy_integrate_gc(repo, worktree_root='', claude_home='') -> dict:
 
 
 
-def deploy_integrate_shared_layer_src() -> str:
-    """The holder of the `clacoto` package that runs this code — the layer's src.
-
-Search: shared deploy helper layer src, shared deploy deploy_integrate_shared_layer_src."""
-    return str(Path(__file__).resolve().parents[1].parent)
-
-
-def deploy_integrate_shared_fill(main, worktree=None):
-    """The profile command tokens, the same vocabulary the integration loop fills.
-
-Search: shared deploy helper fill, shared deploy deploy_integrate_shared_fill."""
-    return {'python': project_setup_python(str(main)), 'repo': str(main),
-            'worktree': str(worktree if worktree is not None else main),
-            'layer_src': deploy_integrate_shared_layer_src()}
 
 
 
 
 
 
-def deploy_integrate_shared_number(value, default):
-    """A non-negative profile number, else the default — a broken value never crashes a run.
-
-Search: shared deploy helper number, shared deploy deploy_integrate_shared_number."""
-    try:
-        got = float(value)
-    except (TypeError, ValueError):
-        return default
-    return got if got >= 0 else default
 
 
-def deploy_integrate_shared_normalize_name(name):
-    """PEP 503-ish package name for matching release rows to requirements.
-
-Search: shared deploy helper normalize name, shared deploy deploy_integrate_shared_normalize_name."""
-    return str(name or '').strip().lower().replace('_', '-').replace('.', '-')
 
 
-def deploy_integrate_shared_pyprojects(root):
-    """The repo's pyproject files, including the monorepo tools member.
-
-Search: shared deploy helper pyprojects, shared deploy deploy_integrate_shared_pyprojects."""
-    return [one for one in (Path(root) / 'pyproject.toml', Path(root) / 'clacoto-tools' / 'pyproject.toml')
-            if one.is_file()]
 
 
-def deploy_integrate_shared_project(root, tools=False):
-    """`(project dict, tools project dict)` from one installed plugin root.
 
-Search: shared deploy helper project, shared deploy deploy_integrate_shared_project."""
-    project = {}
-    try:
-        with open(Path(root) / 'pyproject.toml', 'rb') as handle:
-            data = tomllib.load(handle)
-        if isinstance(data.get('project'), dict):
-            project = data['project']
-    except (OSError, ValueError):
-        pass
-    tool_project = {}
-    if tools:
-        try:
-            with open(Path(root) / 'clacoto-tools' / 'pyproject.toml', 'rb') as handle:
-                data = tomllib.load(handle)
-            if isinstance(data.get('project'), dict):
-                tool_project = data['project']
-        except (OSError, ValueError):
-            pass
-    return project, tool_project
+
 
 
 
@@ -1327,7 +1274,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     # The layer's src for `{layer_src}` in the profile commands: the holder of the
     # running `clacoto` package (see `_deploy_integrate_layer_src`).
     fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
-            'layer_src': _deploy_integrate_layer_src(),
+            'layer_src': deploy_meta_layer_src(),
             'memory_max': f'{_deploy_integrate_memory_mib(str(wt))}M'}
     base_dep = deploy_baseland_depends(main, profile)
     ignored = [name for name in DEPLOY_INTEGRATE_CHECKS if profile.get(name)]
@@ -1617,7 +1564,7 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
         env['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus}'
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
     fill = {'repo': str(main), 'worktree': str(wt), 'base': str(wt),
-            'layer_src': _deploy_integrate_layer_src()}
+            'layer_src': deploy_meta_layer_src()}
     try:
         got = deploy_matrix_downstream_run(
             wt, specs, fill=fill, env=env,
@@ -1646,12 +1593,6 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
     deploy_command_step_row(res, 'downstream', started, 'ok', got.get('detail', ''))
 
 
-def _deploy_integrate_layer_src() -> str:
-    """The holder of the `clacoto` package that runs this integration — the layer's src.
-
-    Search: layer src for PYTHONPATH, the package holder of the running layer.
-    """
-    return deploy_integrate_shared_layer_src()
 
 
 
@@ -1705,7 +1646,7 @@ def _fast_select(wt: Path, default: str, python: str):
     selector reads the checkout's own tools, not an installed copy.
     """
     paths = [str(wt / 'src'), str(wt), str(wt / 'scripts'), str(wt / 'hooks'),
-             str(wt / _TOOLS_MEMBER_DIR), _deploy_integrate_layer_src()]
+             str(wt / _TOOLS_MEMBER_DIR), deploy_meta_layer_src()]
     env = {**deploy_profile_env(), 'PYTHONPATH': ':'.join(paths)}
     argv = [python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
             str(wt), '--base', default, '--json']

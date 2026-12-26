@@ -11,7 +11,7 @@ import os
 import re
 from pathlib import Path
 
-from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_normalize_name
+from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
 from clacoto.deploy_.deploy_ship_release import (
     DEPLOY_SHIP_CURRENT_LINK,
     DEPLOY_SHIP_RELEASE_DIR,
@@ -115,10 +115,10 @@ def _lint_rule_installed_versions_match_list(context):
     expected = {}
     for one in payload.get('packages') or []:
         if isinstance(one, dict) and one.get('name'):
-            expected[deploy_integrate_shared_normalize_name(one['name'])] = str(one.get('version') or '')
+            expected[deploy_meta_normalize_name(one['name'])] = str(one.get('version') or '')
     for name, version in (payload.get('locked') or {}).items():
         if name:
-            expected[deploy_integrate_shared_normalize_name(name)] = str(version or '')
+            expected[deploy_meta_normalize_name(name)] = str(version or '')
     found = []
     for name, version in sorted(expected.items()):
         have = installed.get(name)
@@ -279,7 +279,7 @@ def _lint_rule_service_health_live(context):
                 f"found service {payload.get('service')!r}",
                 'name this service in its health answer'))
         owner = package or _lint_service_package(name, list(installed))
-        version = installed.get(deploy_integrate_shared_normalize_name(owner), '') if owner else ''
+        version = installed.get(deploy_meta_normalize_name(owner), '') if owner else ''
         if not owner or not version:
             found.append(_lint_finding(
                 str(data), f"service '{name}' health version is unknown for package {owner!r} "
@@ -415,13 +415,13 @@ def _lint_rule_plugin_copies_match_list(context):
     by_name = {}
     for one in installed:
         if one.get('name') and one.get('plugin_copy') is not False:
-            by_name[deploy_integrate_shared_normalize_name(one['name'])] = one
-    listed_by_name = {deploy_integrate_shared_normalize_name(one['name']): one
+            by_name[deploy_meta_normalize_name(one['name'])] = one
+    listed_by_name = {deploy_meta_normalize_name(one['name']): one
                       for one in listed_rows}
     expected, unbounded = {}, []
     for one in listed_rows:
         fact = one.get('plugin_copy')
-        name = deploy_integrate_shared_normalize_name(one['name'])
+        name = deploy_meta_normalize_name(one['name'])
         if fact is True and not one.get('subdirectory'):
             expected[name] = one
         elif fact is None and not one.get('subdirectory'):
@@ -461,7 +461,7 @@ def _lint_rule_plugin_copies_match_list(context):
                 'update the plugin copies to the release list'))
     source = data / DEPLOY_SHIP_RELEASE_DIR / f'{payload.get("stamp", "")}.json'
     for listed in unbounded:
-        name = deploy_integrate_shared_normalize_name(listed['name'])
+        name = deploy_meta_normalize_name(listed['name'])
         if name not in by_name:
             found.append(_lint_finding(
                 str(source),
@@ -553,7 +553,7 @@ def _lint_installed_versions(python):
                 if name and version:
                     break
             if name:
-                found[deploy_integrate_shared_normalize_name(name)] = version
+                found[deploy_meta_normalize_name(name)] = version
     return found
 
 
@@ -739,7 +739,7 @@ def _lint_service_package(name, packages):
     for one in packages or []:
         package = one if isinstance(one, str) else (
             one.get('name') if isinstance(one, dict) else '')
-        package = deploy_integrate_shared_normalize_name(package)
+        package = deploy_meta_normalize_name(package)
         if package and (name == package or name.startswith(package + '-')) \
                 and len(package) > len(best):
             best = package
@@ -1050,7 +1050,7 @@ def _lint_rule_installed_copies_not_newer_than_list(context):
             str(data / DEPLOY_SHIP_RELEASE_DIR),
             'no current release list is readable to compare installed copies',
             'release the repository once so the list and plugin copies can be compared')]
-    listed = {deploy_integrate_shared_normalize_name(one['name']): one
+    listed = {deploy_meta_normalize_name(one['name']): one
               for one in payload.get('packages') or []
               if isinstance(one, dict) and one.get('name')}
     try:
@@ -1063,7 +1063,7 @@ def _lint_rule_installed_copies_not_newer_than_list(context):
     for one in installed:
         if not one.get('name') or one.get('plugin_copy') is False or one.get('subdirectory'):
             continue
-        row = listed.get(deploy_integrate_shared_normalize_name(one['name']))
+        row = listed.get(deploy_meta_normalize_name(one['name']))
         if not row:
             continue
         installed_key, listed_key = _lint_version_key(one.get('version')), \

@@ -24,8 +24,8 @@ from clacoto.deploy_.deploy_git import (
     deploy_git_commit_env,
     deploy_git_need,
 )
+from clacoto.deploy_.deploy_meta import deploy_meta_fill
 from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_fill,
     deploy_integrate_shared_repo_urls,
     deploy_integrate_shared_url_matches,
 )
@@ -165,7 +165,7 @@ def _ship_pin_plans(main, new_rev, base):
                 for one in deploy_lock_commands(worktree, header=header))
         goldens = deploy_integrate_profile(consumer).get('regen_goldens')
         if goldens:
-            argv = deploy_profile_command(goldens, deploy_integrate_shared_fill(consumer, worktree))
+            argv = deploy_profile_command(goldens, deploy_meta_fill(consumer, worktree))
             commands.append(f'cd {shlex.quote(str(worktree))} && {shlex.join(argv)}')
         commands.append(
             f'git -C {shlex.quote(str(worktree))} add -A && git -C '
@@ -227,7 +227,7 @@ def _ship_pin_consumer(plan, new_rev, log):
             lock_note = 'no pyproject/uv.lock — pinned export edited directly'
         goldens = profile.get('regen_goldens')
         if goldens:
-            argv = deploy_profile_command(goldens, deploy_integrate_shared_fill(consumer, worktree))
+            argv = deploy_profile_command(goldens, deploy_meta_fill(consumer, worktree))
             display = shlex.join(argv)
             done = deploy_command_run(
                 argv, cwd=worktree, env=deploy_profile_env(), log=log,

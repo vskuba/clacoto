@@ -16,7 +16,7 @@ from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
-from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_normalize_name
+from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
 from clacoto.deploy_.deploy_version import deploy_version_places
 from clacoto_tools.config_.config_root import config_root_main_root
 from clacoto_tools.file_.file_walk import file_walk
@@ -490,7 +490,7 @@ def _lint_floor_declarations(root):
         line = re.split(r'\s+#', text.strip(), maxsplit=1)[0].strip()
         match = pattern.match(line)
         if match:
-            found.setdefault(deploy_integrate_shared_normalize_name(match.group(1)), []).append(
+            found.setdefault(deploy_meta_normalize_name(match.group(1)), []).append(
                 (match.group(2), relative, relative))
     return found
 
@@ -500,7 +500,7 @@ def _lint_locked_package_versions(root):
     targets = ('clacoto', 'clacoto-tools')
 
     def add(name, value):
-        name = deploy_integrate_shared_normalize_name(name)
+        name = deploy_meta_normalize_name(name)
         if name in targets and value:
             found.setdefault(name, []).append(str(value))
 
@@ -549,7 +549,7 @@ def _lint_git_pin_records(root):
                     if not isinstance(row, dict) or not row.get('git'):
                         continue
                     records.append({
-                        'name': deploy_integrate_shared_normalize_name(name), 'rev': str(row.get('rev') or ''),
+                        'name': deploy_meta_normalize_name(name), 'rev': str(row.get('rev') or ''),
                         'file': 'pyproject.toml', 'source': 'pyproject'})
         project = data.get('project') if isinstance(data, dict) else None
         if isinstance(project, dict):
@@ -582,7 +582,7 @@ def _lint_git_pin_records(root):
             if not isinstance(source, dict) or not source.get('git'):
                 continue
             records.append({
-                'name': deploy_integrate_shared_normalize_name(one.get('name')),
+                'name': deploy_meta_normalize_name(one.get('name')),
                 'rev': _lint_url_rev(str(source.get('git') or '')),
                 'file': 'uv.lock', 'source': 'lock'})
     for path in sorted(root.glob('requirements*.txt')):
@@ -617,7 +617,7 @@ def _lint_no_emit_packages(root):
             break
         for match in re.finditer(
                 r'--no-emit-package(?:=|\s+)([A-Za-z0-9][A-Za-z0-9._-]*)', stripped):
-            found.add(deploy_integrate_shared_normalize_name(match.group(1)))
+            found.add(deploy_meta_normalize_name(match.group(1)))
     return found
 
 
@@ -642,7 +642,7 @@ def _lint_direct_dep(text, direct=False):
     rev = ''
     if '@' in url:
         url, rev = url.rsplit('@', 1)
-    return {'name': deploy_integrate_shared_normalize_name(name), 'rev': rev}
+    return {'name': deploy_meta_normalize_name(name), 'rev': rev}
 
 
 def _lint_url_rev(text):
@@ -695,7 +695,7 @@ def _lint_package_commands(project):
 
 
 def _lint_package_writes_data(package_dir, name):
-    package = deploy_integrate_shared_normalize_name(name)
+    package = deploy_meta_normalize_name(name)
     candidates = [package_dir / 'src' / package, package_dir / package]
     roots = [one for one in candidates if one.is_dir()]
     if not roots:
@@ -1232,7 +1232,7 @@ def _lint_project_name(root):
     """The name an add-on gives itself, the name of its folder without one."""
     data = _lint_pyproject(root, 'pyproject.toml')
     name = (data.get('project') or {}).get('name') if isinstance(data, dict) else ''
-    return deploy_integrate_shared_normalize_name(name or Path(root).name)
+    return deploy_meta_normalize_name(name or Path(root).name)
 
 
 def _lint_core_checkout(root):
@@ -1614,7 +1614,7 @@ def _lint_core_pin(root):
         if isinstance(data, dict) else None
     if isinstance(sources, dict):
         for key, raw in sources.items():
-            if deploy_integrate_shared_normalize_name(key) != 'clacoto':
+            if deploy_meta_normalize_name(key) != 'clacoto':
                 continue
             for one in raw if isinstance(raw, list) else [raw]:
                 if isinstance(one, dict) and one.get('rev'):
