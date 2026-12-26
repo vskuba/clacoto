@@ -707,7 +707,7 @@ def _clacoto_hook_cancel_path():
 
 
 def _clacoto_hook_cancel_read() -> dict:
-    """The pending cancels by `session\\0gate\\0key` → epoch; `{}` when absent or unreadable."""
+    """The pending cancels by `session\\0hook\\0key` → epoch; `{}` when absent or unreadable."""
     try:
         return json.loads(_clacoto_hook_cancel_path().read_text(encoding='utf-8')) \
             if _clacoto_hook_cancel_path().is_file() else {}
@@ -727,7 +727,7 @@ def _clacoto_hook_cancel_write(state: dict) -> None:
 
 
 def _clacoto_hook_cancel_mark(name: str, data: dict) -> str:
-    """One call of one gate in one session: the written path, or the digest of the whole command.
+    """One call of one hook in one session: the written path, or the digest of the whole command.
 
     The journal key of a command is its first word, so two different `git` commands share it; a
     second try is the SAME command again. The digest keeps the command itself out of the file.
