@@ -21,6 +21,7 @@ import pytest
 
 import clacoto.deploy_.deploy_integrate as di
 import clacoto.deploy_.deploy_command as dc
+from clacoto.pipeline_ import pipeline_step_bump as bump_step
 from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_ import deploy_workdirs as wd
 from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
@@ -2050,9 +2051,9 @@ def test_landed_packages_names_the_packages_the_landing_touched(tmp_path):
     _commit(repo, 'clacoto-tools/net.py', 'X = 1\n', 'member file')
     _commit(repo, 'note.txt', 'core file\n', 'core file')
     ahead = _git(repo, 'log', '--format=%h %s', 'HEAD~2..HEAD').splitlines()
-    assert di._landed_packages(repo, ahead) == ('core', 'tools')
+    assert bump_step._landed_packages(repo, ahead) == ('core', 'tools')
     one = _git(repo, 'log', '--format=%h %s', 'HEAD~2..HEAD~1').splitlines()
-    assert di._landed_packages(repo, one) == ('tools',)
+    assert bump_step._landed_packages(repo, one) == ('tools',)
 
 
 def test_landed_packages_of_a_one_package_repo_is_core(tmp_path):
@@ -2060,7 +2061,7 @@ def test_landed_packages_of_a_one_package_repo_is_core(tmp_path):
     repo = _repo(tmp_path)
     _commit(repo, 'note.txt', 'core note\n', 'core note')
     ahead = _git(repo, 'log', '--format=%h %s', 'HEAD~1..HEAD').splitlines()
-    assert di._landed_packages(repo, ahead) == ('core',)
+    assert bump_step._landed_packages(repo, ahead) == ('core',)
 
 
 def test_run_timeout_keeps_partial_output_and_kills_the_process_group(monkeypatch, tmp_path):
@@ -2152,7 +2153,7 @@ def test_bump_release_events_write_one_row_per_package(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
-    deploy_integrate._bump_release_events(tmp_path / 'clacoto', {
+    bump_step._bump_release_events(tmp_path / 'clacoto', {
         'releases': [{'package': 'core', 'old': '1.0', 'new': '1.1'},
                      {'package': 'tools', 'old': '2.0', 'new': '2.1'}]})
     assert seen == [
@@ -2169,7 +2170,7 @@ def test_bump_release_events_of_a_tag_name_the_declared_version(monkeypatch, tmp
     seen = []
     monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
-    deploy_integrate._bump_release_events(tmp_path / 'clacoto', {
+    bump_step._bump_release_events(tmp_path / 'clacoto', {
         'releases': [{'package': 'core', 'version': '1.2', 'tag': 'v1.2', 'tagged': True}]})
     assert seen == [('deploy.release', {'repo': 'clacoto', 'action': 'release', 'package': 'core',
                                         'version_from': '1.2', 'version_to': '1.2',
