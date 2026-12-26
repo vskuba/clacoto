@@ -126,7 +126,8 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 42  # 42: the report keeps value and change only: the target-threshold tables,
+TOOL_STATS_MODEL_VERSION = 43  # 43: the hooks section carries `event_checks`, `event|hook` -> [runs, ms]
+                               # 42: the report keeps value and change only: the target-threshold tables,
                                #     per-widget target keys, target references, the install override
                                #     file/env setting, the cut-next time flag/verdict, the read-only limit
                                #     knobs and the limit-comparing flag rules are gone; failures and
@@ -4387,6 +4388,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             crow = bucket.setdefault('checks', {}).setdefault(check, [0])
             crow[0] += 1
             bucket.setdefault('tool_durs', {}).setdefault(check, []).append(round(float(ms), 1))
+            # which hook ran on which event: the page counts the runs and the time of chosen hooks
+            pair = bucket.setdefault('event_checks', {}).setdefault(f'{target}|{check}', [0, 0.0])
+            pair[0] += 1
+            pair[1] = round(pair[1] + float(ms), 1)
             cmeta = hitems.setdefault('checks', {}).setdefault(check, {})
             if not cmeta.get('budget_ms'):
                 # The gauge cap for the check: the budget the check is registered with, else the
