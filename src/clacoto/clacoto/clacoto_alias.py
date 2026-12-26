@@ -296,12 +296,6 @@ CLACOTO_ALIASES = (
     DeprecatedAlias('BACKUP_ENGINE_RESTORE_TIMEOUT', 'MYSQL_BACKUP_RESTORE_TIMEOUT', 'constant',
                     'mysql_/mysql_backup.py:76', '2026-12-17', '2027-06-15',
                     'consumer code names it via mysql_.backup_engine; it goes with that fold'),
-    # — hook renames —
-    DeprecatedAlias('claude_gate_*_seen.json', 'claude_hook_gate_*_seen.json', 'hook',
-                    'src/clacoto/hook_/claude_hook/claude_hook_policy.py:266', '2026-12-13', '2027-02-15',
-                    'one release read-old-write-new (_seen_legacy). Old-name `*_seen.json` files are still '
-                    'under the hook cache today, so the lift goes once a release has rewritten them — the '
-                    'cost is one re-ask per project'),
     # — hook renames: the old function names, rebound in the canonical modules —
     DeprecatedAlias('claude_hook_gate_off', 'claude_hook_policy_off', 'function',
                     'src/clacoto/hook_/claude_hook/claude_hook_policy.py:262', '2026-12-26', '2027-06-15',

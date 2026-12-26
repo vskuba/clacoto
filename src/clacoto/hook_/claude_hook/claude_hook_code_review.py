@@ -61,7 +61,7 @@ HOOK = {'event': 'PostToolUse', 'matcher': 'Write|Edit|MultiEdit',
 
 
 # The memory: `{session: {'asks': N, 'seen': [batch files], 'at': epoch}}`, a day (`tool/claude_hook_policy.md`).
-CLAUDE_HOOK_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_code_review_seen.json'
+CLAUDE_HOOK_CODE_REVIEW_SEEN = Path.home() / '.cache' / 'claude_hook_code_review_seen.json'
 CLAUDE_HOOK_CODE_REVIEW_MIN_FILES = 3                  # code files in the batch from which we speak
 CLAUDE_HOOK_CODE_REVIEW_ASKS = 3                       # questions per day, then — silence
 CLAUDE_HOOK_CODE_REVIEW_ROWS = 800                     # transcript records to parse

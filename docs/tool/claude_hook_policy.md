@@ -52,7 +52,7 @@ forever. The clock is a parameter (`now=`), which makes "tomorrow" testable with
 `claude_hook_policy_spot(spot)` returns the first writable of three places: a directory named
 by `CLAUDE_HOOK_SPOT_DIR` (the old `CLAUDE_GATE_SPOT_DIR` spelling answers too), the author's
 intended path (usually under `~/.cache`), and
-`.git/claude_gate` in the current repository. Writability is checked by a trial open, not
+`.git/claude_hook` in the current repository. Writability is checked by a trial open, not
 `os.access`, because under a sandbox the home directory may be read-only while `os.access`
 still says yes. A write failure is swallowed: remembering one extra time is an
 inconvenience, while failing the hook cancels someone's work.
@@ -74,9 +74,10 @@ file reads as an empty record.
 - A failed memory write means the counter cannot grow, so the gate may speak on every call.
   `claude_hook_policy_spot` chooses a writable place to avoid this.
 - The command valve reads text, not a shell parser: unusual quoting can hide an assignment.
-- The module keeps the older `claude_gate_*` spelling as a read fallback for memory files.
+- The memory files live one day, so a renamed file costs one repeated question and no old
+  name is read back.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          be52bc0b
-claude_hook_policy 8385139f
+page          a2337696
+claude_hook_policy 79ace9ae
 -->

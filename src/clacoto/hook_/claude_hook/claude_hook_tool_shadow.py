@@ -42,7 +42,7 @@ HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', '
         'budget_ms': 100, 'valve': 'CLAUDE_HOOK_TOOL_SHADOW_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
-CLAUDE_HOOK_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_shadow_seen.json'
+CLAUDE_HOOK_TOOL_SHADOW_SEEN = Path.home() / '.cache' / 'claude_hook_tool_shadow_seen.json'
 
 # How many cancellations per file. One: see ⚠⚠ "cancels once" above.
 CLAUDE_HOOK_TOOL_SHADOW_ASKS = 1

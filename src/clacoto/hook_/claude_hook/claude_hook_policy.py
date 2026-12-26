@@ -172,7 +172,7 @@ def claude_hook_policy_spot(spot):
     """Where the checkpoint's memory actually lies — the first writable place of three.
 
     Args:
-        spot: where the checkpoint's author put it, usually `~/.cache/claude_hook_gate_*_seen.json`.
+        spot: where the checkpoint's author put it, usually `~/.cache/claude_hook_*_seen.json`.
 
     Order: the directory from `CLAUDE_HOOK_POLICY_SPOT_DIR` (the old `CLAUDE_GATE_SPOT_DIR`
     spelling answers too), if named; the author's place; the checkpoints directory inside
@@ -374,31 +374,18 @@ def _read_seen(spot):
         return None
 
 
-def _seen_legacy(spot):
-    """One release: the old memory name `claude_gate_*_seen.json` for the new `claude_hook_gate_*`."""
-    path = Path(spot)
-    if not path.name.startswith('claude_hook_gate_'):
-        return None
-    return path.with_name(path.name.replace('claude_hook_gate_', 'claude_gate_', 1))
-
-
 def _load(seen_path, now=None) -> dict:
     """The memory of nits: `{episode: {'asks': N, 'at': epoch}}`, the rotted ones thrown out.
 
     ⚠ No file, a broken file, a foreign shape — an empty memory, not an exception: the checkpoint
     stands on every turn, and if it falls on its own memory — the work stands entirely.
 
-    One release for the rename: under the new name `claude_hook_gate_*` there is no memory —
-    the old `claude_gate_*` is read, so the day-long memory of the rename does not lose; the write
-    already goes under the new name.
+    The file lives one day, so a renamed file costs one repeated question and nothing else:
+    no old name is read.
     """
     moment = float(time.time() if now is None else now)
 
     got = _read_seen(seen_path)
-    if got is None:
-        legacy = _seen_legacy(seen_path)
-        if legacy is not None:
-            got = _read_seen(legacy)
 
     if got is None or not isinstance(got, dict):
         return {}
@@ -460,7 +447,7 @@ def _git_gate_dir():
     head = here / '.git'
 
     if head.is_dir():
-        return head / 'claude_gate'
+        return head / 'claude_hook'
     try:
         raw = head.read_text(encoding='utf-8').strip()
     except OSError:
@@ -468,4 +455,4 @@ def _git_gate_dir():
     if not raw.startswith('gitdir:'):
         return None
 
-    return (here / raw.split(':', 1)[1].strip()).resolve() / 'claude_gate'
+    return (here / raw.split(':', 1)[1].strip()).resolve() / 'claude_hook'

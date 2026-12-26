@@ -87,7 +87,7 @@ CLAUDE_HOOK_STRAY_FILE_TOOLS = ('Bash',)
 CLAUDE_HOOK_STRAY_FILE_PASS = 'CLAUDE_HOOK_STRAY_FILE_PASS'
 
 # Where the shown is remembered. ⚠ Not in the project: the gate is common, and there are many projects.
-CLAUDE_HOOK_STRAY_FILE_SEEN = Path.home() / '.cache' / 'claude_hook_gate_stray_file_seen.json'
+CLAUDE_HOOK_STRAY_FILE_SEEN = Path.home() / '.cache' / 'claude_hook_stray_file_seen.json'
 
 # How many cancellations per target. One: see ⚠⚠ "cancels once" in the module docstring.
 CLAUDE_HOOK_STRAY_FILE_ASKS = 1

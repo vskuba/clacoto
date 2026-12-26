@@ -65,8 +65,8 @@ def test_command_valve_position_and_value(monkeypatch):
 def test_note_round_trip_keeps_gate_fields(tmp_path):
     """The written comes back as the checkpoint's field; `at` is set by the memory, not by the caller.
 
-    One release for the rename: the memory under the old name `claude_gate_*` is read under the
-    new `claude_hook_gate_*`, and the next write is already put under the new name.
+    A renamed memory file is not read back: the file lives one day, so the rename costs
+    one repeated question and nothing else.
     """
     seen = tmp_path / 'seen.json'
     claude_hook_policy_note(KEY, seen, {'web': True}, now=NOW)
@@ -75,11 +75,11 @@ def test_note_round_trip_keeps_gate_fields(tmp_path):
 
     assert got['web'] is True and got['at'] == NOW
 
-    legacy = tmp_path / 'claude_gate_seen.json'
-    claude_hook_policy_note('old-key', legacy, {'asks': 2}, now=NOW)
-    new = tmp_path / 'claude_hook_gate_seen.json'
+    old = tmp_path / 'claude_hook_gate_seen.json'
+    claude_hook_policy_note('old-key', old, {'asks': 2}, now=NOW)
+    new = tmp_path / 'claude_hook_seen.json'
 
-    assert claude_hook_policy_asked('old-key', new, now=NOW) == 2
+    assert claude_hook_policy_asked('old-key', new, now=NOW) == 0
 
     claude_hook_policy_note('old-key', new, {'asks': 3}, now=NOW)
 
@@ -159,14 +159,14 @@ def test_spot_takes_author_place_when_writable(tmp_path):
 
 
 def test_spot_falls_back_into_git_dir(tmp_path, monkeypatch):
-    """The home directory is closed (the harness sandbox) — the memory moves into `.git/claude_gate`."""
+    """The home directory is closed (the harness sandbox) — the memory moves into `.git/claude_hook`."""
     repo = tmp_path / 'repo'
     (repo / '.git').mkdir(parents=True)
     blocked = tmp_path / 'afile'
     blocked.write_text('x', encoding='utf-8')
     monkeypatch.chdir(repo)
 
-    assert claude_hook_policy_spot(blocked / 'mem.json') == repo / '.git' / 'claude_gate' / 'mem.json'
+    assert claude_hook_policy_spot(blocked / 'mem.json') == repo / '.git' / 'claude_hook' / 'mem.json'
 
 
 def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
@@ -181,7 +181,7 @@ def test_spot_follows_worktree_gitdir_line(tmp_path, monkeypatch):
     monkeypatch.chdir(work)
 
     assert claude_hook_policy_spot(blocked / 'mem.json') == \
-        main / '.git' / 'worktrees' / 'w1' / 'claude_gate' / 'mem.json'
+        main / '.git' / 'worktrees' / 'w1' / 'claude_hook' / 'mem.json'
 
 
 def test_spot_returns_author_when_nothing_writable(tmp_path, monkeypatch):

@@ -54,7 +54,7 @@ HOOK = {'event': 'PreToolUse', 'matcher': 'Write|Edit|MultiEdit|NotebookEdit', '
         'budget_ms': 100, 'valve': 'CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS'}
 
 # Where the shown is remembered. ⚠ Not in the project: the checkpoint is common, and there are many projects.
-CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_gate_tool_exists_check_seen.json'
+CLAUDE_HOOK_TOOL_EXISTS_CHECK_SEEN = Path.home() / '.cache' / 'claude_hook_tool_exists_check_seen.json'
 
 # How many cancellations per file. One: see ⚠⚠ "cancels once" above.
 CLAUDE_HOOK_TOOL_EXISTS_CHECK_ASKS = 1
