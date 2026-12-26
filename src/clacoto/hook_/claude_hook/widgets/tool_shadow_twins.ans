@@ -1,9 +1,3 @@
-The write is cancelled by the checkpoint of the common layer — one time only.
-A same-named package lives on several floors; the same-named file inside it is
-imported from the earlier floor only. The twin here:
-
-* package `acme`: `src/acme/code_.acme_a.py` — never imported, `.clacoto/core/src/acme/code_.acme_a.py` wins
-
-What to do: open the hidden copy — often the right move is to extend it, not to
-repeat it; or rename yours; or move the package into a namespace of its own.
-Looked and decided — repeat the write, the second attempt passes.
+[0m[1m[38;5;208mSAME NAME[0m  [0m[1m[38;5;16m[48;5;211m[STOPPED ONCE][0m  [0m[1m[38;5;231m"code_.acme_a.py"[0m
+[0m[2m[38;5;245manother file with this name wins on import[0m
+[38;5;75m→ extend that file, or rename yours[0m

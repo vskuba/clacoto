@@ -81,9 +81,10 @@ def claude_hook_gate_tool_shadow(event: dict) -> dict:
         return {}
 
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
     clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_tool_shadow_widget(verdict).state)
-    return {'permissionDecision': 'deny',
-            'permissionDecisionReason': claude_hook_gate_tool_shadow_format(verdict)}
+    return claude_hook_gate_answer('PreToolUse', claude_hook_gate_tool_shadow_widget(verdict),
+                                   claude_hook_gate_tool_shadow_format(verdict))
 
 
 def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=None) -> dict:
@@ -141,12 +142,35 @@ def claude_hook_gate_tool_shadow_verdict(path, roots=None, seen_path=None, now=N
 
 
 def claude_hook_gate_tool_shadow_widget(verdict) -> 'Widget':
-    """The twin remark as a widget: the twin rows and the what-to-do as Text parts.
+    """The twin remark as the three-line message: `SAME NAME [STOPPED ONCE] "<hidden>"`.
 
-    Search: tool shadow widget, twin note parts without colour
+    Search: tool shadow widget, three-line message, twin note look
 
-    The wording is the one the remark always carried. The widget modules are
-    imported here, not at the top, so a silent checkpoint imports no more than before.
+    The person sees the three lines; the full note for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent checkpoint imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        return claude_hook_gate_failure_widget(verdict)
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    rows = verdict.get('rows') or []
+    hidden = str(rows[0].get('hidden') or '') if rows and isinstance(rows[0], dict) else ''
+    return widget_message('SAME NAME', 'STOPPED ONCE', 'bad',
+                          hidden.rsplit('/', 1)[-1] if hidden else 'same-named file',
+                          'another file with this name wins on import',
+                          'extend that file, or rename yours', state='twins')
+
+
+def _claude_hook_gate_tool_shadow_agent_widget(verdict) -> 'Widget':
+    """The twin remark as the agent's text: the twin rows and the what-to-do as Text parts.
+
+    The wording is the one the remark always carried, drawn plain by `*_format`.
     """
     from clacoto.widget_.widget import Gap, Text, Widget
 
@@ -181,7 +205,7 @@ def claude_hook_gate_tool_shadow_format(verdict) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_tool_shadow_widget(verdict))
+    return widget_plain(_claude_hook_gate_tool_shadow_agent_widget(verdict))
 
 
 @lru_cache(maxsize=1)

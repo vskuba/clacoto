@@ -1,5 +1,6 @@
 {
   "func": "claude_hook_gate_tool_shadow",
   "error": "RuntimeError: sample failure",
-  "kind": "crash"
+  "kind": "crash",
+  "color": true
 }

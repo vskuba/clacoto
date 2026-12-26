@@ -7,5 +7,6 @@
       "hidden": "src/acme/code_.acme_a.py",
       "winner": ".clacoto/core/src/acme/code_.acme_a.py"
     }
-  ]
+  ],
+  "color": true
 }
