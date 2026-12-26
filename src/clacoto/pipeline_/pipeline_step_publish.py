@@ -8,9 +8,9 @@ import shlex
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_plugin import deploy_plugin_identity, deploy_plugin_installed_info
 from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_sweep
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_run,
-    deploy_integrate_shared_tail,
+from clacoto.deploy_.deploy_command import (
+    deploy_command_run,
+    deploy_command_tail,
 )
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
@@ -70,21 +70,21 @@ def _ship_publish_step(run):
         raise PipelineSkip('dry-run', '; '.join(shlex.join(one) for one in commands))
     env = dict(os.environ)
     for argv in commands:
-        done = deploy_integrate_shared_run(
+        done = deploy_command_run(
             argv, cwd=main, env=env, log=run.log,
             timeout=deploy_ship_release._ship_timeout(run.profile or {}, 'publish'))
         if done['timeout']:
             _ship_publish_stop(
                 run, f'{key}: {shlex.join(argv)}: '
-                f'{deploy_integrate_shared_tail(done["out"], 1)}', 'publish_timeout')
+                f'{deploy_command_tail(done["out"], 1)}', 'publish_timeout')
         if done['rc'] != 0:
             what = 'marketplace update' if argv[2] == 'marketplace' else 'plugin update'
             message = (f'{key}: claude plugin {what} failed (rc {done["rc"]}): '
-                       f'{deploy_integrate_shared_tail(done["out"], 1)}')
+                       f'{deploy_command_tail(done["out"], 1)}')
             _ship_publish_stop(
                 run, message, 'plugin_update_failed',
                 error=f'{key}: claude plugin {what} failed',
-                tail=deploy_integrate_shared_tail(done['out']))
+                tail=deploy_command_tail(done['out']))
     after = deploy_plugin_installed_info(main, run.claude_home)
     if not after['installed']:
         _ship_publish_stop(

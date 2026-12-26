@@ -11,14 +11,14 @@ import time
 from pathlib import Path
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_profile import deploy_profile_env
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_env_for_python,
-    deploy_integrate_shared_normalize_name,
-    deploy_integrate_shared_run,
-    deploy_integrate_shared_spawn,
-    deploy_integrate_shared_stop,
-    deploy_integrate_shared_tail,
+from clacoto.deploy_.deploy_command import (
+    deploy_command_env_for_python,
+    deploy_command_run,
+    deploy_command_spawn,
+    deploy_command_stop,
+    deploy_command_tail,
 )
+from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_normalize_name
 from clacoto_tools.systemd_.systemd_service_record import (
     SERVICE_RECORD_UNIT_DIR,
     ServiceRecord,
@@ -54,14 +54,14 @@ def _ship_service_discover(env_python, timeout, log=None):
     if not env_python:
         return [], 'no environment interpreter to read service records'
     runtime = Path(env_python).parent.parent
-    done = deploy_integrate_shared_run(
+    done = deploy_command_run(
         [env_python, '-c', _SHIP_SERVICE_DISCOVER], cwd=runtime,
         env=deploy_profile_env(), timeout=timeout, log=log, display='discover service records')
     if done['timeout']:
         return [], f'service record discovery timed out after {timeout:g} s'
     if done['rc'] != 0:
         return [], 'service record discovery failed: ' + (
-            deploy_integrate_shared_tail(done['out'], 1) or f'rc {done["rc"]}')
+            deploy_command_tail(done['out'], 1) or f'rc {done["rc"]}')
     lines = [one for one in done['out'].splitlines() if one.strip()]
     try:
         got = json.loads(lines[-1]) if lines else None
@@ -188,10 +188,10 @@ def _ship_service_precheck(records, payload, env_python, main, profile, log):
                 record, Path(env_python).parent.parent, spare))
         except (OSError, ValueError) as bad:
             return f'service {record.name}: spare-port command failed: {bad}'
-        env = deploy_integrate_shared_env_for_python(env_python)
+        env = deploy_command_env_for_python(env_python)
         env.update(dict(record.env))
         try:
-            proc = deploy_integrate_shared_spawn(
+            proc = deploy_command_spawn(
                 argv, cwd=main or Path(env_python).parent.parent, env=env, log=log)
         except OSError as bad:
             return f'service {record.name}: spare-port start failed: {bad}'
@@ -201,7 +201,7 @@ def _ship_service_precheck(records, payload, env_python, main, profile, log):
             if error:
                 return error
         finally:
-            deploy_integrate_shared_stop(proc)
+            deploy_command_stop(proc)
     return ''
 
 

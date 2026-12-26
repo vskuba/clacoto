@@ -20,27 +20,33 @@ from pathlib import Path
 import pytest
 
 import clacoto.deploy_.deploy_integrate as di
+import clacoto.deploy_.deploy_command as dc
 from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_ import deploy_workdirs as wd
 from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
-from clacoto.deploy_.deploy_integrate import (deploy_integrate, deploy_integrate_format,
-                                              deploy_integrate_profile,
-                                              deploy_integrate_shared_commit_env,
-                                              deploy_integrate_shared_decoded,
-                                              deploy_integrate_shared_env_for_python,
-                                              deploy_integrate_shared_fill,
-                                              deploy_integrate_shared_git_head,
-                                              deploy_integrate_shared_git_source,
-                                              deploy_integrate_shared_normalize_name,
-                                              deploy_integrate_shared_number,
-                                              deploy_integrate_shared_project,
-                                              deploy_integrate_shared_pyprojects,
-                                              deploy_integrate_shared_remote_state,
-                                              deploy_integrate_shared_row,
-                                              deploy_integrate_shared_run,
-                                              deploy_integrate_shared_tail,
-                                              deploy_integrate_shared_url_matches,
-                                              deploy_integrate_shared_url_normalize)
+from clacoto.deploy_.deploy_command import (
+    deploy_command_decoded,
+    deploy_command_env_for_python,
+    deploy_command_row,
+    deploy_command_run,
+    deploy_command_tail,
+)
+from clacoto.deploy_.deploy_integrate import (
+    deploy_integrate,
+    deploy_integrate_format,
+    deploy_integrate_profile,
+    deploy_integrate_shared_commit_env,
+    deploy_integrate_shared_fill,
+    deploy_integrate_shared_git_head,
+    deploy_integrate_shared_git_source,
+    deploy_integrate_shared_normalize_name,
+    deploy_integrate_shared_number,
+    deploy_integrate_shared_project,
+    deploy_integrate_shared_pyprojects,
+    deploy_integrate_shared_remote_state,
+    deploy_integrate_shared_url_matches,
+    deploy_integrate_shared_url_normalize,
+)
 from clacoto.deploy_.deploy_ship_test_helpers import _make_repo
 from clacoto.docs_.docs_about import DOCS_ABOUT_TOOLS_MANIFEST
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
@@ -340,7 +346,7 @@ def test_extension_test_step_names_the_core_root_to_the_tools_package(tmp_path, 
     """The tools package cannot find the core beside it: the seams of the core stay unseen."""
     base = _foreign_base(tmp_path, 'one')
     ext = _extension_with_base(tmp_path, base)
-    real_run = di._check_run
+    real_run = dc._check_run
     seen_env = {}
 
     def spy(argv, cwd, env):
@@ -348,7 +354,7 @@ def test_extension_test_step_names_the_core_root_to_the_tools_package(tmp_path, 
             seen_env.update(env)
         return real_run(argv, cwd, env)
 
-    monkeypatch.setattr(di, '_check_run', spy)
+    monkeypatch.setattr(dc, '_check_run', spy)
 
     res = _run(ext, ['feature'], tmp_path)
 
@@ -1170,12 +1176,12 @@ def test_test_settings_are_read_through_the_registry(monkeypatch):
     monkeypatch.setenv('CLACOTO_TESTS_LOG_KEEP', '2')
     rows = cs.config_setting_registry()['rows']
     assert (rows['tests.check_timeout_s'].default, rows['tests.log_keep'].default) == (3600, 5)
-    assert di._deploy_integrate_check_timeout() == 17.0
+    assert dc._deploy_integrate_check_timeout() == 17.0
     assert di._deploy_integrate_log_keep() == 2
     monkeypatch.delenv('CLACOTO_TESTS_PROOF_TIMEOUT_S')
     monkeypatch.delenv('CLACOTO_TESTS_LOG_KEEP')
     cs.config_setting_set({'tests.check_timeout_s': 23, 'tests.log_keep': 3}, env={})
-    assert di._deploy_integrate_check_timeout() == 23.0
+    assert dc._deploy_integrate_check_timeout() == 23.0
     assert di._deploy_integrate_log_keep() == 3
 
 
@@ -1362,7 +1368,7 @@ def test_fast_select_carries_the_layer_src_beside_the_worktree_floors(tmp_path, 
         seen['env'] = env
         return 0, '{"tests": ["a_test.py"], "full": false, "reasons": []}'
 
-    monkeypatch.setattr(di, '_check_run', fake_run)
+    monkeypatch.setattr(dc, '_check_run', fake_run)
 
     got = di._fast_select(wt, 'master', 'python3')
 
@@ -1379,13 +1385,13 @@ def test_fast_select_a_broken_selector_reports_its_error(tmp_path, monkeypatch):
     """A selector that cannot run or answers garbage says why in the fallback note."""
     wt = tmp_path / 'wt'
     wt.mkdir()
-    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (1, 'boom\nsecond line'))
+    monkeypatch.setattr(dc, '_check_run', lambda argv, cwd, env: (1, 'boom\nsecond line'))
     got = di._fast_select(wt, 'master', 'python3')
     assert got == {'unavailable': 'boom'}
     cmd, note, applied = di._fast_test_command('python -m pytest -q', got)
     assert cmd == 'python -m pytest -q' and applied is False
     assert 'selector unavailable' in note and 'boom' in note
-    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (0, 'not json at all'))
+    monkeypatch.setattr(dc, '_check_run', lambda argv, cwd, env: (0, 'not json at all'))
     assert di._fast_select(wt, 'master', 'python3') == {'unavailable': 'not json at all'}
 
 
@@ -1396,7 +1402,7 @@ def test_fast_select_reports_the_exception_line_after_a_traceback(tmp_path, monk
     traceback = ('Traceback (most recent call last):\n'
                  '  File "code_deps_tests.py", line 78, in <module>\n'
                  "ModuleNotFoundError: No module named 'clacoto_tools'\n")
-    monkeypatch.setattr(di, '_check_run', lambda argv, cwd, env: (1, traceback))
+    monkeypatch.setattr(dc, '_check_run', lambda argv, cwd, env: (1, traceback))
     assert di._fast_select(wt, 'master', 'python3') == {
         'unavailable': "ModuleNotFoundError: No module named 'clacoto_tools'"}
 
@@ -1415,7 +1421,7 @@ def test_fast_select_retries_on_the_layer_interpreter_without_tools(tmp_path, mo
                        "ModuleNotFoundError: No module named 'clacoto_tools'\n")
         return 0, '{"tests": ["a_test.py"], "full": false, "reasons": []}'
 
-    monkeypatch.setattr(di, '_check_run', fake_run)
+    monkeypatch.setattr(dc, '_check_run', fake_run)
     got = di._fast_select(wt, 'master', 'python3')
     assert got == {'tests': ['a_test.py'], 'full': False, 'reasons': []}
     assert seen == ['python3', sys.executable]
@@ -1436,7 +1442,7 @@ def test_fast_runs_the_selected_paths_and_marks_the_run(tmp_path, monkeypatch):
     monkeypatch.setattr(di, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
                                                      'tests': ['selected_env_test.py']})
-    real_run = di._check_run
+    real_run = dc._check_run
     seen_env = {}
 
     def spy(argv, cwd, env):
@@ -1444,7 +1450,7 @@ def test_fast_runs_the_selected_paths_and_marks_the_run(tmp_path, monkeypatch):
             seen_env.update(env)
         return real_run(argv, cwd, env)
 
-    monkeypatch.setattr(di, '_check_run', spy)
+    monkeypatch.setattr(dc, '_check_run', spy)
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
 
@@ -2077,7 +2083,7 @@ def test_run_timeout_keeps_partial_output_and_kills_the_process_group(monkeypatc
     monkeypatch.setattr(di.subprocess, 'Popen', fake_popen)
     monkeypatch.setattr(di.os, 'killpg',
                         lambda pid, sig: killed.append((pid, sig)))
-    done = deploy_integrate_shared_run(['fake'], cwd=tmp_path, timeout=0.4)
+    done = deploy_command_run(['fake'], cwd=tmp_path, timeout=0.4)
     assert done['timeout'] and done['rc'] is None
     assert 'before hang' in done['out'] and 'timed out after 0.4 s' in done['out']
     assert timeouts == [0.4, 5]
@@ -2086,11 +2092,11 @@ def test_run_timeout_keeps_partial_output_and_kills_the_process_group(monkeypatc
 
 def test_shared_pure_helpers_keep_their_contract():
     """Decoded, tail, row, number and name normalization keep the shared vocabulary."""
-    assert deploy_integrate_shared_decoded(b'bad\xff') == 'bad\ufffd'
-    assert deploy_integrate_shared_decoded(None) == ''
-    assert deploy_integrate_shared_tail('a\n\nb\nc', 2) == 'b\nc'
+    assert deploy_command_decoded(b'bad\xff') == 'bad\ufffd'
+    assert deploy_command_decoded(None) == ''
+    assert deploy_command_tail('a\n\nb\nc', 2) == 'b\nc'
     res = {'steps': []}
-    row = deploy_integrate_shared_row(res, 'step', time.monotonic(), 'ok', reason='')
+    row = deploy_command_row(res, 'step', time.monotonic(), 'ok', reason='')
     assert row['reason'] == '' and res['steps'] == [row]
     assert deploy_integrate_shared_number('4', 10) == 4.0
     assert deploy_integrate_shared_number('-1', 10) == 10
@@ -2106,7 +2112,7 @@ def test_shared_url_and_python_environment_helpers(tmp_path):
     python = tmp_path / 'env' / 'bin' / 'python'
     python.parent.mkdir(parents=True)
     python.write_text('')
-    env = deploy_integrate_shared_env_for_python(str(python))
+    env = deploy_command_env_for_python(str(python))
     assert env['VIRTUAL_ENV'] == str(python.parent.parent)
     assert env['CLACOTO_SHIP_PYTHON'] == str(python)
     assert env['PATH'].startswith(str(python.parent) + os.pathsep)

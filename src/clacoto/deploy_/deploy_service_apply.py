@@ -10,7 +10,7 @@ from clacoto.deploy_ import deploy_service
 from clacoto.deploy_ import deploy_service_snapshot
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_profile import deploy_profile_env
-from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_run
+from clacoto.deploy_.deploy_command import deploy_command_run
 from clacoto_tools.systemd_.systemd_service_record import (
     systemd_service_record_install,
     systemd_service_record_timer,
@@ -50,7 +50,7 @@ def _ship_service_apply(res, log, main, profile, data_dir, payload=None):
         stop = ['systemctl', '--user', 'stop', unit]
         display = shlex.join(stop)
         res['commands'].append(display)
-        done = deploy_integrate_shared_run(
+        done = deploy_command_run(
             stop, cwd=main or Path.cwd(), env=deploy_profile_env(), log=log, timeout=timeout,
             display=display)
         if done['rc'] != 0 and entry and entry.get('active') and (
@@ -59,7 +59,7 @@ def _ship_service_apply(res, log, main, profile, data_dir, payload=None):
         disable = ['systemctl', '--user', 'disable', unit]
         display = shlex.join(disable)
         res['commands'].append(display)
-        done = deploy_integrate_shared_run(
+        done = deploy_command_run(
             disable, cwd=main or Path.cwd(), env=deploy_profile_env(), log=log, timeout=timeout,
             display=display)
         if done['rc'] != 0 and entry and entry.get('enabled') and (

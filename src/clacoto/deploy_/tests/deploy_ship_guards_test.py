@@ -210,14 +210,14 @@ def test_remote_ahead_but_not_fetched_fails_the_fetch(tmp_path, monkeypatch):
     _commit(other, 'other.txt', 'lines\n', 'remote moved', identity=_IDENTITY)
     _git(other, 'push', '-q', 'origin', 'master')
     moved = _git(remote, 'rev-parse', 'master')
-    real_run = ds.deploy_integrate_shared_run
+    real_run = ds.deploy_command_run
 
     def run(argv, **kwargs):
         if len(argv) > 3 and argv[3] == 'fetch':
             return {'rc': 1, 'out': 'fetch broke', 'timeout': False}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(ds, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(ds, 'deploy_command_run', run)
 
     res = _ship(repo, tmp_path, None, push=True, resume=True)
 
@@ -236,14 +236,14 @@ def test_git_push_rc_is_a_failed_push(tmp_path, monkeypatch):
     landed = _ship(repo, tmp_path, ['feature'])
     assert landed['ok'], landed['error']
     before_remote = _git(remote, 'rev-parse', 'master')
-    real_run = ds.deploy_integrate_shared_run
+    real_run = ds.deploy_command_run
 
     def run(argv, **kwargs):
         if len(argv) > 3 and argv[3] == 'push':
             return {'rc': 3, 'out': 'push broke', 'timeout': False}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(ds, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(ds, 'deploy_command_run', run)
 
     res = _ship(repo, tmp_path, None, push=True, resume=True)
 
@@ -729,14 +729,14 @@ def test_publish_timeout_is_a_publish_failure(tmp_path, monkeypatch):
     _registry(tmp_path / 'claude', 'demo@demo', '0' * 40, '0.9.0')
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    real_run = dpublish.deploy_integrate_shared_run
+    real_run = dpublish.deploy_command_run
 
     def run(argv, **kwargs):
         if len(argv) > 2 and argv[1:3] == ['plugin', 'update']:
             return {'rc': None, 'out': 'slow', 'timeout': True}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dpublish, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dpublish, 'deploy_command_run', run)
 
     res = _ship(repo, tmp_path, ['feature'], push=True)
 
@@ -1068,14 +1068,14 @@ def test_tag_ls_remote_failure_stops_the_push(tmp_path, monkeypatch):
     landed = _ship(repo, tmp_path, ['feature'])
     assert landed['ok'], landed['error']
     before = _git(remote, 'rev-parse', 'master')
-    real_run = ds.deploy_integrate_shared_run
+    real_run = ds.deploy_command_run
 
     def run(argv, **kwargs):
         if 'ls-remote' in argv and '--tags' in argv:
             return {'rc': 1, 'timeout': False, 'out': 'tags broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(ds, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(ds, 'deploy_command_run', run)
 
     res = _ship(repo, tmp_path, None, push=True, resume=True)
 
@@ -1117,14 +1117,14 @@ def test_pins_commit_failure_keeps_the_consumer_row(tmp_path, monkeypatch):
     consumer, _consumer_remote = _make_consumer(tmp_path, name='consumer', old=old)
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setattr(dp, 'deploy_dependent_roots', lambda: [consumer])
-    real_run = dp.deploy_integrate_shared_run
+    real_run = dp.deploy_command_run
 
     def run(argv, **kwargs):
         if list(argv[:2]) == ['git', '-C'] and 'commit' in argv:
             return {'rc': 1, 'timeout': False, 'out': 'commit broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dp, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dp, 'deploy_command_run', run)
 
     res = ds.deploy_ship(base, ['feature'], push=True, pins=True,
                          worktree_root=tmp_path / 'pins-base-scratch',
@@ -1543,7 +1543,7 @@ def test_spare_spawn_failure_fails_check(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise OSError('cannot spawn')
 
-    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_spawn', fail)
+    monkeypatch.setattr(dsvc, 'deploy_command_spawn', fail)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1566,8 +1566,8 @@ def test_unit_show_timeout_names_timeout(tmp_path, monkeypatch):
             return {'timeout': True, 'rc': None, 'out': 'timed out'}
         return real_run(argv, **kwargs)
 
-    real_run = dsnap.deploy_integrate_shared_run
-    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
+    real_run = dsnap.deploy_command_run
+    monkeypatch.setattr(dsnap, 'deploy_command_run', run)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1584,14 +1584,14 @@ def test_unit_show_rc_names_failure(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     _no_sleep(monkeypatch)
     _patch_service_discover(monkeypatch, [_service_record('clacoto')])
-    real_run = dsnap.deploy_integrate_shared_run
+    real_run = dsnap.deploy_command_run
 
     def run(argv, **kwargs):
         if argv[:3] == ['systemctl', '--user', 'show']:
             return {'timeout': False, 'rc': 3, 'out': 'show broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsnap, 'deploy_command_run', run)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -1639,14 +1639,14 @@ def test_unit_show_error_with_existing_unit_fails_snapshot(tmp_path, monkeypatch
     unit_dir.mkdir(parents=True, exist_ok=True)
     (unit_dir / 'clacoto.service').write_text('[Service]\nExecStart=/bin/true\n',
                                               encoding='utf-8')
-    real_run = dsnap.deploy_integrate_shared_run
+    real_run = dsnap.deploy_command_run
 
     def run(argv, **kwargs):
         if argv[:3] == ['systemctl', '--user', 'show']:
             return {'timeout': False, 'rc': 1, 'out': 'show broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsnap, 'deploy_command_run', run)
 
     res = _ship(repo, tmp_path, update=True)
 
@@ -3056,7 +3056,7 @@ def test_rollback_restore_names_failed_enable_and_start(tmp_path, monkeypatch):
     _second_version(repo, remote)
     records[:] = []
     _FAKE_RELEASE_FLAGS['live_red'] = True
-    real_run = dsnap.deploy_integrate_shared_run
+    real_run = dsnap.deploy_command_run
 
     def run(argv, **kwargs):
         if list(argv) == ['systemctl', '--user', 'enable', 'old.service']:
@@ -3065,7 +3065,7 @@ def test_rollback_restore_names_failed_enable_and_start(tmp_path, monkeypatch):
             return {'rc': 1, 'timeout': False, 'out': 'start broke'}
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dsnap, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsnap, 'deploy_command_run', run)
     res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
                          claude_home=claude)
 
@@ -3269,14 +3269,14 @@ def _no_current(data_dir):
 
 def _discover_run(monkeypatch, payload):
     """Make the service-record discovery seam in dw answer `payload`."""
-    real_run = dsvc.deploy_integrate_shared_run
+    real_run = dsvc.deploy_command_run
 
     def run(argv, **kwargs):
         if len(argv) > 2 and argv[1] == '-c' and 'systemd_service_record_discover' in str(argv[2]):
             return payload
         return real_run(argv, **kwargs)
 
-    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_run', run)
+    monkeypatch.setattr(dsvc, 'deploy_command_run', run)
 
 
 def _allow_machine_lint(monkeypatch):
@@ -3318,7 +3318,7 @@ def _spawn_waiting(monkeypatch):
         def wait(self, timeout=None):
             return 0
 
-    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_spawn',
+    monkeypatch.setattr(dsvc, 'deploy_command_spawn',
                         lambda *args, **kwargs: Proc())
 
 
@@ -3350,7 +3350,7 @@ def _edit_release(res, change):
 
 def _fail_systemctl(monkeypatch, action, unit, message):
     """Make one systemctl action fail with rc 1 while delegating everything else."""
-    real_run = dsnap.deploy_integrate_shared_run
+    real_run = dsnap.deploy_command_run
     argv_wanted = ['systemctl', '--user', action] + ([unit] if unit else [])
 
     def run(argv, **kwargs):
@@ -3359,7 +3359,7 @@ def _fail_systemctl(monkeypatch, action, unit, message):
         return real_run(argv, **kwargs)
 
     for module in (dsnap, dapply):
-        monkeypatch.setattr(module, 'deploy_integrate_shared_run', run)
+        monkeypatch.setattr(module, 'deploy_command_run', run)
 
 
 def _unit_second_release(tmp_path, monkeypatch):

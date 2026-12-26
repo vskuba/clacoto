@@ -18,8 +18,8 @@ from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
 from clacoto.deploy_.deploy_plugin import (deploy_plugin_installed_info, deploy_plugin_registry_file)
+from clacoto.deploy_.deploy_command import DEPLOY_COMMAND_TOOL_TIMEOUT
 from clacoto.deploy_.deploy_integrate import (
-    DEPLOY_SHARED_TOOL_TIMEOUT,
     deploy_integrate_shared_git_head,
     deploy_integrate_shared_git_source,
     deploy_integrate_shared_normalize_name,
@@ -85,7 +85,7 @@ DEPLOY_SHIP_TIMEOUTS = {
     'check': DEPLOY_SHIP_CHECK_TIMEOUT,
     'service': DEPLOY_SHIP_SERVICE_TIMEOUT,
     'switch': 30.0,
-    'publish': DEPLOY_SHARED_TOOL_TIMEOUT,
+    'publish': DEPLOY_COMMAND_TOOL_TIMEOUT,
 }
 DEPLOY_SHIP_TIMEOUT_KEYS = {'build': 'ship_build_timeout', 'service': 'ship_service_timeout',
                             'check': 'ship_check_timeout',

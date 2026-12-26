@@ -12,17 +12,19 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
+from clacoto.deploy_.deploy_command import (
+    DEPLOY_COMMAND_TIMEOUT,
+    DEPLOY_COMMAND_GIT_TIMEOUT,
+    DeployCommandLog,
+    deploy_command_row,
+    deploy_command_run,
+    deploy_command_tail,
+)
 from clacoto.deploy_.deploy_integrate import (
-    DEPLOY_SHARED_COMMAND_TIMEOUT,
-    DEPLOY_SHARED_GIT_TIMEOUT,
-    DeployLog,
     deploy_integrate_shared_commit_env,
     deploy_integrate_shared_fill,
     deploy_integrate_shared_git,
     deploy_integrate_shared_repo_urls,
-    deploy_integrate_shared_row,
-    deploy_integrate_shared_run,
-    deploy_integrate_shared_tail,
     deploy_integrate_shared_url_matches,
 )
 from clacoto.deploy_.deploy_integrate import deploy_integrate_profile
@@ -71,7 +73,7 @@ def deploy_ship_pins(repo, worktree_root='', dry_run=False, claude_home=None) ->
         head = git_ref_rev_parse(main, git_ref_default_branch(main))
         base = deploy_workdirs_root(worktree_root)
         out.update(ok=True, repo=main.name, main=str(main), head=head)
-        log = DeployLog(None)
+        log = DeployCommandLog(None)
         plans = _ship_pin_plans(main, head, base)
         out['consumers'] = [
             {'root': str(one['root']), 'revs': one['revs']} for one in plans
@@ -111,12 +113,12 @@ def _ship_pins_step(res, log, main, head, worktree_root, dry_run):
     res['pins'] = got.get('rows') or []
     if not got.get('ok'):
         message = got.get('error') or 'pins failed'
-        return deploy_integrate_shared_row(
+        return deploy_command_row(
             res, 'pins', started, 'failed', message, reason='pins_failed',
             error=message, tail=message)
     rows = got.get('rows') or []
     if not rows:
-        return deploy_integrate_shared_row(
+        return deploy_command_row(
             res, 'pins', started, 'skipped', 'no consumer repo pins this repo',
             reason='no_consumers')
     if dry_run:
@@ -124,13 +126,13 @@ def _ship_pins_step(res, log, main, head, worktree_root, dry_run):
             res['commands'].extend(one.get('commands') or [])
         detail = '; '.join(
             f'{Path(one["root"]).name}: {one["branch"]}' for one in rows)
-        return deploy_integrate_shared_row(
+        return deploy_command_row(
             res, 'pins', started, 'skipped', detail, reason='dry-run')
     detail = '; '.join(
         f'{Path(one["root"]).name}: branch {one["branch"]} at '
         f'{(one.get("commit") or got.get("head") or "")[:12]}'
         for one in rows)
-    return deploy_integrate_shared_row(res, 'pins', started, 'ok', detail, reason='')
+    return deploy_command_row(res, 'pins', started, 'ok', detail, reason='')
 
 
 def _ship_pin_plans(main, new_rev, base):
@@ -225,28 +227,28 @@ def _ship_pin_consumer(plan, new_rev, log):
         if goldens:
             argv = deploy_profile_command(goldens, deploy_integrate_shared_fill(consumer, worktree))
             display = shlex.join(argv)
-            done = deploy_integrate_shared_run(
+            done = deploy_command_run(
                 argv, cwd=worktree, env=deploy_profile_env(), log=log,
-                timeout=DEPLOY_SHARED_COMMAND_TIMEOUT, display=display)
+                timeout=DEPLOY_COMMAND_TIMEOUT, display=display)
             if done['rc'] != 0:
                 raise RuntimeError(
                     f'regen_goldens failed (rc {done["rc"]}): '
-                    f'{deploy_integrate_shared_tail(done["out"], 1)}')
+                    f'{deploy_command_tail(done["out"], 1)}')
             log.write(f'# pins {consumer.name}: regen_goldens ok')
         if git_command_ask(worktree, 'status', '--porcelain'):
             deploy_integrate_shared_git(worktree, 'add', '-A')
-            done = deploy_integrate_shared_run(
+            done = deploy_command_run(
                 ['git', '-C', str(worktree), 'commit', '-m',
                  f'chore: bump pins to {new_rev[:12]}'],
                 cwd=worktree,
                 env=deploy_integrate_shared_commit_env(worktree, profile),
                 log=log,
-                timeout=DEPLOY_SHARED_GIT_TIMEOUT,
+                timeout=DEPLOY_COMMAND_GIT_TIMEOUT,
             )
             if done['rc'] != 0:
                 raise RuntimeError(
                     f'git commit failed (rc {done["rc"]}): '
-                    f'{deploy_integrate_shared_tail(done["out"], 1)}')
+                    f'{deploy_command_tail(done["out"], 1)}')
         row['commit'] = git_command_ask(worktree, 'rev-parse', 'HEAD')
         row['pins'] = _ship_pin_revs(worktree, urls)[0] or plan['revs']
         row.update(

@@ -211,7 +211,7 @@ if STEP == 'live_check':
     drestart._ship_restart_begin = restart_begin
 
 if STEP == 'publish':
-    real_run = dpublish.deploy_integrate_shared_run
+    real_run = dpublish.deploy_command_run
     calls = {'seen': False}
     def run(argv, *args, **kwargs):
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'kill_middle':
@@ -221,7 +221,7 @@ if STEP == 'publish':
         if argv and argv[1:3] == ['plugin', 'update'] and KIND == 'fail':
             return {'rc': 3, 'out': 'matrix publish fault', 'timeout': False}
         return real_run(argv, *args, **kwargs)
-    dpublish.deploy_integrate_shared_run = run
+    dpublish.deploy_command_run = run
     real_publish = dpublish._ship_publish_step
     def publish_step(*args, **kwargs):
         if KIND == 'kill_before':

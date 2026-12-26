@@ -24,9 +24,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_run,
-    deploy_integrate_shared_tail,
+from clacoto.deploy_.deploy_command import (
+
+    deploy_command_run,
+
+    deploy_command_tail,
+
 )
 from clacoto.deploy_.deploy_profile import deploy_profile_env
 from clacoto_tools.check_.checks_record import (
@@ -81,14 +84,14 @@ def deploy_package_checks_record_discover(env_python, timeout, log=None) -> dict
     if not env_python:
         return {**empty, 'error': 'no environment interpreter to read package declarations'}
     runtime = Path(env_python).parent.parent
-    done = deploy_integrate_shared_run(
+    done = deploy_command_run(
         [env_python, '-c', _SHIP_PACKAGE_RECORD_DISCOVER], cwd=runtime,
         env=deploy_profile_env(), timeout=timeout, log=log,
         display='discover package checks and data')
     if done['timeout']:
         return {**empty, 'error': f'package declaration discovery timed out after {timeout:g} s'}
     if done['rc'] != 0:
-        tail = deploy_integrate_shared_tail(done['out'], 1) or f'rc {done["rc"]}'
+        tail = deploy_command_tail(done['out'], 1) or f'rc {done["rc"]}'
         return {**empty, 'error': f'package declaration discovery failed: {tail}'}
     lines = [one for one in (done.get('out') or '').splitlines() if one.strip()]
     try:

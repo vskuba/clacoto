@@ -478,10 +478,10 @@ def _fake_service_start(monkeypatch, proc, health):
     """Stub service spawn, health and stop; return the spawned argv list and stopped list."""
     spawned = []
     stopped = []
-    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_spawn',
+    monkeypatch.setattr(dsvc, 'deploy_command_spawn',
                         lambda argv, **kwargs: spawned.append(argv) or proc)
     monkeypatch.setattr(dsvc, 'systemd_service_record_health_ask', health)
-    monkeypatch.setattr(dsvc, 'deploy_integrate_shared_stop',
+    monkeypatch.setattr(dsvc, 'deploy_command_stop',
                         lambda one: stopped.append(one))
     return spawned, stopped
 

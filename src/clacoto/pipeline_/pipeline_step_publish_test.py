@@ -39,7 +39,7 @@ def test_publish_update_failure_keeps_its_own_error(monkeypatch):
     monkeypatch.setattr(step, 'deploy_plugin_installed_info',
                         lambda main, home: {'installed': True, 'commit': 'old', 'version': '',
                                             'home': home})
-    monkeypatch.setattr(step, 'deploy_integrate_shared_run',
+    monkeypatch.setattr(step, 'deploy_command_run',
                         lambda *args, **kwargs: {'rc': 1, 'timeout': False, 'out': 'bad'})
     run = _run(main='/repo')
     with pytest.raises(PipelineStop) as bad:
@@ -59,7 +59,7 @@ def test_publish_success_reports_the_installed_commit(monkeypatch):
                                       'version': '1', 'marketplace': 'demo'})
     monkeypatch.setattr(step, 'deploy_plugin_installed_info',
                         lambda main, home: next(infos))
-    monkeypatch.setattr(step, 'deploy_integrate_shared_run',
+    monkeypatch.setattr(step, 'deploy_command_run',
                         lambda *args, **kwargs: {'rc': 0, 'timeout': False, 'out': ''})
     monkeypatch.setattr(step, 'deploy_plugin_cache_sweep',
                         lambda claude_home=None, apply=False: {'dropped': []})

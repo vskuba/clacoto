@@ -286,7 +286,8 @@ fell and which registrations were pruned.
   resolves the scratch roots of § 4, `deploy_.deploy_baseland` lands the base side of an extension
   run, `deploy_.deploy_report` is the leaf the precheck, smoke and hooks render their finding
   rows from (not the integrate answer), `deploy_.deploy_dependent`,
-  `deploy_.deploy_version`, `deploy_.deploy_regen`, `deploy_.deploy_plugin_cache` carry the steps
+  `deploy_.deploy_version`, `deploy_.deploy_regen`, `deploy_.deploy_plugin_cache` carry the steps,
+  and `deploy_.deploy_command` runs the shared commands and rows the loop reports with
   named in § 1.
 
 ## 9. Known problems
@@ -298,10 +299,11 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          151aa8e5
+page          20103e5b
 deploy_baseland af9861e8
+deploy_command 162722cb  unverified
 deploy_dependent 58a07ebc
-deploy_integrate 38242b1e
+deploy_integrate fa9b34f1
 deploy_plugin_cache 59a71567
 deploy_profile 778ec281
 deploy_regen  d66ad1c7

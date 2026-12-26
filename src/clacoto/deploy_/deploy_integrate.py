@@ -197,6 +197,23 @@ from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_PYTHON_TOKEN, deplo
                                             deploy_baseland_repo, deploy_baseland_sha)
 from clacoto.deploy_.deploy_dependent import (DEPLOY_DEPENDENT_PYTHON_KEY,
                                               deploy_dependent_plans)
+from clacoto.deploy_.deploy_command import (
+    DEPLOY_COMMAND_GIT_TIMEOUT,
+    DEPLOY_COMMAND_TIMEOUT,
+    DEPLOY_COMMAND_TOOL_TIMEOUT,
+    DEPLOY_COMMAND_TAIL,
+    deploy_command_check_run,
+    deploy_command_check_timeout,
+    deploy_command_decoded,
+    deploy_command_env_for_python,
+    deploy_command_first_line,
+    deploy_command_row,
+    deploy_command_run,
+    deploy_command_spawn,
+    deploy_command_step_row,
+    deploy_command_stop,
+    deploy_command_tail,
+)
 from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_deps_run,
                                              deploy_matrix_downstream,
                                              deploy_matrix_downstream_run)
@@ -347,8 +364,8 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         try:
             shas, notes = _expand_refs(main, res['default'], refs)
         except RuntimeError as err:
-            _row(res, 'pick', started, 'fail', str(err),
-                 reason='ref_expand', error=_first_line(str(err)))
+            deploy_command_step_row(res, 'pick', started, 'fail', str(err),
+                 reason='ref_expand', error=deploy_command_first_line(str(err)))
             raise
         _phase(res, 'worktree', _worktree, res, main, base_tip, shas, profile)
         _phase(res, 'pick', _pick, res, main, shas, notes, profile)
@@ -358,7 +375,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         # always show every commit the branch carries over the default branch.
         res['ahead'] = git_ref_ahead(res['worktree'], res['default'])
         if checked_tree and _git(res['worktree'], 'rev-parse', 'HEAD^{tree}') == checked_tree:
-            _row(res, 'checks', time.monotonic(), 'skip',
+            deploy_command_step_row(res, 'checks', time.monotonic(), 'skip',
                  'exactly this state passed the release check')
         else:
             _checks(res, main, profile, no_smoke, base, fast)
@@ -373,7 +390,7 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
             groomed = True
         else:
             res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
-            _row(res, 'land', time.monotonic(), 'skip',
+            deploy_command_step_row(res, 'land', time.monotonic(), 'skip',
                  f'not requested; {res["branch"]} at {res["head"][:12]}')
         res['ok'] = True
     except RuntimeError as err:
@@ -446,8 +463,8 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
         try:
             groups, notes = deploy_batch_groups(main, res['default'], refs)
         except RuntimeError as err:
-            _row(res, 'pick', started, 'fail', str(err),
-                 reason='ref_expand', error=_first_line(str(err)))
+            deploy_command_step_row(res, 'pick', started, 'fail', str(err),
+                 reason='ref_expand', error=deploy_command_first_line(str(err)))
             raise
         shas = [one for grp in groups for one in grp['shas']]
         _phase(res, 'worktree', _worktree, res, main, base_tip, shas, profile)
@@ -468,7 +485,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
             groomed = True
         else:
             res['head'] = _git(res['worktree'], 'rev-parse', 'HEAD')
-            _row(res, 'land', time.monotonic(), 'skip',
+            deploy_command_step_row(res, 'land', time.monotonic(), 'skip',
                  f'not requested; {res["branch"]} at {res["head"][:12]}')
         res['ok'] = not res['skipped'] and not res['culprits']
         if not res['ok']:
@@ -530,7 +547,7 @@ def deploy_integrate_format(res: dict) -> str:
         lines.append(f'batch: {res.get("runs", 1)} run(s), {len(res.get("skipped") or [])} '
                      f'skipped, {len(res.get("culprits") or [])} culprit(s)')
         for one in res.get('skipped') or []:
-            lines.append(f'  skipped {one["ref"]}: {_first_line(one["reason"])}')
+            lines.append(f'  skipped {one["ref"]}: {deploy_command_first_line(one["reason"])}')
         for one in res.get('culprits') or []:
             lines.append(f'  culprit {one}: red in bisect, green without it')
     ahead = res.get('ahead') or []
@@ -615,173 +632,23 @@ def deploy_integrate_gc(repo, worktree_root='', claude_home='') -> dict:
 
 
 # One command's ceiling, seconds; a hang must not hold the fleet.
-DEPLOY_SHARED_COMMAND_TIMEOUT = 3600.0
-DEPLOY_SHARED_GIT_TIMEOUT = 120.0
-DEPLOY_SHARED_TOOL_TIMEOUT = 300.0
-# Lines of relevant output kept for the terminal on failure.
-DEPLOY_SHARED_TAIL = 20
 
 
-class DeployLog:
-    """The run's full-output log: append-only, thread-safe, absent in a dry run."""
-
-    def __init__(self, path=None):
-        self.path = Path(path) if path else None
-        self._lock = threading.Lock()
-        if self.path is not None:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text('', encoding='utf-8')
-
-    def write(self, text):
-        """Append one block of text, newline-terminated, to the log."""
-        if self.path is None or not text:
-            return
-        with self._lock:
-            with open(self.path, 'a', encoding='utf-8') as handle:
-                handle.write(text.rstrip('\n') + '\n')
-
-    def command(self, display):
-        """Record the command that is about to run."""
-        self.write(f'$ {display}')
-
-    def result(self, rc, out=''):
-        """Record the command's exit code and full output."""
-        self.write(f'[rc {rc}]')
-        if out:
-            self.write(out)
 
 
-def deploy_integrate_shared_decoded(value):
-    """Decode timeout output; TimeoutExpired carries bytes even when text=True.
-
-Search: shared deploy helper decoded, shared deploy deploy_integrate_shared_decoded."""
-    if isinstance(value, bytes):
-        return value.decode('utf-8', 'replace')
-    return str(value or '')
 
 
-def deploy_integrate_shared_tail(text, count=DEPLOY_SHARED_TAIL):
-    """The last non-empty lines of a command's output, joined for the terminal and the log.
-
-Search: shared deploy helper tail, shared deploy deploy_integrate_shared_tail."""
-    lines = [one for one in str(text or '').splitlines() if one.strip()]
-    return '\n'.join(lines[-count:])
 
 
-def deploy_integrate_shared_row(res, step, started, result, detail='', reason='', error='', tail=''):
-    """Append one step row in the deploy shape; every row carries a reason field.
-
-Search: shared deploy helper row, shared deploy deploy_integrate_shared_row."""
-    row = {'step': step, 'result': result, 'sec': round(time.monotonic() - started, 3),
-           'detail': detail or '', 'reason': reason or '', 'error': error or ''}
-    if tail:
-        row['tail'] = tail
-    res['steps'].append(row)
-    return row
 
 
-def deploy_integrate_shared_run(argv, cwd, env=None, timeout=DEPLOY_SHARED_COMMAND_TIMEOUT, log=None,
-                                display=''):
-    """Run one command, record its output, kill its process group on timeout.
-
-Search: shared deploy helper run, shared deploy deploy_integrate_shared_run."""
-    argv = [str(one) for one in argv]
-    text = display or shlex.join(argv)
-    if log is not None:
-        log.command(text)
-    started = time.monotonic()
-    try:
-        proc = subprocess.Popen(
-            argv, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, start_new_session=(os.name == 'posix'))
-        try:
-            out, err = proc.communicate(timeout=timeout)
-            rc = proc.returncode
-            out = (out or '') + (err or '')
-            timed_out = False
-        except subprocess.TimeoutExpired as bad:
-            part = ''.join(
-                deploy_integrate_shared_decoded(one) for one in (bad.stdout, bad.stderr) if one)
-            try:
-                if os.name == 'posix':
-                    os.killpg(proc.pid, signal.SIGKILL)
-                else:
-                    proc.kill()
-            except OSError:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
-            try:
-                rest, rest_err = proc.communicate(timeout=5)
-            except subprocess.TimeoutExpired:
-                rest, rest_err = '', ''
-            if not part:
-                part = (rest or '') + (rest_err or '')
-            rc = None
-            out = part + f'\ntimed out after {timeout:g} s'
-            timed_out = True
-    except OSError as bad:
-        rc = None
-        out = f'could not run: {bad}'
-        timed_out = False
-    if log is not None:
-        log.result(rc, out)
-    return {'rc': rc, 'out': out, 'sec': round(time.monotonic() - started, 3),
-            'timeout': timed_out, 'argv': argv, 'display': text}
 
 
-def deploy_integrate_shared_spawn(argv, cwd, env=None, log=None):
-    """Start a long-running command in its own process group; output appends to the run log.
-
-Search: shared deploy helper spawn, shared deploy deploy_integrate_shared_spawn."""
-    argv = [str(one) for one in argv]
-    if log is not None:
-        log.command(shlex.join(argv))
-    handle = None
-    if log is not None and log.path is not None:
-        handle = open(log.path, 'a', encoding='utf-8')
-    try:
-        return subprocess.Popen(
-            argv, cwd=str(cwd), env=env,
-            stdout=handle if handle is not None else subprocess.DEVNULL,
-            stderr=subprocess.STDOUT, start_new_session=(os.name == 'posix'))
-    finally:
-        if handle is not None:
-            handle.close()
 
 
-def deploy_integrate_shared_stop(proc, timeout=5.0):
-    """Stop a spawned process and its whole group; a missing process is not an error.
-
-Search: shared deploy helper stop, shared deploy deploy_integrate_shared_stop."""
-    if proc is None:
-        return
-    if proc.poll() is None:
-        try:
-            if os.name == 'posix':
-                os.killpg(proc.pid, signal.SIGTERM)
-            else:
-                proc.terminate()
-        except OSError:
-            pass
-        try:
-            proc.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            try:
-                if os.name == 'posix':
-                    os.killpg(proc.pid, signal.SIGKILL)
-                else:
-                    proc.kill()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                pass
 
 
-def deploy_integrate_shared_git(repo, *args, env=None, timeout=DEPLOY_SHARED_GIT_TIMEOUT):
+def deploy_integrate_shared_git(repo, *args, env=None, timeout=DEPLOY_COMMAND_GIT_TIMEOUT):
     """One git command whose answer is needed; a refusal raises with git's own words.
 
 Search: shared deploy helper git, shared deploy deploy_integrate_shared_git."""
@@ -820,18 +687,6 @@ Search: shared deploy helper commit env, shared deploy deploy_integrate_shared_c
     return env
 
 
-def deploy_integrate_shared_env_for_python(env_python):
-    """A sanitized profile environment with the chosen interpreter first on PATH.
-
-Search: shared deploy helper env for python, shared deploy deploy_integrate_shared_env_for_python."""
-    from clacoto.deploy_.deploy_profile import deploy_profile_env
-    env = deploy_profile_env()
-    if env_python:
-        binary = str(Path(env_python).parent)
-        env['PATH'] = binary + os.pathsep + env.get('PATH', '')
-        env['VIRTUAL_ENV'] = str(Path(env_python).parent.parent)
-        env['CLACOTO_SHIP_PYTHON'] = str(env_python)
-    return env
 
 
 def deploy_integrate_shared_number(value, default):
@@ -920,14 +775,14 @@ Search: shared deploy helper remote state, shared deploy deploy_integrate_shared
     if not remotes:
         return name, '', '', 'no remote configured'
     try:
-        done = deploy_integrate_shared_run(
+        done = deploy_command_run(
             ['git', '-C', str(main), 'ls-remote', '--heads', name, f'refs/heads/{default}'],
-            cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+            cwd=main, log=log, timeout=DEPLOY_COMMAND_GIT_TIMEOUT)
     except Exception as bad:                     # noqa: BLE001 — a remote that cannot answer is a fact
         return name, url, '', str(bad)
     if done['rc'] != 0:
         return (name, url, '',
-                deploy_integrate_shared_tail(done['out'], 1) or f'ls-remote rc {done["rc"]}')
+                deploy_command_tail(done['out'], 1) or f'ls-remote rc {done["rc"]}')
     sha = ''
     for line in done['out'].splitlines():
         parts = line.split()
@@ -1056,8 +911,8 @@ def _phase(res: dict, name: str, fn, *args) -> None:
     try:
         fn(*args)
     except RuntimeError as err:
-        _row(res, name, started, 'fail', str(err).splitlines()[0],
-             reason='error', error=_first_line(str(err)))
+        deploy_command_step_row(res, name, started, 'fail', str(err).splitlines()[0],
+             reason='error', error=deploy_command_first_line(str(err)))
         raise
 
 
@@ -1142,7 +997,7 @@ def _worktree(res: dict, main: Path, base_tip: str, shas: list, profile: dict) -
         detail += f', at {res["default"]} {base_tip[:12]}'
     else:
         detail += ', ' + _align_scratch(res, wt, base_tip, shas, profile)
-    _row(res, 'worktree', started, 'ok', detail)
+    deploy_command_step_row(res, 'worktree', started, 'ok', detail)
 
 
 def _align_scratch(res: dict, wt: Path, base_tip: str, shas: list, profile: dict) -> str:
@@ -1214,7 +1069,7 @@ def _pick(res: dict, main: Path, shas: list, notes: list, profile: dict) -> None
         if got:
             picked.append(sha)
     res['picked'] = picked
-    _row(res, 'pick', started, 'ok',
+    deploy_command_step_row(res, 'pick', started, 'ok',
          '; '.join([f'{len(picked)} commit(s) onto {res["branch"]}', *notes]))
 
 
@@ -1299,11 +1154,11 @@ def _batch_cycle(res: dict, main: Path, groups: list, notes: list, profile: dict
     res['source_branches'] = [grp['ref'] for grp in groups
                               if grp.get('branch') and grp['ref'] not in skipped_refs]
     detail = f'{len(picked)} commit(s) from {len([g for g in groups if g["shas"]])} branch(es)'
-    _row(res, 'pick', started, 'fail' if len(res['skipped']) > skipped_before else 'ok',
+    deploy_command_step_row(res, 'pick', started, 'fail' if len(res['skipped']) > skipped_before else 'ok',
          '; '.join([detail, *notes,
-                    *(f'{one["ref"]}: {_first_line(one["reason"])}'
+                    *(f'{one["ref"]}: {deploy_command_first_line(one["reason"])}'
                       for one in res['skipped'][skipped_before:])]),
-         **({'reason': 'pick_conflict', 'error': _first_line(res['skipped'][-1]['reason'])}
+         **({'reason': 'pick_conflict', 'error': deploy_command_first_line(res['skipped'][-1]['reason'])}
             if len(res['skipped']) > skipped_before else {}))
     notes.clear()
     sides = [grp['shas'][-1] for grp in groups if grp['shas']]
@@ -1340,14 +1195,14 @@ def _batch_bisect(res: dict, main: Path, groups: list, profile: dict, no_smoke: 
         res['culprits'] = [groups[i]['ref'] for i in candidates]
         rebuild = _batch_cycle(res, main, [], [], profile, no_smoke, base, fresh=True,
                                run_checks=False)
-        return (f'the green set turned red when rebuilt: {_first_line(rebuild)}' if rebuild
+        return (f'the green set turned red when rebuilt: {deploy_command_first_line(rebuild)}' if rebuild
                 else None)
 
     def _run(indices):
         started = time.monotonic()
         subset = [groups[candidates[one]] for one in indices]
         red = _batch_cycle(res, main, subset, [], profile, no_smoke, base, fresh=True)
-        _row(res, 'bisect-run', started, 'fail' if red else 'ok',
+        deploy_command_step_row(res, 'bisect-run', started, 'fail' if red else 'ok',
              f'groups: {", ".join(one["ref"] for one in subset) or "(none)"} — '
              + ('red' if red else 'green'),
              **({'reason': 'bisect_red', 'error': 'the subset cycle turned red'} if red else {}))
@@ -1361,13 +1216,10 @@ def _batch_bisect(res: dict, main: Path, groups: list, profile: dict, no_smoke: 
     rebuild = _batch_cycle(res, main, keep, [], profile, no_smoke, base, fresh=True,
                            run_checks=False)
     if rebuild:
-        return f'the green set turned red when rebuilt: {_first_line(rebuild)}'
+        return f'the green set turned red when rebuilt: {deploy_command_first_line(rebuild)}'
     return None
 
 
-def _first_line(text: str) -> str:
-    """The first non-empty line of a multi-line failure — enough for a table cell."""
-    return next((one.strip() for one in str(text).splitlines() if one.strip()), str(text))
 
 
 def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
@@ -1393,18 +1245,18 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     got = deploy_counters_repair(wt, base=res['default'], python=python, sides=sides,
                                  profile=deploy_integrate_profile(wt))
     if got['error']:
-        _row(res, 'counters', started, 'fail', got['error'],
-             reason='counters', error=_first_line(got['error']))
+        deploy_command_step_row(res, 'counters', started, 'fail', got['error'],
+             reason='counters', error=deploy_command_first_line(got['error']))
         raise RuntimeError(f'counters step failed: {got["error"]}')
     dirty = bool(git_command_ask(wt, 'status', '--porcelain'))
     if not (got['changes'] or got['regenerated'] or dirty):
-        _row(res, 'counters', started, 'skip', 'the counters agree with the default branch')
+        deploy_command_step_row(res, 'counters', started, 'skip', 'the counters agree with the default branch')
         return
     env = _commit_env(wt, profile)
     git_command_need(wt, 'add', '-A', env=env)
     commit = ''
     if git_command_run(wt, 'diff', '--cached', '--quiet', env=env,
-                       timeout=DEPLOY_SHARED_GIT_TIMEOUT)[0] != 0:
+                       timeout=DEPLOY_COMMAND_GIT_TIMEOUT)[0] != 0:
         git_command_need(wt, 'commit', '-q', '-m', DEPLOY_COUNTERS_COMMIT_MARK, env=env)
         commit = git_command_ask(wt, 'rev-parse', '--short', 'HEAD')
     bits = [f'{one["file"]}: {one["what"]}' for one in got['changes']]
@@ -1412,7 +1264,7 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
         bits.append('regenerated: ' + ', '.join(got['regenerated']))
     if commit:
         bits.append(f'committed {commit}')
-    _row(res, 'counters', started, 'ok', '; '.join(bits) or 'the tree was refreshed')
+    deploy_command_step_row(res, 'counters', started, 'ok', '; '.join(bits) or 'the tree was refreshed')
 
 
 def _commit_env(wt, profile: dict) -> dict:
@@ -1500,8 +1352,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         message = (f'no checks to run: {main / DEPLOY_INTEGRATE_PROFILE} is missing and '
                    f'{main.name} is not a clacoto-layer checkout — write the profile '
                    f'(keys: {", ".join(DEPLOY_INTEGRATE_CHECKS)})')
-        _row(res, 'checks', time.monotonic(), 'fail', message,
-         reason='no_profile', error=_first_line(message))
+        deploy_command_step_row(res, 'checks', time.monotonic(), 'fail', message,
+         reason='no_profile', error=deploy_command_first_line(message))
         raise RuntimeError(message)
     python = project_setup_python(str(main))
     env = deploy_profile_env()
@@ -1537,7 +1389,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     for name in DEPLOY_INTEGRATE_CHECKS:
         started = time.monotonic()
         if name == 'smoke' and no_smoke:
-            _row(res, name, started, 'skip', '--no-smoke')
+            deploy_command_step_row(res, name, started, 'skip', '--no-smoke')
             continue
         note = ''
         fast_run = False
@@ -1550,7 +1402,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             if docs_only and not _declared_lints(wt):
                 # The fast lane's end: a docs/assets-only change has nothing for the suite to
                 # execute; the precheck's docs/env/alias gates and `regen_goldens` hold it.
-                _row(res, name, started, 'skip',
+                deploy_command_step_row(res, name, started, 'skip',
                      'fast: docs/assets-only change — the suite adds nothing')
                 continue
             decision = {'tests': _declared_lints(wt)} if docs_only else _fast_select(
@@ -1568,7 +1420,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 if not selection:
                     selection = [str(one) for one in _declared_lints(wt)]
                 if not selection:
-                    _row(res, name, started, 'skip', 'fast: no affected tests — step skipped')
+                    deploy_command_step_row(res, name, started, 'skip', 'fast: no affected tests — step skipped')
                     continue
                 note = f'fast: {len(selection)} selected test file(s)'
                 fast_run = True
@@ -1584,15 +1436,15 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 land_root=target_land, profile=profile)
         except (RuntimeError, OSError) as err:
             message = str(err)
-            _row(res, name, started, 'fail', message, reason='launcher',
-                 error=_first_line(message))
+            deploy_command_step_row(res, name, started, 'fail', message, reason='launcher',
+                 error=deploy_command_first_line(message))
             raise RuntimeError(f'the {name} launcher failed: {message}') from err
         argv = launch['argv']
         if name != 'test':
             if checks_error:
                 message = checks_error
-                _row(res, name, started, 'fail', message, reason='launcher',
-                     error=_first_line(message))
+                deploy_command_step_row(res, name, started, 'fail', message, reason='launcher',
+                     error=deploy_command_first_line(message))
                 raise RuntimeError(f'the {name} checks environment failed: {message}')
             checks_python = str(checks_launch['python'])
             if name == 'lint':
@@ -1619,13 +1471,13 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 fill=fill, env=step_env,
                 base_sha=res.get('base_sha') or _git(main, 'rev-parse', res['default']),
                 land_root=Path(wt).parent / f'{res["repo"]}-land',
-                fallback_python=launch['python'], timeout=_deploy_integrate_check_timeout())
+                fallback_python=launch['python'], timeout=deploy_command_check_timeout())
             rc = 0 if matrix_result['ok'] else 1
             out = matrix_result.get('log') or ''
         elif name == 'test' and profile.get('test') and not fast_run and not (fast and full_run):
             # A named profile test command runs in the launch environment; the launcher
             # pytest argv is for fast/full selections and profile-less repos.
-            rc, out = _check_run(deploy_profile_command(profile['test'], fill),
+            rc, out = deploy_command_check_run(deploy_profile_command(profile['test'], fill),
                                  Path(launch['cwd']), step_env)
         elif name == 'test':
             out = ''
@@ -1635,12 +1487,12 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                 env_one = {**suite['env'], **marks}
                 if fast_run:
                     env_one.pop(TESTS_BUDGET_FULL_ENV, None)
-                rc, said = _check_run(suite['argv'], Path(suite['cwd']), env_one)
+                rc, said = deploy_command_check_run(suite['argv'], Path(suite['cwd']), env_one)
                 out += said
                 if rc != 0:
                     break
         else:
-            rc, out = _check_run(launch['argv'], Path(launch['cwd']), step_env)
+            rc, out = deploy_command_check_run(launch['argv'], Path(launch['cwd']), step_env)
         check_note = ''
         if name in ('precheck', 'smoke'):
             findings = _integrate_json_findings(out)
@@ -1683,17 +1535,17 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
-            tail = '\n'.join(out.splitlines()[-DEPLOY_SHARED_TAIL:])
+            tail = '\n'.join(out.splitlines()[-DEPLOY_COMMAND_TAIL:])
             matrix_detail = (matrix_result.get('detail', '') + '; '
                              if matrix_result else '')
-            _row(res, name, started, 'fail',
+            deploy_command_step_row(res, name, started, 'fail',
                  matrix_detail + (base_note + '; ' if base_note else '')
                  + (memory_stop + '; ' if memory_stop else '')
                  + f'rc {rc}; full output: {log}',
                  reason=('timeout' if rc is None else
                          'matrix' if matrix_result else 'check_failed'),
                  error=(matrix_result.get('error') if matrix_result else '')
-                 or memory_stop or last or _first_line(tail))
+                 or memory_stop or last or deploy_command_first_line(tail))
             if summary:
                 res['steps'][-1]['summary'] = summary
             if name == 'test' and fast_run:
@@ -1703,10 +1555,10 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                                f'{matrix_error}command: {" ".join(argv)}\ntail:\n{tail}\n'
                                f'full output: {log}')
         if matrix_result:
-            _row(res, name, started, 'ok',
+            deploy_command_step_row(res, name, started, 'ok',
                  (note + '; ' if note else '') + matrix_result.get('detail', ''))
         else:
-            _row(res, name, started, 'ok', (note + '; ' if note else '') +
+            deploy_command_step_row(res, name, started, 'ok', (note + '; ' if note else '') +
                  (base_note + '; ' if base_note else '') + last[:120])
         if summary:
             res['steps'][-1]['summary'] = summary
@@ -1714,12 +1566,6 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             res['steps'][-1]['fast'] = True
 
 
-def _check_run(argv: list, cwd: Path, env: dict) -> tuple:
-    """One check command: (return code, whole output); a timeout is a failure with its partial output."""
-    done = deploy_integrate_shared_run(argv, cwd, env=env, timeout=_deploy_integrate_check_timeout())
-    if done['rc'] is None and not done['timeout']:
-        return 127, done['out']
-    return done['rc'], done['out']
 
 
 def _dependent(res: dict, main: Path, base: Path) -> None:
@@ -1737,7 +1583,7 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
     if not (main / 'src' / 'clacoto' / 'clacoto').is_dir():
         # Dependent tests pin an extension against the BASE; integrating any other repo (an
         # extension, a project) cannot break that contract, so the step stays out of its way.
-        _row(res, 'dependent', time.monotonic(), 'skip', 'not the clacoto base: no dependent tests')
+        deploy_command_step_row(res, 'dependent', time.monotonic(), 'skip', 'not the clacoto base: no dependent tests')
         return
     from clacoto.deploy_.deploy_tests import (  # noqa: PLC0415
         deploy_tests_config, deploy_tests_roots)
@@ -1745,7 +1591,7 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
     declared = [(root, deploy_tests_config(root).get('files') or []) for root in roots]
     declared = [(root, files) for root, files in declared if files]
     if not declared:
-        _row(res, 'dependent', time.monotonic(), 'skip',
+        deploy_command_step_row(res, 'dependent', time.monotonic(), 'skip',
              'no extension names test files in [tool.clacoto.tests]')
         return
     wt = Path(res['worktree'])
@@ -1764,13 +1610,13 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
                 land_root=base / f'{root.name}-land', profile=None)
         except (RuntimeError, OSError) as err:
             message = str(err)
-            _row(res, 'dependent', started, 'fail', f'{root.name}: {message}',
-                 reason='base_dependency', error=_first_line(message))
+            deploy_command_step_row(res, 'dependent', started, 'fail', f'{root.name}: {message}',
+                 reason='base_dependency', error=deploy_command_first_line(message))
             raise RuntimeError(f'land environment for dependent tests of {root.name} failed: '
                                f'{message}') from err
         ran += 1
         step_env = dict(launch['env'])
-        rc, out = _check_run(launch['argv'], Path(launch['cwd']), step_env)
+        rc, out = deploy_command_check_run(launch['argv'], Path(launch['cwd']), step_env)
         last = next((line for line in reversed(out.splitlines()) if line.strip()), '')
         if rc != 0:
             log = base / f'{res["repo"]}-integrate-dependent-{root.name}-' \
@@ -1778,17 +1624,17 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text(out, encoding='utf-8')
             res['log'] = str(log)
-            tail = '\n'.join(out.splitlines()[-DEPLOY_SHARED_TAIL:])
-            _row(res, 'dependent', started, 'fail', f'{root.name}: rc {rc}; full output: {log}',
+            tail = '\n'.join(out.splitlines()[-DEPLOY_COMMAND_TAIL:])
+            deploy_command_step_row(res, 'dependent', started, 'fail', f'{root.name}: rc {rc}; full output: {log}',
                  reason='timeout' if rc is None else 'dependent',
-                 error=last or _first_line(tail))
+                 error=last or deploy_command_first_line(tail))
             raise RuntimeError(f'dependent tests of {root.name} failed '
                                f'(rc {rc if rc is not None else "timeout"}), '
                                f'command: {" ".join(launch["argv"])}\ntail:\n{tail}\n'
                                f'full output: {log}')
-        _row(res, 'dependent', started, 'ok', f'{root.name}: {last[:100]}')
+        deploy_command_step_row(res, 'dependent', started, 'ok', f'{root.name}: {last[:100]}')
     if not ran:
-        _row(res, 'dependent', time.monotonic(), 'skip',
+        deploy_command_step_row(res, 'dependent', time.monotonic(), 'skip',
              'no extension provided test files in [tool.clacoto.tests]')
 
 
@@ -1809,11 +1655,11 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
         specs = deploy_matrix_downstream(main, profile)
     except RuntimeError as err:
         message = str(err)
-        _row(res, 'downstream', started, 'fail', message, reason='downstream',
-             error=_first_line(message))
+        deploy_command_step_row(res, 'downstream', started, 'fail', message, reason='downstream',
+             error=deploy_command_first_line(message))
         raise RuntimeError(f'downstream matrix failed: {message}') from err
     if not specs:
-        _row(res, 'downstream', started, 'skip', 'not in the profile')
+        deploy_command_step_row(res, 'downstream', started, 'skip', 'not in the profile')
         return
     wt = Path(res['worktree'])
     env = deploy_profile_env()
@@ -1831,24 +1677,24 @@ def _downstream(res: dict, main: Path, profile: dict, base: Path) -> None:
             candidate_ref=_git(wt, 'rev-parse', 'HEAD'),
             land_root=Path(wt).parent / f'{res["repo"]}-land',
             fallback_python=project_setup_python(str(main)),
-            timeout=_deploy_integrate_check_timeout())
+            timeout=deploy_command_check_timeout())
     except (RuntimeError, OSError) as err:
         message = str(err)
-        _row(res, 'downstream', started, 'fail', message, reason='downstream',
-             error=_first_line(message))
+        deploy_command_step_row(res, 'downstream', started, 'fail', message, reason='downstream',
+             error=deploy_command_first_line(message))
         raise RuntimeError(f'downstream matrix failed: {message}') from err
     if not got['ok']:
         log = base / f'{res["repo"]}-integrate-downstream-{time.strftime("%Y%m%d-%H%M%S")}.log'
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_text(got.get('log') or '', encoding='utf-8')
         res['log'] = str(log)
-        tail = '\n'.join((got.get('log') or '').splitlines()[-DEPLOY_SHARED_TAIL:])
-        _row(res, 'downstream', started, 'fail',
+        tail = '\n'.join((got.get('log') or '').splitlines()[-DEPLOY_COMMAND_TAIL:])
+        deploy_command_step_row(res, 'downstream', started, 'fail',
              (got.get('detail') or '') + f'; full output: {log}',
-             reason='downstream', error=got.get('error') or _first_line(tail))
+             reason='downstream', error=got.get('error') or deploy_command_first_line(tail))
         raise RuntimeError(f'downstream failed: {got.get("error", "")}\n'
                            f'tail:\n{tail}\nfull output: {log}')
-    _row(res, 'downstream', started, 'ok', got.get('detail', ''))
+    deploy_command_step_row(res, 'downstream', started, 'ok', got.get('detail', ''))
 
 
 def _deploy_integrate_layer_src() -> str:
@@ -1859,9 +1705,6 @@ def _deploy_integrate_layer_src() -> str:
     return deploy_integrate_shared_layer_src()
 
 
-def _deploy_integrate_check_timeout() -> float:
-    """The check command ceiling in seconds, from the `tests.check_timeout_s` setting."""
-    return max(1.0, float(config_setting_get('tests.check_timeout_s')))
 
 
 def _deploy_integrate_log_keep() -> int:
@@ -1917,9 +1760,9 @@ def _fast_select(wt: Path, default: str, python: str):
     env = {**deploy_profile_env(), 'PYTHONPATH': ':'.join(paths)}
     argv = [python, '-m', 'clacoto.clacoto.code_.code_deps_tests',
             str(wt), '--base', default, '--json']
-    rc, out = _check_run(argv, wt, env)
+    rc, out = deploy_command_check_run(argv, wt, env)
     if rc != 0 and python != sys.executable and "No module named 'clacoto_tools" in out:
-        rc, out = _check_run([sys.executable, *argv[1:]], wt, env)
+        rc, out = deploy_command_check_run([sys.executable, *argv[1:]], wt, env)
     if rc != 0:
         return {'unavailable': _fast_select_reason(out)}
     try:
@@ -2023,7 +1866,7 @@ def _identity(res: dict, profile: dict) -> None:
     started = time.monotonic()
     email = str(profile.get('identity_email') or '').strip()
     if not email:
-        _row(res, 'identity', started, 'skip', 'no identity_email in the profile')
+        deploy_command_step_row(res, 'identity', started, 'skip', 'no identity_email in the profile')
         return
     want_name = str(profile.get('identity_name') or '').strip()
     new = git_commit_ahead(res['worktree'], res['default'])
@@ -2038,7 +1881,7 @@ def _identity(res: dict, profile: dict) -> None:
             bad.append(f'{sha[:12]}: author name {an!r}, committer name {cn!r} — expected {want_name!r}')
     if bad:
         raise RuntimeError('identity mismatch:\n' + '\n'.join(bad))
-    _row(res, 'identity', started, 'ok', f'{len(new)} commit(s) carry {email}')
+    deploy_command_step_row(res, 'identity', started, 'ok', f'{len(new)} commit(s) carry {email}')
 
 
 def _land(res: dict, main: Path, base_tip: str) -> None:
@@ -2062,7 +1905,7 @@ def _land(res: dict, main: Path, base_tip: str) -> None:
     res['head'] = git_ref_rev_parse(main, 'HEAD')
     ahead = res.get('ahead') or []
     detail = (f'landed {len(ahead)} commit(s): ' + '; '.join(ahead) + '; ' if ahead else 'landed; ')
-    _row(res, 'land', started, 'ok', f'{detail}HEAD {res["head"][:12]}')
+    deploy_command_step_row(res, 'land', started, 'ok', f'{detail}HEAD {res["head"][:12]}')
 
 
 def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
@@ -2078,39 +1921,39 @@ def _bump(res: dict, main: Path, profile: dict, no_bump: bool) -> None:
     """
     started = time.monotonic()
     if not (res.get('ahead') or []):
-        _row(res, 'bump', started, 'skip', 'the landing brought no commits')
+        deploy_command_step_row(res, 'bump', started, 'skip', 'the landing brought no commits')
         return
     identity = ({'name': profile.get('identity_name'), 'email': profile.get('identity_email')}
                 if str(profile.get('identity_email') or '').strip() else None)
     if no_bump:
         got = deploy_version_tag_declared(main, identity=identity)
         if got['skipped']:
-            _row(res, 'bump', started, 'skip', got['error'])
+            deploy_command_step_row(res, 'bump', started, 'skip', got['error'])
         elif got['tags']:
             _bump_release_events(main, got)
-            _row(res, 'bump', started, 'ok',
+            deploy_command_step_row(res, 'bump', started, 'ok',
                  f'--no-bump, tag {", ".join(got["tags"])}')
         elif got['error']:
-            _row(res, 'bump', started, 'fail', got['error'])
+            deploy_command_step_row(res, 'bump', started, 'fail', got['error'])
         else:
-            _row(res, 'bump', started, 'skip',
+            deploy_command_step_row(res, 'bump', started, 'skip',
                  '--no-bump — every declared version already tagged')
         return
     got = deploy_version_release(main, identity=identity, python=project_setup_python(str(main)),
                                  packages=_landed_packages(main, res['ahead']))
     if got['skipped']:
-        _row(res, 'bump', started, 'skip', got['error'])
+        deploy_command_step_row(res, 'bump', started, 'skip', got['error'])
         return
     if not got['ok']:
-        _row(res, 'bump', started, 'fail', got['error'],
-             reason='bump', error=_first_line(got['error']))
+        deploy_command_step_row(res, 'bump', started, 'fail', got['error'],
+             reason='bump', error=deploy_command_first_line(got['error']))
         return
     if got['commit']:
         res['head'] = got['commit']
     _bump_release_events(main, got)
     tag = got['tag'] or ', '.join(f'{one["tag"]} (tag exists, not moved)'
                                   for one in got['releases'])
-    _row(res, 'bump', started, 'ok', f'{got["old"]} -> {got["new"]}, tag {tag}')
+    deploy_command_step_row(res, 'bump', started, 'ok', f'{got["old"]} -> {got["new"]}, tag {tag}')
 
 
 def _verdict(res: dict, main: Path) -> None:
@@ -2172,12 +2015,12 @@ def _gc_logs(res: dict, base: Path, claude_home=None) -> None:
     try:
         dropped, kept = _gc_logs_files(base, res['repo'])
     except OSError as err:
-        _row(res, 'gc', started, 'fail', str(err), reason='gc', error=_first_line(str(err)))
+        deploy_command_step_row(res, 'gc', started, 'fail', str(err), reason='gc', error=deploy_command_first_line(str(err)))
         return
     detail = (f'dropped {len(dropped)} old check log(s), kept the newest {len(kept)}'
               if dropped else f'nothing to drop, {len(kept)} log(s) in the newest '
               f'{_deploy_integrate_log_keep()}')
-    _row(res, 'gc', started, 'ok', detail + '; plugin cache: '
+    deploy_command_step_row(res, 'gc', started, 'ok', detail + '; plugin cache: '
          + _gc_cache_summary(_gc_cache(claude_home)))
 
 
@@ -2250,7 +2093,7 @@ def _gc_format(res: dict) -> str:
 
 def _git(repo, *args, env=None) -> str:
     """A git command whose answer is needed; a refusal raises with git's own words."""
-    return deploy_integrate_shared_git(repo, *args, env=env, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+    return deploy_integrate_shared_git(repo, *args, env=env, timeout=DEPLOY_COMMAND_GIT_TIMEOUT)
 
 
 _run_seq = itertools.count(1)
@@ -2280,14 +2123,6 @@ def _run_id() -> str:
     return f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}-{next(_run_seq)}"
 
 
-def _row(res: dict, step: str, started: float, result: str, detail: str = '',
-         reason: str = '', error: str = '') -> None:
-    """One step row of the report: the result, the seconds the step took and the machine
-    reason code and error tail the journal keeps — present on every row, empty when the step
-    has no reason, so one shape covers ok, fail and skip alike."""
-    res['steps'].append({'step': step, 'result': result,
-                         'sec': round(time.monotonic() - started, 2), 'detail': detail,
-                         'reason': reason, 'error': error[:DEPLOY_INTEGRATE_ERROR_CHARS]})
 
 
 def _journal_run(res: dict) -> None:

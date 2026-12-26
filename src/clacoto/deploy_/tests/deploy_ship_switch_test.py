@@ -1003,7 +1003,7 @@ def test_a_slow_publish_that_finished_is_published(tmp_path, monkeypatch):
     _fake_bins(tmp_path, monkeypatch)
     monkeypatch.setenv('FAKE_TOOL_LOG', str(tmp_path / 'tool.log'))
     monkeypatch.setenv('FAKE_CLAUDE_REPO', str(repo))
-    clock, limits, real_run = {'now': 0.0}, [], dpublish.deploy_integrate_shared_run
+    clock, limits, real_run = {'now': 0.0}, [], dpublish.deploy_command_run
 
     def slow_run(argv, *args, **kwargs):
         if argv[:2] == ['claude', 'plugin']:
@@ -1012,7 +1012,7 @@ def test_a_slow_publish_that_finished_is_published(tmp_path, monkeypatch):
         return real_run(argv, *args, **kwargs)
 
     monkeypatch.setattr(switch_time, 'time', SimpleNamespace(monotonic=lambda: clock['now'], sleep=lambda seconds: None))
-    monkeypatch.setattr(dpublish, 'deploy_integrate_shared_run', slow_run)
+    monkeypatch.setattr(dpublish, 'deploy_command_run', slow_run)
     done = ds.deploy_ship(repo, ['feature'], push=True,
                           worktree_root=tmp_path / 'base', claude_home=claude)
     assert done['ok'], done['error']
@@ -1232,8 +1232,8 @@ def test_snapshot_keeps_a_dangling_link_and_restores_it(tmp_path, monkeypatch):
     units = tmp_path / 'home' / '.config' / 'systemd' / 'user'
     units.mkdir(parents=True)
     (units / 'demo.service').symlink_to(tmp_path / 'gone.service')
-    from clacoto.deploy_.deploy_integrate import DeployLog
-    log = DeployLog(None)
+    from clacoto.deploy_.deploy_command import DeployCommandLog
+    log = DeployCommandLog(None)
     snapshot, error = dsnap._ship_service_snapshot(['demo.service'], tmp_path, log, 10.0)
     assert not error, error
     assert snapshot['demo.service']['kind'] == 'link'
@@ -1257,8 +1257,8 @@ def test_masked_unit_of_a_previous_record_is_not_a_stop(tmp_path, monkeypatch):
     units = tmp_path / 'home' / '.config' / 'systemd' / 'user'
     units.mkdir(parents=True)
     (units / 'old.service').symlink_to('/dev/null')
-    from clacoto.deploy_.deploy_integrate import DeployLog
-    log = DeployLog(None)
+    from clacoto.deploy_.deploy_command import DeployCommandLog
+    log = DeployCommandLog(None)
     snapshot, error = dsnap._ship_service_snapshot(
         ['old.service'], tmp_path, log, 10.0, masked_units={'demo.service'})
     assert not error, error

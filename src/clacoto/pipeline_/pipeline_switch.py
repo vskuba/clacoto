@@ -17,9 +17,9 @@ from clacoto.deploy_.deploy_ship_release import (
     _ship_release_lock_acquire,
     _ship_release_mark,
 )
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_row,
-    deploy_integrate_shared_tail,
+from clacoto.deploy_.deploy_command import (
+    deploy_command_row,
+    deploy_command_tail,
 )
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStep, PipelineStop, pipeline_run
 from clacoto.pipeline_.pipeline_step_builder import pipeline_step_builder
@@ -101,7 +101,7 @@ def pipeline_switch_run(res, log, main, head, profile, data_dir, claude_home, up
             return _pipeline_switch_execute(run, started)
         lock_handle, lock_path = _ship_release_lock_acquire(data_dir, main, res)
         if lock_handle is None:
-            deploy_integrate_shared_row(
+            deploy_command_row(
                 res, 'lock', started, 'failed',
                 f'another release is running: {lock_path}', reason='release_locked',
                 error=str(lock_path))
@@ -119,9 +119,9 @@ def pipeline_switch_run(res, log, main, head, profile, data_dir, claude_home, up
     except Exception as bad:                         # noqa: BLE001 — release failure is a row
         message = str(bad) or type(bad).__name__
         res['error'] = message
-        res['tail'] = deploy_integrate_shared_tail(f'{type(bad).__name__}: {bad}')
+        res['tail'] = deploy_command_tail(f'{type(bad).__name__}: {bad}')
         if not any(one['result'] == 'failed' for one in res['steps']):
-            deploy_integrate_shared_row(
+            deploy_command_row(
                 res, 'release', started, 'failed', message, reason='release_error',
                 error=message, tail=res['tail'])
         log.write(f'FAILED release: {message}')
@@ -208,9 +208,9 @@ def _pipeline_switch_crash(run, rows, started):
         _pipeline_switch_row(run.res, row)
     message = str(bad) or type(bad).__name__
     run.res['error'] = message
-    run.res['tail'] = deploy_integrate_shared_tail(f'{type(bad).__name__}: {bad}')
+    run.res['tail'] = deploy_command_tail(f'{type(bad).__name__}: {bad}')
     if not any(one['result'] == 'failed' for one in run.res['steps']):
-        deploy_integrate_shared_row(
+        deploy_command_row(
             run.res, 'release', started, 'failed', message, reason='release_error',
             error=message, tail=run.res['tail'])
     run.log.write(f'FAILED release: {message}')
@@ -224,9 +224,9 @@ def _pipeline_switch_cleanup(run, started):
     if row['result'] == 'failed' and run.cleanup_bad:
         typename, message = run.cleanup_bad
         run.res['error'] = message
-        run.res['tail'] = deploy_integrate_shared_tail(f'{typename}: {message}')
+        run.res['tail'] = deploy_command_tail(f'{typename}: {message}')
         if not any(one['result'] == 'failed' for one in run.res['steps']):
-            deploy_integrate_shared_row(
+            deploy_command_row(
                 run.res, 'release', started, 'failed', message, reason='release_error',
                 error=message, tail=run.res['tail'])
         run.log.write(f'FAILED release: {message}')
@@ -276,11 +276,11 @@ def _pipeline_switch_rollback(run):
     try:
         detail = pipeline_step_rollback(run)
     except PipelineStop as stop:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             run.res, 'rollback', started, 'failed', str(stop),
             reason=stop.reason or '', error=str(stop), tail=stop.tail)
     else:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             run.res, 'rollback', started, 'ok', str(detail), reason='rolled_back')
         restore_row = getattr(run, 'rollback_restore_row', None)
         if restore_row:

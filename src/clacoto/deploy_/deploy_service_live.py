@@ -12,7 +12,7 @@ from clacoto.deploy_ import deploy_service_snapshot
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_plugin import deploy_plugin_registry_file
 from clacoto.deploy_.deploy_profile import deploy_profile_env
-from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_run
+from clacoto.deploy_.deploy_command import deploy_command_run
 
 _SHIP_LAUNCHER_PROBE = (
     "import json, sys\n"
@@ -285,7 +285,7 @@ def _ship_installed_launcher_check(env_python, claude_home, profile, log=None):
                         'claude_plugin_launcher.py').is_file():
                     roots.append(install)
     for root in roots:
-        done = deploy_integrate_shared_run(
+        done = deploy_command_run(
             [env_python, '-c', _SHIP_LAUNCHER_PROBE, str(Path(root) / 'scripts'), env_python],
             cwd=root, env=deploy_profile_env(), timeout=deploy_ship_release._ship_timeout(profile, 'check'),
             log=log, display=f'installed launcher {root}')

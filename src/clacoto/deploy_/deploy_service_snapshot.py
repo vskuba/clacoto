@@ -9,9 +9,9 @@ from pathlib import Path
 from clacoto.deploy_ import deploy_service
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_profile import deploy_profile_env
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_run,
-    deploy_integrate_shared_tail,
+from clacoto.deploy_.deploy_command import (
+    deploy_command_run,
+    deploy_command_tail,
 )
 
 def _ship_unit_show(unit, main, log, timeout):
@@ -21,7 +21,7 @@ def _ship_unit_show(unit, main, log, timeout):
             '--property=MainPID', '--property=ExecMainStartTimestampMonotonic',
             '--property=ExecStart']
     display = shlex.join(argv)
-    done = deploy_integrate_shared_run(
+    done = deploy_command_run(
         argv, cwd=main or Path.cwd(), env=deploy_profile_env(), timeout=timeout, log=log,
         display=display)
     if done['timeout']:
@@ -39,14 +39,14 @@ def _ship_systemctl_run(res, log, main, argv, timeout):
     """Run one systemctl command, record it and return an error or ''."""
     display = shlex.join(argv)
     res['commands'].append(display)
-    done = deploy_integrate_shared_run(
+    done = deploy_command_run(
         argv, cwd=main or Path.cwd(), env=deploy_profile_env(), log=log, timeout=timeout,
         display=display)
     if done['timeout']:
         return f'{display} timed out after {timeout:g} s'
     if done['rc'] != 0:
         return (f'{display} failed (rc {done["rc"]}): '
-                f'{deploy_integrate_shared_tail(done["out"], 1)}')
+                f'{deploy_command_tail(done["out"], 1)}')
     return ''
 
 def _ship_service_snapshot(units, main, log, timeout, masked_units=frozenset()):
@@ -103,7 +103,7 @@ def _ship_service_restore_snapshot(res, log, main, data_dir, payload, profile):
         argv = ['systemctl', '--user', 'stop', unit]
         display = shlex.join(argv)
         res['commands'].append(display)
-        deploy_integrate_shared_run(
+        deploy_command_run(
             argv, cwd=main or Path.cwd(), env=deploy_profile_env(), log=log, timeout=timeout,
             display=display)
     for unit, entry in sorted(snapshot.items()):
@@ -136,7 +136,7 @@ def _ship_service_restore_snapshot(res, log, main, data_dir, payload, profile):
         argv = ['systemctl', '--user', action, unit]
         display = shlex.join(argv)
         res['commands'].append(display)
-        done = deploy_integrate_shared_run(
+        done = deploy_command_run(
             argv, cwd=main or Path.cwd(), env=deploy_profile_env(), log=log, timeout=timeout,
             display=display)
         if entry.get('enabled') and done['rc'] != 0:

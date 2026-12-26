@@ -147,7 +147,7 @@ def test_push_gate_checks_identity_of_commits_since_remote(tmp_path):
             identity={**_IDENTITY, 'GIT_AUTHOR_EMAIL': 'stranger@example.com'})
     head = _git(repo, 'rev-parse', 'master')
     profile = ds.deploy_integrate_profile(repo)
-    log = ds.DeployLog(None)
+    log = ds.DeployCommandLog(None)
 
     ok, reason, tail = ds._ship_push_gates(repo, profile, base, head, log)
 
@@ -486,7 +486,7 @@ def test_identity_gate_refuses_when_rev_list_cannot_read(tmp_path, monkeypatch):
     monkeypatch.setattr(ds, 'git_command_run', broken_run)
     monkeypatch.setattr(ds, 'git_command_ask', broken_ask)
     ok, reason, _tail = ds._ship_push_gates(
-        repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployLog(None))
+        repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployCommandLog(None))
     assert not ok
     assert 'cannot read' in reason
 
@@ -511,7 +511,7 @@ def test_identity_gate_refuses_when_show_line_does_not_parse(tmp_path, monkeypat
     monkeypatch.setattr(ds, 'git_command_run', broken_run)
     monkeypatch.setattr(ds, 'git_command_ask', broken_ask)
     ok, reason, _tail = ds._ship_push_gates(
-        repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployLog(None))
+        repo, {'identity_email': 'author@example.com'}, old, head, ds.DeployCommandLog(None))
     assert not ok
     assert 'cannot parse' in reason
 

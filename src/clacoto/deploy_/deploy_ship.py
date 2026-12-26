@@ -20,11 +20,16 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from clacoto.deploy_.deploy_command import (
+    DEPLOY_COMMAND_TIMEOUT,
+    DEPLOY_COMMAND_GIT_TIMEOUT,
+    DEPLOY_COMMAND_TAIL,
+    DeployCommandLog,
+    deploy_command_row,
+    deploy_command_run,
+    deploy_command_tail,
+)
 from clacoto.deploy_.deploy_integrate import (
-    DEPLOY_SHARED_COMMAND_TIMEOUT,
-    DEPLOY_SHARED_GIT_TIMEOUT,
-    DEPLOY_SHARED_TAIL,
-    DeployLog,
     deploy_integrate,
     deploy_integrate_format,
     deploy_integrate_profile,
@@ -32,9 +37,6 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_shared_git,
     deploy_integrate_shared_remote_state,
     deploy_integrate_shared_remote_url,
-    deploy_integrate_shared_row,
-    deploy_integrate_shared_run,
-    deploy_integrate_shared_tail,
 )
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
 from clacoto.deploy_.deploy_precheck import deploy_precheck
@@ -108,7 +110,7 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
         'data_dir': '',
         'release': {},
     }
-    log = DeployLog(None)
+    log = DeployCommandLog(None)
     try:
         main, name, base, profile, default, head = _ship_target(
             repo, update, worktree_root)
@@ -129,7 +131,7 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
             log_path = base / (
                 f'{name or "release"}-ship-'
                 f'{time.strftime("%Y%m%d-%H%M%S")}-{os.getpid()}.log')
-            log = DeployLog(log_path)
+            log = DeployCommandLog(log_path)
             res['log'] = str(log_path)
         wanted = list(refs or []) if not isinstance(refs, str) else [refs]
         if resume and not dry_run:
@@ -176,9 +178,9 @@ def deploy_ship(repo, refs=None, push=False, dry_run=False, resume=False, pins=F
         return _ship_end(res, log, None, main, base)
     except Exception as bad:                         # noqa: BLE001 — one report, never a traceback
         res['error'] = str(bad) or type(bad).__name__
-        res['tail'] = deploy_integrate_shared_tail(f'{type(bad).__name__}: {bad}')
+        res['tail'] = deploy_command_tail(f'{type(bad).__name__}: {bad}')
         if not any(one['result'] == 'failed' for one in res['steps']):
-            deploy_integrate_shared_row(
+            deploy_command_row(
                 res, 'ship', time.monotonic(), 'failed', res['error'], reason='error')
         log.write(f'FAILED: {res["error"]}')
         return _ship_end(
@@ -242,7 +244,7 @@ def deploy_ship_format(res) -> str:
         elif tail:
             lines.append('last relevant lines:')
             lines.extend(
-                '  ' + one for one in tail.splitlines()[-DEPLOY_SHARED_TAIL:])
+                '  ' + one for one in tail.splitlines()[-DEPLOY_COMMAND_TAIL:])
     if getattr(res.get('lost_rules'), 'passed', False):
         lines += ['lost rules, only shown while the lock is open:', res['lost_rules'].tail]
     if res.get('log'):
@@ -260,7 +262,7 @@ def _ship_check_format(res) -> str:
         lines.append(f'{row["step"]:<12} {row["result"]:<8} {row["sec"]:>7.2f}s  {row["detail"] or row["reason"]}')
     for row in res['steps']:
         if row.get('tail'):
-            lines += ['', f'{row["step"]}:'] + ['  ' + one for one in row['tail'].splitlines()[-DEPLOY_SHARED_TAIL:]]
+            lines += ['', f'{row["step"]}:'] + ['  ' + one for one in row['tail'].splitlines()[-DEPLOY_COMMAND_TAIL:]]
     if res['consent']:
         lines += ['', res['consent']]
     lines.append('CHECKED: this state may be released' if res['ok'] else f'NOT READY: {res["error"]}')
@@ -292,24 +294,24 @@ def _ship_deploy_lint_step(res, main, dry_run):
     """
     started = time.monotonic()
     if dry_run:
-        deploy_integrate_shared_row(res, 'deploy_lint', started, 'skipped', reason='dry-run')
+        deploy_command_row(res, 'deploy_lint', started, 'skipped', reason='dry-run')
         return True
     try:
         out = deploy_lint(str(main))
     except Exception as bad:                         # noqa: BLE001 — a broken check holds the release
         text = f'deploy_lint crashed: {type(bad).__name__}: {bad}'
-        deploy_integrate_shared_row(res, 'deploy_lint', started, 'failed', text,
+        deploy_command_row(res, 'deploy_lint', started, 'failed', text,
                                     reason='deploy lint')
         res['error'] = text
         return False
     stops = _ship_lint_stops(out)
     if stops:
         text = _ship_lint_text(stops)
-        deploy_integrate_shared_row(res, 'deploy_lint', started, 'failed', text,
+        deploy_command_row(res, 'deploy_lint', started, 'failed', text,
                                     reason='deploy lint')
         res['error'] = f'deploy_lint stop: {text}'
         return False
-    deploy_integrate_shared_row(res, 'deploy_lint', started, 'ok',
+    deploy_command_row(res, 'deploy_lint', started, 'ok',
                                 f'{len(out.get("rules") or [])} repository rules pass')
     return True
 
@@ -318,14 +320,14 @@ def _ship_mark_step(res, data, main, head, dry_run, refs=(), row='checked'):
     """A release starts only with the mark of `--check` for exactly this state."""
     started = time.monotonic()
     if dry_run or not main:
-        deploy_integrate_shared_row(res, row, started, 'skipped', reason='dry-run' if dry_run else 'no repository')
+        deploy_command_row(res, row, started, 'skipped', reason='dry-run' if dry_run else 'no repository')
         return True
     fault = pipeline_mark_fault(data, main.name, main, _ship_current_stamp(data), refs, head)
     if not fault:
-        deploy_integrate_shared_row(res, row, started, 'ok', 'both halves were checked for this state')
+        deploy_command_row(res, row, started, 'ok', 'both halves were checked for this state')
         return True
     command = ' '.join(['cct deploy_.deploy_ship', *(shlex.quote(str(one)) for one in (main, *refs)), '--check'])
-    deploy_integrate_shared_row(res, row, started, 'failed', fault, reason='not_checked', error=fault)
+    deploy_command_row(res, row, started, 'failed', fault, reason='not_checked', error=fault)
     res['error'], res['tail'] = f'{fault}; first: {command}', command
     return False
 
@@ -340,13 +342,13 @@ def _ship_pattern_lock_step(res, data, main, claude_home, dry_run):
     started = time.monotonic()
 
     def stop(text, tail=''):
-        deploy_integrate_shared_row(res, 'pattern_lock', started, 'failed', text,
+        deploy_command_row(res, 'pattern_lock', started, 'failed', text,
                                     reason='pattern lock', error=text)
         res['error'], res['consent'] = f'pattern_lock stop: {text}', tail
         return False
 
     def skip(reason):
-        deploy_integrate_shared_row(res, 'pattern_lock', started, 'skipped', reason=reason)
+        deploy_command_row(res, 'pattern_lock', started, 'skipped', reason=reason)
         return True
 
     if dry_run or not main:
@@ -368,7 +370,7 @@ def _ship_pattern_lock_step(res, data, main, claude_home, dry_run):
     if lock.fault:
         return stop(lock.fault, lock.tail)
     res['lost_rules'] = lock
-    deploy_integrate_shared_row(res, 'pattern_lock', started, 'ok',
+    deploy_command_row(res, 'pattern_lock', started, 'ok',
                                 'the lock is open: rules are lost and only shown' if lock.passed
                                 else lock.tail or live[:12])
     return True
@@ -379,7 +381,7 @@ def _ship_machine_lint_step(res, data, claude_home, stage, dry_run, release_live
     step = 'machine_lint' if stage == 'before' else 'machine_lint_after'
     started = time.monotonic()
     if dry_run:
-        deploy_integrate_shared_row(res, step, started, 'skipped', reason='dry-run')
+        deploy_command_row(res, step, started, 'skipped', reason='dry-run')
         return True
     try:
         out = deploy_lint(machine=True, data_dir=str(data),
@@ -387,14 +389,14 @@ def _ship_machine_lint_step(res, data, claude_home, stage, dry_run, release_live
                           release_live=release_live)
     except Exception as bad:                         # noqa: BLE001 — report the check failure by name
         text = f'machine_lint {stage} crashed: {type(bad).__name__}: {bad}'
-        deploy_integrate_shared_row(res, step, started, 'failed', text,
+        deploy_command_row(res, step, started, 'failed', text,
                                     reason='machine lint')
         res['error'] = text
         return False
     stops = _ship_lint_stops(out)
     if stops:
         text = _ship_lint_text(stops)
-        deploy_integrate_shared_row(res, step, started, 'failed', text,
+        deploy_command_row(res, step, started, 'failed', text,
                                     reason=f'machine lint {stage}')
         res['error'] = f'machine_lint {stage} stop: {text}'
         return False
@@ -403,7 +405,7 @@ def _ship_machine_lint_step(res, data, claude_home, stage, dry_run, release_live
     detail = f'{len(out.get("rules") or [])} machine rules pass'
     if waiting:
         detail += f'; waiting: {", ".join(waiting)}'
-    deploy_integrate_shared_row(res, step, started, 'ok', detail)
+    deploy_command_row(res, step, started, 'ok', detail)
     return True
 
 
@@ -418,18 +420,18 @@ def _ship_machine_lint_after(res, data, claude_home, dry_run):
                           claude_home=claude_home, stage='after')
     except Exception as bad:                         # noqa: BLE001 — keep the live release, name the check
         text = f'machine_lint after crashed: {type(bad).__name__}: {bad}'
-        deploy_integrate_shared_row(res, 'machine_lint_after', started, 'failed', text,
+        deploy_command_row(res, 'machine_lint_after', started, 'failed', text,
                                     reason='machine lint after')
         res['error'] = text
         return res
     stops = _ship_lint_stops(out)
     if stops:
         text = _ship_lint_text(stops)
-        deploy_integrate_shared_row(res, 'machine_lint_after', started, 'failed', text,
+        deploy_command_row(res, 'machine_lint_after', started, 'failed', text,
                                     reason='machine lint after')
         res['error'] = f'machine_lint after stop: {text}'
         return res
-    deploy_integrate_shared_row(res, 'machine_lint_after', started, 'ok',
+    deploy_command_row(res, 'machine_lint_after', started, 'ok',
                                 f'{len(out.get("rules") or [])} machine rules pass')
     return res
 
@@ -454,11 +456,11 @@ def _ship_target(repo, update, worktree_root):
 def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, dry_run, checked=''):
     started = time.monotonic()
     if update:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'integrate', started, 'skipped',
             'update mode: no landing, no push', reason='update')
     elif resume:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'integrate', started, 'skipped',
             'already landed (--resume)', reason='resume')
     elif not wanted:
@@ -471,7 +473,7 @@ def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, 
             shlex.quote(str(main)),
             ' '.join(shlex.quote(str(one)) for one in wanted))
         res['commands'].append(cmd)
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'integrate', started, 'skipped', cmd, reason='dry-run')
     else:
         log.write(f'# integrate {main}: {wanted}')
@@ -482,7 +484,7 @@ def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, 
             message = str(bad) or type(bad).__name__
             return _ship_fail(
                 res, log, 'integrate', started, message, 'integrate_failed',
-                tail=deploy_integrate_shared_tail(message), main=main, base=base)
+                tail=deploy_command_tail(message), main=main, base=base)
         log.write(deploy_integrate_format(got))
         if not got.get('ok'):
             message = got.get('error') or 'integrate failed'
@@ -490,9 +492,9 @@ def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, 
                 res, log, 'integrate', started,
                 f'{message} (full output: {got.get("log") or res["log"]})',
                 'integrate_failed',
-                tail=deploy_integrate_shared_tail(deploy_integrate_format(got)),
+                tail=deploy_command_tail(deploy_integrate_format(got)),
                 main=main, base=base)
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'integrate', started, 'ok',
             f'{got.get("head", "")[:12]} landed on {got.get("default", "")}',
             reason='')
@@ -500,7 +502,7 @@ def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, 
 
 
 def _ship_stop(res, log, reason, message, main, base):
-    deploy_integrate_shared_row(
+    deploy_command_row(
         res, 'ship' if reason != 'no_refs' else 'integrate',
         time.monotonic(), 'failed', message, reason=reason, error=message)
     res['error'] = message
@@ -509,15 +511,15 @@ def _ship_stop(res, log, reason, message, main, base):
 
 def _ship_fail(res, log, step, started, message, reason, tail='', main=None, base=None):
     res['error'] = message
-    res['tail'] = tail or deploy_integrate_shared_tail(message)
-    deploy_integrate_shared_row(
+    res['tail'] = tail or deploy_command_tail(message)
+    deploy_command_row(
         res, step, started, 'failed', message, reason=reason,
         error=message, tail=res['tail'])
     return False
 
 
 def _ship_push_fail(res, started, message, reason, tail=''):
-    deploy_integrate_shared_row(
+    deploy_command_row(
         res, 'push', started, 'failed', message, reason=reason,
         error=message, tail=tail)
     res['error'] = message
@@ -533,11 +535,11 @@ def _ship_local_release_tags(main, head):
 
 def _ship_remote_tag_targets(main, remote_name, log):
     """`(name -> target commit, error)` for the remote's tags."""
-    done = deploy_integrate_shared_run(
+    done = deploy_command_run(
         ['git', '-C', str(main), 'ls-remote', '--tags', remote_name],
-        cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+        cwd=main, log=log, timeout=DEPLOY_COMMAND_GIT_TIMEOUT)
     if done['rc'] != 0:
-        return {}, (deploy_integrate_shared_tail(done['out'], 1)
+        return {}, (deploy_command_tail(done['out'], 1)
                     or f'ls-remote rc {done["rc"]}')
     direct, peeled = {}, {}
     for line in done['out'].splitlines():
@@ -579,7 +581,7 @@ def _ship_tags_to_push(main, remote_name, local_tags, head, log):
 
 def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins):
     if res.get('update'):
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'push', time.monotonic(), 'skipped',
             'update mode: no landing, no push', reason='update')
         return True
@@ -589,7 +591,7 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
     next_command = _ship_next_command(res['main'], push=True, pins=pins)
     if remote_error:
         if not push:
-            deploy_integrate_shared_row(
+            deploy_command_row(
                 res, 'push', started, 'skipped', next_command, reason='push_required')
             return _ship_skip_after_push(res, next_command, remote_sha)
         reason = 'no_remote' if remote_error == 'no remote configured' else 'remote_unreadable'
@@ -597,13 +599,13 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
             res, started, f'cannot read the remote: {remote_error}', reason)
     same_remote = bool(remote_sha and remote_sha == head)
     if same_remote and not push:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'push', started, 'skipped',
             f'{remote_name}/{default} already at {head[:12]}', reason='already_pushed')
         res['remote'] = remote_sha
         return True
     if not push:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'push', started, 'skipped', next_command, reason='push_required')
         return _ship_skip_after_push(res, next_command, remote_sha)
     if not remote_name or not deploy_integrate_shared_remote_url(main, remote_name):
@@ -615,7 +617,7 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
     if tag_reason:
         return _ship_push_fail(res, started, tag_message, tag_reason)
     if same_remote and not tags_to_push:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'push', started, 'skipped',
             f'{remote_name}/{default} already at {head[:12]}', reason='already_pushed')
         res['remote'] = remote_sha
@@ -630,22 +632,22 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
                 f'{shlex.quote(remote_name)} {shlex.quote(default)}')
         res['commands'].append(' '.join(shlex.quote(one) for one in push_argv))
         _ship_gate_commands(res, main, profile, remote_sha, head)
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'push', started, 'skipped',
             '; '.join(res['commands'][-2:]), reason='dry-run')
         res['remote'] = remote_sha
         return True
     rc, _out, _err = git_command_run(main, 'cat-file', '-e', f'{remote_sha}^{{commit}}')
     if rc != 0 and remote_sha:
-        fetch = deploy_integrate_shared_run(
+        fetch = deploy_command_run(
             ['git', '-C', str(main), 'fetch', remote_name, default],
-            cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+            cwd=main, log=log, timeout=DEPLOY_COMMAND_GIT_TIMEOUT)
         if fetch['rc'] != 0:
             return _ship_push_fail(
                 res, started,
                 f'fetching {remote_name}/{default} failed: '
-                f'{deploy_integrate_shared_tail(fetch["out"], 1)}',
-                'push_fetch_failed', deploy_integrate_shared_tail(fetch['out']))
+                f'{deploy_command_tail(fetch["out"], 1)}',
+                'push_fetch_failed', deploy_command_tail(fetch['out']))
     if remote_sha and not git_ref_is_ancestor(main, remote_sha, head):
         return _ship_push_fail(
             res, started,
@@ -659,14 +661,14 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
             res, started, f'push gate refused: {gate_reason}',
             'push_gate_failed', gate_tail)
     log.write(f'# push {remote_name} {push_ref} {", ".join(tag_refs)}: {head[:12]}')
-    done = deploy_integrate_shared_run(
-        push_argv, cwd=main, log=log, timeout=DEPLOY_SHARED_GIT_TIMEOUT)
+    done = deploy_command_run(
+        push_argv, cwd=main, log=log, timeout=DEPLOY_COMMAND_GIT_TIMEOUT)
     if done['rc'] != 0:
         return _ship_push_fail(
             res, started,
             f'git push failed (rc {done["rc"]}): '
-            f'{deploy_integrate_shared_tail(done["out"], 1)}',
-            'push_failed', deploy_integrate_shared_tail(done['out']))
+            f'{deploy_command_tail(done["out"], 1)}',
+            'push_failed', deploy_command_tail(done['out']))
     _name, _url, after, error = deploy_integrate_shared_remote_state(
         main, default, log=log)
     if error:
@@ -679,7 +681,7 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
             f'{head[:12]} after the push',
             'push_sha_mismatch')
     tags_note = f' with tag {", ".join(tags_to_push)}' if tags_to_push else ''
-    deploy_integrate_shared_row(
+    deploy_command_row(
         res, 'push', started, 'ok',
         f'pushed {head[:12]} to {remote_name}/{default}{tags_note} (remote verified)',
         reason='')
@@ -692,7 +694,7 @@ def _ship_skip_after_push(res, next_command, remote_sha):
     res['next'] = next_command
     for step in ('release_list', 'build', 'check', 'switch',
                  'publish', 'restart', 'pins'):
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, step, time.monotonic(), 'skipped',
             f'not run: {next_command}', reason='push_required')
     res['ok'] = True
@@ -701,7 +703,7 @@ def _ship_skip_after_push(res, next_command, remote_sha):
 
 def _ship_pins_stage(res, log, main, head, worktree_root, pins, dry_run):
     if not pins:
-        deploy_integrate_shared_row(
+        deploy_command_row(
             res, 'pins', time.monotonic(), 'skipped',
             '--pins not requested', reason='not_requested')
         return True
@@ -734,7 +736,7 @@ def _ship_push_gates(main, profile, remote_sha, head, log):
         except RuntimeError as bad:
             rc, out, err = 1, '', str(bad)
         if rc != 0:
-            why = deploy_integrate_shared_tail(err or out, 1) or f'git rev-list exited {rc}'
+            why = deploy_command_tail(err or out, 1) or f'git rev-list exited {rc}'
             message = f'identity gate cannot read commits: {why}'
             log.write(f'# identity gate: {message}')
             return False, message, message
@@ -747,7 +749,7 @@ def _ship_push_gates(main, profile, remote_sha, head, log):
             except RuntimeError as bad_error:
                 rc, out, err = 1, '', str(bad_error)
             if rc != 0:
-                why = deploy_integrate_shared_tail(err or out, 1) or f'git show exited {rc}'
+                why = deploy_command_tail(err or out, 1) or f'git show exited {rc}'
                 message = f'identity gate cannot read commit {sha[:12]}: {why}'
                 log.write(f'# identity gate: {message}')
                 return False, message, message
