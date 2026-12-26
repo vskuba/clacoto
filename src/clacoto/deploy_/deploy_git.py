@@ -19,7 +19,7 @@ from clacoto_tools.git_.git_command import git_command_ask, git_command_need
 def deploy_git_need(repo, *args, env=None, timeout=DEPLOY_COMMAND_GIT_TIMEOUT):
     """One git command whose answer is needed; a refusal raises with git's own words.
 
-Search: shared deploy helper git, shared deploy deploy_integrate_shared_git."""
+Search: shared deploy helper git, shared deploy deploy_git_need."""
     return git_command_need(repo, *args, env=env, timeout=timeout)
 
 def deploy_git_commit_env(root, profile):

@@ -25,9 +25,9 @@ from clacoto.deploy_.deploy_git import (
     deploy_git_need,
 )
 from clacoto.deploy_.deploy_meta import deploy_meta_fill
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_repo_urls,
-    deploy_integrate_shared_url_matches,
+from clacoto.deploy_.deploy_remote import (
+    deploy_remote_repo_urls,
+    deploy_remote_url_matches,
 )
 from clacoto.deploy_.deploy_integrate import deploy_integrate_profile
 from clacoto.deploy_.deploy_lock import (
@@ -138,7 +138,7 @@ def _ship_pins_step(res, log, main, head, worktree_root, dry_run):
 
 
 def _ship_pin_plans(main, new_rev, base):
-    urls = deploy_integrate_shared_repo_urls(main)
+    urls = deploy_remote_repo_urls(main)
     plans = []
     for root in deploy_dependent_roots():
         root = Path(root)
@@ -273,7 +273,7 @@ def _ship_pin_revs(root, urls):
             continue
         for pattern in (_GIT_PIN, _UV_SOURCE):
             for match in pattern.finditer(text):
-                if deploy_integrate_shared_url_matches(match.group('url'), urls):
+                if deploy_remote_url_matches(match.group('url'), urls):
                     revs.append(match.group('rev'))
                     old.append((rel, match.group('rev')))
     return revs, old
@@ -284,14 +284,14 @@ def _ship_pin_replace_text(text, urls, new_rev):
 
     def string_repl(match):
         nonlocal count
-        if not deploy_integrate_shared_url_matches(match.group('url'), urls):
+        if not deploy_remote_url_matches(match.group('url'), urls):
             return match.group(0)
         count += 1
         return f'git+{match.group("url")}@{new_rev}{match.group("tail")}'
 
     def source_repl(match):
         nonlocal count
-        if not deploy_integrate_shared_url_matches(match.group('url'), urls):
+        if not deploy_remote_url_matches(match.group('url'), urls):
             return match.group(0)
         count += 1
         return f'{match.group("head")}{new_rev}{match.group("tail")}'
@@ -300,7 +300,7 @@ def _ship_pin_replace_text(text, urls, new_rev):
 
 
 def _ship_pin_scan(main, head):
-    urls = deploy_integrate_shared_repo_urls(main)
+    urls = deploy_remote_repo_urls(main)
     out = []
     for root in deploy_dependent_roots():
         try:

@@ -12,9 +12,9 @@ from clacoto.deploy_.deploy_plugin import (
     deploy_plugin_identity,
     deploy_plugin_installed_info,
 )
-from clacoto.deploy_.deploy_integrate import (
-    deploy_integrate_shared_commits_ahead,
-    deploy_integrate_shared_remote_state,
+from clacoto.deploy_.deploy_remote import (
+    deploy_remote_commits_ahead,
+    deploy_remote_state,
 )
 from clacoto.deploy_.deploy_ship_release import (
     DEPLOY_SHIP_RELEASE_DIR,
@@ -65,8 +65,8 @@ def deploy_ship_audit_status(repo, claude_home=None, data_dir='') -> dict:
             head=head,
             data_dir=str(data),
         )
-        remote, _url, remote_sha, remote_error = deploy_integrate_shared_remote_state(main, default)
-        ahead = deploy_integrate_shared_commits_ahead(main, remote_sha, head) if remote_sha else None
+        remote, _url, remote_sha, remote_error = deploy_remote_state(main, default)
+        ahead = deploy_remote_commits_ahead(main, remote_sha, head) if remote_sha else None
         out.update(
             landed={'branch': default, 'sha': head, 'ahead_of_remote': ahead},
             pushed={

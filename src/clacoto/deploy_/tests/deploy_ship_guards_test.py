@@ -261,7 +261,7 @@ def test_push_verify_error_names_the_push(tmp_path, monkeypatch):
     _feature(repo)
     landed = _ship(repo, tmp_path, ['feature'])
     assert landed['ok'], landed['error']
-    real_state = ds.deploy_integrate_shared_remote_state
+    real_state = ds.deploy_remote_state
     calls = []
 
     def state(main, default, log=None):
@@ -270,7 +270,7 @@ def test_push_verify_error_names_the_push(tmp_path, monkeypatch):
             return 'origin', '', '', 'verify broke'
         return real_state(main, default, log=log)
 
-    monkeypatch.setattr(ds, 'deploy_integrate_shared_remote_state', state)
+    monkeypatch.setattr(ds, 'deploy_remote_state', state)
 
     res = _ship(repo, tmp_path, None, push=True, resume=True)
 
@@ -289,7 +289,7 @@ def test_push_sha_mismatch_names_both_shas(tmp_path, monkeypatch):
     landed = _ship(repo, tmp_path, ['feature'])
     assert landed['ok'], landed['error']
     before_remote = _git(remote, 'rev-parse', 'master')
-    real_state = ds.deploy_integrate_shared_remote_state
+    real_state = ds.deploy_remote_state
     calls = []
 
     def state(main, default, log=None):
@@ -298,7 +298,7 @@ def test_push_sha_mismatch_names_both_shas(tmp_path, monkeypatch):
             return 'origin', '', before_remote, ''
         return real_state(main, default, log=log)
 
-    monkeypatch.setattr(ds, 'deploy_integrate_shared_remote_state', state)
+    monkeypatch.setattr(ds, 'deploy_remote_state', state)
 
     res = _ship(repo, tmp_path, None, push=True, resume=True)
 
@@ -1093,9 +1093,9 @@ def test_push_needs_a_remote_name_and_url(tmp_path, monkeypatch):
     _feature(repo)
     _fake_bins(tmp_path, monkeypatch)
     before = _git(remote, 'rev-parse', 'master')
-    monkeypatch.setattr(ds, 'deploy_integrate_shared_remote_state',
+    monkeypatch.setattr(ds, 'deploy_remote_state',
                         lambda *args, **kwargs: ('origin', '', '', ''))
-    monkeypatch.setattr(ds, 'deploy_integrate_shared_remote_url',
+    monkeypatch.setattr(ds, 'deploy_remote_url',
                         lambda *args, **kwargs: '')
 
     res = _ship(repo, tmp_path, ['feature'], push=True)

@@ -31,12 +31,14 @@ from clacoto.deploy_.deploy_command import (
 )
 from clacoto.deploy_.deploy_git import deploy_git_need
 from clacoto.deploy_.deploy_meta import deploy_meta_fill
+from clacoto.deploy_.deploy_remote import (
+    deploy_remote_state,
+    deploy_remote_url,
+)
 from clacoto.deploy_.deploy_integrate import (
     deploy_integrate,
     deploy_integrate_format,
     deploy_integrate_profile,
-    deploy_integrate_shared_remote_state,
-    deploy_integrate_shared_remote_url,
 )
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
 from clacoto.deploy_.deploy_precheck import deploy_precheck
@@ -586,7 +588,7 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
             'update mode: no landing, no push', reason='update')
         return True
     started = time.monotonic()
-    remote_name, _url, remote_sha, remote_error = deploy_integrate_shared_remote_state(
+    remote_name, _url, remote_sha, remote_error = deploy_remote_state(
         main, default, log=log)
     next_command = _ship_next_command(res['main'], push=True, pins=pins)
     if remote_error:
@@ -608,7 +610,7 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
         deploy_command_row(
             res, 'push', started, 'skipped', next_command, reason='push_required')
         return _ship_skip_after_push(res, next_command, remote_sha)
-    if not remote_name or not deploy_integrate_shared_remote_url(main, remote_name):
+    if not remote_name or not deploy_remote_url(main, remote_name):
         return _ship_push_fail(
             res, started, 'no remote configured — cannot push the default branch', 'no_remote')
     local_tags = _ship_local_release_tags(main, head)
@@ -669,7 +671,7 @@ def _ship_push_step(res, log, main, default, head, profile, push, dry_run, pins)
             f'git push failed (rc {done["rc"]}): '
             f'{deploy_command_tail(done["out"], 1)}',
             'push_failed', deploy_command_tail(done['out']))
-    _name, _url, after, error = deploy_integrate_shared_remote_state(
+    _name, _url, after, error = deploy_remote_state(
         main, default, log=log)
     if error:
         return _ship_push_fail(

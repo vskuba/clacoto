@@ -44,13 +44,15 @@ from clacoto.deploy_.deploy_meta import (
     deploy_meta_project,
     deploy_meta_pyprojects,
 )
+from clacoto.deploy_.deploy_remote import (
+    deploy_remote_state,
+    deploy_remote_url_matches,
+    deploy_remote_url_normalize,
+)
 from clacoto.deploy_.deploy_integrate import (
     deploy_integrate,
     deploy_integrate_format,
     deploy_integrate_profile,
-    deploy_integrate_shared_remote_state,
-    deploy_integrate_shared_url_matches,
-    deploy_integrate_shared_url_normalize,
 )
 from clacoto.deploy_.deploy_ship_test_helpers import _make_repo
 from clacoto.docs_.docs_about import DOCS_ABOUT_TOOLS_MANIFEST
@@ -2111,9 +2113,9 @@ def test_shared_pure_helpers_keep_their_contract():
 
 def test_shared_url_and_python_environment_helpers(tmp_path):
     """URLs fold scheme, host, .git and trailing slash; a venv interpreter leads PATH."""
-    urls = {deploy_integrate_shared_url_normalize('https://GitHub.com/Example/Repo.git')}
+    urls = {deploy_remote_url_normalize('https://GitHub.com/Example/Repo.git')}
     assert 'https://github.com/Example/Repo' in urls
-    assert deploy_integrate_shared_url_matches('git+https://github.com/Example/Repo.git', urls)
+    assert deploy_remote_url_matches('git+https://github.com/Example/Repo.git', urls)
     python = tmp_path / 'env' / 'bin' / 'python'
     python.parent.mkdir(parents=True)
     python.write_text('')
@@ -2129,7 +2131,7 @@ def test_shared_git_state_and_profile_fill(tmp_path):
     head = _git(repo, 'rev-parse', 'master')
     assert deploy_git_head(repo) == head
     assert deploy_git_source(repo) == str(remote)
-    name, url, sha, error = deploy_integrate_shared_remote_state(repo, 'master')
+    name, url, sha, error = deploy_remote_state(repo, 'master')
     assert name == 'origin' and url == str(remote) and sha == head and not error
     profile = deploy_meta_project(repo)[0]
     assert profile['name'] == 'clacoto'

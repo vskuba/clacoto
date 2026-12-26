@@ -286,8 +286,8 @@ fell and which registrations were pruned.
   roots of § 4, `deploy_.deploy_baseland` lands the base side of an extension run, and `deploy_.deploy_dependent`,
   `deploy_.deploy_version`, `deploy_.deploy_regen` and `deploy_.deploy_plugin_cache` carry the steps named in § 1.
   `deploy_.deploy_report` is the leaf the precheck, smoke and hooks render their finding rows from (not the integrate
-  answer); `deploy_.deploy_command`, `deploy_.deploy_git` and `deploy_.deploy_meta` hold the shared commands, git
-  questions and project metadata.
+  answer); `deploy_.deploy_command`, `deploy_.deploy_git`, `deploy_.deploy_meta` and `deploy_.deploy_remote` hold the shared
+  commands, git questions, project metadata and remote state.
 ## 9. Known problems
 
 * The integration branch is scratch: nobody should base work on it (§ 4).
@@ -297,16 +297,17 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          16410f76
+page          71efd4b7
 deploy_baseland af9861e8
 deploy_command 162722cb  unverified
 deploy_dependent 58a07ebc
-deploy_git    1195a333  unverified
-deploy_integrate c32c433e
+deploy_git    220a42b9  unverified
+deploy_integrate ac8c74ec
 deploy_meta   e714b03b  unverified
 deploy_plugin_cache 59a71567
 deploy_profile 778ec281
 deploy_regen  d66ad1c7
+deploy_remote e3f4c50e  unverified
 deploy_report d898878e
 deploy_tests  54c2f541  unverified
 deploy_version 68f40906

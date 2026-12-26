@@ -29,7 +29,7 @@ from clacoto.deploy_.deploy_meta import (
     deploy_meta_project,
     deploy_meta_pyprojects,
 )
-from clacoto.deploy_.deploy_integrate import deploy_integrate_shared_repo_urls
+from clacoto.deploy_.deploy_remote import deploy_remote_repo_urls
 from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto_tools.git_.git_command import git_command_ask
@@ -447,7 +447,7 @@ def _ship_pinned_consumer_conflicts(main, head, roots, packages=()):
     from clacoto.deploy_.deploy_ship_pins import _ship_pin_revs
     if not main or (Path(main) / '.claude-plugin' / 'plugin.json').is_file():
         return []
-    urls = deploy_integrate_shared_repo_urls(main)
+    urls = deploy_remote_repo_urls(main)
     if not urls:
         return []
     by_name = {deploy_meta_normalize_name(one.get('name')): one
