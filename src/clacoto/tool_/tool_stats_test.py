@@ -1605,6 +1605,10 @@ def test_model_core_hooks_run_apart_from_tools(tmp_path):
     widget = next(w for w in tools['widgets'] if w['id'] == 'core_gates')
     assert widget['type'] == 'table' and widget['items'] == 'hooks_run'
     assert 'core_gates' in tools['layout']['below']
+    # the old keys ride one release as aliases of the same values
+    assert tools['items']['gates'] is tools['items']['hooks_run']
+    assert agg['metrics']['gate_runs'] == agg['metrics']['hook_runs'] == 2
+    assert agg['metrics']['gate_failures'] == agg['metrics']['hook_failures']
 
 
 def test_model_bench_burst_is_marked_synthetic(tmp_path):
@@ -2352,6 +2356,73 @@ def _write(tmp_path, name, rows):
         for row in rows:
             out.write(json.dumps(row, ensure_ascii=False) + '\n')
     return path
+
+
+def _journal_new_words(tmp_path):
+    """The `_journal` rows rewritten in the new hook words — the same facts, new kind names."""
+    path = _journal(tmp_path)
+    with open(path, encoding='utf-8') as handle:
+        rows = [json.loads(line) for line in handle]
+    converted = []
+    for row in rows:
+        row = {**row}
+        if row.get('kind') == 'gate.decision':
+            row['kind'] = 'hook.decision'
+            payload = {**row.get('payload', {})}
+            if 'gate' in payload:
+                payload['hook'] = payload.pop('gate')
+            row['payload'] = payload
+        elif row.get('kind') == 'gate.stray_file':
+            row['kind'] = 'hook.stray_file'
+        converted.append(row)
+    return _write(tmp_path, 'journal_new_words.jsonl', converted)
+
+
+def test_old_and_new_journal_words_give_an_equal_model(tmp_path):
+    """The same journal in old words and in new words builds equal hooks and retro sections."""
+    old_model = _model(tmp_path, journal_path=_journal(tmp_path))
+    new_model = _model(tmp_path, journal_path=_journal_new_words(tmp_path))
+    for section_id in ('hooks', 'retro'):
+        old_sec = next(s for s in old_model['sections'] if s['id'] == section_id)
+        new_sec = next(s for s in new_model['sections'] if s['id'] == section_id)
+        assert old_sec['data'] == new_sec['data']
+        assert old_sec['items'] == new_sec['items']
+        assert old_sec['widgets'] == new_sec['widgets']
+
+
+def test_a_mixed_journal_adds_up_old_and_new_words(tmp_path):
+    """One deny in old words and one in new words count together, like two in new words."""
+    cwd = str(tmp_path / 'proj')
+
+    def decision(kind, field, verdict, t):
+        return {'v': 1, 't': t, 'kind': kind, 'session': 's1', 'project': 'proj',
+                'cwd': cwd, 'payload': {field: 'loop', 'verdict': verdict,
+                                        'event': 'Stop', 'key': '', 'valve_used': ''}}
+
+    mixed = _write(tmp_path, 'mixed.jsonl', [
+        decision('gate.decision', 'gate', 'deny', NOW - 300),
+        decision('hook.decision', 'hook', 'deny', NOW - 200)])
+    both_new = _write(tmp_path, 'both_new.jsonl', [
+        decision('hook.decision', 'hook', 'deny', NOW - 300),
+        decision('hook.decision', 'hook', 'deny', NOW - 200)])
+    mixed_model = _model(tmp_path, journal_path=mixed)
+    new_model = _model(tmp_path, journal_path=both_new)
+    mixed_agg = _tool_stats_aggregate(mixed_model, 'hooks', mixed_model['days'])
+    new_agg = _tool_stats_aggregate(new_model, 'hooks', new_model['days'])
+    assert mixed_agg['items']['hooks'] == new_agg['items']['hooks']
+    assert mixed_agg['metrics']['denies'] == new_agg['metrics']['denies'] == 2
+    # the old keys alias the same values in both models
+    assert mixed_agg['items']['gates'] == mixed_agg['items']['hooks']
+    assert new_agg['items']['gates'] == new_agg['items']['hooks']
+
+
+def test_model_carries_old_keys_as_aliases_of_the_new_ones(tmp_path):
+    """For one release the model carries both words; the old keys point at the same values."""
+    model = _model_j(tmp_path)
+    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
+    assert hooks['items']['gates'] is hooks['items']['hooks']
+    agg = _tool_stats_aggregate(model, 'hooks', model['days'])
+    assert agg['items']['gates'] == agg['items']['hooks']
 
 
 def _journal(tmp_path):

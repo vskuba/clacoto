@@ -11,8 +11,9 @@ from clacoto.clacoto.clacoto_journal import (CLACOTO_JOURNAL_LINE_BYTES, CLACOTO
                                              clacoto_journal_append, clacoto_journal_check,
                                              clacoto_journal_events, clacoto_journal_kinds,
                                              clacoto_journal_legacy, clacoto_journal_load,
-                                             clacoto_journal_merge, clacoto_journal_register,
-                                             clacoto_journal_rotate, clacoto_journal_tail)
+                                             clacoto_journal_merge, clacoto_journal_normalize_row,
+                                             clacoto_journal_register, clacoto_journal_rotate,
+                                             clacoto_journal_tail)
 from clacoto_tools.event_.event import EventField, EventRecord
 
 
@@ -377,13 +378,38 @@ def test_tail_walks_segments_newest_first(tmp_path, monkeypatch):
     assert clacoto_journal_tail(path=str(path), nbytes=0) == []
 
 
+def test_normalize_row_renames_old_decision_and_stray_rows():
+    """Old `gate.decision` rows read as `hook.decision` with the field moved to `hook`;
+    old stray rows read as `hook.stray_file`; other rows pass through and the input is untouched."""
+    decision = {'v': 1, 't': 1.0, 'kind': 'gate.decision', 'session': 's', 'project': 'p',
+                'payload': {'gate': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
+                            'key': 'git', 'valve_used': ''}}
+    got = clacoto_journal_normalize_row(decision)
+    assert got['kind'] == 'hook.decision'
+    assert got['payload']['hook'] == 'deploy' and 'gate' not in got['payload']
+    assert decision['kind'] == 'gate.decision' and decision['payload']['gate'] == 'deploy'
+    stray = {'v': 1, 't': 2.0, 'kind': 'gate.stray_file', 'session': 's', 'project': 'p',
+             'payload': {'fact': 'cancel_once', 'key': '/repo/x.txt', 'root': '/repo',
+                         'n': 1, 'files': ['/repo/x.txt']}}
+    got = clacoto_journal_normalize_row(stray)
+    assert got['kind'] == 'hook.stray_file' and got['payload'] == stray['payload']
+    other = {'v': 1, 't': 3.0, 'kind': 'tool.run', 'session': 's', 'project': 'p',
+             'payload': {'name': 'x_.x_y'}}
+    assert clacoto_journal_normalize_row(other) is other
+    assert clacoto_journal_normalize_row('not a row') == 'not a row'
+    # a row already carrying both fields keeps the new one
+    both = {'v': 1, 't': 4.0, 'kind': 'gate.decision', 'session': 's', 'project': 'p',
+            'payload': {'gate': 'old-name', 'hook': 'new-name', 'verdict': 'deny'}}
+    assert clacoto_journal_normalize_row(both)['payload']['hook'] == 'new-name'
+
+
 def test_kinds_returns_a_fresh_copy():
     """The base-owned kinds come back with their text policy; mutating the copy leaves the source."""
     kinds = clacoto_journal_kinds()
     assert set(kinds) == {'tool.run', 'tool.find', 'tool.find_docs', 'tool.recipe',
                           'find.show', 'find.miss',
                           'find.choice',
-                          'hook.timing', 'gate.decision', 'gate.stray_file', 'loop.verdict',
+                          'hook.timing', 'hook.decision', 'hook.stray_file', 'loop.verdict',
                           'loop.answer', 'deploy.integrate', 'deploy.release', 'machine.disk',
                           'machine.oom', 'machine.service',
                           'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
@@ -402,9 +428,9 @@ def test_the_observability_kinds_journal_and_scrub(tmp_path, monkeypatch):
     for kind, payload in (
             ('hook.timing', {'event': 'PreToolUse:Bash', 'timings': {'a': 1.2}, 'total_ms': 3.4,
                              'budget_ms': 300.0, 'skipped': {'b': 'valve X is open'}}),
-            ('gate.decision', {'gate': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
+            ('hook.decision', {'hook': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
                                'key': 'git', 'valve_used': ''}),
-            ('gate.stray_file', {'fact': 'cancel_once', 'key': '/repo/x.txt', 'root': '/repo',
+            ('hook.stray_file', {'fact': 'cancel_once', 'key': '/repo/x.txt', 'root': '/repo',
                                  'n': 1, 'files': ['/repo/x.txt']}),
             ('deploy.integrate', {'repo': 'demo', 'step': 'test', 'result': 'fail',
                                   'seconds': 2.5, 'ok': False, 'log': '/logs/demo-integrate.log'}),
@@ -413,10 +439,10 @@ def test_the_observability_kinds_journal_and_scrub(tmp_path, monkeypatch):
 
     events = json.loads('[' + ','.join(
         one for one in path.read_text(encoding='utf-8').splitlines()) + ']')
-    assert [one['kind'] for one in events] == ['hook.timing', 'gate.decision',
-                                               'gate.stray_file', 'deploy.integrate', 'lint.debt']
+    assert [one['kind'] for one in events] == ['hook.timing', 'hook.decision',
+                                               'hook.stray_file', 'deploy.integrate', 'lint.debt']
 
-    assert clacoto_journal_append('gate.decision', {'gate': 'x', 'key': '{"token": "sk-live-9"}'},
+    assert clacoto_journal_append('hook.decision', {'hook': 'x', 'key': '{"token": "sk-live-9"}'},
                                   path=str(path))
     assert 'sk-live-9' not in path.read_text(encoding='utf-8')      # the scrub reaches these kinds too
 
