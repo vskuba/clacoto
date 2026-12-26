@@ -22,7 +22,7 @@ and prints the report. The checks themselves live in `clacoto.precheck_/`:
 | File | What it holds |
 |------|---------------|
 | `precheck_/precheck_rule_<name>.py` | one check: `precheck_rule_<name>(base, going) -> list[dict]`, plus the helpers only this check uses. It imports `precheck_base` and the tools it reads, never another rule |
-| `precheck_/precheck_list.py` | `PRECHECK_RULES`, the ordered list of `(key, function)` the runner walks; the order is the order of the report |
+| `precheck_/precheck_rules.py` | `PRECHECK_RULES`, the ordered list of `(key, function)` the runner walks; the order is the order of the report |
 | `precheck_/precheck_base.py` | the shared ground every check stands on: git answers, the base ref and its resolution, visibility and caches, the departing selection, code directories, levels and constants |
 
 A new check is a new `precheck_rule_<name>.py` file and one line in `PRECHECK_RULES`;
@@ -42,7 +42,7 @@ The checks of the set, one file each: `precheck_rule_cyrillic`, `precheck_rule_l
 `precheck_rule_smoke`, `precheck_rule_conflict`, `precheck_rule_private`,
 `precheck_rule_commits`, `precheck_rule_test_removed`, `precheck_rule_plugin`,
 `precheck_rule_hooks`, `precheck_rule_memory` — plus `precheck_base` and
-`precheck_list`. The test files are `precheck_base_test`, `precheck_rule_alias_test`,
+`precheck_rules`. The test files are `precheck_base_test`, `precheck_rule_alias_test`,
 `precheck_rule_api_test`, `precheck_rule_channels_test`, `precheck_rule_commits_test`,
 `precheck_rule_conflict_test`, `precheck_rule_cyrillic_test`, `precheck_rule_dead_test`,
 `precheck_rule_debt_test`, `precheck_rule_deploy_lint_test`,
@@ -292,7 +292,7 @@ record: its key is the repository and the tree of `HEAD`.
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ec4f1775
+page          f714d85b
 deploy_conflict 423c44fe
 deploy_hooks  3c1f0d03
 deploy_lekalo14 5053f63e  unverified
@@ -302,61 +302,61 @@ deploy_precheck 4fc5b0b0
 deploy_smoke  d176d2b3
 deploy_test_removed ff14e6ac  unverified
 deploy_verdict 61e991da  unverified
-precheck_base 50805c38  unverified
+precheck_base e431ce1e  unverified
 precheck_base_test 5ee9ba6c  unverified
-precheck_list 1b1f39d8  unverified
-precheck_rule_alias cf9849a9  unverified
+precheck_rule_alias adacbdec  unverified
 precheck_rule_alias_test ac377a3e  unverified
-precheck_rule_api 8ad1825f  unverified
+precheck_rule_api 0a1c7086  unverified
 precheck_rule_api_test 7610c013  unverified
-precheck_rule_channels 5aabb94f  unverified
+precheck_rule_channels a5db4235  unverified
 precheck_rule_channels_test 41ca7b71  unverified
-precheck_rule_collate 7b891e68  unverified
-precheck_rule_commits a4909e63  unverified
+precheck_rule_collate 1fa2af7a  unverified
+precheck_rule_commits eed96ad4  unverified
 precheck_rule_commits_test dc49c1cf  unverified
-precheck_rule_conflict 5d5d1fcb  unverified
+precheck_rule_conflict 4e233c7b  unverified
 precheck_rule_conflict_test dc6342b3  unverified
-precheck_rule_cyrillic 9b308987  unverified
+precheck_rule_cyrillic 998a53f2  unverified
 precheck_rule_cyrillic_test f6bae60d  unverified
-precheck_rule_dead 81f21126  unverified
+precheck_rule_dead 0b119ff2  unverified
 precheck_rule_dead_test 807be515  unverified
-precheck_rule_debt e39c368b  unverified
+precheck_rule_debt 6ca53ae5  unverified
 precheck_rule_debt_test 7377538e  unverified
-precheck_rule_deploy_lint 07281f7c  unverified
+precheck_rule_deploy_lint 74deeb94  unverified
 precheck_rule_deploy_lint_test 39058d9b  unverified
-precheck_rule_docs 759b0ab7  unverified
-precheck_rule_docs_lint 3103be3f  unverified
+precheck_rule_docs 662c120f  unverified
+precheck_rule_docs_lint a4c71e45  unverified
 precheck_rule_docs_lint_test 8b57a94d  unverified
 precheck_rule_docs_test 112d5bd2  unverified
-precheck_rule_eco 725c1859  unverified
-precheck_rule_env 5d914f3c  unverified
+precheck_rule_eco 525bfc8b  unverified
+precheck_rule_env 9878b2a3  unverified
 precheck_rule_env_test e7d2d343  unverified
-precheck_rule_hooks faaa4ebe  unverified
-precheck_rule_instead 76c4636b  unverified
-precheck_rule_isolation 3b2fcfd3  unverified
+precheck_rule_hooks f85d296c  unverified
+precheck_rule_instead 000f6b37  unverified
+precheck_rule_isolation 9e69f420  unverified
 precheck_rule_isolation_test 81fb4cad  unverified
-precheck_rule_js 10d5efac  unverified
-precheck_rule_keys 3c24be09  unverified
+precheck_rule_js 7e60aa68  unverified
+precheck_rule_keys 0f48cbe8  unverified
 precheck_rule_keys_test 6a8df53e  unverified
-precheck_rule_layers 20b93780  unverified
+precheck_rule_layers 29765938  unverified
 precheck_rule_layers_test 8902a25b  unverified
-precheck_rule_lekalo14 a62bf4e3  unverified
+precheck_rule_lekalo14 021b210b  unverified
 precheck_rule_lekalo14_test d650b604  unverified
-precheck_rule_lint 8fa135ab  unverified
+precheck_rule_lint b123dc0a  unverified
 precheck_rule_lint_test 3e1694f9  unverified
-precheck_rule_lock 18125a27  unverified
+precheck_rule_lock 5a3eaf04  unverified
 precheck_rule_lock_test 3b929b9d  unverified
-precheck_rule_memory 038f7f7c  unverified
+precheck_rule_memory 4f6c370d  unverified
 precheck_rule_memory_test 42e227d0  unverified
-precheck_rule_migrations eb051080  unverified
-precheck_rule_pages 098e2ab8  unverified
-precheck_rule_plugin 1c8046ea  unverified
+precheck_rule_migrations 30be3137  unverified
+precheck_rule_pages bd186edc  unverified
+precheck_rule_plugin 59c91719  unverified
 precheck_rule_plugin_test 791731b0  unverified
-precheck_rule_private 7593349c  unverified
+precheck_rule_private 9d85a543  unverified
 precheck_rule_private_test 4bd2e0e3  unverified
-precheck_rule_smoke 1843b83b  unverified
-precheck_rule_surface d35d2057  unverified
+precheck_rule_smoke c10b4cd2  unverified
+precheck_rule_surface f72adfec  unverified
 precheck_rule_surface_test 22af0259  unverified
-precheck_rule_test_removed f9a4d660  unverified
-precheck_rule_tools_face 6b98cbf4  unverified
+precheck_rule_test_removed cbe990fc  unverified
+precheck_rule_tools_face 284f434d  unverified
+precheck_rules 1b1f39d8  unverified
 -->

@@ -19,7 +19,8 @@ from clacoto.deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHE
                                      deploy_precheck_stopped, deploy_precheck_main)
 from clacoto.deploy_.deploy_report import DEPLOY_PRECHECK_ORDER
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_list import PRECHECK_RULES
+from clacoto.precheck_.precheck_rules import PRECHECK_RULES
+from clacoto.precheck_.precheck_base_test import _git
 from clacoto.precheck_.precheck_rule_api import precheck_rule_api
 from clacoto.precheck_.precheck_rule_api import _api_decl
 
@@ -84,13 +85,6 @@ def test_api_decl_parses_the_two_declarations():
     assert _api_decl(text) == {'level': 3, 'names': ('a:X', 'b:Y')}
     assert _api_decl('CLACOTO_API_LEVEL = 3\n') is None
     assert _api_decl('def broken(:\n') is None
-def _git(cwd, *args, env=None):
-    """Local git without global hooks and signatures; does not touch the network."""
-    proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
-                           '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
-                           '-c', 'init.defaultBranch=main', *args],
-                          cwd=cwd, capture_output=True, text=True, env=env)
-    assert proc.returncode == 0, proc.stderr
 def _api_repo(tmp_path, level=1, names=('mod_a:NAME_A', 'mod_b:NAME_B')):
     """A git repo on `main` with clacoto_api.py committed at the given level and names."""
     repo = tmp_path / 'repo'

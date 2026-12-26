@@ -41,7 +41,7 @@ precheck:
   description: A deploy is held by a row of independent checks, each in a file of its own
   kind: specification
   patterns:
-    - precheck_list
+    - precheck_rules
     - precheck_rule+
 
 widget:

@@ -11,6 +11,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 def precheck_rule_instead(base: Path, going) -> list[dict]:
     """Your own code on top of what exists: what the departing code already has in the shared layer.
 
+    Search: instead precheck rule, deploy precheck instead check.
+
     ⚠ `look` by design: `tool_instead` returns candidates, and whether they fit — a
     human decides. A deploy must not be held by a guess.
 

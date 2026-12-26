@@ -10,6 +10,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_surface(base: Path, going) -> list[dict]:
     """The frozen-surface line: an extension importing the base off its public face.
 
+    Search: surface precheck rule, deploy precheck surface check.
+
     ⚡ The base repo itself is the surface — the `api` check there holds the frozen names and
     the level together, and core reading core is not a contract breach; this line runs where a
     repo CONSUMES the face (`docs/reference/api_names.md`, guard iii). As in `layers`, `eco` and

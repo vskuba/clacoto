@@ -1,9 +1,9 @@
 # The deploy precheck: one check in a file of its own, the runner only walks the list.
-# A new check is a new file `precheck_rule_<name>.py` and one line in `precheck_list.py`.
-precheck_list:
+# A new check is a new file `precheck_rule_<name>.py` and one line in `precheck_rules.py`.
+precheck_rules:
   description: The list of the checks of a deploy, in their order
   files:
-    - "{home}/{package}/precheck_/precheck_list.py"
+    - "{home}/{package}/precheck_/precheck_rules.py"
   code:
     contain: ["PRECHECK_RULES = (*", "*precheck_rule_*"]
 

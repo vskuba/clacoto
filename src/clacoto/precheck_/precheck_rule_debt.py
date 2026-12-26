@@ -17,6 +17,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHEC
 def precheck_rule_debt(base: Path, going) -> list[dict]:
     """The debt ratchet: a rule whose whole-tree `--full` count grew since the base holds the deploy.
 
+    Search: debt precheck rule, deploy precheck debt check.
+
     ## ⚠⚠ Why counts when `lint` already reads the files
 
     `lint` judges **changed** code, so a rule's whole-repo debt — the `--full` picture —

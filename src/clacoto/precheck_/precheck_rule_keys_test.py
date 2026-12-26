@@ -19,7 +19,8 @@ from clacoto.deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHE
                                      deploy_precheck_stopped, deploy_precheck_main)
 from clacoto.deploy_.deploy_report import DEPLOY_PRECHECK_ORDER
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_list import PRECHECK_RULES
+from clacoto.precheck_.precheck_rules import PRECHECK_RULES
+from clacoto.precheck_.precheck_base_test import _git
 from clacoto.precheck_.precheck_rule_keys import precheck_rule_keys
 from clacoto.precheck_.precheck_rule_keys import _dicts
 
@@ -72,10 +73,3 @@ def test_check_keys_unreadable_file_is_skipped(tmp_path, monkeypatch):
     """A departing file is unreadable — the check skips it instead of crashing."""
     monkeypatch.setattr(precheck_base, 'precheck_base_show', lambda base_, rel: 'REG = {"a": 1, "gone": 2}\n')
     assert precheck_rule_keys(tmp_path, going=['src/deleted.py']) == []
-def _git(cwd, *args, env=None):
-    """Local git without global hooks and signatures; does not touch the network."""
-    proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
-                           '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
-                           '-c', 'init.defaultBranch=main', *args],
-                          cwd=cwd, capture_output=True, text=True, env=env)
-    assert proc.returncode == 0, proc.stderr

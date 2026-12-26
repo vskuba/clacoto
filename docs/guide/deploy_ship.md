@@ -295,5 +295,5 @@ systemctl --user cat <unit> | grep ExecStart                 # which environment
 * `rule/ecosystem.md` — layers and the API level; `guide/plugin.md` — installing; `rule/testing.md` — tests; `tool/deploy_sha.md` — static pages
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          26fbd7db
+page          a39ad5b4
 -->

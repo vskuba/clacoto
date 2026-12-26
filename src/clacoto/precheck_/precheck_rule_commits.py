@@ -15,6 +15,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHEC
 def precheck_rule_commits(base: Path, going) -> list[dict]:
     """The commits ahead of the upstream: author addresses, message shape, required trailer.
 
+    Search: commits precheck rule, deploy precheck commits check.
+
     ## ⚠⚠ The selection is commits, not files
 
     `origin/<branch>..HEAD` is exactly what deploys; `going` and `whole` do not

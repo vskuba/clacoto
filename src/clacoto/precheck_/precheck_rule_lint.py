@@ -9,6 +9,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_lint(base: Path, going) -> list[dict]:
     """The tool pattern of the departing files: order, names, docstrings, Search lines.
 
+    Search: lint precheck rule, deploy precheck lint check.
+
     ⚠ `cyrillic=False`: the `cyrillic` check above already reports that lane, and the
     same finding under two headings is two findings for one problem. The `base` ref is
     passed so "changed" means here what it means in `_changed`: committed-but-not-pushed

@@ -19,7 +19,7 @@ from clacoto.deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHE
                                      deploy_precheck_stopped, deploy_precheck_main)
 from clacoto.deploy_.deploy_report import DEPLOY_PRECHECK_ORDER
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_list import PRECHECK_RULES
+from clacoto.precheck_.precheck_rules import PRECHECK_RULES
 from clacoto.project.project import project_code_packages
 
 def test_going_distinguishes_whole_project_from_empty_changes(tmp_path):
@@ -89,6 +89,8 @@ def _git(cwd, *args, env=None):
                            '-c', 'init.defaultBranch=main', *args],
                           cwd=cwd, capture_output=True, text=True, env=env)
     assert proc.returncode == 0, proc.stderr
+
+
 
 
 def _clacoto_tools_repo(root: Path) -> Path:

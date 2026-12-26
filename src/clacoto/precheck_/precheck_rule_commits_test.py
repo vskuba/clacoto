@@ -19,7 +19,8 @@ from clacoto.deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHE
                                      deploy_precheck_stopped, deploy_precheck_main)
 from clacoto.deploy_.deploy_report import DEPLOY_PRECHECK_ORDER
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_list import PRECHECK_RULES
+from clacoto.precheck_.precheck_rules import PRECHECK_RULES
+from clacoto.precheck_.precheck_base_test import _git
 from clacoto.precheck_.precheck_rule_commits import precheck_rule_commits
 import types
 
@@ -179,13 +180,6 @@ def test_gh_visibility_parses_and_falls_back(monkeypatch):
 
     monkeypatch.setattr(precheck_base, 'subprocess', stub('not json', 0))
     assert precheck_base.precheck_base_gh_visibility(Path('.')) is None
-def _git(cwd, *args, env=None):
-    """Local git without global hooks and signatures; does not touch the network."""
-    proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
-                           '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
-                           '-c', 'init.defaultBranch=main', *args],
-                          cwd=cwd, capture_output=True, text=True, env=env)
-    assert proc.returncode == 0, proc.stderr
 def _words_absent(tmp_path, monkeypatch):
     """Point the denylist at a missing file: the machine's own list must not leak into a test."""
     monkeypatch.setenv('CLACOTO_PRIVATE_WORDS_FILE', str(tmp_path / 'no-words.txt'))

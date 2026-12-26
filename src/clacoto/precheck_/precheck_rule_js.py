@@ -12,6 +12,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP
 def precheck_rule_js(base: Path, going) -> list[dict]:
     """Every page module must parse: a typo is a dead page.
 
+    Search: js precheck rule, deploy precheck js check.
+
     ⚠⚠ This is where `node` is a system dependency. Without it the report says
     "not checked": that is not the same as "checked and intact".
     """

@@ -153,7 +153,7 @@ from clacoto.precheck_.precheck_base import (DEPLOY_PRECHECK_BASE, DEPLOY_PRECHE
                                              DEPLOY_PRECHECK_TRAILER_ENV,
                                              DEPLOY_PRECHECK_VISIBILITY_NOT_CHECKED,
                                              DEPLOY_PRECHECK_VISIBILITY_UNKNOWN)
-from clacoto.precheck_.precheck_list import PRECHECK_RULES
+from clacoto.precheck_.precheck_rules import PRECHECK_RULES
 from clacoto.project.project import project_is_clacoto
 
 # ⚠⚠ Which checks are the layer's HOUSE RULES, and which are facts about any repository.

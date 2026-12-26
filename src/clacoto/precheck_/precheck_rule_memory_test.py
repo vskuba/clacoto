@@ -19,7 +19,8 @@ from clacoto.deploy_.deploy_precheck import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHE
                                      deploy_precheck_stopped, deploy_precheck_main)
 from clacoto.deploy_.deploy_report import DEPLOY_PRECHECK_ORDER
 from clacoto.precheck_ import precheck_base
-from clacoto.precheck_.precheck_list import PRECHECK_RULES
+from clacoto.precheck_.precheck_rules import PRECHECK_RULES
+from clacoto.precheck_.precheck_base_test import _git
 from clacoto.precheck_.precheck_rule_memory import precheck_rule_memory
 from clacoto.precheck_ import precheck_rule_memory as rule_mod
 from clacoto.precheck_.precheck_rule_memory import _memory_limit_mib
@@ -106,10 +107,3 @@ def test_memory_limit_parsed_from_the_test_command():
     assert _memory_limit_mib('MemoryMax=1048576') == 1.0
     assert _memory_limit_mib('MemoryMax=2048K') == 2.0
     assert _memory_limit_mib('python -m pytest') == 0.0
-def _git(cwd, *args, env=None):
-    """Local git without global hooks and signatures; does not touch the network."""
-    proc = subprocess.run(['git', '-c', 'user.email=t@t', '-c', 'user.name=t',
-                           '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null',
-                           '-c', 'init.defaultBranch=main', *args],
-                          cwd=cwd, capture_output=True, text=True, env=env)
-    assert proc.returncode == 0, proc.stderr

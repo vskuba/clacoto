@@ -161,6 +161,8 @@ def precheck_base_visibility_unknown_row(check: str) -> dict:
 def precheck_base_visibility(base: Path, words) -> str:
     """`public`, `private` or `unknown` for one repository: gh first, the marker as fallback.
 
+    Search: repository visibility, public or private repo, gh visibility fallback.
+
     A github.com remote with `gh` installed asks GitHub; no answer after one retry is
     `unknown` — never a silent guess that a private repository is public. Without a
     github.com remote (or without gh) the denylist file's presence is the marker: its
@@ -196,7 +198,10 @@ def precheck_base_visibility_answer(base: Path):
     return PRECHECK_VISIBILITY_CACHE[key]
 
 def precheck_base_gh_visibility(base: Path):
-    """The `gh repo view --json visibility` answer, or None when gh cannot answer."""
+    """The `gh repo view --json visibility` answer, or None when gh cannot answer.
+
+    Search: gh repo view visibility, read GitHub visibility.
+    """
     try:
         got = subprocess.run(['gh', 'repo', 'view', '--json', 'visibility'],
                              cwd=str(base), capture_output=True, text=True,
@@ -208,13 +213,19 @@ def precheck_base_gh_visibility(base: Path):
         return None
 
 def precheck_base_git(base: Path, *args):
-    """One local git call: stdout on success, None on failure — no network, no exception."""
+    """One local git call: stdout on success, None on failure — no network, no exception.
+
+    Search: local git call, run git in a repo.
+    """
     got = subprocess.run(['git', '-C', str(base), *args],
                          capture_output=True, text=True, check=False)
     return got.stdout if got.returncode == 0 else None
 
 def precheck_base_git_answer(base: Path, *args: str) -> str:
-    """Stdout of a read-only `git` word over the tree; empty — no git, no answer."""
+    """Stdout of a read-only `git` word over the tree; empty — no git, no answer.
+
+    Search: git answer stdout, read-only git word.
+    """
     try:
         got = subprocess.run(['git', '-C', str(base), *args],
                              capture_output=True, text=True, check=False)
@@ -224,6 +235,8 @@ def precheck_base_git_answer(base: Path, *args: str) -> str:
 
 def precheck_base_show(base: Path, rel: str) -> str:
     """The file on the other side of the diff — same path; absent in the base — empty text.
+
+    Search: file at base ref, git show file content.
 
     Empty is legal: a new file could not lose a key, there is nowhere for it to come from.
     """
@@ -247,11 +260,17 @@ def precheck_base_code_dir_names(base: Path, *floors: str) -> list[str]:
     return names
 
 def precheck_base_note(check: str, what: str) -> dict:
-    """A message about the check itself, not a finding: `level` is empty on purpose."""
+    """A message about the check itself, not a finding: `level` is empty on purpose.
+
+    Search: precheck note row, empty level message.
+    """
     return {'check': check, 'level': '', 'where': '', 'what': what}
 
 def precheck_base_short(base: Path, path) -> str:
-    """Path from the project root — absolute paths only get in the way in a report."""
+    """Path from the project root — absolute paths only get in the way in a report.
+
+    Search: short path from project root, relative report path.
+    """
     try:
         return str(Path(path).resolve().relative_to(base))
     except ValueError:
@@ -293,6 +312,8 @@ def precheck_base_changed(base: Path, suffixes=('.py', '.sh', '.sql', '.js')) ->
 def precheck_base_going(base: Path, path, going) -> bool:
     """Is this file departing. An empty `going` list — nothing departs.
 
+    Search: departing file selection, whole project vs empty going.
+
     ⚠ `None` and `[]` are different here: `None` means "look at the whole project"
     (the `whole` flag), an empty list means "the deploy changes no code". Collapse
     them into one `if not going` and `--whole` would stop working, showing nothing.
@@ -321,12 +342,17 @@ def precheck_base_lint_rows(base: Path, spots) -> list[dict]:
     return PRECHECK_LINT_ROWS_CACHE['rows']
 
 def precheck_base_lint_stamp(base: Path) -> str:
-    """A tree fingerprint for the shared lint rows: HEAD plus what `git status` sees dirty."""
+    """A tree fingerprint for the shared lint rows: HEAD plus what `git status` sees dirty.
+
+    Search: lint rows cache stamp, tree fingerprint for lint.
+    """
     return (precheck_base_git_answer(base, 'rev-parse', 'HEAD') or '?') + '|' + \
         precheck_base_git_answer(base, 'status', '--porcelain')
 
 def precheck_base_code_rows(root: Path, rels, base_ref: str) -> list[dict]:
     """`code_lint` rows of the named code dirs, deduped by place+rule+name+line.
+
+    Search: code lint rows of code dirs, deduped lint findings.
 
     With an empty `base_ref` nothing is git-scoped — the base unpack counts levels out
     of the picture: it judges the rule set, not who changed what.

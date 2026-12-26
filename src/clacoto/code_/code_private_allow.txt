@@ -24,3 +24,9 @@ clacoto-tools/clacoto_tools/ai_/ai_llm_fake.py:*: the fake LLM server binds a de
 clacoto-tools/clacoto_tools/translate_/*_test.py:*: a proxy-address fixture of the translate tests
 clacoto-tools/clacoto_tools/browser/*_test.py:*: a local login-shot fixture
 clacoto-tools/clacoto_tools/tests_/*_test.py:*: the tools suite-guard fixtures
+
+# The split precheck tests: the same teaching address and mail shapes, moved with
+# the checks they prove.
+src/clacoto/precheck_/precheck_rule_private_test.py:*: the private-check test fixture
+src/clacoto/precheck_/precheck_base_test.py:*: the private-check test fixture
+src/clacoto/precheck_/precheck_rule_commits_test.py:*: the commits test fixture

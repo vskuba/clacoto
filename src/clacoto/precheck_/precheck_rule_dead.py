@@ -15,6 +15,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 def precheck_rule_dead(base: Path, going) -> list[dict]:
     """Names nobody reads — but only those that belong to this change.
 
+    Search: dead precheck rule, deploy precheck dead check.
+
     ⚠⚠ The selection here is **doubly scoped**, and the second half matters more:
 
         defined in a departing file  →  the change introduced dead code

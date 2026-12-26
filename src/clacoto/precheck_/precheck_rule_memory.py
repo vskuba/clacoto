@@ -14,6 +14,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHEC
 
 def precheck_rule_memory(base: Path, going) -> list[dict]:
     """Suite memory headroom: the last full run's peak against the configured memory cap —
+
+    Search: memory precheck rule, deploy precheck memory check.
     a `look` past 85 %, never a stop.
 
     ⚠ Like `smoke`, a fact of the machine and the settings rather than the change: the number

@@ -12,6 +12,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP
 def precheck_rule_lekalo14(base: Path, going) -> list[dict]:
     """The declared patterns, validators, exceptions and debt: whole tree, every fault stops.
 
+    Search: lekalo14 precheck rule, deploy precheck lekalo14 check.
+
     ⚠ The check runs without `--base`: the exceptions and the debt live in `.lekalo14`, so a
     fault the repository still carries stops the land. A repository that never had `.lekalo14`
     skips with a note; one that had it on the base and lost it is stopped, or deleting the

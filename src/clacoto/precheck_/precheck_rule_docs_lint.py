@@ -10,6 +10,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_docs_lint(base: Path, going) -> list[dict]:
     """The documentation pattern (`docs_lint`): stops only, whole tree.
 
+    Search: docs_lint precheck rule, deploy precheck docs_lint check.
+
     ⚠ Applicability is the repository's own: `docs_lint_switch` — every docs root has
     only `readme.md` and the four folders. A repository that has not moved its docs
     skips with a note; where it has, every stop holds the deploy, so a docs breakage

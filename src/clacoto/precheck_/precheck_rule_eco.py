@@ -11,6 +11,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_eco(base: Path, going) -> list[dict]:
     """The reverse-leak name guard (rule 6): the base names no graduated extension.
 
+    Search: eco precheck rule, deploy precheck eco check.
+
     ⚠ As in `layers`, the rows are the departing files' — the deploy answers for what
     leaves. A known site (`code_eco_allow.txt`) is `look`; an extension name on a new or
     changed line that no entry covers is `stop`. The watched names come from the allow-list

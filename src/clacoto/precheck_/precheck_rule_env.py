@@ -13,6 +13,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP
 def precheck_rule_env(base: Path, going) -> list[dict]:
     """The env registry docs page held to the registry: a drifted table misnames a variable.
 
+    Search: env precheck rule, deploy precheck env check.
+
     ⚠ Like `smoke` and `plugin`, applicability depends on the **repository**, not the change:
     the check runs where the layer's `clacoto-tools/docs/reference/env_registry.md` lives and is skipped
     with a note elsewhere. The page is generated from `config_.config_env`; a hand edit or a

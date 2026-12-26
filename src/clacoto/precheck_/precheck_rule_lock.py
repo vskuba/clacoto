@@ -10,6 +10,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_lock(base: Path, going) -> list[dict]:
     """Pinned dependencies: a dep declaration that moved without the lock, or a lock without the export.
 
+    Search: lock precheck rule, deploy precheck lock check.
+
     ⚠ Like `plugin`, applicability depends on the **repository**, not the change: the check runs
     where dependency declarations live (pyproject.toml / setup.py / requirements*.txt) and is
     skipped with a note elsewhere. The drift gate (`deploy_.deploy_lock`) compares the dep-bearing

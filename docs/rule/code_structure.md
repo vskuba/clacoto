@@ -29,7 +29,7 @@ Each file after the split gets **its own function prefix** per [code](code.md) �
 
 The same cut for a set of independent checks is `src/clacoto/precheck_/`: one check
 in a file of its own (`precheck_rule_<name>.py`), the shared ground in
-`precheck_base.py`, and the ordered list the runner walks in `precheck_list.py`.
+`precheck_base.py`, and the ordered list the runner walks in `precheck_rules.py`.
 The runner (`deploy_.deploy_precheck`) names no check itself — a new check is a new
 file and one line in the list (`tool/deploy_precheck.md` § 1).
 

@@ -11,6 +11,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 def precheck_rule_collate(base: Path, going) -> list[dict]:
     """Migration spots that fail when prod and local use different collations.
 
+    Search: collate precheck rule, deploy precheck collate check.
+
     ⚠ `look`, not `stop`: it searches by pattern, and for databases with a single
     collation a finding means nothing. But it earned its keep on a prod copy — twice.
     """

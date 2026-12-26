@@ -10,6 +10,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_channels(base: Path, going) -> list[dict]:
     """The rule-9 channel guard: literals of another owner's paths, ports and env names.
 
+    Search: channels precheck rule, deploy precheck channels check.
+
     ⚠ As in `layers` and `eco`, the rows are the departing files' in a normal run; `--whole`
     is the debt survey. A hard-coded path/port of another layer, or an env read no registry
     declares, is `stop` when its line is new or changed, `look` when existing (`docs/rule/ecosystem.md`

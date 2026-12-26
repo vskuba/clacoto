@@ -17,6 +17,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHEC
 def precheck_rule_alias(base: Path, going) -> list[dict]:
     """The deprecated-alias registry held to the tree: a site without a row, a row without a place.
 
+    Search: alias precheck rule, deploy precheck alias check.
+
     ⚠ Like `env`, applicability depends on the **repository**: the check runs where the layer's
     `docs/reference/alias_registry.md` lives and is skipped with a note elsewhere. Four properties
     (deterministic, cheap, repository-wide — not change-scoped), `stop` except the constant-reuse

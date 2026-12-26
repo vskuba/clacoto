@@ -10,6 +10,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_conflict(base: Path, going) -> list[dict]:
     """A merge left half-done: markers in the files, unmerged paths in the index.
 
+    Search: conflict precheck rule, deploy precheck conflict check.
+
     ⚠⚠ One of the checks that stay on **every** repository — see `DEPLOY_PRECHECK_CONVENTIONS`
     for the half skipped outside the ecosystem. A conflict marker is not a style rule of the
     layer: it is a template that renders `<<<<<<<` and a module that does not import, and the

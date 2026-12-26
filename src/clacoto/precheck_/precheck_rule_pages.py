@@ -11,6 +11,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 def precheck_rule_pages(base: Path, going) -> list[dict]:
     """Three places of a page: router endpoint, template file, navigation entry.
 
+    Search: pages precheck rule, deploy precheck pages check.
+
     ⚠ `look`: a page outside navigation can be deliberate (a service one, reached by
     link). But a template that does not exist is never deliberate — still it is a
     `look` here: the router sometimes assembles the template literal in pieces, and

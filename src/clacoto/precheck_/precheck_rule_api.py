@@ -12,6 +12,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP
 def precheck_rule_api(base: Path, going) -> list[dict]:
     """The frozen public names and the API level move together (`docs/rule/ecosystem_versioning.md` §1).
 
+    Search: api precheck rule, deploy precheck api check.
+
     ⚠ Like `env`, applicability depends on the **repository**: the check runs where
     `src/clacoto/clacoto/clacoto_api.py` lives and is skipped with a note elsewhere. The
     declarations are compared against the base branch (`git show`): a change that edits

@@ -15,6 +15,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 def precheck_rule_private(base: Path, going) -> list[dict]:
     """Traces of the private machine: public repositories only; private repos skip the words.
 
+    Search: private precheck rule, deploy precheck private check.
+
     ## ⚠⚠ The word list is NOT in the repo — that is the whole point
 
     A file naming the owner's brands and machines cannot live where the secret is

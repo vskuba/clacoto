@@ -11,6 +11,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_LOOK
 def precheck_rule_keys(base: Path, going) -> list[dict]:
     """Keys that vanished from dict registries: on prod the value silently reverts to the default.
 
+    Search: keys precheck rule, deploy precheck keys check.
+
     The projects' rule: a setting key is not renamed — a value set by a human lives
     in the database under the **old** name, and with a rename it is silently lost
     for the eye: the registry is intact, and the panel shows the default.

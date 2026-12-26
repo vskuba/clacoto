@@ -14,6 +14,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHEC
 def precheck_rule_cyrillic(base: Path, going) -> list[dict]:
     """Cyrillic in code identifiers and dict keys: names in Latin, Russian in prose.
 
+    Search: cyrillic precheck rule, deploy precheck cyrillic check.
+
     ## ⚠⚠ Two checks under one line, and the second appeared later
 
     `code_cyrillic` judges **identifiers** — `ast` sees them as nodes. A dict key

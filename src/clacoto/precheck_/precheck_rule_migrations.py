@@ -11,6 +11,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHEC
 def precheck_rule_migrations(base: Path, going) -> list[dict]:
     """The migrations directory through yoyo's eyes: order, markers, dangerous spots.
 
+    Search: migrations precheck rule, deploy precheck migrations check.
+
     ⚠⚠ The **whole** directory is parsed, and findings are selected for departing
     files: "`ALTER` before `CREATE`" and "marker taken" are properties of the set,
     and from a single file they are invisible altogether.

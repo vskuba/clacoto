@@ -10,6 +10,8 @@ from clacoto.precheck_ import precheck_base
 def precheck_rule_test_removed(base: Path, going) -> list[dict]:
     """A test that disappeared from the head without a commit message naming it.
 
+    Search: test_removed precheck rule, deploy precheck test_removed check.
+
     ⚠ The check is universal and always looks at the diff against the selected base: a
     removed test is not a house rule of the layer, it is a sign that work landed earlier was
     silently taken back. The commit messages of the range are read from git, so the landing

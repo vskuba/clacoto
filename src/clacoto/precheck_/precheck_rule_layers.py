@@ -12,6 +12,8 @@ from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHEC
 def precheck_rule_layers(base: Path, going) -> list[dict]:
     """The core/tools boundary: references from tools into the core, the layer-rule gate.
 
+    Search: layers precheck rule, deploy precheck layers check.
+
     ⚠ The graph is walked over the whole tree, but the rows are the departing files'
     — as in `lint`: the deploy answers for what leaves. A **production** file reaching
     the core is always `stop`: the universal side is kept free of core reaches, so any
