@@ -43,6 +43,28 @@ _TOOLS_MEMBER_DIR = 'clacoto-tools'
 
 
 
+
+def pipeline_step_checks(run) -> str:
+    """Run the profile checks in the worktree; the first failure stops the run.
+
+    Search: checks step, precheck lint test smoke.
+    """
+    if run.checked_tree and deploy_git_need(run.res['worktree'], 'rev-parse', 'HEAD^{tree}') == run.checked_tree:
+        deploy_command_step_row(run.res, 'checks', time.monotonic(), 'skip',
+             'exactly this state passed the release check')
+        run.skip_dependent_downstream = True
+        return ''
+    try:
+        _checks(run.res, run.main, run.profile, run.no_smoke, run.base, run.fast)
+    except RuntimeError as err:
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
+        run.crash = err
+        raise PipelineStop(str(err)) from err
+    return ''
+
 def _integrate_json_findings(out: str):
     """The last `CLACOTO_JSON:` payload a core check printed, else None."""
     for line in reversed((out or '').splitlines()):
@@ -90,28 +112,6 @@ def _integrate_check_program(kind: str, skip=()) -> str:
                 f'print("CLACOTO_JSON:" + json.dumps({call}))')
     return ('import json; from clacoto.deploy_.deploy_smoke import deploy_smoke; '
             'print("CLACOTO_JSON:" + json.dumps(deploy_smoke(".")))')
-
-def pipeline_step_checks(run) -> str:
-    """Run the profile checks in the worktree; the first failure stops the run.
-
-    Search: checks step, precheck lint test smoke.
-    """
-    if run.checked_tree and deploy_git_need(run.res['worktree'], 'rev-parse', 'HEAD^{tree}') == run.checked_tree:
-        deploy_command_step_row(run.res, 'checks', time.monotonic(), 'skip',
-             'exactly this state passed the release check')
-        run.skip_dependent_downstream = True
-        return ''
-    try:
-        _checks(run.res, run.main, run.profile, run.no_smoke, run.base, run.fast)
-    except RuntimeError as err:
-        run.stopped = True
-        run.error = str(err)
-        raise PipelineStop(str(err)) from err
-    except Exception as err:  # noqa: BLE001 — a crash propagates, as before
-        run.crash = err
-        raise PipelineStop(str(err)) from err
-    return ''
-
 
 def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             fast: bool = False) -> None:

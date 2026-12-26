@@ -14,6 +14,22 @@ from clacoto.pipeline_.pipeline import PipelineStop
 
 
 
+
+def pipeline_step_refs(run) -> str:
+    """Expand the refs to commits, oldest first; an unknown ref stops the run.
+
+    Search: refs step, expand refs.
+    """
+    try:
+        run.shas, run.notes = _expand_refs(run.main, run.res['default'], run.refs)
+    except RuntimeError as err:
+        deploy_command_step_row(run.res, 'pick', time.monotonic(), 'fail', str(err),
+             reason='ref_expand', error=deploy_command_first_line(str(err)))
+        run.stopped = True
+        run.error = str(err)
+        raise PipelineStop(str(err)) from err
+    return ''
+
 def _merge_commit_guard(main: Path, refs: list) -> None:
     """Refuse a ref carrying a merge commit before any work, with the way out.
 
@@ -40,22 +56,6 @@ def _merge_commit_guard(main: Path, refs: list) -> None:
             f'commit. Linearize the branch first: git rebase --onto {default} '
             f'$(git merge-base {default} {ref}) {ref}, or pass the non-merge commits '
             f'(git log --no-merges --reverse --format=%H {default}..{ref})')
-
-def pipeline_step_refs(run) -> str:
-    """Expand the refs to commits, oldest first; an unknown ref stops the run.
-
-    Search: refs step, expand refs.
-    """
-    try:
-        run.shas, run.notes = _expand_refs(run.main, run.res['default'], run.refs)
-    except RuntimeError as err:
-        deploy_command_step_row(run.res, 'pick', time.monotonic(), 'fail', str(err),
-             reason='ref_expand', error=deploy_command_first_line(str(err)))
-        run.stopped = True
-        run.error = str(err)
-        raise PipelineStop(str(err)) from err
-    return ''
-
 
 def _expand_refs(main: Path, default: str, refs: list) -> tuple:
     """The refs as commits, oldest first: a local branch becomes its commits ahead of the default.
