@@ -3,7 +3,7 @@
 Search: retro stats section definition and collection.
 Documentation: stats_section
 """
-from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
+from clacoto.tool_.section_.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET,
                                            TOOL_STATS_LAYER_BUCKET,
                                            TOOL_STATS_LEGACY_BUCKET,

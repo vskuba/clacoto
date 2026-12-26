@@ -2,23 +2,23 @@
 # walks one list and names no section. A new section is a new file and one line in the list.
 stats_section:
   description: "One report section: its definition and its collection in one file, no other section named"
-  files: "src/clacoto/tool_/section/tool_stats_{section}_section.py"
+  files: "src/clacoto/tool_/section_/tool_stats_{section}_section.py"
   code:
     contain:
       - "def tool_stats_{section}_section_define(show_queries: bool) -> dict:"
       - "def tool_stats_{section}_section_collect(run: StatsRun) -> None:"
-    not_contain: ["*from clacoto.tool_.section.tool_stats_*_section import*"]
+    not_contain: ["*from clacoto.tool_.section_.tool_stats_*_section import*"]
 
 
 stats_section_order:
   description: The ordered list naming every report section plugin
-  files: "src/clacoto/tool_/section/tool_stats_section_order.py"
+  files: "src/clacoto/tool_/section_/tool_stats_section_order.py"
   code:
     contain: ["TOOL_STATS_SECTIONS = [*"]
 
 
 stats_run:
   description: The prepared inputs of one stats collection pass, shared by every section plugin
-  files: "src/clacoto/tool_/section/tool_stats_section.py"
+  files: "src/clacoto/tool_/section_/tool_stats_section.py"
   code:
     contain: ["@dataclass", "class StatsRun:"]

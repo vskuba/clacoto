@@ -7,9 +7,9 @@ import time
 
 import clacoto_tools.path  # noqa: F401 — lays out the layers from this checkout
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.section.tool_stats_section import StatsRun
-from clacoto.tool_.section.tool_stats_section_order import TOOL_STATS_SECTIONS
-from clacoto.tool_.section.tool_stats_section_rows import tool_stats_section_rows
+from clacoto.tool_.section_.tool_stats_section import StatsRun
+from clacoto.tool_.section_.tool_stats_section_order import TOOL_STATS_SECTIONS
+from clacoto.tool_.section_.tool_stats_section_rows import tool_stats_section_rows
 import clacoto.tool_.tool_stats as stats
 
 NOW = tool_stable_test_clock_now()
@@ -140,7 +140,7 @@ def _collect_all(run):
     import importlib
     for name in TOOL_STATS_SECTIONS:
         module = importlib.import_module(
-            f'clacoto.tool_.section.tool_stats_{name}_section')
+            f'clacoto.tool_.section_.tool_stats_{name}_section')
         getattr(module, f'tool_stats_{name}_section_collect')(run)
 
 

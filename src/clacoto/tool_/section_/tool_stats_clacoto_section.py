@@ -3,7 +3,7 @@
 Search: clacoto stats section definition and collection.
 Documentation: stats_section
 """
-from clacoto.tool_.section.tool_stats_section import (StatsRun, _TILE_PLACE,
+from clacoto.tool_.section_.tool_stats_section import (StatsRun, _TILE_PLACE,
                                                          TOOL_STATS_SLOT_WAIT_BORN)
 from clacoto.tool_.tool_stats_tests import TESTS_MEM_LOOK_RATIO
 from clacoto_tools.config_.config_setting import config_setting_get

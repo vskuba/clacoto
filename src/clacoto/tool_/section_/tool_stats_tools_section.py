@@ -3,8 +3,8 @@
 Search: tools stats section definition and collection.
 Documentation: stats_section
 """
-from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
-from clacoto.tool_.section.tool_stats_section import (TOOL_STATS_ORIGIN_LABELS,
+from clacoto.tool_.section_.tool_stats_section import StatsRun, _TILE_PLACE
+from clacoto.tool_.section_.tool_stats_section import (TOOL_STATS_ORIGIN_LABELS,
                                                          TOOL_STATS_TOOL_FAIL_RULES)
 from clacoto.tool_.tool_stats_base import _tool_stats_tool_label
 from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect

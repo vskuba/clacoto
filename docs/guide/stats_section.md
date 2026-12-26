@@ -7,7 +7,7 @@ Search: add a report section, stats section plugin, section file shape, section 
 
 ## 1. The shape
 
-A base section is one file of one shape: `src/clacoto/tool_/section/tool_stats_{section}_section.py`
+A base section is one file of one shape: `src/clacoto/tool_/section_/tool_stats_{section}_section.py`
 carries exactly two public functions — `tool_stats_{section}_section_define(show_queries)` (the
 definition, moved unchanged from the old `_tool_stats_sections` list) and
 `tool_stats_{section}_section_collect(run)` (writes its numbers into `run.data`/`run.items` from
@@ -56,7 +56,7 @@ What each section shows and where its numbers come from: [tool_stats_sections.md
 3. Add `<id>` to `TOOL_STATS_SECTIONS` in `tool_stats_section_order.py`, where the section stands.
 
 ```bash
-cd src/clacoto/tool_/section
+cd src/clacoto/tool_/section_
 cp tool_stats_events_section.py tool_stats_<id>_section.py
 ```
 
@@ -64,7 +64,7 @@ cp tool_stats_events_section.py tool_stats_<id>_section.py
 
 ```bash
 lekalo14 check .
-PYTHONPATH=. python3 -m pytest src/clacoto/tool_/section/tool_stats_section_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/section_/tool_stats_section_test.py -q
 ```
 
 ## 5. If a step fails

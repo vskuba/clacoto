@@ -3,7 +3,7 @@
 Search: time stats section definition and collection.
 Documentation: stats_section
 """
-from clacoto.tool_.section.tool_stats_section import StatsRun
+from clacoto.tool_.section_.tool_stats_section import StatsRun
 from clacoto.tool_.tool_stats_time import (TOOL_STATS_TIME_CATEGORIES,
                                                TOOL_STATS_TIME_ORDER)
 from clacoto.tool_.tool_stats_time import (tool_stats_time_buckets,

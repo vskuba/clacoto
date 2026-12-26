@@ -3,7 +3,7 @@
 Search: hooks stats section definition and collection.
 Documentation: stats_section
 """
-from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
+from clacoto.tool_.section_.tool_stats_section import StatsRun, _TILE_PLACE
 
 
 def tool_stats_hooks_section_define(show_queries: bool) -> dict:

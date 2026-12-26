@@ -92,10 +92,10 @@ from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVIC
                                       tool_usage_event_live, tool_usage_load,
                                       tool_usage_name_key, tool_usage_stats)
 
-from clacoto.tool_.section.tool_stats_section import (StatsRun, TOOL_STATS_ORIGIN_LABELS,
+from clacoto.tool_.section_.tool_stats_section import (StatsRun, TOOL_STATS_ORIGIN_LABELS,
                                                       TOOL_STATS_SLOT_WAIT_BORN)
-from clacoto.tool_.section.tool_stats_section_order import TOOL_STATS_SECTIONS
-from clacoto.tool_.section.tool_stats_section_rows import (_tool_stats_flags_of,
+from clacoto.tool_.section_.tool_stats_section_order import TOOL_STATS_SECTIONS
+from clacoto.tool_.section_.tool_stats_section_rows import (_tool_stats_flags_of,
                                                            _tool_stats_is_gate,
                                                            _tool_stats_search_confidence,
                                                            tool_stats_section_rows)
@@ -1918,7 +1918,7 @@ def _tool_stats_section_module(name: str):
     `tool_stats_{name}_section` shape, so a new section needs no base edit.
     """
     import importlib
-    return importlib.import_module(f'clacoto.tool_.section.tool_stats_{name}_section')
+    return importlib.import_module(f'clacoto.tool_.section_.tool_stats_{name}_section')
 
 
 def _tool_stats_sections(show_queries: bool = True) -> list:
