@@ -127,7 +127,7 @@ def _run_inputs(root):
                     'query': 'no such thing', 'step': 'No such thing'}],
         'retro_records': [{'ts': t, 'project': 'probe', 'session': 's1', 'card': 'card-1',
                            'items': {'searched_not_found': ['no such thing'],
-                                     'hand_written': [], 'gate_blocks': [],
+                                     'hand_written': [], 'hook_blocks': [],
                                      'time_sinks': [],
                                      'suggestions': ['make a tool']}}],
     }

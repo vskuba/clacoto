@@ -11,7 +11,7 @@ for a new tool — a suggested name and place.
 Four kinds, each a different remedy:
 
 * `create` — a weak-search cluster with no same-project target, a contributed signal
-  (`searched_not_found`, or a reusable `hand_written`; `gate_block` / `suggestion` only add
+  (`searched_not_found`, or a reusable `hand_written`; `hook_block` / `suggestion` only add
   weight to a matching row and a `time_sink` only adds its lost minutes to one), or a repeated
   own-code/shell outcome from search memory: there is no tool for the intent, write one. A
   contributed intent stands on its own only when REPEATED across cards, or when it is this
@@ -114,7 +114,7 @@ TOOL_USAGE_DECISIONS_SETTLE_ACTIONS = ('accept', 'done')
 # The extension hook that contributes signals, and the family it lives in.
 TOOL_USAGE_SIGNALS_HOOK = 'usage_signals'
 # The signal kinds a plugin may contribute; `time_sink` carries `minutes`, the rest an intent.
-TOOL_USAGE_SIGNAL_KINDS = ('searched_not_found', 'hand_written', 'gate_block', 'time_sink', 'suggestion')
+TOOL_USAGE_SIGNAL_KINDS = ('searched_not_found', 'hand_written', 'hook_block', 'time_sink', 'suggestion')
 # Kinds that count toward the cheap "new decisions" pending line (remove is only listed).
 TOOL_USAGE_DECISIONS_PENDING_KINDS = (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE,
                                       TOOL_USAGE_DECISION_FIX)
@@ -2132,7 +2132,7 @@ def _last_error_line(module: str, signals: list) -> str:
     best = None
     for signal in signals:
         text = f"{signal.get('what', '')} {signal.get('note', '')}"
-        if module and module in text and signal['kind'] in ('time_sink', 'gate_block'):
+        if module and module in text and signal['kind'] in ('time_sink', 'hook_block'):
             if best is None or signal['ts'] >= best['ts']:
                 best = signal
     return _trim(best.get('note') or best.get('what') or '', 120) if best else ''

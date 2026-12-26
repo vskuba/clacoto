@@ -30,7 +30,7 @@ def test_rows_map_every_kind_and_keep_identity():
     """All five retro kinds become decision signals; suggestions are strings and never crash."""
     S.tool_retro_signal_add(_full(), session='s1', project='proj', ts=1000)
     rows = S.tool_retro_signal_rows()
-    assert [row['kind'] for row in rows] == ['searched_not_found', 'hand_written', 'gate_block',
+    assert [row['kind'] for row in rows] == ['searched_not_found', 'hand_written', 'hook_block',
                                              'time_sink', 'suggestion']
     assert all(row['source'] == 'retro' and row['session'] == 's1'
                and row['project'] == 'proj' and row['card'] == 's1' for row in rows)
@@ -42,6 +42,24 @@ def test_rows_map_every_kind_and_keep_identity():
     assert rows[2]['note'] == 'no search; ran cct find'
     assert rows[3]['minutes'] == 25.0
     assert rows[4]['what'] == 'add a fleet tool'
+
+
+def test_old_stored_row_with_gate_blocks_reads_as_hook_block():
+    """A stored row written before the rename keeps `gate_blocks` / `gate` and reads as `hook_block`."""
+    record = {'schema': S.TOOL_RETRO_SIGNAL_SCHEMA, 'key': 'old-row', 'ts': 1000.0,
+              'session': 's1', 'project': 'proj',
+              'items': {'searched_not_found': [], 'hand_written': [],
+                        'gate_blocks': [{'gate': 'find_first', 'why': 'no search',
+                                         'resolved': 'ran cct find'}],
+                        'time_sinks': [], 'suggestions': []}}
+    path = S.tool_retro_signal_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, 'a', encoding='utf-8') as handle:
+        handle.write(json.dumps(record) + '\n')
+    rows = S.tool_retro_signal_rows()
+    assert len(rows) == 1
+    assert rows[0]['kind'] == 'hook_block' and rows[0]['what'] == 'find_first'
+    assert rows[0]['note'] == 'no search; ran cct find'
 
 
 def test_empty_items_and_empty_intents_feed_nothing():
@@ -78,7 +96,7 @@ def test_decisions_gather_includes_the_core_store_once(monkeypatch):
                         'clacoto_extensions_usage_signal_providers', lambda: [])
     monkeypatch.setattr(D, '_gather_signals_harness', lambda seen: ([], []))
     rows, report = D._gather_signals()
-    assert [row['kind'] for row in rows] == ['searched_not_found', 'hand_written', 'gate_block',
+    assert [row['kind'] for row in rows] == ['searched_not_found', 'hand_written', 'hook_block',
                                              'time_sink', 'suggestion']
     assert any(row['name'] == 'retro' and row['rows'] == 5 for row in report)
 

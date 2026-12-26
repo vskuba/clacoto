@@ -54,9 +54,21 @@ def test_normalize_keeps_the_five_key_shape_and_coerces_items():
     miss = normalized['searched_not_found'][0]
     assert miss['query'] == 'q' and miss['what_i_did_instead'] == 'wrote'
     assert miss['proposed'] == {'name': 'Toy', 'namespace': 'toy_', 'scope': 'project'}
+    # the old `gate_blocks` / `gate` input lands as `hook_blocks` / `hook`
+    assert normalized['hook_blocks'] == [{'hook': 'gate', 'why': 'why', 'resolved': 'ok'}]
     assert normalized['hand_written'][0]['reusable'] is True
     assert normalized['time_sinks'][0]['minutes'] == 3
     assert normalized['suggestions'] == ['idea', '3']
+
+
+def test_normalize_accepts_new_and_old_hook_blocks_together():
+    """An answer with both keys merges them; the new `hook` field wins over the old `gate`."""
+    normalized = R.clacoto_retro_parse(_answer(
+        '{"hook_blocks": [{"hook": "new-hook", "why": "new why"}], '
+        '"gate_blocks": [{"gate": "old-gate", "why": "old why", "resolved": "fixed"}]}'))
+    assert normalized['hook_blocks'] == [
+        {'hook': 'new-hook', 'why': 'new why', 'resolved': ''},
+        {'hook': 'old-gate', 'why': 'old why', 'resolved': 'fixed'}]
 
 
 def test_normalize_accepts_an_empty_object_and_drops_a_non_object():

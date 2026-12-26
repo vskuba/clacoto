@@ -199,11 +199,11 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          374d96e7
 tool_live_example d611bdb1
-tool_retro_signal 5e45b74b
+tool_retro_signal d667f8cf
 tool_run      28f624de
 tool_usage    38bbef2b
 tool_usage_bash 4716a746
-tool_usage_decisions 1560c841
+tool_usage_decisions 468731bc
 tool_usage_journal 08688d69
 tool_usage_memory 27d81072
 tool_usage_sections 4ab0ce24

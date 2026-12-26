@@ -13,9 +13,11 @@ drift:
 * `clacoto_retro_hash` — the canonical content hash a repeated delivery is deduplicated by.
 
 The five keys keep the shape that already existed (`searched_not_found`, `hand_written`,
-`gate_blocks`, `time_sinks`, `suggestions`): a missing key becomes an empty list, a wrong type is
-coerced, and an empty object is a valid retro with nothing to report. A retro block is decision
-SIGNAL material, never a trusted committed record — the receiver stores it as a signal record.
+`hook_blocks`, `time_sinks`, `suggestions`): a missing key becomes an empty list, a wrong type is
+coerced, and an empty object is a valid retro with nothing to report. The old `gate_blocks` key
+(and its entry field `gate`) is accepted on input too — old answers and old stored rows keep it.
+A retro block is decision SIGNAL material, never a trusted committed record — the receiver stores
+it as a signal record.
 """
 import hashlib
 import json
@@ -29,7 +31,7 @@ from clacoto_tools.config_.config_retro import (CONFIG_RETRO_CHANNEL_FIELD, CONF
                                              config_retro_channels_get)
 
 # The keys of a retro object, in the order the instruction shows them.
-CLACOTO_RETRO_KEYS = ('searched_not_found', 'hand_written', 'gate_blocks', 'time_sinks',
+CLACOTO_RETRO_KEYS = ('searched_not_found', 'hand_written', 'hook_blocks', 'time_sinks',
                       'suggestions')
 # The instruction a subagent receives at the tail of its task. The block sits after the answer's
 # details, so a short SUMMARY stays short.
@@ -46,7 +48,7 @@ CLACOTO_RETRO_ASK = (
     'nearest tool you found", "scope": "layer|project"}}],\n'
     '  "hand_written": [{"what": "a helper you wrote by hand", "where": "file or command", '
     '"reusable": true, "proposed": {"name": "the tool name it should have been"}}],\n'
-    '  "gate_blocks": [{"gate": "the gate or check that blocked you", "why": "why it blocked", '
+    '  "hook_blocks": [{"hook": "the hook or check that blocked you", "why": "why it blocked", '
     '"resolved": "how you resolved it"}],\n'
     '  "time_sinks": [{"what": "what ate the time", "minutes": 10}],\n'
     '  "suggestions": ["what would make the next round faster"]\n'
@@ -57,7 +59,7 @@ CLACOTO_RETRO_ASK = (
     'the wording is what makes the intent match. hand_written — helpers '
     'you wrote yourself this round (say whether they are reusable). proposed — optional, for both: '
     'the name you would give the missing tool (`<topic>_<matter>`, the shape of docs/guide/project_tools.md §2); '
-    'the layer validates it and derives one where it fails. gate_blocks — gates or checks '
+    'the layer validates it and derives one where it fails. hook_blocks — hooks or checks '
     'that blocked you. time_sinks — what cost time, roughly how many minutes. suggestions — ideas '
     'for the next round.')
 
@@ -118,6 +120,10 @@ def clacoto_retro_normalize(block_text) -> dict | None:
         value = data.get(key)
         return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
+    def hook_entries():
+        """The block entries under either key — new `hook_blocks` or old `gate_blocks`."""
+        return entries('hook_blocks') + entries('gate_blocks')
+
     def text_of(item, key):
         return str(item.get(key) or '').strip()
 
@@ -148,10 +154,11 @@ def clacoto_retro_normalize(block_text) -> dict | None:
             {'what': text_of(item, 'what'), 'where': text_of(item, 'where'),
              'reusable': bool(item.get('reusable')), **proposed_of(item)}
             for item in entries('hand_written')],
-        'gate_blocks': [
-            {'gate': text_of(item, 'gate'), 'why': text_of(item, 'why'),
+        'hook_blocks': [
+            {'hook': text_of(item, 'hook') or text_of(item, 'gate'),
+             'why': text_of(item, 'why'),
              'resolved': text_of(item, 'resolved')}
-            for item in entries('gate_blocks')],
+            for item in hook_entries()],
         'time_sinks': [
             {'what': text_of(item, 'what'), 'minutes': _clacoto_retro_minutes(item.get('minutes'))}
             for item in entries('time_sinks')],

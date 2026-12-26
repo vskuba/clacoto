@@ -99,7 +99,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
                              decisions: dict | None = None) -> tuple:
     """The Retro buckets: the input counts, the card items and the friction meta of the window.
 
-    Search: retro section buckets, card retro records per day, card items by kind, gate groups,
+    Search: retro section buckets, card retro records per day, card items by kind, hook groups,
     time sink minutes, suggestions, records per hour.
 
     The section renders the ONE decisions report separately (`retro.decisions`); this collector
@@ -122,13 +122,13 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
         (data, items): `data[day][project]` carries the per-day metrics (`misses`,
         `weak_searches`, `own_code`, `denies`, `records`, `records_empty`, `cards`,
         `card_items`, `signals`, `sessions_signals`, `snf`, `hand`, `hand_reusable`,
-        `gate_blocks`, `sinks_n`, `suggestions_n`, `sink_minutes`, `records_h[24]`, the
-        session id list `sessions`, and the item maps `card_ids` and `gates`); `items` the
-        static metadata: `gate_groups`, `sinks`, `suggestions`, `meta`.
+        `hook_blocks`, `sinks_n`, `suggestions_n`, `sink_minutes`, `records_h[24]`, the
+        session id list `sessions`, and the item maps `card_ids` and `hooks`); `items` the
+        static metadata: `hook_groups`, `sinks`, `suggestions`, `meta`.
     """
     data: dict = {}
     _day = bucket_key or _retro_day
-    gate_groups: dict = {}
+    hook_groups: dict = {}
     sinks: dict = {}
     suggestions: dict = {}
     card_sets: dict = {}
@@ -205,7 +205,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             bucket.setdefault('sessions', []).append(session)
         bucket['misses'] = bucket.get('misses', 0) + 1
 
-    # — the gate denies of the main sessions (linked to Hooks & gates, counted here).
+    # — the hook denies of the main sessions (linked to the hooks page, counted here).
     for event in journal or []:
         if str(event.get('kind') or '') != 'hook.decision':
             continue
@@ -240,45 +240,45 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             bucket.setdefault('card_ids', {}).setdefault(card, [1])
         raw_items = rec.get('items') if isinstance(rec.get('items'), dict) else {}
         has_items = any(raw_items.get(k) for k in
-                        ('searched_not_found', 'hand_written', 'gate_blocks', 'time_sinks',
-                         'suggestions'))
+                        ('searched_not_found', 'hand_written', 'time_sinks', 'suggestions')) \
+            or bool(_retro_hook_blocks(raw_items))
         if not has_items:
             bucket['records_empty'] = bucket.get('records_empty', 0) + 1
         snf = len(raw_items.get('searched_not_found') or [])
         hand = len(raw_items.get('hand_written') or [])
         reusable = sum(1 for item in (raw_items.get('hand_written') or [])
                        if isinstance(item, dict) and item.get('reusable'))
-        gates = len(raw_items.get('gate_blocks') or [])
+        hooks = len(_retro_hook_blocks(raw_items))
         sinks_n = len(raw_items.get('time_sinks') or [])
         suggestions_n = len(raw_items.get('suggestions') or [])
-        card_items = snf + hand + gates + sinks_n + suggestions_n
+        card_items = snf + hand + hooks + sinks_n + suggestions_n
         bucket['card_items'] = bucket.get('card_items', 0) + card_items
         bucket['snf'] = bucket.get('snf', 0) + snf
         bucket['hand'] = bucket.get('hand', 0) + hand
         bucket['hand_reusable'] = bucket.get('hand_reusable', 0) + reusable
-        bucket['gate_blocks'] = bucket.get('gate_blocks', 0) + gates
+        bucket['hook_blocks'] = bucket.get('hook_blocks', 0) + hooks
         bucket['sinks_n'] = bucket.get('sinks_n', 0) + sinks_n
         bucket['suggestions_n'] = bucket.get('suggestions_n', 0) + suggestions_n
-        for entry in raw_items.get('gate_blocks') or []:
+        for entry in _retro_hook_blocks(raw_items):
             if isinstance(entry, dict):
-                gate = str(entry.get('gate') or '')
+                hook = str(entry.get('hook') or entry.get('gate') or '')
                 why = str(entry.get('why') or entry.get('resolved') or '')
             else:
-                gate, why = str(entry or ''), ''
-            if not str(gate or why or '').strip():
+                hook, why = str(entry or ''), ''
+            if not str(hook or why or '').strip():
                 continue
-            group = _retro_gate_group(gate, why)
-            meta = gate_groups.get(group)
+            group = _retro_hook_group(hook, why)
+            meta = hook_groups.get(group)
             if meta is None:
-                meta = gate_groups[group] = {'short': group, 'what': group, 'count': 0,
+                meta = hook_groups[group] = {'short': group, 'what': group, 'count': 0,
                                               'last_t': 0.0, 'last': ''}
             meta['count'] += 1
             if ts >= meta['last_t']:
                 meta['last_t'], meta['last'] = ts, _retro_day(ts)
-            bucket.setdefault('gates', {})
-            row = bucket['gates'].get(group) or [0]
+            bucket.setdefault('hooks', {})
+            row = bucket['hooks'].get(group) or [0]
             row[0] += 1
-            bucket['gates'][group] = row
+            bucket['hooks'][group] = row
         for entry in raw_items.get('time_sinks') or []:
             if isinstance(entry, dict):
                 what, minutes = str(entry.get('what') or ''), float(entry.get('minutes') or 0)
@@ -306,7 +306,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
             if 'sessions' in bucket:
                 bucket['sessions'] = sorted(set(bucket['sessions']))
 
-    items_map = {'gate_groups': gate_groups, 'sinks': sinks, 'suggestions': suggestions,
+    items_map = {'hook_groups': hook_groups, 'sinks': sinks, 'suggestions': suggestions,
                  'meta': {'last_record_t': last_record_t}}
     return data, items_map
 
@@ -480,12 +480,31 @@ def _retro_hide_report(report: dict) -> dict:
     return report
 
 
-def _retro_gate_group(gate: str, why: str = '') -> str:
-    """Normalize one card gate block to the gate family the page groups by.
+def _retro_hook_blocks(items: dict) -> list:
+    """The block entries of a retro record under either key — new `hook_blocks` or old `gate_blocks`.
 
-    Search: normalize gate block group, gate family precheck lint tests hooks git edit
+    Search: retro hook blocks both keys, old gate blocks input.
+
+    The stored rows keep the `gate_blocks` key (and the entry field `gate`) from before the
+    rename; the new answers carry `hook_blocks` / `hook`. This is the ONE input seam for the
+    collect and the signal passes: entries from both keys, in stored order, new key first.
     """
-    text = f'{gate or ""} {why or ""}'.strip().lower()
+    if not isinstance(items, dict):
+        return []
+    out = []
+    for key in ('hook_blocks', 'gate_blocks'):
+        value = items.get(key)
+        if isinstance(value, list):
+            out.extend(value)
+    return out
+
+
+def _retro_hook_group(hook: str, why: str = '') -> str:
+    """Normalize one card hook block to the hook family the page groups by.
+
+    Search: normalize hook block group, hook family precheck lint tests hooks git edit
+    """
+    text = f'{hook or ""} {why or ""}'.strip().lower()
     families = (
         ('precheck / lint', ('precheck', 'code_lint', 'lint')),
         ('tests / suite', ('pytest', 'test', 'suite')),
@@ -496,7 +515,7 @@ def _retro_gate_group(gate: str, why: str = '') -> str:
     for label, needles in families:
         if any(needle in text for needle in needles):
             return label
-    head = str(gate or '').strip().lower()
+    head = str(hook or '').strip().lower()
     head = re.split(r'[:/.]', head)[0].strip() or 'other'
     return head
 
@@ -618,11 +637,11 @@ def _retro_record_signals(records: list) -> list:
                      **({'proposed': entry['proposed']}
                         if isinstance(entry, dict) and isinstance(entry.get('proposed'), dict)
                         else {})}))
-        for entry in items.get('gate_blocks') or []:
-            gate = entry.get('gate') if isinstance(entry, dict) else entry
-            if str(gate or '').strip():
+        for entry in _retro_hook_blocks(items):
+            hook = (entry.get('hook') or entry.get('gate')) if isinstance(entry, dict) else entry
+            if str(hook or '').strip():
                 note = (str(entry.get('why') or '') if isinstance(entry, dict) else '')
-                out.append(_signal_normalize({**common, 'kind': 'gate_block', 'what': str(gate),
+                out.append(_signal_normalize({**common, 'kind': 'hook_block', 'what': str(hook),
                                               'note': note}))
         for entry in items.get('time_sinks') or []:
             sink_what = (str(entry.get('what') or '') if isinstance(entry, dict)
@@ -713,7 +732,8 @@ def _retro_text(key: str, entry) -> str:
     """One retro item to its intent text: real stores keep dicts, the contract allows strings.
 
     `searched_not_found` rows carry `{query, what_i_did_instead}`; `hand_written` rows carry
-    `{what, where, reusable}`; `gate_blocks` rows carry `{gate, why, resolved}`. The field naming
+    `{what, where, reusable}`; `hook_blocks` rows carry `{hook, why, resolved}` (the old key
+    `gate_blocks` and field `gate` read the same). The field naming
     the missing thing wins; a plain string rides as it is. A gap entry may additionally carry
     `proposed` — the name/namespace/scope the card wants for the tool — read off the entry itself
     in the collect loop, never through this text seam.
@@ -723,10 +743,10 @@ def _retro_text(key: str, entry) -> str:
             return str(entry.get('query') or entry.get('what') or '')
         if key == 'hand_written':
             return str(entry.get('what') or entry.get('where') or '')
-        if key == 'gate_blocks':
-            gate = str(entry.get('gate') or '')
+        if key in ('hook_blocks', 'gate_blocks'):
+            hook = str(entry.get('hook') or entry.get('gate') or '')
             why = str(entry.get('why') or entry.get('resolved') or '')
-            return f'{gate}: {why}'[:160] if gate and why else (gate or why)
+            return f'{hook}: {why}'[:160] if hook and why else (hook or why)
         return str(entry.get('what') or entry.get('query') or entry.get('text') or '')
     return str(entry or '')
 

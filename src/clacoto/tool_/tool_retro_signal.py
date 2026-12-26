@@ -5,7 +5,7 @@ Documentation: tool_usage
 
 The core PostToolUse hook parses one ```retro block and calls `tool_retro_signal_add`. Every retro
 item becomes one contributed decision signal: `searched_not_found` and a reusable `hand_written`
-can open a create row; `gate_block` / `suggestion` add weight to a matching row, and a `time_sink`
+can open a create row; `hook_block` / `suggestion` add weight to a matching row, and a `time_sink`
 adds its lost minutes. The entries are SIGNAL material only: they never promote to a
 trusted search-memory record by themselves. A content hash dedupes the same retro delivered more
 than once, and every row names the session and project it arrived at.
@@ -26,11 +26,13 @@ TOOL_RETRO_SIGNAL_FILE = '~/.cache/clacoto/usage/retro-signals.jsonl'
 TOOL_RETRO_SIGNAL_SCHEMA = 1
 # The `source` every core retro signal carries in the decisions report.
 TOOL_RETRO_SIGNAL_SOURCE = 'retro'
-# Retro item key to the decisions signal kind; `time_sinks` plural keeps its minutes.
+# Retro item key to the decisions signal kind; `time_sinks` plural keeps its minutes. The old
+# `gate_blocks` key of stored rows maps to the same `hook_block` kind as the new `hook_blocks`.
 TOOL_RETRO_SIGNAL_KINDS = {
     'searched_not_found': 'searched_not_found',
     'hand_written': 'hand_written',
-    'gate_blocks': 'gate_block',
+    'hook_blocks': 'hook_block',
+    'gate_blocks': 'hook_block',
     'time_sinks': 'time_sink',
     'suggestions': 'suggestion',
 }
@@ -192,8 +194,8 @@ def _tool_retro_signal_row(key: str, kind: str, item: dict) -> dict | None:
     elif key == 'hand_written':
         what = str(item.get('what') or '').strip()
         note = str(item.get('where') or '').strip()
-    elif key == 'gate_blocks':
-        what = str(item.get('gate') or '').strip()
+    elif key in ('hook_blocks', 'gate_blocks'):
+        what = str(item.get('hook') or item.get('gate') or '').strip()
         why = str(item.get('why') or '').strip()
         resolved = str(item.get('resolved') or '').strip()
         note = '; '.join(part for part in (why, resolved) if part)

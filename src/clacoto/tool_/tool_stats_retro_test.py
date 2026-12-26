@@ -31,7 +31,7 @@ def test_weak_find_counts_the_day_metric_and_no_second_candidate_list(monkeypatc
     got = data[day][rs.TOOL_STATS_OTHER_BUCKET if 'proj-a' not in data[day] else 'proj-a']
     assert got['weak_searches'] == 1
     assert got['signals'] == 1 and got['sessions_signals'] == 1
-    assert set(items) == {'gate_groups', 'sinks', 'suggestions', 'meta'}
+    assert set(items) == {'hook_groups', 'sinks', 'suggestions', 'meta'}
 
 
 def test_solved_without_a_tool_counts_own_code(monkeypatch):
@@ -59,8 +59,8 @@ def test_miss_registry_and_gate_denies_are_counted(monkeypatch):
     events = [_find(now - 100, 'convert svg to png batch', hits=(), n=0)]
     miss = [{'t': now - 90, 'step': 'convert svg to png batch', 'session': 's1',
              'project': 'proj-a'}]
-    journal = [{'t': now - 80, 'kind': 'gate.decision',
-                'payload': {'verdict': 'deny', 'gate': 'code_lint'}}]
+    journal = [{'t': now - 80, 'kind': 'hook.decision',
+                'payload': {'verdict': 'deny', 'hook': 'code_lint'}}]
     data, _items = _collect(events=events, miss_rows=miss, journal=journal)
     buckets = list(data[_day(now - 100)].values())
     assert sum(b.get('misses', 0) for b in buckets) == 1
@@ -88,12 +88,12 @@ def test_card_record_counts_items_and_hour():
     assert bucket['cards'] == 1 and 'c1' in bucket['card_ids']
     assert bucket['card_items'] == 7
     assert bucket['snf'] == 2 and bucket['hand'] == 2 and bucket['hand_reusable'] == 1
-    assert bucket['gate_blocks'] == 1 and bucket['sinks_n'] == 1
+    assert bucket['hook_blocks'] == 1 and bucket['sinks_n'] == 1
     assert bucket['suggestions_n'] == 1 and bucket['sink_minutes'] == 12.5
     assert bucket['signals'] == 7
     assert sum(bucket['records_h']) == 1
     assert items['meta']['last_record_t'] == rec['ts']
-    assert any('precheck' in k for k in items['gate_groups'])
+    assert any('precheck' in k for k in items['hook_groups'])
     assert items['sinks'] and items['suggestions']
 
 
@@ -141,15 +141,15 @@ def test_dict_shaped_store_entries_read_their_fields():
     """Dict-shaped gate, sink and suggestion entries read their fields."""
     now = time.time()
     rec = _record(now - 100, items={
-        'gate_blocks': [{'gate': 'precheck:lint', 'why': 'ruff'}],
+        'hook_blocks': [{'hook': 'precheck:lint', 'why': 'ruff'}],
         'time_sinks': [{'what': 'slow search', 'minutes': 7}],
         'suggestions': [{'text': 'add a helper'}],
     })
     data, items = _collect(records=[rec])
     bucket = next(iter(data[_day(now - 100)].values()))
-    assert bucket['gate_blocks'] == 1 and bucket['sink_minutes'] == 7
+    assert bucket['hook_blocks'] == 1 and bucket['sink_minutes'] == 7
     assert items['sinks'] and items['suggestions']
-    assert list(items['gates'] if 'gates' in items else bucket['gates'])  # gate bucket exists
+    assert list(bucket['hooks'])  # the hook bucket exists
 
 
 def test_hour_pass_keys_are_the_same_as_the_day_pass():
@@ -189,7 +189,7 @@ def test_decisions_report_carries_by_source_and_settle_log():
     assert all(d.get('kind') == 'create' for d in report['decisions'])
 
 
-def test_gate_blocks_and_non_reusable_hand_written_alone_create_no_decision():
+def test_hook_blocks_and_non_reusable_hand_written_alone_create_no_decision():
     """Gate blocks and non-reusable hand-written rows only add to existing decisions."""
     now = time.time()
     records = [_record(now - 100, items={
