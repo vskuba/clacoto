@@ -70,6 +70,7 @@ from clacoto.tool_.tool_find_outcome import tool_find_outcome_collect
 from clacoto.tool_.tool_missing import tool_missing_load
 from clacoto.tool_.tool_retro_signal import tool_retro_signal_all_records
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
+from clacoto.tool_.tool_stats_recipes import TOOL_STATS_RECIPE_CANDIDATE_MIN
 from clacoto.tool_.tool_stats_time import tool_stats_time_collect  # noqa: F401 — test seam
 from clacoto.tool_.tool_stats_events import tool_stats_events_machine_sync
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOST_BUCKET,
