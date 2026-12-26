@@ -514,8 +514,9 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
             (the same reference the report's recency uses, so a deferral ages consistently).
 
     Returns:
-        dict: `{ok, id, action, task, state}`; `ok` False on an unknown action or id, `task`
-        the English task text on accept (empty otherwise).
+        dict: `{ok, id, action, task, state}`; `ok` False on an unknown action or id, on a
+        failed save (with an `error` naming the file), `task` the English task text on accept
+        (empty otherwise).
 
     Search: settle a tool decision, accept reject later done a tool, mark a decision done.
     """
@@ -527,25 +528,41 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
             + list(report.get('settled', [])))
     decision = next((d for d in pool if d['id'] == decision_id), None)
     stamp = int(now if now is not None else report.get('generated') or time.time())
-    state = tool_usage_decisions_state_load(path)
     if decision is None:
-        prior = state.get(decision_id)
-        if action == 'done' and isinstance(prior, dict):
+        if action != 'done':
+            return {'ok': False, 'id': decision_id, 'action': action,
+                    'task': '', 'error': 'no such decision in the current report'}
+
+        def build_done(prior):
             # The evidence aged out of the report window, but the settlement is known: close it.
-            state[decision_id] = {'action': 'done', 'note': note, 'ts': stamp,
-                                  'weight': prior.get('weight', 0), 'name': prior.get('name', ''),
-                                  'done': True}
-            tool_usage_decisions_state_save(state, path)
-            return {'ok': True, 'id': decision_id, 'action': action, 'task': '', 'state': state}
+            if not isinstance(prior, dict):
+                return None
+            return {'action': 'done', 'note': note, 'ts': stamp,
+                    'weight': prior.get('weight', 0), 'name': prior.get('name', ''),
+                    'done': True}
+
+        saved = tool_usage_decisions_state_change(decision_id, build_done, path)
+        if saved is None:
+            return {'ok': False, 'id': decision_id, 'action': action,
+                    'task': '', 'error': 'no such decision in the current report'}
+        if 'error' in saved:
+            return {'ok': False, 'id': decision_id, 'action': action,
+                    'task': '', 'error': saved['error']}
+        return {'ok': True, 'id': decision_id, 'action': action, 'task': '',
+                'state': tool_usage_decisions_state_load(path)}
+
+    def build(prior):
+        name = (decision.get('suggest') or {}).get('name', '') or (prior or {}).get('name', '')
+        return {'action': action, 'note': note, 'ts': stamp,
+                'weight': decision['weight'], 'name': name, 'done': action == 'done'}
+
+    saved = tool_usage_decisions_state_change(decision_id, build, path)
+    if 'error' in saved:
         return {'ok': False, 'id': decision_id, 'action': action,
-                'task': '', 'error': 'no such decision in the current report'}
-    prior = state.get(decision_id) if isinstance(state.get(decision_id), dict) else {}
-    name = (decision.get('suggest') or {}).get('name', '') or prior.get('name', '')
-    state[decision_id] = {'action': action, 'note': note, 'ts': stamp,
-                          'weight': decision['weight'], 'name': name, 'done': action == 'done'}
-    tool_usage_decisions_state_save(state, path)
+                'task': '', 'error': saved['error']}
     task = tool_usage_decisions_task(decision) if action == 'accept' else ''
-    return {'ok': True, 'id': decision_id, 'action': action, 'task': task, 'state': state}
+    return {'ok': True, 'id': decision_id, 'action': action, 'task': task,
+            'state': tool_usage_decisions_state_load(path)}
 
 
 def tool_usage_decisions_task(decision: dict) -> str:

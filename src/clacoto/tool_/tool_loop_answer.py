@@ -25,8 +25,8 @@ from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
                                                 tool_usage_decisions_inventory,
                                                 tool_usage_decisions_signals,
                                                 tool_usage_decisions_state_load,
-                                                tool_usage_decisions_state_save,
                                                 tool_usage_decisions_task)
+from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_state_change
 
 TOOL_LOOP_ANSWER_KIND = 'loop.answer'
 TOOL_LOOP_ANSWER_CHOICES = ('yes', 'later', 'never')
@@ -107,21 +107,23 @@ def tool_loop_answer(decision_id: str, answer: str, report: dict | None = None,
         report = tool_loop_answer_report(cwd)
     decision = next((row for row in report.get('decisions') or []
                      if row.get('id') == decision_id), None)
-    state = tool_usage_decisions_state_load(path)
-    prior = state.get(decision_id) if isinstance(state.get(decision_id), dict) else {}
     action = TOOL_LOOP_ANSWER_ACTIONS[answer]
     days = tool_loop_answer_later_days() if answer == 'later' else 0
     stamp = int(now if now is not None else time.time())
-    state[decision_id] = {
-        'action': action,
-        'note': f'owner answer: {answer}',
-        'ts': stamp,
-        'weight': float((decision or {}).get('weight') or prior.get('weight') or 0.0),
-        'name': str(((decision or {}).get('suggest') or {}).get('name')
-                    or prior.get('name') or ''),
-        'done': False,
-    }
-    saved = tool_usage_decisions_state_save(state, path)
+
+    def build(prior):
+        return {
+            'action': action,
+            'note': f'owner answer: {answer}',
+            'ts': stamp,
+            'weight': float((decision or {}).get('weight') or (prior or {}).get('weight') or 0.0),
+            'name': str(((decision or {}).get('suggest') or {}).get('name')
+                        or (prior or {}).get('name') or ''),
+            'done': False,
+        }
+
+    saved_entry = tool_usage_decisions_state_change(decision_id, build, path)
+    saved = isinstance(saved_entry, dict) and 'error' not in saved_entry
     if not project:
         try:
             from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
@@ -131,7 +133,7 @@ def tool_loop_answer(decision_id: str, answer: str, report: dict | None = None,
     payload = {'id': decision_id, 'choice': answer, 'action': action,
                'kind': str((decision or {}).get('kind') or ''),
                'key': str((decision or {}).get('key') or ''),
-               'name': state[decision_id]['name'], 'days': days}
+               'name': (saved_entry or {}).get('name', ''), 'days': days}
     journaled = False
     try:
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
