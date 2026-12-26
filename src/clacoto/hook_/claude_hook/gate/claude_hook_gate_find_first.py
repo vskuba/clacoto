@@ -138,9 +138,10 @@ def claude_hook_gate_find_first(event: dict) -> dict:
     verdict = {**verdict, 'find_cmd': str(verdict.get('find_cmd') or project_find_cmd()),
                'variant': 'foreign' if verdict.get('instead') else 'code'}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
     clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_find_first_widget(verdict).state)
-    return {'permissionDecision': 'deny',
-            'permissionDecisionReason': claude_hook_gate_find_first_format(verdict)}
+    return claude_hook_gate_answer('PreToolUse', claude_hook_gate_find_first_widget(verdict),
+                                   claude_hook_gate_find_first_format(verdict))
 
 
 def claude_hook_gate_find_first_check(data: dict, now: float | None = None) -> dict:
@@ -187,7 +188,8 @@ def claude_hook_gate_find_first_check(data: dict, now: float | None = None) -> d
         return {'block': False, 'why': 'window is not fully visible'}
 
     return {'block': True, 'why': what,
-            'instead': _instead(data) if what == 'a foreign machine' else ''}
+            'instead': _instead(data) if what == 'a foreign machine' else '',
+            'subject': _find_first_subject(data, what)}
 
 
 def claude_hook_gate_find_first_kind(data: dict) -> str:
@@ -233,13 +235,41 @@ def claude_hook_gate_find_first_searched(calls: list, now: float | None = None) 
 
 
 def claude_hook_gate_find_first_widget(verdict: dict) -> 'Widget':
-    """The search-first note as a widget: the gate's wording as Text, Command and Gap parts.
+    """The search-first note as the three-line message: `SEARCH FIRST [STOPPED] "<subject>"`.
 
-    Search: find first widget, search gate note parts without colour
+    Search: find first widget, three-line message, search gate look
 
-    The wording is the one the note always carried; only where it is made changes.
-    The widget modules are imported here, not at the top, so a silent gate imports
-    no more than before.
+    The person sees the three lines; the full note for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent gate imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        return claude_hook_gate_failure_widget(verdict)
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    why = str(verdict.get('why') or '').lower()
+    state = 'code' if why == 'code' else ('foreign-ready' if verdict.get('instead') else 'foreign-no-ready')
+    if verdict.get('instead'):
+        return widget_message('SEARCH FIRST', 'STOPPED', 'bad',
+                              str(verdict.get('subject') or 'another machine'),
+                              'a ready tool does this without going there',
+                              str(verdict['instead']), state=state)
+    find_cmd = str(verdict.get('find_cmd') or 'cct find')
+    return widget_message('SEARCH FIRST', 'STOPPED', 'bad',
+                          str(verdict.get('subject') or 'the write'),
+                          'no tool search in the last hour',
+                          f'{find_cmd} "…"', state=state)
+
+
+def _claude_hook_gate_find_first_agent_widget(verdict: dict) -> 'Widget':
+    """The search-first note as the agent's text: the gate's wording as parts.
+
+    The wording is the one the note always carried, drawn plain by `*_format`.
     """
     from clacoto.widget_.widget import Command, Gap, Text, Widget
 
@@ -286,7 +316,25 @@ def claude_hook_gate_find_first_format(verdict: dict) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_find_first_widget(verdict))
+    return widget_plain(_claude_hook_gate_find_first_agent_widget(verdict))
+
+
+def _find_first_subject(data: dict, what: str) -> str:
+    """The subject of the three-line message: the file, or `another machine`.
+
+    Search: find first subject, hook message subject of the stopped call
+    """
+    if what != 'code':
+        return 'another machine'
+    got = data.get('tool_input') or {}
+    where = str(got.get('file_path') or got.get('notebook_path') or '')
+    if where:
+        return where.rsplit('/', 1)[-1]
+    command = str(got.get('command') or '')
+    for path in _CODE_PATH.findall(command):
+        if _code_path(path):
+            return path.rsplit('/', 1)[-1]
+    return 'the write'
 
 
 def _cut_segments(command: str) -> list:

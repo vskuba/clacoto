@@ -3,5 +3,7 @@
   "why": "code",
   "instead": "",
   "find_cmd": "cct find",
-  "variant": "code"
+  "variant": "code",
+  "subject": "report_build.py",
+  "color": true
 }

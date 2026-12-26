@@ -1,7 +1,9 @@
 {
   "block": true,
   "why": "a foreign machine",
-  "instead": "cct project_db \"SELECT …\" --env <env>",
+  "instead": "cct project_db \"SELECT \u2026\" --env <env>",
   "find_cmd": "cct find",
-  "variant": "foreign"
+  "variant": "foreign",
+  "subject": "another machine",
+  "color": true
 }
