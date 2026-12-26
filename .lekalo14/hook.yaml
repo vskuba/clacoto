@@ -1,0 +1,30 @@
+# The hooks of Claude Code: one manager walks the chain of an event, every hook is a filter in a
+# file of its own, and one merged answer goes back to Claude Code.
+hook_manager:
+  description: The filter manager, it runs the chain of an event and merges the answers
+  files: "src/clacoto/clacoto/clacoto_hook.py"
+  code:
+    contain: ["def clacoto_hook_run(event: str, matcher: str, data: dict,",
+              "def clacoto_hook_answer_merge(event: str, answers: list) -> dict:"]
+
+
+hook_chain:
+  description: The filter chain, the records of all hooks in the order they run
+  files: "src/clacoto/hook_/hook.py"
+  code:
+    contain: ["HOOKS = [", "*HookRecord(*"]
+
+
+hook_filter:
+  description: One filter, it looks at the event and answers with a dict, an empty one lets it pass
+  files: "src/clacoto/hook_/claude_hook/{hook}.py"
+  except:
+    - "**/__init__.py"
+    - "**/*_test.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_answer.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_argv.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_dispatch.py"
+    - "src/clacoto/hook_/claude_hook/claude_hook_policy.py"
+  code:
+    contain: ["HOOK = {*", "def {hook}(event: dict) -> dict:"]

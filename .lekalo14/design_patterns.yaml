@@ -68,3 +68,11 @@ stats_sections:
     - stats_section+
     - stats_section_order
     - stats_run
+
+hooks:
+  description: An event of Claude Code goes through a chain of hooks before and after the command
+  kind: intercepting_filter
+  patterns:
+    - hook_manager
+    - hook_chain
+    - hook_filter+
