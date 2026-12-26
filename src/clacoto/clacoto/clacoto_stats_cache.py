@@ -230,7 +230,8 @@ def clacoto_stats_cache_spawn() -> bool:
     (`start_new_session` — it outlives the hook), niceness +10, stdin from /dev/null, stdout and
     stderr appended to the small `refresh.log` beside the report. The layer's own places go on
     the child's `PYTHONPATH` (the package dir and the checkout root), so the spawn works from a
-    checkout and from an installed wheel alike. The lock is rewritten with the child's pid — the
+    checkout and from an installed wheel alike. The plugin's released environment, when there is one, runs its own code instead:
+    an open session keeps an older plugin copy, and its report would replace the new one. The lock is rewritten with the child's pid — the
     child owns it and releases it when the refresh lands. A spawn failure releases the lock.
 
     Returns:
@@ -242,12 +243,20 @@ def clacoto_stats_cache_spawn() -> bool:
     package_dir = os.path.dirname(os.path.dirname(os.path.dirname(here)))   # the dir holding `clacoto`
     root = os.path.dirname(package_dir)                 # the checkout root (hooks floor, docs)
     env = dict(os.environ)
-    old = env.get('PYTHONPATH', '')
-    env['PYTHONPATH'] = os.pathsep.join([package_dir, root] + ([old] if old else []))
+    old = [p for p in env.get('PYTHONPATH', '').split(os.pathsep) if p]
+    live = os.path.join(env.get('CLAUDE_PLUGIN_DATA', ''), 'venvs', 'current', 'bin', 'python')
+    python = live if os.path.isabs(live) and os.path.exists(live) else sys.executable
+    if python == live or clacoto_stats_cache_released_t():
+        # the released environment holds its own code: a session with an older plugin copy adds nothing of it
+        env['PYTHONPATH'] = os.pathsep.join(
+            p for p in old if os.path.commonpath([os.path.realpath(p), root]) != root)
+        env.pop('CLACOTO_PATH_ROOT', None)
+    else:
+        env['PYTHONPATH'] = os.pathsep.join([package_dir, root] + old)
     env.pop('PYTEST_CURRENT_TEST', None)
     folder = clacoto_stats_cache_dir()
     return clacoto_background_spawn(
-        [sys.executable, '-m', 'clacoto.tool_.tool_stats', '--refresh', '--quiet'],
+        [python, '-m', 'clacoto.tool_.tool_stats', '--refresh', '--quiet'],
         clacoto_stats_cache_paths()[2], os.path.join(folder, 'refresh.log'),
         env=env, cwd=os.getcwd(), preexec_fn=_clacoto_stats_cache_nice)
 

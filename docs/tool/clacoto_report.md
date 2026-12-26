@@ -55,7 +55,8 @@ tick refreshes it in a detached low-priority child when it is older than the TTL
 release that reads it (a model of the previous release misses what the new one adds). The lock and
 the detached spawn live in `clacoto_background`, shared with the loop verdict worker. The tick is
 two `stat` calls in the common case; the lock prevents two refreshers, and a stale lock is taken
-over. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spawn.
+over. The report is built by the plugin's released
+environment, never by the older plugin copy an open session still holds. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spawn.
 
 ## 4. Known problems
 
@@ -79,10 +80,10 @@ over. `CLACOTO_STATS_REFRESH=0` turns the spawn off; probes and tests never spaw
    each section; declare a `kpi` widget in the registration (see extension_sections).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d1122a55
+page          03a30361
 clacoto_background 690bc7ca
 clacoto_report a3f22450
-clacoto_stats_cache bc368550
+clacoto_stats_cache 5b3c3584
 clacoto_stats_renderer 0355a0ca
 clacoto_stats_sections 0e3a8061
 -->

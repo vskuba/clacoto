@@ -23,6 +23,7 @@ def report(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
     monkeypatch.delenv('CLACOTO_USAGE_PROBE', raising=False)
+    monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
     folder = tmp_path / '.cache' / 'clacoto' / 'report'
     folder.mkdir(parents=True)
     return folder
@@ -138,6 +139,40 @@ def test_spawn_is_detached_low_priority_and_rewrites_the_lock(report, monkeypatc
     lock = report / 'stats.lock'
     assert lock.read_text().split()[0] == '4242'            # the child owns the lock now
     assert (report / 'refresh.log').exists()
+
+
+def test_a_released_environment_refreshes_with_its_own_code(report, tmp_path, monkeypatch):
+    """An open session with an older plugin copy never lays that copy over the released code."""
+    prefix = tmp_path / 'venv'
+    prefix.mkdir()
+    (prefix / cache.CLACOTO_STATS_RELEASE_FILE).write_text('{}', encoding='utf-8')
+    copy = os.path.realpath(cache.__file__)
+    for _ in range(3):
+        copy = os.path.dirname(copy)
+    root, foreign = os.path.dirname(copy), str(tmp_path / 'foreign')
+    monkeypatch.setattr(cache.sys, 'prefix', str(prefix))
+    monkeypatch.setenv('PYTHONPATH', os.pathsep.join([copy, root, foreign]))
+    monkeypatch.setenv('CLACOTO_PATH_ROOT', root)
+    calls = []
+    monkeypatch.setattr(subprocess, 'Popen', lambda argv, **kw: calls.append(kw) or _Child(4242))
+    assert cache.clacoto_stats_cache_spawn() is True
+    assert calls[0]['env']['PYTHONPATH'] == foreign
+    assert 'CLACOTO_PATH_ROOT' not in calls[0]['env']
+
+
+def test_a_project_python_refreshes_through_the_released_environment(report, tmp_path, monkeypatch):
+    """Hooks may run by the python of a project: the report is still built by the released code."""
+    live = tmp_path / 'data' / 'venvs' / 'current' / 'bin' / 'python'
+    live.parent.mkdir(parents=True)
+    live.write_text('', encoding='utf-8')
+    monkeypatch.setattr(cache.sys, 'prefix', str(tmp_path / 'project'))
+    monkeypatch.setenv('CLAUDE_PLUGIN_DATA', str(tmp_path / 'data'))
+    monkeypatch.delenv('PYTHONPATH', raising=False)
+    calls = []
+    monkeypatch.setattr(subprocess, 'Popen', lambda argv, **kw: calls.append((argv, kw)) or _Child(4242))
+    assert cache.clacoto_stats_cache_spawn() is True
+    assert calls[0][0][0] == str(live)
+    assert calls[0][1]['env']['PYTHONPATH'] == ''
 
 
 def test_spawn_never_twice_while_the_lock_is_fresh(report, monkeypatch):
