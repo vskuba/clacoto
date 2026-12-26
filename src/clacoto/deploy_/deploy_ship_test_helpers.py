@@ -51,7 +51,9 @@ def _release_mark_off(monkeypatch):
 @pytest.fixture(autouse=True)
 def _fake_release_env(tmp_path, monkeypatch):
     """A fake versioned-environment adapter: no real venv, home, plugin or service is built."""
-    _FAKE_RELEASE_FLAGS.update(build_fail=False, switch_fail=False, probe_red=False, live_red=False)
+    # monkeypatch puts the flags back after the test: the next one may have no such fixture
+    for name in _FAKE_RELEASE_FLAGS:
+        monkeypatch.setitem(_FAKE_RELEASE_FLAGS, name, False)
 
     def build(data_dir, release, timeout=None):
         if _FAKE_RELEASE_FLAGS['build_fail']:
