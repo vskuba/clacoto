@@ -1,5 +1,6 @@
 """Tests for `deploy_lekalo14`: every run of the check leaves one event with what it found."""
 import ast
+import subprocess
 from pathlib import Path
 
 from clacoto.clacoto import clacoto_journal
@@ -42,6 +43,42 @@ def test_a_failure_without_a_line_is_one_error(tmp_path, monkeypatch):
     seen = _answers(tmp_path, monkeypatch, 'no answer', 1)
     deploy_lekalo14.deploy_lekalo14_run(tmp_path, 'land')
     assert (seen[0][1]['ok'], seen[0][1]['errors']) == (False, 1)
+
+
+def test_a_connected_project_is_judged_once_per_state(tmp_path, monkeypatch):
+    """The same files are not judged again; a changed file is, and a folder without patterns never."""
+    root, plain = tmp_path / 'shop', tmp_path / 'plain'
+    (root / '.lekalo14').mkdir(parents=True)
+    plain.mkdir()
+    (root / '.lekalo14/patterns.yaml').write_text('', encoding='utf-8')
+    for args in (('init', '-q'), ('add', '-A'), ('-c', 'user.name=a', '-c', 'user.email=a@b.c', 'commit', '-qm', 'one')):
+        subprocess.run(('git', *args), cwd=root, check=True)
+    seen = _answers(tmp_path, monkeypatch, 'OK      1 files, 1 patterns, 0 validators, 0.1 s', 0)
+    monkeypatch.setattr(deploy_lekalo14, 'clacoto_journal_events', lambda kind: [{'payload': one} for _kind, one in seen])
+    judge = lambda: deploy_lekalo14.deploy_lekalo14_report([root, plain])  # noqa: E731
+    assert (judge(), judge()) == ([str(root)], [])
+    (root / 'new.py').write_text('x = 1', encoding='utf-8')
+    assert (judge(), judge()) == ([str(root)], [])
+    (root / '.lekalo14/patterns.yaml').write_text('a: 1', encoding='utf-8')
+    assert (judge(), judge()) == ([str(root)], [])
+    assert [(one['repo'], one['stage'], one['ok']) for _kind, one in seen] == [('shop', 'report', True)] * 3
+
+
+def test_a_project_whose_check_hangs_does_not_hold_the_report(tmp_path, monkeypatch, capsys):
+    """The report goes on without the numbers of that project."""
+    root = tmp_path / 'shop'
+    (root / '.lekalo14').mkdir(parents=True)
+    (root / '.lekalo14/patterns.yaml').write_text('', encoding='utf-8')
+    seen = _answers(tmp_path, monkeypatch, '', 0)
+    monkeypatch.setattr(deploy_lekalo14, 'clacoto_journal_events', lambda kind: [])
+    monkeypatch.setattr(deploy_lekalo14, '_state', lambda root: 'now')
+
+    def hang(*_args, **_rest):
+        raise subprocess.TimeoutExpired('lekalo14', 60)
+
+    monkeypatch.setattr(deploy_lekalo14, 'deploy_lekalo14_run', hang)
+    assert deploy_lekalo14.deploy_lekalo14_report([root]) == [] and not seen
+    assert 'lekalo14 check of shop' in capsys.readouterr().err
 
 
 def test_neither_hooks_nor_test_runs_start_the_check():

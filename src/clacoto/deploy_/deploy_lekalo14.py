@@ -1,7 +1,8 @@
 """One run of `lekalo14 check` over a repository, with one journal event per run.
 
 `lekalo14` is a check of its own: it runs before the tests of a landing (`deploy_precheck`) and before a
-release (`deploy_ship`), never inside a test run and never from a hook. Both callers start it here, so
+release (`deploy_ship`), never inside a test run and never from a hook. A connected project that is not
+released this way is judged when the statistics are collected, once per state of its files. All start it here, so
 every run is counted the same way: the repository, the stage, the result, the faults per rule.
 
 The lock is closed (`release.lost_rules` = `stop`, the default) or open (`show`). While it is open a
@@ -14,21 +15,24 @@ repository must never stand in for the checker.
 Search: open or close the lekalo14 lock, lost rules shown only, run lekalo14 check, record a lekalo14 run, how many lekalo14 runs and errors.
 Documentation: deploy_precheck
 """
+import hashlib
 import os
 import re
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 
-from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_journal_events
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from clacoto_tools.config_.config_setting import config_setting_get
 
 DEPLOY_LEKALO14_KIND = 'lekalo14.check'
 DEPLOY_LEKALO14_SETTING = 'release.lost_rules'
 DEPLOY_LEKALO14_BASES = 'pattern_lock'
+DEPLOY_LEKALO14_REPORT_TIMEOUT_S = 60
 _CONSENT = 'LEKALO14_CONSENT='
 # what the check asks to do with one line of a pattern -> how its record begins, the line follows
 _LINE_FAULTS = {'add the line': 'Line is missing: ', 'remove the line': 'Line is forbidden: '}
@@ -61,23 +65,57 @@ def deploy_lekalo14_command() -> Path | None:
     return command if command.is_file() else None
 
 
-def deploy_lekalo14_run(root, stage: str, *args, open_since: str = '') -> subprocess.CompletedProcess:
+def deploy_lekalo14_run(root, stage: str, *args, open_since: str = '', state: str = '',
+                        timeout: float | None = None) -> subprocess.CompletedProcess:
     """Run `lekalo14 check <root> <args>` and write the run down; the answer is the finished process.
 
     Search: start lekalo14 check of a repository, count a run of the pattern check.
 
     Args:
         root: the repository to judge.
-        stage: who asked — `land` or `release`.
+        stage: who asked — `land`, `check`, `release` or `report`.
         args: more arguments of the command (`--base`, a commit).
         open_since: the day the lock was opened: a run that found only lost rules is written down as passed.
+        state: what the files looked like, for a caller that asks once per state.
+        timeout: seconds before `subprocess.TimeoutExpired`; None waits for the end.
     """
     env = {name: value for name, value in os.environ.items() if name != 'PYTHONPATH'}
     began = time.monotonic()
     done = subprocess.run([str(deploy_lekalo14_command()), 'check', str(root), *args], cwd=str(root), env=env,
-                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
-    _record(Path(root), stage, done, time.monotonic() - began, open_since)
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,
+                          timeout=timeout)
+    _record(Path(root), stage, done, time.monotonic() - began, open_since, state)
     return done
+
+
+def deploy_lekalo14_report(roots) -> list:
+    """Judge every project of `roots` whose files changed since its last run here; return the folders judged.
+
+    Search: check connected projects with lekalo14 for the statistics, lekalo14 run of a project without a release.
+
+    Only a project with `.lekalo14/patterns.yaml` is judged. The report never waits for it longer than
+    `DEPLOY_LEKALO14_REPORT_TIMEOUT_S`, and a check that cannot start leaves the former numbers.
+    """
+    roots = [Path(root) for root in roots if (Path(root) / '.lekalo14/patterns.yaml').is_file()]
+    if not roots or not deploy_lekalo14_command():
+        return []
+    seen = {}
+    for event in clacoto_journal_events(DEPLOY_LEKALO14_KIND):
+        payload = event.get('payload') or {}
+        if payload.get('state'):
+            seen[payload.get('root')] = payload['state']
+    judged = []
+    for root in roots:
+        state = _state(root)
+        if not state or seen.get(str(root)) == state:
+            continue
+        try:
+            deploy_lekalo14_run(root, 'report', state=state, timeout=DEPLOY_LEKALO14_REPORT_TIMEOUT_S)
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f'lekalo14 check of {root.name}: {error}', file=sys.stderr, flush=True)
+            continue
+        judged.append(str(root))
+    return judged
 
 
 def deploy_lekalo14_lock(root, data_dir, repo_name: str, live: str, release: str, stage: str = 'release'):
@@ -147,7 +185,23 @@ def _only_lost(done) -> bool:
     return done.returncode != 0 and _CONSENT in done.stdout + done.stderr and not deploy_lekalo14_faults(done.stdout)
 
 
-def _record(root: Path, stage: str, done, seconds: float, open_since: str = '') -> None:
+def _state(root: Path) -> str:
+    """One short word for the commit, every change on top of it and the checker; '' — not a git folder."""
+    head = config_root_git(str(root), 'rev-parse', 'HEAD')
+    if not head:
+        return ''
+    parts = [metadata.version('lekalo14'), head]
+    changed = config_root_git(str(root), 'diff', 'HEAD', '--name-only').splitlines()
+    for name in changed + config_root_git(str(root), 'ls-files', '--others', '--exclude-standard').splitlines():
+        try:
+            fact = (root / name).stat()
+            parts.append(f'{name}|{fact.st_size}|{fact.st_mtime_ns}')
+        except OSError:                  # deleted, or a name git writes in quotes
+            parts.append(name)
+    return hashlib.sha256('\0'.join(parts).encode('utf-8', 'replace')).hexdigest()[:16]
+
+
+def _record(root: Path, stage: str, done, seconds: float, open_since: str = '', state: str = '') -> None:
     """The event of one run, filed under the main checkout; a failed write never breaks the check."""
     try:
         faults = deploy_lekalo14_faults(done.stdout)
@@ -165,7 +219,7 @@ def _record(root: Path, stage: str, done, seconds: float, open_since: str = '') 
             'repo': main.name, 'root': str(main), 'stage': stage, 'ok': passed or done.returncode == 0,
             'seconds': round(seconds, 2), 'by_rule': rules,
             'errors': len(faults) if passed or done.returncode == 0 or faults else 1,
-            **({'open_since': open_since} if passed else {}), **counts},
+            **({'open_since': open_since} if passed else {}), **({'state': state} if state else {}), **counts},
             project=main.name)
     except Exception:                    # noqa: BLE001 — the record must not break the check
         pass

@@ -127,7 +127,8 @@ dependency never blocks a land. Machine rules run in `deploy_ship`, not here.
 
 **`lekalo14` is a check of its own.** `deploy_lekalo14` starts the installed command for the landing (stage
 `land`) and for the release (stage `release`, called by `deploy_ship`), before the tests and never from a hook or a
-test run. Every run leaves one `lekalo14.check` event: the repository, the stage, the result, the seconds, the
+test run. A connected project has no such release: `deploy_lekalo14_report` judges it when the statistics are
+collected (stage `report`), once per state of its files. Every run leaves one `lekalo14.check` event: the repository, the stage, the result, the seconds, the
 faults per rule and the numbers of the report (files, patterns, validators, rules, lost).
 The lock of a release, closed or open, is `deploy_lekalo14_lock` in the same module ([deploy_ship.md](deploy_ship.md)).
 
@@ -292,10 +293,10 @@ record: its key is the repository and the tree of `HEAD`.
   `clacoto-tools/docs/tool/js_check.md` — individual checks in detail
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f714d85b
+page          04849ec3
 deploy_conflict 423c44fe
 deploy_hooks  3c1f0d03
-deploy_lekalo14 5053f63e  unverified
+deploy_lekalo14 134ce12c  unverified
 deploy_lock   45723047
 deploy_plugin 4495cf9b
 deploy_precheck 4fc5b0b0

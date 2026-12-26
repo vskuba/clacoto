@@ -61,6 +61,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_legacy,
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
+from clacoto.deploy_.deploy_lekalo14 import deploy_lekalo14_report
 from clacoto.docs_.docs_about import DOCS_ABOUT_PAGE, docs_about_packaged
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
@@ -1087,6 +1088,7 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
             raise RuntimeError('stats refresh is already running')
     try:
         with _tool_stats_machine_scope():
+            deploy_lekalo14_report(row['root'] for row in _tool_stats_project_roots())
             model = tool_stats_model(days=TOOL_STATS_WINDOW_DAYS,
                                      interval=interval or TOOL_STATS_DEFAULT_INTERVAL,
                                      since=since, until=until, now=now, record_coverage=True)
