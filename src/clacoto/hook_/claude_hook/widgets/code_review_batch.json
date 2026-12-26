@@ -21,5 +21,6 @@
     "typo": "python -m acme.tool_.tool_typo --cyrillic",
     "overengineering": "python -m acme.code_.code_overengineering <files>"
   },
-  "rules": "docs/rule/code.md"
+  "rules": "docs/rule/code.md",
+  "color": true
 }

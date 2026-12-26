@@ -1,5 +1,6 @@
 {
   "func": "claude_hook_gate_code_review",
   "error": "RuntimeError: sample failure",
-  "kind": "crash"
+  "kind": "crash",
+  "color": true
 }
