@@ -221,6 +221,7 @@ from clacoto.deploy_.deploy_matrix import (deploy_matrix_deps, deploy_matrix_dep
                                              deploy_matrix_downstream_run)
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
+from clacoto.pipeline_.pipeline_step_land import _land
 from clacoto.pipeline_.pipeline_step_bump import _bump, _bump_release_events, _landed_packages
 from clacoto.pipeline_.pipeline_step_verdict import _verdict
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_gc, deploy_workdirs_guard,
@@ -1691,28 +1692,6 @@ def _identity(res: dict, profile: dict) -> None:
     deploy_command_step_row(res, 'identity', started, 'ok', f'{len(new)} commit(s) carry {email}')
 
 
-def _land(res: dict, main: Path, base_tip: str) -> None:
-    """Fast-forward the default branch of the MAIN checkout — only when it is safe.
-
-    Dirty means TRACKED changes only: an ff-only merge does not touch untracked files
-    (another session's notes, a stray worktree directory), and git itself refuses the
-    merge when an untracked file would be overwritten.
-    """
-    started = time.monotonic()
-    if git_command_ask(main, 'status', '--porcelain', '--untracked-files=no'):
-        raise RuntimeError(f'the main checkout {main} is dirty (tracked changes) — refusing to land')
-    here = git_ref_branch(main)
-    if here != res['default']:
-        raise RuntimeError(f'the main checkout is on {here!r}, not {res["default"]!r} — refusing to land')
-    now = git_ref_rev_parse(main, res['default'])
-    if now != base_tip:
-        raise RuntimeError(f'{res["default"]} moved during the run '
-                           f'({base_tip[:12]} -> {now[:12]}) — refusing to land')
-    git_ref_fast_forward(main, res['branch'])
-    res['head'] = git_ref_rev_parse(main, 'HEAD')
-    ahead = res.get('ahead') or []
-    detail = (f'landed {len(ahead)} commit(s): ' + '; '.join(ahead) + '; ' if ahead else 'landed; ')
-    deploy_command_step_row(res, 'land', started, 'ok', f'{detail}HEAD {res["head"][:12]}')
 
 
 

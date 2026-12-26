@@ -22,6 +22,7 @@ import pytest
 import clacoto.deploy_.deploy_integrate as di
 import clacoto.deploy_.deploy_command as dc
 from clacoto.pipeline_ import pipeline_step_bump as bump_step
+from clacoto.pipeline_ import pipeline_step_land as land_step
 from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_ import deploy_workdirs as wd
 from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
@@ -1158,7 +1159,7 @@ def test_land_refuses_a_default_branch_that_moved(tmp_path):
 
     moved = {'default': 'master', 'branch': res['branch'], 'steps': [], 'head': ''}
     with pytest.raises(RuntimeError, match='moved during the run'):
-        di._land(moved, repo, stale)
+        land_step._land(moved, repo, stale)
     assert config_root_git(repo, 'rev-parse', 'master') != stale
 
 
