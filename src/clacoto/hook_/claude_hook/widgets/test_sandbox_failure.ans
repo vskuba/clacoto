@@ -1,1 +1,2 @@
-clacoto hook claude_hook_gate_test_sandbox skipped due to its own breakage: RuntimeError: sample failure
+[0m[1m[38;5;208mHOOK[0m  [0m[1m[38;5;16m[48;5;220m[BROKEN][0m  [0m[1m[38;5;231m"test_sandbox"[0m
+[0m[2m[38;5;245mthe check was skipped: RuntimeError[0m

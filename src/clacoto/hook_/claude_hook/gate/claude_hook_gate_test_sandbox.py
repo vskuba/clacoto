@@ -105,9 +105,10 @@ def claude_hook_gate_test_sandbox(event: dict) -> dict:
 
     if verdict['block']:
         from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
         clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_test_sandbox_widget(verdict).state)
-        return {'permissionDecision': 'deny',
-                'permissionDecisionReason': claude_hook_gate_test_sandbox_format(verdict)}
+        return claude_hook_gate_answer('PreToolUse', claude_hook_gate_test_sandbox_widget(verdict),
+                                       claude_hook_gate_test_sandbox_format(verdict))
 
     return {}
 
@@ -171,12 +172,33 @@ def claude_hook_gate_test_sandbox_runs(command) -> bool:
 
 
 def claude_hook_gate_test_sandbox_widget(verdict) -> 'Widget':
-    """The sandbox note as a widget: the warning, the wrapper command, and the opt-out.
+    """The sandbox note as the three-line message: `TESTS [STOPPED] "pytest"`.
 
-    Search: test sandbox widget, wrapper note parts without colour
+    Search: test sandbox widget, three-line message, wrapper note look
 
-    The wording is the one the note always carried. The widget modules are
-    imported here, not at the top, so a silent gate imports no more than before.
+    The person sees the three lines; the full note for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent gate imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        return claude_hook_gate_failure_widget(verdict)
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    return widget_message('TESTS', 'STOPPED', 'bad', 'pytest',
+                          'the run is outside the sandbox',
+                          'python -m clacoto_tools.tests_.tests_sandbox -- pytest …',
+                          state='plain')
+
+
+def _claude_hook_gate_test_sandbox_agent_widget(verdict) -> 'Widget':
+    """The sandbox note as the agent's text: the warning, the wrapper command, and the opt-out.
+
+    The wording is the one the note always carried, drawn plain by `*_format`.
     """
     from clacoto.widget_.widget import Command, Gap, Text, Widget
 
@@ -209,7 +231,7 @@ def claude_hook_gate_test_sandbox_format(verdict) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_test_sandbox_widget(verdict))
+    return widget_plain(_claude_hook_gate_test_sandbox_agent_widget(verdict))
 
 
 def _tests_sandbox_segment_runs(segment) -> bool:
