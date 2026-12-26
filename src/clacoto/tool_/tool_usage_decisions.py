@@ -244,7 +244,10 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
     the shared layer — the one root resolver `tool_find_roots` (extra=`root` when the caller
     names one). `root` is a project root or a tool root: a project root expands to its real
     tool directories (`.clacoto/tools` first), so the project's tools reach the gate too.
-    Records fold to one row per module, the first record's summary riding.
+    A `root` that is the home folder is the machine-wide report: its extra floors are the
+    tool directories of the registered projects (`_tool_stats_project_roots`), and the home
+    folder itself is never walked. Records fold to one row per module, the first record's
+    summary riding.
 
     Returns:
         list: `[{'module', 'summary', 'path', 'project_owned', 'same_project'}]`; empty — the
@@ -258,7 +261,16 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
 
     extra = None
     if root:
-        extra = [str(one) for one in clacoto_tool_dirs(root)] or [root]
+        if Path(root).resolve() == Path.home().resolve():
+            from clacoto.tool_.tool_stats_base import _tool_stats_project_roots
+            floors = []
+            for row in _tool_stats_project_roots():
+                floors.extend(str(one) for one in clacoto_tool_dirs(row.get('root') or ''))
+            # The home is never walked; with no registered project the null device keeps the
+            # resolver from falling back to its cwd auto-root.
+            extra = floors or [os.devnull]
+        else:
+            extra = [str(one) for one in clacoto_tool_dirs(root)] or [root]
     try:
         bases, _skipped = tool_find_roots(extra=extra)
     except Exception:  # noqa: BLE001 — an unresolvable catalog leaves the report ungated
