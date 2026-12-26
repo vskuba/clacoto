@@ -1,15 +1,3 @@
-The write is cancelled by the checkpoint of the common layer — one time only.
-
-Looks like this is already done:
-
-  3: parser = argparse.ArgumentParser()
-    → src/acme/tool_/acme_argv.py:acme_argv_parse
-       Parse the command arguments with one shared helper.
-
-⚠ These are candidates, not a verdict: whether one fits is up to you.
-
-What to do: read the docstring of a fitting candidate in full (half of the
-"wrong ones" turn out to be the right ones) and either take it or repeat the write — the second
-attempt passes. Nothing fitting — ask in words:
-    cct find "<what you are doing>"
-    python -m acme.tool_.tool_find_steps "<step>, then <step>; otherwise <step>"
+[0m[1m[38;5;208mTOOL EXISTS[0m  [0m[1m[38;5;16m[48;5;211m[STOPPED ONCE][0m  [0m[1m[38;5;231m"acme_argv_parse"[0m
+[0m[2m[38;5;245mlooks like this is already written[0m
+[38;5;75m→ read it, or repeat the write[0m

@@ -103,9 +103,10 @@ def claude_hook_gate_tool_exists_check(event: dict) -> dict:
     verdict = {**verdict, 'find_cmd': project_find_cmd(),
                'exec_cmd': project_exec('clacoto.tool_.tool_find_steps')}
     from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_stage
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_answer
     clacoto_hook_widgets_stage(__name__, verdict, claude_hook_gate_tool_exists_check_widget(verdict).state)
-    return {'permissionDecision': 'deny',
-            'permissionDecisionReason': claude_hook_gate_tool_exists_check_format(verdict)}
+    return claude_hook_gate_answer('PreToolUse', claude_hook_gate_tool_exists_check_widget(verdict),
+                                   claude_hook_gate_tool_exists_check_format(verdict))
 
 
 def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=None) -> dict:
@@ -166,13 +167,39 @@ def claude_hook_gate_tool_exists_check_verdict(path, code, seen_path=None, now=N
 
 
 def claude_hook_gate_tool_exists_check_widget(verdict) -> 'Widget':
-    """The duplication remark as a widget: the candidate block and the what-to-do as parts.
+    """The duplication remark as the three-line message: `TOOL EXISTS [STOPPED ONCE] "<tool>"`.
 
-    Search: tool exists widget, candidate note parts without colour
+    Search: tool exists widget, three-line message, candidate note look
+
+    The person sees the three lines; the full note for the agent is the
+    `_agent_widget` below. The widget modules are imported here, not at the
+    top, so a silent checkpoint imports no more than before.
+    """
+    from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+    from clacoto.widget_.widget import Widget
+    from clacoto.widget_.widget_message import widget_message
+
+    verdict = verdict or {}
+    if verdict.get('func'):
+        return claude_hook_gate_failure_widget(verdict)
+    if not verdict.get('block'):
+        return Widget(state='silent', parts=())
+    found = verdict.get('found') or []
+    name = ''
+    if found and isinstance(found[0], dict):
+        tools = found[0].get('tools') or []
+        if tools and isinstance(tools[0], dict):
+            name = str(tools[0].get('name') or '')
+    return widget_message('TOOL EXISTS', 'STOPPED ONCE', 'bad', name or 'a ready tool',
+                          'looks like this is already written',
+                          'read it, or repeat the write', state='candidates')
+
+
+def _claude_hook_gate_tool_exists_check_agent_widget(verdict) -> 'Widget':
+    """The duplication remark as the agent's text: the candidate block and the what-to-do.
 
     The wording is the one the remark always carried — the candidate block is the
-    one `tool_instead_format` draws in words, as parts now. The widget modules are
-    imported here, not at the top, so a silent checkpoint imports no more than before.
+    one `tool_instead_format` draws in words, as parts now.
     """
     from clacoto.widget_.widget import Command, Gap, Text, Widget
 
@@ -224,7 +251,7 @@ def claude_hook_gate_tool_exists_check_format(verdict) -> str:
     """
     from clacoto.widget_.widget_plain import widget_plain    # the draw: at call time
 
-    return widget_plain(claude_hook_gate_tool_exists_check_widget(verdict))
+    return widget_plain(_claude_hook_gate_tool_exists_check_agent_widget(verdict))
 
 
 @lru_cache(maxsize=1)

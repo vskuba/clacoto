@@ -14,5 +14,6 @@
     }
   ],
   "find_cmd": "cct find",
-  "exec_cmd": "python -m acme.tool_.tool_find_steps"
+  "exec_cmd": "python -m acme.tool_.tool_find_steps",
+  "color": true
 }
