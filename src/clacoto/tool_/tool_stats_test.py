@@ -316,6 +316,20 @@ def test_refresh_reuses_another_refreshers_model(tmp_path, monkeypatch):
     assert calls == []                                      # no second collection ran
 
 
+def test_refresh_does_not_reuse_the_model_of_another_release(tmp_path, monkeypatch):
+    """A refresh that began before a release ends after it: the new release waits for the lock and collects itself."""
+    calls = []
+    _cache_home(tmp_path, monkeypatch, calls)
+    from clacoto.tool_ import tool_stats as stats
+    locks = iter([False, True])
+    monkeypatch.setattr(stats, 'clacoto_stats_cache_lock_acquire', lambda *a, **k: next(locks))
+    monkeypatch.setattr(stats, 'clacoto_stats_cache_lock_fresh', lambda *a, **k: False)
+    old = {**_model(tmp_path), 'built_by': '0.0.1'}
+    monkeypatch.setattr(stats, 'tool_stats_cached_model', lambda *a, **k: old)
+    assert tool_stats_refresh() is not old
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize('late', [False, True])
 def test_a_spawned_refresh_does_not_wait_for_itself(tmp_path, monkeypatch, late):
     """The spawn hands the child a lock with the child's own pid, at once or a moment later: it collects."""

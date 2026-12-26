@@ -85,7 +85,7 @@ broken page.
 
 A normal `cct stats` answers from the stable cache when it is fresh and recomputes in the
 foreground when it is stale (waiting for a concurrent refresher's model rather than building a
-second copy); the background refresh is started by the prompt tick, not by the command.
+second copy, unless another release built it: `built_by`); the background refresh is started by the prompt tick, not by the command.
 `--refresh` forces the foreground recompute. A filtered request (`--project`,
 `--root`, `--days`, `--hide-queries`, `all`) takes the fresh-collect path and never touches the
 cache. A stale lock is recovered; a lock naming a dead process is stale. A missing or broken renderer is a message, not a
@@ -122,6 +122,6 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stats_r
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d28506b1
+page          e44596ee
 tool_stats_base 99baa6e6
 -->

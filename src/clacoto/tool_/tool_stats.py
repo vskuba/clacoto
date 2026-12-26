@@ -45,6 +45,7 @@ import re
 import subprocess
 import sys
 import time
+from importlib import metadata
 from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -811,6 +812,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     windows = tool_stats_base_windows(day_list, hour_slots, now)
     return {
         'version': TOOL_STATS_MODEL_VERSION,
+        'built_by': _tool_stats_built_by(),
         # The hour slots of the last TOOL_STATS_HOUR_BUCKETS h (model 21): sorted hour keys the
         # sections may carry buckets under — the 24 h view's time axis, DST-safe by construction
         # (a repeated wall hour stands once, a skipped one never appears).
@@ -1070,19 +1072,19 @@ def tool_stats_refresh(interval: str = '', since: str = '', until: str = '',
         # over the same transcripts (the memory blow-up when two refreshes overlap), then reuse it.
         deadline = time.time() + TOOL_STATS_REFRESH_WAIT_S
         while True:
-            model = tool_stats_cached_model(now)
+            model = _tool_stats_own_model(now)
             if model is not None:
                 return model
             if clacoto_stats_cache_lock_own() or not clacoto_stats_cache_lock_fresh():
                 break                    # the spawn has just written our pid, or the owner is gone
             if time.time() >= deadline:
-                model = tool_stats_cached_model(now)
+                model = _tool_stats_own_model(now)
                 if model is not None:
                     return model
                 raise RuntimeError('stats refresh is already running')
             time.sleep(0.5)
         if not clacoto_stats_cache_lock_own() and not clacoto_stats_cache_lock_acquire():
-            model = tool_stats_cached_model(now)
+            model = _tool_stats_own_model(now)
             if model is not None:
                 return model
             raise RuntimeError('stats refresh is already running')
@@ -1441,6 +1443,21 @@ def tool_stats_kpi_value(model: dict, section_id: str, widget: dict, days: list,
                     return value
         return None
     return value
+
+
+def _tool_stats_built_by() -> str:
+    """The release of this code; '' — it runs from a checkout that was never installed."""
+    try:
+        return metadata.version('clacoto')
+    except metadata.PackageNotFoundError:
+        return ''
+
+
+def _tool_stats_own_model(now: float = 0.0) -> dict | None:
+    """The cached model when this very release built it: a refresh that began before a release ends after it,
+    and its report lacks whatever the new release counts."""
+    model = tool_stats_cached_model(now)
+    return model if model and model.get('built_by') == _tool_stats_built_by() else None
 
 
 def _tool_stats_acquire(*, refresh=False, interval='', since='', until='', project='', root='',
