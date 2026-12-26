@@ -198,8 +198,8 @@ def claude_hook_recipe_show_widget(payload: dict) -> 'Widget':
 
     payload = payload or {}
     if payload.get('func'):
-        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
-        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+        return claude_hook_gate_failure_widget(payload)
     shown = [record for record in (payload.get('shown') or []) if isinstance(record, dict)]
     if not shown:
         return Widget(state='silent', parts=())

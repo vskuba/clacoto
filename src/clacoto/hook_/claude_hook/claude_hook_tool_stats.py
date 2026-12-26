@@ -106,8 +106,8 @@ def claude_hook_tool_stats_widget(payload) -> 'Widget':
 
     payload = payload or {}
     if payload.get('func'):
-        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_failure_format
-        return Widget(state='failure', parts=[Text(text=clacoto_hook_widgets_failure_format(payload))])
+        from clacoto.hook_.claude_hook.gate.claude_hook_gate_answer import claude_hook_gate_failure_widget
+        return claude_hook_gate_failure_widget(payload)
     if not payload.get('stats') and not payload.get('suffix'):
         return Widget(state='silent', parts=())
     from clacoto.tool_.tool_stats import tool_stats_report    # the layer: at call time
