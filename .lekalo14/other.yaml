@@ -7,7 +7,6 @@ other:
   description: A file that is none of the entities above
   files:
     - ".clacoto/.gitignore"
-    - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/**"
     - "clacoto-tools/clacoto_tools/opensearch_/logwatch_known.example.txt"
     - "clacoto-tools/clacoto_tools/tests_/tests_face_baseline.txt"
     - "clacoto-tools/clacoto_tools/config_/layout.json"

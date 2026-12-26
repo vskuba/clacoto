@@ -6,6 +6,19 @@ hook_sample:
     - hook_sample_input
     - hook_sample_output
 
+proof_sample:
+  description: One recorded sample of the tests check, before and after a change
+  kind: custom
+  patterns:
+    - proof_sample_base
+    - proof_sample_base_test
+    - proof_sample_head
+    - proof_sample_head_test
+    - proof_sample_head_fixture?
+    - proof_sample_answer
+    - proof_sample_only?
+    - proof_sample_subject?
+
 registry:
   description: What one package registers in the core, the core knows no package by name
   kind: registry

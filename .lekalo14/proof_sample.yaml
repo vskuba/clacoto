@@ -1,0 +1,61 @@
+# A sample of the tests check: a small repository before and after a change, with the recorded answer.
+proof_sample_base:
+  description: The code of one sample before the change
+  files: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/base/calc.py"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/calc.py"}
+
+
+proof_sample_base_test:
+  description: The test of one sample before the change
+  files:
+    - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/base/calc_test.py"
+    - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/base/test_calc.py"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/base/calc.py"}
+
+
+proof_sample_head:
+  description: The code of one sample after the change
+  files: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/calc.py"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/base/calc.py"}
+
+
+proof_sample_head_test:
+  description: The test of one sample after the change
+  files:
+    - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/calc_test.py"
+    - "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/test_calc.py"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/calc.py"}
+
+
+proof_sample_head_fixture:
+  description: The shared fixtures of the test after the change
+  files: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/conftest.py"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/calc.py"}
+
+
+proof_sample_answer:
+  description: The answer the tests check must print for this sample, line for line
+  files: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/expected.txt"
+  anywhere:
+    contain: "findings: * (lines: *, revert: *, weakened: *"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/head/calc.py"}
+
+
+proof_sample_only:
+  description: The one check a sample runs, when it does not run all of them
+  files: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/only.txt"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/expected.txt"}
+
+
+proof_sample_subject:
+  description: The commit subject of a sample, when the check reads it
+  files: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/subject.txt"
+  validators:
+    - internal.file_exists: {path: "clacoto-tools/clacoto_tools/tests_/tests_proof_samples/{sample}/expected.txt"}
