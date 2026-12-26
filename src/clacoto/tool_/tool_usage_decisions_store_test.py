@@ -9,7 +9,7 @@ import json
 import multiprocessing
 
 from clacoto.tool_ import tool_usage_decisions as decisions
-from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide)
+from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_decide
 from clacoto.tool_.tool_usage_decisions_store import (
     TOOL_USAGE_DECISIONS_STATE_SCHEMA, TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY,
     tool_usage_decisions_store_migrate_state, tool_usage_decisions_store_state_change,
@@ -165,9 +165,10 @@ def test_decide_failed_save_gives_ok_false(tmp_path):
     """A decide whose save fails answers ok: False with an error, not a silent ok: True."""
     blocker = tmp_path / 'blocker'
     blocker.write_text('not a directory', encoding='utf-8')
-    report = _report(_weak_pair())
-    decision = report['decisions'][0]
-    result = tool_usage_decisions_decide(decision['id'], 'accept',
+    report = {'generated': NOW,
+              'decisions': [{'id': 'abc123abc123', 'weight': 1.0}],
+              'ready_to_close': [], 'settled': []}
+    result = tool_usage_decisions_decide('abc123abc123', 'accept',
                                          path=str(blocker / 'decisions.json'), report=report)
     assert result['ok'] is False and 'error' in result
 
@@ -201,20 +202,3 @@ def _write_batch(worker: int, path: str, count: int) -> None:
         result = tool_usage_decisions_store_state_change(entry_id, build, path)
         assert 'error' not in result, result
 
-
-def _find(t, query, project='alpha', session='s1', hits=(), best=0.0):
-    return {'t': t, 'kind': 'find', 'project': project, 'session': session,
-            'cwd': f'/tmp/{project}', 'query': query, 'hits': list(hits), 'n': len(hits),
-            'best': best, 'weak': True}
-
-
-def _weak_pair():
-    return [_find(NOW - 3 * DAY, 'send a fax to email', session='s1'),
-            _find(NOW - 2 * DAY, 'fax to email', session='s2')]
-
-
-def _report(events, **kw):
-    kw.setdefault('now', NOW)
-    kw.setdefault('days', 0)
-    kw.setdefault('search', lambda query, limit: [])
-    return tool_usage_decisions(events, [], [], **kw)
