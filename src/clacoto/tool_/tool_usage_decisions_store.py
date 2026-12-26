@@ -12,7 +12,7 @@ and re-exports the public functions, so no caller and no add-on changes.
 A read never rewrites: a missing file reads as `{}`, a broken one too (the pending and
 hook readers stay cheap and failure-soft). A write migrates a legacy file first (backed up
 to `<name>.bak`), then lands atomically through `file_write_atomic` at mode 0600, so a
-reader never meets a half-written file. `tool_usage_decisions_state_change` is the write
+reader never meets a half-written file. `tool_usage_decisions_store_state_change` is the write
 every answer takes: one `fcntl` side-file lock, read, `build(prior)` makes the new entry,
 atomic write — two processes settling answers concurrently lose nothing.
 """
@@ -32,7 +32,7 @@ TOOL_USAGE_DECISIONS_STATE_SCHEMA = 2
 TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY = '_schema'
 
 
-def tool_usage_decisions_state_path() -> Path:
+def tool_usage_decisions_store_state_path() -> Path:
     """The machine-wide state file; `TOOL_USAGE_DECISIONS_STATE` overrides the default.
 
     Search: machine wide state file path, decisions state location with override, where usage decisions state lives
@@ -40,17 +40,17 @@ def tool_usage_decisions_state_path() -> Path:
     return Path(os.environ.get('TOOL_USAGE_DECISIONS_STATE') or TOOL_USAGE_DECISIONS_STATE)
 
 
-def tool_usage_decisions_state_load(path: str = '') -> dict:
+def tool_usage_decisions_store_state_load(path: str = '') -> dict:
     """The settled-decisions state `{id: {action, note, ts, weight, name, done}}`; empty when absent.
 
     A legacy file (schema 1, no `_schema` key) is returned as it is — the fields the lifecycle
     needs (`action`, `ts`) are already there; the migration to schema 2 happens on the next
-    write (`tool_usage_decisions_state_save`), never on a read. A broken file reads as `{}`:
+    write (`tool_usage_decisions_store_state_save`), never on a read. A broken file reads as `{}`:
     a reader never guesses, the next write decides.
 
     Search: load the decisions state, read settled tool decisions, the decisions state file.
     """
-    target = Path(path) if path else tool_usage_decisions_state_path()
+    target = Path(path) if path else tool_usage_decisions_store_state_path()
     if not target.is_file():
         return {}
     try:
@@ -60,7 +60,7 @@ def tool_usage_decisions_state_load(path: str = '') -> dict:
         return {}
 
 
-def tool_usage_decisions_migrate_state(state: dict) -> dict:
+def tool_usage_decisions_store_migrate_state(state: dict) -> dict:
     """A settled-decisions state normalized to the current schema; ids and actions kept.
 
     Every entry gains the full field set (`action, note, ts, weight, name, done`); an `accept`
@@ -91,7 +91,7 @@ def tool_usage_decisions_migrate_state(state: dict) -> dict:
     return out
 
 
-def tool_usage_decisions_state_save(state: dict, path: str = '') -> bool:
+def tool_usage_decisions_store_state_save(state: dict, path: str = '') -> bool:
     """Write the state file (0600, outside any repo); never throws. True — written.
 
     The state is migrated to the current schema first. A legacy file on disk is backed up to
@@ -100,11 +100,11 @@ def tool_usage_decisions_state_save(state: dict, path: str = '') -> bool:
 
     Search: save the decisions state, write settled decisions, back up the legacy state file.
     """
-    target = Path(path) if path else tool_usage_decisions_state_path()
-    return _write_state(tool_usage_decisions_migrate_state(state), target)
+    target = Path(path) if path else tool_usage_decisions_store_state_path()
+    return _write_state(tool_usage_decisions_store_migrate_state(state), target)
 
 
-def tool_usage_decisions_state_change(entry_id: str, build, path: str = ''):
+def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''):
     """Change one entry under the file lock: read, `build(prior)` makes the entry, write atomically.
 
     Args:
@@ -121,7 +121,7 @@ def tool_usage_decisions_state_change(entry_id: str, build, path: str = ''):
 
     Search: change one decisions state entry, locked read modify write decisions, update a settled decision entry.
     """
-    target = Path(path) if path else tool_usage_decisions_state_path()
+    target = Path(path) if path else tool_usage_decisions_store_state_path()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
@@ -154,7 +154,7 @@ def tool_usage_decisions_state_change(entry_id: str, build, path: str = ''):
             if not isinstance(entry, dict):
                 return {'error': f'build returned {type(entry).__name__} for {entry_id}'}
             state[entry_id] = entry
-            migrated = tool_usage_decisions_migrate_state(state)
+            migrated = tool_usage_decisions_store_migrate_state(state)
             if not _write_state(migrated, target):
                 return {'error': f'cannot write {target}'}
             return migrated[entry_id]

@@ -12,8 +12,8 @@ from clacoto.tool_ import tool_usage_decisions as decisions
 from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions, tool_usage_decisions_decide)
 from clacoto.tool_.tool_usage_decisions_store import (
     TOOL_USAGE_DECISIONS_STATE_SCHEMA, TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY,
-    tool_usage_decisions_migrate_state, tool_usage_decisions_state_change,
-    tool_usage_decisions_state_load, tool_usage_decisions_state_save)
+    tool_usage_decisions_store_migrate_state, tool_usage_decisions_store_state_change,
+    tool_usage_decisions_store_state_load, tool_usage_decisions_store_state_save)
 
 NOW = 1_900_000_000
 DAY = 86400
@@ -22,9 +22,9 @@ DAY = 86400
 def test_state_roundtrip(tmp_path):
     """The state loads empty, saves with a schema migration, and loads back with the full field set."""
     state_file = str(tmp_path / 'decisions.json')
-    assert tool_usage_decisions_state_load(state_file) == {}
-    assert tool_usage_decisions_state_save({'x': {'action': 'reject'}}, state_file)
-    state = tool_usage_decisions_state_load(state_file)
+    assert tool_usage_decisions_store_state_load(state_file) == {}
+    assert tool_usage_decisions_store_state_save({'x': {'action': 'reject'}}, state_file)
+    state = tool_usage_decisions_store_state_load(state_file)
     # The write migrates to the current schema: the entry gains the full field set, nothing lost.
     assert state[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] == TOOL_USAGE_DECISIONS_STATE_SCHEMA
     assert state['x'] == {'action': 'reject', 'note': '', 'ts': 0, 'weight': 0.0,
@@ -41,11 +41,11 @@ def test_legacy_state_migrates_with_backup_and_keeps_ids(tmp_path):
     original = json.dumps(legacy, ensure_ascii=False, indent=1)
     state_file.write_text(original, encoding='utf-8')
     # A read never rewrites: the legacy file is returned as it is, no backup appears.
-    loaded = tool_usage_decisions_state_load(str(state_file))
+    loaded = tool_usage_decisions_store_state_load(str(state_file))
     assert loaded == legacy and not state_file.with_name('decisions.json.bak').exists()
     assert state_file.read_text(encoding='utf-8') == original
     # The next write migrates: backup first, ids and actions kept, accept stays accept.
-    assert tool_usage_decisions_state_save(loaded, str(state_file))
+    assert tool_usage_decisions_store_state_save(loaded, str(state_file))
     backup = state_file.with_name('decisions.json.bak')
     assert backup.read_text(encoding='utf-8') == original
     migrated = json.loads(state_file.read_text(encoding='utf-8'))
@@ -57,7 +57,7 @@ def test_legacy_state_migrates_with_backup_and_keeps_ids(tmp_path):
     assert migrated['def456def456']['action'] == 'reject'
     assert migrated['aaa111aaa111']['action'] == 'later'
     # A second write does not touch the backup: it keeps the pre-migration original.
-    tool_usage_decisions_state_save(migrated, str(state_file))
+    tool_usage_decisions_store_state_save(migrated, str(state_file))
     assert backup.read_text(encoding='utf-8') == original
 
 
@@ -65,7 +65,7 @@ def test_migration_normalizes_partial_entries_and_marks_done():
     """Migration fills the full field set, marks done entries, and keeps malformed entries untouched."""
     state = {'x1': {'action': 'done', 'ts': '17'}, 'x2': {'action': 'accept'},
              'x3': 'malformed-kept'}
-    migrated = tool_usage_decisions_migrate_state(state)
+    migrated = tool_usage_decisions_store_migrate_state(state)
     assert migrated['x1'] == {'action': 'done', 'note': '', 'ts': 17, 'weight': 0.0,
                               'name': '', 'done': True}
     assert migrated['x2']['done'] is False and migrated['x2']['ts'] == 0
@@ -76,17 +76,17 @@ def test_migration_normalizes_partial_entries_and_marks_done():
 def test_decisions_module_reexports_the_store(tmp_path):
     """The report module re-exports the store functions, so no caller changes."""
     from clacoto.tool_ import tool_usage_decisions_store as store
-    assert decisions.tool_usage_decisions_state_load is store.tool_usage_decisions_state_load
-    assert decisions.tool_usage_decisions_state_save is store.tool_usage_decisions_state_save
-    assert decisions.tool_usage_decisions_state_path is store.tool_usage_decisions_state_path
-    assert decisions.tool_usage_decisions_migrate_state is store.tool_usage_decisions_migrate_state
+    assert decisions.tool_usage_decisions_state_load is store.tool_usage_decisions_store_state_load
+    assert decisions.tool_usage_decisions_state_save is store.tool_usage_decisions_store_state_save
+    assert decisions.tool_usage_decisions_state_path is store.tool_usage_decisions_store_state_path
+    assert decisions.tool_usage_decisions_migrate_state is store.tool_usage_decisions_store_migrate_state
     assert decisions.TOOL_USAGE_DECISIONS_STATE_SCHEMA == store.TOOL_USAGE_DECISIONS_STATE_SCHEMA
 
 
 def test_state_change_writes_one_entry_and_returns_it(tmp_path):
     """A change under the lock persists one entry, returns what was saved, sees the prior entry."""
     state_file = str(tmp_path / 'decisions.json')
-    assert tool_usage_decisions_state_save({'x': {'action': 'reject', 'ts': 1}}, state_file)
+    assert tool_usage_decisions_store_state_save({'x': {'action': 'reject', 'ts': 1}}, state_file)
     seen = {}
 
     def build(prior):
@@ -94,20 +94,20 @@ def test_state_change_writes_one_entry_and_returns_it(tmp_path):
         return {'action': 'accept', 'note': 'now', 'ts': NOW, 'weight': 2.0,
                 'name': 'demo', 'done': False}
 
-    saved = tool_usage_decisions_state_change('x', build, state_file)
+    saved = tool_usage_decisions_store_state_change('x', build, state_file)
     assert seen['prior'] == {'action': 'reject', 'note': '', 'ts': 1, 'weight': 0.0,
                              'name': '', 'done': False}
     assert saved['action'] == 'accept' and saved['ts'] == NOW and saved['name'] == 'demo'
-    loaded = tool_usage_decisions_state_load(state_file)
+    loaded = tool_usage_decisions_store_state_load(state_file)
     assert loaded['x']['action'] == 'accept' and loaded['x']['done'] is False
 
 
 def test_state_change_no_change_leaves_the_file(tmp_path):
     """A build that returns None writes nothing and answers None."""
     state_file = str(tmp_path / 'decisions.json')
-    assert tool_usage_decisions_state_save({'x': {'action': 'reject'}}, state_file)
+    assert tool_usage_decisions_store_state_save({'x': {'action': 'reject'}}, state_file)
     before = (tmp_path / 'decisions.json').read_bytes()
-    assert tool_usage_decisions_state_change('x', lambda prior: None, state_file) is None
+    assert tool_usage_decisions_store_state_change('x', lambda prior: None, state_file) is None
     assert (tmp_path / 'decisions.json').read_bytes() == before
 
 
@@ -122,7 +122,7 @@ def test_state_change_two_processes_keep_all_answers(tmp_path):
     for worker in workers:
         worker.join()
     assert all(worker.exitcode == 0 for worker in workers)
-    state = tool_usage_decisions_state_load(state_file)
+    state = tool_usage_decisions_store_state_load(state_file)
     assert len(state) - 1 == 80                                    # minus the `_schema` key
     for worker in range(2):
         for index in range(40):
@@ -135,7 +135,7 @@ def test_broken_file_is_never_overwritten(tmp_path):
     """A broken file on disk refuses the answer, names the file, and stays byte for byte."""
     state_file = tmp_path / 'decisions.json'
     state_file.write_bytes(b'{not json')
-    result = tool_usage_decisions_state_change(
+    result = tool_usage_decisions_store_state_change(
         'abc123abc123',
         lambda prior: {'action': 'accept', 'note': '', 'ts': NOW, 'weight': 0.0,
                        'name': '', 'done': False},
@@ -144,7 +144,7 @@ def test_broken_file_is_never_overwritten(tmp_path):
     assert state_file.read_bytes() == b'{not json'
     # A JSON value that is not a state map is refused the same way.
     state_file.write_bytes(b'[1, 2]')
-    result = tool_usage_decisions_state_change('abc123abc123', lambda prior: {}, str(state_file))
+    result = tool_usage_decisions_store_state_change('abc123abc123', lambda prior: {}, str(state_file))
     assert 'error' in result and state_file.read_bytes() == b'[1, 2]'
 
 
@@ -153,7 +153,7 @@ def test_failed_save_answers_an_error(tmp_path):
     blocker = tmp_path / 'blocker'
     blocker.write_text('not a directory', encoding='utf-8')
     state_file = str(blocker / 'decisions.json')
-    result = tool_usage_decisions_state_change(
+    result = tool_usage_decisions_store_state_change(
         'abc123abc123',
         lambda prior: {'action': 'accept', 'note': '', 'ts': NOW, 'weight': 0.0,
                        'name': '', 'done': False},
@@ -174,14 +174,14 @@ def test_decide_failed_save_gives_ok_false(tmp_path):
 
 def test_missing_file_loads_empty(tmp_path):
     """Readers keep today's behaviour on a missing file: `{}`."""
-    assert tool_usage_decisions_state_load(str(tmp_path / 'absent.json')) == {}
+    assert tool_usage_decisions_store_state_load(str(tmp_path / 'absent.json')) == {}
 
 
 def test_verdict_state_reads_through_the_store(tmp_path, monkeypatch):
     """`tool_loop_verdict_decisions_state` reads the store file, not a second copy of the path."""
     from clacoto.tool_.tool_loop_verdict import tool_loop_verdict_decisions_state
     state_file = tmp_path / 'decisions.json'
-    assert tool_usage_decisions_state_save({'x': {'action': 'accept', 'ts': NOW}},
+    assert tool_usage_decisions_store_state_save({'x': {'action': 'accept', 'ts': NOW}},
                                            str(state_file))
     monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(state_file))
     assert tool_loop_verdict_decisions_state()['x']['action'] == 'accept'
@@ -189,7 +189,7 @@ def test_verdict_state_reads_through_the_store(tmp_path, monkeypatch):
 
 def _write_batch(worker: int, path: str, count: int) -> None:
     """One fork child: `count` distinct answers through the locked change, asserting each save."""
-    from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_state_change
+    from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_store_state_change
 
     for index in range(count):
         entry_id = f'w{worker}-{index:02d}'
@@ -198,7 +198,7 @@ def _write_batch(worker: int, path: str, count: int) -> None:
             return {'action': 'accept', 'note': f'answer {worker}/{index}', 'ts': 0,
                     'weight': 1.0, 'name': '', 'done': False}
 
-        result = tool_usage_decisions_state_change(entry_id, build, path)
+        result = tool_usage_decisions_store_state_change(entry_id, build, path)
         assert 'error' not in result, result
 
 

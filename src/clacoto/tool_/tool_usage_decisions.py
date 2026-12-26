@@ -80,11 +80,16 @@ from pathlib import Path
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live,
                                       tool_usage_event_project,
                                       tool_usage_is_crash, tool_usage_name_key, tool_usage_short_map)
+# The state file lives in tool_usage_decisions_store (file-prefixed names there); the
+# present names are re-exported here, so no caller and no add-on changes.
 from clacoto.tool_.tool_usage_decisions_store import (
     TOOL_USAGE_DECISIONS_STATE, TOOL_USAGE_DECISIONS_STATE_SCHEMA,
-    TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY, tool_usage_decisions_migrate_state,
-    tool_usage_decisions_state_change, tool_usage_decisions_state_load,
-    tool_usage_decisions_state_path, tool_usage_decisions_state_save)
+    TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY,
+    tool_usage_decisions_store_migrate_state as tool_usage_decisions_migrate_state,
+    tool_usage_decisions_store_state_change as tool_usage_decisions_state_change,
+    tool_usage_decisions_store_state_load as tool_usage_decisions_state_load,
+    tool_usage_decisions_store_state_path as tool_usage_decisions_state_path,
+    tool_usage_decisions_store_state_save as tool_usage_decisions_state_save)
 
 # The whole-report JSON contract version: a reader checks it before trusting the fields.
 TOOL_USAGE_DECISIONS_VERSION = 1

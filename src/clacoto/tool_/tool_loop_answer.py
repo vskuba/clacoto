@@ -26,7 +26,7 @@ from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
                                                 tool_usage_decisions_signals,
                                                 tool_usage_decisions_state_load,
                                                 tool_usage_decisions_task)
-from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_state_change
+from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_store_state_change
 
 TOOL_LOOP_ANSWER_KIND = 'loop.answer'
 TOOL_LOOP_ANSWER_CHOICES = ('yes', 'later', 'never')
@@ -122,7 +122,7 @@ def tool_loop_answer(decision_id: str, answer: str, report: dict | None = None,
             'done': False,
         }
 
-    saved_entry = tool_usage_decisions_state_change(decision_id, build, path)
+    saved_entry = tool_usage_decisions_store_state_change(decision_id, build, path)
     saved = isinstance(saved_entry, dict) and 'error' not in saved_entry
     if not project:
         try:
