@@ -127,5 +127,5 @@ pattern page links here and does not repeat the rules.
 | tests-started-uniformly | no test command in the profile and no worker or memory literal in a command, conftest or pytest options | deploy_lint:tests_started_uniformly |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          50a6d849
+page          40cdba4b
 -->

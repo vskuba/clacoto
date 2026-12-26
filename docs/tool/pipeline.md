@@ -83,19 +83,19 @@ keeps the shape of the files.
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          14d93620
+page          7e3a8f3f
 pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
-pipeline_step_builder a06c8f4a  unverified
-pipeline_step_checker bbd74561  unverified
+pipeline_step_builder 54abce3b  unverified
+pipeline_step_checker 2f245c9e  unverified
 pipeline_step_cleanup eabf0899  unverified
 pipeline_step_data 15ff701d  unverified
 pipeline_step_environment 706e8f30  unverified
 pipeline_step_landing f65303d1  unverified
-pipeline_step_manifest bc3f93ec  unverified
 pipeline_step_live 64ed1b5b  unverified
 pipeline_step_lock 60d71df8  unverified
+pipeline_step_manifest 4b72f216  unverified
 pipeline_step_publish aa702ffc  unverified
 pipeline_step_restart facfe664  unverified
 pipeline_step_rollback c8285730  unverified
