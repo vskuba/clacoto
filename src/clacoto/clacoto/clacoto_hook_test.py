@@ -71,6 +71,19 @@ def test_merge_joins_context_and_message_first_deny_wins():
     assert merged['decision'] == 'block' and merged['reason'] == 'the first stop'
 
 
+def test_merge_drops_a_later_deny_message_with_its_reason():
+    """Two denies: the later one drops its systemMessage with its reason; the rest stay."""
+    merged = ch.clacoto_hook_answer_merge('PreToolUse', [
+        {'permissionDecision': 'deny', 'permissionDecisionReason': 'first',
+         'systemMessage': 'first message'},
+        {'permissionDecision': 'deny', 'permissionDecisionReason': 'second',
+         'systemMessage': 'second message'},
+        {'systemMessage': 'a show that stopped nothing'}])
+
+    assert merged['hookSpecificOutput']['permissionDecisionReason'] == 'first'
+    assert merged['systemMessage'] == 'first message\na show that stopped nothing'
+
+
 def test_merge_keeps_one_form_pretooluse_denies_inside():
     """One output form per call (#31658): `PreToolUse` carries its deny inside hookSpecificOutput.
 

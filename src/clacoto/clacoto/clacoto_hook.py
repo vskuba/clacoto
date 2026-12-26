@@ -232,13 +232,14 @@ def clacoto_hook_answer_merge(event: str, answers: list) -> dict:
         for piece in (specific.get('additionalContext'), answer.get('additionalContext')):
             if piece:
                 context.append(str(piece))
-        if answer.get('systemMessage'):
+        is_stop = (answer.get('permissionDecision') == 'deny'
+                   or answer.get('decision') == 'block')
+        if answer.get('systemMessage') and not (is_stop and said):
             messages.append(str(answer['systemMessage']))
         updated_input = specific.get('updatedInput') or answer.get('updatedInput')
         if isinstance(updated_input, dict):
             updated.update(updated_input)
-        if not said and (answer.get('permissionDecision') == 'deny'
-                         or answer.get('decision') == 'block'):
+        if not said and is_stop:
             said = str(answer.get('permissionDecisionReason') or answer.get('reason') or '')
 
     out: dict = {}
