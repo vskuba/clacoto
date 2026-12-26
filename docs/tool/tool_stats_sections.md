@@ -273,7 +273,33 @@ id group by it. Failure reasons are the machine codes in `DEPLOY_INTEGRATE_REASO
 change against the previous interval; no target threshold is attached to landing, deploy duration
 or reasoned failures.
 
-## 12. Extensions and privacy
+## 12. Section plugins
+
+A base section is one file of one shape: `src/clacoto/tool_/section/tool_stats_section_{section}.py`
+carries exactly two public functions — `tool_stats_section_{section}_define(show_queries)` (the
+section definition, moved unchanged from the old `_tool_stats_sections` list) and
+`tool_stats_section_{section}_collect(run)` (writes the section's numbers into `run.data` and
+`run.items` from the present collectors). A section never imports another section; a day-only
+behaviour is decided inside the section from `run.hourly`. The one list naming every section in
+report order is `TOOL_STATS_SECTIONS` in `tool_stats_section_list.py`; `tool_stats.py` prepares the
+inputs, runs the shared row preparation once, walks the list twice (day pass, then the rolling-hour
+pass over the same collectors with `bucket_key` set), merges the hour buckets, caps the items and
+adds the extension sections — it knows no section by name. A new base section is a new file plus
+one line in the list.
+
+The shared inputs of one pass are the `StatsRun` dataclass in `tool_stats_section.py` (fields only:
+journal, events, recipes, misses, data, items, now, since, days, root, project, show_queries,
+catalog, aliases, outcome_map, retro_records and the paths and prepared helpers). The shared
+event and journal bucketing (`_tool_stats_buckets`, `_tool_stats_journal_buckets`) lives in
+`tool_stats_section_rows.py` and runs once per pass, before the list: overview, tools, search,
+hooks and deploy read those buckets. The tokens feed is not a section — it is collected after the
+rows prep and before the section list. Section-owned finishing steps (tool use meta, retro
+decisions, the slots state, the lint first-measurement note) run after the merge, the extension
+sections and `data_first`, through `run.finishers`. The `.lekalo14/stats.yaml` patterns pin the
+shape: `stats_section`, `stats_section_list` and `stats_run` under the `stats_sections` design
+pattern of kind `plugin`.
+
+## 13. Extensions and privacy
 
 An extension registers a section in the `clacoto.stats_sections` entry-point group. Its collector
 is time-boxed and failure-soft; a broken section degrades to one "unavailable" line and does not
@@ -281,10 +307,11 @@ sink the rest. A base-owned id stays the base's page. The report is local: query
 model unless `--hide-queries`; prompt text, command bodies and the miss human context are never
 included.
 
-## 13. Check and known problems
+## 14. Check and known problems
 
 ```bash
 cct stats 7d --json > /tmp/clacoto-sections.json
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/section/tool_stats_section_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_lint_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_memory_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_stats_recipes_test.py -q
@@ -298,9 +325,9 @@ base-owned id ignores an extension replacement; without a renderer the model is 
 no page is written.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          37bf12cf
-tool_stats_events d2f30d2b  unverified
-tool_stats_lekalo14 4d4bad2e  unverified
+page          71dcacc9
+tool_stats_events d2f30d2b
+tool_stats_lekalo14 4d4bad2e
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
 tool_stats_recipes 65bc6252
