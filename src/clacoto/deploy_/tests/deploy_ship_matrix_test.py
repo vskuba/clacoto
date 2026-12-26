@@ -29,8 +29,8 @@ for one in (root, root / 'src', root / 'scripts', root / 'hooks', root / 'clacot
         sys.path.insert(0, str(one))
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.deploy_.deploy_ship_release as dl
-import clacoto.pipeline_.pipeline_step_check as dcheck
-import clacoto.pipeline_.pipeline_step_list as dlist
+import clacoto.pipeline_.pipeline_step_checker as dcheck
+import clacoto.pipeline_.pipeline_step_manifest as dlist
 import clacoto.pipeline_.pipeline_step_publish as dpublish
 import clacoto.pipeline_.pipeline_step_restart as drestart
 import clacoto.pipeline_.pipeline_switch_time as switch_time

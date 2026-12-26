@@ -7,8 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
-import clacoto.pipeline_.pipeline_step_check as dcheck
-import clacoto.pipeline_.pipeline_step_list as dlist
+import clacoto.pipeline_.pipeline_step_checker as dcheck
+import clacoto.pipeline_.pipeline_step_manifest as dlist
 import clacoto.pipeline_.pipeline_step_publish as dpublish
 import clacoto.pipeline_.pipeline_step_restart as drestart
 import clacoto.pipeline_.pipeline_step_rollback as drollback

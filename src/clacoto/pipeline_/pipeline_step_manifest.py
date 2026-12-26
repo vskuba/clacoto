@@ -17,7 +17,7 @@ from clacoto.deploy_.deploy_ship_release import (
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
 
-def pipeline_step_list(run) -> str:
+def pipeline_step_manifest(run) -> str:
     """Write the release list and set the skip/reason decisions for the other steps.
 
     Search: release list step, resume after switch, pinned library skip, dry-run unit plan.

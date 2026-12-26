@@ -27,9 +27,9 @@ halves (exit 1). Nothing is landed, pushed, switched or restarted, and the live 
 | installation | `environment`, `pipeline_step_environment` | the environment, really built in a temporary folder |
 | installation | `services`, `pipeline_step_services` | its services answer on spare ports, the hook launcher finds it, no drop-in replaces a command |
 | installation | `data`, `pipeline_step_data` | the commands of every package work, the live version reads the data the new one writes |
-| switch | `list`, `pipeline_step_list` | prepare the release list and the skip, resume, dry-run and pinned decisions |
-| switch | `build`, `pipeline_step_build` | build the new release environment beside the current one |
-| switch | `check`, `pipeline_step_check` | check the new environment, launchers, package commands and service snapshot |
+| switch | `list`, `pipeline_step_manifest` | prepare the release list and the skip, resume, dry-run and pinned decisions |
+| switch | `build`, `pipeline_step_builder` | build the new release environment beside the current one |
+| switch | `check`, `pipeline_step_checker` | check the new environment, launchers, package commands and service snapshot |
 | switch | `switch`, `pipeline_step_switch` | point `current` at the new release generation |
 | switch | `restart`, `pipeline_step_restart` | apply the stored service records and restart the services allowed to restart |
 | switch | `live`, `pipeline_step_live` | probe the live environment and service health after restart |
@@ -87,13 +87,13 @@ page          14d93620
 pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
-pipeline_step_build a06c8f4a  unverified
-pipeline_step_check bbd74561  unverified
+pipeline_step_builder a06c8f4a  unverified
+pipeline_step_checker bbd74561  unverified
 pipeline_step_cleanup eabf0899  unverified
 pipeline_step_data 15ff701d  unverified
 pipeline_step_environment 706e8f30  unverified
 pipeline_step_landing f65303d1  unverified
-pipeline_step_list bc3f93ec  unverified
+pipeline_step_manifest bc3f93ec  unverified
 pipeline_step_live 64ed1b5b  unverified
 pipeline_step_lock 60d71df8  unverified
 pipeline_step_publish aa702ffc  unverified

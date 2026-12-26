@@ -22,10 +22,10 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_shared_tail,
 )
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStep, PipelineStop, pipeline_run
-from clacoto.pipeline_.pipeline_step_build import pipeline_step_build
-from clacoto.pipeline_.pipeline_step_check import pipeline_step_check
+from clacoto.pipeline_.pipeline_step_builder import pipeline_step_builder
+from clacoto.pipeline_.pipeline_step_checker import pipeline_step_checker
 from clacoto.pipeline_.pipeline_step_cleanup import pipeline_step_cleanup
-from clacoto.pipeline_.pipeline_step_list import pipeline_step_list
+from clacoto.pipeline_.pipeline_step_manifest import pipeline_step_manifest
 from clacoto.pipeline_.pipeline_step_live import pipeline_step_live
 from clacoto.pipeline_.pipeline_step_publish import pipeline_step_publish
 from clacoto.pipeline_.pipeline_step_restart import pipeline_step_restart
@@ -34,9 +34,9 @@ from clacoto.pipeline_.pipeline_step_switch import pipeline_step_switch
 
 PIPELINE_SWITCH_BRANCH = 'switch'
 PIPELINE_SWITCH_STEPS = (
-    PipelineStep('release_list', PIPELINE_SWITCH_BRANCH, pipeline_step_list),
-    PipelineStep('build', PIPELINE_SWITCH_BRANCH, pipeline_step_build),
-    PipelineStep('check', PIPELINE_SWITCH_BRANCH, pipeline_step_check),
+    PipelineStep('release_list', PIPELINE_SWITCH_BRANCH, pipeline_step_manifest),
+    PipelineStep('build', PIPELINE_SWITCH_BRANCH, pipeline_step_builder),
+    PipelineStep('check', PIPELINE_SWITCH_BRANCH, pipeline_step_checker),
     PipelineStep('switch', PIPELINE_SWITCH_BRANCH, pipeline_step_switch),
     PipelineStep('restart', PIPELINE_SWITCH_BRANCH, pipeline_step_restart),
     PipelineStep('live_check', PIPELINE_SWITCH_BRANCH, pipeline_step_live),

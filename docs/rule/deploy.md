@@ -96,9 +96,9 @@ pattern page links here and does not repeat the rules.
 | id | rule | holder |
 |---|---|---|
 | env-one | one runtime environment per machine (§ 1) | by hand: gap § 4 is open — the session extension keeps a second environment |
-| release-new-dir | every release is installed into a new directory | src/clacoto/deploy_/deploy_ship_switch_test.py::test_real_release_one_package_changes_others_keep_versions |
-| release-check-before-switch | after its check passes, current switches to the new directory | src/clacoto/deploy_/deploy_ship_switch_test.py::test_real_release_red_check_before_switch_keeps_current |
-| release-previous-stays | the previous generation stays for the way back | src/clacoto/deploy_/deploy_ship_switch_test.py::test_red_live_check_switches_back_to_the_previous_release |
+| release-new-dir | every release is installed into a new directory | src/clacoto/deploy_/tests/deploy_ship_switch_test.py::test_real_release_one_package_changes_others_keep_versions |
+| release-check-before-switch | after its check passes, current switches to the new directory | src/clacoto/deploy_/tests/deploy_ship_switch_test.py::test_real_release_red_check_before_switch_keeps_current |
+| release-previous-stays | the previous generation stays for the way back | src/clacoto/deploy_/tests/deploy_ship_switch_test.py::test_red_live_check_switches_back_to_the_previous_release |
 | release-only-writer | only the release or update command changes an existing runtime environment; first installation is the exception before any release list exists | deploy_lint:current_moved_only_by_release |
 | runtime-hooks | hooks run from the runtime environment, never a project .venv | by hand: gap § 4 is open — hook launcher order is not exercised by a test |
 | runtime-services | services run from the runtime environment | deploy_lint:services_run_current |

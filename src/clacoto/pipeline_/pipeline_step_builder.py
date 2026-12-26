@@ -8,7 +8,7 @@ from clacoto.deploy_ import deploy_ship_release
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
 
-def pipeline_step_build(run) -> str:
+def pipeline_step_builder(run) -> str:
     """Build the release generation and remember its interpreter for the check.
 
     Search: build release environment, release build timeout, build release list.

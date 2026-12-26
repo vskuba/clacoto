@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 import clacoto.deploy_.deploy_ship as ds
 import clacoto.pipeline_.pipeline_switch_time as switch_time
-import clacoto.pipeline_.pipeline_step_list as dlist
+import clacoto.pipeline_.pipeline_step_manifest as dlist
 import clacoto.pipeline_.pipeline_step_publish as dpublish
 import clacoto.pipeline_.pipeline_step_switch as dswitch
 import clacoto.deploy_.deploy_ship_release as dl

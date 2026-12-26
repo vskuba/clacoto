@@ -1,7 +1,7 @@
 """Tests for the release-list pipeline step."""
 from types import SimpleNamespace
 import pytest
-from clacoto.pipeline_ import pipeline_step_list as step
+from clacoto.pipeline_ import pipeline_step_manifest as step
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
 
@@ -13,7 +13,7 @@ def test_list_empty_release_stops_release_empty(monkeypatch):
         data_dir='/data', main='', head='abc', res={'error': '', 'release': {}, 'steps': []},
         claude_home='', update=False)
     with pytest.raises(PipelineStop) as bad:
-        step.pipeline_step_list(run)
+        step.pipeline_step_manifest(run)
     assert bad.value.reason == 'release_empty'
 
 
@@ -32,7 +32,7 @@ def test_list_pinned_library_ends_green_without_rows(monkeypatch):
         claude_home='', update=False, log=SimpleNamespace(write=lambda line: None),
         dry_run=False, roots=[], skip_steps={})
     with pytest.raises(PipelineStop) as bad:
-        step.pipeline_step_list(run)
+        step.pipeline_step_manifest(run)
     assert bad.value.reason == 'pinned_library'
     assert run.pinned_library is True
     assert run.res['next'] == 'pinned line'
@@ -55,7 +55,7 @@ def test_list_dry_run_sets_skip_marks_and_plan(monkeypatch):
         claude_home='', update=False, log=SimpleNamespace(write=lambda line: None),
         dry_run=True, roots=[], skip_steps={})
     with pytest.raises(PipelineSkip) as bad:
-        step.pipeline_step_list(run)
+        step.pipeline_step_manifest(run)
     assert bad.value.reason == 'dry-run'
     assert run.skip_steps['check'][0] == 'dry-run'
     assert any('write release list' in one for one in run.res['commands'])
@@ -75,7 +75,7 @@ def test_list_live_state_marks_all_later_steps(monkeypatch):
         claude_home='', update=False, log=SimpleNamespace(write=lambda line: None),
         dry_run=False, roots=[], skip_steps={})
     with pytest.raises(PipelineSkip) as bad:
-        step.pipeline_step_list(run)
+        step.pipeline_step_manifest(run)
     assert bad.value.reason == 'already_live'
     assert run.skip_steps['build'][0] == 'already_live'
     assert run.skip_steps['publish'][0] == 'already_done'

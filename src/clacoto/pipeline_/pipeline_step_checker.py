@@ -19,7 +19,7 @@ from clacoto.deploy_.deploy_ship_release import (
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
 
-def pipeline_step_check(run) -> str:
+def pipeline_step_checker(run) -> str:
     """Check the built environment, installed launchers, package commands and unit snapshot.
 
     Search: check release environment, package checks, service snapshot check.
