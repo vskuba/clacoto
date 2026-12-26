@@ -125,7 +125,7 @@ TOOL_USAGE_DECISIONS_TOP = 5
 TOOL_USAGE_DECISIONS_JACCARD = 0.6
 # "Never run" is a claim about the tracking window: with fewer distinct days the journal covers
 # than this it is too young to prove absence — a migration split the history and one busy day
-# proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot). The gate
+# proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot). The check
 # guards both absence claims: shown-not-run (improve) and never-shown-never-run (remove).
 TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS = 3
 # ── Noise filters (derived from the live journal, see docs/guide/project_usage.md §6) ──
@@ -151,7 +151,7 @@ TOOL_USAGE_DECISIONS_GENERIC_WORDS = frozenset(
 TOOL_USAGE_DECISIONS_SIBLING_RATIO = 1.0
 # A contributed intent stands as its own create candidate only when repeated: one card writing
 # "searched X, found nothing" once is a note, the same intent from two cards (or two sessions)
-# is a decision. (The live store: 1335 signals → 1253 one-shot creates with no gate; the same
+# is a decision. (The live store: 1335 signals → 1253 one-shot creates with no check; the same
 # store with the rule gives 27 repeated intents — §9.2 of the tool-loop recon.)
 TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN = 2
 # Modules that are not tools to be searched or run: a bench / test / fixture is never a remove
@@ -239,11 +239,11 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
 
     Search: decisions report inventory, the real tool catalog for the report, report inventory rows
 
-    The rows every report call must pass so the topic gate judges against what the machine's
+    The rows every report call must pass so the topic check judges against what the machine's
     search actually indexes: the project's own tool roots, the installed extensions' floors,
     the shared layer — the one root resolver `tool_find_roots` (extra=`root` when the caller
     names one). `root` is a project root or a tool root: a project root expands to its real
-    tool directories (`.clacoto/tools` first), so the project's tools reach the gate too.
+    tool directories (`.clacoto/tools` first), so the project's tools reach the check too.
     A `root` that is the home folder is the machine-wide report: its extra floors are the
     tool directories of the registered projects (`_tool_stats_project_roots`), and the home
     folder itself is never walked; the shared layer is its own there. Records fold to one row per module, the first record's
@@ -251,7 +251,7 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
 
     Returns:
         list: `[{'module', 'summary', 'path', 'project_owned', 'same_project'}]`; empty — the
-        floor walk failed (an ungated report stays what it was: journal-only topics).
+        floor walk failed (an unchecked report stays what it was: journal-only topics).
         `same_project` marks a row whose file lies under the reported project root — the
         shared layer and another project's/extension's floor are not the same project.
     """
@@ -274,13 +274,13 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
             extra = [str(one) for one in clacoto_tool_dirs(root)] or [root]
     try:
         bases, _skipped = tool_find_roots(extra=extra)
-    except Exception:  # noqa: BLE001 — an unresolvable catalog leaves the report ungated
+    except Exception:  # noqa: BLE001 — an unresolvable catalog leaves the report unchecked
         return []
     out, seen = [], set()
     owner = Path(root).resolve() if root and Path(root).is_dir() else None
     for base in bases:
         # Absence claims ("never shown, never run") belong to the project's OWN floors: the
-        # shared layer's default floor rides in every report for the topic gate and the
+        # shared layer's default floor rides in every report for the topic check and the
         # accepted-name check, but a CONSUMER project must not retire the layer — while a report
         # OF the layer (its checkout is the root) owns it outright. Extension floors are the
         # machine's installed tools: their claims stand wherever they are indexed.
@@ -342,7 +342,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             foreign-project note stands only when REPEATED across cards (an intent seen twice is
             a real need, once is a note). `None` — nothing is own: only repeated intents stand
             (the machine view, `--all-projects` and the base's own report). Either way the topic
-            gate (inventory) still judges every new candidate.
+            check (inventory) still judges every new candidate.
 
     Returns:
         dict: the versioned report `{version, generated, days, scope, jaccard, remove_days,
@@ -375,7 +375,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     # Rule 1 — synthetic events are not evidence: drop bench / A-B probes marked at the source
     # and DSH card searches (also old unmarked records, judged by the record-decidable rules).
     # A session-less event is not blanket-dropped (real intents sometimes lack a session id);
-    # the probe-like ones fall to the junk filter and the topic gate below.
+    # the probe-like ones fall to the junk filter and the topic check below.
     if not with_synthetic:
         events = [e for e in events if tool_usage_event_live(e)]
     vocab = _inventory_vocab(inventory) if inventory else None
@@ -1073,14 +1073,14 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
     cluster instead of standing apart; a `time_sink` adds its lost minutes, the other kinds
     add an occurrence. A STANDALONE candidate (no close decision) must earn its row: a junk
     intent is dropped; with an inventory the new candidate must be about this project's tools
-    (the same topic gate the weak clusters pass); and the intent must be REPEATED — seen in
+    (the same topic check the weak clusters pass); and the intent must be REPEATED — seen in
     TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN records, or come from a project's own card when the
     report is project-scoped (`own`). The machine-wide store is a stream of one-off notes; the
     report lists the recurring needs, and one project's decisions weigh one project's evidence
     first.
 
     `meaning` (tool-loop card 2) adds the second look the outcome memory uses BEFORE the
-    standalone gate: when the token overlap finds no home, `outcome_match_best` — the ONE
+    standalone check: when the token overlap finds no home, `outcome_match_best` — the ONE
     embedding matcher shared with `tool_find_memory`, threshold `memory.similarity` — folds a
     signal phrased in different words into the nearest CREATE row by meaning. A row met this way
     is not standalone, so the repeat law does not fall on it. The cheap pending path runs it off.
@@ -1132,7 +1132,7 @@ def _merge_signals(decisions: list, by_key: dict, signals: list, now: float, wei
             if hit:
                 decision = next(one for one in decisions if one['id'] == hit['key'])
         if decision is None:
-            # Only a missing search or a reusable helper may open a new decision. Gate blocks,
+            # Only a missing search or a reusable helper may open a new decision. Hook blocks,
             # time sinks and suggestions are friction: they add weight/minutes to an existing
             # matching decision and never become a row of their own (proposal item 2).
             if signal['kind'] == 'time_sink':
@@ -1199,7 +1199,7 @@ def _crash_decisions(events: list, signals: list, now: float, weights: dict,
 
     A crash is the sure traceback code (70), a signal-killed process, or a code the tool
     declares a crash in its docstring (`Crash codes: …`). Every other non-zero code is a
-    working refusal (not found / bad args / a gate) and is not a fix decision. Crashes of the
+    working refusal (not found / bad args / a hook) and is not a fix decision. Crashes of the
     same tool under different journal name forms (`clacoto.x_.x_`, short `x`) are one decision:
     the key is normalized through the inventory map before counting.
     """
@@ -1400,7 +1400,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
     out = []
     for tool in inventory:
         if tool.get('project_owned') is False:
-            continue            # a shared floor answers the gate and the names, never a claim here
+            continue            # a shared floor answers the check and the names, never a claim here
         module = tool['module']
         key = tool_usage_name_key(module, short_map)
         if runs[key]:
@@ -1809,7 +1809,7 @@ def _improve_target(query: str, key: str, inventory: list | None) -> dict | None
 
 
 def _inventory_vocab(inventory: list) -> set:
-    """The distinctive domain words of a project's tools, for the topic gate.
+    """The distinctive domain words of a project's tools, for the topic check.
 
     Module-name words plus summary content words, stemmed the way the search stems them,
     minus the generic words that carry no project-domain signal. A query shares affinity
@@ -2231,7 +2231,7 @@ def _pending_key(journal_mtime, days: int, scope: str, jaccard, with_synthetic: 
     The journal and state mtimes age the evidence; the project root says WHOSE report the line
     is (two projects sharing the machine journal must never share one line); the inventory
     stamp (size + a digest of the module names) moves when a tool appears or disappears — the
-    topic gate and the accepted-create close read it; the signals fingerprint (count + the
+    topic check and the accepted-create close read it; the signals fingerprint (count + the
     newest record stamp) moves when a fresh retro record lands, so the pending line never
     serves a count the store has already outgrown.
     """
@@ -2247,7 +2247,7 @@ def _pending_key(journal_mtime, days: int, scope: str, jaccard, with_synthetic: 
 
 
 def _inventory_stamp(inventory) -> list:
-    """[count, digest] of the inventory modules; [] — no inventory given (the ungated report)."""
+    """[count, digest] of the inventory modules; [] — no inventory given (the unchecked report)."""
     if inventory is None:
         return []
     names = sorted(str(tool.get('module') or '') for tool in inventory)

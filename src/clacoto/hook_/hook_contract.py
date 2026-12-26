@@ -54,5 +54,5 @@ def hook_contract_check(records) -> list:
             findings.append(f"hook '{name}': budget_ms {budget!r} is not a number in "
                             f"(0, {_HOOK_CONTRACT_BUDGET_MAX}]")
         if kind == 'gate' and not getattr(record, 'valve', '') and not getattr(record, 'asks', ''):
-            findings.append(f"hook '{name}': a hook needs a valve or a reason in 'asks'")
+            findings.append(f"hook '{name}': a hook that stops needs a valve or a reason in 'asks'")
     return findings

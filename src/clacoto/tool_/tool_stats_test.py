@@ -1605,10 +1605,6 @@ def test_model_core_hooks_run_apart_from_tools(tmp_path):
     widget = next(w for w in tools['widgets'] if w['id'] == 'core_hooks')
     assert widget['type'] == 'table' and widget['items'] == 'hooks_run'
     assert 'core_hooks' in tools['layout']['below']
-    # the old keys ride one release as aliases of the same values
-    assert tools['items']['gates'] is tools['items']['hooks_run']
-    assert agg['metrics']['gate_runs'] == agg['metrics']['hook_runs'] == 2
-    assert agg['metrics']['gate_failures'] == agg['metrics']['hook_failures']
 
 
 def test_model_bench_burst_is_marked_synthetic(tmp_path):
@@ -2383,18 +2379,7 @@ def test_a_mixed_journal_adds_up_old_and_new_words(tmp_path):
     new_agg = _tool_stats_aggregate(new_model, 'hooks', new_model['days'])
     assert mixed_agg['items']['hooks'] == new_agg['items']['hooks']
     assert mixed_agg['metrics']['denies'] == new_agg['metrics']['denies'] == 2
-    # the old keys alias the same values in both models
-    assert mixed_agg['items']['gates'] == mixed_agg['items']['hooks']
-    assert new_agg['items']['gates'] == new_agg['items']['hooks']
-
-
-def test_model_carries_old_keys_as_aliases_of_the_new_ones(tmp_path):
-    """For one release the model carries both words; the old keys point at the same values."""
-    model = _model_j(tmp_path)
-    hooks = next(s for s in model['sections'] if s['id'] == 'hooks')
-    assert hooks['items']['gates'] is hooks['items']['hooks']
-    agg = _tool_stats_aggregate(model, 'hooks', model['days'])
-    assert agg['items']['gates'] == agg['items']['hooks']
+    assert 'gates' not in mixed_agg['items']                   # one word leaves, whatever came in
 
 
 def _journal(tmp_path):
