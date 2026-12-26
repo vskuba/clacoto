@@ -13,12 +13,12 @@ def pipeline_step_build(run) -> str:
 
     Search: build release environment, release build timeout, build release list.
     """
-    if run.skip_steps.get('build'):
-        reason, detail = run.skip_steps['build']
-        raise PipelineSkip(reason, detail)
     if getattr(run, 'range_error', ''):
         run.res['error'] = run.range_error
         raise PipelineStop(run.range_error, reason='range_excluded')
+    if run.skip_steps.get('build'):
+        reason, detail = run.skip_steps['build']
+        raise PipelineSkip(reason, detail)
     if run.dry_run:
         raise PipelineSkip(
             'dry-run', f'build release environment beside current: {run.payload["stamp"]}')
