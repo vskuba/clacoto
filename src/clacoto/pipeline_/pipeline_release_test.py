@@ -8,6 +8,7 @@ import clacoto.deploy_.deploy_ship as ds
 import clacoto.pipeline_.pipeline_mark as pm
 import clacoto.pipeline_.pipeline_release as pr
 import clacoto.pipeline_.pipeline_step_environment as build_step
+import clacoto.pipeline_.pipeline_step_checks as checks_step
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 from clacoto.deploy_.deploy_ship_test_helpers import _commit, _feature, _git, _make_repo, _row
 from clacoto.pipeline_.pipeline_mark import pipeline_mark_fault, pipeline_mark_path, pipeline_mark_read
@@ -75,7 +76,7 @@ def test_the_landing_repeats_no_test_of_a_checked_state(tmp_path, monkeypatch, _
 
     def no_room(*_args):
         raise RuntimeError('no room')
-    monkeypatch.setattr(di, '_checks', no_room)
+    monkeypatch.setattr(checks_step, '_checks', no_room)
     other = di.deploy_integrate(str(repo), ['feature'], worktree_root=str(tmp_path / 'base'), checked_tree='0' * 40)
     assert not other['ok'] and 'no room' in other['error']
     done = ds.deploy_ship(repo, ['feature'], push=True, worktree_root=tmp_path / 'base',

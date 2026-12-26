@@ -102,7 +102,7 @@ def pipeline_step_checks(run) -> str:
         run.skip_dependent_downstream = True
         return ''
     try:
-        _checks(run.res, run.main, run.profile, run.no_smoke, run.base, fast=run.fast)
+        _checks(run.res, run.main, run.profile, run.no_smoke, run.base, run.fast)
     except RuntimeError as err:
         run.stopped = True
         run.error = str(err)
