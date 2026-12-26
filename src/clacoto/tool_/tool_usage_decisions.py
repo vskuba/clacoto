@@ -49,6 +49,8 @@ improve whose tool ran after the settle resolves entirely (the absence claim is 
 arrived AFTER its settle time — new crashes of that tool after the fix, new weak searches of
 that intent after the description change; older journal events no longer feed it. Settled ids
 are stable; a legacy state file is migrated in place on the next write (a `.bak` backup first).
+The state file itself lives in `tool_usage_decisions_store` — the one locked, atomic owner
+of its path, format and schema; every answer changes one entry through it.
 
 A human answer to the loop nudge (`cct-loop-answer <id> yes|later|never`) writes the
 same state (`yes` accept, `later` snooze for `loop.answer_later_days`, `never` reject forever) and
@@ -78,6 +80,11 @@ from pathlib import Path
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live,
                                       tool_usage_event_project,
                                       tool_usage_is_crash, tool_usage_name_key, tool_usage_short_map)
+from clacoto.tool_.tool_usage_decisions_store import (
+    TOOL_USAGE_DECISIONS_STATE, TOOL_USAGE_DECISIONS_STATE_SCHEMA,
+    TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY, tool_usage_decisions_migrate_state,
+    tool_usage_decisions_state_change, tool_usage_decisions_state_load,
+    tool_usage_decisions_state_path, tool_usage_decisions_state_save)
 
 # The whole-report JSON contract version: a reader checks it before trusting the fields.
 TOOL_USAGE_DECISIONS_VERSION = 1
@@ -101,14 +108,8 @@ TOOL_USAGE_DECISIONS_HALF_LIFE = 14.0
 #            × 2^(-age_days/half_life)  +  minutes_weight × minutes_lost
 TOOL_USAGE_DECISIONS_WEIGHTS = {'half_life': TOOL_USAGE_DECISIONS_HALF_LIFE,
                                 'project_bonus': 0.5, 'minutes_weight': 0.1}
-# The machine-wide state file (outside any repo) and the cheap pending cache.
-TOOL_USAGE_DECISIONS_STATE = Path.home() / '.cache' / 'clacoto' / 'usage' / 'decisions.json'
+# The cheap pending cache (the decisions state file itself lives in tool_usage_decisions_store).
 TOOL_USAGE_DECISIONS_PENDING = Path.home() / '.cache' / 'clacoto' / 'usage' / 'pending.json'
-# The state-file schema: 2 — the settle-time lifecycle (accept/done leave the active list,
-# re-open only on post-settle evidence). The reserved `_schema` key carries it; a legacy file
-# (schema 1: a bare id map) is migrated on the next write, backed up to `<name>.bak` first.
-TOOL_USAGE_DECISIONS_STATE_SCHEMA = 2
-TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY = '_schema'
 # The settle actions: accept — the work is taken; done — the work is finished (terminal).
 TOOL_USAGE_DECISIONS_SETTLE_ACTIONS = ('accept', 'done')
 # The extension hook that contributes signals, and the family it lives in.
@@ -489,95 +490,6 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             'counts': counts, 'decisions': active,
             'ready_to_close': ready, 'settled': settled, 'archived': archived,
             'settle_log': settle_log}
-
-
-def tool_usage_decisions_state_path() -> Path:
-    """The machine-wide state file; `TOOL_USAGE_DECISIONS_STATE` overrides the default.
-
-    Search: machine wide state file path, decisions state location with override, where usage decisions state lives
-    """
-    return Path(os.environ.get('TOOL_USAGE_DECISIONS_STATE') or TOOL_USAGE_DECISIONS_STATE)
-
-
-def tool_usage_decisions_state_load(path: str = '') -> dict:
-    """The settled-decisions state `{id: {action, note, ts, weight, name, done}}`; empty when absent.
-
-    A legacy file (schema 1, no `_schema` key) is returned as it is — the fields the lifecycle
-    needs (`action`, `ts`) are already there; the migration to schema 2 happens on the next
-    write (`tool_usage_decisions_state_save`), never on a read.
-
-    Search: load the decisions state, read settled tool decisions, the decisions state file.
-    """
-    target = Path(path) if path else tool_usage_decisions_state_path()
-    if not target.is_file():
-        return {}
-    try:
-        data = json.loads(target.read_text(encoding='utf-8'))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def tool_usage_decisions_migrate_state(state: dict) -> dict:
-    """A settled-decisions state normalized to the current schema; ids and actions kept.
-
-    Every entry gains the full field set (`action, note, ts, weight, name, done`); an `accept`
-    stays `accept`, a `done` carries `done: True`, nothing is dropped. The reserved `_schema`
-    key marks the version — it is never a decision id (ids are 12-hex hashes). A malformed
-    entry is kept as it is: a migration must not lose a settlement it cannot parse.
-
-    Search: migrate the decisions state, normalize the legacy decision schema, keep decision ids.
-    """
-    out = {key: value for key, value in (state or {}).items()
-           if key != TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY}
-    for key, entry in out.items():
-        if not isinstance(entry, dict):
-            continue
-        action = str(entry.get('action') or '')
-        try:
-            ts = int(entry.get('ts') or 0)
-        except (TypeError, ValueError):
-            ts = 0
-        try:
-            weight = float(entry.get('weight') or 0)
-        except (TypeError, ValueError):
-            weight = 0.0
-        out[key] = {'action': action, 'note': str(entry.get('note') or ''), 'ts': ts,
-                    'weight': weight, 'name': str(entry.get('name') or ''),
-                    'done': bool(entry.get('done')) or action == 'done'}
-    out[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] = TOOL_USAGE_DECISIONS_STATE_SCHEMA
-    return out
-
-
-def tool_usage_decisions_state_save(state: dict, path: str = '') -> bool:
-    """Write the state file (0600, outside any repo); never throws. True — written.
-
-    The state is migrated to the current schema first. A legacy file on disk is backed up to
-    `<name>.bak` before the rewrite (once — the backup keeps the pre-migration original);
-    ids, actions and notes survive the migration unchanged.
-
-    Search: save the decisions state, write settled decisions, back up the legacy state file.
-    """
-    target = Path(path) if path else tool_usage_decisions_state_path()
-    state = tool_usage_decisions_migrate_state(state)
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.is_file():
-            raw = target.read_text(encoding='utf-8')
-            try:
-                old = json.loads(raw)
-            except ValueError:
-                old = None
-            if not (isinstance(old, dict)
-                    and old.get(TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY) == TOOL_USAGE_DECISIONS_STATE_SCHEMA):
-                backup = target.with_name(target.name + '.bak')
-                backup.write_text(raw, encoding='utf-8')
-                os.chmod(backup, 0o600)
-        target.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
-        os.chmod(target, 0o600)
-        return True
-    except (OSError, TypeError, ValueError):
-        return False
 
 
 def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', path: str = '',
