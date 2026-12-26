@@ -32,7 +32,7 @@ names; a new tool gets a proposal from the evidence (`tool_stats_retro_propose`)
 where the evidence says nothing honest. Every row also comes WITH a name (`_retro_name`): the
 full namespaced identity of an existing tool and its `cct` call, or — for a new tool — the
 source card's proposal that passed the naming rules, else a deterministic derivation from the
-same evidence; the row says who chose it. Gate friction (the `gate.decision` denies plus the
+same evidence; the row says who chose it. Gate friction (the `hook.decision` denies plus the
 extensions' gate blocks), time sinks and suggestions ride as secondary blocks. Data + widget
 specs only; the page is the renderer's (`docs/rule/ecosystem.md`).
 
@@ -109,7 +109,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
     Args:
         events: live usage events (find outcomes feed `weak_searches` / `own_code`).
         miss_rows: the `tool_missing` registry rows of the window.
-        journal: the unified event journal (`gate.decision` denies feed `denies`).
+        journal: the unified event journal (`hook.decision` denies feed `denies`).
         outcome_map: `{id(find_event): {'kind', ...}}` from `tool_find_outcome_collect`.
         records: normalized retro records `{ts, project, session, card, source, items}`.
         since, until: window bounds (epoch seconds); records filter on them.
@@ -207,7 +207,7 @@ def tool_stats_retro_collect(events: list, miss_rows: list, journal: list, outco
 
     # — the gate denies of the main sessions (linked to Hooks & gates, counted here).
     for event in journal or []:
-        if str(event.get('kind') or '') != 'gate.decision':
+        if str(event.get('kind') or '') != 'hook.decision':
             continue
         payload = event.get('payload') or {}
         if str(payload.get('verdict') or '') not in ('deny', 'cancel_once'):
@@ -1137,7 +1137,8 @@ def _main(argv) -> int:
     import os  # noqa: PLC0415 — the CLI only
     import time  # noqa: PLC0415 — the CLI only
 
-    from clacoto.clacoto.clacoto_journal import clacoto_journal_load  # noqa: PLC0415
+    from clacoto.clacoto.clacoto_journal import (  # noqa: PLC0415
+        clacoto_journal_load, clacoto_journal_normalize_row)
     from clacoto.tool_.tool_retro_signal import tool_retro_signal_all_records  # noqa: PLC0415
     from clacoto.tool_.tool_find_outcome import tool_find_outcome_collect  # noqa: PLC0415
     from clacoto.tool_.tool_missing import tool_missing_load  # noqa: PLC0415
@@ -1151,7 +1152,8 @@ def _main(argv) -> int:
     short = project if project and '/' not in project else ''
     events = [e for e in tool_usage_load('', days=days) if tool_usage_event_live(e)]
     miss_rows = tool_missing_load(days=days)
-    journal = [e for e in clacoto_journal_load(days=days) if tool_usage_event_live(e)]
+    journal = [clacoto_journal_normalize_row(e)
+               for e in clacoto_journal_load(days=days) if tool_usage_event_live(e)]
     outcome_map = tool_find_outcome_collect(events, since=since_ts)
     window = {'since': since_ts, 'until': now, 'days': days, 'now': now,
               'project': short, 'root': root}

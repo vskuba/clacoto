@@ -50,7 +50,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+from clacoto.clacoto.clacoto_journal import clacoto_journal_load, clacoto_journal_normalize_row
 from clacoto.clacoto.clacoto_stats_cache import (clacoto_stats_cache_fresh,
                                                  clacoto_stats_cache_lock_acquire,
                                                  clacoto_stats_cache_lock_own,
@@ -552,7 +552,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             counts for a shareable page.
         journal_path: the unified event journal file for tests; empty — the default layout. The
             hooks & gates, deploy/integrate and the token feed read it (`hook.timing`,
-            `gate.decision`, `gate.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
+            `hook.decision`, `hook.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
         tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
         outcome_cache_path: the transcript outcome parse cache file for tests; empty — the default
             layout (`~/.cache/clacoto/stats-outcomes.json`, categories and timestamps only).
@@ -602,7 +602,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      if _tool_stats_is_dir(r.get('cwd', ''), root) or r.get('project') == short]
     # The unified event journal feeds the observability sections (hooks & gates, deploy)
     # and the token feed (hook.timing overhead spread).
-    journal_all = clacoto_journal_load(journal_path, days=days)
+    journal_all = [clacoto_journal_normalize_row(one)
+                   for one in clacoto_journal_load(journal_path, days=days)]
     if record_coverage:
         machine_rows = tool_stats_events_machine_sync(journal_path=journal_path, now=now)
         if machine_rows:
@@ -860,7 +861,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
                       'the recipe shown journal, the miss registry, the unified event journal '
-                      '(hook.timing, gate.decision, gate.stray_file, deploy.integrate, find.show, '
+                      '(hook.timing, hook.decision, hook.stray_file, deploy.integrate, find.show, '
                       'tool.run) and the Claude transcripts (token counts and search-outcome '
                       'categories only). Project attribution '
                       'resolves the cwd to the git main repository (a linked worktree counts under its '

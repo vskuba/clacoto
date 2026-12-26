@@ -131,7 +131,7 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
             'Budgets: checks are measured against the budget the registry declares; p50/p95 '
             'are nearest-rank quantiles over the milliseconds of the window; record-cap cuts '
             'count checks stopped over the record ceiling',
-            'Source: the unified event journal (hook.timing, gate.decision, gate.stray_file, '
+            'Source: the unified event journal (hook.timing, hook.decision, hook.stray_file, '
             'find.show, tool.run); live events only']},
     ]}
 

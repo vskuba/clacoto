@@ -540,6 +540,33 @@ def clacoto_journal_window_text(path: str, since: float) -> str:
         return ''
 
 
+def clacoto_journal_normalize_row(event: dict) -> dict:
+    """One journal row in the new words: `gate.decision`/`gate.stray_file` become `hook.*`.
+
+    Search: normalize journal row old words, gate to hook journal reader.
+
+    The rename (gate becomes hook) landed on the writers; the journals of 90 days keep the
+    old words on disk. This is the ONE reader seam: every statistics pass sends its rows
+    through here, and nothing after it knows the old words. A `gate.decision` row's payload
+    field `gate` (the check's name) becomes `hook`; a stray-file row carries no such field.
+    The input row is never mutated — a new dict (and a new payload dict when one changes)
+    comes back. A row already in the new words, or of any other kind, passes through as is.
+    """
+    if not isinstance(event, dict):
+        return event
+    kind = str(event.get('kind') or '')
+    if kind not in ('gate.decision', 'gate.stray_file'):
+        return event
+    out = {**event, 'kind': kind.replace('gate.', 'hook.', 1)}
+    if kind == 'gate.decision':
+        payload = event.get('payload')
+        if isinstance(payload, dict) and 'gate' in payload:
+            new_payload = {key: value for key, value in payload.items() if key != 'gate'}
+            new_payload['hook'] = payload['gate'] if 'hook' not in payload else payload['hook']
+            out['payload'] = new_payload
+    return out
+
+
 def clacoto_journal_load(path: str = '', days: int = 0, kind: str = '',
                          session: str = '', project: str = '', prefix: str = '',
                          since: float = 0.0) -> list:

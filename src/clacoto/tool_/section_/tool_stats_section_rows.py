@@ -451,13 +451,13 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     deploy integrate runs per repo, land count
 
     `hook.timing` gives fires per event and per check, the p50/p95 duration lists, budget overruns
-    and record-cap cuts; `gate.decision` gives the verdicts, the valves and the effectiveness funnel
+    and record-cap cuts; `hook.decision` gives the verdicts, the valves and the effectiveness funnel
     (a deny → a `find.show` search in the same session within 10 min → the same action passes) —
     the funnel counts `searched`/`converted` and the per-gate `followed` on the gate's own row:
     each gate declares what it ASKS (`clacoto_hook.CLACOTO_HOOK_CHECKS`, 'asks'/'follow'), and a
     deny counts followed when within the window the session answered THAT ask (searched, ran the
     tool the gate redirects to, or passed the retried action);
-    `gate.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
+    `hook.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
     steps within the gap) with per-step pass/fail and the land count. Funnel metrics bucket by the
     deny's day; deploy runs by the run's first step day, steps by their own day. A journal event
     from a synthetic temp cwd stays under `TOOL_STATS_OTHER_BUCKET` (real machine work, no project
@@ -489,8 +489,8 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     hooks, deploy = data['hooks'], data['deploy']
     hitems, ditems = items['hooks'], items['deploy']
     timings = [e for e in journal if e.get('kind') == 'hook.timing']
-    decisions = [e for e in journal if e.get('kind') == 'gate.decision']
-    stray = [e for e in journal if e.get('kind') == 'gate.stray_file']
+    decisions = [e for e in journal if e.get('kind') == 'hook.decision']
+    stray = [e for e in journal if e.get('kind') == 'hook.stray_file']
     integrates = [e for e in journal if e.get('kind') == 'deploy.integrate']
     shows = [e for e in journal if e.get('kind') == 'find.show']
     runs = [e for e in journal if e.get('kind') == 'tool.run']
@@ -615,7 +615,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
         if proj is None:
             proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
         payload = event.get('payload') or {}
-        gate = str(payload.get('gate') or '') or '(unknown)'
+        gate = str(payload.get('hook') or '') or '(unknown)'
         verdict = str(payload.get('verdict') or '')
         key = str(payload.get('key') or '')
         valve = str(payload.get('valve_used') or '')
