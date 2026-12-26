@@ -34,7 +34,8 @@ def test_trigger_reports_through_the_block_channel(monkeypatch, capsys, tmp_path
     assert claude_hook_cli(hook.claude_hook_tool_stats, hook.HOOK,
                            {'prompt': '/tool-stats 30', 'cwd': str(tmp_path)}) == 2
     caught = capsys.readouterr()
-    assert '# Tools' in caught.err and caught.out == ''
+    assert '# Tools' in caught.err
+    assert json.loads(caught.out)['decision'] == 'block'
 
 
 def test_non_trigger_reads_nothing(monkeypatch):
