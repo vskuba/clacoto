@@ -1157,8 +1157,46 @@ _LINT_API_LEVELS = {
         'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
         'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
     ),
+    22: (
+        'clacoto.clacoto.clacoto_extensions:clacoto_plugin_registry_records',
+    ),
+    23: (
+        'clacoto.clacoto.clacoto_journal:clacoto_journal_register',
+    ),
     24: (
         'clacoto_tools.code_.code_dotted:code_dotted_name',
+    ),
+    25: (
+        'clacoto.hook_.hook_contract:hook_contract_check',
+        'clacoto.hook_.hook_record:HOOK_RECORD_EXTENSION_GROUP',
+        'clacoto.hook_.hook_record:HookRecord',
+        'clacoto.hook_.hook_record:hook_record_discover',
+    ),
+    26: (
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_shown',
+    ),
+    27: (
+        'clacoto.widget_.widget:Bar',
+        'clacoto.widget_.widget:Break',
+        'clacoto.widget_.widget:Command',
+        'clacoto.widget_.widget:Gap',
+        'clacoto.widget_.widget:Note',
+        'clacoto.widget_.widget:Span',
+        'clacoto.widget_.widget:Text',
+        'clacoto.widget_.widget:Title',
+        'clacoto.widget_.widget:Topic',
+        'clacoto.widget_.widget:Widget',
+        'clacoto.widget_.widget_plain:widget_plain',
+        'clacoto.widget_.widget_terminal:widget_terminal',
+    ),
+    28: (
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_failure_format',
+        'clacoto.widget_.widget_proof:widget_proof',
+    ),
+    29: (
+        'clacoto.hook_.claude_hook.gate.claude_hook_gate_answer:claude_hook_gate_answer',
+        'clacoto.hook_.claude_hook.gate.claude_hook_gate_answer:claude_hook_gate_answer_failure_widget',
+        'clacoto.widget_.widget_message:widget_message',
     ),
 }
 

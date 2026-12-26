@@ -116,7 +116,10 @@ import sys
 # Level 28 froze the sample proof helper (`widget_proof`) and the hook failure formatter
 # (`clacoto_hook_widgets_failure_format`): add-ons prove their approved looks and print the
 # failure line through the frozen public face.
-CLACOTO_API_LEVEL = 28
+# Level 29 froze the hook message: `widget_message` draws its three lines, and
+# `claude_hook_gate_answer` with `claude_hook_gate_answer_failure_widget` hand the person and
+# the agent their own text. An add-on's hook speaks in the one look without private helpers.
+CLACOTO_API_LEVEL = 29
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -254,6 +257,8 @@ CLACOTO_API_NAMES = (
     'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_off',
     'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_remember',
     'clacoto.hook_.claude_hook.gate.claude_hook_gate:claude_hook_gate_spot',
+    'clacoto.hook_.claude_hook.gate.claude_hook_gate_answer:claude_hook_gate_answer',
+    'clacoto.hook_.claude_hook.gate.claude_hook_gate_answer:claude_hook_gate_answer_failure_widget',
     'claude_plugin.claude_plugin_hooks:CLAUDE_PLUGIN_HOOKS_COMMAND',
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_build_from',
     'claude_plugin.claude_plugin_hooks:claude_plugin_hooks_text_from',
@@ -274,6 +279,7 @@ CLACOTO_API_NAMES = (
     'clacoto.widget_.widget:Title',
     'clacoto.widget_.widget:Topic',
     'clacoto.widget_.widget:Widget',
+    'clacoto.widget_.widget_message:widget_message',
     'clacoto.widget_.widget_plain:widget_plain',
     'clacoto.widget_.widget_terminal:widget_terminal',
     'clacoto.widget_.widget_proof:widget_proof',

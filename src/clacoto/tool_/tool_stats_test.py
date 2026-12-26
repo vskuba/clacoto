@@ -2325,6 +2325,13 @@ def test_host_machine_events_stay_when_a_project_is_selected(tmp_path):
     assert titles == ['node was killed: the machine reached the memory limit']
 
 
+def test_a_universal_tool_is_universal_in_every_environment():
+    """A run named by the universal package is a layer tool even when the inventory lacks it."""
+    classify = _tool_stats_origin_resolver(set())
+    assert classify('clacoto_tools.web_.web_shot', 'clacoto_tools.web_.web_shot') == 'layer'
+    assert classify('acme_.acme_report', 'acme_.acme_report') == 'project'
+
+
 def _write(tmp_path, name, rows):
     path = str(tmp_path / name)
     with open(path, 'w', encoding='utf-8') as out:
@@ -2485,10 +2492,3 @@ def _installed_project(root):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text('', encoding='utf-8')
     subprocess.run(['git', 'init', '-q', str(root)], check=True)
-
-
-def test_a_universal_tool_is_universal_in_every_environment():
-    """A run named by the universal package is a layer tool even when the inventory lacks it."""
-    classify = _tool_stats_origin_resolver(set())
-    assert classify('clacoto_tools.web_.web_shot', 'clacoto_tools.web_.web_shot') == 'layer'
-    assert classify('acme_.acme_report', 'acme_.acme_report') == 'project'

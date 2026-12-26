@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **28**.
+API level: **29**.
 
 | Name | Address |
 |---|---|
@@ -141,6 +141,8 @@ API level: **28**.
 | `claude_hook_gate_off` | `clacoto.hook_.claude_hook.gate.claude_hook_gate` |
 | `claude_hook_gate_remember` | `clacoto.hook_.claude_hook.gate.claude_hook_gate` |
 | `claude_hook_gate_spot` | `clacoto.hook_.claude_hook.gate.claude_hook_gate` |
+| `claude_hook_gate_answer` | `clacoto.hook_.claude_hook.gate.claude_hook_gate_answer` |
+| `claude_hook_gate_answer_failure_widget` | `clacoto.hook_.claude_hook.gate.claude_hook_gate_answer` |
 | `CLAUDE_PLUGIN_HOOKS_COMMAND` | `claude_plugin.claude_plugin_hooks` |
 | `claude_plugin_hooks_build_from` | `claude_plugin.claude_plugin_hooks` |
 | `claude_plugin_hooks_text_from` | `claude_plugin.claude_plugin_hooks` |
@@ -160,6 +162,7 @@ API level: **28**.
 | `Title` | `clacoto.widget_.widget` |
 | `Topic` | `clacoto.widget_.widget` |
 | `Widget` | `clacoto.widget_.widget` |
+| `widget_message` | `clacoto.widget_.widget_message` |
 | `widget_plain` | `clacoto.widget_.widget_plain` |
 | `widget_terminal` | `clacoto.widget_.widget_terminal` |
 | `widget_proof` | `clacoto.widget_.widget_proof` |
@@ -193,5 +196,5 @@ API level: **28**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          854759fa
+page          bf9e7171
 -->
