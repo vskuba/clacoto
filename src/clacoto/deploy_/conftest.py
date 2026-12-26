@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from clacoto.deploy_ import deploy_integrate
+from clacoto.pipeline_ import pipeline_step_checks
 
 
 @pytest.fixture(autouse=True)
@@ -25,4 +25,4 @@ def _core_checks_find_nothing(monkeypatch, tmp_path_factory):
                if name != 'CLACOTO_TESTS_FULL'}      # the real launch drops the mark too
         return {'python': str(answer), 'env': env}
 
-    monkeypatch.setattr(deploy_integrate, '_integrate_checks_launch', launch)
+    monkeypatch.setattr(pipeline_step_checks, '_integrate_checks_launch', launch)

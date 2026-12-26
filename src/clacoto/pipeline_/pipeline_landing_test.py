@@ -11,7 +11,7 @@ from unittest import mock
 
 import pytest
 
-from clacoto.deploy_ import deploy_integrate as _fast_module
+from clacoto.pipeline_ import pipeline_step_checks as _fast_module
 from clacoto.deploy_.deploy_integrate_test import (
     _base_repo,
     _commit,

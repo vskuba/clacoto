@@ -21,6 +21,13 @@ halves (exit 1). Nothing is landed, pushed, switched or restarted, and the live 
 
 | Half | Step | What it does |
 |---|---|---|
+| landing | `checks`, `pipeline_step_checks` | the profile checks in the worktree: precheck, lint, test, smoke |
+| landing | `dependent`, `pipeline_step_dependent` | extension tests against the integrated base |
+| landing | `downstream`, `pipeline_step_downstream` | the profile's downstream suites against the candidate build |
+| landing | `identity`, `pipeline_step_identity` | every new commit's author and committer match the profile |
+| landing | `land`, `pipeline_step_land` | fast-forward the default branch of the main checkout, when safe |
+| landing | `bump`, `pipeline_step_bump` | the post-land patch bump, bump commit and local tag |
+| landing | `verdict`, `pipeline_step_verdict` | keep "this commit is checked" for the landed commit |
 | landing | `landing`, `pipeline_step_landing` | the whole `deploy_integrate` without `--land`: merge, rules, tests, neighbours, commit author |
 | installation | `lock`, `pipeline_step_lock` | `lekalo14` against the live commit; a lost rule is a question to a person, shown with its command |
 | installation | `versions`, `pipeline_step_versions` | the live release list with this state in it: ranges and pins fit together |
@@ -83,15 +90,21 @@ keeps the shape of the files.
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7e3a8f3f
+page          281efa29
 pipeline      4adf0aca  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 241c9a51  unverified
 pipeline_step_builder 54abce3b  unverified
+pipeline_step_bump 01db2e54  unverified
 pipeline_step_checker 2f245c9e  unverified
+pipeline_step_checks 5285bb9a  unverified
 pipeline_step_cleanup eabf0899  unverified
 pipeline_step_data 15ff701d  unverified
+pipeline_step_dependent 4c56249e  unverified
+pipeline_step_downstream 3203ac79  unverified
 pipeline_step_environment 706e8f30  unverified
+pipeline_step_identity 08a2af9d  unverified
+pipeline_step_land 9b757e6c  unverified
 pipeline_step_landing f65303d1  unverified
 pipeline_step_live 64ed1b5b  unverified
 pipeline_step_lock 60d71df8  unverified
@@ -101,6 +114,7 @@ pipeline_step_restart facfe664  unverified
 pipeline_step_rollback c8285730  unverified
 pipeline_step_services 2af8173b  unverified
 pipeline_step_switch 3052faaa  unverified
+pipeline_step_verdict 5b8b5646  unverified
 pipeline_step_versions b7f1dbd8  unverified
 pipeline_switch 39658390  unverified
 pipeline_switch_time b5d79b1d  unverified

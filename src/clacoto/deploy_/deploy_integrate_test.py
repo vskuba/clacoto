@@ -23,6 +23,7 @@ import clacoto.deploy_.deploy_integrate as di
 import clacoto.deploy_.deploy_command as dc
 from clacoto.pipeline_ import pipeline_step_bump as bump_step
 from clacoto.pipeline_ import pipeline_step_land as land_step
+from clacoto.pipeline_ import pipeline_step_checks as checks_step
 from clacoto_tools.config_.config_root import config_root_git
 from clacoto.deploy_ import deploy_workdirs as wd
 from clacoto.deploy_.deploy_workdirs_test import _scratch_dirs
@@ -1223,7 +1224,7 @@ def test_main_returns_zero_on_success_and_one_on_failure(tmp_path, capsys, monke
     """
     user = f'pytest-{tmp_path.name}'
     monkeypatch.setattr(di, 'deploy_workdirs_root', lambda worktree_root='': Path('/tmp') / user)
-    monkeypatch.setattr(di, '_fast_select', lambda wt, default, python: {
+    monkeypatch.setattr(checks_step, '_fast_select', lambda wt, default, python: {
         'full': True, 'tests': [], 'reasons': ['the CLI verdict, not the selection']})
     repo = _repo(tmp_path)
     _profile(repo)
@@ -1276,10 +1277,10 @@ def test_fast_command_appends_the_selected_paths():
     `CLACOTO_TESTS_FAST` from it, so a `tests.run` event says honestly it was a selected run.
     """
     decision = {'full': False, 'tests': ['a_test.py', 'dir/b_test.py'], 'reasons': []}
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', decision)
     assert cmd == 'python -m pytest -q a_test.py dir/b_test.py'
     assert note == 'fast: 2 selected test file(s)' and applied is True
-    cmd, note, applied = di._fast_test_command(['python', '-m', 'pytest', '-q'], decision)
+    cmd, note, applied = checks_step._fast_test_command(['python', '-m', 'pytest', '-q'], decision)
     assert cmd == ['python', '-m', 'pytest', '-q', 'a_test.py', 'dir/b_test.py']
     assert note == 'fast: 2 selected test file(s)' and applied is True
 
@@ -1287,7 +1288,7 @@ def test_fast_command_appends_the_selected_paths():
 def test_fast_command_full_decision_keeps_the_suite_and_says_why():
     """The selector's FULL decision runs the whole command, carries its reasons, marks not-applied."""
     decision = {'full': True, 'tests': [], 'reasons': ['conftest.py: fixtures apply to all']}
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', decision)
     assert cmd == 'python -m pytest -q' and applied is False
     assert 'full run' in note and 'conftest.py' in note
 
@@ -1295,16 +1296,16 @@ def test_fast_command_full_decision_keeps_the_suite_and_says_why():
 def test_fast_command_without_pytest_falls_back_to_full():
     """A profile command that cannot take paths runs unchanged, not marked as a fast run."""
     decision = {'full': False, 'tests': ['a_test.py'], 'reasons': []}
-    cmd, note, applied = di._fast_test_command('make check', decision)
+    cmd, note, applied = checks_step._fast_test_command('make check', decision)
     assert cmd == 'make check' and applied is False
     assert 'cannot take paths' in note and 'full suite' in note
 
 
 def test_fast_command_empty_selection_skips_and_missing_selector_falls_back():
     """No affected tests skip the step; a missing selector runs the full suite; neither is fast."""
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', {'full': False, 'tests': []})
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', {'full': False, 'tests': []})
     assert cmd is None and applied is False and 'no affected tests' in note
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', None)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', None)
     assert cmd == 'python -m pytest -q' and applied is False
     assert 'selector unavailable' in note
 
@@ -1315,7 +1316,7 @@ def test_fast_command_tools_scope_runs_the_member_suite(tmp_path):
     decision = {'full': False, 'scope': 'tools', 'reasons': [],
                 'tests': ['clacoto-tools/clacoto_tools/t_/t_test.py']}
 
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, wt)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', decision, wt)
 
     assert cmd.startswith(f'cd {wt / "clacoto-tools"} &&') and 'python -m pytest' in cmd
     assert 'clacoto_tools/t_/t_test.py' in cmd and '$PWD' in cmd
@@ -1328,7 +1329,7 @@ def test_fast_command_tools_full_runs_the_whole_member_suite(tmp_path):
     decision = {'full': True, 'scope': 'tools', 'tests': [],
                 'reasons': ['clacoto-tools/conftest.py: conftest fixtures apply to the whole suite']}
 
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, wt)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', decision, wt)
 
     assert cmd.startswith(f'cd {wt / "clacoto-tools"} &&') and 'pytest' in cmd
     assert applied is False and 'tools suite only' in note
@@ -1340,7 +1341,7 @@ def test_fast_command_both_scope_chains_the_two_suites(tmp_path):
     decision = {'full': False, 'scope': 'both', 'reasons': [],
                 'tests': ['src/x_test.py', 'clacoto-tools/clacoto_tools/t_/t_test.py']}
 
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, wt)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', decision, wt)
 
     head, tail = cmd.split(' && ', 1)          # the member half carries its own `cd &&`
     assert head == 'python -m pytest -q src/x_test.py'
@@ -1353,7 +1354,7 @@ def test_fast_command_scope_without_a_member_dir_stays_core(tmp_path):
     """A split-repo worktree has one package: a scope answer is demoted to the core behaviour."""
     decision = {'full': True, 'scope': 'both', 'reasons': ['r'], 'tests': []}
 
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', decision, tmp_path)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', decision, tmp_path)
 
     assert cmd == 'python -m pytest -q' and applied is False and 'full run' in note
 
@@ -1379,7 +1380,7 @@ def test_fast_select_carries_the_layer_src_beside_the_worktree_floors(tmp_path, 
 
     monkeypatch.setattr(dc, '_check_run', fake_run)
 
-    got = di._fast_select(wt, 'master', 'python3')
+    got = checks_step._fast_select(wt, 'master', 'python3')
 
     assert got == {'tests': ['a_test.py'], 'full': False, 'reasons': []}
     assert seen['argv'] == ['python3', '-m', 'clacoto.clacoto.code_.code_deps_tests',
@@ -1395,13 +1396,13 @@ def test_fast_select_a_broken_selector_reports_its_error(tmp_path, monkeypatch):
     wt = tmp_path / 'wt'
     wt.mkdir()
     monkeypatch.setattr(dc, '_check_run', lambda argv, cwd, env: (1, 'boom\nsecond line'))
-    got = di._fast_select(wt, 'master', 'python3')
+    got = checks_step._fast_select(wt, 'master', 'python3')
     assert got == {'unavailable': 'boom'}
-    cmd, note, applied = di._fast_test_command('python -m pytest -q', got)
+    cmd, note, applied = checks_step._fast_test_command('python -m pytest -q', got)
     assert cmd == 'python -m pytest -q' and applied is False
     assert 'selector unavailable' in note and 'boom' in note
     monkeypatch.setattr(dc, '_check_run', lambda argv, cwd, env: (0, 'not json at all'))
-    assert di._fast_select(wt, 'master', 'python3') == {'unavailable': 'not json at all'}
+    assert checks_step._fast_select(wt, 'master', 'python3') == {'unavailable': 'not json at all'}
 
 
 def test_fast_select_reports_the_exception_line_after_a_traceback(tmp_path, monkeypatch):
@@ -1412,7 +1413,7 @@ def test_fast_select_reports_the_exception_line_after_a_traceback(tmp_path, monk
                  '  File "code_deps_tests.py", line 78, in <module>\n'
                  "ModuleNotFoundError: No module named 'clacoto_tools'\n")
     monkeypatch.setattr(dc, '_check_run', lambda argv, cwd, env: (1, traceback))
-    assert di._fast_select(wt, 'master', 'python3') == {
+    assert checks_step._fast_select(wt, 'master', 'python3') == {
         'unavailable': "ModuleNotFoundError: No module named 'clacoto_tools'"}
 
 
@@ -1431,7 +1432,7 @@ def test_fast_select_retries_on_the_layer_interpreter_without_tools(tmp_path, mo
         return 0, '{"tests": ["a_test.py"], "full": false, "reasons": []}'
 
     monkeypatch.setattr(dc, '_check_run', fake_run)
-    got = di._fast_select(wt, 'master', 'python3')
+    got = checks_step._fast_select(wt, 'master', 'python3')
     assert got == {'tests': ['a_test.py'], 'full': False, 'reasons': []}
     assert seen == ['python3', sys.executable]
 
@@ -1448,7 +1449,7 @@ def test_fast_runs_the_selected_paths_and_marks_the_run(tmp_path, monkeypatch):
     _commit(repo, 'unselected_boom_test.py',
             'def test_boom():\n    assert False\n',
             'an unselected failing test')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
                                                      'tests': ['selected_env_test.py']})
     real_run = dc._check_run
@@ -1481,7 +1482,7 @@ def test_fast_full_fallback_records_no_fast_run(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     envs = tmp_path / 'env.txt'
     _profile(repo, test=f'printf "[%s]" "$CLACOTO_TESTS_FAST" > {shlex.quote(str(envs))}')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'full': True, 'tests': [],
                                                      'reasons': ['conftest.py changed']})
 
@@ -1501,7 +1502,7 @@ def test_fast_full_decision_runs_the_whole_command(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     log = tmp_path / 'args.txt'
     _profile(repo, test=f'echo full "$@" > {shlex.quote(str(log))}')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'full': True, 'tests': [],
                                                      'reasons': ['conftest.py changed']})
 
@@ -1517,7 +1518,7 @@ def test_fast_empty_selection_skips_the_test_step(tmp_path, monkeypatch):
     """No affected tests: the step is skipped, not run as the whole suite."""
     repo = _repo(tmp_path)
     _profile(repo, test='false')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'full': False, 'tests': [], 'reasons': []})
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
@@ -1589,7 +1590,7 @@ def test_fast_without_the_selector_falls_back_to_full(tmp_path, monkeypatch):
             "    assert 'CLACOTO_TESTS_FAST' not in os.environ\n"
             "    assert os.environ.get('CLACOTO_TESTS_FULL') == '1'\n",
             'a test that checks the full marker')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'unavailable': 'broken'})
 
     res = _run(repo, ['HEAD'], tmp_path, fast=True)
@@ -1613,7 +1614,7 @@ def test_default_single_land_runs_the_fast_lane(tmp_path, monkeypatch):
     _commit(repo, 'unselected_boom_test.py',
             'def test_boom():\n    assert False\n',
             'an unselected failing test')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
                                                      'tests': ['selected_env_test.py']})
 
@@ -1635,7 +1636,7 @@ def test_full_flag_keeps_the_suite_and_marks_the_budget_intent(tmp_path, monkeyp
     def refuse(*args):
         raise AssertionError('the suite-intent land must not consult the selector')
 
-    monkeypatch.setattr(di, '_fast_select', refuse)
+    monkeypatch.setattr(checks_step, '_fast_select', refuse)
 
     res = _run(repo, ['HEAD'], tmp_path, fast=False)
 
@@ -1657,7 +1658,7 @@ def test_fast_selected_run_carries_no_full_intent(tmp_path, monkeypatch):
     _commit(repo, 'unselected_boom_test.py',
             'def test_boom():\n    assert False\n',
             'an unselected failing test')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'full': False, 'reasons': [],
                                                      'tests': ['selected_env_test.py']})
 
@@ -1674,7 +1675,7 @@ def test_full_fallback_marks_the_budget_intent_too(tmp_path, monkeypatch):
     envs = tmp_path / 'env.txt'
     _profile(repo, test=f'printf "[%s]" "$CLACOTO_TESTS_FULL" > {shlex.quote(str(envs))}; '
                         f'echo pytest "$@" > /dev/null')
-    monkeypatch.setattr(di, '_fast_select',
+    monkeypatch.setattr(checks_step, '_fast_select',
                         lambda wt, default, python: {'full': True, 'tests': [],
                                                      'reasons': ['conftest.py changed']})
 
@@ -1975,7 +1976,7 @@ def test_a_docs_only_branch_runs_the_declared_lints_alone(tmp_path):
     assert not res['ok']
     assert 'FAILED pyproject.toml::docs' in res['error']      # the last line: the error keeps only the tail
     assert not runs.exists()                        # the profile command is data, never run
-    cmd, _, applied = di._fast_test_command('python -m pytest -q', {'tests': []}, repo)
+    cmd, _, applied = checks_step._fast_test_command('python -m pytest -q', {'tests': []}, repo)
     assert cmd == 'python -m pytest -q pyproject.toml' and applied
 
 

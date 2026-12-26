@@ -783,7 +783,7 @@ def _matrix_exec(argv, cwd, env, timeout) -> tuple:
 def _matrix_fast_command(root, command, python):
     """Apply the land fast selection to the repo's suite command; returns `(cmd, note)`."""
     try:
-        from clacoto.deploy_.deploy_integrate import _fast_select, _fast_test_command
+        from clacoto.pipeline_.pipeline_step_checks import _fast_select, _fast_test_command
         from clacoto_tools.git_.git_ref import git_ref_default_branch
         default = git_ref_default_branch(root)
         cmd, note, _applied = _fast_test_command(command, _fast_select(root, default, python))
