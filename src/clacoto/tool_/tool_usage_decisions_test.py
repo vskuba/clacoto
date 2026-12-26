@@ -242,6 +242,8 @@ def test_machine_inventory_walks_registered_projects_only(tmp_path, monkeypatch)
     assert 'x_.x_do' in modules
     assert 'foreign.old_do' not in modules
     assert not any('foreign' in row['path'] for row in inventory)
+    layer = [row for row in inventory if row['module'] != 'x_.x_do']
+    assert layer and all(row['project_owned'] for row in layer)
     removes = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
     keys = [d['key'] for d in removes]
     assert 'x_.x_do' in keys

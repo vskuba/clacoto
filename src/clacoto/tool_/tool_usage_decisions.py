@@ -246,7 +246,7 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
     tool directories (`.clacoto/tools` first), so the project's tools reach the gate too.
     A `root` that is the home folder is the machine-wide report: its extra floors are the
     tool directories of the registered projects (`_tool_stats_project_roots`), and the home
-    folder itself is never walked. Records fold to one row per module, the first record's
+    folder itself is never walked; the shared layer is its own there. Records fold to one row per module, the first record's
     summary riding.
 
     Returns:
@@ -260,8 +260,9 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
     from clacoto.tool_.tool_find_roots import tool_find_roots
 
     extra = None
+    machine = bool(root) and Path(root).resolve() == Path.home().resolve()
     if root:
-        if Path(root).resolve() == Path.home().resolve():
+        if machine:
             from clacoto.tool_.tool_stats_base import _tool_stats_project_roots
             floors = []
             for row in _tool_stats_project_roots():
@@ -284,7 +285,8 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
         # OF the layer (its checkout is the root) owns it outright. Extension floors are the
         # machine's installed tools: their claims stand wherever they are indexed.
         floor = Path(base['base']).resolve() if base.get('base') else None
-        owned = (not base.get('default')
+        # The machine-wide report speaks for the layer too: it is one of the projects it shows.
+        owned = (machine or not base.get('default')
                  or (owner is not None and floor is not None and floor == owner))
         for record in base['records'] or []:
             if record.get('kind') != 'func':
