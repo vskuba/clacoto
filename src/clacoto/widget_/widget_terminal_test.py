@@ -28,9 +28,31 @@ def test_header_colour_wraps_each_segment_in_a_reset():
         Topic(text='find tools'),
     ])
     drawn = widget_terminal(widget, color=True)
-    assert drawn.startswith('\x1b[0m\x1b[2m\x1b[38;5;245mTOOL SEARCH\x1b[0m')
+    assert drawn.startswith('\x1b[0m\x1b[1m\x1b[38;5;208mTOOL SEARCH\x1b[0m')
     assert '\x1b[0m\x1b[1m\x1b[38;5;16m\x1b[48;5;41m[FOUND]\x1b[0m' in drawn
     assert '\x1b[0m\x1b[1m\x1b[38;5;231m"find tools"\x1b[0m' in drawn
+
+
+def test_header_bad_badge_is_bold_black_on_211():
+    """A bad badge is bold black on 211, the same tone the bad spans draw in."""
+    widget = Widget(state='code', parts=[
+        Title(text='SEARCH FIRST', label='STOPPED', tone='bad'),
+        Topic(text='report_build.py'),
+    ])
+    drawn = widget_terminal(widget, color=True)
+    assert '\x1b[0m\x1b[1m\x1b[38;5;16m\x1b[48;5;211m[STOPPED]\x1b[0m' in drawn
+    assert '\x1b[38;5;196m' not in drawn and '\x1b[48;5;196m' not in drawn
+
+
+def test_header_step_marker_stays_dim_beside_the_bold_name():
+    """The step n/N marker stays dim while the NAME turns bold 208."""
+    widget = Widget(state='found', parts=[
+        Title(text='TOOL SEARCH', step='step 2/3', label='FOUND', tone='good'),
+        Topic(text='find tools'),
+    ])
+    drawn = widget_terminal(widget, color=True)
+    assert drawn.startswith('\x1b[0m\x1b[1m\x1b[38;5;208mTOOL SEARCH\x1b[0m')
+    assert '  \x1b[0m\x1b[2m\x1b[38;5;245mstep 2/3\x1b[0m' in drawn
 
 
 def test_fragment_line_restores_base_after_coloured_fragment():

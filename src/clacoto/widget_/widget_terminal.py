@@ -23,11 +23,12 @@ DIM_BLUE = '\x1b[2m\x1b[38;5;75m'
 DIM_GRAY = '\x1b[2m\x1b[38;5;245m'
 EMPTY_COLOUR = '\x1b[38;5;240m'
 BOLD_WHITE = '\x1b[1m\x1b[38;5;231m'
+BOLD_208 = '\x1b[1m\x1b[38;5;208m'          # the NAME of a header line: bold 208
 
 TONE_COLOURS = {
     'good': '\x1b[38;5;41m',
     'warn': '\x1b[38;5;220m',
-    'bad': '\x1b[38;5;196m',
+    'bad': '\x1b[38;5;211m',
     'quiet': DIM_GRAY,
     'accent': '\x1b[38;5;208m',
 }
@@ -35,7 +36,7 @@ TONE_COLOURS = {
 BADGE_COLOURS = {
     'good': '\x1b[1m\x1b[38;5;16m\x1b[48;5;41m',
     'warn': '\x1b[1m\x1b[38;5;16m\x1b[48;5;220m',
-    'bad': '\x1b[1m\x1b[38;5;231m\x1b[48;5;196m',
+    'bad': '\x1b[1m\x1b[38;5;16m\x1b[48;5;211m',
 }
 
 BAR_FULL = '◼'
@@ -166,7 +167,7 @@ def _render_header(parts: list, color: bool) -> str:
     out = []
     for part in parts:
         if isinstance(part, Title):
-            out.append(_seg(DIM_GRAY, part.text))
+            out.append(_seg(BOLD_208, part.text))
             if part.step:
                 out.append('  ' + _seg(DIM_GRAY, part.step))
             if part.label:
