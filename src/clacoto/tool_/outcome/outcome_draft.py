@@ -46,10 +46,9 @@ import time
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import CLACOTO_JOURNAL_OFF_ENV
-from clacoto_tools.config_.config_root import CLACOTO_DIR
 from clacoto.tool_.outcome.outcome_base import (
     OUTCOME_DRAFT_LAST, OUTCOME_DRAFT_PROMOTE, OUTCOME_DRAFT_PROMOTE_STATED,
-    OUTCOME_DRAFT_STATED_SOURCES, OUTCOME_LOOK_MAX, OUTCOME_QUERIES_MAX, OUTCOME_STORE_FOLDER,
+    OUTCOME_DRAFT_STATED_SOURCES, OUTCOME_LOOK_MAX, OUTCOME_QUERIES_MAX,
     OutcomeRecord,
     outcome_base_confirm as outcome_confirm,
     outcome_base_draft_explicit, outcome_base_draft_explicit as outcome_draft_explicit,
@@ -64,6 +63,7 @@ from clacoto.tool_.outcome.outcome_base import (
     outcome_base_store_lock as outcome_store_lock,
     outcome_base_store_trusted_one as outcome_store_trusted_one,
     outcome_base_store_trusted_load as outcome_store_trusted_load,
+    outcome_base_store_trusted_path as outcome_store_trusted_path,
     outcome_base_store_trusted_save as outcome_store_trusted_save,
     outcome_base_store_root as outcome_store_root,
     outcome_base_store_watermark_load as outcome_store_watermark_load,
@@ -388,7 +388,7 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
     except OSError:
         return False, 'the local store could not be locked or written'
     _outcome_draft_journal('memory.trusted', intent, query, record.to_dict(), root)
-    path = root / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    path = outcome_store_trusted_path(root, intent)
     return True, outcome_render(record) + f'\nTrusted record written: {path}'
 
 

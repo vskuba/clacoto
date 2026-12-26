@@ -194,11 +194,11 @@ def _tool_recipe_write_record(recipe: dict) -> Path:
     trusted record lands in `.clacoto/memory/<intent>.json`; the legacy view rides as machine-local
     evidence (gitignored) under the store's lock so the readers present the exact fn refs and reason.
     """
-    from clacoto_tools.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome import outcome_intent_id, outcome_lint  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome_store import (  # noqa: PLC0415
-        OUTCOME_STORE_FOLDER, outcome_store_dirs, outcome_store_local_save, outcome_store_lock,
-        outcome_store_record_from_recipe, outcome_store_trusted_one, outcome_store_trusted_save)
+        outcome_store_dirs, outcome_store_local_save, outcome_store_lock,
+        outcome_store_record_from_recipe, outcome_store_trusted_one,
+        outcome_store_trusted_path, outcome_store_trusted_save)
 
     record = outcome_store_record_from_recipe(recipe)
     if record is None or len(record.do) < 2:
@@ -232,7 +232,7 @@ def _tool_recipe_write_record(recipe: dict) -> Path:
                                project=str(root.name or ''), cwd=str(root))
     except Exception:                                  # noqa: BLE001 — the save stands without its day mark
         pass
-    return root / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json'
+    return outcome_store_trusted_path(root, intent)
 
 
 def _tool_recipe_saved_view(root, warn: bool = False) -> list[dict]:
@@ -292,13 +292,12 @@ def _tool_recipe_view_from_outcome(data: dict, intent: str, root, evidence=None)
                 text = str(ev_steps[number].get('text') or '')
             name = ref.rpartition(':')[2] if ref else ''
             steps.append({'text': text or (name or do).replace('_', ' ').strip(), 'fn': ref or do})
-    from clacoto_tools.config_.config_root import CLACOTO_DIR  # noqa: PLC0415
-    from clacoto.tool_.outcome.outcome_store import OUTCOME_STORE_FOLDER  # noqa: PLC0415
+    from clacoto.tool_.outcome.outcome_store import outcome_store_trusted_path  # noqa: PLC0415
     view = {'id': str(evidence.get('id') or intent), 'task': task, 'phrases': list(phrases),
             'steps': steps, 'why': str(evidence.get('why') or 'order'),
             'why_text': str(evidence.get('why_text') or data.get('outcome') or ''),
             '_root': str(root), '_area': tool_recipe_area(steps) or 'memory', 'outcome': data,
-            '_path': str(Path(root) / CLACOTO_DIR / OUTCOME_STORE_FOLDER / f'{intent}.json')}
+            '_path': str(outcome_store_trusted_path(root, intent))}
     if evidence.get('added'):
         view['added'] = str(evidence['added'])
     return view

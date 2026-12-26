@@ -30,9 +30,6 @@ off (the same switch as the usage journal); an explicit `--note` still writes.
 Migrate-read: the old `<project>/.recipe/*.jsonl` recipes are readable as outcome records
 (`outcome_store_migrate`) — no rewrite yet; the trusted store is the new home.
 """
-from pathlib import Path
-
-from clacoto_tools.config_.config_root import CLACOTO_DIR
 from clacoto.tool_.outcome.outcome_base import (
     OUTCOME_QUERIES_MAX, OUTCOME_STORE_FOLDER, OUTCOME_STORE_LOCAL,
     OUTCOME_STORE_LOCAL_IGNORE, OUTCOME_STORE_WATERMARK, OutcomeRecord,
@@ -56,7 +53,8 @@ from clacoto.tool_.outcome.outcome_base import (
     outcome_base_store_watermark_load as outcome_store_watermark_load,
     outcome_base_store_watermark_save as outcome_store_watermark_save)
 from clacoto.tool_.recipe.tool_recipe_files import (
-    TOOL_RECIPE_FOLDER, tool_recipe_files_dir_load as tool_recipe_store_dir_load,
+    tool_recipe_files_dir_load as tool_recipe_store_dir_load,
+    tool_recipe_files_dir_of as tool_recipe_store_dir_of,
     tool_recipe_files_split_fn as tool_recipe_split_fn)
 
 
@@ -99,7 +97,7 @@ def outcome_store_migrate(root) -> dict:
     the intent id comes from the task. Recipes with no resolvable step are skipped. The trusted
     store is untouched — this only reads (through the recipes' own read-only folder loader).
     """
-    folder = Path(root) / TOOL_RECIPE_FOLDER
+    folder = tool_recipe_store_dir_of(root)
     out = {}
     for recipe in tool_recipe_store_dir_load(folder, owner=str(root)):
         record = outcome_store_record_from_recipe(recipe)
