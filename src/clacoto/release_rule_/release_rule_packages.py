@@ -58,7 +58,7 @@ def _lint_package_writes_data(package_dir, name):
                     'config_setting_set', 'clacoto_journal_append',
                     'outcome_store_trusted_save', 'tool_usage_log',
                     'outcome_draft_note', '.clacoto/memory',
-                    '.cache/clacoto' + '/journal')):
+                    '.cache/clacoto/journal')):
                 return True
     return False
 
