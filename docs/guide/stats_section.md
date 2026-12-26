@@ -1,4 +1,4 @@
-# A report section is one plugin file
+# Report section — one plugin file of one shape
 
 > How the sections of the statistics report are built: the shape of a section file, the list that
 > orders them, the shared inputs of one pass, and how to add a section.
@@ -46,14 +46,23 @@ design pattern of kind `plugin`.
 | `tool_stats_section` | `StatsRun`, the inputs every section reads |
 | `tool_stats_section_test` | made-up inputs through every section, by day and by hour |
 
-What each section shows and where its numbers come from: [tool_stats_sections.md](tool_stats_sections.md).
+What each section shows and where its numbers come from: [tool_stats_sections.md](../tool/tool_stats_sections.md).
 
-## 3. Check
+## 3. Add a section
+
+1. Copy the smallest section, `tool_stats_events_section.py`, to `tool_stats_<id>_section.py` in the
+   same folder and rename its two functions.
+2. Describe the widgets in `…_define` and write the numbers in `…_collect`.
+3. Add `<id>` to `TOOL_STATS_SECTIONS` in `tool_stats_section_order.py`, where the section stands.
+4. Run the checks:
 
 ```bash
+lekalo14 check .
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/section/tool_stats_section_test.py -q
 ```
 
-<!-- docs_lint:synced — written by docs_lint, do not edit
-page          9b7cc97d
--->
+## 4. If a step fails
+
+`lekalo14` names the line a section file misses: add that line. A test that fails on the order means
+that the id in the list and the `id` of `…_define` differ: make them equal. A section that shows
+nothing writes under another id: write into `run.data['<id>']`.

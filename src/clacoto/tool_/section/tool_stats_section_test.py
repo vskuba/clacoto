@@ -1,7 +1,7 @@
 """Synthetic proof of the section plugin shape: small made-up inputs through every section.
 
 Search: stats section plugin test, synthetic section inputs, section list order test.
-Documentation: tool_stats_section
+Documentation: stats_section
 """
 import time
 

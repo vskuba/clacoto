@@ -1,7 +1,7 @@
 """Definition and collection of the recipes report section.
 
 Search: recipes stats section definition and collection.
-Documentation: tool_stats_section
+Documentation: stats_section
 """
 from clacoto.tool_.section.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.tool_stats_recipes import tool_stats_recipes_collect

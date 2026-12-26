@@ -253,7 +253,7 @@ deploy duration or reasoned failures.
 
 ## 12. Section plugins
 
-How a section is written, one file of one shape: [tool_stats_section.md](tool_stats_section.md).
+How a section is written, one file of one shape: [stats_section.md](../guide/stats_section.md).
 
 ## 13. Extensions and privacy
 
@@ -278,7 +278,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6b2e8d37
+page          977391d9
 tool_stats_events d2f30d2b
 tool_stats_lekalo14 4d4bad2e
 tool_stats_lint 431240d5

@@ -1,7 +1,7 @@
 """Shared row preparation for the report sections: buckets from events and the journal.
 
 Search: stats section row buckets, usage event buckets, unified journal buckets,
-Documentation: tool_stats_section
+Documentation: stats_section
 gate effectiveness, hook timings, deploy integrate runs.
 """
 import bisect

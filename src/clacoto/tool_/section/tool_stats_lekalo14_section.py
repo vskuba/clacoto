@@ -1,7 +1,7 @@
 """Definition and collection of the lekalo14 report section.
 
 Search: lekalo14 stats section definition and collection.
-Documentation: tool_stats_section
+Documentation: stats_section
 """
 from clacoto.tool_.section.tool_stats_section import StatsRun
 from clacoto.tool_.tool_stats_lekalo14 import tool_stats_lekalo14_collect
