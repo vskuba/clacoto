@@ -788,7 +788,7 @@ requires-dist = [
     { name = "clacoto-tools", extras = ["tools"], marker = "extra == 'tools'", editable = "clacoto-tools" },
     { name = "clacoto-tools", extras = ["vision"], marker = "extra == 'vision'", editable = "clacoto-tools" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "lekalo14", marker = "python_full_version >= '3.11' and extra == 'dev'", specifier = "==1.4.1" },
+    { name = "lekalo14", marker = "python_full_version >= '3.11' and extra == 'dev'", specifier = "==1.4.2" },
     { name = "packaging", specifier = ">=23" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
@@ -2466,14 +2466,14 @@ wheels = [
 
 [[package]]
 name = "lekalo14"
-version = "1.4.1"
+version = "1.4.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/36/d3/0230361a30a8ce757c87e6da15d0308bfdc83bb2f833ce9d3880abbec8b2/lekalo14-1.4.1.tar.gz", hash = "sha256:c299c3bed16976a28994fe85145e525ec4321d9974fd1ed0402f495748ad9169", size = 290494, upload-time = "2026-12-27T01:52:29.618Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a5/ed/4a6e98222409d50a564ccdbb3ba14b12ba1013d666f6327ed70629f7ad53/lekalo14-1.4.2.tar.gz", hash = "sha256:8d82e8171d519598652bd0c22d02332a8b4b379283b9027a4b06b359817d6e8b", size = 291403, upload-time = "2026-12-27T03:07:25.485Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/06/79039f471b20c3a1ff76520e9244ed0296c36024ff6488c7e5fe38756c11/lekalo14-1.4.1-py3-none-any.whl", hash = "sha256:0212649abaf2377e8747ca8332251b353594cfc33aff32d22040d317c833c6fd", size = 194947, upload-time = "2026-12-27T01:52:28.383Z" },
+    { url = "https://files.pythonhosted.org/packages/10/84/5aa3375ff00ebc29d6e32c1d382e2cc47d089eb224dc8eb4aebae874be30/lekalo14-1.4.2-py3-none-any.whl", hash = "sha256:d7928f50f1103a40f001bed27cecaa41945d1410cd51b831a9ed9400260b6435", size = 195425, upload-time = "2026-12-27T03:07:24.036Z" },
 ]
 
 [[package]]
