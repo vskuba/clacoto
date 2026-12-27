@@ -323,6 +323,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto_tools.systemd_.systemd_service_record:systemd_service_record_timer',
     'clacoto_tools.systemd_.systemd_service_record:systemd_service_record_unit',
     'clacoto_tools.systemd_.systemd_status:systemd_status_get',
+    'clacoto_tools.systemd_.systemd_status:systemd_status_units_get',
     'clacoto_tools.systemd_.systemd_unit:systemd_unit_exec_start',
     'clacoto_tools.systemd_.systemd_unit:systemd_unit_render',
     'clacoto_tools.tests_.tests_budget:TESTS_BUDGET_FULL_ENV',
