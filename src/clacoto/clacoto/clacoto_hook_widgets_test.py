@@ -127,6 +127,23 @@ def test_looks_orders_by_registry_then_state_name(tmp_path, monkeypatch):
         ('zeta', 'a-state'), ('zeta', 'b-state'), ('alpha', 'z-state')]
 
 
+def test_on_flag_marks_the_off_hook_in_shown_and_looks(tmp_path, monkeypatch):
+    """`on` is False only for the `hooks.widgets_off` names, in both row kinds."""
+    import clacoto_tools.config_.config_setting as _cfg
+    monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: ['fakepkg/wait'])
+    _looks_package(tmp_path, monkeypatch, {'wait': ['block'], 'waiter': ['block']},
+                   {'wait_block.ans': 'WAIT BLOCK', 'waiter_block.ans': 'WAITER BLOCK'})
+    assert [(row['name'], row['on']) for row in widgets.clacoto_hook_widgets_looks()] == [
+        ('wait', False), ('waiter', True)]
+    rows = _shown_store(tmp_path, monkeypatch, {
+        'clacoto.hook_.claude_hook.claude_hook_loop.json': {
+            'module': 'clacoto.hook_.claude_hook.claude_hook_loop',
+            'entries': [_entry(100.0, 'loop', 'auto-improve', text='kept')]},
+    }, [('clacoto', 'loop')])
+    # The shown store patches the registry, not the setting: `loop` is not in the off list.
+    assert [(row['name'], row['on']) for row in rows] == [('loop', True)]
+
+
 def test_looks_without_a_package_root_is_empty(tmp_path, monkeypatch):
     """A run module that cannot be found gives no rows, no exception."""
     import clacoto.hook_.hook_record as hook_record

@@ -147,8 +147,8 @@ def clacoto_hook_widgets_shown() -> list:
     into `-` (`my_addon` -> `my-addon`) and the name is the entry's `check`; only
     the newest entry of each `(package, name, variant)` is kept, and only when
     `(package, name)` is in the common hook registry — records of retired module names
-    drop out by this rule. A row carries `package`, `name`, `variant`, `event`, `at`
-    and `texts`.
+    drop out by this rule. A row carries `package`, `name`, `variant`, `event`, `at`,
+    `texts` and `on` — whether the hook's widget is on (`hooks.widgets_off`).
 
     Search: last printed hook texts, hook widgets shown rows, terminal texts for the page
     """
@@ -199,6 +199,9 @@ def clacoto_hook_widgets_shown() -> list:
                      for one in entry.get('texts') or [] if isinstance(one, dict)]
             best[key] = {'package': package, 'name': name, 'variant': str(entry.get('variant') or ''),
                          'event': str(entry.get('event') or ''), 'at': at, 'texts': texts}
+    off_set = _clacoto_hook_widgets_off_set()
+    for row in best.values():
+        row['on'] = f"{row['package']}/{row['name']}" not in off_set
     return sorted(best.values(), key=lambda row: (-row['at'], row['package'], row['name'], row['variant']))
 
 
@@ -210,7 +213,8 @@ def clacoto_hook_widgets_looks() -> list:
     files of the `widgets` folders under the package of the hook's `run` module, installed
     or from a checkout — core never names an add-on. A file `<hook id>_<state>.ans` maps
     to the longest registered name of the package that prefixes it; the state is the rest.
-    Empty looks, `silent` and `failure` are left out. Order: registry order, then state
+    Empty looks, `silent` and `failure` are left out. Each row also carries `on` — whether
+    the hook's widget is on (`hooks.widgets_off`). Order: registry order, then state
     by name. A missing or unreadable folder gives no rows, never an exception.
 
     Search: approved hook looks, hook widget samples list, dashboard hook looks
@@ -234,6 +238,7 @@ def clacoto_hook_widgets_looks() -> list:
     names_by_package = {}
     for package, name, _run in hooks:
         names_by_package.setdefault(package, set()).add(name)
+    off_set = _clacoto_hook_widgets_off_set()
     files_by_package = {}
     out = []
     for package, name, _run in hooks:
@@ -253,7 +258,8 @@ def clacoto_hook_widgets_looks() -> list:
                 continue
             if not text.strip():
                 continue
-            rows.append({'package': package, 'name': name, 'state': state, 'text': text})
+            rows.append({'package': package, 'name': name, 'state': state, 'text': text,
+                         'on': f'{package}/{name}' not in off_set})
         out.extend(sorted(rows, key=lambda row: row['state']))
     return out
 
