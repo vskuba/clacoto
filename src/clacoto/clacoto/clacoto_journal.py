@@ -230,7 +230,7 @@ CLACOTO_JOURNAL_KINDS = {
     # to 2000 chars, so this kind asks for a larger prose cap; every string still goes through
     # the same secret scrub. The title and detail are people's words.
     'event.note': {'text_fields': ('area', 'level', 'title', 'detail', 'project', 'source',
-                                  'id'),
+                                  'id', 'subject'),
                    'human_fields': ('title', 'detail'), 'text_chars': 2000},
 }
 

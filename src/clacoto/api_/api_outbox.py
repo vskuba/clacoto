@@ -16,7 +16,8 @@ from clacoto.event_.event_outbox import (event_outbox_pending, event_outbox_read
                                          event_outbox_remove)
 from clacoto.event_.event_store import event_store_add
 
-API_OUTBOX_FIELDS = ('area', 'level', 'title', 'detail', 'project', 't', 'id')
+API_OUTBOX_FIELDS = ('area', 'level', 'title', 'detail', 'project', 't', 'id', 'subject',
+                     'closes')
 API_OUTBOX_POLL_S = 0.5
 
 
@@ -52,7 +53,8 @@ def api_outbox_deliver(folder=None, journal_path='', now=None) -> dict:
         result = event_store_add(
             data.get('area'), data.get('level'), data.get('title'), data.get('detail', ''),
             data.get('project', ''), event_time, source=str(data.get('source') or ''),
-            id=data.get('id'), now=check_now, journal_path=journal_path)
+            id=data.get('id'), now=check_now, journal_path=journal_path,
+            subject=data.get('subject', ''), closes=data.get('closes', False))
         if result.get('ok'):
             if event_outbox_remove(path):
                 delivered += 1

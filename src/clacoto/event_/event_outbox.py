@@ -34,7 +34,8 @@ def event_outbox_write(fields: dict, source: str, folder=None) -> str:
     Search: queue event note, write event to outbox, put event in outbox.
 
     Args:
-        fields: the note body fields (`area`, `level`, `title`, `detail`, `project`, `t`, `id`).
+        fields: the note body fields (`area`, `level`, `title`, `detail`, `project`, `t`, `id`,
+            and optional `subject`, `closes`).
         source: the token owner's name resolved by the client before the service was asked.
         folder: explicit outbox folder (tests); empty — `~/.local/state/clacoto/outbox`.
 
@@ -55,7 +56,8 @@ def event_outbox_write(fields: dict, source: str, folder=None) -> str:
     except OSError:
         pass
     data = {key: fields[key] for key in
-            ('area', 'level', 'title', 'detail', 'project', 't', 'id') if key in fields}
+            ('area', 'level', 'title', 'detail', 'project', 't', 'id', 'subject', 'closes')
+            if key in fields}
     data['source'] = str(source or '')
     path = target / event_outbox_name(event_id)
     file_write_atomic(str(path), json.dumps(data, ensure_ascii=False), mode=EVENT_OUTBOX_FILE_MODE)

@@ -44,6 +44,33 @@ def test_event_note_sends_one_note_through_the_api_with_id_and_token_name(tmp_pa
         _stop(server, thread)
 
 
+def test_event_note_subject_and_closes_are_validated_and_stored_once(tmp_path, monkeypatch):
+    """An event may name a stable subject and close it; an old event without them is unchanged."""
+    server, thread, _port, journal = _serve(tmp_path, monkeypatch)
+    try:
+        token_file, _token = _token_file(tmp_path)
+        stamp = time.time() - 10
+        got = event_note('Jobs', 'info', 'job nightly works again', subject='job:acme-addon/nightly',
+                         closes=True, t=stamp, token_file=str(token_file))
+        assert got == {'ok': True, 'error': ''}
+        row = clacoto_journal_load(str(journal), kind='event.note')[0]['payload']
+        assert row['subject'] == 'job:acme-addon/nightly' and row['closes'] is True
+        # An old sender carries neither field: the stored payload stays exactly the old shape.
+        got = event_note('Files', 'warn', 'old sender', t=stamp, token_file=str(token_file))
+        assert got == {'ok': True, 'error': ''}
+        old = [one['payload'] for one in clacoto_journal_load(str(journal), kind='event.note')][-1]
+        assert 'subject' not in old and 'closes' not in old
+        for kwargs, needle in (
+            ({'subject': 5}, 'subject'),
+            ({'subject': 'x' * 161}, 'subject'),
+            ({'closes': 'yes'}, 'closes'),
+        ):
+            bad = event_note('Jobs', 'info', 'bad shape', token_file=str(token_file), **kwargs)
+            assert bad['ok'] is False and needle in bad['error'], bad
+    finally:
+        _stop(server, thread)
+
+
 def test_event_note_keeps_html_as_plain_text_and_folds_title_and_area_to_one_line(tmp_path, monkeypatch):
     """HTML stays literal; newlines and control characters leave title and area as one line."""
     server, thread, _port, journal = _serve(tmp_path, monkeypatch)
@@ -146,9 +173,9 @@ def test_event_note_queues_in_the_outbox_when_the_service_is_down_and_drains_onc
     monkeypatch.setenv('CLACOTO_API_PORT', str(_free_port()))
     token_file, token = _token_file(tmp_path)
     event_note('Files', 'warn', 'queued one', t=1_700_000_100.0, id='queued-1',
-               token_file=str(token_file))
+               subject='job:acme-addon/nightly', closes=True, token_file=str(token_file))
     event_note('Files', 'warn', 'queued one', t=1_700_000_100.0, id='queued-1',
-               token_file=str(token_file))
+               subject='job:acme-addon/nightly', closes=True, token_file=str(token_file))
     event_note('Files', 'info', 'queued two', t=1_700_000_200.0, id='queued-2',
                token_file=str(token_file))
     folder = event_outbox_dir()
@@ -173,6 +200,8 @@ def test_event_note_queues_in_the_outbox_when_the_service_is_down_and_drains_onc
         by_id = {row['payload']['id']: row for row in rows}
         assert by_id['queued-1']['t'] == pytest.approx(1_700_000_100.0)
         assert by_id['queued-1']['payload']['source'] == 'caller'
+        assert by_id['queued-1']['payload']['subject'] == 'job:acme-addon/nightly'
+        assert by_id['queued-1']['payload']['closes'] is True
         assert by_id['queued-2']['t'] == pytest.approx(1_700_000_200.0)
         assert not event_outbox_pending()
     finally:
@@ -233,6 +262,18 @@ def test_event_note_check_returns_a_clean_payload_without_writing(tmp_path, monk
                        'detail': 'xy', 'project': 'repo',
                        't': payload['t'], 'source': 'me', 'id': payload['id']}
     assert isinstance(payload['id'], str) and payload['id']
+
+
+def test_event_note_check_keeps_optional_subject_and_closes_only_when_given():
+    """The pure check cleans the subject and rejects a non-boolean closes flag."""
+    payload, error = event_note_check('Jobs', 'bad', 'job failed', subject='  job:acme-addon/nightly ',
+                                      closes=True)
+    assert error == '' and payload['subject'] == 'job:acme-addon/nightly'
+    assert payload['closes'] is True
+    payload, error = event_note_check('Jobs', 'bad', 'job failed')
+    assert error == '' and 'subject' not in payload and 'closes' not in payload
+    payload, error = event_note_check('Jobs', 'bad', 'job failed', closes='yes')
+    assert not payload and 'closes' in error
 
 
 def test_event_note_cli_uses_the_same_function_and_reads_the_token_file(tmp_path, monkeypatch, capsys):

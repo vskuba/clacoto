@@ -378,7 +378,8 @@ EVENTS = [
     EventRecord(
         kind='event.note',
         meaning='One note event from an add-on, service or script: area, level, title, '
-                'detail, project, time, source and its id.',
+                'detail, project, time, source and its id; an optional subject and a closing '
+                'flag close the earlier trouble of that subject.',
         version=1,
         fields=(
             EventField('area', 'str', required=True),
@@ -389,6 +390,8 @@ EVENTS = [
             EventField('t', 'number'),
             EventField('source', 'str'),
             EventField('id', 'str'),
+            EventField('subject', 'str'),
+            EventField('closes', 'bool'),
         ),
     ),
 ]
