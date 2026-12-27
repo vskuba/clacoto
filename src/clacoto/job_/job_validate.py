@@ -20,7 +20,9 @@ JOB_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
 JOB_TITLE_CHARS = 200
 JOB_COMMAND_MAX_ARGS = 64
 JOB_COMMAND_ARG_CHARS = 4096
-JOB_FIELDS = frozenset(('name', 'title', 'command', 'schedule', 'timeout'))
+JOB_FIELDS = frozenset(('name', 'title', 'command', 'schedule', 'timeout', 'declared'))
+JOB_COMMAND_SCRIPT_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')
+JOB_COMMAND_INTERPRETERS = frozenset(('python', 'python3', 'sh', 'bash', 'env'))
 
 
 def job_validate_name(value) -> str:
@@ -73,7 +75,8 @@ def job_validate_command(value) -> list:
     try:
         info = os.stat(path)
     except OSError:
-        raise _JobFieldError('command[0] must be an existing executable') from None
+        raise _JobFieldError(
+            f'command[0] must be an existing executable; missing: {path}') from None
     if not stat.S_ISREG(info.st_mode) or not os.access(path, os.X_OK):
         raise _JobFieldError('command[0] must be an existing executable')
     if info.st_uid not in (os.getuid(), 0):
@@ -81,6 +84,37 @@ def job_validate_command(value) -> list:
     if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         raise _JobFieldError('command[0] must not be writable by others')
     return clean
+
+
+def job_validate_command_name(value) -> str:
+    """Return a console script name (never a path or interpreter) or raise naming `command`.
+
+    Search: validate job command name, job console script, query job script not a path.
+    """
+    if not isinstance(value, str) or not JOB_COMMAND_SCRIPT_RE.match(value) \
+            or value in JOB_COMMAND_INTERPRETERS or value.startswith('python') \
+            or value.endswith('.py'):
+        raise _JobFieldError(
+            'command must be a console script name, not a path or an interpreter')
+    return value
+
+
+def job_validate_args(value) -> tuple:
+    """Return a tuple of job arguments or raise naming `args`.
+
+    Search: validate job arguments, job args tuple, job record args.
+    """
+    if isinstance(value, str) or not isinstance(value, (tuple, list)):
+        raise _JobFieldError('args must be a tuple of texts')
+    if len(value) > JOB_COMMAND_MAX_ARGS:
+        raise _JobFieldError(f'args must have at most {JOB_COMMAND_MAX_ARGS} entries')
+    clean = []
+    for index, part in enumerate(value):
+        if not isinstance(part, str) or not part or '\x00' in part \
+                or len(part) > JOB_COMMAND_ARG_CHARS:
+            raise _JobFieldError(f'args[{index}] must be a non-empty text without NUL')
+        clean.append(part)
+    return tuple(clean)
 
 
 def job_validate_timeout(value) -> int:
@@ -100,6 +134,16 @@ def job_validate_schedule(value) -> str:
     """
     parsed = job_schedule_parse(value)
     return parsed['text'] if parsed else ''
+
+
+def job_validate_declared(value) -> bool:
+    """Return the optional boolean `declared` marker or raise naming `declared`.
+
+    Search: validate job declared marker, release declared job flag.
+    """
+    if not isinstance(value, bool):
+        raise _JobFieldError('declared must be a boolean')
+    return value
 
 
 def job_validate_definition(data, owner: str, existing: dict | None = None,
@@ -137,8 +181,10 @@ def job_validate_definition(data, owner: str, existing: dict | None = None,
     command = job_validate_command(data.get('command', base.get('command')))
     timeout = job_validate_timeout(data.get('timeout', base.get('timeout')))
     schedule = job_validate_schedule(data.get('schedule', base.get('schedule', '')))
+    declared = job_validate_declared(data.get('declared', base.get('declared', False)))
     return {'name': name, 'owner': owner, 'title': title, 'command': command,
-            'schedule': schedule, 'timeout': timeout, 'now': float(now)}
+            'schedule': schedule, 'timeout': timeout, 'declared': declared,
+            'now': float(now)}
 
 
 class _JobFieldError(ValueError):

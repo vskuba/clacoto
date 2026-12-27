@@ -110,6 +110,39 @@ summary; the statistics model carries them in `meta.jobs`. An update may name on
 changed fields; the name cannot change. A status failed script answer sends only the failure
 event; a good answer's events are sent with the token owner as source and capped at 20.
 
+### 5.1 Jobs of an add-on
+
+A package declares its jobs once in `job_/job.py`: `JOBS` is a list of `JobRecord` objects from
+`clacoto.job_.job_record`, with `name`, `title`, `command` (a console script name of the runtime
+environment, never a path), optional `args`, `schedule` and `timeout`. The package registers the
+group `clacoto.jobs` in `pyproject.toml` with the spelling `<package>.job_.job:JOBS`.
+
+```python
+from clacoto.job_.job_record import JobRecord
+
+JOBS = [
+    JobRecord(name='nightly', title='Nightly check', command='nightly-check',
+              args=('--all',), schedule='daily 05:00', timeout=600),
+]
+```
+
+```toml
+[project.entry-points."clacoto.jobs"]
+addon = "addon.job_.job:JOBS"
+```
+
+After the switch, once the add-on tokens exist and the API of the new generation answers
+`/health` (waited for at most 15 s), the release discovers those records from the new environment
+and sends each one to `POST /api/jobs` with the owner's own token file
+`~/.local/state/<add-on>/token`. The command sent is
+`<runtime data dir>/venvs/current/bin/<script>` — `current` is not resolved, so the next release
+keeps the same address. `POST /api/jobs` carries an optional boolean `declared` field in the job
+body (default `false`); the release sets it to `true`, while a job registered by hand leaves it
+`false` and is never removed by the release. The release then lists the owner's jobs and deletes
+the `declared` ones the add-on no longer declares. A failure (no API answer, a missing token,
+a refused job) never stops the release: it prints one line and writes one `bad` event naming the
+add-on, the job and the reason.
+
 ## 6. How it works
 
 The service listens on 127.0.0.1 only; the port comes from the `api.port` setting (default
@@ -137,17 +170,18 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          59b223e3
+page          4a25af9e
 api_handlers  9a7c6082  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
+job_record    3f165f02  unverified
 job_runner    9979086d  unverified
 job_schedule  0597ec96  unverified
 job_scheduler 4ac46d28  unverified
 job_stats     ae071eaf  unverified
 job_store     46c06a8a  unverified
-job_validate  7e3f61c9  unverified
+job_validate  5e98b182  unverified
 service       1b219212  unverified
 token         9801810d  unverified
 token_filter  79e71863  unverified
