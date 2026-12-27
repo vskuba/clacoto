@@ -14,7 +14,7 @@ from clacoto.api_.api_routes import api_routes_validate
 from clacoto.api_.api_server import (API_BODY_MAX_BYTES, ApiContext, api_server_open,
                                      api_server_host_valid)
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
-from clacoto.token_.token_check import TOKEN_CHECK_RATE
+from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto.token_.token_issue import token_issue_add
 
 
@@ -22,7 +22,7 @@ from clacoto.token_.token_issue import token_issue_add
 def api(tmp_path, monkeypatch):
     """A server on a system-assigned port, a temp HOME and a temp journal."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    TOKEN_CHECK_RATE.clear()
+    TOKEN_FILTER_RATE.clear()
     journal = tmp_path / 'journal' / 'events.jsonl'
     server = api_server_open(0, journal_path=str(journal))
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},

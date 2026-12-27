@@ -13,7 +13,7 @@ from clacoto.event_.event_machine import (
     EVENT_MACHINE_MESSAGE_UNIT_FAILED, EVENT_MACHINE_MESSAGE_UNIT_RESTART_SCHEDULED,
     event_machine_installed_units, event_machine_sync)
 from clacoto.event_.event_page import event_page_collect
-from clacoto.token_.token_check import TOKEN_CHECK_RATE
+from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET,
                                            TOOL_STATS_OTHER_BUCKET)
 
@@ -256,7 +256,7 @@ def test_no_journalctl_is_silently_nothing(tmp_path):
 def _machine_api(tmp_path, monkeypatch):
     """A temp HOME and an API service writing the temp journal, so sync events go through it."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    TOKEN_CHECK_RATE.clear()
+    TOKEN_FILTER_RATE.clear()
     server = api_server_open(0, journal_path=str(tmp_path / 'journal.jsonl'))
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
                               daemon=True)

@@ -1,6 +1,6 @@
 """Checks for the token terminal: add prints once, list hides secrets, drop revokes."""
 from clacoto.token_.token import _main
-from clacoto.token_.token_check import token_check
+from clacoto.token_.token_filter import token_filter_check
 from clacoto.token_.token_store import token_store_path, token_store_read
 
 
@@ -14,14 +14,14 @@ def test_token_cli_add_prints_only_the_token_and_list_hides_secrets(tmp_path, mo
     assert target.exists() and token not in target.read_text(encoding='utf-8')
     record = token_store_read(target)['cli']
     assert record['rights'] == ['events', 'jobs']
-    assert token_check(token, 'jobs', now=10.0)['owner'] == 'cli'
+    assert token_filter_check(token, 'jobs', now=10.0)['owner'] == 'cli'
     assert _main(['list']) == 0
     listed = capsys.readouterr().out
     assert 'cli events,jobs' in listed
     assert token not in listed and record['sha256'] not in listed
     assert _main(['drop', 'cli']) == 0
     assert capsys.readouterr().out == ''
-    assert token_check(token, 'events', now=11.0)['status'] == 401
+    assert token_filter_check(token, 'events', now=11.0)['status'] == 401
     assert _main(['drop', 'cli']) == 1
     assert 'no token' in capsys.readouterr().err
 

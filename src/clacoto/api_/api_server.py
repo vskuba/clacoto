@@ -28,7 +28,7 @@ from clacoto.api_.api_outbox import api_outbox_start
 from clacoto.api_.api_routes import API_ROUTES, api_routes_resolve, api_routes_validate
 from clacoto.event_.event_store import event_store_add
 from clacoto.job_.job_scheduler import JobScheduler
-from clacoto.token_.token_check import token_check, token_check_bearer
+from clacoto.token_.token_filter import token_filter_check, token_filter_bearer
 
 API_HOST = '127.0.0.1'
 API_DEFAULT_PORT = 8765
@@ -287,8 +287,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             else:
                 self._api_respond(404, {'ok': False, 'error': 'not found'})
             return
-        token = token_check_bearer(self.headers)
-        checked = token_check(token, route.get('right'), now=context.clock(),
+        token = token_filter_bearer(self.headers)
+        checked = token_filter_check(token, route.get('right'), now=context.clock(),
                               client=self.client_address[0] if self.client_address else '',
                               journal_path=context.journal_path)
         if not checked['ok']:

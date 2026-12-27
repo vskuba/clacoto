@@ -43,7 +43,7 @@ most once a minute per token). Rights today: `events` (read and add events) and 
 `token_right.TOKEN_RIGHT_ROWS`.
 
 `token_issue` adds, lists and drops tokens (and reconciles add-on token files); `token_store`
-is the only reader and writer of the store; `token_check` runs before every API route: no
+is the only reader and writer of the store; `token_filter` runs before every API route (the Intercepting Filter): no
 token or an unknown token answers the same 401; a known token without the route's right
 answers 403; over the limit answers 429. Every request with a known token counts (60 a minute
 per token), unknown tokens share one small window (10 a minute). The token is compared in
@@ -127,7 +127,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4a2f8ce6
+page          0ce263b1
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
@@ -140,6 +140,7 @@ job_store     fa9a861e  unverified
 job_validate  0aa1d2c1  unverified
 service       1b219212  unverified
 token         9801810d  unverified
+token_filter  c3406596  unverified
 token_issue   9cd6a9ea  unverified
 token_right   96715c9a  unverified
 token_store   80305161  unverified

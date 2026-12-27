@@ -15,7 +15,7 @@ from clacoto.clacoto import clacoto_settings
 from clacoto.clacoto.clacoto_settings import (clacoto_settings_reset, clacoto_settings_set,
                                               clacoto_settings_state)
 from clacoto_tools.config_ import config_setting as cs
-from clacoto.token_.token_check import TOKEN_CHECK_RATE
+from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 
 
@@ -122,7 +122,7 @@ def test_the_cli_entrance_journals_what_the_store_saves(tmp_path, monkeypatch, c
 def _settings_api(tmp_path, monkeypatch):
     """A temp HOME and the API service; setting events go through it into the env journal."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    TOKEN_CHECK_RATE.clear()
+    TOKEN_FILTER_RATE.clear()
     server = api_server_open(0)
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
                               daemon=True)

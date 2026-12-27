@@ -15,7 +15,7 @@ import pytest
 from clacoto.api_.api_server import api_server_open
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.job_.job_stats import job_stats_collect
-from clacoto.token_.token_check import TOKEN_CHECK_RATE
+from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto.token_.token_issue import token_issue_add
 from clacoto.tool_.tool_stats import tool_stats_model
 
@@ -23,7 +23,7 @@ from clacoto.tool_.tool_stats import tool_stats_model
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    TOKEN_CHECK_RATE.clear()
+    TOKEN_FILTER_RATE.clear()
     journal = tmp_path / 'journal' / 'events.jsonl'
     server = api_server_open(0, journal_path=str(journal))
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},

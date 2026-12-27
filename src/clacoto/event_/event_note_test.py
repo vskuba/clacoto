@@ -14,7 +14,7 @@ from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.event_.event_note import (EVENT_NOTE_TIMEOUT_S, _main, event_note,
                                        event_note_check)
 from clacoto.event_.event_outbox import (event_outbox_dir, event_outbox_pending)
-from clacoto.token_.token_check import TOKEN_CHECK_RATE
+from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto.token_.token_issue import token_issue_add
 
 
@@ -237,7 +237,7 @@ def test_event_note_cli_uses_the_same_function_and_reads_the_token_file(tmp_path
 def _serve(tmp_path, monkeypatch, journal=None):
     """A temp HOME, a system-port API and its journal; returns (server, thread, port, journal)."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    TOKEN_CHECK_RATE.clear()
+    TOKEN_FILTER_RATE.clear()
     journal = Path(journal if journal is not None else tmp_path / 'journal' / 'events.jsonl')
     server = api_server_open(0, journal_path=str(journal))
     thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},

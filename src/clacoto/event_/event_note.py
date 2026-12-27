@@ -73,8 +73,8 @@ def event_note(area, level, title, detail='', project='', t=None, source='', id=
         token_text = _event_note_token(token, token_file)
         if not token_text:
             return {'ok': False, 'error': 'a valid token is required'}
-        from clacoto.token_.token_check import token_check_owner
-        owner = token_check_owner(token_text)
+        from clacoto.token_.token_filter import token_filter_owner
+        owner = token_filter_owner(token_text)
         if not owner:
             return {'ok': False, 'error': 'a valid token is required'}
         body = {key: payload[key] for key in
