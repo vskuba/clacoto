@@ -8,7 +8,7 @@ local service port, add-on token file
 
 ## 1. Purpose
 
-The core runs one long-lived service (`clacoto.api_.api`) that owns the protected HTTP API on
+The core runs one long-lived service (`clacoto.api_.api_server`) that owns the protected HTTP API on
 the loopback interface. A token is a named secret with rights; the token store keeps only its
 SHA-256. The Events page has one ingress: `POST /api/events`, used by scripts, add-ons and
 the core's own events. Jobs register a command and schedule through the same service, which
@@ -88,7 +88,9 @@ The service listens on 127.0.0.1 only; the port comes from the `api.port` settin
 8765). The `Host` header must be `127.0.0.1` or `localhost` with that port. Every route is
 one row `{method, path, right, function}`; a row without a right stops the service at start.
 `GET /health` is the unauthenticated health answer `{service, version}` the service record
-checks. Body limit is 16 KiB and a slow client has a read time limit.
+checks. Body limit is 16 KiB and a slow client has a read time limit. `api_routes` holds the
+table and its validation, `api_handlers` holds the route functions, `api_server` owns the
+listener, the token check and the limits, and `service_.service` declares the record.
 
 ## 7. Known problems
 
@@ -100,7 +102,11 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          77635606
+page          3d0321a0
+api_handlers  c21d0123  unverified
+api_routes    76d67083  unverified
+api_server    da74fdeb  unverified
+service       fdbc764c  unverified
 token         9801810d  unverified
 token_check   af87d83b  unverified
 token_issue   3401ba4d  unverified

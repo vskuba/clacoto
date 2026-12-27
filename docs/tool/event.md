@@ -10,8 +10,9 @@ events HTTP API, event token
 
 A note event carries an area, a level, a title, optional detail and project, its time and who
 says it. The Events page reads the one `event.note` journal kind; the caller does not write the
-page or the journal itself. `event_page` chooses the page record and collects the section, and
-`event_machine` reads the system journal into the same journal once.
+page or the journal itself. `event_page` chooses the page record and collects the section,
+`event_machine` reads the system journal into the same journal once, and `event_store` is
+the API's one writer of an event note with id dedupe.
 
 ## 2. Commands
 
@@ -66,9 +67,10 @@ or area that becomes empty after cleaning is refused. The journal is the only st
 write returns `ok` false and never raises.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f76c8330
+page          45c4f882
 event_machine df3277da
-event_note    6fd6d031
+event_note    ffb972df
 event_page    b0d64e29
 event_request c8023b14
+event_store   65d2e3db  unverified
 -->

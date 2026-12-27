@@ -1,7 +1,8 @@
-"""Add one event note to the unified journal: the one Python entry every other way calls.
+"""The event note form and its one Python entry: fields checked once, cleaned, then stored or sent.
 
 Search: add an event note, write one event to the journal, declare an event for the Events page,
 check an event's area level title and detail.
+
 Documentation: event
 
 The Python way is `event_note(area, level, title, detail='', project='', t=None, source='')`.
@@ -9,12 +10,13 @@ It checks the contract fields, removes control characters from text, makes the t
 one line, then writes one `event.note` through `clacoto_journal_append(..., live=True)`. It never
 throws: a refused event answers `{"ok": False, "error": <reason>}`, and the reason names the
 field that failed. HTML in a title or detail stays literal text; the journal's own secret scrub
-runs after this module and remains in force.
+runs after this module and remains in force. Every note carries an `id`; the same id lands
+once.
 
 The terminal way calls the same function:
 
     cct event_.event_note --area Files --level warn --title "..." \\
-        [--detail ... --project ... --source ... --t EPOCH]
+        [--detail ... --project ... --source ... --t EPOCH --token-file FILE]
 """
 import argparse
 import json
@@ -22,6 +24,7 @@ import math
 import sys
 import time
 import unicodedata
+import uuid
 
 # The contract the Events page accepts. The same constants are used by the HTTP door.
 EVENT_NOTE_LEVELS = ('info', 'warn', 'bad')
@@ -29,10 +32,16 @@ EVENT_NOTE_AREA_CHARS = 40
 EVENT_NOTE_TITLE_CHARS = 200
 EVENT_NOTE_DETAIL_CHARS = 2000
 EVENT_NOTE_FUTURE_S = 5 * 60
-EVENT_NOTE_FIELDS = ('area', 'level', 'title', 'detail', 'project', 't', 'source')
+EVENT_NOTE_ID_CHARS = 80
+EVENT_NOTE_FIELDS = ('area', 'level', 'title', 'detail', 'project', 't', 'source', 'id')
 
 
-def event_note(area, level, title, detail='', project='', t=None, source='') -> dict:
+class _EventNoteError(ValueError):
+    """A private field error: helpers raise it, `event_note_check` turns it into a reason."""
+
+
+def event_note(area, level, title, detail='', project='', t=None, source='', id=None,
+               token_file='') -> dict:
     """Add one event note; never throws, answers `{ok, error}` with the reason when refused.
 
     Search: add an event note, write one event note, report an event to the Events page,
@@ -48,12 +57,14 @@ def event_note(area, level, title, detail='', project='', t=None, source='') -> 
             is refused.
         source: who says it; the caller names it in Python and at the terminal, and the HTTP
             door fills in the token name.
+        id: optional event id (up to 80 characters); empty means a fresh one.
+        token_file: the caller's token file, used when the call goes through the API.
 
     Returns:
         dict: `{"ok": True, "error": ""}` when written, otherwise `{"ok": False, "error": text}`.
     """
     try:
-        payload, error = event_note_check(area, level, title, detail, project, t, source)
+        payload, error = event_note_check(area, level, title, detail, project, t, source, id=id)
         if error:
             return {'ok': False, 'error': error}
         from clacoto.clacoto.clacoto_journal import clacoto_journal_append
@@ -61,7 +72,7 @@ def event_note(area, level, title, detail='', project='', t=None, source='') -> 
             'event.note',
             {'area': payload['area'], 'level': payload['level'], 'title': payload['title'],
              'detail': payload['detail'], 'project': payload['project'], 't': payload['t'],
-             'source': payload['source']},
+             'source': payload['source'], 'id': payload['id']},
             project=payload['project'], ts=payload['t'], live=True)
         if not ok:
             return {'ok': False, 'error': 'event was not written'}
@@ -70,7 +81,8 @@ def event_note(area, level, title, detail='', project='', t=None, source='') -> 
         return {'ok': False, 'error': 'event was not written'}
 
 
-def event_note_check(area, level, title, detail='', project='', t=None, source='', now=None):
+def event_note_check(area, level, title, detail='', project='', t=None, source='', now=None,
+                     id=None):
     """Validate and clean one event's fields; return `(payload, error)` with an empty error on success.
 
     Search: validate event note fields, clean event text, check event time area title detail,
@@ -78,62 +90,59 @@ def event_note_check(area, level, title, detail='', project='', t=None, source='
 
     The payload carries exactly the contract fields; control characters are removed and the
     title and area are folded to one line. `now` is for the HTTP door's deterministic time
-    check; empty means the current clock.
+    check; empty means the current clock. `id` empty means a fresh hex id.
     """
     try:
-        area = _event_note_required_text(area, 'area', EVENT_NOTE_AREA_CHARS, one_line=True)
-        if isinstance(area, tuple):
-            return {}, area[0]
-        level = _event_note_level(level)
-        if isinstance(level, tuple):
-            return {}, level[0]
-        title = _event_note_required_text(title, 'title', EVENT_NOTE_TITLE_CHARS, one_line=True)
-        if isinstance(title, tuple):
-            return {}, title[0]
-        detail = _event_note_optional_text(detail, 'detail', EVENT_NOTE_DETAIL_CHARS)
-        if isinstance(detail, tuple):
-            return {}, detail[0]
-        project = _event_note_optional_text(project, 'project', None, one_line=True)
-        if isinstance(project, tuple):
-            return {}, project[0]
-        source = _event_note_optional_text(source, 'source', None, one_line=True)
-        if isinstance(source, tuple):
-            return {}, source[0]
-        stamp = _event_note_time(t, now)
-        if isinstance(stamp, tuple):
-            return {}, stamp[0]
+        return ({'area': _event_note_required_text(area, 'area', EVENT_NOTE_AREA_CHARS,
+                                                   one_line=True),
+                 'level': _event_note_level(level),
+                 'title': _event_note_required_text(title, 'title', EVENT_NOTE_TITLE_CHARS,
+                                                    one_line=True),
+                 'detail': _event_note_optional_text(detail, 'detail', EVENT_NOTE_DETAIL_CHARS),
+                 'project': _event_note_optional_text(project, 'project', None, one_line=True),
+                 't': _event_note_time(t, now),
+                 'source': _event_note_optional_text(source, 'source', None, one_line=True),
+                 'id': _event_note_id(id)}, '')
+    except _EventNoteError as bad:
+        return {}, str(bad)
     except Exception:                    # noqa: BLE001 — validation answers a reason, never raises
         return {}, 'event fields could not be checked'
-    return ({'area': area, 'level': level, 'title': title, 'detail': detail,
-             'project': project, 't': stamp, 'source': source}, '')
 
 
 def _event_note_level(value):
-    """The level, or an error naming it when it is not `info`, `warn` or `bad`."""
+    """The level, or a private error naming it when it is not `info`, `warn` or `bad`."""
     if not isinstance(value, str) or value not in EVENT_NOTE_LEVELS:
-        return (f"level must be one of {', '.join(EVENT_NOTE_LEVELS)}",)
+        raise _EventNoteError(f"level must be one of {', '.join(EVENT_NOTE_LEVELS)}")
     return value
 
 
 def _event_note_required_text(value, field, limit, *, one_line):
-    """Required text within its character limit; a tuple carries the error."""
+    """Required text within its character limit; a bad value raises the private error."""
     if not isinstance(value, str):
-        return (f'{field} must be text',)
+        raise _EventNoteError(f'{field} must be text')
     text = _event_note_text(value, one_line=one_line)
     if not text:
-        return (f'{field} is required',)
+        raise _EventNoteError(f'{field} is required')
     if len(text) > limit:
-        return (f'{field} must be at most {limit} characters',)
+        raise _EventNoteError(f'{field} must be at most {limit} characters')
     return text
 
 
 def _event_note_optional_text(value, field, limit, *, one_line=False):
     """Optional text: empty is empty; the limit is checked when one is given."""
     if not isinstance(value, str):
-        return (f'{field} must be text',)
+        raise _EventNoteError(f'{field} must be text')
     text = _event_note_text(value, one_line=one_line)
     if limit is not None and len(text) > limit:
-        return (f'{field} must be at most {limit} characters',)
+        raise _EventNoteError(f'{field} must be at most {limit} characters')
+    return text
+
+
+def _event_note_id(value):
+    """An event id: optional text up to 80 characters one line; empty means a fresh hex id."""
+    if value is None or value == '':
+        return uuid.uuid4().hex
+    text = _event_note_required_text(value, 'id', EVENT_NOTE_ID_CHARS, one_line=True)
     return text
 
 
@@ -164,11 +173,11 @@ def _event_note_time(value, now):
     try:
         stamp = current if value is None else float(value)
     except (TypeError, ValueError):
-        return ('t must be a number of unix seconds',)
+        raise _EventNoteError('t must be a number of unix seconds') from None
     if isinstance(value, bool) or not math.isfinite(stamp):
-        return ('t must be a finite number of unix seconds',)
+        raise _EventNoteError('t must be a finite number of unix seconds')
     if stamp > current + EVENT_NOTE_FUTURE_S:
-        return ('t must not be more than 5 minutes in the future',)
+        raise _EventNoteError('t must not be more than 5 minutes in the future')
     return stamp
 
 
@@ -185,7 +194,7 @@ def _main(argv: list) -> int:
     ap.add_argument('--token-file', default='', help='file holding the caller token')
     ns = ap.parse_args(argv)
     result = event_note(ns.area, ns.level, ns.title, detail=ns.detail, project=ns.project,
-                       t=ns.t, source=ns.source, token_file=ns.token_file)
+                        t=ns.t, source=ns.source, token_file=ns.token_file)
     if result['ok']:
         print(json.dumps(result, ensure_ascii=False))
         return 0

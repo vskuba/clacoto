@@ -123,7 +123,8 @@ def _token_check_header(headers, wanted: str) -> str:
     if not headers:
         return ''
     try:
-        items = headers.items() if isinstance(headers, Mapping) else headers
+        items = headers.items() if isinstance(headers, Mapping) \
+            or callable(getattr(headers, 'items', None)) else headers
         for key, value in items:
             if str(key).lower() == target:
                 return str(value or '')

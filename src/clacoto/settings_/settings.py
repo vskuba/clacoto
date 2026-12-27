@@ -144,6 +144,12 @@ SETTINGS = (
                        'drops the older ones.',
                   bounds=(1, 100), step=1, tab='tests', order=6,
                   env='CLACOTO_TESTS_LOG_KEEP', owner='deploy_/deploy_integrate.py'),
+    ConfigSetting(key='api.port', label='API listening port', kind='int', default=8765,
+                  help='Port the protected local API listens on (127.0.0.1 only); the service '
+                       'reads this setting at start, and an explicit --port overrides it for '
+                       'tests and the release check.',
+                  bounds=(1, 65535), step=1, tab='report', group='api', order=20,
+                  env='CLACOTO_API_PORT', owner='api_/api_server.py'),
 )
 
 

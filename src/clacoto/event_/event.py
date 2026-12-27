@@ -378,7 +378,7 @@ EVENTS = [
     EventRecord(
         kind='event.note',
         meaning='One note event from an add-on, service or script: area, level, title, '
-                'detail, project, time and source.',
+                'detail, project, time, source and its id.',
         version=1,
         fields=(
             EventField('area', 'str', required=True),
@@ -388,6 +388,7 @@ EVENTS = [
             EventField('project', 'str'),
             EventField('t', 'number'),
             EventField('source', 'str'),
+            EventField('id', 'str'),
         ),
     ),
 ]

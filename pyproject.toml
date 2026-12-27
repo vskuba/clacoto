@@ -14,6 +14,7 @@ dynamic = ["dependencies", "optional-dependencies"]
 [project.scripts]
 cct = "clacoto.cct:cct_main"
 clacoto-hook = "clacoto.hook_.hook_cli:hook_cli_main"
+clacoto-api = "clacoto.api_.api_server:api_main"
 
 # The core's subscription to the universal test-isolation seam (tests_.tests_seam): the shared
 # isolation is a universal tool and names no core module, so the core declares here how it records
@@ -22,6 +23,9 @@ clacoto-hook = "clacoto.hook_.hook_cli:hook_cli_main"
 # checkout, straight from this declaration — the subscriber module is named here, never in the tool.
 [project.entry-points."clacoto.tests_seam"]
 clacoto = "clacoto.clacoto.clacoto_tests_seam:clacoto_tests_seam_subscription"
+
+[project.entry-points."clacoto.services"]
+clacoto = "clacoto.service_.service:SERVICES"
 
 [project.entry-points."clacoto.settings"]
 clacoto = "clacoto.settings_.settings:settings_registration"

@@ -22,9 +22,10 @@ def test_event_note_writes_one_event_note_with_all_contract_fields(tmp_path, mon
     assert rows[0]['check'] == 'ok'
     payload = rows[0]['payload']
     assert payload['t'] == pytest.approx(stamp)
-    assert {key: value for key, value in payload.items() if key != 't'} == {
+    assert {key: value for key, value in payload.items() if key not in ('t', 'id')} == {
         'area': 'Files', 'level': 'warn', 'title': 'disk <full>',
         'detail': 'line one line two', 'project': 'clacoto', 'source': 'test'}
+    assert isinstance(payload['id'], str) and payload['id']
 
 
 def test_event_note_keeps_html_as_plain_text_and_folds_title_and_area_to_one_line(tmp_path, monkeypatch):
@@ -101,7 +102,8 @@ def test_event_note_check_returns_a_clean_payload_without_writing(tmp_path, monk
     assert error == '' and not journal.exists()
     assert payload == {'area': 'Files', 'level': 'bad', 'title': 'Title line',
                        'detail': 'xy', 'project': 'repo',
-                       't': payload['t'], 'source': 'me'}
+                       't': payload['t'], 'source': 'me', 'id': payload['id']}
+    assert isinstance(payload['id'], str) and payload['id']
 
 
 def test_event_note_cli_uses_the_same_function_and_writes_the_note(tmp_path, monkeypatch, capsys):
