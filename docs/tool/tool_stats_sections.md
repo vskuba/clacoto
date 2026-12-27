@@ -243,6 +243,10 @@ setting changed, a deliberate probe). An OOM kill names its cause: "a test run" 
 services (`clacoto-*`, `claude-*`) are in its bucket, others in the leftover one; `(host)` is what touches the
 whole machine. `items.events` holds the rows newest first, at most 2000, each `{t, at, area, level, project,
 title, detail}` with one short plain English sentence as the title and never the value of a secret setting.
+A `bad` or `warn` row with a `subject` also carries `fixed_at` (epoch seconds) when a later
+`event.note` with `closes: true` names the same subject; the closing event stays an ordinary
+`info` row, the chart buckets still count events as before, the lookup reads all event notes so
+the shown days do not change the answer, and a new failure after the closing is open again.
 `events_notes` explains the areas, levels, buckets and sources.
 
 ## 11. Deploy / integrate
@@ -283,7 +287,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3f9f17bf
+page          317c61b2
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d

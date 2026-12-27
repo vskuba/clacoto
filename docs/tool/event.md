@@ -9,7 +9,9 @@ events HTTP API, event token, event outbox
 ## 1. Purpose
 
 A note event carries an area, a level, a title, optional detail and project, its time, its id
-and the token owner's name as source. `event_note` is the one client; `event_store` is the
+and the token owner's name as source. It may also carry an optional `subject` (a short stable
+fact it is about, for example `job:acme-addon/nightly`) and `closes: true` to say it closes an
+earlier trouble of that subject. `event_note` is the one client; `event_store` is the
 API's one writer and keeps a note once by id; `event_outbox` queues a note when the service is
 down; `event_core` maps the core's old events (release, switch, rollback, setting change, tests
 wrote home, out of memory, failed service, disk) to the same note form through `event_page`.
@@ -43,6 +45,10 @@ the token's name becomes `source` and success answers 201 with the event id.
 
 `event_note` checks the form once (`event_note_check`), resolves the token owner, posts to
 `POST /api/events` and answers `{"ok": true, "error": ""}` when the API accepts or queues it.
+The optional `subject` and `closes` fields are validated there too: `subject` is one line up to
+160 characters and `closes` must be a boolean. They travel through the API and the outbox only
+when supplied, so an old sender keeps the exact old payload and old journal rows stay as they
+were. A row with `closes: true` is an ordinary info event on the page.
 An explicit token or token file that is missing is refused; the core's own writers pass none
 and use `~/.local/state/clacoto/token`, issued by the release step (and lazily if absent).
 The token never appears in an answer, the journal, an outbox file or an error.
@@ -70,6 +76,14 @@ changed nothing and writes no page event; its old `deploy.release` journal row s
 statistics readers. A release title names the package released: the project's own name
 (`alpha-addon`, `clacoto` or `clacoto-tools`), never the internal `core` label.
 
+The Events page data closes a `bad` or `warn` row when its subject has a later `event.note`
+with `closes: true`: the row gets `fixed_at`, while the closing event stays an ordinary info
+row and the chart buckets still count both events. The lookup reads all event notes, so a
+closing event outside the shown days still closes the row; a new failure after that closing
+is open again. Jobs write every failure, timeout and refused registration under the subject
+`job:<owner>/<name>` and their first `ok` or `nothing` run after a failure or refused
+registration writes one info event titled `job NAME works again` with `closes: true`.
+
 ## 4. Known problems
 
 A refused event names the failing field and never echoes a token. Queued notes wait in the
@@ -77,11 +91,11 @@ caller's home and keep the time they happened. An unknown token is refused at on
 queued. A broken JSON file stays in the outbox and counts as failed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4cf543e7
+page          4660e547
 event_core    5a0fccd8  unverified
 event_machine df3277da  unverified
-event_note    01326893  unverified
-event_outbox  23cdf915  unverified
-event_page    f03630e9  unverified
-event_store   65d2e3db  unverified
+event_note    c8158024  unverified
+event_outbox  ab065aed  unverified
+event_page    6c1879ff  unverified
+event_store   7a634a0e  unverified
 -->

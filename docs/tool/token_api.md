@@ -62,8 +62,10 @@ curl -sS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/api/jobs
 
 ## 4. Events
 
-The body fields are `area`, `level`, `title`, optional `detail`, `project`, `id` and `t`; the
-token's name becomes `source`. Success is 201 `{"ok": true}`. Refusals: 400 (a wrong field,
+The body fields are `area`, `level`, `title`, optional `detail`, `project`, `id` and `t`;
+optional `subject` (a short stable text, one line up to 160 characters) and `closes` (a
+boolean, default false) name what the event is about and whether it closes that subject's
+earlier trouble; the token's name becomes `source`. Success is 201 `{"ok": true}`. Refusals: 400 (a wrong field,
 named), 401 (no or unknown token, the same answer), 403 (no `events` right), 405 (not POST),
 413 (body over 16 KiB), 415 (not `application/json`), 429 (over the limit). There is no CORS
 header at all. `event_note` and `cct event_.event_note --token-file FILE ...` are clients of
@@ -72,7 +74,8 @@ this route: when the service does not answer within 0.3 s the event is written a
 keeps the time it happened and an id prevents loss or duplication; `api_outbox` drains the
 folder at service start and on a short poll through the same store, deduping by id across
 restarts and concurrent clients. The tool and hook statistics do not go through the API. Old
-journal rows stay readable and look the same on the Events page.
+journal rows stay readable and look the same on the Events page. The outbox preserves
+`subject` and `closes` with the other body fields.
 
 ## 5. Jobs
 
@@ -99,6 +102,13 @@ definition, `next_due`, the stored `running` flag, the last run's `last_start`, 
 `last_seconds`, `last_summary`, `failing` and the last 50 runs. `token_stats` builds the
 `meta.tokens` list (name, rights, created, last_used; never a hash). The dashboard reads both
 fresh through `clacoto_report_jobs()` and `clacoto_report_tokens()` without rebuilding the model.
+
+The job failure, timeout and refused-registration events carry the subject
+`job:<owner>/<name>` (built by `job_subject`). The open trouble, including a refused
+registration, is remembered in `job-trouble.json` beside `jobs.json`, so it survives a service
+restart. The first `ok` or `nothing` run after a failure or refused registration writes one
+`info` event titled `job NAME works again` with `closes: true` and the same subject; nothing
+is written when no trouble is open, and concurrent runs write one closing event.
 
 The script's answer is the LAST non-empty line of its stdout: one JSON object `{"status": "ok" |
 "nothing" | "failed", "summary": text up to 300, "events": [event objects up to 20]}`. Stderr
@@ -171,18 +181,18 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          adeb6c46
+page          7f05d923
 api_handlers  7164f570  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
 job           75451162  unverified
 job_record    3f165f02  unverified
-job_runner    9979086d  unverified
+job_runner    caed7927  unverified
 job_schedule  0597ec96  unverified
 job_scheduler 4ac46d28  unverified
 job_stats     e35ddeb5  unverified
-job_store     fa202a08  unverified
+job_store     464c6f79  unverified
 job_validate  4d1a1946  unverified
 service       1b219212  unverified
 token         9801810d  unverified
