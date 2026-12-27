@@ -106,7 +106,7 @@ SETTINGS = (
                   kind='text', default='',
                   help='Comma-separated collection names, highest priority first; empty searches '
                        'other collections before clacoto-tools.',
-                  tab='search', group='collections', order=60,
+                  tab='memory', group='collections', order=60,
                   owner='tool_/tool_collections.py', since='0.1.101'),
     ConfigSetting(key='loop.create_mode', label='Create tools automatically, without asking',
                   kind='enum', default='auto', choices=('ask', 'auto'),

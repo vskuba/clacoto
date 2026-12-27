@@ -19,6 +19,15 @@ from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 
 
+
+def test_collections_order_lives_on_the_memory_tab():
+    """Only the row's tab moved: collections_order is a memory setting, and search has no tab."""
+    from clacoto.settings_.settings import settings_registration
+    rows = settings_registration()['settings']
+    row = next(one for one in rows if one['key'] == 'search.collections_order')
+    assert row['tab'] == 'memory' and row['group'] == 'collections'
+    assert 'search' not in {one['tab'] for one in rows}
+
 def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):
     """One save, one event: the key, the effective old and new, the who — the whole history line."""
     journal = _scratch(tmp_path, monkeypatch)
