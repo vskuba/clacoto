@@ -908,11 +908,36 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
         texts = clacoto_hook_widgets_human_texts(answer)
         if not allowed:
             texts = [one for one in texts if one.get('field') == 'systemMessage']
+        if any(one.get('field') == 'systemMessage' for one in texts) \
+                and _clacoto_hook_widget_off(name, entry, answer):
+            # The person-only channel goes out of the answer itself (the merge runs after
+            # this record), so the agent keeps every field that serves it — and the hidden
+            # message is not recorded as printed.
+            answer.pop('systemMessage', None)
+            texts = [one for one in texts if one.get('field') != 'systemMessage']
         if texts:
             clacoto_hook_widgets_record(str(entry.get('module') or ''), texts,
                                         event=event, check=str(name))
     except Exception:                                       # noqa: BLE001 — the widget never breaks the event
         pass
+
+
+def _clacoto_hook_widget_off(name: str, entry: dict, answer) -> bool:
+    """Whether `hooks.widgets_off` takes this hook's person text out of its answer.
+
+    Only a `systemMessage` reaches this helper — `human_texts` returns it only when the
+    person sees that field alone. A failure message always stays: the staged variant or
+    the `[BROKEN]` mark in the text says the hook broke.
+    """
+    from clacoto.clacoto import clacoto_hook_widgets as _widgets
+    package = str(entry.get('module') or '').split('.')[0].replace('_', '-')
+    if not package or f'{package}/{name}' not in _widgets._clacoto_hook_widgets_off_set():
+        return False
+    text = str(answer.get('systemMessage') or '') if isinstance(answer, dict) else ''
+    if '[BROKEN]' in text:
+        return False
+    pending = _widgets._CLACOTO_HOOK_WIDGETS_PENDING.get(str(entry.get('module') or ''), {})
+    return str(pending.get('variant') or '') != 'failure'
 
 
 if __package__ in (None, ''):

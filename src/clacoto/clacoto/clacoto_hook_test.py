@@ -122,6 +122,124 @@ def test_merge_other_events_carry_the_top_level_decision():
     assert ch.clacoto_hook_answer_merge('Stop', [{}]) == {}
 
 
+def _widgets_off(monkeypatch, value):
+    """Point the dispatcher's `hooks.widgets_off` read at one fixed list."""
+    import clacoto_tools.config_.config_setting as _cfg
+    monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: value)
+
+
+def test_widgets_off_hides_only_the_person_text_and_keeps_the_agent_fields(fake, monkeypatch):
+    """Off hides `systemMessage`; decision, reason and context stay byte for byte."""
+    _widgets_off(monkeypatch, ['clacoto/speaker'])
+    fake.add('speaker', kind='show', module='clacoto.fake_speaker',
+             answers={'permissionDecision': 'deny', 'permissionDecisionReason': 'agent reason',
+                      'systemMessage': 'human line',
+                      'hookSpecificOutput': {'additionalContext': 'agent context'}}) \
+        .event('PreToolUse', '', 'speaker')
+
+    outcome = ch.clacoto_hook_run('PreToolUse', '', {'hook_event_name': 'PreToolUse'})
+
+    assert outcome['answer'] == {'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+        'permissionDecisionReason': 'agent reason', 'additionalContext': 'agent context'}}
+
+
+def test_widgets_off_shows_everything_when_the_list_is_empty(fake, monkeypatch):
+    """On (an empty off list) the person text reaches the merged answer unchanged."""
+    _widgets_off(monkeypatch, [])
+    fake.add('speaker', kind='show', module='clacoto.fake_speaker',
+             answers={'systemMessage': 'human line'}) \
+        .event('PostToolUse', 'Write', 'speaker')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Write',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Write'})
+
+    assert outcome['answer'] == {'systemMessage': 'human line'}
+
+
+def test_widgets_off_failure_message_always_stays(fake, monkeypatch):
+    """A broken hook's `[BROKEN]` line is shown even while its widget is off."""
+    _widgets_off(monkeypatch, ['clacoto/speaker'])
+    fake.add('speaker', kind='show', module='clacoto.fake_speaker',
+             answers={'systemMessage': 'HOOK  [BROKEN]  "speaker"\nthe check was skipped: boom'}) \
+        .event('PostToolUse', 'Write', 'speaker')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Write',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Write'})
+
+    assert outcome['answer']['systemMessage'].startswith('HOOK  [BROKEN]')
+
+
+def test_widgets_off_one_of_several_hooks_in_one_event(fake, monkeypatch):
+    """In one event only the off hook's person text goes; its neighbours speak as usual."""
+    _widgets_off(monkeypatch, ['clacoto/quiet_one'])
+    fake.add('quiet_one', kind='show', module='clacoto.fake_quiet',
+             answers={'systemMessage': 'quiet line'}) \
+        .add('loud_one', kind='show', module='clacoto.fake_loud',
+             answers={'systemMessage': 'loud line'}) \
+        .event('PostToolUse', 'Write', 'quiet_one', 'loud_one')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Write',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Write'})
+
+    assert outcome['answer'] == {'systemMessage': 'loud line'}
+
+
+def test_widgets_off_default_hides_retro_and_keeps_the_contract(fake, monkeypatch):
+    """The declared default hides `clacoto/retro_out`; the contract still reaches the agent."""
+    from clacoto.settings_.settings import SETTINGS
+    default = next(row.default for row in SETTINGS if row.key == 'hooks.widgets_off')
+    assert default == ['clacoto/retro_out']
+    _widgets_off(monkeypatch, default)
+    fake.add('retro_out', kind='gate', module='clacoto.hook_.claude_hook.claude_hook_retro_out',
+             answers={'hookSpecificOutput': {'hookEventName': 'PreToolUse',
+                                             'updatedInput': {'prompt': 'run it with the contract'}},
+                      'systemMessage': 'RETRO  [APPENDED]  "Bash"'}) \
+        .event('PreToolUse', 'Bash', 'retro_out')
+
+    outcome = ch.clacoto_hook_run('PreToolUse', 'Bash', {'hook_event_name': 'PreToolUse',
+                                                         'tool_name': 'Bash'})
+
+    assert outcome['answer'] == {'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse',
+        'updatedInput': {'prompt': 'run it with the contract'}}}
+
+
+def test_widgets_off_hidden_message_is_not_recorded(tmp_path, monkeypatch):
+    """A hidden person text writes no store entry; an on one writes it."""
+    from clacoto.clacoto import clacoto_hook_widgets as widgets
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    _widgets_off(monkeypatch, ['clacoto/speaker'])
+    fake = _Fake(monkeypatch)
+    fake.add('speaker', kind='show', module='clacoto.fake_speaker',
+             answers={'systemMessage': 'hidden line'}) \
+        .event('PostToolUse', 'Write', 'speaker')
+    ch.clacoto_hook_run('PostToolUse', 'Write',
+                        {'hook_event_name': 'PostToolUse', 'tool_name': 'Write'})
+    assert list(tmp_path.glob('*.json')) == []
+    _widgets_off(monkeypatch, [])
+    ch.clacoto_hook_run('PostToolUse', 'Write',
+                        {'hook_event_name': 'PostToolUse', 'tool_name': 'Write'})
+    assert [row['texts'] for row in widgets._clacoto_hook_widgets_read(
+        widgets._clacoto_hook_widgets_path('clacoto.fake_speaker'))] == [
+            [{'field': 'systemMessage', 'text': 'hidden line'}]]
+
+
+def test_widgets_off_stop_reason_serves_both_and_stays(fake, monkeypatch):
+    """A Stop `reason` is the agent's and the person's at once: it stays byte for byte."""
+    _widgets_off(monkeypatch, ['clacoto/stopper'])
+    fake.add('stopper', module='clacoto.fake_stopper',
+             answers={'decision': 'block', 'reason': 'stop reason',
+                      'hookSpecificOutput': {'additionalContext': 'agent context'}}) \
+        .event('Stop', '', 'stopper')
+
+    outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
+
+    assert outcome['answer'] == {'decision': 'block', 'reason': 'stop reason',
+                                  'hookSpecificOutput': {'hookEventName': 'Stop',
+                                                         'additionalContext': 'agent context'}}
+
+
 @pytest.fixture
 def fake(monkeypatch):
     """A sandbox for the tables: fake checks registered under fake module names.
@@ -1133,8 +1251,9 @@ class _Fake:
         self._monkeypatch = monkeypatch
 
     def add(self, name, kind='gate', answers=None, raises=None, budget_ms=100, tools=(), valve='',
-            cancel_once=False):
-        entry = {'file': f'src/clacoto/hook_/claude_hook/fake/{name}.py', 'module': f'fake_check_{name}',
+            cancel_once=False, module=None):
+        entry = {'file': f'src/clacoto/hook_/claude_hook/fake/{name}.py',
+                 'module': module or f'fake_check_{name}',
                  'func': f'check_{name}', 'tools': tuple(tools), 'kind': kind,
                  'budget_ms': budget_ms}
         if valve:

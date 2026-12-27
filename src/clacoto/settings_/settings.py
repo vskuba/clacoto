@@ -150,6 +150,14 @@ SETTINGS = (
                        'tests and the release check.',
                   bounds=(1, 65535), step=1, tab='report', group='api', order=20,
                   env='CLACOTO_API_PORT', owner='api_/api_server.py'),
+    ConfigSetting(key='hooks.widgets_off', label='Hook messages hidden from the person',
+                  kind='json', default=['clacoto/retro_out'],
+                  help='Hooks whose message the person does not see, written as '
+                       'package/hook name (for example clacoto/retro_out). The hook still '
+                       'works for the agent; only its message to the person is taken out. '
+                       'An empty list lets every hook speak.',
+                  tab='hooks', group='widgets', order=10,
+                  owner='clacoto/clacoto_hook.py'),
 )
 
 

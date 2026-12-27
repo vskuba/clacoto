@@ -230,6 +230,23 @@ def clacoto_hook_widgets_failure_format(payload) -> str:
     return f'clacoto hook {func} skipped due to its own breakage: {bad}'
 
 
+def _clacoto_hook_widgets_off_set() -> set:
+    """The `hooks.widgets_off` set of `package/name` texts; empty when unreadable.
+
+    The default hides `clacoto/retro_out`; an unreadable setting means every hook shows.
+    """
+    try:
+        from clacoto_tools.config_.config_setting import config_setting_get
+        value = config_setting_get('hooks.widgets_off', default=['clacoto/retro_out'])
+    except Exception:                                         # noqa: BLE001 — unreadable: show all
+        return set()
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, (list, tuple, set)):
+        return set()
+    return {str(one).strip() for one in value if isinstance(one, str) and str(one).strip()}
+
+
 def _clacoto_hook_widgets_manifest(root) -> tuple:
     """`(name, version)` of a plugin root manifest; empty strings when it cannot be read."""
     try:
