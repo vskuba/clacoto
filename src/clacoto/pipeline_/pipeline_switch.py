@@ -82,6 +82,7 @@ class PipelineSwitch:
     crash: object = None
     cleanup_bad: object = None
     list_row_detail: str = ''
+    addon_tokens: dict = field(default_factory=dict)
 
 
 def pipeline_switch_run(res, log, main, head, profile, data_dir, claude_home, update,

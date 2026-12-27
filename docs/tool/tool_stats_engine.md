@@ -59,7 +59,7 @@ are asked in one `systemctl --user show` call with a five-second ceiling and a m
 systemd answers `unknown`, never an error. The collector is `tool_stats_plugins`
 (`tool_stats_plugins_collect`). `meta.jobs` is keyed by `owner/name` and carries every job's `owner`, `name`, `title`,
 `schedule`, `timeout`, `next_due`, `running`, `last_start`, `last_status`, `last_seconds`,
-`last_summary`, `failing` and `runs` (the last 50 runs with `start`, `seconds`, `status`,
+`last_summary`, `failing`, `declared` and `runs` (the last 50 runs with `start`, `seconds`, `status`,
 `summary`); it comes from `job_stats` (`job_stats_collect`). `meta.tokens` is the token list
 from `token_stats` (`token_stats_collect`), sorted by name, with `name`, `rights`, `created`
 and `last_used` — never the stored hash. The dashboard reads either list fresh, without
@@ -138,7 +138,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stats_r
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e58c81d3
+page          043716f0
 tool_stats_base 99baa6e6
 tool_stats_plugins 15f61fa2
 -->

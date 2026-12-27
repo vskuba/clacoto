@@ -108,5 +108,6 @@ def _ship_switch_step(run):
         run.rollback_trigger = 'switch_timeout'
         raise PipelineStop(message, reason='switch_timeout')
     run.res['release'].update(result='checked', previous=switch_previous)
-    _sync_addon_tokens(data_dir, getattr(run, 'python', '') or '', log=getattr(run, 'log', None))
+    run.addon_tokens = _sync_addon_tokens(
+        data_dir, getattr(run, 'python', '') or '', log=getattr(run, 'log', None))
     return f'current -> {stamp} (previous {switch_previous or "none"})'

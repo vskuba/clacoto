@@ -9,6 +9,7 @@ The command is a list of texts run without a shell. The first text is an absolut
 existing regular executable that belongs to this user or root and is not writable by group or
 others.
 The schedule is optional; an empty schedule means the job runs only on request.
+The optional `declared` boolean marks a job the release registered; hand-made jobs omit it.
 """
 import os
 import re

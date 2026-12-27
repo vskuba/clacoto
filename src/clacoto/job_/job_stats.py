@@ -6,7 +6,7 @@ Documentation: token_api
 
 The map is keyed by `owner/name`; every value carries the job definition facts, the next due
 time, whether a run is in flight, the last run's start/status/seconds/summary, the failure
-flag and `runs`, the same rows the job store keeps (start, seconds, status, summary). An
+flag, `declared` and `runs`, the same rows the job store keeps (start, seconds, status, summary). An
 unreadable store answers an empty map, never a failure of the whole statistics model.
 """
 from clacoto.job_.job_store import job_store_records
@@ -25,7 +25,7 @@ def job_stats_collect(path='', running=None) -> dict:
 
     Returns:
         `{owner/name: {owner, name, title, schedule, timeout, next_due, running, last_start,
-        last_status, last_seconds, last_summary, failing, runs}}`; unreadable is `{}`.
+        last_status, last_seconds, last_summary, failing, declared, runs}}`; unreadable is `{}`.
     """
     records = job_store_records(path)
     answer = {}
@@ -44,6 +44,7 @@ def job_stats_collect(path='', running=None) -> dict:
                 'last_seconds': last['seconds'] if last else None,
                 'last_summary': last['summary'] if last else '',
                 'failing': bool(job.get('failing')),
+                'declared': bool(job.get('declared')),
                 'runs': runs,
             }
     return answer

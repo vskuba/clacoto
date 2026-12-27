@@ -39,7 +39,8 @@ def api_handlers_jobs_create(request) -> tuple:
     Search: API jobs create handler, register job through API, update job by name.
 
     A new name answers 201 and an existing name answers 200. On update omitted fields keep
-    their old values; the name cannot change. The next due time is recomputed from the
+    their old values; the name cannot change. An optional boolean `declared` is stored and
+    returned; only the release sets it true, hand-made jobs leave it false. The next due time is recomputed from the
     schedule and the request clock; the runs and the failure state stay with the job.
     """
     from clacoto.job_.job_schedule import job_schedule_next
@@ -78,7 +79,7 @@ def api_handlers_jobs_create(request) -> tuple:
             record.update({'title': fields['title'], 'command': fields['command'],
                            'schedule': fields['schedule'], 'timeout': fields['timeout'],
                            'owner': owner, 'name': name, 'updated': now,
-                           'next_due': next_due})
+                           'next_due': next_due, 'declared': fields['declared']})
             created = False
         else:
             record = {'name': name, 'owner': owner, 'title': fields['title'],
@@ -86,7 +87,7 @@ def api_handlers_jobs_create(request) -> tuple:
                       'timeout': fields['timeout'], 'created': now, 'updated': now,
                       'next_due': next_due, 'runs': [], 'failing': False,
                       'last_failure': '', 'last_start': None, 'last_status': '',
-                      'running': False}
+                      'running': False, 'declared': fields['declared']}
             created = True
         jobs[name] = record
         answer.update({'status': 201 if created else 200,
@@ -162,4 +163,5 @@ def _job_public(record: dict) -> dict:
             'last_status': record.get('last_status', ''),
             'failing': bool(record.get('failing')),
             'running': bool(record.get('running')),
+            'declared': bool(record.get('declared')),
             'runs': [dict(one) for one in (record.get('runs') or [])]}

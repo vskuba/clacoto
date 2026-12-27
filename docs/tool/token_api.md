@@ -141,7 +141,8 @@ body (default `false`); the release sets it to `true`, while a job registered by
 `false` and is never removed by the release. The release then lists the owner's jobs and deletes
 the `declared` ones the add-on no longer declares. A failure (no API answer, a missing token,
 a refused job) never stops the release: it prints one line and writes one `bad` event naming the
-add-on, the job and the reason.
+add-on, the job and the reason. The statistics model's `meta.jobs` carries the same
+`declared` boolean on every job.
 
 ## 6. How it works
 
@@ -170,8 +171,8 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4a25af9e
-api_handlers  9a7c6082  unverified
+page          902dcd7a
+api_handlers  7164f570  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
@@ -180,9 +181,9 @@ job_record    3f165f02  unverified
 job_runner    9979086d  unverified
 job_schedule  0597ec96  unverified
 job_scheduler 4ac46d28  unverified
-job_stats     ae071eaf  unverified
-job_store     46c06a8a  unverified
-job_validate  5e98b182  unverified
+job_stats     e35ddeb5  unverified
+job_store     fa202a08  unverified
+job_validate  1b07038b  unverified
 service       1b219212  unverified
 token         9801810d  unverified
 token_filter  79e71863  unverified

@@ -6,6 +6,8 @@ Documentation: pipeline
 from clacoto.pipeline_ import pipeline_switch_time
 from pathlib import Path
 from clacoto.deploy_ import deploy_service_snapshot, deploy_ship_release
+from clacoto.deploy_.deploy_addon_jobs import (deploy_addon_jobs_failure,
+                                              deploy_addon_jobs_sync)
 from clacoto.deploy_.deploy_addon_tokens import deploy_addon_tokens_sync
 from clacoto.deploy_.deploy_plugin import deploy_plugin_identity, deploy_plugin_installed_info
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR
@@ -82,14 +84,26 @@ def _ship_release_rollback(run, res, log, main, data_dir, payload, claude_home, 
         deploy_ship_release._ship_release_mark(data_dir, payload, 'failed', message)
         res['error'] = message
         raise PipelineStop(message, reason='rollback_failed')
+    target = ''
+    tokens = {'ok': False, 'error': ''}
     try:
         target = deploy_ship_release._ship_current_python(str(data_dir))
         if target and Path(target).is_file():
-            deploy_addon_tokens_sync(target, timeout=30.0, log=getattr(run, 'log', None))
+            tokens = deploy_addon_tokens_sync(target, timeout=30.0,
+                                              log=getattr(run, 'log', None))
     except Exception:                                # noqa: BLE001 — token sync never breaks rollback
         pass
     restore_error = deploy_service_snapshot._ship_service_restore_snapshot(
         res, log, main, data_dir, payload, profile or {})
+    if isinstance(tokens, dict) and tokens.get('ok') is True:
+        try:
+            deploy_addon_jobs_sync(target, data_dir=str(data_dir), timeout=30.0,
+                                   log=getattr(run, 'log', None))
+        except Exception as bad:                 # noqa: BLE001 — jobs never break rollback
+            deploy_addon_jobs_failure(
+                '<environment>', '<jobs>',
+                f'add-on jobs step failed: {type(bad).__name__}: {bad}',
+                log=getattr(run, 'log', None))
     note = _ship_plugin_rollback_note(main, claude_home, previous)
     rolled_back = f'rolled back to {previous}: {reason}'
     if note:

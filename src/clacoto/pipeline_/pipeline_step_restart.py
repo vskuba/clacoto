@@ -6,6 +6,8 @@ Documentation: pipeline
 from clacoto.deploy_ import deploy_service
 from clacoto.deploy_ import deploy_service_apply
 from clacoto.deploy_ import deploy_ship_release
+from clacoto.deploy_.deploy_addon_jobs import (deploy_addon_jobs_failure,
+                                              deploy_addon_jobs_sync)
 from clacoto.pipeline_.pipeline import PipelineSkip, PipelineStop
 
 
@@ -24,10 +26,32 @@ def pipeline_step_restart(run) -> str:
             'dry-run', 'install changed service units and restart services with may_restart')
     _ship_restart_begin(run)
     detail = _ship_restart_step(run)
+    _ship_addon_jobs_sync(run)
     deploy_ship_release._ship_after_mark(run.data_dir, run.payload, 'restart')
     if detail is None:
         raise PipelineSkip('not_declared', 'no services declared by the packages')
     return detail
+
+
+def _ship_addon_jobs_sync(run) -> dict:
+    """Register the add-on jobs once tokens were given and the new API has restarted; soft."""
+    answer = {'ok': False, 'error': 'add-on tokens were not given'}
+    tokens = getattr(run, 'addon_tokens', None) or {}
+    if not isinstance(tokens, dict) or tokens.get('ok') is not True:
+        return answer
+    try:
+        target = deploy_ship_release._ship_current_python(run.data_dir)
+    except Exception:                                # noqa: BLE001 — discovery reports a missing env
+        target = ''
+    try:
+        return deploy_addon_jobs_sync(
+            target, data_dir=str(run.data_dir), timeout=30.0,
+            log=getattr(run, 'log', None))
+    except Exception as bad:                         # noqa: BLE001 — a job step never breaks release
+        reason = f'add-on jobs step failed: {type(bad).__name__}: {bad}'
+        deploy_addon_jobs_failure('<environment>', '<jobs>', reason,
+                                  log=getattr(run, 'log', None))
+        return {'ok': False, 'error': reason}
 
 
 def _ship_stored_records(payload):

@@ -20,7 +20,7 @@ def test_job_stats_carries_the_whole_card_and_last_run(tmp_path):
         'owner': 'alice', 'name': 'nightly', 'title': 'Nightly', 'schedule': 'every 5 min',
         'timeout': 30, 'next_due': 100.0, 'running': True, 'last_start': 10.0,
         'last_status': 'failed', 'last_seconds': 2.5, 'last_summary': 'boom',
-        'failing': True, 'runs': [run],
+        'failing': True, 'declared': False, 'runs': [run],
     }
 
 

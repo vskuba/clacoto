@@ -34,7 +34,7 @@ The command is split by job: `deploy_ship` owns the order, report and exit codes
 its `pipeline_step_*` modules run the list, build, check, switch, restart, live check, publish,
 cleanup and rollback steps; `deploy_service`, `deploy_service_snapshot`, `deploy_service_live` and `deploy_service_apply` hold
 the service records, snapshots, live checks and unit application; `deploy_addon_tokens` gives the
-installed add-ons their API token files on the switch and rollback (a removed one loses its token and jobs); `deploy_package_checks` runs the
+installed add-ons their API token files on the switch and rollback (a removed one loses its token and jobs); `deploy_addon_jobs` discovers the jobs packages declare in `clacoto.jobs` after the switch, registers them through the API with the new generation, and removes release-declared jobs no longer declared; `deploy_package_checks` runs the
 package-declared working checks and the old-reads-new data proof in temporary homes;
 `deploy_ship_pins` prepares consumer pins; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
 `deploy_lint --machine`.
@@ -108,8 +108,17 @@ that owns a service declares it as a record in its `service_/service.py` module,
 entry point group `clacoto.services` with value `<package>.service_.service:SERVICES`, and read by
 `systemd_service_record_discover` (`clacoto_tools/systemd_/systemd_service_record.py`). A record
 names the unit, the command that starts it on a port, the health check, how long to wait, whether
-`may_restart` permits a restart, its schedule and environment. A `service_/service.py` without
-that entry point is not discovered by the release.
+`may_restart` permits a restart, its schedule and environment. A `service_/service.py` that registers no such entry point is skipped by the release.
+
+A package's jobs live in `job_/job.py` as `JOBS` of `JobRecord` objects under entry point
+`clacoto.jobs` with value `<package>.job_.job:JOBS`. The `deploy_addon_jobs` step runs after the
+switch: when add-on token files are present and the new generation's API answers its health
+endpoint within 15 s, it asks that environment for its records and registers each job with the
+owner's token and the `declared` marker. The stored command keeps
+`<runtime data dir>/venvs/current/bin/<script>` unresolved. The step then reads the owner's job
+list and drops `declared` entries the add-on stopped declaring; jobs created by hand stay. A
+failed registration or cleanup is soft: release output gets a line and the journal one `bad`
+event with the add-on, the job and the reason.
 
 Before the switch, the release runs the launcher of each installed plugin copy from the new environment and requires it to answer, starts each service with a nonzero `port` from the NEW
 environment on a spare port, asks `/health` and compares the returned version with the version
@@ -190,9 +199,10 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          794b6553
+page          cc19db6c
 checks        02d169cd
 data          ab850fb4
+deploy_addon_jobs 351dac07  unverified
 deploy_addon_tokens 07a37a6c  unverified
 deploy_package_checks be4ae629
 deploy_service a9224da6  unverified
