@@ -753,7 +753,7 @@ wheels = [
 
 [[package]]
 name = "clacoto"
-version = "0.1.180"
+version = "0.1.181"
 source = { editable = "." }
 dependencies = [
     { name = "clacoto-tools" },
@@ -788,7 +788,7 @@ requires-dist = [
     { name = "clacoto-tools", extras = ["tools"], marker = "extra == 'tools'", editable = "clacoto-tools" },
     { name = "clacoto-tools", extras = ["vision"], marker = "extra == 'vision'", editable = "clacoto-tools" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "lekalo14", marker = "python_full_version >= '3.11' and extra == 'dev'", specifier = "==1.4.3" },
+    { name = "lekalo14", marker = "python_full_version >= '3.11' and extra == 'dev'", specifier = "==1.4.4" },
     { name = "packaging", specifier = ">=23" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
@@ -2466,14 +2466,14 @@ wheels = [
 
 [[package]]
 name = "lekalo14"
-version = "1.4.3"
+version = "1.4.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/52/5a/64882ffc7f606e5ceb84a00b70efbfe2e53c591244be10f5ed564ccf9720/lekalo14-1.4.3.tar.gz", hash = "sha256:0d8808aa9bd325dbcca0b886dc51a46b84e2379a8c19402245c1a93ec456d169", size = 291472, upload-time = "2026-12-27T09:40:28.349Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/88/ca/2416a4a01bce0bb5b7b444faa88bf864abd183271ce12d59eea399f1b0cc/lekalo14-1.4.4.tar.gz", hash = "sha256:baeda9e69c017275d40794637b2b9ca6cfbdaad7236b5a578e13ccaea729ff7d", size = 291419, upload-time = "2026-12-27T10:03:00.443Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6d/df/e3a196627aa69bc0097d5bb648edfc4ab45ad99c8bd17d9521b3c34a94a7/lekalo14-1.4.3-py3-none-any.whl", hash = "sha256:f425689741cb96a74977e259213a6a226a732e924e1ab96d0355f6cc9aa934aa", size = 195536, upload-time = "2026-12-27T09:40:27.013Z" },
+    { url = "https://files.pythonhosted.org/packages/79/72/1021dbc5cb5f02c6f4df266c9be8bee589959f2d79880f47608bba9ae8a6/lekalo14-1.4.4-py3-none-any.whl", hash = "sha256:41d5d7619a5fcd915c74833148eda96df016906ee461cce8b7deee5e47ae3c47", size = 195534, upload-time = "2026-12-27T10:02:59.028Z" },
 ]
 
 [[package]]
