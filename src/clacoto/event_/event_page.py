@@ -38,10 +38,26 @@ def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None) 
     """
     _key = bucket_key or tool_stats_base_day_key
     records = []
+    note_records = set()
     for event in journal:
+        if event.get('kind') != 'event.note':
+            continue
         record = event_page_record(event)
         if record:
+            note_records.add((record['t'], record['area'], record['level'], record['project'],
+                       record['title'], record['detail']))
             records.append(record)
+    for event in journal:
+        if event.get('kind') == 'event.note':
+            continue
+        record = event_page_record(event)
+        if record is None:
+            continue
+        if event.get('kind') == 'deploy.release' and (
+                record['t'], record['area'], record['level'], record['project'],
+                record['title'], record['detail']) in note_records:
+            continue
+        records.append(record)
     records.sort(key=lambda rec: rec['t'], reverse=True)
     for rec in records:
         _event_page_bucket(rec, data, _key)
@@ -105,20 +121,38 @@ def _event_page_tests_home_write(payload: dict, event: dict) -> dict | None:
                               f"writes", _event_page_home_write_detail(payload))
 
 
+def _event_page_release_name(payload: dict) -> str:
+    """The released package name: the project name, not the internal core/tools label."""
+    package = str(payload.get('package') or '')
+    repo = str(payload.get('repo') or '')
+    if package == 'core' and repo:
+        return repo
+    if package == 'tools' and repo and not repo.endswith('-tools'):
+        return f'{repo}-tools'
+    return package or repo
+
 def _event_page_deploy_release(payload: dict, event: dict) -> dict | None:
-    """`deploy.release`: release done (info), switch (info), rollback (bad), area Releases."""
+    """`deploy.release`: release done (info), switch (info), rollback (bad), area Releases.
+
+    A switch that kept the same version changed nothing and is not a page event; its
+    journal row stays for the statistics readers.
+    """
     t = _event_page_time(event)
     if not t:
         return None
     action = str(payload.get('action') or '')
+    version_from = str(payload.get('version_from') or '')
+    version_to = str(payload.get('version_to') or '')
     if action == 'release':
-        title = f"release {payload.get('package') or ''} {payload.get('version_to') or ''} done"
+        title = f"release {_event_page_release_name(payload)} {version_to} done"
         detail = (f"{payload.get('version_from') or ''} -> "
                   f"{payload.get('version_to') or ''}: {payload.get('result') or ''}")
         return _event_page_record(t, 'Releases', 'info', _event_page_repo(payload, event),
                                   title, detail)
     if action == 'switch':
-        title = f"switch to {payload.get('package') or ''} {payload.get('version_to') or ''}"
+        if version_from == version_to:
+            return None
+        title = f"switch to {payload.get('package') or ''} {version_to}"
         detail = (f"{payload.get('version_from') or ''} -> "
                   f"{payload.get('version_to') or ''}: {payload.get('result') or ''}")
         return _event_page_record(t, 'Releases', 'info', _event_page_repo(payload, event),

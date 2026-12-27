@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from clacoto.deploy_.deploy_command import deploy_command_first_line, deploy_command_step_row
+from clacoto.deploy_.deploy_meta import deploy_meta_project
 from clacoto.deploy_.deploy_version import DEPLOY_VERSION_PACKAGES, deploy_version_release, deploy_version_tag_declared
 from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.git_.git_command import git_command_run
@@ -90,17 +91,28 @@ def _bump_release_events(main, got) -> None:
 
     A bumped release names `old`/`new` per package; a `--no-bump` tag names only the
     declared version, so from and to are the same. Result is `released` or `tagged`.
+    The package label is the project name (the add-on's own name, `clacoto` or
+    `clacoto-tools`), falling back to the internal `core`/`tools` label when the project
+    file names none.
     """
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
     from clacoto.event_.event_core import event_core_note
+    project, tools_project = deploy_meta_project(main, tools=True)
+    names = {'core': str(project.get('name') or ''),
+             'tools': str(tools_project.get('name') or '')}
     for one in got.get('releases') or []:
         if not isinstance(one, dict) or not one.get('package'):
             continue
-        event_core_note('deploy.release', {
-            'repo': Path(main).name, 'action': 'release', 'package': str(one['package']),
+        label = str(one['package'])
+        package = names.get(label) or label
+        now = time.time()
+        fact = {
+            'repo': Path(main).name, 'action': 'release', 'package': package,
             'version_from': str(one.get('old') or one.get('version') or ''),
             'version_to': str(one.get('new') or one.get('version') or ''),
-            'result': 'tagged' if one.get('tagged') else 'released'},
-            cwd=str(main))
+            'result': 'tagged' if one.get('tagged') else 'released'}
+        clacoto_journal_append('deploy.release', fact, cwd=str(main), ts=now)
+        event_core_note('deploy.release', fact, cwd=str(main), t=now)
 
 def _landed_packages(main, ahead) -> tuple:
     """The packages the landed commits touched: member paths are the tools', the rest core's.

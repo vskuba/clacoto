@@ -1363,6 +1363,24 @@ def test_ship_release_event_names_the_previous_version_of_each_package(monkeypat
                             'version_from': '', 'version_to': '2.1', 'result': 'live'})]
 
 
+
+def test_noop_switch_keeps_the_journal_row_without_a_page_event(monkeypatch, tmp_path):
+    """An unchanged switch stays in the journal for stats and sends no page event."""
+    from clacoto.clacoto import clacoto_journal
+    from clacoto.event_ import event_core
+    page, journal_rows = [], []
+    monkeypatch.setattr(event_core, 'event_core_note',
+                        lambda kind, payload, **kw: page.append((kind, payload)))
+    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+                        lambda kind, payload, **kw: journal_rows.append((kind, payload)) or True)
+    dl._ship_release_event(
+        tmp_path / 'addon', 'switch', {'packages': [{'name': 'addon', 'version': '1.0'}]},
+        {'packages': [{'name': 'addon', 'version': '1.0'}]}, 'live')
+    assert page == []
+    assert journal_rows == [
+        ('deploy.release', {'repo': 'addon', 'action': 'switch', 'package': 'addon',
+                            'version_from': '1.0', 'version_to': '1.0', 'result': 'live'})]
+
 def test_ship_release_event_carries_the_seconds_of_the_installation(monkeypatch, tmp_path):
     """The steps of the run are one sum; the landing inside them is recorded elsewhere."""
     from clacoto.event_ import event_core

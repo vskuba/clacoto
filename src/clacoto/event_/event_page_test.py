@@ -118,5 +118,36 @@ def test_event_note_without_a_time_or_bad_level_is_not_an_event():
                                   {'area': 'Files', 'level': 'nope', 'title': 'x'})) is None
 
 
+
+def test_noop_switch_is_no_page_event_and_a_release_names_its_package():
+    """A switch with equal versions is not shown; a release title names the add-on package."""
+    row = _row(1_700_000_700.0, 'deploy.release', {
+        'repo': 'alpha-addon', 'action': 'switch', 'package': 'alpha-addon',
+        'version_from': '1.0', 'version_to': '1.0', 'result': 'live'})
+    assert event_page_record(row) is None
+    row = _row(1_700_000_800.0, 'deploy.release', {
+        'repo': 'alpha-addon', 'action': 'release', 'package': 'core',
+        'version_from': '0.1.123', 'version_to': '0.1.124', 'result': 'released'})
+    record = event_page_record(row)
+    assert record['title'] == 'release alpha-addon 0.1.124 done'
+    assert record['detail'] == '0.1.123 -> 0.1.124: released'
+
+
+def test_old_release_row_and_event_note_are_one_page_item():
+    """The journal row stays for statistics; the page counts the same switch once."""
+    payload = {'repo': 'clacoto', 'action': 'switch', 'package': 'clacoto',
+               'version_from': '1.0', 'version_to': '1.1', 'result': 'live'}
+    detail = '1.0 -> 1.1: live'
+    journal = [
+        _row(1_700_000_100.0, 'deploy.release', payload),
+        _row(1_700_000_100.0, 'event.note', {
+            'area': 'Releases', 'level': 'info', 'title': 'switch to clacoto 1.1',
+            'detail': detail, 'project': 'clacoto'}),
+    ]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    rows = list(items['events'].values())
+    assert len(rows) == 1 and rows[0]['title'] == 'switch to clacoto 1.1'
+
 def _row(t, kind, payload, cwd='', project=''):
     return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}

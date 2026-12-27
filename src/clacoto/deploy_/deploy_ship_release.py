@@ -1002,13 +1002,18 @@ def _ship_after_mark(data_dir, payload, step):
 def _ship_release_event(main, action, payload, previous, result, steps=()):
     """One `deploy.release` row per package of a finished ship action: switch or rollback.
 
-    Search: journal deploy release event, switch rollback release row.
+    Search: journal deploy release event, switch rollback release row, no-op switch event.
 
     `previous` is the previous release payload (or None); version_from is the same package
     there, '' when there is no previous release. A payload without packages writes nothing.
     `steps` are the step rows of this run: their seconds stand in every row as one sum; the landing
     has a record of its own.
+
+    The journal row is always written for the statistics readers. A switch whose
+    version_from equals version_to changed nothing and writes no page event; the page
+    suppresses that old row and `tool_stats_plugins` still reads it.
     """
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
     from clacoto.event_.event_core import event_core_note
     previous_packages = {str(one.get('name') or ''): str(one.get('version') or '')
                          for one in ((previous or {}).get('packages') or [])
@@ -1017,10 +1022,14 @@ def _ship_release_event(main, action, payload, previous, result, steps=()):
     for one in payload.get('packages') or []:
         if not isinstance(one, dict) or not one.get('name'):
             continue
-        event_core_note('deploy.release', {
+        now = time.time()
+        fact = {
             'repo': Path(main).name if main else '', 'action': action,
             'package': str(one['name']),
             'version_from': previous_packages.get(str(one['name']), ''),
             'version_to': str(one.get('version') or ''), 'result': result,
-            **({'seconds': seconds} if seconds else {})},
-            cwd=str(main) if main else '')
+            **({'seconds': seconds} if seconds else {})}
+        clacoto_journal_append('deploy.release', fact, cwd=str(main) if main else '', ts=now)
+        if action == 'switch' and fact['version_from'] == fact['version_to']:
+            continue
+        event_core_note('deploy.release', fact, cwd=str(main) if main else '', t=now)

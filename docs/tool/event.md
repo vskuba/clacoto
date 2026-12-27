@@ -65,7 +65,10 @@ look the same on the page; the tool and hook statistics (`tests.run`, `tests.mem
 The core writers (`deploy_ship_release`, `pipeline_step_bump`, `clacoto_settings`,
 `deploy_workdirs`, `event_machine`, `clacoto_tests_seam`) call `event_core_note`, which maps
 the old payload with `event_page_note` and sends the resulting note; the page reads both the
-new `event.note` rows and the old kinds.
+new `event.note` rows and the old kinds. A `switch` whose `version_from` equals `version_to`
+changed nothing and writes no page event; its old `deploy.release` journal row stays for the
+statistics readers. A release title names the package released: the project's own name
+(`alpha-addon`, `clacoto` or `clacoto-tools`), never the internal `core` label.
 
 ## 4. Known problems
 
@@ -74,7 +77,7 @@ caller's home and keep the time they happened. An unknown token is refused at on
 queued. A broken JSON file stays in the outbox and counts as failed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6df6a31f
+page          4cf543e7
 event_core    5a0fccd8  unverified
 event_machine df3277da  unverified
 event_note    01326893  unverified

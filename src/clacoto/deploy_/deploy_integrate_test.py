@@ -2167,6 +2167,23 @@ def test_bump_release_events_write_one_row_per_package(monkeypatch, tmp_path):
                             'version_from': '2.0', 'version_to': '2.1', 'result': 'released'})]
 
 
+
+def test_bump_release_event_names_the_addon_project_not_core(monkeypatch, tmp_path):
+    """A standalone add-on release uses its own project name, not the internal core label."""
+    from clacoto.event_ import event_core
+    repo = tmp_path / 'alpha-addon'
+    repo.mkdir()
+    (repo / 'pyproject.toml').write_text(
+        '[project]\nname = "alpha-addon"\nversion = "0.1.124"\n')
+    seen = []
+    monkeypatch.setattr(event_core, 'event_core_note',
+                        lambda kind, payload, **kw: seen.append((kind, payload)))
+    bump_step._bump_release_events(repo, {
+        'releases': [{'package': 'core', 'old': '0.1.123', 'new': '0.1.124'}]})
+    assert seen == [('deploy.release', {
+        'repo': 'alpha-addon', 'action': 'release', 'package': 'alpha-addon',
+        'version_from': '0.1.123', 'version_to': '0.1.124', 'result': 'released'})]
+
 def test_bump_release_events_of_a_tag_name_the_declared_version(monkeypatch, tmp_path):
     """A `--no-bump` tag only names the declared version: from and to are the same."""
     from clacoto.event_ import event_core
