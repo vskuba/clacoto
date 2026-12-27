@@ -368,8 +368,8 @@ def deploy_workdirs_guard(root, tool='', min_free_gb=DEPLOY_WORKDIRS_MIN_FREE_GB
     # The disk fact: one `machine.disk` row per stopped step, with the numbers the volume
     # itself gave — the Events page reads it as a warn. Repo is the `-land` name.
     try:
-        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
-        clacoto_journal_append('machine.disk', {
+        from clacoto.event_.event_core import event_core_note
+        event_core_note('machine.disk', {
             'repo': root.name.removesuffix('-land'),
             'free_gb': round((got.get('free') or 0) / 1e9, 1),
             'need_gb': min_free_gb}, cwd=str(base))

@@ -75,6 +75,25 @@ def token_check(token, right, path='', now=None, client='') -> dict:
         return _token_check_refusal(401, _TOKEN_CHECK_ANSWER_401)
 
 
+def token_owner(token, path='') -> str:
+    """The owner name of a plaintext token ('' when missing or unknown); never raises.
+
+    Search: token owner name, who owns a token, resolve token name locally.
+
+    The API fills `source` from the checked token; a client that must queue an event while the
+    service is down resolves the same owner here without sending the token anywhere.
+    """
+    value = str(token or '')
+    if not value:
+        return ''
+    try:
+        records = _token_check_records(path)
+        digest = hashlib.sha256(value.encode('utf-8')).hexdigest()
+        return _token_check_owner(records, digest)
+    except Exception:                    # noqa: BLE001 — an unreadable store is no owner
+        return ''
+
+
 def token_check_bearer(headers) -> str:
     """The bearer token of `Authorization: Bearer TOKEN`, or '' when absent/malformed.
 

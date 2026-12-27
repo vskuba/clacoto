@@ -9,6 +9,7 @@ same shape (`t`, `area`, `level`, `project`, `title`, `detail`) and the old kind
 records they always had. `event.note` is one row in that table; the Statistics section only
 calls `event_page_collect`.
 """
+import time
 from datetime import datetime
 
 from clacoto.event_.event_machine import event_machine_oom_cause
@@ -46,6 +47,21 @@ def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None) 
         _event_page_bucket(rec, data, _key)
         _event_page_item(rec, items)
     _event_page_cap_items(items)
+
+
+def event_page_note(kind, payload, *, project='', cwd='', t=None):
+    """The page record of one core event kind, used before the event goes through the API.
+
+    Search: map core event to note fields, core event as event note, same page look for core events.
+
+    Core writers name their old kind and payload; this applies the same `EVENT_PAGE_RECORDS`
+    table the page uses, so a switch, release, setting change, disk warn, machine fact or a
+    test home write shows the same area, level, project, title and detail as a note.
+    """
+    row = {'kind': str(kind or ''), 'payload': payload if isinstance(payload, dict) else {},
+           'project': str(project or ''), 'cwd': str(cwd or ''),
+           't': time.time() if t is None else float(t)}
+    return event_page_record(row)
 
 
 def event_page_record(event: dict) -> dict | None:

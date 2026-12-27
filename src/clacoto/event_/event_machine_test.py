@@ -7,13 +7,36 @@ import json
 
 import pytest
 
+from clacoto.api_.api_server import api_server_open
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.event_.event_machine import (
     EVENT_MACHINE_MESSAGE_UNIT_FAILED, EVENT_MACHINE_MESSAGE_UNIT_RESTART_SCHEDULED,
     event_machine_installed_units, event_machine_sync)
 from clacoto.event_.event_page import event_page_collect
+from clacoto.token_.token_check import TOKEN_CHECK_RATE
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET,
                                            TOOL_STATS_OTHER_BUCKET)
+
+
+import threading
+
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _machine_api(tmp_path, monkeypatch):
+    """A temp HOME and an API service writing the temp journal, so sync events go through it."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    TOKEN_CHECK_RATE.clear()
+    server = api_server_open(0, journal_path=str(tmp_path / 'journal.jsonl'))
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
+                              daemon=True)
+    thread.start()
+    monkeypatch.setenv('CLACOTO_API_PORT', str(server.server_address[1]))
+    yield
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
 
 
 def test_kernel_oom_kill_names_the_process_pid_limit_and_unit(tmp_path):
@@ -196,10 +219,10 @@ def test_two_syncs_in_a_row_write_each_event_once_and_keep_the_section(tmp_path)
     ]
     first = _sync(tmp_path, kernel, [])
     assert len(first) == 2
-    assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'), kind='machine.oom')) == 2
+    assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'), kind='event.note')) == 2
     second = _sync(tmp_path, kernel, [], now=1_700_000_200.0)
     assert second == []
-    assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'), kind='machine.oom')) == 2
+    assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'), kind='event.note')) == 2
     assert json.loads((tmp_path / 'cache.json').read_text()) == {'since': 1_700_000_200.0}
     data, items = _section(tmp_path)
     assert len(items['events']) == 2
@@ -226,12 +249,12 @@ def test_a_kill_between_the_write_and_the_cursor_loses_nothing_and_duplicates_no
         _sync(tmp_path, kernel, [])
     assert not (tmp_path / 'cache.json').exists()
     assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'),
-                                    kind='machine.oom')) == 1
+                                    kind='event.note')) == 1
     monkeypatch.setattr(events, '_event_machine_cursor_save', real_save)
     written = _sync(tmp_path, kernel, [], now=1_700_000_200.0)
     assert written == []
     assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'),
-                                    kind='machine.oom')) == 1
+                                    kind='event.note')) == 1
     assert json.loads((tmp_path / 'cache.json').read_text()) == {'since': 1_700_000_200.0}
 
 

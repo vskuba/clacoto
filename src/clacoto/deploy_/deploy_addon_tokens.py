@@ -24,6 +24,8 @@ DEPLOY_ADDON_TOKENS_DISCOVER = (
     'from clacoto.clacoto.clacoto_extensions import clacoto_extensions_installed\n'
     "print(json.dumps([row['id'] for row in clacoto_extensions_installed()]))\n"
 )
+# The core's own events go through the same API; the core token lives beside the add-ons'.
+DEPLOY_ADDON_TOKENS_CORE_NAME = 'clacoto'
 
 
 def deploy_addon_tokens_apply(addons, state_home='', path='') -> dict:
@@ -31,8 +33,9 @@ def deploy_addon_tokens_apply(addons, state_home='', path='') -> dict:
 
     Search: add-on token reconcile, apply add-on tokens.
     """
-    return token_addon_reconcile(sorted({str(one) for one in addons or [] if str(one)}),
-                                 path=path, state_home=state_home)
+    present = {str(one) for one in addons or [] if str(one)}
+    present.add(DEPLOY_ADDON_TOKENS_CORE_NAME)
+    return token_addon_reconcile(sorted(present), path=path, state_home=state_home)
 
 
 def deploy_addon_tokens_sync(env_python, timeout=30.0, log=None, state_home='', path='') -> dict:

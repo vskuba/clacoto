@@ -225,7 +225,7 @@ CLACOTO_JOURNAL_KINDS = {
     # dashboard plugin copies assert the kind in their dependent suite; the settings facade
     # writes `setting.set`.
     'tests.slots.set': {'text_fields': ('repo', 'who', 'source', 'env_raw'), 'human_fields': ()},
-    # One note event declared by an add-on, service or script (`event_note`, `event_request`):
+    # One note event declared by an add-on, service or script (the API route and `event_note`):
     # the area, level, title, optional detail, project, time and who says it. The detail may run
     # to 2000 chars, so this kind asks for a larger prose cap; every string still goes through
     # the same secret scrub. The title and detail are people's words.

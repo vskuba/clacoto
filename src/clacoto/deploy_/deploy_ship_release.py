@@ -1009,7 +1009,7 @@ def _ship_release_event(main, action, payload, previous, result, steps=()):
     `steps` are the step rows of this run: their seconds stand in every row as one sum; the landing
     has a record of its own.
     """
-    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    from clacoto.event_.event_core import event_core_note
     previous_packages = {str(one.get('name') or ''): str(one.get('version') or '')
                          for one in ((previous or {}).get('packages') or [])
                          if isinstance(one, dict)}
@@ -1017,7 +1017,7 @@ def _ship_release_event(main, action, payload, previous, result, steps=()):
     for one in payload.get('packages') or []:
         if not isinstance(one, dict) or not one.get('name'):
             continue
-        clacoto_journal_append('deploy.release', {
+        event_core_note('deploy.release', {
             'repo': Path(main).name if main else '', 'action': action,
             'package': str(one['name']),
             'version_from': previous_packages.get(str(one['name']), ''),

@@ -6,12 +6,33 @@ tests point both files (the store, the journal) at scratch paths through their e
 so nothing here touches the machine.
 """
 import json
+import threading
 
+import pytest
+
+from clacoto.api_.api_server import api_server_open
 from clacoto.clacoto import clacoto_settings
 from clacoto.clacoto.clacoto_settings import (clacoto_settings_reset, clacoto_settings_set,
                                               clacoto_settings_state)
 from clacoto_tools.config_ import config_setting as cs
+from clacoto.token_.token_check import TOKEN_CHECK_RATE
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
+
+
+@pytest.fixture(autouse=True)
+def _settings_api(tmp_path, monkeypatch):
+    """A temp HOME and the API service; setting events go through it into the env journal."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    TOKEN_CHECK_RATE.clear()
+    server = api_server_open(0)
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
+                              daemon=True)
+    thread.start()
+    monkeypatch.setenv('CLACOTO_API_PORT', str(server.server_address[1]))
+    yield
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
 
 
 def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):
@@ -20,12 +41,11 @@ def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):
     answer = clacoto_settings_set({'tests.slots': 4}, who='dashboard', env={})
     assert answer['ok'] and len(answer['changed']) == 1
     events = _events(journal)
-    assert len(events) == 1 and events[0]['kind'] == cs.SETTING_SET_KIND
+    assert len(events) == 1 and events[0]['kind'] == 'event.note'
     payload = events[0]['payload']
-    assert payload['key'] == 'tests.slots' and payload['old'] == 2 and payload['new'] == 4
-    assert payload['stored'] == 4 and payload['source'] == 'setting'
-    assert payload['who'] == 'dashboard' and payload['reset'] is False
-    assert payload['repo'] == 'clacoto'
+    assert payload['area'] == 'Settings' and payload['level'] == 'info'
+    assert payload['title'] == 'setting tests.slots changed'
+    assert payload['source'] == 'clacoto'
 
 
 def test_a_no_op_and_a_refusal_write_no_event(tmp_path, monkeypatch):
@@ -54,7 +74,7 @@ def test_a_reset_is_journalled_as_a_reset(tmp_path, monkeypatch):
     clacoto_settings_set({'memory.similarity': 0.90}, who='cli', env={})
     assert clacoto_settings_reset('memory.similarity', who='dashboard', env={})['ok']
     last = _events(journal)[-1]['payload']
-    assert last['reset'] is True and last['new'] == 0.70 and last['source'] == 'default'
+    assert last['area'] == 'Settings' and last['title'] == 'setting memory.similarity changed'
     assert config_setting_get('memory.similarity', env={}) == 0.70
 
 
@@ -109,7 +129,7 @@ def test_the_cli_entrance_journals_what_the_store_saves(tmp_path, monkeypatch, c
     assert clacoto_settings._main(['set', 'report.refresh_s', '1200']) == 0
     capsys.readouterr()
     assert len(_events(journal)) == 1
-    assert _events(journal)[0]['payload']['who'] == 'cli'
+    assert _events(journal)[0]['kind'] == 'event.note'
     assert clacoto_settings._main(['get', 'report.refresh_s']) == 0
     assert capsys.readouterr().out.splitlines()[-1].split('\t') == ['1200', 'setting']
 

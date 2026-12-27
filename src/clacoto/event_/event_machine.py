@@ -79,20 +79,31 @@ def event_machine_sync(journal_path: str = '', cache_path: str = '', run=None,
                 found.append(event)
     found.sort(key=lambda one: one['t'])
     known = _event_machine_keys(journal_path)
+    from clacoto.event_.event_page import event_page_note
+    from clacoto.event_.event_note import event_note
+    from clacoto.event_.event_store import event_store_known_ids
+    known_ids = event_store_known_ids(journal_path)
     written = []
     failed = False
-    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
     for event in found:
         key = str(event['payload'].get('key') or '')
-        if key in known:
+        note_id = ('machine-' + key) if key else ''
+        if (key and key in known) or (note_id and note_id in known_ids):
             continue
-        ok = clacoto_journal_append(event['kind'], event['payload'],
-                                    project=event['project'], ts=event['t'],
-                                    path=journal_path, live=True)
-        if not ok:
+        record = event_page_note(event['kind'], event['payload'],
+                                 project=event['project'], t=event['t'])
+        if record is None:
+            continue
+        result = event_note(record['area'], record['level'], record['title'],
+                            detail=record['detail'], project=record['project'],
+                            t=event['t'], id=note_id or None)
+        if not result.get('ok'):
             failed = True
             break
-        known.add(key)
+        if key:
+            known.add(key)
+        if note_id:
+            known_ids.add(note_id)
         written.append({'t': event['t'], 'kind': event['kind'], 'project': event['project'],
                         'cwd': '', 'payload': event['payload']})
     if not failed:

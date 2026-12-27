@@ -7,11 +7,12 @@ Documentation: event
 
 The Python way is `event_note(area, level, title, detail='', project='', t=None, source='')`.
 It checks the contract fields, removes control characters from text, makes the title and area
-one line, then writes one `event.note` through `clacoto_journal_append(..., live=True)`. It never
-throws: a refused event answers `{"ok": False, "error": <reason>}`, and the reason names the
-field that failed. HTML in a title or detail stays literal text; the journal's own secret scrub
-runs after this module and remains in force. Every note carries an `id`; the same id lands
-once.
+one line, resolves the caller's token owner, then posts the note to `POST /api/events`. When
+the service does not answer in time the note goes into the outbox as a 0600 JSON file and the
+service delivers it later. It never throws: a refused event answers `{"ok": False, "error":
+<reason>}`, and the reason names the field that failed. HTML in a title or detail stays literal
+text; the journal's own secret scrub runs in the service and remains in force. Every note
+carries an `id`; the same id lands once. The token never appears in the answer or a log.
 
 The terminal way calls the same function:
 
@@ -21,10 +22,12 @@ The terminal way calls the same function:
 import argparse
 import json
 import math
+import os
 import sys
 import time
 import unicodedata
 import uuid
+from pathlib import Path
 
 # The contract the Events page accepts. The same constants are used by the HTTP door.
 EVENT_NOTE_LEVELS = ('info', 'warn', 'bad')
@@ -41,11 +44,11 @@ class _EventNoteError(ValueError):
 
 
 def event_note(area, level, title, detail='', project='', t=None, source='', id=None,
-               token_file='') -> dict:
-    """Add one event note; never throws, answers `{ok, error}` with the reason when refused.
+               token_file='', token='', timeout=None, now=None) -> dict:
+    """Add one event note through the API; never throws, answers `{ok, error}`.
 
     Search: add an event note, write one event note, report an event to the Events page,
-    validate event note fields.
+    validate event note fields, send an event through the API.
 
     Args:
         area: the short area label, 1-40 characters, one line (for example `Files`).
@@ -55,29 +58,117 @@ def event_note(area, level, title, detail='', project='', t=None, source='', id=
         project: optional project or repository name.
         t: optional Unix seconds; empty means now, and more than five minutes in the future
             is refused.
-        source: who says it; the caller names it in Python and at the terminal, and the HTTP
-            door fills in the token name.
+        source: kept for the form check only; the API fills the source from the token owner.
         id: optional event id (up to 80 characters); empty means a fresh one.
-        token_file: the caller's token file, used when the call goes through the API.
+        token_file: the caller's token file; empty — `CLACOTO_API_TOKEN`, else the core's file.
+        token: the caller's plaintext token (for Python callers); empty — read a file/env.
+        timeout: seconds to wait for the API; None — 0.3.
+        now: epoch seconds for the time check; None — the wall clock.
 
     Returns:
-        dict: `{"ok": True, "error": ""}` when written, otherwise `{"ok": False, "error": text}`.
+        dict: `{"ok": True, "error": ""}` when accepted (also when queued in the outbox),
+        otherwise `{"ok": False, "error": text}`. The token never appears in the answer.
     """
     try:
-        payload, error = event_note_check(area, level, title, detail, project, t, source, id=id)
+        current = time.time() if now is None else float(now)
+        payload, error = event_note_check(area, level, title, detail, project, t, source,
+                                          now=current, id=id)
         if error:
             return {'ok': False, 'error': error}
-        from clacoto.clacoto.clacoto_journal import clacoto_journal_append
-        ok = clacoto_journal_append(
-            'event.note',
-            {'area': payload['area'], 'level': payload['level'], 'title': payload['title'],
-             'detail': payload['detail'], 'project': payload['project'], 't': payload['t'],
-             'source': payload['source'], 'id': payload['id']},
-            project=payload['project'], ts=payload['t'], live=True)
-        if not ok:
-            return {'ok': False, 'error': 'event was not written'}
-        return {'ok': True, 'error': ''}
+        token_text = _event_note_token(token, token_file)
+        if not token_text:
+            return {'ok': False, 'error': 'a valid token is required'}
+        from clacoto.token_.token_check import token_owner
+        owner = token_owner(token_text)
+        if not owner:
+            return {'ok': False, 'error': 'a valid token is required'}
+        body = {key: payload[key] for key in
+                ('area', 'level', 'title', 'detail', 'project', 't', 'id')}
+        wait = EVENT_NOTE_TIMEOUT_S if timeout is None else float(timeout)
+        try:
+            status, answer = _event_note_post(body, token_text, wait)
+        except Exception:                    # noqa: BLE001 — no answer inside the limit: queue it
+            return _event_note_queue(body, owner)
+        if 200 <= status < 300:
+            return {'ok': True, 'error': ''}
+        if status >= 500:
+            return _event_note_queue(body, owner)
+        reason = str((answer or {}).get('error') or 'event was not accepted')
+        return {'ok': False, 'error': reason}
     except Exception:                    # noqa: BLE001 — a refused event must not break the caller
+        return {'ok': False, 'error': 'event was not written'}
+
+
+EVENT_NOTE_TIMEOUT_S = 0.3
+EVENT_NOTE_CORE_TOKEN_NAME = 'clacoto'
+EVENT_NOTE_CORE_TOKEN_REL = '.local/state/clacoto/token'
+
+
+def _event_note_token(token: str, token_file: str) -> str:
+    """The caller's token text: explicit token, token file, `CLACOTO_API_TOKEN`, else core file.
+
+    Search: read event token, caller token file for event note, token from environment.
+
+    An explicit token or token file that is absent is an error, never silently replaced by the
+    core's token. The core's own writers pass none and use `~/.local/state/clacoto/token`,
+    issued lazily when a release has not written it yet.
+    """
+    if token:
+        return str(token).strip()
+    if token_file:
+        return _event_note_read_token(Path(token_file))
+    env = str(os.environ.get('CLACOTO_API_TOKEN') or '').strip()
+    if env:
+        return env
+    core_file = Path.home() / EVENT_NOTE_CORE_TOKEN_REL
+    if not core_file.is_file():
+        try:
+            from clacoto.token_.token_issue import token_addon_issue
+            token_addon_issue(EVENT_NOTE_CORE_TOKEN_NAME)
+        except Exception:                    # noqa: BLE001 — no token store: no token
+            return ''
+    return _event_note_read_token(core_file)
+
+
+def _event_note_read_token(path: Path) -> str:
+    """The trimmed token text of one file, or '' when it cannot be read."""
+    try:
+        return path.read_text(encoding='utf-8').strip()
+    except OSError:
+        return ''
+
+
+def _event_note_post(body: dict, token_text: str, timeout: float) -> tuple:
+    """One `POST /api/events` call inside the timeout; answers `(status, JSON object)`.
+
+    Search: send event note to API, post event to local service.
+    """
+    import http.client
+    from clacoto.api_.api_server import api_port_resolve
+    port = api_port_resolve()
+    raw = json.dumps(body, ensure_ascii=False).encode('utf-8')
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=timeout)
+    try:
+        connection.request('POST', '/api/events', body=raw, headers={
+            'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token_text})
+        response = connection.getresponse()
+        text = response.read()
+        try:
+            data = json.loads(text.decode('utf-8')) if text else {}
+        except (UnicodeDecodeError, ValueError):
+            data = {}
+        return response.status, data if isinstance(data, dict) else {}
+    finally:
+        connection.close()
+
+
+def _event_note_queue(body: dict, owner: str) -> dict:
+    """Put one event into the outbox and answer ok; a failed write answers ok false."""
+    try:
+        from clacoto.event_.event_outbox import event_outbox_write
+        event_outbox_write(body, owner)
+        return {'ok': True, 'error': ''}
+    except Exception:                    # noqa: BLE001 — a failed queue is a refused event
         return {'ok': False, 'error': 'event was not written'}
 
 

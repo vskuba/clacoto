@@ -49,7 +49,8 @@ answers 403; over the limit answers 429. Every request with a known token counts
 per token), unknown tokens share one small window (10 a minute). The token is compared in
 constant time and never appears in an answer, a log, an exception text, the journal or the
 process list. A removed add-on loses its file and hash; a valid existing file is never
-overwritten.
+overwritten. The core itself always gets `~/.local/state/clacoto/token`, so its own events
+use this API.
 
 ## 4. Events
 
@@ -60,9 +61,10 @@ named), 401 (no or unknown token, the same answer), 403 (no `events` right), 405
 header at all. `event_note` and `cct event_.event_note --token-file FILE ...` are clients of
 this route: when the service does not answer within 0.3 s the event is written as a file into
 `~/.local/state/clacoto/outbox/` (0700) and the service takes it when it is up; the event
-keeps the time it happened and an id prevents loss or duplication. The tool and hook
-statistics do not go through the API. Old journal rows stay readable and look the same on the
-Events page.
+keeps the time it happened and an id prevents loss or duplication; `api_outbox` drains the
+folder at service start and on a short poll through the same store, deduping by id across
+restarts and concurrent clients. The tool and hook statistics do not go through the API. Old
+journal rows stay readable and look the same on the Events page.
 
 ## 5. Jobs
 
@@ -102,13 +104,14 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3d0321a0
+page          24d54124
 api_handlers  c21d0123  unverified
+api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
 api_server    da74fdeb  unverified
 service       fdbc764c  unverified
 token         9801810d  unverified
-token_check   af87d83b  unverified
+token_check   198e2d89  unverified
 token_issue   3401ba4d  unverified
 token_right   2a898eac  unverified
 token_store   80305161  unverified

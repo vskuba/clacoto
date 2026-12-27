@@ -1348,9 +1348,9 @@ def test_launcher_exit_without_output_is_a_stop(tmp_path):
 
 def test_ship_release_event_names_the_previous_version_of_each_package(monkeypatch, tmp_path):
     """A switch writes one `deploy.release` row per package, from the previous release."""
-    from clacoto.clacoto import clacoto_journal
+    from clacoto.event_ import event_core
     seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+    monkeypatch.setattr(event_core, 'event_core_note',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
     dl._ship_release_event(tmp_path / 'clacoto', 'switch',
                            {'packages': [{'name': 'core', 'version': '1.1'},
@@ -1365,9 +1365,9 @@ def test_ship_release_event_names_the_previous_version_of_each_package(monkeypat
 
 def test_ship_release_event_carries_the_seconds_of_the_installation(monkeypatch, tmp_path):
     """The steps of the run are one sum; the landing inside them is recorded elsewhere."""
-    from clacoto.clacoto import clacoto_journal
+    from clacoto.event_ import event_core
     seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+    monkeypatch.setattr(event_core, 'event_core_note',
                         lambda kind, payload, **kw: seen.append(payload))
     dl._ship_release_event(tmp_path / 'clacoto', 'switch', {'packages': [{'name': 'core', 'version': '1.1'}]},
                            None, 'live', [{'step': 'integrate', 'sec': 300.0}, {'step': 'build', 'sec': 20.5},
@@ -1377,9 +1377,9 @@ def test_ship_release_event_carries_the_seconds_of_the_installation(monkeypatch,
 
 def test_ship_release_event_without_packages_writes_nothing(monkeypatch, tmp_path):
     """A release payload without packages writes no row."""
-    from clacoto.clacoto import clacoto_journal
+    from clacoto.event_ import event_core
     seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+    monkeypatch.setattr(event_core, 'event_core_note',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
     dl._ship_release_event(tmp_path / 'clacoto', 'rollback', {'packages': []}, None, 'rolled_back')
     assert seen == []

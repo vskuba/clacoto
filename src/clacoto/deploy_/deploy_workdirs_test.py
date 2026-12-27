@@ -295,12 +295,12 @@ def test_cleanup_sweeps_the_registered_scratch_of_this_process(tmp_path):
 
 def test_guard_journals_a_machine_disk_row_when_the_volume_is_full(tmp_path, monkeypatch):
     """A stopped step writes one `machine.disk` row: the repo, the free and the need."""
-    from clacoto.clacoto import clacoto_journal
+    from clacoto.event_ import event_core
     base = tmp_path / 'base'
     land = base / 'repo-land'
     land.mkdir(parents=True)
     seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+    monkeypatch.setattr(event_core, 'event_core_note',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
     monkeypatch.setattr(wd, 'deploy_workdirs_space',
                         lambda path, min_free_gb=2.0, probe_bytes=0:

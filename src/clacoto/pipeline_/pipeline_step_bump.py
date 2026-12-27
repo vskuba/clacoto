@@ -91,11 +91,11 @@ def _bump_release_events(main, got) -> None:
     A bumped release names `old`/`new` per package; a `--no-bump` tag names only the
     declared version, so from and to are the same. Result is `released` or `tagged`.
     """
-    from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+    from clacoto.event_.event_core import event_core_note
     for one in got.get('releases') or []:
         if not isinstance(one, dict) or not one.get('package'):
             continue
-        clacoto_journal_append('deploy.release', {
+        event_core_note('deploy.release', {
             'repo': Path(main).name, 'action': 'release', 'package': str(one['package']),
             'version_from': str(one.get('old') or one.get('version') or ''),
             'version_to': str(one.get('new') or one.get('version') or ''),

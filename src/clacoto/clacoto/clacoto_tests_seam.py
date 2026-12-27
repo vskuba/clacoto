@@ -157,6 +157,10 @@ def clacoto_tests_seam_record(kind, payload, context) -> None:
         return                           # the D1 law: a test never touches the real journal
     cwd = (context or {}).get('cwd') or os.getcwd()
     main = _clacoto_tests_seam_main_root(cwd)
+    if kind == 'tests.home_write':
+        from clacoto.event_.event_core import event_core_note      # noqa: PLC0415 — API client
+        event_core_note(kind, payload, project=payload.get('repo', ''), cwd=str(main))
+        return
     before = os.getcwd()
     try:
         if main.is_dir():
@@ -215,6 +219,11 @@ def clacoto_tests_seam_relay(child_home, context) -> None:
                     or not isinstance(payload, dict) or payload.get('truncated'):
                 continue
             cwd = str(event.get('cwd') or '')
+            if kind == 'tests.home_write':
+                from clacoto.event_.event_core import event_core_note    # noqa: PLC0415
+                event_core_note(kind, payload, project=str(event.get('project') or ''),
+                                cwd=cwd, t=float(event.get('t') or 0) or None)
+                continue
             synthetic = bool(event.get('synthetic'))
             held = os.environ.get(TOOL_USAGE_SYNTHETIC_ENV)
             try:
