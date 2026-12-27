@@ -23,18 +23,23 @@ EVENT_PAGE_LEVELS = ('bad', 'warn', 'info')
 EVENT_PAGE_ITEMS_CAP = 2000
 
 
-def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None) -> None:
+def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None,
+                       closings=None) -> None:
     """Fill the Events section's per-day×project buckets and `items.events` from the journal
     rows alone (machine events were written there by the machine read); `data`/`items` are the
     section's own dicts (filled in place).
 
-    Search: collect events section buckets, events by area and level, items events newest first.
+    Search: collect events section buckets, events by area and level, items events newest first,
+    fixed alerts, closed alert events, fixed_at.
 
     `bucket_key` — an optional epoch→key callable overriding the day bucket (the rolling-24 h
-    pass passes `tool_stats_base_hour_key`); default: the local day key. `items.events` holds
-    at most `EVENT_PAGE_ITEMS_CAP` rows, newest first, each `{t, at, area, level, project, title,
-    detail}`. The hour pass re-runs this on the recent rows, so a row's key is its content:
-    the same event stands as one item in both passes.
+    pass passes `tool_stats_base_hour_key`); default: the local day key. `closings` is the
+    all-time event.note rows used to close earlier bad/warn rows: a row gets `fixed_at` when
+    its subject has a later event with `closes=true`, even when that closing row is outside
+    the shown days; empty — scan `journal` itself. `items.events` holds at most
+    `EVENT_PAGE_ITEMS_CAP` rows, newest first, each `{t, at, area, level, project, title,
+    detail}` plus `fixed_at` when closed. The hour pass re-runs this on the recent rows, so a
+    row's key is its content: the same event stands as one item in both passes.
     """
     _key = bucket_key or tool_stats_base_day_key
     records = []
@@ -58,11 +63,37 @@ def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None) 
                 record['title'], record['detail']) in note_records:
             continue
         records.append(record)
+    closing_times = _event_page_closing_times(journal if closings is None else closings)
+    for rec in records:
+        if rec.get('level') not in ('bad', 'warn') or not rec.get('subject'):
+            continue
+        times = [t for t in closing_times.get(rec['subject'], []) if t > rec['t']]
+        if times:
+            rec['fixed_at'] = min(times)
     records.sort(key=lambda rec: rec['t'], reverse=True)
     for rec in records:
         _event_page_bucket(rec, data, _key)
         _event_page_item(rec, items)
     _event_page_cap_items(items)
+
+
+def _event_page_closing_times(rows: list) -> dict:
+    """subject -> closing event times from event.note rows with `closes=true`."""
+    out = {}
+    for event in rows:
+        if not isinstance(event, dict) or event.get('kind') != 'event.note':
+            continue
+        payload = event.get('payload')
+        if not isinstance(payload, dict) or payload.get('closes') is not True:
+            continue
+        subject = str(payload.get('subject') or '')
+        if not subject:
+            continue
+        record = event_page_record(event)
+        if record is None:
+            continue
+        out.setdefault(subject, []).append(record['t'])
+    return out
 
 
 def event_page_note(kind, payload, *, project='', cwd='', t=None):
@@ -244,8 +275,14 @@ def _event_page_note(payload: dict, event: dict) -> dict | None:
     project = str(payload.get('project') or '')
     if not project:
         project = str(event.get('project') or '') or _event_page_project('', event)
-    return _event_page_record(t, area, level, project, title,
-                              str(payload.get('detail') or ''))
+    record = _event_page_record(t, area, level, project, title,
+                                str(payload.get('detail') or ''))
+    subject = str(payload.get('subject') or '')
+    if subject:
+        record['subject'] = subject
+    if payload.get('closes') is True:
+        record['closes'] = True
+    return record
 
 
 
@@ -300,11 +337,14 @@ def _event_page_bucket(rec: dict, data: dict, _key) -> None:
 def _event_page_item(rec: dict, items: dict) -> None:
     """One record into `items.events`, keyed by its content so the hour pass re-uses the key."""
     key = f"{rec['t']:.6f}|{rec['area']}|{rec['level']}|{rec['title']}|{rec['detail']}"
-    items.setdefault('events', {})[key] = {
+    row = {
         't': rec['t'],
         'at': datetime.fromtimestamp(rec['t']).strftime('%Y-%m-%dT%H:%M'),
         'area': rec['area'], 'level': rec['level'], 'project': rec['project'],
         'title': rec['title'], 'detail': rec['detail']}
+    if rec.get('fixed_at'):
+        row['fixed_at'] = rec['fixed_at']
+    items.setdefault('events', {})[key] = row
 
 
 def _event_page_cap_items(items: dict) -> None:

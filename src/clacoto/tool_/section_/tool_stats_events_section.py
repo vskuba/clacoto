@@ -66,6 +66,8 @@ def tool_stats_events_section_collect(run: StatsRun) -> None:
     """
     if run.hourly:
         event_page_collect(run.journal, run.data['events'],
-                                  run.items['events'], bucket_key=run.bucket_key)
+                           run.items['events'], bucket_key=run.bucket_key,
+                           closings=run.closings)
         return
-    event_page_collect(run.journal, run.data['events'], run.items['events'])
+    event_page_collect(run.journal, run.data['events'], run.items['events'],
+                       closings=run.closings)

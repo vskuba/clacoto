@@ -110,6 +110,79 @@ def test_event_note_record_takes_its_fields_and_keeps_html_as_text():
     assert 'area_Files' in next(iter(data.values()))['clacoto']
 
 
+def test_fixed_at_closes_bad_and_warn_rows_with_a_later_closing_event():
+    """A later closing event of the same subject sets fixed_at on the row; counts stay as before."""
+    journal = [
+        _row(100.0, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'job a failed',
+                                   'subject': 'job:acme-addon/a'}),
+        _row(110.0, 'event.note', {'area': 'Jobs', 'level': 'warn', 'title': 'job b warn',
+                                   'subject': 'job:acme-addon/b'}),
+        _row(120.0, 'event.note', {'area': 'Jobs', 'level': 'info', 'title': 'job a works again',
+                                   'subject': 'job:acme-addon/a', 'closes': True}),
+        _row(130.0, 'event.note', {'area': 'Files', 'level': 'warn', 'title': 'no subject'}),
+    ]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    rows = {row['title']: row for row in items['events'].values()}
+    assert rows['job a failed']['fixed_at'] == 120.0
+    assert 'fixed_at' not in rows['job b warn']
+    assert 'fixed_at' not in rows['job a works again']
+    assert 'fixed_at' not in rows['no subject']
+    assert rows['job a works again']['level'] == 'info'
+    bucket = next(iter(data.values()))[TOOL_STATS_HOST_BUCKET]
+    assert bucket['events'] == 4 and bucket['events_bad'] == 1 and bucket['events_warn'] == 2
+    # The closing row is an ordinary info item and still counts in the chart buckets.
+    assert rows['job a works again']['project'] == TOOL_STATS_HOST_BUCKET
+
+
+def test_fixed_at_uses_a_closing_event_outside_the_shown_rows():
+    """A closing row outside the shown days still fixes the failure inside them."""
+    shown = [
+        _row(100.0, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'job a failed',
+                                   'subject': 'job:acme-addon/a'}),
+    ]
+    closings = [_row(200.0, 'event.note', {'area': 'Jobs', 'level': 'info',
+                                           'title': 'job a works again',
+                                           'subject': 'job:acme-addon/a', 'closes': True})]
+    data, items = {}, {}
+    event_page_collect(shown, data, items, closings=closings)
+    rows = list(items['events'].values())
+    assert len(rows) == 1 and rows[0]['fixed_at'] == 200.0
+
+
+def test_new_failure_after_closing_is_open_and_two_subjects_do_not_mix():
+    """A failure after its closing stays open; another subject's closing never fixes it."""
+    journal = [
+        _row(100.0, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'a fails',
+                                   'subject': 'job:acme-addon/a'}),
+        _row(110.0, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'b fails',
+                                   'subject': 'job:acme-addon/b'}),
+        _row(200.0, 'event.note', {'area': 'Jobs', 'level': 'info', 'title': 'a works again',
+                                   'subject': 'job:acme-addon/a', 'closes': True}),
+        _row(300.0, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'a fails again',
+                                   'subject': 'job:acme-addon/a'}),
+    ]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    rows = {row['title']: row for row in items['events'].values()}
+    assert rows['a fails']['fixed_at'] == 200.0
+    assert 'fixed_at' not in rows['b fails']
+    assert 'fixed_at' not in rows['a fails again']
+    assert 'fixed_at' not in rows['a works again']
+
+
+def test_event_note_record_keeps_subject_and_closing_flag_conditionally():
+    """The page record carries subject/closes only when the note has them; old records stay exact."""
+    event = _row(1.0, 'event.note', {'area': 'Jobs', 'level': 'warn', 'title': 'job failed',
+                                     'subject': 'job:acme-addon/nightly'})
+    rec = event_page_record(event)
+    assert rec['subject'] == 'job:acme-addon/nightly' and 'closes' not in rec
+    event = _row(2.0, 'event.note', {'area': 'Jobs', 'level': 'info', 'title': 'works again',
+                                     'subject': 'job:acme-addon/nightly', 'closes': True})
+    rec = event_page_record(event)
+    assert rec['subject'] == 'job:acme-addon/nightly' and rec['closes'] is True
+
+
 def test_event_note_without_a_time_or_bad_level_is_not_an_event():
     """The page keeps only notes with a time and a level it knows."""
     assert event_page_record(_row(0, 'event.note',

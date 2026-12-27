@@ -2286,6 +2286,32 @@ def test_model_default_interval_and_meta_fields(tmp_path, monkeypatch):
     assert old['meta']['interval'] == '30d'
 
 
+def test_events_model_marks_a_closed_job_alert_and_keeps_the_closing_row(tmp_path):
+    """The Events section carries fixed_at for a closed bad row and the closing row as info."""
+    def note(t, level, title, subject='', closes=False):
+        payload = {'area': 'Jobs', 'level': level, 'title': title, 'detail': '',
+                   'project': 'proj'}
+        if subject:
+            payload['subject'] = subject
+        if closes:
+            payload['closes'] = True
+        return {'v': 1, 't': t, 'kind': 'event.note', 'session': 's1', 'project': 'proj',
+                'cwd': str(tmp_path / 'proj'), 'payload': payload}
+
+    journal = _write(tmp_path, 'j-events.jsonl', [
+        note(NOW - 3000, 'bad', 'job nightly failed', 'job:acme-addon/nightly'),
+        note(NOW - 2000, 'warn', 'job other warn', 'job:acme-addon/other'),
+        note(NOW - 1000, 'info', 'job nightly works again', 'job:acme-addon/nightly', True),
+    ])
+    model = _model(tmp_path, journal_path=journal)
+    section = next(s for s in model['sections'] if s['id'] == 'events')
+    rows = {row['title']: row for row in section['items']['events'].values()}
+    assert rows['job nightly failed']['fixed_at'] == NOW - 1000
+    assert 'fixed_at' not in rows['job other warn']
+    assert rows['job nightly works again']['level'] == 'info'
+    assert 'fixed_at' not in rows['job nightly works again']
+
+
 def test_events_page_sits_after_hooks_in_quality():
     """The Events page: title Events, Quality group, order right after Hooks, with the
     area-stacked chart and the newest-first items list."""

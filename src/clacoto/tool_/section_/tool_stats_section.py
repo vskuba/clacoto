@@ -66,6 +66,7 @@ class StatsRun:
     aliases: dict
     outcome_map: dict
     retro_records: list
+    closings: list = field(default_factory=list)
     recipes_path: str = ''
     journal_path: str = ''
     tokens_cache_path: str = ''
