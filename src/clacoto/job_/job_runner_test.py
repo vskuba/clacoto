@@ -5,7 +5,9 @@ job clean environment, job failure event once, job works again, job last 50 runs
 """
 import json
 import os
+import stat
 from pathlib import Path
+from types import SimpleNamespace
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.job_.job_runner import (JOB_OUTPUT_MAX_BYTES, job_runner_apply_result,
@@ -40,7 +42,7 @@ def test_schedule_parses_three_forms_and_refuses_bad_ones():
     assert job_schedule_after_due('daily 05:00', 100.0, 1000.0) > 1000.0
 
 
-def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path):
+def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path, monkeypatch):
     """Checks definition refuses bad fields and accepts one owned executable."""
     good = _script(tmp_path / 'job.sh', '#!/bin/sh\necho ok\n')
     fields = job_validate_definition({'name': 'j1', 'title': 'A job',
@@ -85,6 +87,20 @@ def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path
         pass
     else:
         raise AssertionError('not executable accepted')
+    from clacoto.job_ import job_validate as validate_module
+    root = SimpleNamespace(st_mode=stat.S_IFREG | 0o755, st_uid=0)
+    fake_os = SimpleNamespace(path=os.path, X_OK=os.X_OK, stat=lambda path: root,
+                              access=lambda path, mode: True, getuid=lambda: 1000)
+    monkeypatch.setattr(validate_module, 'os', fake_os)
+    assert job_validate_command(['/bin/sh']) == ['/bin/sh']
+    root_group_writable = SimpleNamespace(st_mode=stat.S_IFREG | 0o775, st_uid=0)
+    fake_os.stat = lambda path: root_group_writable
+    try:
+        job_validate_command(['/bin/sh'])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('root group-writable executable accepted')
     for body in (
         {'name': 'j', 'title': '', 'command': [good], 'timeout': 5},
         {'name': 'j', 'title': 't', 'command': [good], 'timeout': 0},

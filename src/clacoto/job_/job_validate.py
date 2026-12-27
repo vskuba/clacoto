@@ -6,7 +6,8 @@ job update partial fields.
 Documentation: token_api
 
 The command is a list of texts run without a shell. The first text is an absolute path of an
-existing regular executable that belongs to this user and is not writable by group or others.
+existing regular executable that belongs to this user or root and is not writable by group or
+others.
 The schedule is optional; an empty schedule means the job runs only on request.
 """
 import os
@@ -75,8 +76,8 @@ def job_validate_command(value) -> list:
         raise _JobFieldError('command[0] must be an existing executable') from None
     if not stat.S_ISREG(info.st_mode) or not os.access(path, os.X_OK):
         raise _JobFieldError('command[0] must be an existing executable')
-    if info.st_uid != os.getuid():
-        raise _JobFieldError('command[0] must belong to you')
+    if info.st_uid not in (os.getuid(), 0):
+        raise _JobFieldError('command[0] must belong to you or root')
     if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
         raise _JobFieldError('command[0] must not be writable by others')
     return clean

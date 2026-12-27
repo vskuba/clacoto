@@ -79,7 +79,8 @@ journal rows stay readable and look the same on the Events page.
 `POST /api/jobs` registers or updates a job by name for the token's owner. `GET /api/jobs`
 lists the owner's jobs. `DELETE /api/jobs/NAME` drops one. `POST /api/jobs/NAME/run` starts
 one now. The body fields are `name`, `title`, `command` (a list of texts; the first is an
-absolute path of an existing executable owned by the user and not writable by others; no
+absolute path of an existing executable owned by you or root and not writable by group or
+others; no
 shell), `schedule` (`every 5 min`, `every 2 h`, `daily 05:00`; absent means only on request)
 and `timeout` seconds (1-3600). The service schedules the jobs, never runs one job twice at
 once, makes up a missed start after sleep once, kills the whole process group at the timeout
@@ -128,7 +129,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          13bd34a1
+page          cd691a72
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
@@ -138,7 +139,7 @@ job_schedule  0597ec96  unverified
 job_scheduler a67f445b  unverified
 job_stats     9b54e4d8  unverified
 job_store     fa9a861e  unverified
-job_validate  0aa1d2c1  unverified
+job_validate  7e3f61c9  unverified
 service       1b219212  unverified
 token         9801810d  unverified
 token_filter  c3406596  unverified
