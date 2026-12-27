@@ -405,9 +405,7 @@ def _deploy_addon_jobs_failure(addon, job, reason, log=None, state_home='') -> d
         detail = f'add-on {addon} job {job}: {reason}'[:2000]
         token_file = ''
         if state_home:
-            candidate = token_issue_addon_path(DEPLOY_ADDON_JOBS_CORE_NAME, state_home)
-            if candidate.is_file():
-                token_file = str(candidate)
+            token_file = str(token_issue_addon_path(DEPLOY_ADDON_JOBS_CORE_NAME, state_home))
         event_note('Jobs', 'bad', title, detail=detail, token_file=token_file)
     except Exception:                                # noqa: BLE001 — event never breaks a release
         pass
