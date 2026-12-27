@@ -45,3 +45,12 @@ hook_sample_output:
   description: The text the hook must print for these data, byte for byte
   files: "src/clacoto/hook_/claude_hook/widgets/{sample}.ans"
 
+
+
+common_sample_input:
+  description: The data the common widget gets in one approved sample per role
+  files: "src/clacoto/hook_/widgets/{sample}.json"
+
+common_sample_output:
+  description: The text the common widget must print for these data, byte for byte
+  files: "src/clacoto/hook_/widgets/{sample}.ans"
