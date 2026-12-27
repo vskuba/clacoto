@@ -110,7 +110,7 @@ def test_looks_maps_the_longest_name_and_skips_silent_failure_and_empty(tmp_path
                    {'wait_silent.ans': '', 'wait_failure.ans': 'FAIL', 'wait_block.ans': 'WAIT BLOCK',
                     'waiter_block.ans': 'WAITER BLOCK', 'waiter_empty.ans': '   ',
                     'unknown_hook_state.ans': 'NO HOOK'})
-    rows = widgets.clacoto_hook_widgets_looks()
+    rows = _hook_looks()
     assert [(row['package'], row['name'], row['state'], row['text']) for row in rows] == [
         ('fakepkg', 'wait', 'block', 'WAIT BLOCK'),
         ('fakepkg', 'waiter', 'block', 'WAITER BLOCK')]
@@ -122,7 +122,7 @@ def test_looks_orders_by_registry_then_state_name(tmp_path, monkeypatch):
                                            'alpha': ['z-state']},
                    {'zeta_b-state.ans': 'Z B', 'zeta_a-state.ans': 'Z A',
                     'alpha_z-state.ans': 'A Z'})
-    rows = widgets.clacoto_hook_widgets_looks()
+    rows = _hook_looks()
     assert [(row['name'], row['state']) for row in rows] == [
         ('zeta', 'a-state'), ('zeta', 'b-state'), ('alpha', 'z-state')]
 
@@ -133,7 +133,7 @@ def test_on_flag_marks_the_off_hook_in_shown_and_looks(tmp_path, monkeypatch):
     monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: ['fakepkg/wait'])
     _looks_package(tmp_path, monkeypatch, {'wait': ['block'], 'waiter': ['block']},
                    {'wait_block.ans': 'WAIT BLOCK', 'waiter_block.ans': 'WAITER BLOCK'})
-    assert [(row['name'], row['on']) for row in widgets.clacoto_hook_widgets_looks()] == [
+    assert [(row['name'], row['on']) for row in _hook_looks()] == [
         ('wait', False), ('waiter', True)]
     rows = _shown_store(tmp_path, monkeypatch, {
         'clacoto.hook_.claude_hook.claude_hook_loop.json': {
@@ -154,7 +154,7 @@ def test_looks_rows_carry_off_text_for_hidden_short_and_unchanged(tmp_path, monk
                    records={'hidden': {'events': ('PostToolUse',), 'kind': 'show'},
                             'blocker': {'events': ('Stop',), 'kind': 'gate'},
                             'prompter': {'events': ('UserPromptSubmit',), 'kind': 'gate'}})
-    rows = {row['name']: row for row in widgets.clacoto_hook_widgets_looks()}
+    rows = {row['name']: row for row in _hook_looks()}
     assert rows['hidden']['off_text'] == ''
     assert rows['blocker']['off_text'] == 'BLOCK  [BADGE]  "subject"'
     assert rows['prompter']['off_text'] == 'PROMPT  [BADGE]  "subject"\nwhy\n→ command'
@@ -165,7 +165,7 @@ def test_looks_off_text_for_a_plain_reason_uses_the_first_sentence(tmp_path, mon
     _looks_package(tmp_path, monkeypatch, {'blocker': ['block']},
                    {'blocker_block.ans': 'First sentence. Second sentence.'},
                    records={'blocker': {'events': ('Stop',), 'kind': 'record'}})
-    row = widgets.clacoto_hook_widgets_looks()[0]
+    row = _hook_looks()[0]
     assert row['off_text'] == 'First sentence.'
 
 
@@ -174,7 +174,7 @@ def test_looks_off_text_hides_a_stop_show_message(tmp_path, monkeypatch):
     _looks_package(tmp_path, monkeypatch, {'stop_show': ['shown']},
                    {'stop_show_shown.ans': 'SHOW  [BADGE]  "subject"\nwhy'},
                    records={'stop_show': {'events': ('Stop',), 'kind': 'show'}})
-    row = widgets.clacoto_hook_widgets_looks()[0]
+    row = _hook_looks()[0]
     assert row['off_text'] == ''
 
 
@@ -190,7 +190,7 @@ def test_looks_without_a_package_root_is_empty(tmp_path, monkeypatch):
 
 def test_looks_on_this_machine_returns_core_samples_with_no_silent_or_failure():
     """The real registry: only speaking looks, every row a registered hook."""
-    rows = widgets.clacoto_hook_widgets_looks()
+    rows = _hook_looks()
     assert rows, 'the core samples must be found'
     assert all(row['package'] == 'clacoto' for row in rows)
     assert all(row['state'] not in ('silent', 'failure') and row['text'].strip() for row in rows)
@@ -211,11 +211,25 @@ def test_looks_common_sample_for_a_hook_without_looks(tmp_path, monkeypatch):
     _looks_package(tmp_path, monkeypatch, {'bare_gate': []}, {},
                    records={'bare_gate': {'events': ('PreToolUse',), 'kind': 'gate',
                                           'does': 'holds the call', 'widget_on': True}})
-    rows = widgets.clacoto_hook_widgets_looks()
+    rows = _hook_looks()
     assert len(rows) == 1 and rows[0]['state'] == 'common' and rows[0]['on'] is True
     plain = _widget_terminal_plain(rows[0]['text'])
     assert '[STOPPED]' in plain.split('\n')[0] and '"holds the call"' in plain
     assert plain.split('\n')[1] == 'example: the call was stopped'
+
+
+def test_looks_end_with_one_neutral_sample_per_role(tmp_path, monkeypatch):
+    """Three rows without a package close the list, one badge each, and they are no hook."""
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    _looks_package(tmp_path, monkeypatch, {'bare_gate': []}, {})
+    neutral = widgets.clacoto_hook_widgets_looks()[-3:]
+    assert [(row['package'], row['name'], row['state']) for row in neutral] \
+        == [('', 'example', 'common')] * 3
+    plain = [_widget_terminal_plain(row['text']).split('\n') for row in neutral]
+    assert [badge in lines[0] for badge, lines in
+            zip(('[STOPPED]', '[TOLD AGENT]', '[SAVED]'), plain)] == [True] * 3
+    assert all(lines[0].startswith('EXAMPLE HOOK') and lines[1] == 'what happened, one line'
+               for lines in plain)
 
 
 def test_looks_old_add_on_without_the_new_fields(tmp_path, monkeypatch):
@@ -233,7 +247,7 @@ def test_looks_old_add_on_without_the_new_fields(tmp_path, monkeypatch):
                             package='oldpkg', name='old_hook', kind='record',
                             events=('PostToolUse',),
                             run='oldpkg.hook_.check:check')], 'errors': []})
-    rows = widgets.clacoto_hook_widgets_looks()
+    rows = _hook_looks()
     assert len(rows) == 1 and rows[0]['state'] == 'common'
     assert rows[0]['on'] is False  # no declaration: the default is off
 
@@ -241,9 +255,16 @@ def test_looks_old_add_on_without_the_new_fields(tmp_path, monkeypatch):
 def test_looks_every_registered_hook_has_a_look():
     """Every hook of the running registry appears in the looks, common sample or own."""
     from clacoto.hook_.hook import HOOKS
-    rows = widgets.clacoto_hook_widgets_looks()
+    rows = _hook_looks()
     present = {row['name'] for row in rows if row['package'] == 'clacoto'}
     assert {record.name for record in HOOKS} <= present
+
+
+def _hook_looks():
+    """The looks of real hooks: the list without its closing neutral samples."""
+    rows = widgets.clacoto_hook_widgets_looks()
+    assert [row['package'] for row in rows[-3:]] == [''] * 3
+    return rows[:-3]
 
 
 def _looks_package(tmp_path, monkeypatch, registry, files, records=None):

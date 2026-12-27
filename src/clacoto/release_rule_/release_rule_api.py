@@ -233,6 +233,7 @@ _LINT_API_LEVELS = {
     33: (
         'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_on',
         'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_stage',
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_looks',
         'clacoto.hook_.hook_widget:hook_widget_common',
     ),
 }

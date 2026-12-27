@@ -254,7 +254,8 @@ def clacoto_hook_widgets_looks() -> list:
     the hook's widget is on (`hooks.widgets_off`) — and `off_text`: what the person sees
     when it is off ('' for a hidden message, the short reason line for a supported block,
     the look itself where the event cannot deliver the full reason to the agent). Order:
-    registry order, then state by name. A missing or unreadable folder gives no rows,
+    registry order, then state by name, then one neutral sample of the common widget per
+    role with an empty `package` (`example`, `common`). A missing or unreadable folder gives no rows,
     never an exception.
 
     Search: approved hook looks, hook widget samples list, dashboard hook looks
@@ -327,7 +328,24 @@ def clacoto_hook_widgets_looks() -> list:
                              'off_text': _clacoto_hook_widgets_off_text(
                                  meta[(package, name)], sample)})
         out.extend(sorted(rows, key=lambda row: row['state']))
-    return out
+    return out + _clacoto_hook_widgets_neutral_looks() if out else out
+
+
+def _clacoto_hook_widgets_neutral_looks() -> list:
+    """One neutral sample of the common widget per role: `package` is empty, it is no hook.
+
+    Every hook of a role may have a look of its own, and then no hook shows what the
+    common widget of that role is like; the page takes these rows for its `Default` entry.
+    """
+    rows = []
+    for kind in _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES:
+        sample = _clacoto_hook_widgets_common_sample(
+            'example_hook', {'kinds': {'': kind}, 'does': 'what the hook does'},
+            'what happened, one line')
+        if sample:
+            rows.append({'package': '', 'name': 'example', 'state': 'common', 'text': sample,
+                         'on': True, 'off_text': ''})
+    return rows
 
 
 _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES = {
@@ -337,7 +355,7 @@ _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES = {
 }
 
 
-def _clacoto_hook_widgets_common_sample(name: str, meta: dict) -> str:
+def _clacoto_hook_widgets_common_sample(name: str, meta: dict, happened: str = '') -> str:
     """One sample of the common widget for a hook without approved looks of its own.
 
     Built from the record with a neutral example line of what happened, so the page
@@ -351,7 +369,7 @@ def _clacoto_hook_widgets_common_sample(name: str, meta: dict) -> str:
         from clacoto.hook_.hook_widget import hook_widget_common          # noqa: PLC0415
         from clacoto.widget_.widget_terminal import widget_terminal      # noqa: PLC0415
         widget = hook_widget_common(name, kind, str(meta.get('does') or ''),
-                                    _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES[kind])
+                                    happened or _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES[kind])
         return widget_terminal(widget)
     except Exception:                                                   # noqa: BLE001 — no sample, no row
         return ''

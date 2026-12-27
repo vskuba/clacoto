@@ -85,7 +85,8 @@ looks from the package's own `widgets` folders (longest registered name first,
 `silent`, `failure` and empty looks left out); both rows carry `on`, whether the widget
 is on, the looks rows also carry `off_text` (what the person sees when the hook is off:
 `''` for a hidden message, the short line for a shortened block, the look itself where
-the answer stays), and the statistics model carries them as the hooks section's
+the answer stays). Three neutral samples of the common widget, one per role, close the
+list; their `package` is empty and they are no hook. The statistics model carries both as the hooks section's
 `hook_widgets` and `hook_looks` items.
 
 ## 4. Known problems
@@ -109,9 +110,9 @@ the answer stays), and the statistics model carries them as the hooks section's
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          010bf8a1
+page          05d34e49
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets b86d674d
+clacoto_hook_widgets 4a8ce53f
 hook_widget   fb582e19  unverified
 -->
