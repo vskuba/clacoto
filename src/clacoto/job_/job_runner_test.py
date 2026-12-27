@@ -104,7 +104,7 @@ def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path
 
 def test_answer_is_the_last_line_and_all_bad_answers_fail(tmp_path):
     """Checks answer is the last line and all bad answers fail."""
-    good = job_runner_parse_answer(b'noise\n{"status":"ok","summary":"done","events":[]}\n')
+    good = job_runner_parse_answer(b'noise\n{"status":"ok","summary":"done","events":[]}\n  \n\n')
     assert good['status'] == 'ok' and good['summary'] == 'done'
     for output in (b'', b'\n  \n', b'not json', b'[]', b'{"status":"weird"}',
                    b'{"status":"ok","summary":5}', b'{"status":"ok","events":{}}',
@@ -132,6 +132,16 @@ def test_answer_is_the_last_line_and_all_bad_answers_fail(tmp_path):
                      '#!/bin/sh\necho \'{"status":"failed","summary":"boom","events":[]}\'\n')
     got = job_runner_execute(_job([script]))
     assert got['status'] == 'failed' and got['summary'] == 'boom'
+    script = _script(tmp_path / 'warned-good.sh',
+                     '#!/bin/sh\necho \'{"status":"ok","summary":"fine","events":[]}\'\n'
+                     'echo a warning on stderr >&2\n')
+    got = job_runner_execute(_job([script]))
+    assert got['status'] == 'ok' and got['summary'] == 'fine'
+    script = _script(tmp_path / 'stderr-fail.sh',
+                     '#!/bin/sh\necho first >&2\necho last warning >&2\nexit 3\n')
+    got = job_runner_execute(_job([script]))
+    assert got['status'] == 'failed' and 'exit code 3' in got['summary']
+    assert 'last warning' in got['summary'] and 'first' not in got['summary']
 
 
 def test_timeout_kills_the_whole_process_group_and_output_is_bounded(tmp_path):

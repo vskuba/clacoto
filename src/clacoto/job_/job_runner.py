@@ -6,12 +6,14 @@ environment, job failure event, job works again event, job last 50 runs.
 Documentation: token_api
 
 The runner starts the command list directly (no shell), in its own session/process group and at
-a lower priority (nice +10), with a clean environment that carries no token of anyone. Its
-output is read continuously into a bounded tail, so a huge output cannot grow memory or stop
-the pipe. The last line of stdout/stderr is the one JSON answer. A non-zero exit code, silence,
-a non-JSON last line, an unknown status, a bad event list or the timeout all count as failure;
-silence is never success. On timeout the whole process group is killed. A failed run sends one
-event; the same failure in a row does not repeat it; the next good run sends "works again".
+a lower priority (nice +10), with a clean environment that carries no token of anyone. Stdout
+and stderr are read continuously into separate bounded tails, so a huge output cannot grow
+memory or stop a pipe. The last non-empty line of stdout is the one JSON answer; stderr is
+never part of the answer, and its last non-empty line joins the summary of a failed run. A
+non-zero exit code, silence, a non-JSON answer, an unknown status, a bad event list or the
+timeout all count as failure; silence is never success. On timeout the whole process group is
+killed. A failed run sends one event; the same failure in a row does not repeat it; the next
+good run sends "works again".
 """
 import json
 import os
@@ -49,7 +51,7 @@ def job_runner_env_clean(environ=None) -> dict:
 
 
 def job_runner_parse_answer(output: bytes) -> dict:
-    """Parse the LAST line of output as the one JSON job answer.
+    """Parse the LAST non-empty line of output as the one JSON job answer.
 
     Search: parse job answer, last line JSON answer, job status ok nothing failed.
 
@@ -60,11 +62,7 @@ def job_runner_parse_answer(output: bytes) -> dict:
     Raises:
         ValueError: no answer, non-JSON, non-object, unknown status, bad summary or bad events.
     """
-    text = output.decode('utf-8', 'replace') if isinstance(output, (bytes, bytearray)) else str(output)
-    lines = text.rstrip('\r\n').splitlines()
-    if not lines:
-        raise _JobAnswerError('no answer')
-    last = lines[-1].strip()
+    last = _job_output_last_line(output)
     if not last:
         raise _JobAnswerError('no answer')
     try:
@@ -121,9 +119,8 @@ def job_runner_execute(job: dict, now=None) -> dict:
         return result
     try:
         proc = subprocess.Popen(
-            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, env=job_runner_env_clean(), shell=False,
-            start_new_session=True)
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env=job_runner_env_clean(), shell=False, start_new_session=True)
     except OSError as bad:
         result = _job_failed_result(start, f'cannot start job: {bad.strerror or bad}')
         result['seconds'] = max(0.0, float(clock()) - start)
@@ -133,10 +130,16 @@ def job_runner_execute(job: dict, now=None) -> dict:
     except OSError:
         pass
 
-    tail = {}
-    reader = threading.Thread(target=_job_read_tail, args=(proc.stdout, tail),
-                              name='job-output', daemon=True)
-    reader.start()
+    stdout_tail = {}
+    stderr_tail = {}
+    readers = [
+        threading.Thread(target=_job_read_tail, args=(proc.stdout, stdout_tail),
+                         name='job-stdout', daemon=True),
+        threading.Thread(target=_job_read_tail, args=(proc.stderr, stderr_tail),
+                         name='job-stderr', daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
     timed_out = False
     exit_code = None
     try:
@@ -149,21 +152,25 @@ def job_runner_execute(job: dict, now=None) -> dict:
         except subprocess.TimeoutExpired:
             pass
     finally:
-        # A finished parent can leave a forked child holding stdout; clean the whole group.
+        # A finished parent can leave a forked child holding stdout or stderr; clean the group.
         _job_kill_group(proc)
-        try:
-            reader.join(timeout=0.5)
-        except RuntimeError:
-            pass
-        try:
-            if proc.stdout is not None:
-                proc.stdout.close()
-        except OSError:
-            pass
+        for reader in readers:
+            try:
+                reader.join(timeout=0.5)
+            except RuntimeError:
+                pass
+        for stream in (proc.stdout, proc.stderr):
+            try:
+                if stream is not None:
+                    stream.close()
+            except OSError:
+                pass
     seconds = max(0.0, float(clock()) - start)
-    output = tail.get('tail', b'')
+    output = stdout_tail.get('tail', b'')
+    error_output = stderr_tail.get('tail', b'')
     if timed_out:
-        result = _job_failed_result(start, f'timed out after {timeout} s')
+        result = _job_failed_result(start, _job_with_stderr(
+            f'timed out after {timeout} s', error_output))
         result['seconds'] = seconds
         result['timed_out'] = True
         return result
@@ -176,21 +183,24 @@ def job_runner_execute(job: dict, now=None) -> dict:
         message = f'exit code {exit_code}'
         if detail:
             message = f'{message}: {detail}'
-        result = _job_failed_result(start, message, reason=f'exit code {exit_code}')
+        result = _job_failed_result(start, _job_with_stderr(message, error_output),
+                                    reason=f'exit code {exit_code}')
         result['seconds'] = seconds
         result['exit_code'] = exit_code
         return result
     try:
         answer = job_runner_parse_answer(output)
     except ValueError as bad:
-        result = _job_failed_result(start, str(bad), reason=str(bad))
+        result = _job_failed_result(start, _job_with_stderr(str(bad), error_output),
+                                    reason=str(bad))
         result['seconds'] = seconds
         result['exit_code'] = exit_code
         return result
     status = answer['status']
     summary = answer['summary']
     if status == 'failed':
-        result = _job_failed_result(start, summary or 'job reported failed')
+        result = _job_failed_result(start, _job_with_stderr(
+            summary or 'job reported failed', error_output))
         result['seconds'] = seconds
         result['exit_code'] = exit_code
         result['events'] = []
@@ -324,6 +334,23 @@ def _job_failed_result(start: float, summary: str, reason: str = 'failed') -> di
             'events': [], 'exit_code': None, 'timed_out': False,
             'failure_key': f'{reason}:{clean}', 'reason': reason}
 
+
+def _job_with_stderr(summary: str, output) -> str:
+    """Add the last non-empty stderr line to one failed-run summary."""
+    line = _job_output_last_line(output)
+    if not line:
+        return summary
+    return f'{summary}; stderr: {line}' if summary else line
+
+
+def _job_output_last_line(output) -> str:
+    """The last non-empty line of one stdout/stderr text, stripped; '' when empty."""
+    text = output.decode('utf-8', 'replace') if isinstance(output, (bytes, bytearray)) \
+        else str(output or '')
+    for line in reversed(text.splitlines()):
+        if line.strip():
+            return line.strip()
+    return ''
 
 def _job_kill_group(proc) -> None:
     """Kill the whole process group of one job child; never raises."""

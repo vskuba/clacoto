@@ -92,10 +92,11 @@ owns the service clock and the one-run-per-job rule, `job_runner` executes the c
 clean environment (PATH, HOME, LANG, LC_ALL, TZ; no token variable), lower priority and a
 bounded output tail, and `job_stats` builds the `meta.jobs` map keyed by `owner/name`.
 
-The script's answer is the LAST line of its output: one JSON object `{"status": "ok" |
-"nothing" | "failed", "summary": text up to 300, "events": [event objects up to 20]}`. A
-non-zero code, no answer, non-JSON, an unknown status or the timeout is a failure; silence is
-never success. A failure sends one event, the same failure in a row does not repeat it, and
+The script's answer is the LAST non-empty line of its stdout: one JSON object `{"status": "ok" |
+"nothing" | "failed", "summary": text up to 300, "events": [event objects up to 20]}`. Stderr
+is read separately, never answers for stdout, and its last non-empty line joins the summary of
+a failed run; a warning on stderr after a good answer does not break the run. A non-zero code,
+no answer, non-JSON, an unknown status or the timeout is a failure; silence is never success. A failure sends one event, the same failure in a row does not repeat it, and
 recovery sends `works again`. The last 50 runs per job keep start, seconds, status and
 summary; the statistics model carries them in `meta.jobs`. An update may name only the
 changed fields; the name cannot change. A status failed script answer sends only the failure
@@ -127,12 +128,12 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0ce263b1
+page          13bd34a1
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
-job_runner    7a9d9777  unverified
+job_runner    13e5d129  unverified
 job_schedule  0597ec96  unverified
 job_scheduler a67f445b  unverified
 job_stats     9b54e4d8  unverified
