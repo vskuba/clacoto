@@ -42,6 +42,11 @@ class JobScheduler:
         self._running = {}
         self._stop = threading.Event()
         self._thread = None
+        self._trouble = None
+
+    def set_trouble(self, report) -> None:
+        """Set the service reporter for loop failures (None clears the trouble)."""
+        self._trouble = report
 
     @property
     def store_path(self):
@@ -217,6 +222,10 @@ class JobScheduler:
         while not self._stop.is_set():
             try:
                 self.tick()
-            except Exception:
-                pass
+            except Exception as bad:             # noqa: BLE001 — report once, keep polling
+                if callable(self._trouble):
+                    self._trouble(bad)
+            else:
+                if callable(self._trouble):
+                    self._trouble(None)
             self._stop.wait(self.poll_s)

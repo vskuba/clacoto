@@ -209,6 +209,93 @@ def test_slow_client_is_closed_at_the_read_time_limit(tmp_path, monkeypatch):
         thread.join(timeout=5)
 
 
+def test_failed_service_part_is_reported_once_and_health_names_it(tmp_path, monkeypatch, capsys):
+    """A failed part is named by /health with one stderr line and one bad event per trouble."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    journal = tmp_path / 'journal' / 'events.jsonl'
+
+    class BrokenJobs:
+        def start(self):
+            raise RuntimeError('jobs will not start')
+
+    server = api_server_open(0, journal_path=str(journal), jobs=BrokenJobs())
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
+    thread.start()
+    try:
+        status, _, data = _request(int(server.server_address[1]), 'GET', '/health')
+        assert status == 200 and data['ok'] is False
+        assert 'jobs' in data['failed'] and 'jobs' in data['errors']
+        lines = [line for line in capsys.readouterr().err.splitlines() if line]
+        assert len(lines) == 1 and 'jobs' in lines[0]
+        rows = clacoto_journal_load(str(journal), kind='event.note')
+        assert len(rows) == 1 and rows[0]['payload']['level'] == 'bad'
+        assert 'jobs' in rows[0]['payload']['title']
+        context = server.api_context
+        context.part_failed('jobs', RuntimeError('still broken'))
+        assert not capsys.readouterr().err.strip()
+        assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
+        context.part_ok('jobs')
+        status, _, data = _request(int(server.server_address[1]), 'GET', '/health')
+        assert data['ok'] is True
+        context.part_failed('outbox', RuntimeError('outbox broke'))
+        status, _, data = _request(int(server.server_address[1]), 'GET', '/health')
+        assert data['ok'] is False and data['failed'] == ['outbox']
+        assert len(capsys.readouterr().err.splitlines()) == 1
+        assert len(clacoto_journal_load(str(journal), kind='event.note')) == 2
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_jobs_loop_failure_is_reported_once_and_clears_after_recovery(tmp_path, monkeypatch, capsys):
+    """A raising scheduler loop reports one trouble, /health clears on success, and reports again."""
+    from clacoto.job_.job_scheduler import JobScheduler
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    journal = tmp_path / 'journal' / 'events.jsonl'
+    scheduler = JobScheduler(poll_s=0.01, store_path=str(tmp_path / 'jobs.json'),
+                             journal_path=str(journal), now=lambda: 100.0)
+    mode = {'raise': True}
+
+    def tick():
+        if mode['raise']:
+            raise RuntimeError('tick boom')
+        return []
+
+    monkeypatch.setattr(scheduler, 'tick', tick)
+    server = api_server_open(0, journal_path=str(journal), jobs=scheduler)
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
+    thread.start()
+    try:
+        _wait_part(server.api_context, 'jobs', True)
+        time.sleep(0.04)
+        assert len([line for line in capsys.readouterr().err.splitlines() if line]) == 1
+        assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
+        status, _, data = _request(int(server.server_address[1]), 'GET', '/health')
+        assert data['ok'] is False and 'jobs' in data['failed']
+        mode['raise'] = False
+        _wait_part(server.api_context, 'jobs', False)
+        status, _, data = _request(int(server.server_address[1]), 'GET', '/health')
+        assert data['ok'] is True
+        mode['raise'] = True
+        _wait_part(server.api_context, 'jobs', True)
+        assert len([line for line in capsys.readouterr().err.splitlines() if line]) == 1
+        assert len(clacoto_journal_load(str(journal), kind='event.note')) == 2
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def _wait_part(context, part, failed, timeout=3.0):
+    """Wait until one context part has the requested failure state."""
+    limit = time.monotonic() + timeout
+    while time.monotonic() < limit:
+        if (part in context.failed) is failed:
+            return
+        time.sleep(0.005)
+    raise AssertionError((part, failed, dict(context.failed)))
+
 def test_context_can_be_constructed_without_starting_a_listener():
     """The context validates its table and answers the clock; port 0 does not bind here."""
     context = ApiContext(port=0, now=lambda: 123.0)

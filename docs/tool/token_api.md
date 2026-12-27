@@ -103,8 +103,11 @@ event; a good answer's events are sent with the token owner as source and capped
 The service listens on 127.0.0.1 only; the port comes from the `api.port` setting (default
 8765). The `Host` header must be `127.0.0.1` or `localhost` with that port. Every route is
 one row `{method, path, right, function}`; a row without a right stops the service at start.
-`GET /health` is the unauthenticated health answer `{service, version}` the service record
-checks. Body limit is 16 KiB and a slow client has a read time limit. `api_routes` holds the
+`GET /health` is the unauthenticated health answer `{ok, service, version}` the service record
+checks; when the outbox or job scheduler fails to start or its loop raises, it answers
+`ok: false` naming the failed part, writes one stderr line and one `bad` event per start of
+the trouble, and clears the part when its loop succeeds again. Body limit is 16 KiB and a slow
+client has a read time limit. `api_routes` holds the
 table and its validation, `api_handlers` holds the route functions, `api_server` owns the
 listener, the token check and the limits, `service_.service` declares the record, and the job
 routes (`api_handlers_jobs_create`, `api_handlers_jobs_list`, `api_handlers_jobs_drop`,
@@ -121,14 +124,14 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          68704d94
+page          b159ba8f
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
-api_server    ff6c368a  unverified
+api_server    ba239a36  unverified
 job_runner    7a9d9777  unverified
 job_schedule  0597ec96  unverified
-job_scheduler f73486d7  unverified
+job_scheduler a67f445b  unverified
 job_stats     9b54e4d8  unverified
 job_store     fa9a861e  unverified
 job_validate  0aa1d2c1  unverified

@@ -77,8 +77,10 @@ def api_outbox_start(context):
         while not stop.is_set():
             try:
                 api_outbox_deliver(journal_path=context.journal_path, now=context.clock())
-            except Exception:                    # noqa: BLE001 — a drain failure retries next poll
-                pass
+            except Exception as bad:             # noqa: BLE001 — retry next poll and report once
+                context.part_failed('outbox', bad)
+            else:
+                context.part_ok('outbox')
             stop.wait(API_OUTBOX_POLL_S)
 
     thread = threading.Thread(target=drain, name='clacoto-api-outbox', daemon=True)

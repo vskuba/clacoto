@@ -17,13 +17,17 @@ service record.
 import argparse
 import json
 import socket
+import sys
 import threading
 import time
 import urllib.parse
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from clacoto.api_.api_outbox import api_outbox_start
 from clacoto.api_.api_routes import API_ROUTES, api_routes_resolve, api_routes_validate
+from clacoto.event_.event_store import event_store_add
+from clacoto.job_.job_scheduler import JobScheduler
 from clacoto.token_.token_check import token_check, token_check_bearer
 
 API_HOST = '127.0.0.1'
@@ -63,6 +67,8 @@ class ApiContext:
     host: str = API_HOST
     threads: list = field(default_factory=list)
     stop_event: object = None
+    failed: dict = field(default_factory=dict)
+    _trouble_lock: object = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def __post_init__(self):
         api_routes_validate(self.routes)
@@ -72,11 +78,26 @@ class ApiContext:
         return float(self.now()) if callable(self.now) else time.time()
 
     def start(self) -> None:
-        """Start background work (outbox drain, job scheduler) when the pieces exist."""
+        """Start background work (outbox drain, job scheduler) and report failures."""
         if self.stop_event is None:
             self.stop_event = threading.Event()
         for start in (self._start_outbox, self._start_jobs):
             start()
+
+    def part_failed(self, part: str, error) -> None:
+        """Remember one failed service part; one stderr line and one bad event per trouble."""
+        message = ' '.join(str(error or type(error).__name__).split()) or 'failed'
+        with self._trouble_lock:
+            if part in self.failed:
+                self.failed[part] = message
+                return
+            self.failed[part] = message
+            self._part_notice(part, message)
+
+    def part_ok(self, part: str) -> None:
+        """Clear a failed part after its loop answers again, so a new trouble reports once."""
+        with self._trouble_lock:
+            self.failed.pop(part, None)
 
     def stop(self) -> None:
         """Stop background work; the listener itself is closed by the server."""
@@ -95,23 +116,41 @@ class ApiContext:
         self.threads.clear()
 
     def _start_outbox(self) -> None:
-        """Start the outbox drain thread when the outbox module is present."""
+        """Start the outbox drain thread and report a failure to start it."""
         try:
-            from clacoto.api_.api_outbox import api_outbox_start
-        except Exception:                        # noqa: BLE001 — no outbox yet (step B)
-            return
-        thread = api_outbox_start(self)
-        if thread is not None:
+            thread = api_outbox_start(self)
+            if thread is None:
+                raise RuntimeError('outbox thread did not start')
             self.threads.append(thread)
+        except Exception as bad:                 # noqa: BLE001 — report, do not kill the API
+            self.part_failed('outbox', bad)
 
     def _start_jobs(self) -> None:
-        """Start the job scheduler when the job module is present and a manager was given."""
+        """Start the job scheduler and report a failure to start it."""
         start = getattr(self.jobs, 'start', None)
-        if callable(start):
-            try:
-                start()
-            except Exception:                    # noqa: BLE001 — a broken scheduler must not kill API
-                pass
+        if not callable(start):
+            return
+        set_trouble = getattr(self.jobs, 'set_trouble', None)
+        if callable(set_trouble):
+            set_trouble(self._jobs_trouble)
+        try:
+            start()
+        except Exception as bad:                 # noqa: BLE001 — report, do not kill the API
+            self.part_failed('jobs', bad)
+
+    def _jobs_trouble(self, error) -> None:
+        """Job scheduler loop report: an error starts trouble, None clears it."""
+        if error is None:
+            self.part_ok('jobs')
+        else:
+            self.part_failed('jobs', error)
+
+    def _part_notice(self, part: str, message: str) -> None:
+        """Write the one stderr line and the one bad event of a trouble start."""
+        print(f'{API_SERVICE_NAME}: {part} failed: {message}', file=sys.stderr, flush=True)
+        now = self.clock()
+        event_store_add('Services', 'bad', f'API {part} failed', detail=message, project='',
+                        t=now, source=API_SERVICE_NAME, now=now, journal_path=self.journal_path)
 
 
 class ApiHttpServer(ThreadingHTTPServer):
@@ -228,8 +267,13 @@ class ApiHandler(BaseHTTPRequestHandler):
             self._api_respond(400, {'ok': False, 'error': 'request target is not valid'})
             return
         if method == 'GET' and path == '/health':
-            self._api_respond(200, {'ok': True, 'service': API_SERVICE_NAME,
-                                    'version': api_server_version()})
+            failed = dict(context.failed)
+            answer = {'ok': not failed, 'service': API_SERVICE_NAME,
+                      'version': api_server_version()}
+            if failed:
+                answer['failed'] = sorted(failed)
+                answer['errors'] = failed
+            self._api_respond(200, answer)
             return
         if path == '/health':
             self._api_respond(405, {'ok': False, 'error': 'method must be GET'})
@@ -392,7 +436,6 @@ def api_server_open(port=None, routes=None, journal_path='', now=None, jobs=None
     if host != API_HOST:
         raise ValueError('the API listens on 127.0.0.1 only')
     if jobs is None:
-        from clacoto.job_.job_scheduler import JobScheduler
         jobs = JobScheduler(journal_path=journal_path, now=now)
     chosen = api_server_port_resolve(port)
     context = ApiContext(port=chosen, routes=tuple(routes if routes is not None else API_ROUTES),
