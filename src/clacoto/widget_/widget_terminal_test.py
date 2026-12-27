@@ -3,7 +3,11 @@
 import pytest
 
 from clacoto.widget_.widget import Bar, Break, Command, Gap, Note, Span, Text, Title, Topic, Widget
-from clacoto.widget_.widget_terminal import widget_terminal
+from clacoto.widget_.widget_terminal import (
+    _widget_terminal_cut,
+    _widget_terminal_plain,
+    widget_terminal,
+)
 
 
 def test_empty_widget_draws_nothing():
@@ -210,3 +214,17 @@ def test_color_none_draws_colours_without_the_env(monkeypatch):
     monkeypatch.delenv('NO_COLOR', raising=False)
     monkeypatch.delenv('CLAUDE_RECIPE_SHOW_COLOR', raising=False)
     assert '\x1b[' in widget_terminal(widget)
+
+
+def test_plain_removes_every_escape_sequence():
+    """The plain text of a drawn line keeps the words and drops the colour codes."""
+    assert _widget_terminal_plain('\x1b[1mHELLO\x1b[0m \x1b[38;5;75mWORLD\x1b[0m') == 'HELLO WORLD'
+
+
+def test_cut_counts_visible_characters_and_keeps_colours():
+    """A cut keeps the colour codes and ends with a reset; a short line is byte for byte."""
+    drawn = '\x1b[1mHELLO\x1b[0m WORLD AND MORE'
+    assert _widget_terminal_cut('short') == 'short'
+    cut = _widget_terminal_cut(drawn, width=5)
+    assert cut == '\x1b[1mHELLO\x1b[0m\x1b[0m'
+    assert _widget_terminal_plain(cut) == 'HELLO'

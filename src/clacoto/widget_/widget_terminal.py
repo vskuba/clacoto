@@ -13,6 +13,7 @@ same rule the two painters followed: `CLAUDE_RECIPE_SHOW_COLOR=0` or a non-empty
 """
 
 import os
+import re
 
 from clacoto.widget_.widget import Bar, Break, Command, Gap, Note, Span, Text, Title, Topic, Widget
 
@@ -280,3 +281,41 @@ def _bar(percent: float, tone: str, color: bool) -> str:
     if empty:
         out += _seg(EMPTY_COLOUR, BAR_FULL * empty)
     return out
+
+
+_ANSI_ESCAPE = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
+
+
+def _widget_terminal_plain(text: str) -> str:
+    """The visible text of a drawn line: every escape sequence removed."""
+    return _ANSI_ESCAPE.sub('', str(text or ''))
+
+
+def _widget_terminal_cut(text: str, width: int = 100) -> str:
+    """The first `width` visible characters of a drawn line, escape sequences kept.
+
+    A cut line ends with a reset when it carried colour, so the colour cannot leak
+    into the next terminal output. A line that already fits is returned byte for byte.
+    """
+    text = str(text or '')
+    out = []
+    visible = 0
+    pos = 0
+    coloured = False
+    cut = False
+    while pos < len(text):
+        match = _ANSI_ESCAPE.match(text, pos)
+        if match:
+            out.append(match.group(0))
+            coloured = True
+            pos = match.end()
+            continue
+        if visible >= width:
+            cut = True
+            break
+        out.append(text[pos])
+        visible += 1
+        pos += 1
+    if cut and coloured:
+        out.append(RESET)
+    return ''.join(out)
