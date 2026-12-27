@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **31**.
+API level: **32**.
 
 | Name | Address |
 |---|---|
@@ -151,6 +151,8 @@ API level: **31**.
 | `claude_plugin_hooks_write_from` | `claude_plugin.claude_plugin_hooks` |
 | `project_exec` | `clacoto.project.project` |
 | `HookRecord` | `clacoto.hook_.hook_record` |
+| `JobRecord` | `clacoto.job_.job_record` |
+| `project_registry_list` | `clacoto.project.project_registry` |
 | `HOOK_RECORD_EXTENSION_GROUP` | `clacoto.hook_.hook_record` |
 | `hook_record_discover` | `clacoto.hook_.hook_record` |
 | `hook_contract_check` | `clacoto.hook_.hook_contract` |
@@ -198,5 +200,5 @@ API level: **31**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3cdac7db
+page          54b00d50
 -->

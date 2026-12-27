@@ -121,7 +121,10 @@ import sys
 # the agent their own text. An add-on's hook speaks in the one look without private helpers.
 # Level 30 moved the hook seam out of the `gate` folder: the policy and answer names live
 # at `claude_hook_policy` / `claude_hook_answer`, the old `gate` addresses answering as aliases.
-CLACOTO_API_LEVEL = 31
+# Level 31 froze the fresh lists of jobs and tokens a dashboard reads.
+# Level 32 froze `JobRecord` (an add-on declares its jobs in `job_/job.py`) and
+# `project_registry_list`, the registered projects such a job may walk.
+CLACOTO_API_LEVEL = 32
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -270,6 +273,8 @@ CLACOTO_API_NAMES = (
     'clacoto.project.project:project_exec',
     # Level 25: the hook records — declare in `hook_/hook.py`, prove with the contract.
     'clacoto.hook_.hook_record:HookRecord',
+    'clacoto.job_.job_record:JobRecord',
+    'clacoto.project.project_registry:project_registry_list',
     'clacoto.hook_.hook_record:HOOK_RECORD_EXTENSION_GROUP',
     'clacoto.hook_.hook_record:hook_record_discover',
     'clacoto.hook_.hook_contract:hook_contract_check',
