@@ -403,31 +403,41 @@ def systemd_service_record_health_ask(record: ServiceRecord, *, port: int = None
     return {'ok': True, 'status': 200, 'url': url, 'reason': '', 'body': body, 'json': payload}
 
 
-def systemd_service_record_discover() -> dict:
+def systemd_service_record_discover(*, with_owners: bool = False) -> dict:
     """Every service record the installed packages declare, with the packages that failed.
 
     Search: read service records, discover clacoto.services, installed service declarations,
-    service entry point spelling.
+    service entry point spelling, service records by owning distribution.
 
     The one spelling of an entry point is `<package>.service_.service:SERVICES`, where
     `SERVICES` is a list of `ServiceRecord` objects. A package whose entry point is misspelled,
     does not load, or is not that list is reported in `errors` with its package and reason, so
     the caller can decide; it is never silently dropped.
 
+    Args:
+        with_owners: add an `owners` table mapping the owning distribution name to its loaded
+            records. The default answer keeps its shape `{records, errors}`.
+
     Returns:
         dict: `{records, errors}`. `records` is the list of `ServiceRecord` objects in entry-point
-        order; `errors` is a list of `{package, reason}` objects.
+        order; `errors` is a list of `{package, reason}` objects. With `with_owners=True` the
+        dict also carries `owners`: `{distribution name: [ServiceRecord, ...]}`.
     """
     records = []
     errors = []
+    owners = {}
     try:
         points = importlib.metadata.entry_points(group=SERVICE_RECORD_EXTENSION_GROUP)
     except Exception as err:                              # noqa: BLE001 — report the broken discovery
-        return {'records': records,
-                'errors': [{'package': SERVICE_RECORD_EXTENSION_GROUP,
-                            'reason': f'{type(err).__name__}: {err}'}]}
+        out = {'records': records,
+               'errors': [{'package': SERVICE_RECORD_EXTENSION_GROUP,
+                           'reason': f'{type(err).__name__}: {err}'}]}
+        if with_owners:
+            out['owners'] = owners
+        return out
     for point in points:
         package = _systemd_service_record_package(point)
+        owner = _systemd_service_record_owner(point)
         value = str(getattr(point, 'value', '') or '')
         module, _, attr = value.partition(':')
         if attr != 'SERVICES' or not module.endswith('.service_.service') \
@@ -438,10 +448,15 @@ def systemd_service_record_discover() -> dict:
             continue
         try:
             raw = point.load()
-            records.extend(_systemd_service_record_registration(raw))
+            loaded = _systemd_service_record_registration(raw)
+            records.extend(loaded)
+            owners.setdefault(owner, []).extend(loaded)
         except Exception as err:                          # noqa: BLE001 — report the broken package
             errors.append({'package': package, 'reason': f'{type(err).__name__}: {err}'})
-    return {'records': records, 'errors': errors}
+    out = {'records': records, 'errors': errors}
+    if with_owners:
+        out['owners'] = owners
+    return out
 
 
 def _systemd_service_record_validate_name(name) -> None:
@@ -501,6 +516,26 @@ def _systemd_service_record_exec_start(record: ServiceRecord, runtime_dir, port=
 
 def _systemd_service_record_env_quote(key: str, value: str) -> str:
     return f'{key}={value}'.replace('\\', '\\\\').replace('"', '\\"')
+
+
+def _systemd_service_record_owner(point) -> str:
+    """The distribution that declares a service entry point; a package-name fallback."""
+    try:
+        dist = getattr(point, 'dist', None)
+        if dist is not None:
+            name = getattr(dist, 'name', '') or ''
+            if not name:
+                metadata = getattr(dist, 'metadata', None)
+                if metadata is not None:
+                    name = metadata.get('Name', '') or ''
+            if name:
+                return str(name).strip()
+    except Exception:                                     # noqa: BLE001 — fall back to the point name
+        pass
+    name = str(getattr(point, 'name', '') or '').strip()
+    if name:
+        return name
+    return _systemd_service_record_package(point).replace('_', '-')
 
 
 def _systemd_service_record_package(point) -> str:

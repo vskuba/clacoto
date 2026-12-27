@@ -47,7 +47,9 @@ enabled clacoto-dependent Claude Code plugins; the pip registration wins a dupli
 It is failure-soft: a missing, broken or throwing entry point degrades to "not present". Of
 the declared fields the base consumes `tool_roots`, `usage_signals`, `retro_channels` and
 `console_scripts`, `console_reads` (the words after which its command only looks); wiring `hooks_floor`, `scripts_floor` and `skills` stays the extension's
-side. `clacoto_versions` also reports the `clacoto-tools` distribution: its version, the
+side. `clacoto_extensions_installed()` reads the same group's distribution metadata without
+loading any registration and returns `{id, version}` rows sorted by id — the add-on inventory the
+stats model carries. `clacoto_versions` also reports the `clacoto-tools` distribution: its version, the
 range the core declares and whether it fits; a mismatch is one honest line, the exit code
 stays `0` — status informs, it does not block.
 
@@ -72,8 +74,8 @@ stays `0` — status informs, it does not block.
    missing, not hidden. Install both halves from the same release.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bceb9b27
+page          fba53f83
 clacoto_api   750a5cc4
-clacoto_extensions 30bce756
+clacoto_extensions 40688ad6
 clacoto_versions 95bd4f37
 -->

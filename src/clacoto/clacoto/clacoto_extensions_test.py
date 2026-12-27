@@ -143,6 +143,30 @@ def test_report_carries_the_distribution_version(tmp_path, monkeypatch):
     assert rows['no-dist'] == ''
 
 
+def test_installed_reader_lists_distribution_metadata_without_loading(monkeypatch):
+    """Installed add-ons come from the distribution metadata, sorted and deduplicated by id."""
+    import types
+    first = _Point('first', RuntimeError('must not load'))
+    first.dist = types.SimpleNamespace(name='zeta-addon', version='2.0.0')
+    second = _Point('second', RuntimeError('must not load'))
+    second.dist = types.SimpleNamespace(name='alpha-addon', version='1.2.3')
+    duplicate = _Point('duplicate', RuntimeError('must not load'))
+    duplicate.dist = types.SimpleNamespace(name='alpha-addon', version='1.2.3')
+    _points(monkeypatch, [first, duplicate, second])
+    assert ce.clacoto_extensions_installed() == [
+        {'id': 'alpha-addon', 'version': '1.2.3'},
+        {'id': 'zeta-addon', 'version': '2.0.0'},
+    ]
+
+
+def test_installed_reader_is_failure_soft(monkeypatch):
+    """A broken metadata backend lists no add-ons instead of raising."""
+    def _boom(group=None):
+        raise RuntimeError('no backend')
+    monkeypatch.setattr(importlib.metadata, 'entry_points', _boom)
+    assert ce.clacoto_extensions_installed() == []
+
+
 def test_api_level_helper_is_failure_soft():
     """`_api_level` coerces to a non-negative int; absent or unreadable is 0."""
     assert ce._api_level(None) == 0

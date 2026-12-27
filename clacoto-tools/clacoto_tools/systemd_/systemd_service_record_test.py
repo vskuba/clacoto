@@ -232,6 +232,27 @@ def test_systemd_service_record_discover_reports_a_package_that_fails_to_load(mo
     assert found['errors'] == [{'package': 'sample_plugin', 'reason': 'RuntimeError: boom'}]
 
 
+def test_systemd_service_record_discover_groups_records_by_owner(monkeypatch):
+    """`with_owners=True` adds the owning distribution name to the same discovery answer."""
+    record = _record()
+
+    class Point:
+        name = 'service-entry'
+        value = 'sample_plugin.service_.service:SERVICES'
+        dist = SimpleNamespace(name='sample-addon', version='1.2.3')
+
+        def load(self):
+            return [record]
+
+    import clacoto_tools.systemd_.systemd_service_record as module
+    monkeypatch.setattr(module.importlib.metadata, 'entry_points',
+                        lambda group: [Point()])
+    found = systemd_service_record_discover(with_owners=True)
+    assert found['records'] == [record]
+    assert found['errors'] == []
+    assert found['owners'] == {'sample-addon': [record]}
+
+
 def test_systemd_service_record_discover_rejects_another_registration_shape(monkeypatch):
     """A callable, mapping or misspelled entry point is an error, not a silent skip."""
     class Point:

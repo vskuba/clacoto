@@ -70,7 +70,8 @@ tool restarts each service it changed or updated when `may_restart` allows that.
 status other than 200 or a timeout as a failure with the reason. The health contract is 200 with
 `{"service", "version"}`. `systemd_service_record_discover` reads only the `clacoto.services`
 entry-point group, spelled `<package>.service_.service:SERVICES` as a list of records, and returns
-`{records, errors}`; an error carries `{package, reason}` for the caller to decide.
+`{records, errors}`; an error carries `{package, reason}` for the caller to decide. Passing
+`with_owners=True` adds `owners`, the same records grouped by the owning distribution name.
 
 The release tool reads the declarations with:
 
@@ -96,6 +97,6 @@ from clacoto_tools.systemd_.systemd_service_record import ServiceRecord, systemd
   version with the one installed in the runtime environment.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1d796a3c
-systemd_service_record ea01913b
+page          adaa65c7
+systemd_service_record 188f5499
 -->

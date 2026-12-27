@@ -55,6 +55,8 @@ base names no CLI itself, the declaration does. Wiring
 hooks/skills from a registration stays the extension's side.
 `clacoto_extensions_report()` keeps the skipped registrations too, each with its reason —
 what `cct status` (`clacoto.clacoto.clacoto_versions`) prints so a mismatch is never silent.
+`clacoto_extensions_installed()` lists every installed add-on distribution and version from the
+same group, metadata only (no registration load) — the add-on inventory the stats model carries.
 
     PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_extensions      # what is discovered
 """
@@ -106,6 +108,29 @@ def clacoto_extensions() -> list:
         `clacoto_extensions_report()`.
     """
     return [norm for norm, _name, problem, _version in _discover() if not problem]
+
+
+def clacoto_extensions_installed() -> list:
+    """Every installed add-on distribution and version, discovered through the extension group.
+
+    Search: installed add-ons, extension distributions, installed extensions with versions.
+
+    An add-on is an installed distribution that registers the `clacoto.extensions` entry-point
+    group; the core and libraries register no extension point there and so do not appear. This
+    reader reads only the distribution metadata: it never loads the registration, never names an
+    add-on, and is failure-soft (a broken metadata backend discovers nothing).
+
+    Returns:
+        list[dict]: `{id, version}` rows sorted by `id` (the pip distribution name); one row per
+        distribution even when it registers several entry points in the group.
+    """
+    rows = {}
+    for point in _extension_points():
+        dist_id = _point_dist_name(point) or str(getattr(point, 'name', '') or '').strip()
+        if not dist_id or dist_id in rows:
+            continue
+        rows[dist_id] = {'id': dist_id, 'version': _point_version(point)}
+    return sorted(rows.values(), key=lambda row: row['id'])
 
 
 def clacoto_extensions_report() -> list:
@@ -428,6 +453,14 @@ def _provider_row(name: str, mode: str, ref: str) -> dict:
     return {'name': str(name or ref), 'mode': mode, 'ref': ref, 'call': call, 'error': error}
 
 
+def _extension_points() -> list:
+    """The installed extension entry points; a broken metadata backend is an empty list."""
+    try:
+        return list(importlib.metadata.entry_points(group=CLACOTO_EXTENSIONS_GROUP))
+    except Exception:  # noqa: BLE001 — no metadata backend / broken install: nothing discovered
+        return []
+
+
 def _discover():
     """Every entry point as `(registration-or-None, name, problem, version)`; failure-soft per point.
 
@@ -435,13 +468,9 @@ def _discover():
     problem, `clacoto_extensions_report()` keeps them all. A duplicate name, a too-new
     `min_base_version` or a too-new `min_api_level` is a problem string, never an exception.
     """
-    try:
-        points = importlib.metadata.entry_points(group=CLACOTO_EXTENSIONS_GROUP)
-    except Exception:  # noqa: BLE001 — no metadata backend / broken install: nothing discovered
-        return
     base = _version_tuple(_base_version())
     seen = set()
-    for point in points:
+    for point in _extension_points():
         version = _point_version(point)
         registration = _load(point)
         if registration is None:
@@ -471,6 +500,22 @@ def _base_version() -> str:
         return importlib.metadata.version('clacoto')
     except importlib.metadata.PackageNotFoundError:
         return CLACOTO_BASE_VERSION
+
+
+def _point_dist_name(point) -> str:
+    """The pip distribution name an entry point belongs to; '' when it cannot be read."""
+    try:
+        dist = getattr(point, 'dist', None)
+        if dist is None:
+            return ''
+        name = getattr(dist, 'name', '') or ''
+        if not name:
+            metadata = getattr(dist, 'metadata', None)
+            if metadata is not None:
+                name = metadata.get('Name', '') or ''
+        return str(name or '').strip()
+    except Exception:  # noqa: BLE001 — a broken metadata backend names no distribution
+        return ''
 
 
 def _point_version(point) -> str:

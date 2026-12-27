@@ -40,6 +40,13 @@ live-but-disabled unit dies after a reboot.
 
 A remote node uses `host=` in the `ssh_x` format; `--user` selects user units.
 
+`systemd_status_units_get(units, user=True, timeout=5.0, runner=...)` answers several units in
+ONE `systemctl show` call. Each row carries `{code, state, sub, load, since, error}`, where
+`since` is the unix second of the last state change (read from `StateChangeTimestamp` with
+`--timestamp=unix`, or the active/inactive enter timestamp as a fallback) or `None`. A missing
+systemctl, a failed command or a timeout returns every unit as `unknown` without raising; the
+`runner` argument lets tests record the one call instead of running systemctl.
+
 ## 4. The journal: a tail with a filter, without grep over outputs
 
 ```python
@@ -114,9 +121,9 @@ asked separately; this module does not give it.
   not mean "error level".
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f2a190d9
+page          3606d374
 systemd_journal 8f8c363d
 systemd_service d423fc02
-systemd_status 3876e397
+systemd_status b59d960a
 systemd_unit  27ffce91
 -->

@@ -132,6 +132,48 @@ def test_nonzero_exit_keeps_code_and_error(monkeypatch):
     assert out['code'] == 1 and out['error'] == 'Failed to show property'
 
 
+# ————— several units in one call —————
+
+def test_units_get_asks_all_units_in_one_show_call():
+    """One `systemctl --user show` call carries every unit and the fields with a timestamp."""
+    seen = []
+    output = ('Id=one.service\nLoadState=loaded\nActiveState=active\nSubState=running\n'
+              'StateChangeTimestamp=@1700000000\n\n'
+              'Id=two.timer\nLoadState=loaded\nActiveState=active\nSubState=waiting\n'
+              'StateChangeTimestamp=@1700000100\n')
+
+    def fake(argv, **kwargs):
+        seen.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, 0, output, '')
+
+    found = mod.systemd_status_units_get(
+        ['one.service', 'two.timer'], user=True, timeout=5.0, runner=fake)
+    assert len(seen) == 1
+    argv, kwargs = seen[0]
+    assert argv[:3] == ['systemctl', '--user', 'show']
+    assert 'one.service' in argv and 'two.timer' in argv
+    assert kwargs['timeout'] == 5.0
+    assert found['one.service']['state'] == 'active'
+    assert found['one.service']['sub'] == 'running'
+    assert found['one.service']['since'] == 1700000000.0
+    assert found['two.timer']['state'] == 'active'
+    assert found['two.timer']['sub'] == 'waiting'
+    assert found['two.timer']['since'] == 1700000100.0
+
+
+def test_units_get_missing_systemctl_returns_unknown_for_every_unit():
+    """A machine without systemctl gives unknown rows, never raises."""
+    def missing(argv, **kwargs):
+        raise FileNotFoundError('systemctl')
+
+    found = mod.systemd_status_units_get(['one.service', 'two.timer'], user=True,
+                                         timeout=5.0, runner=missing)
+    assert set(found) == {'one.service', 'two.timer'}
+    for row in found.values():
+        assert row['state'] == 'unknown' and row['since'] is None
+        assert row['code'] == -1 and 'not found' in row['error']
+
+
 # ————— trip to the farm —————
 
 def test_remote_script_shows_props_with_instance_name(monkeypatch):

@@ -16,6 +16,7 @@ looks alive until the first number.
 local look, the answer has the same dict shape.
 """
 import subprocess
+from datetime import datetime
 
 # The ceiling is short: `show` does not wait or follow, it answers from disk at
 # once; a long ceiling would only mean the farm is asleep and we waited.
@@ -85,7 +86,129 @@ def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
             'error': raw['error']}
 
 
+# The fields the combined read asks for: enough to name the unit, map its state and date it.
+SYSTEMD_STATUS_UNITS_PROPS = ('Id', 'LoadState', 'ActiveState', 'SubState',
+                              'StateChangeTimestamp', 'ActiveEnterTimestamp',
+                              'InactiveEnterTimestamp')
+
+
+def systemd_status_units_get(units, *, user: bool = False,
+                             timeout: float = SYSTEMD_STATUS_TIMEOUT,
+                             runner=None) -> dict:
+    """Tell about several systemd units in ONE `systemctl show` call.
+
+    Search: several systemd units one call, unit state change timestamp, show many units.
+
+    Args:
+        units: iterable of unit names.
+        user: user-manager units (`--user`).
+        timeout: ceiling in seconds for the single poll.
+        runner: a replacement for `subprocess.run`; tests inject a recording fake.
+
+    Returns:
+        dict: unit name -> `{code, state, sub, load, since, error}`. `since` is the unix
+        second of the last state change (None when unreadable); a missing systemctl, a
+        timeout or a failed command returns every unit as `unknown` without raising.
+    """
+    names = [str(unit) for unit in units if str(unit)]
+    if not names:
+        return {}
+    cmd = (['systemctl'] + (['--user'] if user else []) + ['show', *names,
+           '--timestamp=unix'] + [f'--property={p}' for p in SYSTEMD_STATUS_UNITS_PROPS])
+    run = runner or subprocess.run
+    try:
+        result = run(cmd, capture_output=True, text=True, encoding='utf-8',
+                     errors='replace', timeout=timeout)
+    except FileNotFoundError:
+        return _systemd_units_unknown(names, 'systemctl not found')
+    except subprocess.TimeoutExpired:
+        return _systemd_units_unknown(
+            names, f'systemctl did not respond within {timeout:g} s')
+    except Exception as err:  # noqa: BLE001 — a broken command is an unknown state, not a crash
+        return _systemd_units_unknown(names, f'{type(err).__name__}: {err}')
+    if getattr(result, 'returncode', 0) != 0:
+        error = getattr(result, 'stderr', '') or (
+            f'systemctl exited {getattr(result, "returncode", 0)}')
+        return _systemd_units_unknown(names, str(error).strip())
+    blocks = _parse_blocks(getattr(result, 'stdout', '') or '')
+    out = {}
+    for index, block in enumerate(blocks):
+        unit = block.get('Id') or (names[index] if index < len(names) else '')
+        if not unit:
+            continue
+        state = block.get('ActiveState') or 'unknown'
+        since = _systemd_status_timestamp(block.get('StateChangeTimestamp'))
+        if since is None:
+            fallback = ('ActiveEnterTimestamp'
+                        if state in ('active', 'activating', 'reloading')
+                        else 'InactiveEnterTimestamp')
+            since = _systemd_status_timestamp(block.get(fallback))
+        out[unit] = {'code': 0, 'state': state,
+                     'sub': block.get('SubState') or 'unknown',
+                     'load': block.get('LoadState') or '',
+                     'since': since, 'error': ''}
+    for name in names:
+        out.setdefault(name, _systemd_unit_unknown())
+    return out
+
+
 # ── implementation details ──
+
+def _systemd_units_unknown(names, error: str) -> dict:
+    return {name: _systemd_unit_unknown(error) for name in names}
+
+
+def _systemd_unit_unknown(error: str = '') -> dict:
+    return {'code': -1, 'state': 'unknown', 'sub': 'unknown', 'load': '',
+            'since': None, 'error': error}
+
+
+def _parse_blocks(text: str) -> list:
+    """Split a multi-unit `systemctl show` answer into one dict per unit."""
+    blocks, current = [], {}
+    for line in (text or '').splitlines():
+        if not line.strip():
+            if current:
+                blocks.append(current)
+                current = {}
+            continue
+        key, sep, value = line.partition('=')
+        if not sep:
+            continue
+        key = key.strip()
+        if key == 'Id' and current:
+            blocks.append(current)
+            current = {}
+        current[key] = value.strip()
+    if current:
+        blocks.append(current)
+    return blocks
+
+
+def _systemd_status_timestamp(value):
+    """A systemd timestamp as unix seconds; empty or unreadable is None."""
+    text = str(value or '').strip()
+    if not text:
+        return None
+    if text.startswith('@'):
+        text = text[1:]
+    try:
+        return float(text)
+    except ValueError:
+        pass
+    iso = text[:-1] + '+00:00' if text.endswith('Z') else text
+    try:
+        return datetime.fromisoformat(iso).timestamp()
+    except ValueError:
+        pass
+    for fmt in ('%a %Y-%m-%d %H:%M:%S %Z', '%a %Y-%m-%d %H:%M:%S',
+                '%Y-%m-%d %H:%M:%S %Z', '%Y-%m-%d %H:%M:%S'):
+        try:
+            return datetime.strptime(text, fmt).timestamp()
+        except ValueError:
+            continue
+    return None
+
 
 def _parse(text: str) -> dict:
     """`Key=value` per line; the value may contain its own `=` (a description)."""
