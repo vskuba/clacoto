@@ -47,8 +47,11 @@ class HookRecord:
     a whole package may take at an event, in seconds. `cancel_once` marks a gate whose
     deny is the one cancel of its episode; `valve` is the env that releases a gate once;
     `asks`/`follow` say what the gate asks the agent to do after a deny and how the
-    report measures it was followed. `package` is filled by discovery — the distribution
-    name, the plugin name of the on/off switch — and is empty in the declaration file.
+    report measures it was followed. `does` is one short line of what the hook does —
+    the subject of its common widget and the page's note; `widget_on` is whether its
+    message is shown until the person decides in `hooks.widgets_on`/`hooks.widgets_off`.
+    `package` is filled by discovery — the distribution name, the plugin name of the
+    on/off switch — and is empty in the declaration file.
     """
     name: str
     events: tuple
@@ -62,6 +65,8 @@ class HookRecord:
     valve: str = ''
     asks: str = ''
     follow: str = ''
+    does: str = ''
+    widget_on: bool = False
     package: str = ''
 
     def __post_init__(self):
@@ -96,6 +101,20 @@ class HookRecord:
             if '\x00' in value:
                 raise ValueError(
                     f"hook {self.name!r}: field {field!r} must not contain a NUL byte")
+        if not isinstance(self.does, str):
+            raise ValueError(
+                f"hook {self.name!r}: field 'does' must be a string, found {self.does!r}")
+        if '\n' in self.does or '\r' in self.does or '\x00' in self.does:
+            raise ValueError(
+                f"hook {self.name!r}: field 'does' must be one line, found {self.does!r}")
+        if len(self.does) > 80:
+            raise ValueError(
+                f"hook {self.name!r}: field 'does' must be at most 80 characters, "
+                f"found {len(self.does)}")
+        if not isinstance(self.widget_on, bool):
+            raise ValueError(
+                f"hook {self.name!r}: field 'widget_on' must be a boolean, "
+                f"found {self.widget_on!r}")
         if self.package:
             _validate_hook_package(self.name, self.package)
 

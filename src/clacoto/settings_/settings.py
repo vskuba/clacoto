@@ -151,14 +151,22 @@ SETTINGS = (
                   bounds=(1, 65535), step=1, tab='report', group='api', order=20,
                   env='CLACOTO_API_PORT', owner='api_/api_server.py'),
     ConfigSetting(key='hooks.widgets_off', label='Hook messages hidden from the person',
-                  kind='json', default=['clacoto/retro_out'],
+                  kind='json', default=[],
                   help='Hooks whose message the person does not see, written as '
                        'package/hook name (for example clacoto/retro_out). A hidden '
                        'systemMessage goes out; a block with a reason on Stop, SubagentStop '
                        'or PostToolUse shows one short line and the full reason still reaches '
                        'the agent in additionalContext. A failure message always shows. '
-                       'An empty list lets every hook speak.',
+                       'The off list wins over hooks.widgets_on, then the hook declaration.',
                   tab='hooks', group='widgets', order=10,
+                  owner='clacoto/clacoto_hook_widgets.py'),
+    ConfigSetting(key='hooks.widgets_on', label='Hook messages shown to the person',
+                  kind='json', default=[],
+                  help='Hooks whose message the person sees, written as package/hook '
+                       'name (for example clacoto/find_first). The off list wins over '
+                       'this list, then the hook declaration decides. A hook without a '
+                       'look of its own gets one common message when it is on.',
+                  tab='hooks', group='widgets', order=11,
                   owner='clacoto/clacoto_hook_widgets.py'),
 )
 

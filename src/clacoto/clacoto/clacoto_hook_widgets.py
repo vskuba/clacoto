@@ -35,6 +35,11 @@ CLACOTO_HOOK_WIDGETS_INPUT_MAX = 32 * 1024
 # record: the check runs in this same interpreter, so no file is touched twice.
 _CLACOTO_HOOK_WIDGETS_PENDING = {}
 
+# The process-local staging of a record hook's "what happened" line, the same way:
+# the hook stages one line right before returning, the dispatcher takes it for the
+# common widget and drops it when the hook said nothing.
+_CLACOTO_HOOK_WIDGETS_HAPPENED = {}
+
 def clacoto_hook_widgets_store_dir() -> str:
     """The local store folder, `~` expanded at call time; the env override serves tests/previews.
 
@@ -63,6 +68,37 @@ def clacoto_hook_widgets_stage(module: str, value, variant: str = '') -> None:
             'layer_version': clacoto_hook_widgets_layer_version()}
     except Exception:                                             # noqa: BLE001 — never break the hook
         pass
+
+
+def clacoto_hook_widget_stage(module: str, line: str, min_gap_s: float = 0) -> None:
+    """Stage the "what happened" line of one record hook; the dispatcher prints it.
+
+    Failure-soft and in-memory, like `clacoto_hook_widgets_stage`: the hook calls it
+    right before returning, only when it really wrote something. With `min_gap_s`
+    the line is staged at most once per gap: the age of the last printed entry of
+    this module in the store decides, no timers.
+
+    Search: stage record hook happened line for the common widget
+    """
+    try:
+        if not module or not str(line or '').strip():
+            return
+        if min_gap_s:
+            entries = _clacoto_hook_widgets_read(_clacoto_hook_widgets_path(str(module)))
+            last = entries[-1].get('at') if entries else None
+            if last and time.time() - float(last) < float(min_gap_s):
+                return
+        _CLACOTO_HOOK_WIDGETS_HAPPENED[str(module)] = str(line)
+    except Exception:                                             # noqa: BLE001 — never break the hook
+        pass
+
+
+def _clacoto_hook_widget_happened_take(module: str) -> str:
+    """The staged "what happened" line of one module, '' when the hook staged none."""
+    try:
+        return str(_CLACOTO_HOOK_WIDGETS_HAPPENED.pop(str(module or ''), '') or '')
+    except Exception:                                             # noqa: BLE001 — never break the event
+        return ''
 
 
 def clacoto_hook_widgets_human_texts(answer) -> list:
@@ -160,12 +196,13 @@ def clacoto_hook_widgets_shown() -> list:
         found = hook_record_discover() or {}
     except Exception:                                             # noqa: BLE001 — a registry break keeps the page empty
         return []
-    known = set()
+    known = {}
     for record in found.get('records') or []:
         get = record.get if isinstance(record, dict) else lambda key, default='': getattr(record, key, default)
         package = str(get('package', '') or '').split('.')[0].replace('_', '-')
         if package and get('name'):
-            known.add((package, str(get('name'))))
+            key = (package, str(get('name')))
+            known[key] = known.get(key, False) or bool(get('widget_on', False))
     folder = Path(clacoto_hook_widgets_store_dir())
     if not folder.is_dir():
         return []
@@ -199,9 +236,9 @@ def clacoto_hook_widgets_shown() -> list:
                      for one in entry.get('texts') or [] if isinstance(one, dict)]
             best[key] = {'package': package, 'name': name, 'variant': str(entry.get('variant') or ''),
                          'event': str(entry.get('event') or ''), 'at': at, 'texts': texts}
-    off_set = _clacoto_hook_widgets_off_set()
     for row in best.values():
-        row['on'] = f"{row['package']}/{row['name']}" not in off_set
+        row['on'] = clacoto_hook_widget_on(row['package'], row['name'],
+                                           known.get((row['package'], row['name']), False))
     return sorted(best.values(), key=lambda row: (-row['at'], row['package'], row['name'], row['variant']))
 
 
@@ -240,7 +277,7 @@ def clacoto_hook_widgets_looks() -> list:
         if (package, name) not in seen:
             seen.add((package, name))
             hooks.append((package, name, str(_clacoto_hook_widgets_record_value(record, 'run') or '')))
-            meta[(package, name)] = {'events': set(), 'kinds': {}}
+            meta[(package, name)] = {'events': set(), 'kinds': {}, 'widget_on': False, 'does': ''}
         events = _clacoto_hook_widgets_record_value(record, 'events') or ()
         if isinstance(events, str):
             events = (events,)
@@ -249,10 +286,14 @@ def clacoto_hook_widgets_looks() -> list:
             event = str(event)
             meta[(package, name)]['events'].add(event)
             meta[(package, name)]['kinds'].setdefault(event, kind)
+        meta[(package, name)]['widget_on'] = meta[(package, name)]['widget_on'] \
+            or bool(_clacoto_hook_widgets_record_value(record, 'widget_on'))
+        if not meta[(package, name)]['does']:
+            meta[(package, name)]['does'] = str(
+                _clacoto_hook_widgets_record_value(record, 'does') or '')
     names_by_package = {}
     for package, name, _run in hooks:
         names_by_package.setdefault(package, set()).add(name)
-    off_set = _clacoto_hook_widgets_off_set()
     files_by_package = {}
     out = []
     for package, name, _run in hooks:
@@ -273,10 +314,47 @@ def clacoto_hook_widgets_looks() -> list:
             if not text.strip():
                 continue
             rows.append({'package': package, 'name': name, 'state': state, 'text': text,
-                         'on': f'{package}/{name}' not in off_set,
+                         'on': clacoto_hook_widget_on(package, name,
+                                                      meta[(package, name)]['widget_on']),
                          'off_text': _clacoto_hook_widgets_off_text(meta[(package, name)], text)})
+        if not rows:
+            sample = _clacoto_hook_widgets_common_sample(name, meta[(package, name)])
+            if sample:
+                rows.append({'package': package, 'name': name, 'state': 'common',
+                             'text': sample,
+                             'on': clacoto_hook_widget_on(package, name,
+                                                          meta[(package, name)]['widget_on']),
+                             'off_text': _clacoto_hook_widgets_off_text(
+                                 meta[(package, name)], sample)})
         out.extend(sorted(rows, key=lambda row: row['state']))
     return out
+
+
+_CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES = {
+    'gate': 'example: the call was stopped',
+    'show': 'example: the agent was told',
+    'record': 'example: one entry was noted',
+}
+
+
+def _clacoto_hook_widgets_common_sample(name: str, meta: dict) -> str:
+    """One sample of the common widget for a hook without approved looks of its own.
+
+    Built from the record with a neutral example line of what happened, so the page
+    has a checkbox and `Show` for every registered hook. '' when the kind is unknown.
+    """
+    kinds = meta.get('kinds') or {}
+    kind = next(iter(kinds.values()), '')
+    if kind not in _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES:
+        return ''
+    try:
+        from clacoto.hook_.hook_widget import hook_widget_common          # noqa: PLC0415
+        from clacoto.widget_.widget_terminal import widget_terminal      # noqa: PLC0415
+        widget = hook_widget_common(name, kind, str(meta.get('does') or ''),
+                                    _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES[kind])
+        return widget_terminal(widget)
+    except Exception:                                                   # noqa: BLE001 — no sample, no row
+        return ''
 
 
 def clacoto_hook_widgets_layer_version() -> str:
@@ -428,21 +506,44 @@ def _clacoto_hook_widgets_state(stem: str, names) -> tuple:
     return best or (None, None)
 
 
-def _clacoto_hook_widgets_off_set() -> set:
-    """The `hooks.widgets_off` set of `package/name` texts; empty when unreadable.
-
-    The declared default hides `clacoto/retro_out`; an unreadable setting falls back to it.
-    """
+def _clacoto_hook_widgets_list_set(key: str) -> set:
+    """The set of `package/name` texts of one `hooks.widgets_*` list; empty when unreadable."""
     try:
         from clacoto_tools.config_.config_setting import config_setting_get
-        value = config_setting_get('hooks.widgets_off')
+        value = config_setting_get(key)
     except Exception:                                         # noqa: BLE001 — the declared default
-        return {'clacoto/retro_out'}
+        return set()
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, (list, tuple, set)):
         return set()
     return {str(one).strip() for one in value if isinstance(one, str) and str(one).strip()}
+
+
+def _clacoto_hook_widgets_off_set() -> set:
+    """The `hooks.widgets_off` set of `package/name` texts; empty when unreadable."""
+    return _clacoto_hook_widgets_list_set('hooks.widgets_off')
+
+
+def _clacoto_hook_widgets_on_set() -> set:
+    """The `hooks.widgets_on` set of `package/name` texts; empty when unreadable."""
+    return _clacoto_hook_widgets_list_set('hooks.widgets_on')
+
+
+def clacoto_hook_widget_on(package: str, name: str, widget_on: bool = False) -> bool:
+    """Whether the hook's message is shown: the one rule for the dispatcher and the page.
+
+    The `hooks.widgets_off` list wins, then `hooks.widgets_on`, then the record's
+    `widget_on` declaration. A saved `hooks.widgets_off` of a person keeps its meaning.
+    """
+    package, name = str(package or '').strip(), str(name or '').strip()
+    if package and name:
+        key = f'{package}/{name}'
+        if key in _clacoto_hook_widgets_off_set():
+            return False
+        if key in _clacoto_hook_widgets_on_set():
+            return True
+    return bool(widget_on)
 
 
 def _clacoto_hook_widgets_manifest(root) -> tuple:

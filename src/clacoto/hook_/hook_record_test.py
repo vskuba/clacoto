@@ -17,6 +17,7 @@ def test_record_holds_defaults_for_the_optional_fields():
     assert record.budget_ms == 100 and record.timeout == 10.0
     assert record.cancel_once is False
     assert record.valve == '' and record.asks == '' and record.follow == ''
+    assert record.does == '' and record.widget_on is False
     assert record.package == ''
 
 
@@ -60,6 +61,36 @@ def test_record_refuses_bad_events_tools_hosts_and_limits():
         _record(valve=1)
     with pytest.raises(ValueError, match='hook .*package'):
         _record(package='bad package')
+
+
+def test_record_validates_does_and_widget_on():
+    """`does` is one line of at most 80 characters; `widget_on` is a boolean, off by default."""
+    record = _record(does='search for a ready tool before writing code', widget_on=True)
+    assert record.does and record.widget_on is True
+    with pytest.raises(ValueError, match='hook .*does'):
+        _record(does='two\nlines')
+    with pytest.raises(ValueError, match='hook .*does'):
+        _record(does='x' * 81)
+    with pytest.raises(ValueError, match='hook .*does'):
+        _record(does=42)
+    with pytest.raises(ValueError, match='hook .*widget_on'):
+        _record(widget_on='yes')
+
+
+def test_widget_on_table_off_then_on_then_declaration(monkeypatch):
+    """The one rule: `hooks.widgets_off` wins, then `hooks.widgets_on`, then `widget_on`."""
+    import clacoto_tools.config_.config_setting as _cfg
+    from clacoto.clacoto import clacoto_hook_widgets as widgets
+    table = {'hooks.widgets_off': [], 'hooks.widgets_on': []}
+    monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: table[key])
+    assert widgets.clacoto_hook_widget_on('clacoto', 'find_first', True) is True
+    assert widgets.clacoto_hook_widget_on('clacoto', 'find_first', False) is False
+    table['hooks.widgets_on'] = ['clacoto/find_first']
+    assert widgets.clacoto_hook_widget_on('clacoto', 'find_first', False) is True
+    table['hooks.widgets_off'] = ['clacoto/find_first']
+    assert widgets.clacoto_hook_widget_on('clacoto', 'find_first', True) is False
+    table['hooks.widgets_off'] = []
+    assert widgets.clacoto_hook_widget_on('clacoto', 'other', True) is True
 
 
 def test_record_normalises_lists_to_tuples():
