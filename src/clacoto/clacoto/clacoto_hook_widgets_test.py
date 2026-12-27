@@ -144,6 +144,40 @@ def test_on_flag_marks_the_off_hook_in_shown_and_looks(tmp_path, monkeypatch):
     assert [(row['name'], row['on']) for row in rows] == [('loop', True)]
 
 
+def test_looks_rows_carry_off_text_for_hidden_short_and_unchanged(tmp_path, monkeypatch):
+    """Off hides a message, shortens a supported block reason, and leaves an unsupported one."""
+    _looks_package(tmp_path, monkeypatch,
+                   {'hidden': ['shown'], 'blocker': ['block'], 'prompter': ['block']},
+                   {'hidden_shown.ans': 'HIDDEN  [BADGE]  "subject"\nwhy',
+                    'blocker_block.ans': 'BLOCK  [BADGE]  "subject"\nwhy\n→ command',
+                    'prompter_block.ans': 'PROMPT  [BADGE]  "subject"\nwhy\n→ command'},
+                   records={'hidden': {'events': ('PostToolUse',), 'kind': 'show'},
+                            'blocker': {'events': ('Stop',), 'kind': 'gate'},
+                            'prompter': {'events': ('UserPromptSubmit',), 'kind': 'gate'}})
+    rows = {row['name']: row for row in widgets.clacoto_hook_widgets_looks()}
+    assert rows['hidden']['off_text'] == ''
+    assert rows['blocker']['off_text'] == 'BLOCK  [BADGE]  "subject"'
+    assert rows['prompter']['off_text'] == 'PROMPT  [BADGE]  "subject"\nwhy\n→ command'
+
+
+def test_looks_off_text_for_a_plain_reason_uses_the_first_sentence(tmp_path, monkeypatch):
+    """A plain block reason has no look header: off_text is its first sentence."""
+    _looks_package(tmp_path, monkeypatch, {'blocker': ['block']},
+                   {'blocker_block.ans': 'First sentence. Second sentence.'},
+                   records={'blocker': {'events': ('Stop',), 'kind': 'record'}})
+    row = widgets.clacoto_hook_widgets_looks()[0]
+    assert row['off_text'] == 'First sentence.'
+
+
+def test_looks_off_text_hides_a_stop_show_message(tmp_path, monkeypatch):
+    """A Stop show is a person message, not a block reason: off hides it."""
+    _looks_package(tmp_path, monkeypatch, {'stop_show': ['shown']},
+                   {'stop_show_shown.ans': 'SHOW  [BADGE]  "subject"\nwhy'},
+                   records={'stop_show': {'events': ('Stop',), 'kind': 'show'}})
+    row = widgets.clacoto_hook_widgets_looks()[0]
+    assert row['off_text'] == ''
+
+
 def test_looks_without_a_package_root_is_empty(tmp_path, monkeypatch):
     """A run module that cannot be found gives no rows, no exception."""
     import clacoto.hook_.hook_record as hook_record
@@ -162,9 +196,16 @@ def test_looks_on_this_machine_returns_core_samples_with_no_silent_or_failure():
     assert all(row['state'] not in ('silent', 'failure') and row['text'].strip() for row in rows)
     assert any(row['name'] == 'retro_out' and row['state'] == 'appended' for row in rows)
     assert any(row['name'] == 'outcome' and row['state'] == 'draft' for row in rows)
+    assert all('off_text' in row for row in rows)
+    retro = next(row for row in rows if row['name'] == 'retro_out' and row['state'] == 'appended')
+    assert retro['off_text'] == ''
+    loop = next(row for row in rows if row['name'] == 'loop')
+    assert loop['off_text'] == loop['text'].split('\n', 1)[0]
+    stats = next(row for row in rows if row['name'] == 'tool_stats')
+    assert stats['off_text'] == stats['text']
 
 
-def _looks_package(tmp_path, monkeypatch, registry, files):
+def _looks_package(tmp_path, monkeypatch, registry, files, records=None):
     """An invented add-on package in tmp_path: registry records plus a widgets folder."""
     import clacoto.hook_.hook_record as hook_record
     package_root = tmp_path / 'fakepkg'
@@ -176,12 +217,18 @@ def _looks_package(tmp_path, monkeypatch, registry, files):
     (module_dir / 'check.py').write_text('def check(data):\n    return {}\n', encoding='utf-8')
     for name, text in files.items():
         (widgets_dir / name).write_text(text, encoding='utf-8')
+    records = records or {}
+
+    def one(name):
+        meta = records.get(name) or {'events': ('Stop',), 'kind': 'gate'}
+        return SimpleNamespace(package='fakepkg', name=name,
+                               run='fakepkg.hook_.claude_fake.check:check',
+                               events=meta.get('events', ('Stop',)),
+                               kind=meta.get('kind', 'gate'))
+
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(hook_record, 'hook_record_discover',
-                        lambda: {'records': [SimpleNamespace(
-                            package='fakepkg', name=name,
-                            run='fakepkg.hook_.claude_fake.check:check')
-                            for name in registry], 'errors': []})
+                        lambda: {'records': [one(name) for name in registry], 'errors': []})
 
 
 def _shown_store(tmp_path, monkeypatch, files, registry):

@@ -214,8 +214,11 @@ def clacoto_hook_widgets_looks() -> list:
     or from a checkout — core never names an add-on. A file `<hook id>_<state>.ans` maps
     to the longest registered name of the package that prefixes it; the state is the rest.
     Empty looks, `silent` and `failure` are left out. Each row also carries `on` — whether
-    the hook's widget is on (`hooks.widgets_off`). Order: registry order, then state
-    by name. A missing or unreadable folder gives no rows, never an exception.
+    the hook's widget is on (`hooks.widgets_off`) — and `off_text`: what the person sees
+    when it is off ('' for a hidden message, the short reason line for a supported block,
+    the look itself where the event cannot deliver the full reason to the agent). Order:
+    registry order, then state by name. A missing or unreadable folder gives no rows,
+    never an exception.
 
     Search: approved hook looks, hook widget samples list, dashboard hook looks
     """
@@ -227,14 +230,25 @@ def clacoto_hook_widgets_looks() -> list:
         found = hook_record_discover() or {}
     except Exception:                                             # noqa: BLE001 — a registry break keeps the page empty
         return []
-    hooks, seen = [], set()
+    hooks, seen, meta = [], set(), {}
     for record in found.get('records') or []:
         package = str(_clacoto_hook_widgets_record_value(record, 'package') or '') \
             .split('.')[0].replace('_', '-')
         name = str(_clacoto_hook_widgets_record_value(record, 'name') or '')
-        if package and name and (package, name) not in seen:
+        if not (package and name):
+            continue
+        if (package, name) not in seen:
             seen.add((package, name))
             hooks.append((package, name, str(_clacoto_hook_widgets_record_value(record, 'run') or '')))
+            meta[(package, name)] = {'events': set(), 'kinds': {}}
+        events = _clacoto_hook_widgets_record_value(record, 'events') or ()
+        if isinstance(events, str):
+            events = (events,)
+        kind = str(_clacoto_hook_widgets_record_value(record, 'kind') or '')
+        for event in events:
+            event = str(event)
+            meta[(package, name)]['events'].add(event)
+            meta[(package, name)]['kinds'].setdefault(event, kind)
     names_by_package = {}
     for package, name, _run in hooks:
         names_by_package.setdefault(package, set()).add(name)
@@ -259,7 +273,8 @@ def clacoto_hook_widgets_looks() -> list:
             if not text.strip():
                 continue
             rows.append({'package': package, 'name': name, 'state': state, 'text': text,
-                         'on': f'{package}/{name}' not in off_set})
+                         'on': f'{package}/{name}' not in off_set,
+                         'off_text': _clacoto_hook_widgets_off_text(meta[(package, name)], text)})
         out.extend(sorted(rows, key=lambda row: row['state']))
     return out
 
@@ -290,6 +305,59 @@ def clacoto_hook_widgets_failure_format(payload) -> str:
         return f'clacoto hook {func} skipped due to its own breakage: {bad}'
     bad = str(payload.get('error') or 'unknown error')
     return f'clacoto hook {func} skipped due to its own breakage: {bad}'
+
+
+_CLACOTO_HOOK_WIDGETS_LOOK_HEADER = re.compile(r'^[A-Z0-9][A-Z0-9 _./:-]*\s+\[[^\]\n]+\]\s+"')
+
+
+def _clacoto_hook_widgets_plain_reason(text: str) -> str:
+    """The full reason without escape sequences, word for word."""
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    return _widget_terminal_plain(text)
+
+
+def _clacoto_hook_widgets_short_line(text: str) -> str:
+    """The first line of an approved look, colours kept, at most 100 visible characters."""
+    from clacoto.widget_.widget_terminal import _widget_terminal_cut
+    return _widget_terminal_cut(str(text or '').split('\n', 1)[0], 100)
+
+
+def _clacoto_hook_widgets_short_reason(text: str) -> str:
+    """The person's one line of a block reason: a look header or a plain first sentence.
+
+    A reason that opens with the three-line look keeps that header with its colours;
+    any other reason is flattened to its first sentence, cut at a word to 100 characters.
+    """
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    raw = str(text or '')
+    first = _widget_terminal_plain(raw.split('\n', 1)[0])
+    if _CLACOTO_HOOK_WIDGETS_LOOK_HEADER.match(first):
+        return _clacoto_hook_widgets_short_line(raw)
+    plain = ' '.join(_widget_terminal_plain(raw).split())
+    end = re.search(r'[.!?](?:\s|$)', plain)
+    sentence = (plain[:end.end()] if end else plain).strip()
+    if len(sentence) <= 100:
+        return sentence
+    cut = sentence[:99].rsplit(' ', 1)[0].rstrip(' ,;:—-(')
+    return cut + '…'
+
+
+def _clacoto_hook_widgets_off_text(meta: dict, text: str) -> str:
+    """What the person sees when the hook is off, from its events and kinds.
+
+    A hidden `systemMessage` goes out: ''. A `Stop`/`SubagentStop` gate or record blocks
+    with a reason and its answer is shortened to the one line. A `UserPromptSubmit` gate
+    or record blocks without delivering the context to the agent, so its answer stays as
+    it is and the look is shown whole.
+    """
+    events = meta.get('events') or set()
+    kinds = meta.get('kinds') or {}
+    if any(event in events and kinds.get(event) in ('gate', 'record')
+           for event in ('Stop', 'SubagentStop')):
+        return _clacoto_hook_widgets_short_reason(text)
+    if 'UserPromptSubmit' in events and kinds.get('UserPromptSubmit') in ('gate', 'record'):
+        return text
+    return ''
 
 
 def _clacoto_hook_widgets_record_value(record, key: str):
