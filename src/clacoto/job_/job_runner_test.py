@@ -93,7 +93,7 @@ def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path
                               access=lambda path, mode: True, getuid=lambda: 1000)
     monkeypatch.setattr(validate_module, 'os', fake_os)
     assert job_validate_command(['/bin/sh']) == ['/bin/sh']
-    root_group_writable = SimpleNamespace(st_mode=stat.S_IFREG | 0o775, st_uid=0)
+    root_group_writable = SimpleNamespace(st_mode=stat.S_IFREG | 0o775, st_uid=0, st_gid=0)
     fake_os.stat = lambda path: root_group_writable
     try:
         job_validate_command(['/bin/sh'])
@@ -116,6 +116,29 @@ def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path
             assert str(bad)
         else:
             raise AssertionError(body)
+
+
+def test_a_group_writable_command_is_taken_only_from_the_users_own_group(tmp_path, monkeypatch):
+    """A file writable for a group is safe while its owner is alone in that group."""
+    from clacoto.job_ import job_validate as validate_module
+    command = [_script(tmp_path / 'job.sh', '#!/bin/sh\n')]
+    os.chmod(command[0], 0o775)
+    gid = os.stat(command[0]).st_gid
+    me = SimpleNamespace(pw_name='me', pw_uid=os.getuid(), pw_gid=gid)
+    other = SimpleNamespace(pw_name='other', pw_uid=os.getuid() + 1, pw_gid=gid)
+    cases = (([], [me], gid, True), (['me'], [me], gid, True), (['other'], [me], gid, False),
+             ([], [me, other], gid, False), ([], [me], gid + 1, False))
+    for members, users, first_group, accepted in cases:
+        user = SimpleNamespace(pw_name='me', pw_uid=os.getuid(), pw_gid=first_group)
+        monkeypatch.setattr(validate_module, 'pwd', SimpleNamespace(
+            getpwuid=lambda uid, user=user: user, getpwall=lambda users=users: users))
+        monkeypatch.setattr(validate_module, 'grp', SimpleNamespace(
+            getgrgid=lambda one, members=members: SimpleNamespace(gr_mem=members)))
+        try:
+            answer = job_validate_command(command) == command
+        except ValueError:
+            answer = False
+        assert answer is accepted, (members, users, first_group)
 
 
 def test_answer_is_the_last_line_and_all_bad_answers_fail(tmp_path):

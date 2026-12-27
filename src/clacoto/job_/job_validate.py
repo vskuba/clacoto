@@ -6,12 +6,15 @@ job update partial fields.
 Documentation: token_api
 
 The command is a list of texts run without a shell. The first text is an absolute path of an
-existing regular executable that belongs to this user or root and is not writable by group or
-others.
+existing regular executable that belongs to this user or root and that nobody else may write. A
+group with this user alone in it is nobody else: many systems give every user such a group and
+create files writable for it.
 The schedule is optional; an empty schedule means the job runs only on request.
 The optional `declared` boolean marks a job the release registered; hand-made jobs omit it.
 """
+import grp
 import os
+import pwd
 import re
 import stat
 
@@ -82,7 +85,8 @@ def job_validate_command(value) -> list:
         raise _JobFieldError('command[0] must be an existing executable')
     if info.st_uid not in (os.getuid(), 0):
         raise _JobFieldError('command[0] must belong to you or root')
-    if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+    if info.st_mode & stat.S_IWOTH or (
+            info.st_mode & stat.S_IWGRP and not _job_group_is_own(info.st_gid)):
         raise _JobFieldError('command[0] must not be writable by others')
     return clean
 
@@ -190,3 +194,14 @@ def job_validate_definition(data, owner: str, existing: dict | None = None,
 
 class _JobFieldError(ValueError):
     """A private validation error: the public validator turns it into a reason."""
+
+
+def _job_group_is_own(gid) -> bool:
+    """Whether this user alone is in the group: no other member, no other user's first group."""
+    try:
+        me = pwd.getpwuid(os.getuid())
+        group = grp.getgrgid(gid)
+        return (gid == me.pw_gid and set(group.gr_mem) <= {me.pw_name}
+                and all(one.pw_uid == me.pw_uid for one in pwd.getpwall() if one.pw_gid == gid))
+    except (KeyError, OSError):
+        return False
