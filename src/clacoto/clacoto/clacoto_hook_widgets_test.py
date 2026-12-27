@@ -103,6 +103,70 @@ def test_shown_without_a_store_folder_is_empty(tmp_path, monkeypatch):
     assert widgets.clacoto_hook_widgets_shown() == []
 
 
+def test_looks_maps_the_longest_name_and_skips_silent_failure_and_empty(tmp_path, monkeypatch):
+    """`waiter_block` is `waiter`, not `wait`; silent, failure and empty looks drop out."""
+    _looks_package(tmp_path, monkeypatch, {'wait': ['block', 'silent', 'failure'],
+                                           'waiter': ['block']},
+                   {'wait_silent.ans': '', 'wait_failure.ans': 'FAIL', 'wait_block.ans': 'WAIT BLOCK',
+                    'waiter_block.ans': 'WAITER BLOCK', 'waiter_empty.ans': '   ',
+                    'unknown_hook_state.ans': 'NO HOOK'})
+    rows = widgets.clacoto_hook_widgets_looks()
+    assert [(row['package'], row['name'], row['state'], row['text']) for row in rows] == [
+        ('fakepkg', 'wait', 'block', 'WAIT BLOCK'),
+        ('fakepkg', 'waiter', 'block', 'WAITER BLOCK')]
+
+
+def test_looks_orders_by_registry_then_state_name(tmp_path, monkeypatch):
+    """Registry order first, states by name inside one hook."""
+    _looks_package(tmp_path, monkeypatch, {'zeta': ['b-state', 'a-state'],
+                                           'alpha': ['z-state']},
+                   {'zeta_b-state.ans': 'Z B', 'zeta_a-state.ans': 'Z A',
+                    'alpha_z-state.ans': 'A Z'})
+    rows = widgets.clacoto_hook_widgets_looks()
+    assert [(row['name'], row['state']) for row in rows] == [
+        ('zeta', 'a-state'), ('zeta', 'b-state'), ('alpha', 'z-state')]
+
+
+def test_looks_without_a_package_root_is_empty(tmp_path, monkeypatch):
+    """A run module that cannot be found gives no rows, no exception."""
+    import clacoto.hook_.hook_record as hook_record
+    monkeypatch.setattr(hook_record, 'hook_record_discover',
+                        lambda: {'records': [SimpleNamespace(
+                            package='ghostpkg', name='ghost',
+                            run='ghostpkg.hook_.check:check')], 'errors': []})
+    assert widgets.clacoto_hook_widgets_looks() == []
+
+
+def test_looks_on_this_machine_returns_core_samples_with_no_silent_or_failure():
+    """The real registry: only speaking looks, every row a registered hook."""
+    rows = widgets.clacoto_hook_widgets_looks()
+    assert rows, 'the core samples must be found'
+    assert all(row['package'] == 'clacoto' for row in rows)
+    assert all(row['state'] not in ('silent', 'failure') and row['text'].strip() for row in rows)
+    assert any(row['name'] == 'retro_out' and row['state'] == 'appended' for row in rows)
+    assert any(row['name'] == 'outcome' and row['state'] == 'draft' for row in rows)
+
+
+def _looks_package(tmp_path, monkeypatch, registry, files):
+    """An invented add-on package in tmp_path: registry records plus a widgets folder."""
+    import clacoto.hook_.hook_record as hook_record
+    package_root = tmp_path / 'fakepkg'
+    module_dir = package_root / 'hook_' / 'claude_fake'
+    widgets_dir = module_dir / 'widgets'
+    widgets_dir.mkdir(parents=True)
+    for parent in (package_root, package_root / 'hook_', module_dir):
+        (parent / '__init__.py').write_text('', encoding='utf-8')
+    (module_dir / 'check.py').write_text('def check(data):\n    return {}\n', encoding='utf-8')
+    for name, text in files.items():
+        (widgets_dir / name).write_text(text, encoding='utf-8')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(hook_record, 'hook_record_discover',
+                        lambda: {'records': [SimpleNamespace(
+                            package='fakepkg', name=name,
+                            run='fakepkg.hook_.claude_fake.check:check')
+                            for name in registry], 'errors': []})
+
+
 def _shown_store(tmp_path, monkeypatch, files, registry):
     """An invented store in tmp_path with a fixed registry; returns the shown() rows."""
     import clacoto.hook_.hook_record as hook_record

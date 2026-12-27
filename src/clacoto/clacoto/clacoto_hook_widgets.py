@@ -202,6 +202,130 @@ def clacoto_hook_widgets_shown() -> list:
     return sorted(best.values(), key=lambda row: (-row['at'], row['package'], row['name'], row['variant']))
 
 
+def clacoto_hook_widgets_looks() -> list:
+    """The approved looks of every registered hook, from its own package's samples.
+
+    For every registered hook (the same registry and the same `package`/`name` naming as
+    `clacoto_hook_widgets_shown`), the approved looks of its own package: the `.ans`
+    files of the `widgets` folders under the package of the hook's `run` module, installed
+    or from a checkout — core never names an add-on. A file `<hook id>_<state>.ans` maps
+    to the longest registered name of the package that prefixes it; the state is the rest.
+    Empty looks, `silent` and `failure` are left out. Order: registry order, then state
+    by name. A missing or unreadable folder gives no rows, never an exception.
+
+    Search: approved hook looks, hook widget samples list, dashboard hook looks
+    """
+    try:
+        from clacoto.hook_.hook_record import hook_record_discover    # noqa: PLC0415
+    except ImportError:
+        return []
+    try:
+        found = hook_record_discover() or {}
+    except Exception:                                             # noqa: BLE001 — a registry break keeps the page empty
+        return []
+    hooks, seen = [], set()
+    for record in found.get('records') or []:
+        package = str(_clacoto_hook_widgets_record_value(record, 'package') or '') \
+            .split('.')[0].replace('_', '-')
+        name = str(_clacoto_hook_widgets_record_value(record, 'name') or '')
+        if package and name and (package, name) not in seen:
+            seen.add((package, name))
+            hooks.append((package, name, str(_clacoto_hook_widgets_record_value(record, 'run') or '')))
+    names_by_package = {}
+    for package, name, _run in hooks:
+        names_by_package.setdefault(package, set()).add(name)
+    files_by_package = {}
+    out = []
+    for package, name, _run in hooks:
+        if package not in files_by_package:
+            files_by_package[package] = _clacoto_hook_widgets_sample_files_for(package, hooks)
+        rows = []
+        for path in files_by_package[package]:
+            matched = _clacoto_hook_widgets_state(path.stem, names_by_package[package])
+            if not matched or matched[0] != name:
+                continue
+            state = matched[1]
+            if state in ('silent', 'failure'):
+                continue
+            try:
+                text = path.read_text(encoding='utf-8')
+            except (OSError, UnicodeDecodeError):
+                continue
+            if not text.strip():
+                continue
+            rows.append({'package': package, 'name': name, 'state': state, 'text': text})
+        out.extend(sorted(rows, key=lambda row: row['state']))
+    return out
+
+
+def _clacoto_hook_widgets_record_value(record, key: str):
+    """One field of a registry record, whether it is a dict or a HookRecord."""
+    return record.get(key, '') if isinstance(record, dict) \
+        else getattr(record, key, '')
+
+
+def _clacoto_hook_widgets_sample_files_for(package: str, hooks: list) -> list:
+    """The `.ans` sample files of one package, found through its hooks' `run` modules."""
+    root = None
+    for hook_package, _name, run in hooks:
+        if hook_package != package:
+            continue
+        root = _clacoto_hook_widgets_package_root(run)
+        if root is not None:
+            break
+    if root is None:
+        return []
+    out, seen = [], set()
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(one for one in dirnames if one != '__pycache__')
+        if Path(dirpath).name != 'widgets':
+            continue
+        for filename in sorted(filenames):
+            if not filename.endswith('.ans'):
+                continue
+            path = Path(dirpath) / filename
+            if str(path) in seen:
+                continue
+            seen.add(str(path))
+            out.append(path)
+    return out
+
+
+def _clacoto_hook_widgets_package_root(run: str):
+    """The top-level package directory of a `run` module, or None when it cannot be found."""
+    module = str(run or '').partition(':')[0]
+    if not module:
+        return None
+    top = module.split('.')[0]
+    file = str(getattr(sys.modules.get(module), '__file__', '') or '')
+    if not file:
+        try:
+            file = str(getattr(importlib.util.find_spec(module), 'origin', '') or '')
+        except Exception:                                         # noqa: BLE001 — an optional sample folder
+            file = ''
+    if not file:
+        return None
+    try:
+        path = Path(file).resolve()
+    except OSError:
+        return None
+    for parent in path.parents:
+        if parent.name == top:
+            return parent
+    return None
+
+
+def _clacoto_hook_widgets_state(stem: str, names) -> tuple:
+    """`(name, state)` of a sample stem by the longest registered prefix, or None."""
+    best = None
+    for name in names:
+        if stem.startswith(name + '_'):
+            state = stem[len(name) + 1:]
+            if state and (best is None or len(name) > len(best[0])):
+                best = (name, state)
+    return best or (None, None)
+
+
 def clacoto_hook_widgets_layer_version() -> str:
     """The clacoto core version that is imported in this process, or an empty string.
 
