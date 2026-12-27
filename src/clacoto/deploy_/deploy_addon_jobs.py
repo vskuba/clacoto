@@ -287,8 +287,8 @@ def _deploy_addon_jobs_data_dir(env_python) -> str:
     """The runtime data dir behind `.../venvs/<stamp>/bin/python`, or '' when not that shape."""
     path = Path(str(env_python or ''))
     try:
-        if len(path.parents) >= 4 and path.parents[2].name == 'venvs':
-            return str(path.parents[3])
+        if path.parent.parent.parent.name == 'venvs':
+            return str(path.parent.parent.parent.parent)
     except Exception:                                # noqa: BLE001 — an odd interpreter path
         pass
     return ''
