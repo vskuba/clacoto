@@ -275,6 +275,14 @@ def deploy_addon_jobs_apply(owners, data_dir='', timeout=30.0, log=None, state_h
     return answer
 
 
+def deploy_addon_jobs_failure(addon, job, reason, log=None, state_home='') -> dict:
+    """Report one add-on job failure as a release line and one `bad` event; never raises.
+
+    Search: add-on job failure event, release job failure line, report a failed add-on job.
+    """
+    return _deploy_addon_jobs_failure(addon, job, reason, log=log, state_home=state_home)
+
+
 def _deploy_addon_jobs_data_dir(env_python) -> str:
     """The runtime data dir behind `.../venvs/<stamp>/bin/python`, or '' when not that shape."""
     path = Path(str(env_python or ''))
@@ -298,15 +306,25 @@ def _deploy_addon_jobs_port_env(api_port):
     if api_port is None:
         yield
         return
-    old = os.environ.get('CLACOTO_API_PORT')
-    os.environ['CLACOTO_API_PORT'] = str(int(api_port))
+    try:
+        from clacoto.clacoto.clacoto_settings import clacoto_settings_state
+        state = clacoto_settings_state(env={})
+        row = (state.get('rows') or {}).get('api.port') or {}
+        env_name = str(row.get('env_name') or '')
+    except Exception:                                # noqa: BLE001 — no env override then
+        env_name = ''
+    if not env_name:
+        yield
+        return
+    old = os.environ.get(env_name)
+    os.environ[env_name] = str(int(api_port))
     try:
         yield
     finally:
         if old is None:
-            os.environ.pop('CLACOTO_API_PORT', None)
+            os.environ.pop(env_name, None)
         else:
-            os.environ['CLACOTO_API_PORT'] = old
+            os.environ[env_name] = old
 
 
 def _deploy_addon_jobs_command(data_dir, row) -> list:
@@ -381,11 +399,6 @@ def _deploy_addon_jobs_http_reason(what, status, got, error) -> str:
     if not detail:
         detail = f'HTTP {status}'
     return f'{what} refused: {detail}'
-
-
-def deploy_addon_jobs_failure(addon, job, reason, log=None, state_home='') -> dict:
-    """Report one add-on job failure as a release line and one `bad` event; never raises."""
-    return _deploy_addon_jobs_failure(addon, job, reason, log=log, state_home=state_home)
 
 
 def _deploy_addon_jobs_failure(addon, job, reason, log=None, state_home='') -> dict:

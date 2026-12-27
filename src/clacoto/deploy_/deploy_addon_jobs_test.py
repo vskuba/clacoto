@@ -156,6 +156,29 @@ def test_discover_runs_the_environment_and_parses_owners(tmp_path):
     assert answer['owners']['addon-a'][0]['args'] == ['--all']
 
 
+def test_restart_helper_keeps_a_job_failure_soft_and_visible(tmp_path, monkeypatch):
+    """A broken jobs step is reported and does not raise into the release restart step."""
+    from clacoto.pipeline_ import pipeline_step_restart as restart
+
+    class Run:
+        data_dir = str(tmp_path)
+        log = None
+        addon_tokens = {'ok': True}
+
+    notes = []
+    def broken(*args, **kwargs):
+        raise RuntimeError('job step boom')
+    def report(*args, **kwargs):
+        notes.append((args, kwargs))
+        return {'addon': args[0], 'job': args[1], 'reason': args[2]}
+
+    monkeypatch.setattr(restart, 'deploy_addon_jobs_sync', broken)
+    monkeypatch.setattr(restart, 'deploy_addon_jobs_failure', report)
+    answer = restart._ship_addon_jobs_sync(Run())
+    assert answer['ok'] is False and 'job step boom' in answer['error']
+    assert notes and notes[0][0][0] == '<environment>'
+
+
 def _owner(state_home, name):
     answer = token_issue_addon_issue(name, state_home=str(state_home))
     assert answer.get('ok'), answer
@@ -207,26 +230,3 @@ def _jobs(port, token):
     status, data = _request(port, 'GET', '/api/jobs', token=token)
     assert status == 200, data
     return data['jobs']
-
-
-def test_restart_helper_keeps_a_job_failure_soft_and_visible(tmp_path, monkeypatch):
-    """A broken jobs step is reported and does not raise into the release restart step."""
-    from clacoto.pipeline_ import pipeline_step_restart as restart
-
-    class Run:
-        data_dir = str(tmp_path)
-        log = None
-        addon_tokens = {'ok': True}
-
-    notes = []
-    def broken(*args, **kwargs):
-        raise RuntimeError('job step boom')
-    def report(*args, **kwargs):
-        notes.append((args, kwargs))
-        return {'addon': args[0], 'job': args[1], 'reason': args[2]}
-
-    monkeypatch.setattr(restart, 'deploy_addon_jobs_sync', broken)
-    monkeypatch.setattr(restart, 'deploy_addon_jobs_failure', report)
-    answer = restart._ship_addon_jobs_sync(Run())
-    assert answer['ok'] is False and 'job step boom' in answer['error']
-    assert notes and notes[0][0][0] == '<environment>'

@@ -202,7 +202,7 @@ environment always stays, also one older than release lists; it is the way back.
 page          cc19db6c
 checks        02d169cd
 data          ab850fb4
-deploy_addon_jobs 351dac07  unverified
+deploy_addon_jobs b89eff47  unverified
 deploy_addon_tokens 07a37a6c  unverified
 deploy_package_checks be4ae629
 deploy_service a9224da6  unverified
