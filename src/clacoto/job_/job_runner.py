@@ -123,11 +123,15 @@ def job_runner_execute(job: dict, now=None) -> dict:
         proc = subprocess.Popen(
             command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, env=job_runner_env_clean(), shell=False,
-            start_new_session=True, preexec_fn=_job_child_nice)
+            start_new_session=True)
     except OSError as bad:
         result = _job_failed_result(start, f'cannot start job: {bad.strerror or bad}')
         result['seconds'] = max(0.0, float(clock()) - start)
         return result
+    try:
+        os.setpriority(os.PRIO_PGRP, proc.pid, JOB_PRIORITY_NICE)
+    except OSError:
+        pass
 
     tail = {}
     reader = threading.Thread(target=_job_read_tail, args=(proc.stdout, tail),
@@ -319,14 +323,6 @@ def _job_failed_result(start: float, summary: str, reason: str = 'failed') -> di
     return {'start': float(start), 'seconds': 0.0, 'status': 'failed', 'summary': clean,
             'events': [], 'exit_code': None, 'timed_out': False,
             'failure_key': f'{reason}:{clean}', 'reason': reason}
-
-
-def _job_child_nice():
-    """In the child before exec: lower priority without touching the parent service."""
-    try:
-        os.nice(JOB_PRIORITY_NICE)
-    except OSError:
-        pass
 
 
 def _job_kill_group(proc) -> None:
