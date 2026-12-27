@@ -21,7 +21,11 @@ from pathlib import Path
 from clacoto.clacoto.clacoto_extensions import clacoto_extensions_installed
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto_tools.systemd_.systemd_service_record import systemd_service_record_discover
-from clacoto_tools.systemd_.systemd_status import systemd_status_units_get
+
+try:
+    from clacoto_tools.systemd_.systemd_status import systemd_status_units_get
+except ImportError:  # an older clacoto-tools has no combined reader; states stay unknown
+    systemd_status_units_get = None
 
 # The ceiling of the one combined systemd poll, in seconds.
 TOOL_STATS_PLUGINS_TIMEOUT = 5.0
@@ -95,7 +99,7 @@ def tool_stats_plugins_collect(now: float = 0.0, journal_path: str = '',
         if unit not in units:
             units.append(unit)
     states = {}
-    if units:
+    if units and callable(systemd_status_units_get):
         try:
             states = systemd_status_units_get(
                 units, user=True, timeout=TOOL_STATS_PLUGINS_TIMEOUT, runner=runner) or {}
