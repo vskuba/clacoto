@@ -14,8 +14,8 @@ import pytest
 from clacoto.api_.api_server import api_server_open
 from clacoto.deploy_ import deploy_addon_jobs as jobs
 from clacoto.job_.job_runner import job_runner_apply_result
-from clacoto.job_.job_store import (job_store_update, job_subject,
-                                    job_trouble_is_open)
+from clacoto.job_.job_store import (job_store_subject, job_store_trouble_is_open,
+                                    job_store_update)
 from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto.token_.token_issue import token_issue_addon_issue, token_issue_addon_path
 
@@ -100,8 +100,8 @@ def test_refused_registration_remembers_trouble_until_the_job_runs_again(tmp_pat
         state_home=str(state_home))
     assert len(notes) == 1
     assert notes[0][0][:2] == ('Jobs', 'bad')
-    assert notes[0][1]['subject'] == job_subject('acme-addon', 'nightly')
-    assert job_trouble_is_open('acme-addon', 'nightly')
+    assert notes[0][1]['subject'] == job_store_subject('acme-addon', 'nightly')
+    assert job_store_trouble_is_open('acme-addon', 'nightly')
 
     def add_job(records):
         records.setdefault('acme-addon', {})['nightly'] = {
@@ -120,10 +120,10 @@ def test_refused_registration_remembers_trouble_until_the_job_runs_again(tmp_pat
     rows = clacoto_journal_load(str(journal), kind='event.note')
     assert len(rows) == 1
     close = rows[0]['payload']
-    assert close['subject'] == job_subject('acme-addon', 'nightly')
+    assert close['subject'] == job_store_subject('acme-addon', 'nightly')
     assert close['closes'] is True
     assert close['level'] == 'info' and 'works again' in close['title']
-    assert job_trouble_is_open('acme-addon', 'nightly') is False
+    assert job_store_trouble_is_open('acme-addon', 'nightly') is False
     # A later good run has nothing open, so no second closing event appears.
     again = job_runner_apply_result('acme-addon', 'nightly',
                                     dict(good, start=201.0),

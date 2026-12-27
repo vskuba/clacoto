@@ -104,7 +104,7 @@ definition, `next_due`, the stored `running` flag, the last run's `last_start`, 
 fresh through `clacoto_report_jobs()` and `clacoto_report_tokens()` without rebuilding the model.
 
 The job failure, timeout and refused-registration events carry the subject
-`job:<owner>/<name>` (built by `job_subject`). The open trouble, including a refused
+`job:<owner>/<name>` (built by `job_store_subject`). The open trouble, including a refused
 registration, is remembered in `job-trouble.json` beside `jobs.json`, so it survives a service
 restart. The first `ok` or `nothing` run after a failure or refused registration writes one
 `info` event titled `job NAME works again` with `closes: true` and the same subject; nothing
@@ -181,7 +181,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7f05d923
+page          2b3f9a02
 api_handlers  7164f570  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
@@ -192,7 +192,7 @@ job_runner    caed7927  unverified
 job_schedule  0597ec96  unverified
 job_scheduler 4ac46d28  unverified
 job_stats     e35ddeb5  unverified
-job_store     464c6f79  unverified
+job_store     cb630e98  unverified
 job_validate  4d1a1946  unverified
 service       1b219212  unverified
 token         9801810d  unverified

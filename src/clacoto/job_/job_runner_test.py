@@ -16,8 +16,8 @@ from clacoto.job_.job_runner import (JOB_OUTPUT_MAX_BYTES, job_runner_apply_resu
                                      job_runner_parse_answer)
 from clacoto.job_.job_schedule import (job_schedule_after_due, job_schedule_next,
                                        job_schedule_parse)
-from clacoto.job_.job_store import (job_store_read, job_store_update, job_subject,
-                                    job_trouble_is_open)
+from clacoto.job_.job_store import (job_store_read, job_store_subject,
+                                    job_store_trouble_is_open, job_store_update)
 from clacoto.job_.job_validate import (job_validate_command, job_validate_definition,
                                        job_validate_name)
 
@@ -258,9 +258,9 @@ def test_runs_keep_last_50_and_failure_event_repeats_only_once_then_works_again(
     assert fourth['recovered'] and fourth['event_ids']
     rows = clacoto_journal_load(str(journal), kind='event.note')
     assert 'works again' in rows[-1]['payload']['title']
-    assert rows[-1]['payload']['subject'] == job_subject('owner', 'j')
+    assert rows[-1]['payload']['subject'] == job_store_subject('owner', 'j')
     assert rows[-1]['payload']['closes'] is True and rows[-1]['payload']['level'] == 'info'
-    assert all(one['payload'].get('subject') == job_subject('owner', 'j') for one in rows)
+    assert all(one['payload'].get('subject') == job_store_subject('owner', 'j') for one in rows)
     assert 'closes' not in rows[0]['payload']
     assert len(rows) == 3
     # Working again then failing again opens a new failure row under the same subject.
@@ -270,7 +270,7 @@ def test_runs_keep_last_50_and_failure_event_repeats_only_once_then_works_again(
     assert fifth['event_ids'] and not fifth['recovered']
     rows = clacoto_journal_load(str(journal), kind='event.note')
     assert rows[-1]['payload']['level'] == 'bad'
-    assert rows[-1]['payload']['subject'] == job_subject('owner', 'j')
+    assert rows[-1]['payload']['subject'] == job_store_subject('owner', 'j')
     assert 'closes' not in rows[-1]['payload']
     sixth = job_runner_apply_result('owner', 'j', dict(good, start=base + 1),
                                     journal_path=str(journal), now=base + 1, store_path=path)
@@ -310,7 +310,7 @@ def test_a_legacy_failing_job_closes_with_the_subject_and_closing_flag(tmp_path)
                                      store_path=path)
     assert result['recovered'] and result['event_ids']
     row = clacoto_journal_load(str(journal), kind='event.note')[-1]['payload']
-    assert row['subject'] == job_subject('owner', 'j') and row['closes'] is True
+    assert row['subject'] == job_store_subject('owner', 'j') and row['closes'] is True
     assert job_store_read(path)['owner']['j']['failing'] is False
 
 
@@ -329,22 +329,22 @@ def test_two_job_subjects_do_not_mix_when_one_works_again(tmp_path):
     for owner in ('a', 'b'):
         job_runner_apply_result(owner, 'j', bad, journal_path=str(journal), now=100.0,
                                 store_path=path)
-    assert job_trouble_is_open('a', 'j', store_path=path)
-    assert job_trouble_is_open('b', 'j', store_path=path)
+    assert job_store_trouble_is_open('a', 'j', store_path=path)
+    assert job_store_trouble_is_open('b', 'j', store_path=path)
     first = job_runner_apply_result('a', 'j', good, journal_path=str(journal), now=200.0,
                                     store_path=path)
     assert first['recovered']
     rows = clacoto_journal_load(str(journal), kind='event.note')
     closing = [row['payload'] for row in rows if row['payload'].get('closes')]
-    assert [row['subject'] for row in closing] == [job_subject('a', 'j')]
-    assert job_trouble_is_open('a', 'j', store_path=path) is False
-    assert job_trouble_is_open('b', 'j', store_path=path) is True
+    assert [row['subject'] for row in closing] == [job_store_subject('a', 'j')]
+    assert job_store_trouble_is_open('a', 'j', store_path=path) is False
+    assert job_store_trouble_is_open('b', 'j', store_path=path) is True
     second = job_runner_apply_result('b', 'j', good, journal_path=str(journal), now=201.0,
                                      store_path=path)
     assert second['recovered']
     rows = clacoto_journal_load(str(journal), kind='event.note')
     closing = [row['payload'] for row in rows if row['payload'].get('closes')]
-    assert [row['subject'] for row in closing] == [job_subject('a', 'j'), job_subject('b', 'j')]
+    assert [row['subject'] for row in closing] == [job_store_subject('a', 'j'), job_store_subject('b', 'j')]
 
 
 def test_two_fast_closing_runs_write_one_closing_event(tmp_path):

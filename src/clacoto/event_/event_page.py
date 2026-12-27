@@ -77,25 +77,6 @@ def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None,
     _event_page_cap_items(items)
 
 
-def _event_page_closing_times(rows: list) -> dict:
-    """subject -> closing event times from event.note rows with `closes=true`."""
-    out = {}
-    for event in rows:
-        if not isinstance(event, dict) or event.get('kind') != 'event.note':
-            continue
-        payload = event.get('payload')
-        if not isinstance(payload, dict) or payload.get('closes') is not True:
-            continue
-        subject = str(payload.get('subject') or '')
-        if not subject:
-            continue
-        record = event_page_record(event)
-        if record is None:
-            continue
-        out.setdefault(subject, []).append(record['t'])
-    return out
-
-
 def event_page_note(kind, payload, *, project='', cwd='', t=None):
     """The page record of one core event kind, used before the event goes through the API.
 
@@ -140,6 +121,25 @@ EVENT_PAGE_RECORDS = {
     'machine.disk': lambda payload, event: _event_page_machine_disk(payload, event),
     'event.note': lambda payload, event: _event_page_note(payload, event),
 }
+
+
+def _event_page_closing_times(rows: list) -> dict:
+    """subject -> closing event times from event.note rows with `closes=true`."""
+    out = {}
+    for event in rows:
+        if not isinstance(event, dict) or event.get('kind') != 'event.note':
+            continue
+        payload = event.get('payload')
+        if not isinstance(payload, dict) or payload.get('closes') is not True:
+            continue
+        subject = str(payload.get('subject') or '')
+        if not subject:
+            continue
+        record = event_page_record(event)
+        if record is None:
+            continue
+        out.setdefault(subject, []).append(record['t'])
+    return out
 
 
 def _event_page_tests_home_write(payload: dict, event: dict) -> dict | None:
