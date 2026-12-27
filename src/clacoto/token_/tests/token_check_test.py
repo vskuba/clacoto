@@ -1,6 +1,7 @@
 """Checks for token_check: 401/403/429, right check, constant time and the rate windows."""
 import pytest
 
+from clacoto.clacoto.clacoto_journal import clacoto_journal_load
 from clacoto.token_.token_check import (TOKEN_CHECK_RATE, TOKEN_CHECK_UNKNOWN_MAX,
                                         token_check, token_check_bearer)
 from clacoto.token_.token_issue import token_issue_add, token_issue_drop
@@ -99,6 +100,32 @@ def test_token_check_refuses_a_dropped_token_at_once(tmp_path):
     answer = token_check(token, 'events', path=str(target), now=2.0)
     assert answer['status'] == 401 and token not in str(answer)
 
+
+def test_unreadable_store_stays_closed_and_reports_once_per_trouble(tmp_path, capsys):
+    """An unreadable token store still refuses everybody but leaves one line and one bad event."""
+    target = tmp_path / 'state' / 'tokens.json'
+    journal = tmp_path / 'events.jsonl'
+    token = token_issue_add('owner', rights='events', path=str(target))['token']
+    target.write_text('broken', encoding='utf-8')
+    assert token_check(token, 'events', path=str(target), now=1.0,
+                       journal_path=str(journal))['status'] == 401
+    assert token_check(token, 'events', path=str(target), now=2.0,
+                       journal_path=str(journal))['status'] == 401
+    lines = [line for line in capsys.readouterr().err.splitlines() if line]
+    assert len(lines) == 1 and 'token store' in lines[0]
+    rows = clacoto_journal_load(str(journal), kind='event.note')
+    assert len(rows) == 1 and rows[0]['payload']['level'] == 'bad'
+    assert 'token store' in rows[0]['payload']['title']
+    assert 'broken' not in str(rows[0]['payload']) and token not in str(rows[0]['payload'])
+    # A readable store (even one without this token) clears the trouble; a new break reports again.
+    target.unlink()
+    assert token_check(token, 'events', path=str(target), now=3.0,
+                       journal_path=str(journal))['status'] == 401
+    target.write_text('broken', encoding='utf-8')
+    assert token_check(token, 'events', path=str(target), now=4.0,
+                       journal_path=str(journal))['status'] == 401
+    assert len([line for line in capsys.readouterr().err.splitlines() if line]) == 1
+    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 2
 
 def test_token_check_bearer_parses_only_bearer_headers():
     """`Authorization: Bearer TOKEN` gives the token; other forms give ''."""

@@ -289,7 +289,8 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         token = token_check_bearer(self.headers)
         checked = token_check(token, route.get('right'), now=context.clock(),
-                              client=self.client_address[0] if self.client_address else '')
+                              client=self.client_address[0] if self.client_address else '',
+                              journal_path=context.journal_path)
         if not checked['ok']:
             self._api_respond(int(checked['status']), {'ok': False,
                                                        'error': checked['error']})

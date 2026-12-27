@@ -50,7 +50,10 @@ per token), unknown tokens share one small window (10 a minute). The token is co
 constant time and never appears in an answer, a log, an exception text, the journal or the
 process list. A removed add-on loses its file and hash; a valid existing file is never
 overwritten. The core itself always gets `~/.local/state/clacoto/token`, so its own events
-use this API.
+use this API. An unreadable token store still refuses every request with 401, but leaves one
+stderr line and one `bad` event per start of the trouble (written straight through
+`event_store_add`, since no token works then); it reports again only after the store is
+readable and later breaks again.
 
 ```bash
 TOKEN=$(cct token_.token add demo --can events,jobs)   # printed once, keep it private
@@ -124,7 +127,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b159ba8f
+page          4a2f8ce6
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified

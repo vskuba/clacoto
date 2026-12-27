@@ -15,11 +15,14 @@ minute. The token never appears in the answer.
 """
 import hashlib
 import hmac
+import sys
 import threading
 import time
 from collections.abc import Mapping
+from pathlib import Path
 
-from clacoto.token_.token_store import token_store_read, token_store_touch
+from clacoto.event_.event_store import event_store_add
+from clacoto.token_.token_store import token_store_path, token_store_read, token_store_touch
 
 TOKEN_CHECK_KNOWN_MAX = 60
 TOKEN_CHECK_UNKNOWN_MAX = 10
@@ -28,10 +31,12 @@ TOKEN_CHECK_WINDOW_S = 60.0
 # public so a test can clear it between cases.
 TOKEN_CHECK_RATE = {}
 _TOKEN_CHECK_RATE_LOCK = threading.Lock()
+_TOKEN_CHECK_STORE_TROUBLE = {}
+_TOKEN_CHECK_STORE_LOCK = threading.Lock()
 _TOKEN_CHECK_ANSWER_401 = 'a valid token is required'
 
 
-def token_check(token, right, path='', now=None, client='') -> dict:
+def token_check(token, right, path='', now=None, client='', journal_path='') -> dict:
     """Check one bearer token for one right; answer `{ok, status, owner, rights, error}`.
 
     Search: check an API token, authorize a bearer token, token rate limit, token owner name.
@@ -42,6 +47,7 @@ def token_check(token, right, path='', now=None, client='') -> dict:
         path: the token store path; empty — the real home's store.
         now: epoch seconds for the rate window and last_used; empty — the wall clock.
         client: the caller address for the separate unknown-token window.
+        journal_path: explicit journal path for a store-failure event; empty — its default.
 
     Returns:
         dict: on success `{ok: True, status: 200, owner: name, rights: [...], error: ''}`;
@@ -50,7 +56,7 @@ def token_check(token, right, path='', now=None, client='') -> dict:
     try:
         current = time.time() if now is None else float(now)
         value = str(token or '')
-        records = _token_check_records(path)
+        records = _token_check_records(path, journal_path)
         if not value:
             if not _token_check_rate_allow(_token_check_unknown_key(client), current,
                                            TOKEN_CHECK_UNKNOWN_MAX):
@@ -75,7 +81,7 @@ def token_check(token, right, path='', now=None, client='') -> dict:
         return _token_check_refusal(401, _TOKEN_CHECK_ANSWER_401)
 
 
-def token_check_owner(token, path='') -> str:
+def token_check_owner(token, path='', journal_path='') -> str:
     """The owner name of a plaintext token ('' when missing or unknown); never raises.
 
     Search: token owner name, who owns a token, resolve token name locally.
@@ -87,7 +93,7 @@ def token_check_owner(token, path='') -> str:
     if not value:
         return ''
     try:
-        records = _token_check_records(path)
+        records = _token_check_records(path, journal_path)
         digest = hashlib.sha256(value.encode('utf-8')).hexdigest()
         return _token_check_owner(records, digest)
     except Exception:                    # noqa: BLE001 — an unreadable store is no owner
@@ -108,12 +114,35 @@ def token_check_bearer(headers) -> str:
     return parts[1].strip()
 
 
-def _token_check_records(path) -> dict:
-    """The store records; an unreadable store is empty (fail closed)."""
+def _token_check_records(path, journal_path='') -> dict:
+    """The store records; an unreadable store is empty (fail closed) and reported once."""
+    target = str(Path(path) if path else token_store_path())
     try:
-        return token_store_read(path if path else None)
-    except (ValueError, OSError):
+        records = token_store_read(path if path else None)
+    except (ValueError, OSError) as bad:
+        _token_check_store_trouble(target, bad, journal_path)
         return {}
+    _token_check_store_ok(target)
+    return records
+
+
+def _token_check_store_trouble(target: str, bad, journal_path='') -> None:
+    """Report the start of an unreadable store: one stderr line and one bad event."""
+    with _TOKEN_CHECK_STORE_LOCK:
+        if target in _TOKEN_CHECK_STORE_TROUBLE:
+            return
+        _TOKEN_CHECK_STORE_TROUBLE[target] = True
+    message = ' '.join(str(bad or 'token store is unreadable').split())
+    print(f'clacoto-api: token store is not readable: {message}', file=sys.stderr, flush=True)
+    event_store_add('Services', 'bad', 'token store is not readable',
+                    detail='every API request is refused while the token store is unreadable',
+                    source='clacoto-api', journal_path=journal_path)
+
+
+def _token_check_store_ok(target: str) -> None:
+    """The store answered again: the next unreadable start reports again."""
+    with _TOKEN_CHECK_STORE_LOCK:
+        _TOKEN_CHECK_STORE_TROUBLE.pop(target, None)
 
 
 def _token_check_owner(records: dict, digest: str) -> str:
