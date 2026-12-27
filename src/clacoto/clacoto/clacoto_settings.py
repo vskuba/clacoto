@@ -22,6 +22,7 @@ own text so both read alike.
     PYTHONPATH=src:. python -m clacoto.clacoto.clacoto_settings list
 """
 import sys
+import time
 
 from clacoto_tools.config_.config_setting import (SETTING_SET_KIND, config_setting_cli,
                                             config_setting_state)
@@ -154,15 +155,17 @@ def _clacoto_settings_journal(changed, who: str) -> None:
     """
     if not changed:
         return
-    from clacoto.event_.event_core import event_core_note  # noqa: PLC0415 — writes
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append  # noqa: PLC0415 — writes
+    from clacoto.event_.event_core import event_core_note               # noqa: PLC0415 — writes
     for row in changed:
         try:
-            event_core_note(SETTING_SET_KIND,
-                            {'repo': 'clacoto', 'key': row['key'], 'old': row['old'],
-                             'new': row['new'], 'stored': row['stored'],
-                             'source': row['source_after'], 'shadowed': row['shadowed'],
-                             'env_raw': row['env_raw'], 'reset': row['reset'],
-                             'who': str(who or _CLACOTO_SETTINGS_WHO_CLI)})
+            now = time.time()
+            fact = {'repo': 'clacoto', 'key': row['key'], 'old': row['old'], 'new': row['new'],
+                    'stored': row['stored'], 'source': row['source_after'],
+                    'shadowed': row['shadowed'], 'env_raw': row['env_raw'],
+                    'reset': row['reset'], 'who': str(who or _CLACOTO_SETTINGS_WHO_CLI)}
+            clacoto_journal_append(SETTING_SET_KIND, fact, ts=now)
+            event_core_note(SETTING_SET_KIND, fact, t=now)
         except Exception:                               # noqa: BLE001 — history, not a check
             pass
 

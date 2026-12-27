@@ -53,7 +53,7 @@ def event_page_collect(journal: list, data: dict, items: dict, bucket_key=None) 
         record = event_page_record(event)
         if record is None:
             continue
-        if event.get('kind') == 'deploy.release' and (
+        if (
                 record['t'], record['area'], record['level'], record['project'],
                 record['title'], record['detail']) in note_records:
             continue
