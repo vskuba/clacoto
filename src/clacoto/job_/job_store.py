@@ -5,8 +5,8 @@ Search: job store, read jobs.json, write jobs.json, lock the job store, job reco
 Documentation: token_api
 
 The store holds one record per owner and job name: `{owner: {name: record}}`. A record carries
-the definition (title, command, schedule, timeout), the next due time, the failure transition
-state and the last 50 runs (`start`, `seconds`, `status`, `summary`). The folder is 0700, the
+the definition (title, command, schedule, timeout), the next due time, the running flag,
+the failure transition state and the last 50 runs (`start`, `seconds`, `status`, `summary`). The folder is 0700, the
 file and its side lock are 0600, and every change replaces the file atomically under an
 exclusive flock held for the whole read-change-write. No other module reads or writes this
 file.
@@ -29,7 +29,7 @@ JOB_RUN_STATUSES = ('ok', 'nothing', 'failed')
 JOB_SUMMARY_CHARS = 300
 _JOB_STORE_FIELDS = frozenset(('name', 'owner', 'title', 'command', 'schedule', 'timeout',
                                'created', 'updated', 'next_due', 'runs', 'failing',
-                               'last_failure', 'last_start', 'last_status'))
+                               'last_failure', 'last_start', 'last_status', 'running'))
 _JOB_RUN_FIELDS = frozenset(('start', 'seconds', 'status', 'summary'))
 
 
@@ -188,6 +188,8 @@ def _job_store_record(owner: str, name: str, entry) -> dict | None:
             return None
     if not isinstance(entry.get('failing'), bool):
         return None
+    if 'running' in entry and not isinstance(entry.get('running'), bool):
+        return None
     if not isinstance(entry.get('last_failure'), str):
         return None
     status = entry.get('last_status')
@@ -205,6 +207,7 @@ def _job_store_record(owner: str, name: str, entry) -> dict | None:
     clean = dict(entry)
     clean['runs'] = clean_runs
     clean['command'] = list(command)
+    clean['running'] = bool(entry.get('running'))
     return clean
 
 

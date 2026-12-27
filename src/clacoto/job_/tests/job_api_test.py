@@ -149,6 +149,9 @@ def test_two_clients_register_at_once_and_meta_jobs_carries_runs(api):
         now=time.time())
     assert 'alice/nightly' in model['meta']['jobs']
     assert model['meta']['jobs']['alice/nightly']['runs'][-1]['status'] == 'ok'
+    assert [row['name'] for row in model['meta']['tokens']] == ['alice', 'bob']
+    assert all(set(row) == {'name', 'rights', 'created', 'last_used'}
+               for row in model['meta']['tokens'])
 
 
 def _request(port, method, path, body=None, token=''):

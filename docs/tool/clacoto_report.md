@@ -30,7 +30,9 @@ call actions through `clacoto_report_action`), or when **a section or the page i
 | the cached report's files | `python -c "from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_paths; print(clacoto_stats_cache_paths())"` |
 
 From Python: `clacoto_report_model(refresh=False, interval='', since='', until='', project='')`
-answers `{version, meta, days, sections}`; `clacoto_report_schema_version()` says what this base
+answers `{version, meta, days, sections}`; `clacoto_report_jobs()` and
+`clacoto_report_tokens()` read the fresh `meta.jobs` map and `meta.tokens` list straight from
+their stores without rebuilding the model; `clacoto_report_schema_version()` says what this base
 emits; `clacoto_report_sections_contract()` and `clacoto_report_sections()` describe the
 section seam; `clacoto_report_reports_dir()` is where the page is written. The fixed actions
 are the names in `CLACOTO_REPORT_ACTIONS` (`recipe.save`, `recipe.dismiss`, `usage.apply`,
@@ -80,9 +82,9 @@ environment, never by the older plugin copy an open session still holds. `CLACOT
    each section; declare a `kpi` widget in the registration (see extension_sections).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          03a30361
+page          f5baf23c
 clacoto_background 690bc7ca
-clacoto_report a3f22450
+clacoto_report 5e9ce4cd
 clacoto_stats_cache 5b3c3584
 clacoto_stats_renderer 0355a0ca
 clacoto_stats_sections 095bbb1b

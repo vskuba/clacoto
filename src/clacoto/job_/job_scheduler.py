@@ -172,6 +172,7 @@ class JobScheduler:
         snapshot['command'] = list(job.get('command') or [])
         snapshot['runs'] = list(job.get('runs') or [])
         expected = snapshot.get('created')
+        self._set_running(owner, name, True, expected)
         thread = threading.Thread(target=self._run_job,
                                   args=(owner, name, snapshot, expected),
                                   name=f'job-{owner}-{name}', daemon=True)
@@ -191,8 +192,23 @@ class JobScheduler:
                                    store_path=self._store_path or '')
                 self._script_events(owner, result, journal_path=self.journal_path, now=current)
         finally:
+            self._set_running(owner, name, False, expected_created)
             with self._lock:
                 self._running.pop(key, None)
+
+    def _set_running(self, owner: str, name: str, running: bool, expected_created) -> None:
+        def change(records):
+            job = records.get(owner, {}).get(name)
+            if not isinstance(job, dict) or bool(job.get('running')) == running:
+                return False, False
+            if expected_created is not None and float(job.get('created') or 0.0) != float(expected_created):
+                return False, False
+            job['running'] = running
+            return True, True
+        try:
+            job_store_update(change, self._store_path)
+        except (ValueError, OSError):
+            pass
 
     def _set_next_due(self, owner: str, name: str, now: float) -> None:
         def change(records):

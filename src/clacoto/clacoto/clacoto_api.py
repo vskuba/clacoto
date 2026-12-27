@@ -121,7 +121,7 @@ import sys
 # the agent their own text. An add-on's hook speaks in the one look without private helpers.
 # Level 30 moved the hook seam out of the `gate` folder: the policy and answer names live
 # at `claude_hook_policy` / `claude_hook_answer`, the old `gate` addresses answering as aliases.
-CLACOTO_API_LEVEL = 30
+CLACOTO_API_LEVEL = 31
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -146,6 +146,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_action',
     'clacoto.clacoto.clacoto_report:clacoto_report_actions',
     'clacoto.clacoto.clacoto_report:clacoto_report_default_interval',
+    'clacoto.clacoto.clacoto_report:clacoto_report_jobs',
     'clacoto.clacoto.clacoto_report:clacoto_report_live_example',
     'clacoto.clacoto.clacoto_report:clacoto_report_memory_edit',
     'clacoto.clacoto.clacoto_report:clacoto_report_memory_forget',
@@ -164,6 +165,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_report:clacoto_report_sections_order_default',
     'clacoto.clacoto.clacoto_report:clacoto_report_slots_set',
     'clacoto.clacoto.clacoto_report:clacoto_report_summary',
+    'clacoto.clacoto.clacoto_report:clacoto_report_tokens',
     'clacoto.clacoto.clacoto_report:clacoto_report_usage_apply',
     'clacoto.clacoto.clacoto_retro:CLACOTO_RETRO_ASK',
     'clacoto.clacoto.clacoto_retro:CLACOTO_RETRO_KEYS',

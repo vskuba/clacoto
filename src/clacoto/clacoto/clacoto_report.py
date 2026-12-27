@@ -83,6 +83,24 @@ def clacoto_report_refresh(interval: str = '', since: str = '', until: str = '',
     return tool_stats_refresh(interval=interval, since=since, until=until, now=now)
 
 
+
+def clacoto_report_jobs() -> dict:
+    """The fresh `meta.jobs` map straight from the job store, without rebuilding the model.
+
+    Search: fresh jobs list for dashboard, live job cards, job stats without full report
+    """
+    from clacoto.job_.job_stats import job_stats_collect  # noqa: PLC0415 — the facade reads the core
+    return job_stats_collect()
+
+
+def clacoto_report_tokens() -> list:
+    """The fresh `meta.tokens` list straight from the token store, without rebuilding the model.
+
+    Search: fresh tokens list for dashboard, live token rows, token stats without full report
+    """
+    from clacoto.token_.token_stats import token_stats_collect  # noqa: PLC0415 — the facade reads the core
+    return token_stats_collect()
+
 def clacoto_report_schema_version() -> int:
     """The report-model schema version this base emits; the reader guards on it.
 

@@ -85,7 +85,8 @@ def api_handlers_jobs_create(request) -> tuple:
                       'command': fields['command'], 'schedule': fields['schedule'],
                       'timeout': fields['timeout'], 'created': now, 'updated': now,
                       'next_due': next_due, 'runs': [], 'failing': False,
-                      'last_failure': '', 'last_start': None, 'last_status': ''}
+                      'last_failure': '', 'last_start': None, 'last_status': '',
+                      'running': False}
             created = True
         jobs[name] = record
         answer.update({'status': 201 if created else 200,
@@ -160,4 +161,5 @@ def _job_public(record: dict) -> dict:
             'next_due': record.get('next_due'), 'last_start': record.get('last_start'),
             'last_status': record.get('last_status', ''),
             'failing': bool(record.get('failing')),
+            'running': bool(record.get('running')),
             'runs': [dict(one) for one in (record.get('runs') or [])]}

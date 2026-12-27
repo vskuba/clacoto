@@ -48,6 +48,16 @@ def test_model_cached_and_refresh_delegate(monkeypatch):
     assert calls == ['7d']
 
 
+
+def test_fresh_jobs_and_tokens_readers_delegate_without_the_model(monkeypatch):
+    """The two cheap dashboard readers hit the store collectors directly, not the model."""
+    import clacoto.job_.job_stats as job_stats
+    import clacoto.token_.token_stats as token_stats
+    monkeypatch.setattr(job_stats, 'job_stats_collect', lambda: {'a/j': {'name': 'j'}})
+    monkeypatch.setattr(token_stats, 'token_stats_collect', lambda: [{'name': 'a'}])
+    assert clacoto_report.clacoto_report_jobs() == {'a/j': {'name': 'j'}}
+    assert clacoto_report.clacoto_report_tokens() == [{'name': 'a'}]
+
 def test_schema_version_matches_the_model_shape():
     """The published schema version equals the version a built model carries."""
     import clacoto.tool_.tool_stats as core

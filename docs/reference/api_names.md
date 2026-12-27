@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **30**.
+API level: **31**.
 
 | Name | Address |
 |---|---|
@@ -35,6 +35,7 @@ API level: **30**.
 | `clacoto_report_action` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_actions` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_default_interval` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_jobs` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_live_example` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_memory_edit` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_memory_forget` | `clacoto.clacoto.clacoto_report` |
@@ -53,6 +54,7 @@ API level: **30**.
 | `clacoto_report_sections_order_default` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_slots_set` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_summary` | `clacoto.clacoto.clacoto_report` |
+| `clacoto_report_tokens` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_usage_apply` | `clacoto.clacoto.clacoto_report` |
 | `CLACOTO_RETRO_ASK` | `clacoto.clacoto.clacoto_retro` |
 | `CLACOTO_RETRO_KEYS` | `clacoto.clacoto.clacoto_retro` |
@@ -196,5 +198,5 @@ API level: **30**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          09b02f31
+page          3cdac7db
 -->

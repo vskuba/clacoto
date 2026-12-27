@@ -57,7 +57,14 @@ service/timer, `state` = running/waiting/stopped/failed/unknown, `since` = unix 
 last state change or null). The service records come from `clacoto.services`; all declared units
 are asked in one `systemctl --user show` call with a five-second ceiling and a machine without
 systemd answers `unknown`, never an error. The collector is `tool_stats_plugins`
-(`tool_stats_plugins_collect`). `days` are
+(`tool_stats_plugins_collect`). `meta.jobs` is keyed by `owner/name` and carries every job's `owner`, `name`, `title`,
+`schedule`, `timeout`, `next_due`, `running`, `last_start`, `last_status`, `last_seconds`,
+`last_summary`, `failing` and `runs` (the last 50 runs with `start`, `seconds`, `status`,
+`summary`); it comes from `job_stats` (`job_stats_collect`). `meta.tokens` is the token list
+from `token_stats` (`token_stats_collect`), sorted by name, with `name`, `rights`, `created`
+and `last_used` — never the stored hash. The dashboard reads either list fresh, without
+rebuilding the whole model, through `clacoto_report_jobs()` and `clacoto_report_tokens()`.
+`days` are
 the ordered day labels; `hours` are the ordered local hour slots (`YYYY-MM-DDTHH`,
 `TOOL_STATS_HOUR_BUCKETS` = 48 of them). An `Nd` selection is N dates with today, its
 previous one the N dates before. A rolling `24h` selection reads the last 24; inside a
@@ -131,7 +138,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stats_r
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          af0d8f7d
+page          e58c81d3
 tool_stats_base 99baa6e6
 tool_stats_plugins 15f61fa2
 -->

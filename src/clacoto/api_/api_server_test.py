@@ -287,15 +287,6 @@ def test_jobs_loop_failure_is_reported_once_and_clears_after_recovery(tmp_path, 
         thread.join(timeout=5)
 
 
-def _wait_part(context, part, failed, timeout=3.0):
-    """Wait until one context part has the requested failure state."""
-    limit = time.monotonic() + timeout
-    while time.monotonic() < limit:
-        if (part in context.failed) is failed:
-            return
-        time.sleep(0.005)
-    raise AssertionError((part, failed, dict(context.failed)))
-
 def test_context_can_be_constructed_without_starting_a_listener():
     """The context validates its table and answers the clock; port 0 does not bind here."""
     context = ApiContext(port=0, now=lambda: 123.0)
@@ -336,6 +327,16 @@ def _token(rights='events,jobs', name='api'):
     answer = token_issue_add(name, rights=rights)
     assert answer.get('ok'), answer
     return answer['token']
+
+
+def _wait_part(context, part, failed, timeout=3.0):
+    """Wait until one context part has the requested failure state."""
+    limit = time.monotonic() + timeout
+    while time.monotonic() < limit:
+        if (part in context.failed) is failed:
+            return
+        time.sleep(0.005)
+    raise AssertionError((part, failed, dict(context.failed)))
 
 
 def _note(**changes):

@@ -222,6 +222,10 @@ _LINT_API_LEVELS = {
         'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_remember',
         'clacoto.hook_.claude_hook.claude_hook_policy:claude_hook_policy_spot',
     ),
+    31: (
+        'clacoto.clacoto.clacoto_report:clacoto_report_jobs',
+        'clacoto.clacoto.clacoto_report:clacoto_report_tokens',
+    ),
 }
 
 def _lint_imported_frozen_names(root):

@@ -9,9 +9,25 @@ import sys
 from clacoto.token_.token_issue import (token_issue_addon_drop, token_issue_addon_issue, token_issue_addon_path,
                                         token_issue_addon_reconcile, token_issue_add, token_issue_drop,
                                         token_issue_list)
+from clacoto.token_.token_stats import token_stats_collect
 from clacoto.token_.token_store import (token_store_path, token_store_read, token_store_touch,
                                         token_store_update)
 
+
+
+def test_token_stats_lists_only_the_four_public_fields_in_name_order(tmp_path):
+    """The stats list has name, rights, created and last_used; no hash ever leaves the store."""
+    target = tmp_path / 'state' / 'tokens.json'
+    assert token_issue_add('zeta', rights='events', path=str(target), now=20.0, token='z')['ok']
+    assert token_issue_add('alpha', rights='events,jobs', path=str(target), now=10.0,
+                           token='a')['ok']
+    rows = token_stats_collect(str(target))
+    assert [row['name'] for row in rows] == ['alpha', 'zeta']
+    assert rows[0] == {'name': 'alpha', 'rights': ['events', 'jobs'], 'created': 10.0,
+                       'last_used': 0.0}
+    assert all(set(row) == {'name', 'rights', 'created', 'last_used'} for row in rows)
+    assert token_store_read(target)['alpha']['sha256'] not in str(rows)
+    assert token_stats_collect(str(tmp_path / 'missing' / 'tokens.json')) == []
 
 def test_token_issue_add_stores_record_fields_and_never_the_plaintext(tmp_path):
     """The record carries name, SHA-256, rights, created, last_used; the store has no token."""

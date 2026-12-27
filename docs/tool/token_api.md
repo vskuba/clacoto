@@ -93,7 +93,11 @@ missed. The child starts in HOME and gets a clean environment without any token.
 definition, `job_schedule` parses the three forms and computes the next start, `job_scheduler`
 owns the service clock and the one-run-per-job rule, `job_runner` executes the command with a
 clean environment (PATH, HOME, LANG, LC_ALL, TZ; no token variable), lower priority and a
-bounded output tail, and `job_stats` builds the `meta.jobs` map keyed by `owner/name`.
+bounded output tail, and `job_stats` builds the `meta.jobs` map keyed by `owner/name` with the
+definition, `next_due`, the stored `running` flag, the last run's `last_start`, `last_status`,
+`last_seconds`, `last_summary`, `failing` and the last 50 runs. `token_stats` builds the
+`meta.tokens` list (name, rights, created, last_used; never a hash). The dashboard reads both
+fresh through `clacoto_report_jobs()` and `clacoto_report_tokens()` without rebuilding the model.
 
 The script's answer is the LAST non-empty line of its stdout: one JSON object `{"status": "ok" |
 "nothing" | "failed", "summary": text up to 300, "events": [event objects up to 20]}`. Stderr
@@ -131,7 +135,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c79438d7
+page          f237673e
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
@@ -139,13 +143,14 @@ api_server    ba239a36  unverified
 job_runner    9979086d  unverified
 job_schedule  0597ec96  unverified
 job_scheduler cd2e6fae  unverified
-job_stats     9b54e4d8  unverified
-job_store     fa9a861e  unverified
+job_stats     ae071eaf  unverified
+job_store     46c06a8a  unverified
 job_validate  7e3f61c9  unverified
 service       1b219212  unverified
 token         9801810d  unverified
 token_filter  c3406596  unverified
 token_issue   9cd6a9ea  unverified
 token_right   96715c9a  unverified
+token_stats   0aabb37a  unverified
 token_store   80305161  unverified
 -->

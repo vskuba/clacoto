@@ -7,6 +7,7 @@ import threading
 import time
 
 from clacoto.job_.job_scheduler import JobScheduler
+from clacoto.job_.job_stats import job_stats_collect
 from clacoto.job_.job_store import job_store_read, job_store_update
 
 
@@ -128,6 +129,31 @@ def test_third_due_job_waits_and_starts_oldest_due_first(tmp_path):
     _wait_gone(scheduler, name='late')
     assert sorted(entered) == ['early', 'late', 'middle']
 
+
+
+def test_running_flag_is_true_while_the_job_runs_and_false_after(tmp_path):
+    """The store and the stats card show a run in flight, then clear the flag when it ends."""
+    path = tmp_path / 'jobs.json'
+    _put(path, _job(next_due=100.0))
+    entered, release = threading.Event(), threading.Event()
+
+    def execute(job, now=None):
+        entered.set()
+        release.wait(3.0)
+        return {'start': 100.0, 'seconds': 0.0, 'status': 'ok', 'summary': 'fine',
+                'events': [], 'timed_out': False, 'failure_key': '', 'reason': ''}
+
+    scheduler = JobScheduler(now=lambda: 100.0, poll_s=0.01, store_path=str(path),
+                             execute=execute, apply_result=_no_apply,
+                             script_events=_no_script)
+    assert scheduler.tick() == [{'owner': 'owner', 'name': 'j'}]
+    assert entered.wait(3.0)
+    assert job_store_read(path)['owner']['j']['running'] is True
+    assert job_stats_collect(str(path))['owner/j']['running'] is True
+    release.set()
+    _wait_gone(scheduler)
+    assert job_store_read(path)['owner']['j']['running'] is False
+    assert job_stats_collect(str(path))['owner/j']['running'] is False
 
 def test_manual_run_uses_a_slot_and_refuses_when_two_jobs_are_running(tmp_path):
     """A manual run counts toward the two-job limit and is refused while both slots are busy."""
