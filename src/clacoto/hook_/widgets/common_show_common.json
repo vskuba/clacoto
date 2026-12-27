@@ -1,0 +1,7 @@
+{
+  "name": "recipe_show",
+  "kind": "show",
+  "does": "shows the found command chains",
+  "happened": "example: the agent was told",
+  "color": true
+}

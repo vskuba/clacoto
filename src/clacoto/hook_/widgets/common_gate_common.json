@@ -1,0 +1,7 @@
+{
+  "name": "find_first",
+  "kind": "gate",
+  "does": "search for a ready tool before writing code",
+  "happened": "example: the call was stopped",
+  "color": true
+}

@@ -1,0 +1,7 @@
+{
+  "name": "outcome_draft",
+  "kind": "record",
+  "does": "notes how a search ended",
+  "happened": "example: one entry was noted",
+  "color": true
+}

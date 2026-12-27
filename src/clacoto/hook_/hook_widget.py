@@ -22,7 +22,8 @@ _BADGES = {
 }
 
 
-def hook_widget_common(name: str, kind: str, does: str, happened: str) -> 'Widget':
+def hook_widget_common(name: str, kind: str, does: str, happened: str,
+                       state: str = '') -> 'Widget':
     """The common three-line widget of one hook, filled from its record.
 
     Search: common hook widget builder, widget for a hook without its own look
@@ -42,4 +43,5 @@ def hook_widget_common(name: str, kind: str, does: str, happened: str) -> 'Widge
     badge, tone = _BADGES.get(str(kind or ''), _BADGES['record'])
     shown_name = str(name or '').upper().replace('_', ' ').replace('-', ' ').strip() or '?'
     subject = str(does or '').strip() or shown_name
-    return widget_message(shown_name, badge, tone, subject, str(happened or ''))
+    return widget_message(shown_name, badge, tone, subject, str(happened or ''),
+                          state=str(state or ''))
