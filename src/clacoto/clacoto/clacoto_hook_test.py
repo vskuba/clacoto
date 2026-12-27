@@ -423,12 +423,6 @@ def test_widgets_off_block_records_the_short_line_not_the_full_reason(tmp_path, 
         [{'field': 'reason', 'text': 'STOP  [BLOCK]  "subject"'}]]
 
 
-def _plain(text):
-    """The terminal text without colours, for widget assertions."""
-    from clacoto.widget_.widget_terminal import _widget_terminal_plain
-    return _widget_terminal_plain(text)
-
-
 def test_common_widget_off_is_byte_for_byte_for_gate_show_and_record(fake, monkeypatch):
     """Widget off: the answer is exactly today's, for a gate, a show and a record."""
     _widgets_off(monkeypatch, [])
@@ -1574,6 +1568,12 @@ def test_run_with_passed_tables_names_only_the_caller_s_checks(tmp_path, monkeyp
     assert fake.calls == []
     assert outcome['ran'] == ['marker', 'greeter']
     assert set(outcome['timings']) == {'marker', 'greeter'}
+
+
+def _plain(text):
+    """The terminal text without colours, for widget assertions."""
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    return _widget_terminal_plain(text)
 
 
 def _widgets_off(monkeypatch, value, on_value=None):

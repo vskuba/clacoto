@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **32**.
+API level: **33**.
 
 | Name | Address |
 |---|---|
@@ -113,7 +113,11 @@ API level: **32**.
 | `clacoto_hook_main` | `clacoto.clacoto.clacoto_hook` |
 | `clacoto_hook_widgets_stage` | `clacoto.clacoto.clacoto_hook_widgets` |
 | `clacoto_hook_widgets_shown` | `clacoto.clacoto.clacoto_hook_widgets` |
+| `clacoto_hook_widgets_looks` | `clacoto.clacoto.clacoto_hook_widgets` |
 | `clacoto_hook_widgets_failure_format` | `clacoto.clacoto.clacoto_hook_widgets` |
+| `clacoto_hook_widget_on` | `clacoto.clacoto.clacoto_hook_widgets` |
+| `clacoto_hook_widget_stage` | `clacoto.clacoto.clacoto_hook_widgets` |
+| `hook_widget_common` | `clacoto.hook_.hook_widget` |
 | `clacoto_journal_append` | `clacoto.clacoto.clacoto_journal` |
 | `clacoto_journal_register` | `clacoto.clacoto.clacoto_journal` |
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |
@@ -200,5 +204,5 @@ API level: **32**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          54b00d50
+page          19ced92a
 -->

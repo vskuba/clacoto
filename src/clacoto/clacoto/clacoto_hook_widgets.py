@@ -93,12 +93,22 @@ def clacoto_hook_widget_stage(module: str, line: str, min_gap_s: float = 0) -> N
         pass
 
 
-def _clacoto_hook_widget_happened_take(module: str) -> str:
-    """The staged "what happened" line of one module, '' when the hook staged none."""
-    try:
-        return str(_CLACOTO_HOOK_WIDGETS_HAPPENED.pop(str(module or ''), '') or '')
-    except Exception:                                             # noqa: BLE001 — never break the event
-        return ''
+def clacoto_hook_widget_on(package: str, name: str, widget_on: bool = False) -> bool:
+    """Whether the hook's message is shown: the one rule for the dispatcher and the page.
+
+    The `hooks.widgets_off` list wins, then `hooks.widgets_on`, then the record's
+    `widget_on` declaration. A saved `hooks.widgets_off` of a person keeps its meaning.
+
+    Search: is a hook widget on, hook message switch, widgets on off rule
+    """
+    package, name = str(package or '').strip(), str(name or '').strip()
+    if package and name:
+        key = f'{package}/{name}'
+        if key in _clacoto_hook_widgets_off_set():
+            return False
+        if key in _clacoto_hook_widgets_on_set():
+            return True
+    return bool(widget_on)
 
 
 def clacoto_hook_widgets_human_texts(answer) -> list:
@@ -331,48 +341,11 @@ def clacoto_hook_widgets_looks() -> list:
     return out + _clacoto_hook_widgets_neutral_looks() if out else out
 
 
-def _clacoto_hook_widgets_neutral_looks() -> list:
-    """One neutral sample of the common widget per role: `package` is empty, it is no hook.
-
-    Every hook of a role may have a look of its own, and then no hook shows what the
-    common widget of that role is like; the page takes these rows for its `Default` entry.
-    """
-    rows = []
-    for kind in _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES:
-        sample = _clacoto_hook_widgets_common_sample(
-            'example_hook', {'kinds': {'': kind}, 'does': 'what the hook does'},
-            'what happened, one line')
-        if sample:
-            rows.append({'package': '', 'name': 'example', 'state': 'common', 'text': sample,
-                         'on': True, 'off_text': ''})
-    return rows
-
-
 _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES = {
     'gate': 'example: the call was stopped',
     'show': 'example: the agent was told',
     'record': 'example: one entry was noted',
 }
-
-
-def _clacoto_hook_widgets_common_sample(name: str, meta: dict, happened: str = '') -> str:
-    """One sample of the common widget for a hook without approved looks of its own.
-
-    Built from the record with a neutral example line of what happened, so the page
-    has a checkbox and `Show` for every registered hook. '' when the kind is unknown.
-    """
-    kinds = meta.get('kinds') or {}
-    kind = next(iter(kinds.values()), '')
-    if kind not in _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES:
-        return ''
-    try:
-        from clacoto.hook_.hook_widget import hook_widget_common          # noqa: PLC0415
-        from clacoto.widget_.widget_terminal import widget_terminal      # noqa: PLC0415
-        widget = hook_widget_common(name, kind, str(meta.get('does') or ''),
-                                    happened or _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES[kind])
-        return widget_terminal(widget)
-    except Exception:                                                   # noqa: BLE001 — no sample, no row
-        return ''
 
 
 def clacoto_hook_widgets_layer_version() -> str:
@@ -548,22 +521,6 @@ def _clacoto_hook_widgets_on_set() -> set:
     return _clacoto_hook_widgets_list_set('hooks.widgets_on')
 
 
-def clacoto_hook_widget_on(package: str, name: str, widget_on: bool = False) -> bool:
-    """Whether the hook's message is shown: the one rule for the dispatcher and the page.
-
-    The `hooks.widgets_off` list wins, then `hooks.widgets_on`, then the record's
-    `widget_on` declaration. A saved `hooks.widgets_off` of a person keeps its meaning.
-    """
-    package, name = str(package or '').strip(), str(name or '').strip()
-    if package and name:
-        key = f'{package}/{name}'
-        if key in _clacoto_hook_widgets_off_set():
-            return False
-        if key in _clacoto_hook_widgets_on_set():
-            return True
-    return bool(widget_on)
-
-
 def _clacoto_hook_widgets_manifest(root) -> tuple:
     """`(name, version)` of a plugin root manifest; empty strings when it cannot be read."""
     try:
@@ -688,3 +645,48 @@ def _clacoto_hook_widgets_enabled() -> bool:
     if os.environ.get('PYTEST_CURRENT_TEST') and not explicit:
         return False
     return True
+
+
+def _clacoto_hook_widget_happened_take(module: str) -> str:
+    """The staged "what happened" line of one module, '' when the hook staged none."""
+    try:
+        return str(_CLACOTO_HOOK_WIDGETS_HAPPENED.pop(str(module or ''), '') or '')
+    except Exception:                                             # noqa: BLE001 — never break the event
+        return ''
+
+
+def _clacoto_hook_widgets_neutral_looks() -> list:
+    """One neutral sample of the common widget per role: `package` is empty, it is no hook.
+
+    Every hook of a role may have a look of its own, and then no hook shows what the
+    common widget of that role is like; the page takes these rows for its `Default` entry.
+    """
+    rows = []
+    for kind in _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES:
+        sample = _clacoto_hook_widgets_common_sample(
+            'example_hook', {'kinds': {'': kind}, 'does': 'what the hook does'},
+            'what happened, one line')
+        if sample:
+            rows.append({'package': '', 'name': 'example', 'state': 'common', 'text': sample,
+                         'on': True, 'off_text': ''})
+    return rows
+
+
+def _clacoto_hook_widgets_common_sample(name: str, meta: dict, happened: str = '') -> str:
+    """One sample of the common widget for a hook without approved looks of its own.
+
+    Built from the record with a neutral example line of what happened, so the page
+    has a checkbox and `Show` for every registered hook. '' when the kind is unknown.
+    """
+    kinds = meta.get('kinds') or {}
+    kind = next(iter(kinds.values()), '')
+    if kind not in _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES:
+        return ''
+    try:
+        from clacoto.hook_.hook_widget import hook_widget_common          # noqa: PLC0415
+        from clacoto.widget_.widget_terminal import widget_terminal      # noqa: PLC0415
+        widget = hook_widget_common(name, kind, str(meta.get('does') or ''),
+                                    happened or _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES[kind])
+        return widget_terminal(widget)
+    except Exception:                                                   # noqa: BLE001 — no sample, no row
+        return ''

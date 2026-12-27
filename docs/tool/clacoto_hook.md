@@ -113,6 +113,6 @@ list; their `package` is empty and they are no hook. The statistics model carrie
 page          05d34e49
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 4a8ce53f
+clacoto_hook_widgets 784462ea
 hook_widget   fb582e19  unverified
 -->
