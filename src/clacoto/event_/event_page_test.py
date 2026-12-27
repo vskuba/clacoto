@@ -1,0 +1,122 @@
+"""The Events section: buckets and items read from the journal alone, one table per kind.
+
+Search: events section tests, events items newest first, events cap 2000, event.note record,
+events kind table, event record unchanged.
+"""
+from datetime import datetime
+
+from clacoto.event_.event_page import (EVENT_PAGE_ITEMS_CAP, EVENT_PAGE_RECORDS,
+                                       event_page_collect, event_page_record)
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET,
+                                           tool_stats_base_hour_key)
+
+
+def test_collect_reads_only_the_journal_and_buckets_by_area_level_project():
+    """Each journal row lands in its area/level; machine rows are ordinary journal rows and
+    their envelope project is the bucket; buckets count by area and by level."""
+    journal = [
+        _row(1_700_000_000.0, 'tests.home_write',
+             {'repo': 'clacoto', 'caller': 'precheck', 'count': 3, 'paths': ['~/.cache/x']}),
+        _row(1_700_000_100.0, 'deploy.release',
+             {'repo': 'clacoto', 'action': 'release', 'package': 'clacoto',
+              'version_from': '1.0', 'version_to': '1.1', 'result': 'checked'}),
+        _row(1_700_000_200.0, 'deploy.release',
+             {'repo': 'clacoto', 'action': 'rollback', 'package': 'clacoto',
+              'version_from': '1.1', 'version_to': '1.0', 'result': 'rolled_back'}),
+        _row(1_700_000_300.0, 'setting.set', {'key': 'theme', 'old': 'dark', 'new': 'light'}),
+        _row(1_700_000_400.0, 'machine.disk', {'repo': 'clacoto', 'free_gb': 0.5, 'need_gb': 2.0}),
+        _row(1_700_000_500.0, 'machine.oom',
+             {'name': 'python', 'pid': 7, 'limit': 'group', 'unit': 'app-foo.service', 'key': 'a'},
+             project=TOOL_STATS_HOST_BUCKET),
+        _row(1_700_000_600.0, 'machine.service',
+             {'unit': 'clacoto-gateway.service', 'state': 'failed', 'key': 'b'},
+             project=TOOL_STATS_LAYER_BUCKET),
+    ]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    (bucket,) = data.values()
+    assert bucket['clacoto'] == {'events': 4, 'events_bad': 2, 'events_warn': 1, 'events_info': 1,
+                                  'area_Tests': 1, 'area_Releases': 2, 'area_Disk': 1}
+    assert bucket[TOOL_STATS_LAYER_BUCKET] == {'events': 1, 'events_bad': 1,
+                                               'area_Services': 1}
+    assert bucket[TOOL_STATS_HOST_BUCKET] == {'events': 2, 'events_bad': 1, 'events_info': 1,
+                                              'area_Memory': 1, 'area_Settings': 1}
+    rows = list(items['events'].values())
+    assert [row['title'] for row in rows] == [
+        'clacoto-gateway.service failed',
+        'python was killed: app-foo.service reached the memory limit',
+        'the disk ran below its warning line',
+        'setting theme changed',
+        'rollback to clacoto 1.0',
+        'release clacoto 1.1 done',
+        'tests wrote into the real home: 3 writes']
+    assert rows[0]['at'] == datetime.fromtimestamp(rows[0]['t']).strftime('%Y-%m-%dT%H:%M')
+    assert rows[0]['area'] == 'Services' and rows[0]['level'] == 'bad'
+    assert rows[0]['detail'] == '' and rows[0]['project'] == TOOL_STATS_LAYER_BUCKET
+
+
+def test_a_setting_row_without_a_name_is_not_an_event():
+    """An old journal row cut to its size alone has nothing to tell."""
+    data, items = {}, {}
+    event_page_collect([_row(1_700_000_300.0, 'setting.set', {'truncated': True, 'bytes': 20000})],
+                       data, items)
+    assert not items.get('events') and not data
+
+
+def test_collect_caps_items_at_two_thousand_newest_first():
+    """`items.events` keeps at most 2000 rows, the newest first."""
+    journal = [_row(1_700_000_000.0 + i, 'setting.set', {'key': f'k{i}', 'old': '', 'new': 'x'})
+               for i in range(2100)]
+    data, items = {}, {}
+    event_page_collect(journal, data, items)
+    rows = list(items['events'].values())
+    assert len(rows) == EVENT_PAGE_ITEMS_CAP
+    assert rows[0]['t'] == 1_700_000_000.0 + 2099
+    assert rows[-1]['t'] == 1_700_000_000.0 + 100
+    assert all(rows[i]['t'] > rows[i + 1]['t'] for i in range(len(rows) - 1))
+
+
+def test_collect_hour_pass_uses_the_hour_bucket_key():
+    """The rolling-24 h pass buckets by hour, not by day."""
+    journal = [_row(1_700_000_000.0, 'setting.set', {'key': 'theme', 'old': '', 'new': 'light'})]
+    data, items = {}, {}
+    event_page_collect(journal, data, items, bucket_key=tool_stats_base_hour_key)
+    hour = tool_stats_base_hour_key(1_700_000_000.0)
+    assert list(data) == [hour]                     # the epoch's local hour bucket
+    assert data[hour][TOOL_STATS_HOST_BUCKET]['events'] == 1
+
+
+def test_event_page_table_has_the_old_kinds_and_event_note():
+    """One table: every old page kind plus `event.note`, each a function(payload, event)."""
+    assert set(EVENT_PAGE_RECORDS) == {
+        'tests.home_write', 'deploy.release', 'setting.set', 'machine.oom',
+        'machine.service', 'machine.disk', 'event.note'}
+    assert all(callable(one) for one in EVENT_PAGE_RECORDS.values())
+
+
+def test_event_note_record_takes_its_fields_and_keeps_html_as_text():
+    """A note declares area, level, title, detail and project; HTML stays plain text in the row."""
+    event = _row(1_700_000_000.0, 'event.note', {
+        'area': 'Files', 'level': 'warn', 'title': 'disk <full>', 'detail': '<b>one line</b>',
+        'project': 'clacoto', 'source': 'me'})
+    rec = event_page_record(event)
+    assert rec == {'t': 1_700_000_000.0, 'area': 'Files', 'level': 'warn', 'project': 'clacoto',
+                   'title': 'disk <full>', 'detail': '<b>one line</b>'}
+    data, items = {}, {}
+    event_page_collect([event], data, items)
+    item = next(iter(items['events'].values()))
+    assert item['area'] == 'Files' and item['level'] == 'warn'
+    assert item['title'] == 'disk <full>' and item['detail'] == '<b>one line</b>'
+    assert 'area_Files' in next(iter(data.values()))['clacoto']
+
+
+def test_event_note_without_a_time_or_bad_level_is_not_an_event():
+    """The page keeps only notes with a time and a level it knows."""
+    assert event_page_record(_row(0, 'event.note',
+                                  {'area': 'Files', 'level': 'warn', 'title': 'x'})) is None
+    assert event_page_record(_row(1.0, 'event.note',
+                                  {'area': 'Files', 'level': 'nope', 'title': 'x'})) is None
+
+
+def _row(t, kind, payload, cwd='', project=''):
+    return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}

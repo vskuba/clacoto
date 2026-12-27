@@ -2311,7 +2311,7 @@ def test_machine_events_sync_only_on_the_machine_wide_refresh(tmp_path, monkeypa
     """A filtered read never writes: the machine journal sync runs only when the machine-wide
     refresh turns `record_coverage` on."""
     calls = []
-    monkeypatch.setattr('clacoto.tool_.tool_stats.tool_stats_events_machine_sync',
+    monkeypatch.setattr('clacoto.tool_.tool_stats.event_machine_sync',
                         lambda **kw: calls.append(kw) or [])
     _model(tmp_path, journal_path=_write(tmp_path, 'j.jsonl', []))
     assert calls == []

@@ -414,7 +414,8 @@ def test_kinds_returns_a_fresh_copy():
                           'machine.oom', 'machine.service',
                           'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
                           'tests.home_write', 'tests.memory', 'tests.coverage', 'docs.unchanged',
-                          'lint.debt', 'lekalo14.check', 'setting.set', 'tests.slots.set'}
+                          'lint.debt', 'lekalo14.check', 'setting.set', 'tests.slots.set',
+                          'event.note'}
     assert kinds['find.miss']['human_fields'] == ('query', 'step', 'context')
     kinds['tool.run']['text_fields'] = ()
     assert clacoto_journal_kinds()['tool.run']['text_fields'] == ('name',)

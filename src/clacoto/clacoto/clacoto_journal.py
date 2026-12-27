@@ -225,6 +225,12 @@ CLACOTO_JOURNAL_KINDS = {
     # dashboard plugin copies assert the kind in their dependent suite; the settings facade
     # writes `setting.set`.
     'tests.slots.set': {'text_fields': ('repo', 'who', 'source', 'env_raw'), 'human_fields': ()},
+    # One note event declared by an add-on, service or script (`event_note`, `event_request`):
+    # the area, level, title, optional detail, project, time and who says it. The detail may run
+    # to 2000 chars, so this kind asks for a larger prose cap; every string still goes through
+    # the same secret scrub. The title and detail are people's words.
+    'event.note': {'text_fields': ('area', 'level', 'title', 'detail', 'project', 'source'),
+                   'human_fields': ('title', 'detail'), 'text_chars': 2000},
 }
 
 def clacoto_journal_register(record) -> bool:
@@ -435,7 +441,7 @@ def clacoto_journal_append(kind: str, payload: dict, *, session: str = '', proje
             cwd = str(cwd)
             origin = (_clacoto_journal_synthetic_origin_env()
                       or clacoto_journal_synthetic_origin(session, cwd))
-        clean, refused = _payload_clean(payload)
+        clean, refused = _payload_clean(payload, kind)
         status, issues = clacoto_journal_check(kind, clean)
         event = {'v': CLACOTO_JOURNAL_VERSION, 't': float(time.time() if ts is None else ts),
                  'kind': kind, 'session': session, 'project': str(project or '')[:CLACOTO_JOURNAL_PROJECT_CHARS],
@@ -916,31 +922,38 @@ def _segments(target: Path) -> list:
     return sorted(spots, key=lambda p: p.name)
 
 
-def _payload_clean(payload: dict):
+def _payload_clean(payload: dict, kind: str = ''):
     """The payload scrubbed for the journal: (cleaned copy, refused field names).
 
     Refused fields (the work's text) are dropped at the top level and named in the envelope;
-    every remaining string passes the one universal redactor and the prose cap.
+    every remaining string passes the one universal redactor and the prose cap. A kind's
+    policy may raise that cap for its own strings (`text_chars`), never lower the redaction.
     """
     refused = sorted(key for key in payload
                      if str(key).lower() in CLACOTO_JOURNAL_REFUSED_FIELDS)
     dropped = {key for key in payload if str(key).lower() in CLACOTO_JOURNAL_REFUSED_FIELDS}
-    clean = {key: _clean_value(value) for key, value in payload.items() if key not in dropped}
+    policy = CLACOTO_JOURNAL_KINDS.get(str(kind or ''), {})
+    try:
+        text_chars = max(1, int(policy.get('text_chars', CLACOTO_JOURNAL_TEXT_CHARS)))
+    except (TypeError, ValueError):
+        text_chars = CLACOTO_JOURNAL_TEXT_CHARS
+    clean = {key: _clean_value(value, text_chars) for key, value in payload.items()
+             if key not in dropped}
     return clean, refused
 
 
-def _clean_value(value):
+def _clean_value(value, text_chars: int = CLACOTO_JOURNAL_TEXT_CHARS):
     """One payload value: strings secret-scrubbed and capped, containers walked, the rest as is."""
     from clacoto_tools.logging_.logging_secret import logging_secret_clean
     if isinstance(value, str):
         text = logging_secret_clean(value)
-        if len(text) > CLACOTO_JOURNAL_TEXT_CHARS:
-            text = text[:CLACOTO_JOURNAL_TEXT_CHARS].rstrip() + CLACOTO_JOURNAL_ELLIPSIS
+        if len(text) > text_chars:
+            text = text[:text_chars].rstrip() + CLACOTO_JOURNAL_ELLIPSIS
         return text
     if isinstance(value, dict):
-        return {str(key): _clean_value(item) for key, item in value.items()}
+        return {str(key): _clean_value(item, text_chars) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_clean_value(item) for item in value]
+        return [_clean_value(item, text_chars) for item in value]
     return value
 
 

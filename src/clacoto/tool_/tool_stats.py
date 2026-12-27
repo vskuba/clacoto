@@ -74,7 +74,7 @@ from clacoto.tool_.tool_retro_signal import tool_retro_signal_all_records
 from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stats_tokens_collect
 from clacoto.tool_.tool_stats_recipes import TOOL_STATS_RECIPE_CANDIDATE_MIN
 from clacoto.tool_.tool_stats_time import tool_stats_time_collect  # noqa: F401 — test seam
-from clacoto.tool_.tool_stats_events import tool_stats_events_machine_sync
+from clacoto.event_.event_machine import event_machine_sync
 from clacoto.tool_.tool_stats_plugins import tool_stats_plugins_collect
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOST_BUCKET,
                                            TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LEGACY_BUCKET,
@@ -614,7 +614,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     journal_all = [clacoto_journal_normalize_row(one)
                    for one in clacoto_journal_load(journal_path, days=days)]
     if record_coverage:
-        machine_rows = tool_stats_events_machine_sync(journal_path=journal_path, now=now)
+        machine_rows = event_machine_sync(journal_path=journal_path, now=now)
         if machine_rows:
             journal_all = sorted(journal_all + machine_rows,
                                  key=lambda e: float(e.get('t') or 0))

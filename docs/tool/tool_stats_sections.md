@@ -220,7 +220,7 @@ left out, so equal faults add up, and a failed run without a list of faults is a
 
 ## 10. Events
 
-What happened to the machine and the project in the interval, in one place. `tool_stats_events_machine_sync`
+What happened to the machine and the project in the interval, in one place. `event_machine_sync`
 reads the system journal with `journalctl` — the kernel with `-k` and `--grep` for the `oom-kill:` reports
 and the disk trouble lines, the user journal filtered by the systemd message ids of "unit failed" and
 "restart scheduled" (named constants, never the English `MESSAGE` text) and by `USER_UNIT` in the installed
@@ -231,8 +231,10 @@ and the cursor loses nothing, and a second read writes no duplicate. The first r
 later reads start at the cursor. No `journalctl`, no user bus — silently nothing. The sync runs only on
 the machine-wide refresh (`record_coverage`); a filtered read is a pure read.
 
-`tool_stats_events` reads the journal alone: `tests.home_write`, `deploy.release`, `setting.set` and the
-`machine.*` rows, which name a process, never a command line (it may hold secrets).
+`event_page` reads the journal alone: `event.note`, `tests.home_write`, `deploy.release`, `setting.set`
+and the `machine.*` rows, which name a process, never a command line (it may hold secrets). A note
+declares its area, level, title, optional detail and project through `event_note`; other add-ons,
+services and scripts reach the same function from Python, the terminal or the HTTP door.
 
 Buckets count events by area (Tests, Memory, Disk, Services, Releases, Settings) and by level (bad: killed
 process, failed service, rollback, home write; warn: disk trouble; info: restarted service, release done,
@@ -281,8 +283,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          600ae3c5
-tool_stats_events d2f30d2b
+page          3f9f17bf
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d

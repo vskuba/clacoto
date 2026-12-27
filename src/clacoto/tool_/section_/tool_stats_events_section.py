@@ -4,7 +4,7 @@ Search: events stats section definition and collection.
 Documentation: stats_section
 """
 from clacoto.tool_.section_.tool_stats_section import StatsRun, _TILE_PLACE
-from clacoto.tool_.tool_stats_events import tool_stats_events_collect
+from clacoto.event_.event_page import event_page_collect
 
 
 def tool_stats_events_section_define(show_queries: bool) -> dict:
@@ -65,7 +65,7 @@ def tool_stats_events_section_collect(run: StatsRun) -> None:
     Search: collect events stats section, events report buckets.
     """
     if run.hourly:
-        tool_stats_events_collect(run.journal, run.data['events'],
+        event_page_collect(run.journal, run.data['events'],
                                   run.items['events'], bucket_key=run.bucket_key)
         return
-    tool_stats_events_collect(run.journal, run.data['events'], run.items['events'])
+    event_page_collect(run.journal, run.data['events'], run.items['events'])

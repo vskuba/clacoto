@@ -1,20 +1,19 @@
-"""The Events section: machine facts synced from a fake `journalctl` into the journal, buckets
-and items read from the journal alone.
+"""The machine read: facts synced from a fake `journalctl` into the journal once.
 
 Search: events section tests, fake journalctl machine events, OOM kill parse, service failure
-parse, machine sync cursor, deterministic event key, events items newest first, events cap 2000.
+parse, machine sync cursor, deterministic event key, machine journal read.
 """
 import json
-from datetime import datetime
 
 import pytest
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
-from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
-                                           tool_stats_base_hour_key)
-from clacoto.tool_.tool_stats_events import (
-    EVENTS_ITEMS_CAP, EVENTS_MESSAGE_UNIT_FAILED, EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED,
-    _events_installed_units, tool_stats_events_collect, tool_stats_events_machine_sync)
+from clacoto.event_.event_machine import (
+    EVENT_MACHINE_MESSAGE_UNIT_FAILED, EVENT_MACHINE_MESSAGE_UNIT_RESTART_SCHEDULED,
+    event_machine_installed_units, event_machine_sync)
+from clacoto.event_.event_page import event_page_collect
+from clacoto.tool_.tool_stats_base import (TOOL_STATS_HOST_BUCKET, TOOL_STATS_LAYER_BUCKET,
+                                           TOOL_STATS_OTHER_BUCKET)
 
 
 def test_kernel_oom_kill_names_the_process_pid_limit_and_unit(tmp_path):
@@ -119,14 +118,14 @@ def test_user_service_events_match_message_id_and_installed_unit(tmp_path):
     user = [
         _user_entry(1_700_000_000.0,
                     "clacoto-example.service: Failed with result 'exit-code'.",
-                    'clacoto-example.service', EVENTS_MESSAGE_UNIT_FAILED),
+                    'clacoto-example.service', EVENT_MACHINE_MESSAGE_UNIT_FAILED),
         _user_entry(1_700_000_001.0,
                     'clacoto-example.service: Scheduled restart job, restart counter is at 10.',
-                    'clacoto-example.service', EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED),
+                    'clacoto-example.service', EVENT_MACHINE_MESSAGE_UNIT_RESTART_SCHEDULED),
         _user_entry(1_700_000_002.0, 'clacoto-example.service: Started',
                     'clacoto-example.service', '39f53479d3a045ac8e11786248231fbf'),
         _user_entry(1_700_000_003.0, "other.service: Failed with result 'exit-code'.",
-                    'other.service', EVENTS_MESSAGE_UNIT_FAILED),
+                    'other.service', EVENT_MACHINE_MESSAGE_UNIT_FAILED),
         _user_entry(1_700_000_004.0, 'Failed to start clacoto-example.service.',
                     'clacoto-example.service', ''),
     ]
@@ -147,8 +146,8 @@ def test_user_read_asks_journalctl_by_message_id_and_installed_units(tmp_path):
     calls = []
     _sync(tmp_path, [], [], calls, units={'clacoto-example.service'})
     user = next(argv for argv in calls if '--user' in argv)
-    assert f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_FAILED}' in user
-    assert f'MESSAGE_ID={EVENTS_MESSAGE_UNIT_RESTART_SCHEDULED}' in user
+    assert f'MESSAGE_ID={EVENT_MACHINE_MESSAGE_UNIT_FAILED}' in user
+    assert f'MESSAGE_ID={EVENT_MACHINE_MESSAGE_UNIT_RESTART_SCHEDULED}' in user
     assert 'USER_UNIT=clacoto-example.service' in user
     assert '-n' not in user
 
@@ -162,7 +161,7 @@ def test_installed_units_come_from_the_user_unit_directory(tmp_path, monkeypatch
     for name in ('clacoto-example.service', 'ds-watch.service'):
         (unit_dir / name).write_text('[Unit]\n', encoding='utf-8')
     monkeypatch.setenv('XDG_CONFIG_HOME', str(config))
-    assert {'clacoto-example.service', 'ds-watch.service'} <= _events_installed_units()
+    assert {'clacoto-example.service', 'ds-watch.service'} <= event_machine_installed_units()
 
 
 def test_the_cursor_is_the_end_of_the_interval_not_the_last_event(tmp_path):
@@ -213,22 +212,22 @@ def test_a_kill_between_the_write_and_the_cursor_loses_nothing_and_duplicates_no
         tmp_path, monkeypatch):
     """A build killed after the journal write and before the cursor save leaves the row but
     no cursor; the next build finds its key, writes nothing and still saves the cursor."""
-    import clacoto.tool_.tool_stats_events as events
+    import clacoto.event_.event_machine as events
     kernel = [_entry(1_700_000_000.0,
                      'oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,'
                      'mems_allowed=0,global_oom,task_memcg=/,task=node,pid=55,uid=1000')]
-    real_save = events._events_machine_cursor_save
+    real_save = events._event_machine_cursor_save
 
     def crash(cache, since):
         raise RuntimeError('killed before the cursor')
 
-    monkeypatch.setattr(events, '_events_machine_cursor_save', crash)
+    monkeypatch.setattr(events, '_event_machine_cursor_save', crash)
     with pytest.raises(RuntimeError):
         _sync(tmp_path, kernel, [])
     assert not (tmp_path / 'cache.json').exists()
     assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'),
                                     kind='machine.oom')) == 1
-    monkeypatch.setattr(events, '_events_machine_cursor_save', real_save)
+    monkeypatch.setattr(events, '_event_machine_cursor_save', real_save)
     written = _sync(tmp_path, kernel, [], now=1_700_000_200.0)
     assert written == []
     assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'),
@@ -240,88 +239,10 @@ def test_no_journalctl_is_silently_nothing(tmp_path):
     """A missing `journalctl` or a silent user bus yields no events, no error."""
     def run(argv, timeout=10):
         raise FileNotFoundError('journalctl')
-    assert tool_stats_events_machine_sync(journal_path=str(tmp_path / 'journal.jsonl'),
-                                          cache_path=str(tmp_path / 'cache.json'), run=run,
-                                          now=1_700_000_100.0, since=1_700_000_000.0,
-                                          units=set()) == []
-
-
-def test_collect_reads_only_the_journal_and_buckets_by_area_level_project():
-    """Each journal row lands in its area/level; machine rows are ordinary journal rows and
-    their envelope project is the bucket; buckets count by area and by level."""
-    journal = [
-        _row(1_700_000_000.0, 'tests.home_write',
-             {'repo': 'clacoto', 'caller': 'precheck', 'count': 3, 'paths': ['~/.cache/x']}),
-        _row(1_700_000_100.0, 'deploy.release',
-             {'repo': 'clacoto', 'action': 'release', 'package': 'clacoto',
-              'version_from': '1.0', 'version_to': '1.1', 'result': 'checked'}),
-        _row(1_700_000_200.0, 'deploy.release',
-             {'repo': 'clacoto', 'action': 'rollback', 'package': 'clacoto',
-              'version_from': '1.1', 'version_to': '1.0', 'result': 'rolled_back'}),
-        _row(1_700_000_300.0, 'setting.set', {'key': 'theme', 'old': 'dark', 'new': 'light'}),
-        _row(1_700_000_400.0, 'machine.disk', {'repo': 'clacoto', 'free_gb': 0.5, 'need_gb': 2.0}),
-        _row(1_700_000_500.0, 'machine.oom',
-             {'name': 'python', 'pid': 7, 'limit': 'group', 'unit': 'app-foo.service', 'key': 'a'},
-             project=TOOL_STATS_HOST_BUCKET),
-        _row(1_700_000_600.0, 'machine.service',
-             {'unit': 'clacoto-gateway.service', 'state': 'failed', 'key': 'b'},
-             project=TOOL_STATS_LAYER_BUCKET),
-    ]
-    data, items = {}, {}
-    tool_stats_events_collect(journal, data, items)
-    (bucket,) = data.values()
-    assert bucket['clacoto'] == {'events': 4, 'events_bad': 2, 'events_warn': 1, 'events_info': 1,
-                                  'area_Tests': 1, 'area_Releases': 2, 'area_Disk': 1}
-    assert bucket[TOOL_STATS_LAYER_BUCKET] == {'events': 1, 'events_bad': 1,
-                                               'area_Services': 1}
-    assert bucket[TOOL_STATS_HOST_BUCKET] == {'events': 2, 'events_bad': 1, 'events_info': 1,
-                                              'area_Memory': 1, 'area_Settings': 1}
-    rows = list(items['events'].values())
-    assert [row['title'] for row in rows] == [
-        'clacoto-gateway.service failed',
-        'python was killed: app-foo.service reached the memory limit',
-        'the disk ran below its warning line',
-        'setting theme changed',
-        'rollback to clacoto 1.0',
-        'release clacoto 1.1 done',
-        'tests wrote into the real home: 3 writes']
-    assert rows[0]['at'] == datetime.fromtimestamp(rows[0]['t']).strftime('%Y-%m-%dT%H:%M')
-    assert rows[0]['area'] == 'Services' and rows[0]['level'] == 'bad'
-    assert rows[0]['detail'] == '' and rows[0]['project'] == TOOL_STATS_LAYER_BUCKET
-
-
-def test_a_setting_row_without_a_name_is_not_an_event():
-    """An old journal row cut to its size alone has nothing to tell."""
-    data, items = {}, {}
-    tool_stats_events_collect([_row(1_700_000_300.0, 'setting.set', {'truncated': True, 'bytes': 20000})], data, items)
-    assert not items.get('events') and not data
-
-
-def test_collect_caps_items_at_two_thousand_newest_first():
-    """`items.events` keeps at most 2000 rows, the newest first."""
-    journal = [_row(1_700_000_000.0 + i, 'setting.set', {'key': f'k{i}', 'old': '', 'new': 'x'})
-               for i in range(2100)]
-    data, items = {}, {}
-    tool_stats_events_collect(journal, data, items)
-    rows = list(items['events'].values())
-    assert len(rows) == EVENTS_ITEMS_CAP
-    assert rows[0]['t'] == 1_700_000_000.0 + 2099
-    assert rows[-1]['t'] == 1_700_000_000.0 + 100
-    assert all(rows[i]['t'] > rows[i + 1]['t'] for i in range(len(rows) - 1))
-
-
-def test_collect_hour_pass_uses_the_hour_bucket_key():
-    """The rolling-24 h pass buckets by hour, not by day."""
-    journal = [_row(1_700_000_000.0, 'setting.set', {'key': 'theme', 'old': '', 'new': 'light'})]
-    data, items = {}, {}
-    tool_stats_events_collect(journal, data, items, bucket_key=tool_stats_base_hour_key)
-    hour = tool_stats_base_hour_key(1_700_000_000.0)
-    assert list(data) == [hour]                     # the epoch's local hour bucket
-    assert data[hour][TOOL_STATS_HOST_BUCKET]['events'] == 1
-
-
-def _row(t, kind, payload, cwd='', project=''):
-    return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}
+    assert event_machine_sync(journal_path=str(tmp_path / 'journal.jsonl'),
+                              cache_path=str(tmp_path / 'cache.json'), run=run,
+                              now=1_700_000_100.0, since=1_700_000_000.0,
+                              units=set()) == []
 
 
 def _entry(t: float, message: str, **fields) -> dict:
@@ -354,10 +275,10 @@ def _fake_journalctl(kernel: list, user: list, calls: list = None):
 def _sync(tmp_path, kernel, user, calls=None, now=1_700_000_100.0, since=1_700_000_000.0,
           units=set()):
     """One machine sync against the temp journal and temp cache."""
-    return tool_stats_events_machine_sync(journal_path=str(tmp_path / 'journal.jsonl'),
-                                          cache_path=str(tmp_path / 'cache.json'),
-                                          run=_fake_journalctl(kernel, user, calls),
-                                          now=now, since=since, units=units)
+    return event_machine_sync(journal_path=str(tmp_path / 'journal.jsonl'),
+                              cache_path=str(tmp_path / 'cache.json'),
+                              run=_fake_journalctl(kernel, user, calls),
+                              now=now, since=since, units=units)
 
 
 def _payload(row):
@@ -369,5 +290,5 @@ def _section(tmp_path):
     """The section collect over the temp journal alone (no journalctl)."""
     journal = clacoto_journal_load(str(tmp_path / 'journal.jsonl'))
     data, items = {}, {}
-    tool_stats_events_collect(journal, data, items)
+    event_page_collect(journal, data, items)
     return data, items

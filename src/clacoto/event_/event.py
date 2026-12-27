@@ -375,4 +375,19 @@ EVENTS = [
             EventField('tools', 'list', required=True),
         ),
     ),
+    EventRecord(
+        kind='event.note',
+        meaning='One note event from an add-on, service or script: area, level, title, '
+                'detail, project, time and source.',
+        version=1,
+        fields=(
+            EventField('area', 'str', required=True),
+            EventField('level', 'str', required=True, allowed=('info', 'warn', 'bad')),
+            EventField('title', 'str', required=True),
+            EventField('detail', 'str'),
+            EventField('project', 'str'),
+            EventField('t', 'number'),
+            EventField('source', 'str'),
+        ),
+    ),
 ]
