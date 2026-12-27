@@ -25,6 +25,7 @@ terminal looks of the hooks and the bounded record of what they really printed a
 | show the registered targets | `python -m clacoto.clacoto.clacoto_hook -h` |
 | per-check milliseconds on stderr | `CLACOTO_HOOK_TIMING=1 …` (off: `=0`) |
 | the newest printed text of every registered hook | `clacoto_hook_widgets_shown()` |
+| the approved looks of every registered hook | `clacoto_hook_widgets_looks()` |
 
 `clacoto_hook_main(argv=None, checks=None, events=None, target_env='', timeouts=None)` is the
 public entry an extension calls with its own tables; `clacoto_hook_run(event, matcher, data,
@@ -58,6 +59,19 @@ declared samples against installed renderers. `CLACOTO_HOOK_WIDGETS_BLESS=1` reg
 speaking `.ans` after an approved change; the real output record lives under
 `~/.cache/clacoto/hook_widgets/` and is skipped for probes/tests.
 
+The setting `hooks.widgets_off` lists `package/hook` names whose message the person
+does not see (default: `clacoto/retro_out`). The dispatcher takes only the
+person-only `systemMessage` out of such an answer — `decision`,
+`permissionDecisionReason`, `additionalContext`, `updatedInput` and a `Stop`
+`reason` (which the person and the agent both see) stay, a failure message
+always stays, and a hidden message is not recorded as printed. The hook still
+works for the agent. `clacoto_hook_widgets_shown()` returns the newest printed
+text of every registered hook and `clacoto_hook_widgets_looks()` the approved
+looks from the package's own `widgets` folders (longest registered name first,
+`silent`, `failure` and empty looks left out); both rows carry `on`, whether the
+widget is on, and the statistics model carries them as the hooks section's
+`hook_widgets` and `hook_looks` items.
+
 ## 4. Known problems
 
 1. **A hook looks silent although it ran** — unknown target, unparsable stdin, a non-object
@@ -79,8 +93,8 @@ speaking `.ans` after an approved change; the real output record lives under
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a9e1b684
+page          c12387b6
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 683f5ab6
+clacoto_hook_widgets 0c74cd6c
 -->

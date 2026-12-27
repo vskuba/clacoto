@@ -89,7 +89,11 @@ and the three lines in `systemMessage`; a `PostToolUse` puts the full text in
 puts the three lines, a blank line, then the dim details in `reason`, and the full text in
 `additionalContext`. The agent text stays complete: every command, valve name and file is
 carried word for word. A new hook must use the shared answer function — the
-`.lekalo14/widget.yaml` pattern `hook_answer_shared` says so.
+`.lekalo14/widget.yaml` pattern `hook_answer_shared` says so. The dispatcher
+may switch a hook's message to the person off (`hooks.widgets_off`): only the
+person-only `systemMessage` goes out of the answer, the fields the agent needs
+stay, and a failure message always shows — the `Stop` `reason` above is the
+one field both sides read, so it stays too.
 
 ## 5. Known problems
 
@@ -103,7 +107,7 @@ carried word for word. A new hook must use the shared answer function — the
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4efedbf8
+page          52fa64cc
 widget        edebaf2e  unverified
 widget_message 941b4864  unverified
 widget_plain  246fec95  unverified
