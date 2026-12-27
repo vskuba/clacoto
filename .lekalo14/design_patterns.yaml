@@ -111,6 +111,7 @@ jobs:
   kind: scheduler
   patterns:
     - store_job
+    - job_record
     - job_schedule_parser
     - job_validate_definition
     - job_scheduler_clock

@@ -41,6 +41,13 @@ job_runner_execute:
               "def job_runner_parse_answer(output: bytes) -> dict:"]
 
 
+job_record:
+  description: One frozen job declaration and the discovery of clacoto.jobs records
+  files: "src/clacoto/job_/job_record.py"
+  code:
+    contain: ["class JobRecord:", "def job_record_discover(*, with_owners: bool = False) -> dict:"]
+
+
 job_store_owner:
   description: Nobody but the job store names the jobs.json file, all others ask the store
   files: "src/clacoto/**/*.py"
