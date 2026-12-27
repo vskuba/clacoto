@@ -12,7 +12,7 @@ The core runs one long-lived service (`clacoto.api_.api_server`) that owns the p
 the loopback interface. A token is a named secret with rights; the token store keeps only its
 SHA-256. The Events page has one ingress: `POST /api/events`, used by scripts, add-ons and
 the core's own events. Jobs register a command and schedule through the same service, which
-runs them one at a time, keeps their last runs and sends the events they report.
+runs at most two at a time, keeps their last runs and sends the events they report.
 
 ## 2. Commands
 
@@ -82,10 +82,11 @@ one now. The body fields are `name`, `title`, `command` (a list of texts; the fi
 absolute path of an existing executable owned by you or root and not writable by group or
 others; no
 shell), `schedule` (`every 5 min`, `every 2 h`, `daily 05:00`; absent means only on request)
-and `timeout` seconds (1-3600). The service schedules the jobs, never runs one job twice at
-once, makes up a missed start after sleep once, kills the whole process group at the timeout
-and runs at low priority. The child starts in HOME and gets a clean environment without any
-token.
+and `timeout` seconds (1-3600). The service schedules the jobs, runs at most two at once,
+never runs one job twice at once, makes up a missed start after sleep once, kills the whole
+process group at the timeout and runs at low priority. A due job with no free slot keeps its
+due time and waits for the next poll, oldest due first, without being lost or counted as
+missed. The child starts in HOME and gets a clean environment without any token.
 
 `job_store` is the only reader and writer of `~/.local/state/clacoto/jobs.json` (0600, folder
 0700, side lock, atomic replace), keyed by owner and job name; `job_validate` checks the
@@ -130,14 +131,14 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d78d3687
+page          c79438d7
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
 job_runner    9979086d  unverified
 job_schedule  0597ec96  unverified
-job_scheduler a67f445b  unverified
+job_scheduler cd2e6fae  unverified
 job_stats     9b54e4d8  unverified
 job_store     fa9a861e  unverified
 job_validate  7e3f61c9  unverified

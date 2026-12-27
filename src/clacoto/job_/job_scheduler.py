@@ -6,10 +6,12 @@ Documentation: token_api
 
 The scheduler lives in the API service process. Every poll it reads the job store and starts a
 due job when no run of that job is in flight; a due time that passed while the service slept or
-was stopped is made up ONCE and the next due time jumps to the next future occurrence. A job
-never has two runs at once, whether the start came from the schedule or from
-`POST /api/jobs/NAME/run`. A manual run does not move the schedule. The store remains the one
-holder of definitions, next due times, failure state and the last 50 runs.
+was stopped is made up ONCE and the next due time jumps to the next future occurrence. At most
+`JOB_SCHEDULER_RUNS_MAX` jobs run at once; a due job without a free place keeps its due time and
+waits for the next poll, oldest due first, without being lost or counted as missed. A job never
+has two runs at once, whether the start came from the schedule or from `POST /api/jobs/NAME/run`.
+A manual run does not move the schedule. The store remains the one holder of definitions, next
+due times, failure state and the last 50 runs.
 """
 import threading
 import time
@@ -18,6 +20,8 @@ from clacoto.job_.job_runner import (job_runner_apply_result, job_runner_apply_s
                                      job_runner_execute)
 from clacoto.job_.job_schedule import job_schedule_after_due, job_schedule_next
 from clacoto.job_.job_store import job_store_records, job_store_update
+
+JOB_SCHEDULER_RUNS_MAX = 2
 
 
 class JobScheduler:
@@ -70,13 +74,14 @@ class JobScheduler:
             thread.join(timeout=5.0)
 
     def tick(self) -> list:
-        """One scheduler pass: start each due job not already running; return started names.
+        """One scheduler pass: start due jobs up to the limit, oldest due first.
 
-        Search: scheduler tick, start due jobs once.
+        Search: scheduler tick, start due jobs once, job concurrency limit, waiting due job.
         """
         now = float(self._now())
         started = []
         records = job_store_records(self._store_path or '')
+        due_jobs = []
         for owner in sorted(records):
             jobs = records[owner]
             for name in sorted(jobs):
@@ -90,17 +95,22 @@ class JobScheduler:
                     continue
                 if float(due) > now:
                     continue
-                key = (owner, name)
-                with self._lock:
-                    if key in self._running:
-                        continue
-                    self._running[key] = job
-                if not self._advance_due(owner, name, now):
-                    with self._lock:
-                        self._running.pop(key, None)
+                due_jobs.append((float(due), owner, name, job))
+        due_jobs.sort(key=lambda one: (one[0], one[1], one[2]))
+        for _due, owner, name, job in due_jobs:
+            key = (owner, name)
+            with self._lock:
+                if key in self._running:
                     continue
-                self._launch(key, job)
-                started.append({'owner': owner, 'name': name})
+                if len(self._running) >= JOB_SCHEDULER_RUNS_MAX:
+                    break
+                self._running[key] = job
+            if not self._advance_due(owner, name, now):
+                with self._lock:
+                    self._running.pop(key, None)
+                continue
+            self._launch(key, job)
+            started.append({'owner': owner, 'name': name})
         return started
 
     def run_now(self, owner: str, name: str) -> dict:
@@ -120,6 +130,8 @@ class JobScheduler:
         with self._lock:
             if key in self._running:
                 return {'ok': False, 'status': 409, 'error': 'job is already running'}
+            if len(self._running) >= JOB_SCHEDULER_RUNS_MAX:
+                return {'ok': False, 'status': 409, 'error': 'all job slots are busy'}
             self._running[key] = job
         self._launch(key, job)
         return {'ok': True, 'status': 202, 'error': ''}

@@ -1,7 +1,7 @@
-"""Scheduler tests: missed start once, restart, clock moved back, no two runs, manual run.
+"""Scheduler tests: missed start once, restart, clock moved back, run limit, manual run.
 
 Search: job scheduler tests, missed job start once, job restart, clock moved back job,
-two runs at once job, manual job run does not move schedule.
+two runs at once job, job concurrency limit, oldest due job first, manual job run.
 """
 import threading
 import time
@@ -95,6 +95,66 @@ def test_never_two_runs_at_once_and_manual_run_conflicts(tmp_path):
     _wait_gone(scheduler)
     assert starts == ['j']
 
+
+def test_third_due_job_waits_and_starts_oldest_due_first(tmp_path):
+    """Two due jobs start; a third waits without losing or moving its due time, then starts."""
+    path = tmp_path / 'jobs.json'
+    for name, due in (('late', 300.0), ('early', 100.0), ('middle', 200.0)):
+        _put(path, _job(name=name, next_due=due))
+    entered = []
+    release = threading.Event()
+
+    def execute(job, now=None):
+        entered.append(job['name'])
+        assert release.wait(timeout=5.0)
+        return {'start': 400.0, 'seconds': 0.0, 'status': 'ok', 'summary': 'fine',
+                'events': [], 'timed_out': False, 'failure_key': '', 'reason': ''}
+
+    scheduler = JobScheduler(now=lambda: 400.0, poll_s=0.01, store_path=str(path),
+                             execute=execute, apply_result=_no_apply,
+                             script_events=_no_script)
+    started = scheduler.tick()
+    assert [one['name'] for one in started] == ['early', 'middle']
+    limit = time.time() + 5.0
+    while len(entered) < 2 and time.time() < limit:
+        time.sleep(0.005)
+    assert entered == ['early', 'middle']
+    assert scheduler.tick() == []
+    assert job_store_read(path)['owner']['late']['next_due'] == 300.0
+    release.set()
+    _wait_gone(scheduler, name='early')
+    _wait_gone(scheduler, name='middle')
+    assert scheduler.tick() == [{'owner': 'owner', 'name': 'late'}]
+    _wait_gone(scheduler, name='late')
+    assert sorted(entered) == ['early', 'late', 'middle']
+
+
+def test_manual_run_uses_a_slot_and_refuses_when_two_jobs_are_running(tmp_path):
+    """A manual run counts toward the two-job limit and is refused while both slots are busy."""
+    path = tmp_path / 'jobs.json'
+    _put(path, _job(name='one', schedule='', next_due=None, created=1.0))
+    _put(path, _job(name='two', schedule='', next_due=None, created=2.0))
+    _put(path, _job(name='three', schedule='', next_due=None, created=3.0))
+    release = threading.Event()
+
+    def execute(job, now=None):
+        assert release.wait(timeout=5.0)
+        return {'start': 100.0, 'seconds': 0.0, 'status': 'ok', 'summary': 'fine',
+                'events': [], 'timed_out': False, 'failure_key': '', 'reason': ''}
+
+    scheduler = JobScheduler(now=lambda: 100.0, poll_s=0.01, store_path=str(path),
+                             execute=execute, apply_result=_no_apply,
+                             script_events=_no_script)
+    assert scheduler.run_now('owner', 'one')['status'] == 202
+    assert scheduler.run_now('owner', 'two')['status'] == 202
+    refused = scheduler.run_now('owner', 'three')
+    assert refused['ok'] is False and refused['status'] == 409
+    assert scheduler.running('owner', 'three') is False
+    release.set()
+    _wait_gone(scheduler, name='one')
+    _wait_gone(scheduler, name='two')
+    assert scheduler.run_now('owner', 'three')['status'] == 202
+    _wait_gone(scheduler, name='three')
 
 def test_manual_run_does_not_move_the_schedule_and_drop_removes_the_job(tmp_path):
     """Checks manual run does not move the schedule and drop removes the job."""
