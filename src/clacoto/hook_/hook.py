@@ -31,7 +31,9 @@ HOOKS = [
         run='clacoto.hook_.claude_hook.claude_hook_find_first:claude_hook_find_first',
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash'),
         budget_ms=100, valve='CLAUDE_HOOK_FIND_FIRST_PASS',
-        asks='ask the search before acting', follow='search'),
+        asks='ask the search before acting', follow='search',
+        does='search for a ready tool before writing code', widget_on=True
+    ),
         # not `cancel_once`: this hook holds until the search happens, the second
         # attempt does not pass — its deny is a plain deny, every time
     HookRecord(
@@ -39,13 +41,17 @@ HOOKS = [
         run='clacoto.hook_.claude_hook.claude_hook_tool_exists_check:claude_hook_tool_exists_check',
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
         budget_ms=100, cancel_once=True, valve='CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS',
-        asks='search the tool exists before writing one', follow='search'),
+        asks='search the tool exists before writing one', follow='search',
+        does='finds a ready tool with the same job'
+    ),
     HookRecord(
         name='tool_shadow', events=('PreToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_tool_shadow:claude_hook_tool_shadow',
         tools=('Write', 'Edit', 'MultiEdit', 'NotebookEdit'),
         budget_ms=100, cancel_once=True, valve='CLAUDE_HOOK_TOOL_SHADOW_PASS',
-        asks='search the shadowed name first', follow='search'),
+        asks='search the shadowed name first', follow='search',
+        does='finds a tool with the same name'
+    ),
     # PreToolUse on Bash — the Bash hooks. The incident of 19.12: one card's
     # `rm -rf /tmp/clacoto-tests-sandbox-*` killed the live test roots of three others.
     # The hook speaks first in the Bash row — before a command with a destructive target
@@ -54,55 +60,75 @@ HOOKS = [
         name='shared_tmp', events=('PreToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_shared_tmp:claude_hook_shared_tmp',
         tools=('Bash',), budget_ms=100, valve='CLAUDE_HOOK_SHARED_TMP_PASS',
-        asks='delete through the card own scratch only', follow='retry'),
+        asks='delete through the card own scratch only', follow='retry',
+        does='no deleting of foreign temporary files', widget_on=True
+    ),
     HookRecord(
         name='test_sandbox', events=('PreToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_test_sandbox:claude_hook_test_sandbox',
         tools=('Bash',), budget_ms=100, valve='CLAUDE_HOOK_TEST_SANDBOX_PASS',
-        asks='run the suite through the sandbox wrapper', follow='tests_sandbox'),
+        asks='run the suite through the sandbox wrapper', follow='tests_sandbox',
+        does='tests run only in the sandbox', widget_on=True
+    ),
     HookRecord(
         name='deploy', events=('PreToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_deploy:claude_hook_deploy',
         tools=('Bash',), budget_ms=100, valve='CLAUDE_HOOK_DEPLOY_PASS',
-        asks='integrate through the loop before landing', follow='deploy_integrate'),
+        asks='integrate through the loop before landing', follow='deploy_integrate',
+        does='no deploy with failed checks', widget_on=True
+    ),
     # PreToolUse without a tool filter — the retro OUT hook.
     HookRecord(
         name='retro_out', events=('PreToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_retro_out:claude_hook_retro_out',
-        budget_ms=100, valve='CLAUDE_HOOK_RETRO_OUT_PASS'),
+        budget_ms=100, valve='CLAUDE_HOOK_RETRO_OUT_PASS',
+        does='asks a subagent for a report'
+    ),
     # PostToolUse on Bash — the recipe hint and the usage journal.
     HookRecord(
         name='recipe_show', events=('PostToolUse',), kind='show',
         run='clacoto.hook_.claude_hook.claude_hook_recipe_show:claude_hook_recipe_show',
-        tools=('Bash',), budget_ms=100),
+        tools=('Bash',), budget_ms=100,
+        does='shows the found command chains', widget_on=True
+    ),
     HookRecord(
         name='tool_usage', events=('PostToolUse',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_tool_usage:claude_hook_tool_usage',
-        tools=('Bash',), budget_ms=400),
+        tools=('Bash',), budget_ms=400,
+        does='records which tools were run'
+    ),
     # PostToolUse on Write|Edit|MultiEdit — the code-review hook.
     HookRecord(
         name='code_review', events=('PostToolUse',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_code_review:claude_hook_code_review',
         tools=('Write', 'Edit', 'MultiEdit'), budget_ms=100,
         valve='CLAUDE_HOOK_CODE_REVIEW_PASS',
-        asks='answer the review notes of the batch', follow='retry'),
+        asks='answer the review notes of the batch', follow='retry',
+        does='asks to review the written code'
+    ),
     # PostToolUse without a tool filter — the retro IN hook.
     HookRecord(
         name='retro_in', events=('PostToolUse',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_retro_in:claude_hook_retro_in',
-        budget_ms=100),
+        budget_ms=100,
+        does='reads the report of a subagent'
+    ),
     # UserPromptSubmit — the statistics and the stats refresh.
     HookRecord(
         name='tool_stats', events=('UserPromptSubmit',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_tool_stats:claude_hook_tool_stats',
-        budget_ms=100, asks='show the statistics report to the human'),
+        budget_ms=100, asks='show the statistics report to the human',
+        does='the statistics command'
+    ),
     # The cached stats report refreshes itself: one stat of stats.json's age per prompt; a stale
     # model spawns a detached low-priority recollector and the check answers at once (record —
     # never skipped, never holds the turn). The machinery: clacoto.clacoto.clacoto_stats_cache.
     HookRecord(
         name='stats_refresh', events=('UserPromptSubmit',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_stats_refresh:claude_hook_stats_refresh',
-        budget_ms=100),
+        budget_ms=100,
+        does='refreshes the statistics'
+    ),
     # The search memory (design §7, docs/guide/search_memory.md): the record check builds the outcome
     # drafts of the closed search windows (incremental from a watermark, never holds the turn);
     # the confirmation hook blocks the turn once with the confirm/skip commands, so the agent — not
@@ -111,21 +137,29 @@ HOOKS = [
     HookRecord(
         name='outcome_draft', events=('UserPromptSubmit',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_outcome_draft:claude_hook_outcome_draft',
-        budget_ms=100),
+        budget_ms=100,
+        does='notes how a search ended'
+    ),
     # Stop — the creation hook first (see the order note above), then the outcome drafts.
     HookRecord(
         name='loop', events=('Stop',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_loop:claude_hook_loop',
         budget_ms=200, valve='CLAUDE_HOOK_LOOP_PASS',
         asks='create project or universal tools, or answer the candidates',
-        follow='tool-new'),
+        follow='tool-new',
+        does='offers new tools at the end of an answer', widget_on=True
+    ),
     HookRecord(
         name='outcome_draft', events=('Stop',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_outcome_draft:claude_hook_outcome_draft',
-        budget_ms=100),
+        budget_ms=100,
+        does='notes how a search ended'
+    ),
     HookRecord(
         name='outcome', events=('Stop',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_outcome:claude_hook_outcome',
         budget_ms=100, valve='CLAUDE_HOOK_OUTCOME_PASS',
-        asks='confirm or skip the outcome drafts', follow='tool_find'),
+        asks='confirm or skip the outcome drafts', follow='tool_find',
+        does='asks how a search ended', widget_on=True
+    ),
 ]
