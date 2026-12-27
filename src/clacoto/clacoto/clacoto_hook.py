@@ -900,12 +900,19 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
 
     `allowed` False — a later answer whose deny reason the merge drops: only its
     `systemMessage` (which the merge always carries) is recorded. `additionalContext` never
-    lands here — it is the agent's, not a terminal line.
+    lands here — it is the agent's, not a terminal line. A supported block with a reason
+    in the off list is shortened here, before the merge, and its full plain text goes
+    first into the event's `additionalContext`; the short line is what gets recorded.
     """
     try:
-        from clacoto.clacoto.clacoto_hook_widgets import (clacoto_hook_widgets_human_texts,
-                                                          clacoto_hook_widgets_record)
-        texts = clacoto_hook_widgets_human_texts(answer)
+        from clacoto.clacoto import clacoto_hook_widgets as _widgets
+        if _clacoto_hook_widget_short_block(name, entry, event, answer, allowed):
+            _widgets.clacoto_hook_widgets_record(
+                str(entry.get('module') or ''),
+                [{'field': 'reason', 'text': str(answer.get('reason') or '')}],
+                event=event, check=str(name))
+            return
+        texts = _widgets.clacoto_hook_widgets_human_texts(answer)
         if not allowed:
             texts = [one for one in texts if one.get('field') == 'systemMessage']
         if any(one.get('field') == 'systemMessage' for one in texts) \
@@ -916,25 +923,56 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
             answer.pop('systemMessage', None)
             texts = [one for one in texts if one.get('field') != 'systemMessage']
         if texts:
-            clacoto_hook_widgets_record(str(entry.get('module') or ''), texts,
-                                        event=event, check=str(name))
+            _widgets.clacoto_hook_widgets_record(str(entry.get('module') or ''), texts,
+                                                 event=event, check=str(name))
     except Exception:                                       # noqa: BLE001 — the widget never breaks the event
         pass
+
+
+def _clacoto_hook_widget_short_block(name: str, entry: dict, event: str, answer,
+                                     allowed: bool) -> bool:
+    """Shorten one supported block reason in place; True when the answer was shortened.
+
+    Only `Stop`, `SubagentStop` and `PostToolUse` deliver `additionalContext` to the agent
+    together with the block. The full reason, colour-free, goes first in that context;
+    `reason` keeps the look's header or the plain first sentence, at most 100 characters.
+    A failure, a hook outside the off list, or a block the merge drops stays byte for byte.
+    """
+    if not allowed or event not in ('Stop', 'SubagentStop', 'PostToolUse') \
+            or not isinstance(answer, dict) or answer.get('decision') != 'block' \
+            or not str(answer.get('reason') or ''):
+        return False
+    if not _clacoto_hook_widget_off(name, entry, answer):
+        return False
+    from clacoto.clacoto import clacoto_hook_widgets as _widgets
+    reason = str(answer.get('reason') or '')
+    full = _widgets._clacoto_hook_widgets_plain_reason(reason)
+    short = _widgets._clacoto_hook_widgets_short_reason(reason)
+    specific = answer.get('hookSpecificOutput')
+    if not isinstance(specific, dict):
+        specific = {}
+        answer['hookSpecificOutput'] = specific
+    specific['hookEventName'] = event
+    existing = str(specific.get('additionalContext') or '')
+    specific['additionalContext'] = full + ('\n' + existing if existing else '')
+    answer['reason'] = short
+    answer.pop('systemMessage', None)
+    return True
 
 
 def _clacoto_hook_widget_off(name: str, entry: dict, answer) -> bool:
     """Whether `hooks.widgets_off` takes this hook's person text out of its answer.
 
-    Only a `systemMessage` reaches this helper — `human_texts` returns it only when the
-    person sees that field alone. A failure message always stays: the staged variant or
-    the `[BROKEN]` mark in the text says the hook broke.
+    A failure message always stays: the staged variant or the `[BROKEN]` mark in the
+    person text or the reason says the hook broke.
     """
     from clacoto.clacoto import clacoto_hook_widgets as _widgets
     package = str(entry.get('module') or '').split('.')[0].replace('_', '-')
     if not package or f'{package}/{name}' not in _widgets._clacoto_hook_widgets_off_set():
         return False
     text = str(answer.get('systemMessage') or '') if isinstance(answer, dict) else ''
-    if '[BROKEN]' in text:
+    reason = str(answer.get('reason') or '') if isinstance(answer, dict) else ''
+    if '[BROKEN]' in text or '[BROKEN]' in reason:
         return False
     pending = _widgets._CLACOTO_HOOK_WIDGETS_PENDING.get(str(entry.get('module') or ''), {})
     return str(pending.get('variant') or '') != 'failure'
