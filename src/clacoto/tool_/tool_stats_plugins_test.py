@@ -44,8 +44,7 @@ SubState=waiting
 StateChangeTimestamp=@1700000100
 ''')
     found = tool_stats_plugins_collect(
-        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'),
-        data_dir=str(tmp_path / 'no-data'), runner=runner)
+        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'), runner=runner)
 
     assert [one['id'] for one in found] == ['alpha-addon', 'zeta-addon']
     alpha, zeta = found
@@ -86,8 +85,7 @@ SubState=failed
 StateChangeTimestamp=@1700000200
 ''')
     plugin = tool_stats_plugins_collect(
-        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'),
-        data_dir=str(tmp_path / 'no-data'), runner=runner)[0]
+        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'), runner=runner)[0]
     assert plugin['services'] == [
         {'name': 'example-panel', 'kind': 'service', 'state': 'failed',
          'since': 1700000200.0},
@@ -110,22 +108,22 @@ def test_missing_systemd_is_unknown_not_an_error(tmp_path, monkeypatch):
         raise FileNotFoundError('systemctl')
 
     plugin = tool_stats_plugins_collect(
-        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'),
-        data_dir=str(tmp_path / 'no-data'), runner=missing)[0]
+        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'), runner=missing)[0]
     assert plugin['services'] == [
         {'name': 'example-panel', 'kind': 'service', 'state': 'unknown', 'since': None},
     ]
     assert plugin['checked'] == NOW
 
 
-def test_latest_live_switch_of_the_installed_version_wins(tmp_path, monkeypatch):
-    """Two live switches of one version: the later journal event names the release moment."""
+def test_first_live_switch_of_the_installed_version_wins(tmp_path, monkeypatch):
+    """Every release switches all add-ons again: the first live switch is the release moment."""
     _metadata(monkeypatch, {
         'clacoto.extensions': [_extension_point('alpha-addon', 'alpha_addon', '1.2.3')],
         'clacoto.services': [],
     })
     journal = tmp_path / 'journal.jsonl'
     rows = [
+        _release_row(50.0, 'alpha-addon', '1.2.3', 'failed'),
         _release_row(100.5, 'alpha-addon', '1.2.3', 'live'),
         _release_row(200.25, 'alpha-addon', '1.2.3', 'live'),
         _release_row(250.0, 'alpha-addon', '9.9.9', 'live'),
@@ -135,31 +133,8 @@ def test_latest_live_switch_of_the_installed_version_wins(tmp_path, monkeypatch)
     journal.write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
 
     plugin = tool_stats_plugins_collect(
-        now=NOW, journal_path=str(journal), data_dir=str(tmp_path / 'no-data'))[0]
-    assert plugin['released'] == 200.25
-
-
-def test_latest_live_release_list_record_wins(tmp_path, monkeypatch):
-    """Release list records are a second source: their latest live journal entry wins."""
-    _metadata(monkeypatch, {
-        'clacoto.extensions': [_extension_point('alpha-addon', 'alpha_addon', '1.2.3')],
-        'clacoto.services': [],
-    })
-    releases = tmp_path / 'data' / 'releases'
-    releases.mkdir(parents=True)
-    for name, when in [('first.json', '2026-01-01T00:00:00Z'),
-                       ('second.json', '2026-01-02T00:00:00Z')]:
-        (releases / name).write_text(json.dumps({
-            'created': '2025-12-31T00:00:00Z',
-            'result': 'live',
-            'packages': [{'name': 'alpha-addon', 'version': '1.2.3'}],
-            'journal': [{'at': when, 'result': 'live'}],
-        }), encoding='utf-8')
-
-    plugin = tool_stats_plugins_collect(
-        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'),
-        data_dir=str(tmp_path / 'data'))[0]
-    assert plugin['released'] == 1767312000.0
+        now=NOW, journal_path=str(journal))[0]
+    assert plugin['released'] == 100.5
 
 
 def test_core_and_libraries_are_not_addons(tmp_path, monkeypatch):
@@ -175,8 +150,7 @@ def test_core_and_libraries_are_not_addons(tmp_path, monkeypatch):
         'console_scripts': [_extension_point('clacoto', 'clacoto_core', '0.1.176')],
     })
     found = tool_stats_plugins_collect(
-        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'),
-        data_dir=str(tmp_path / 'no-data'))
+        now=NOW, journal_path=str(tmp_path / 'empty.jsonl'))
     assert [one['id'] for one in found] == ['alpha-addon']
     assert clacoto_extensions_installed() == [{'id': 'alpha-addon', 'version': '1.2.3'}]
 

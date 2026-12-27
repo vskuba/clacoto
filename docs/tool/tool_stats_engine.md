@@ -50,7 +50,7 @@ The About page renders its fact lists from the code (`docs_blocks`), not from th
 The model is `{version, meta, days, hours, sections}`. `meta` carries title/project/root/stamp,
 `mode` (`live` or `static`), the initial `interval` and the `projects` filter options; `meta.plugins`
 names every installed add-on distribution (the `clacoto.extensions` entry-point group) sorted by
-`id`, each with `version`, `released` (the latest unix second that exact version was made live, or
+`id`, each with `version`, `released` (the unix second that exact version first became live, or
 null), `checked` (unix seconds when the services were asked) and `services` (`name`, `kind` =
 service/timer, `state` = running/waiting/stopped/failed/unknown, `since` = unix seconds of the
 last state change or null). The service records come from `clacoto.services`; all declared units
@@ -130,7 +130,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stats_r
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2aaac36c
+page          7abd5ddd
 tool_stats_base 99baa6e6
-tool_stats_plugins 570fd959
+tool_stats_plugins 5934847b
 -->
