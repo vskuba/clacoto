@@ -49,8 +49,11 @@ BREAKING = {
     'installed_copies_not_newer_than_list': 'test_installed_copies_not_newer_than_list_breaks',
 }
 
-def test_missing_release_list_stops_once_and_dependants_wait(tmp_path):
+def test_missing_release_list_stops_once_and_dependants_wait(tmp_path, monkeypatch):
     """Checks the missing-list cause is reported once and the three dependants wait."""
+    for rule in ('release_rule_services_current', 'release_rule_service_live'):
+        monkeypatch.setattr(f'clacoto.release_rule_.{rule}.systemd_service_record_discover',
+                            lambda: {'records': [], 'errors': []})   # not the services installed here
     fix = _make_machine(tmp_path, with_release=False)
     res = deploy_lint(machine=True, data_dir=str(fix['data']),
                       claude_home=str(fix['claude']))

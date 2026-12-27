@@ -899,8 +899,10 @@ def test_status_on_a_plain_directory_is_not_ok(tmp_path):
     assert 'FAILED:' in ds.deploy_ship_format(got)
 
 
-def test_status_for_a_non_plugin_repo_with_no_services(tmp_path):
+def test_status_for_a_non_plugin_repo_with_no_services(tmp_path, monkeypatch):
     """A non-plugin repo reports not a plugin, no services and no pins, read-only."""
+    monkeypatch.setattr(da, 'systemd_service_record_discover',
+                        lambda: {'records': [], 'errors': []})   # not the services installed here
     repo, _remote = _make_repo(tmp_path, plugin=False)
     before = _git(repo, 'rev-parse', 'master')
 
