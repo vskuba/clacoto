@@ -2303,6 +2303,45 @@ def test_remove_of_removed_unit_failure_fails_restart(tmp_path, monkeypatch):
     assert 'remove of old.service failed' in row['detail']
 
 
+def test_scheduled_record_removal_stops_disables_and_removes_timer_and_service_only(
+        tmp_path, monkeypatch):
+    """A removed scheduled record takes its timer and service; unrelated units stay untouched."""
+    repo, remote = _make_repo(tmp_path)
+    claude = tmp_path / 'claude'
+    _fake_bins(tmp_path, monkeypatch)
+    _no_sleep(monkeypatch)
+    records = [_service_record('old', command='true', may_restart=False,
+                               schedule='every 5 min')]
+    _patch_service_discover(monkeypatch, records)
+    first = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                           claude_home=claude)
+    assert first['ok'], first['error']
+    unit_dir = _unit_dir_path(tmp_path)
+    assert (unit_dir / 'old.service').is_file() and (unit_dir / 'old.timer').is_file()
+    keep = {'keep.service': '[Service]\nExecStart=/bin/true\n',
+            'keep.timer': '[Timer]\nOnCalendar=daily\n'}
+    for name, text in keep.items():
+        (unit_dir / name).write_text(text, encoding='utf-8')
+    _second_version(repo, remote)
+    records[:] = [_service_record('new', command='true', may_restart=False)]
+
+    res = ds.deploy_ship(repo, update=True, worktree_root=tmp_path / 'base',
+                         claude_home=claude)
+
+    assert res['ok'], res['error']
+    for name in ('old.service', 'old.timer'):
+        assert not (unit_dir / name).exists() and not (unit_dir / name).is_symlink()
+        assert f'systemctl --user stop {name}' in res['commands']
+        assert f'systemctl --user disable {name}' in res['commands']
+    for name, text in keep.items():
+        assert (unit_dir / name).read_text(encoding='utf-8') == text
+    state = json.loads((tmp_path / 'fake-systemd-state.json').read_text(encoding='utf-8'))
+    for name in ('old.service', 'old.timer'):
+        row = state['units'].get(name) or {}
+        assert row.get('UnitFileState') == 'disabled'
+    assert 'keep.service' not in state['units'] and 'keep.timer' not in state['units']
+
+
 def test_daemon_reload_runs_after_a_unit_removal(tmp_path, monkeypatch):
     """Replacing a unit runs systemctl --user daemon-reload before the restart."""
     repo, claude, _records = _unit_second_release(tmp_path, monkeypatch)
