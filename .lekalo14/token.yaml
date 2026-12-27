@@ -1,5 +1,5 @@
-# The token layer: one store owns tokens.json, one rights table is the registry, one filter gates
-# every API route.
+# The token layer: one store owns tokens.json, one rights table is the registry, one filter stands
+# before every API route.
 store_token:
   description: The repository of the API tokens, their SHA-256 hashes, rights and use times under a lock
   files: "src/clacoto/token_/token_store.py"
@@ -32,4 +32,4 @@ token_store_owner:
     - "**/*_test.py"
     - "src/clacoto/token_/token_store.py"
   anywhere:
-    not_contain: ["*'tokens.json'*", '*"tokens.json"*']
+    not_contain: ["*'tokens.json'*", '*"tokens.json"*', "*/tokens.json'*", '*/tokens.json"*']

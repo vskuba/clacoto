@@ -155,6 +155,22 @@ def test_running_flag_is_true_while_the_job_runs_and_false_after(tmp_path):
     assert job_store_read(path)['owner']['j']['running'] is False
     assert job_stats_collect(str(path))['owner/j']['running'] is False
 
+def test_a_fresh_service_forgets_the_running_mark_of_a_killed_one(tmp_path):
+    """The service was killed in the middle of a run: the job is not shown as running for ever."""
+    path = tmp_path / 'jobs.json'
+    _put(path, _job(next_due=900.0))
+
+    def mark(records):
+        records['owner']['j']['running'] = True
+        return True, True
+
+    job_store_update(mark, str(path))
+    scheduler = JobScheduler(now=lambda: 100.0, poll_s=0.01, store_path=str(path))
+    scheduler.start()
+    scheduler.stop()
+    assert job_store_read(path)['owner']['j'].get('running') is False
+
+
 def test_manual_run_uses_a_slot_and_refuses_when_two_jobs_are_running(tmp_path):
     """A manual run counts toward the two-job limit and is refused while both slots are busy."""
     path = tmp_path / 'jobs.json'

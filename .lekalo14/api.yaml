@@ -8,7 +8,7 @@ api_route_table:
               "def api_routes_resolve(method, path, routes=None) -> dict:"]
 
 
-api_request_gate:
+api_request_dispatch:
   description: The API dispatch, it runs the token filter before a route can be called
   files: "src/clacoto/api_/api_server.py"
   code:

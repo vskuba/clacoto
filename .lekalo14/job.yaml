@@ -48,4 +48,4 @@ job_store_owner:
     - "**/*_test.py"
     - "src/clacoto/job_/job_store.py"
   anywhere:
-    not_contain: ["*'jobs.json'*", '*"jobs.json"*']
+    not_contain: ["*'jobs.json'*", '*"jobs.json"*', "*/jobs.json'*", '*/jobs.json"*']

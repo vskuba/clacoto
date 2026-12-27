@@ -63,6 +63,7 @@ class JobScheduler:
             if self._thread is not None and self._thread.is_alive():
                 return
             self._stop.clear()
+            self._forget_running()
             self._thread = threading.Thread(target=self._loop, name='job-scheduler', daemon=True)
             self._thread.start()
 
@@ -195,6 +196,19 @@ class JobScheduler:
             self._set_running(owner, name, False, expected_created)
             with self._lock:
                 self._running.pop(key, None)
+
+    def _forget_running(self) -> None:
+        """A fresh service has no run in flight: marks left by a service that was killed go."""
+        def change(records):
+            marked = [job for jobs in records.values() for job in jobs.values() if job.get('running')]
+            for job in marked:
+                job['running'] = False
+            return True, bool(marked)
+
+        try:
+            job_store_update(change, self._store_path)
+        except (ValueError, OSError):
+            pass
 
     def _set_running(self, owner: str, name: str, running: bool, expected_created) -> None:
         def change(records):

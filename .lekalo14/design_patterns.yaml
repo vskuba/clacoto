@@ -102,7 +102,7 @@ token_filter:
   description: One token filter runs before every API route and refuses a missing, unknown or unentitled token
   kind: intercepting_filter
   patterns:
-    - api_request_gate
+    - api_request_dispatch
     - api_request_filter
 
 jobs:
