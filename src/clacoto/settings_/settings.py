@@ -157,7 +157,7 @@ SETTINGS = (
                        'works for the agent; only its message to the person is taken out. '
                        'An empty list lets every hook speak.',
                   tab='hooks', group='widgets', order=10,
-                  owner='clacoto/clacoto_hook.py'),
+                  owner='clacoto/clacoto_hook_widgets.py'),
 )
 
 

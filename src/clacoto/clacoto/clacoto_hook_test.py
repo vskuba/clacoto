@@ -122,12 +122,6 @@ def test_merge_other_events_carry_the_top_level_decision():
     assert ch.clacoto_hook_answer_merge('Stop', [{}]) == {}
 
 
-def _widgets_off(monkeypatch, value):
-    """Point the dispatcher's `hooks.widgets_off` read at one fixed list."""
-    import clacoto_tools.config_.config_setting as _cfg
-    monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: value)
-
-
 def test_widgets_off_hides_only_the_person_text_and_keeps_the_agent_fields(fake, monkeypatch):
     """Off hides `systemMessage`; decision, reason and context stay byte for byte."""
     _widgets_off(monkeypatch, ['clacoto/speaker'])
@@ -1243,6 +1237,12 @@ def test_run_with_passed_tables_names_only_the_caller_s_checks(tmp_path, monkeyp
     assert fake.calls == []
     assert outcome['ran'] == ['marker', 'greeter']
     assert set(outcome['timings']) == {'marker', 'greeter'}
+
+
+def _widgets_off(monkeypatch, value):
+    """Point the dispatcher's `hooks.widgets_off` read at one fixed list."""
+    import clacoto_tools.config_.config_setting as _cfg
+    monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: value)
 
 
 class _Fake:

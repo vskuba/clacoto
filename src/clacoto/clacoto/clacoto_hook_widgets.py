@@ -264,6 +264,34 @@ def clacoto_hook_widgets_looks() -> list:
     return out
 
 
+def clacoto_hook_widgets_layer_version() -> str:
+    """The clacoto core version that is imported in this process, or an empty string.
+
+    Search: installed layer version, project layer version stamp
+    """
+    try:
+        return _clacoto_hook_widgets_manifest(_clacoto_hook_widgets_layer_root())[1]
+    except Exception:                                             # noqa: BLE001 — a version is optional
+        return ''
+
+
+def clacoto_hook_widgets_failure_format(payload) -> str:
+    """The line a human sees when the hook itself broke, was skipped or timed out.
+
+    Search: hook failure stderr line, hook timeout skipped terminal message
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    func = str(payload.get('func') or 'check')
+    if payload.get('kind') == 'timeout' or payload.get('timeout'):
+        cap = int(payload.get('cap_ms') or 0)
+        return f'clacoto hook {func} ran over its {cap} ms ceiling and was stopped, the answer is dropped'
+    if payload.get('kind') == 'skip' or payload.get('skip'):
+        bad = str(payload.get('error') or 'unknown error')
+        return f'clacoto hook {func} skipped due to its own breakage: {bad}'
+    bad = str(payload.get('error') or 'unknown error')
+    return f'clacoto hook {func} skipped due to its own breakage: {bad}'
+
+
 def _clacoto_hook_widgets_record_value(record, key: str):
     """One field of a registry record, whether it is a dict or a HookRecord."""
     return record.get(key, '') if isinstance(record, dict) \
@@ -332,44 +360,16 @@ def _clacoto_hook_widgets_state(stem: str, names) -> tuple:
     return best or (None, None)
 
 
-def clacoto_hook_widgets_layer_version() -> str:
-    """The clacoto core version that is imported in this process, or an empty string.
-
-    Search: installed layer version, project layer version stamp
-    """
-    try:
-        return _clacoto_hook_widgets_manifest(_clacoto_hook_widgets_layer_root())[1]
-    except Exception:                                             # noqa: BLE001 — a version is optional
-        return ''
-
-
-def clacoto_hook_widgets_failure_format(payload) -> str:
-    """The line a human sees when the hook itself broke, was skipped or timed out.
-
-    Search: hook failure stderr line, hook timeout skipped terminal message
-    """
-    payload = payload if isinstance(payload, dict) else {}
-    func = str(payload.get('func') or 'check')
-    if payload.get('kind') == 'timeout' or payload.get('timeout'):
-        cap = int(payload.get('cap_ms') or 0)
-        return f'clacoto hook {func} ran over its {cap} ms ceiling and was stopped, the answer is dropped'
-    if payload.get('kind') == 'skip' or payload.get('skip'):
-        bad = str(payload.get('error') or 'unknown error')
-        return f'clacoto hook {func} skipped due to its own breakage: {bad}'
-    bad = str(payload.get('error') or 'unknown error')
-    return f'clacoto hook {func} skipped due to its own breakage: {bad}'
-
-
 def _clacoto_hook_widgets_off_set() -> set:
     """The `hooks.widgets_off` set of `package/name` texts; empty when unreadable.
 
-    The default hides `clacoto/retro_out`; an unreadable setting means every hook shows.
+    The declared default hides `clacoto/retro_out`; an unreadable setting falls back to it.
     """
     try:
         from clacoto_tools.config_.config_setting import config_setting_get
-        value = config_setting_get('hooks.widgets_off', default=['clacoto/retro_out'])
-    except Exception:                                         # noqa: BLE001 — unreadable: show all
-        return set()
+        value = config_setting_get('hooks.widgets_off')
+    except Exception:                                         # noqa: BLE001 — the declared default
+        return {'clacoto/retro_out'}
     if isinstance(value, str):
         value = [value]
     if not isinstance(value, (list, tuple, set)):
