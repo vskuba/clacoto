@@ -16,7 +16,6 @@ service record.
 """
 import argparse
 import json
-import os
 import socket
 import threading
 import time
@@ -33,14 +32,6 @@ API_SERVICE_NAME = 'clacoto-api'
 API_BODY_MAX_BYTES = 16 * 1024
 API_READ_TIME_LIMIT_S = 5.0
 API_VERSION_FALLBACK = '0.0.0'
-
-
-class _ApiReadTimeout(Exception):
-    """The request read ran past its time limit."""
-
-
-class _ApiShortBody(Exception):
-    """The client closed before the declared body length arrived."""
 
 
 @dataclass
@@ -225,7 +216,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         context = self.server.api_context
         port = context.port or int(self.server.server_address[1])
         host = str(self.headers.get('Host') or '').strip()
-        if not _api_host_valid(host, port):
+        if not api_server_host_valid(host, port):
             self._api_respond(400, {'ok': False,
                                     'error': 'Host must be 127.0.0.1 or localhost with the port'})
             return
@@ -237,7 +228,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             return
         if method == 'GET' and path == '/health':
             self._api_respond(200, {'ok': True, 'service': API_SERVICE_NAME,
-                                    'version': api_version()})
+                                    'version': api_server_version()})
             return
         if path == '/health':
             self._api_respond(405, {'ok': False, 'error': 'method must be GET'})
@@ -352,7 +343,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             pass
 
 
-def api_port_resolve(port=None) -> int:
+def api_server_port_resolve(port=None) -> int:
     """The listening port: an explicit number, else the `api.port` setting, else 8765.
 
     Search: API port, where the API listens, API port setting.
@@ -368,13 +359,11 @@ def api_port_resolve(port=None) -> int:
         if not 0 <= value <= 65535:
             raise ValueError('API port must be 0..65535')
         return value
-    raw = os.environ.get('CLACOTO_API_PORT') or ''
-    if not raw:
-        try:
-            from clacoto_tools.config_.config_setting import config_setting_get
-            raw = config_setting_get('api.port')
-        except Exception:                    # noqa: BLE001 — a missing setting falls back
-            raw = API_DEFAULT_PORT
+    try:
+        from clacoto_tools.config_.config_setting import config_setting_get
+        raw = config_setting_get('api.port')
+    except Exception:                        # noqa: BLE001 — a missing setting falls back
+        raw = API_DEFAULT_PORT
     try:
         value = int(raw)
     except (TypeError, ValueError):
@@ -404,7 +393,7 @@ def api_server_open(port=None, routes=None, journal_path='', now=None, jobs=None
     if jobs is None:
         from clacoto.job_.job_scheduler import JobScheduler
         jobs = JobScheduler(journal_path=journal_path, now=now)
-    chosen = api_port_resolve(port)
+    chosen = api_server_port_resolve(port)
     context = ApiContext(port=chosen, routes=tuple(routes if routes is not None else API_ROUTES),
                          journal_path=journal_path, now=now, jobs=jobs, host=host)
     server = ApiHttpServer((host, chosen), context)
@@ -412,7 +401,7 @@ def api_server_open(port=None, routes=None, journal_path='', now=None, jobs=None
     return server
 
 
-def api_version() -> str:
+def api_server_version() -> str:
     """The installed core version for the health answer (a fallback when metadata is absent).
 
     Search: API version, service health version.
@@ -424,35 +413,16 @@ def api_version() -> str:
         return API_VERSION_FALLBACK
 
 
-def api_host_valid(host: str, port: int) -> bool:
+def api_server_host_valid(host: str, port: int) -> bool:
     """Whether a Host header names 127.0.0.1 or localhost with the listening port.
 
     Search: Host header check, DNS rebinding protection local API.
     """
-    return _api_host_valid(host, port)
-
-
-def _api_host_valid(host: str, port: int) -> bool:
-    """Case-insensitive Host check: `127.0.0.1:PORT` or `localhost:PORT`, nothing else."""
     value = str(host or '').strip().lower()
     return value in (f'127.0.0.1:{int(port)}', f'localhost:{int(port)}')
 
 
-def _api_content_length(headers) -> int:
-    """The body length from Content-Length (0 when absent); a bad value raises ValueError."""
-    raw = headers.get('Content-Length') if headers is not None else None
-    if raw is None or str(raw).strip() == '':
-        return 0
-    try:
-        value = int(str(raw).strip())
-    except (TypeError, ValueError):
-        raise ValueError('Content-Length must be a number') from None
-    if value < 0:
-        raise ValueError('Content-Length must not be negative')
-    return value
-
-
-def api_main(argv=None) -> int:
+def api_server_main(argv=None) -> int:
     """Console entry `clacoto-api`: parse `--port`, bind 127.0.0.1 and serve until stopped.
 
     Search: start API service, run API daemon, clacoto-api command.
@@ -471,5 +441,27 @@ def api_main(argv=None) -> int:
     return 0
 
 
+class _ApiReadTimeout(Exception):
+    """The request read ran past its time limit."""
+
+
+class _ApiShortBody(Exception):
+    """The client closed before the declared body length arrived."""
+
+
+def _api_content_length(headers) -> int:
+    """The body length from Content-Length (0 when absent); a bad value raises ValueError."""
+    raw = headers.get('Content-Length') if headers is not None else None
+    if raw is None or str(raw).strip() == '':
+        return 0
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        raise ValueError('Content-Length must be a number') from None
+    if value < 0:
+        raise ValueError('Content-Length must not be negative')
+    return value
+
+
 if __name__ == '__main__':
-    raise SystemExit(api_main())
+    raise SystemExit(api_server_main())

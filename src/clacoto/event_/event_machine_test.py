@@ -23,22 +23,6 @@ import threading
 import pytest as _pytest
 
 
-@_pytest.fixture(autouse=True)
-def _machine_api(tmp_path, monkeypatch):
-    """A temp HOME and an API service writing the temp journal, so sync events go through it."""
-    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    TOKEN_CHECK_RATE.clear()
-    server = api_server_open(0, journal_path=str(tmp_path / 'journal.jsonl'))
-    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
-                              daemon=True)
-    thread.start()
-    monkeypatch.setenv('CLACOTO_API_PORT', str(server.server_address[1]))
-    yield
-    server.shutdown()
-    server.server_close()
-    thread.join(timeout=5)
-
-
 def test_kernel_oom_kill_names_the_process_pid_limit_and_unit(tmp_path):
     """A real group OOM kill line: the task, its pid, `group` limit and the last part of
     `oom_memcg` (the unit that was killed). The other OOM lines of the same kill do not
@@ -266,6 +250,22 @@ def test_no_journalctl_is_silently_nothing(tmp_path):
                               cache_path=str(tmp_path / 'cache.json'), run=run,
                               now=1_700_000_100.0, since=1_700_000_000.0,
                               units=set()) == []
+
+
+@_pytest.fixture(autouse=True)
+def _machine_api(tmp_path, monkeypatch):
+    """A temp HOME and an API service writing the temp journal, so sync events go through it."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    TOKEN_CHECK_RATE.clear()
+    server = api_server_open(0, journal_path=str(tmp_path / 'journal.jsonl'))
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
+                              daemon=True)
+    thread.start()
+    monkeypatch.setenv('CLACOTO_API_PORT', str(server.server_address[1]))
+    yield
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
 
 
 def _entry(t: float, message: str, **fields) -> dict:

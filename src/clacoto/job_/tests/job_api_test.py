@@ -36,6 +36,121 @@ def api(tmp_path, monkeypatch):
     thread.join(timeout=5)
 
 
+def test_register_list_update_delete_owner_isolation_and_refusals(api):
+    """Checks register list update delete owner isolation and refusals."""
+    port, tmp = api['port'], api['tmp']
+    script = _script(tmp)
+    alice = _token(name='alice')
+    bob = _token(name='bob')
+    events_only = _token(rights='events', name='reader')
+    status, data = _request(port, 'POST', '/api/jobs', _job_body(script), alice)
+    assert status == 201 and data['created'] and data['job']['title'] == 'Nightly'
+    assert alice not in json.dumps(data)
+    status, data = _request(port, 'GET', '/api/jobs', token=alice)
+    assert status == 200 and [one['name'] for one in data['jobs']] == ['nightly']
+    assert data['jobs'][0]['command'] == [script, 'arg']
+    status, data = _request(port, 'GET', '/api/jobs', token=bob)
+    assert status == 200 and data['jobs'] == []
+    # The same job name belongs to another owner without touching Alice's job.
+    status, data = _request(port, 'POST', '/api/jobs', _job_body(script), bob)
+    assert status == 201 and data['created']
+    status, data = _request(port, 'POST', '/api/jobs', {'name': 'nightly', 'title': 'New'},
+                            alice)
+    assert status == 200 and data['created'] is False
+    assert data['job']['title'] == 'New' and data['job']['command'] == [script, 'arg']
+    assert data['job']['schedule'] == 'every 5 min'
+    for body, needle in (
+        (_job_body(script, command=['relative']), 'command'),
+        (_job_body(script, timeout=0), 'timeout'),
+        (_job_body(script, timeout=3601), 'timeout'),
+        (_job_body(script, schedule='weekly 1'), 'schedule'),
+        (_job_body(script, extra=1), 'extra'),
+        (_job_body(script, name='bad/name'), 'name'),
+    ):
+        status, data = _request(port, 'POST', '/api/jobs', body, alice)
+        assert status == 400 and needle in data['error'], (status, data)
+    assert _request(port, 'POST', '/api/jobs', _job_body(script))[0] == 401
+    assert _request(port, 'POST', '/api/jobs', _job_body(script), events_only)[0] == 403
+    assert _request(port, 'GET', '/api/jobs')[0] == 401
+    assert _request(port, 'DELETE', '/api/jobs/nightly', token=alice)[0] == 200
+    status, data = _request(port, 'GET', '/api/jobs', token=alice)
+    assert status == 200 and data['jobs'] == []
+    assert _request(port, 'DELETE', '/api/jobs/nightly', token=alice)[0] == 404
+    status, data = _request(port, 'GET', '/api/jobs', token=bob)
+    assert status == 200 and len(data['jobs']) == 1
+
+
+def test_run_job_through_api_emits_events_failure_once_and_works_again(api):
+    """Checks run job through api emits events failure once and works again."""
+    port, tmp = api['port'], api['tmp']
+    script = _script(tmp)
+    token = _token(name='alice')
+    status, data = _request(port, 'POST', '/api/jobs', _job_body(script), token)
+    assert status == 201
+    status, data = _request(port, 'POST', '/api/jobs/nightly/run', token=token)
+    assert status == 202 and data['ok']
+    row = _wait_runs(port, token, 'nightly', 1)
+    assert row['runs'][0]['status'] == 'ok'
+    assert clacoto_journal_load(str(api['journal']), kind='event.note') == []
+    mode = tmp / 'mode'
+    # Run the job with its own environment file: the job's clean environment has no custom
+    # variable, so the script cannot read JOB_MODE_FILE; use a fixed file beside the script.
+    script_path = Path(script)
+    script_path.write_text(
+        script_path.read_text(encoding='utf-8').replace(
+            'os.environ.get("JOB_MODE_FILE", "")', repr(str(mode))),
+        encoding='utf-8')
+    mode.write_text('fail', encoding='utf-8')
+    assert _request(port, 'POST', '/api/jobs/nightly/run', token=token)[0] == 202
+    row = _wait_runs(port, token, 'nightly', 2)
+    assert row['runs'][-1]['status'] == 'failed'
+    rows = clacoto_journal_load(str(api['journal']), kind='event.note')
+    assert len(rows) == 1 and rows[0]['payload']['area'] == 'Jobs'
+    assert 'failed' in rows[0]['payload']['title']
+    assert rows[0]['payload']['source'] == 'alice'
+    assert _request(port, 'POST', '/api/jobs/nightly/run', token=token)[0] == 202
+    _wait_runs(port, token, 'nightly', 3)
+    assert len(clacoto_journal_load(str(api['journal']), kind='event.note')) == 1
+    mode.write_text('emit', encoding='utf-8')
+    assert _request(port, 'POST', '/api/jobs/nightly/run', token=token)[0] == 202
+    row = _wait_runs(port, token, 'nightly', 4)
+    assert row['runs'][-1]['status'] == 'ok' and row['runs'][-1]['summary'] == 'emitted'
+    rows = clacoto_journal_load(str(api['journal']), kind='event.note')
+    assert len(rows) == 3
+    titles = [one['payload']['title'] for one in rows]
+    assert any('works again' in title for title in titles)
+    assert any(title == 'job emitted' for title in titles)
+    assert all(one['payload']['source'] == 'alice' for one in rows)
+    assert len(row['runs']) == 4
+    assert row['last_status'] == 'ok' and row['failing'] is False
+
+
+def test_two_clients_register_at_once_and_meta_jobs_carries_runs(api):
+    """Checks two clients register at once and meta jobs carries runs."""
+    port, tmp = api['port'], api['tmp']
+    script = _script(tmp)
+    alice = _token(name='alice')
+    bob = _token(name='bob')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(
+            lambda who: _request(port, 'POST', '/api/jobs', _job_body(script), who),
+            [alice, bob]))
+    assert [status for status, _ in results] == [201, 201]
+    assert _request(port, 'GET', '/api/jobs', token=alice)[1]['jobs'][0]['owner'] == 'alice'
+    assert _request(port, 'POST', '/api/jobs/nightly/run', token=alice)[0] == 202
+    _wait_runs(port, alice, 'nightly', 1)
+    stats = job_stats_collect()
+    assert 'alice/nightly' in stats
+    assert stats['alice/nightly']['runs'][-1]['status'] == 'ok'
+    model = tool_stats_model(
+        days=1, root=str(tmp / 'proj'), catalog=[], usage_path=str(tmp / 'u.jsonl'),
+        recipes_path=str(tmp / 'r.jsonl'), missing_path=str(tmp / 'm.jsonl'),
+        journal_path=str(api['journal']), tokens_cache_path=str(tmp / 't.json'),
+        now=time.time())
+    assert 'alice/nightly' in model['meta']['jobs']
+    assert model['meta']['jobs']['alice/nightly']['runs'][-1]['status'] == 'ok'
+
+
 def _request(port, method, path, body=None, token=''):
     headers = {'Content-Type': 'application/json'}
     if token:
@@ -94,115 +209,3 @@ def _job_body(path, **over):
             'schedule': 'every 5 min', 'timeout': 10}
     body.update(over)
     return body
-
-
-def test_register_list_update_delete_owner_isolation_and_refusals(api):
-    port, tmp = api['port'], api['tmp']
-    script = _script(tmp)
-    alice = _token(name='alice')
-    bob = _token(name='bob')
-    events_only = _token(rights='events', name='reader')
-    status, data = _request(port, 'POST', '/api/jobs', _job_body(script), alice)
-    assert status == 201 and data['created'] and data['job']['title'] == 'Nightly'
-    assert alice not in json.dumps(data)
-    status, data = _request(port, 'GET', '/api/jobs', token=alice)
-    assert status == 200 and [one['name'] for one in data['jobs']] == ['nightly']
-    assert data['jobs'][0]['command'] == [script, 'arg']
-    status, data = _request(port, 'GET', '/api/jobs', token=bob)
-    assert status == 200 and data['jobs'] == []
-    # The same job name belongs to another owner without touching Alice's job.
-    status, data = _request(port, 'POST', '/api/jobs', _job_body(script), bob)
-    assert status == 201 and data['created']
-    status, data = _request(port, 'POST', '/api/jobs', {'name': 'nightly', 'title': 'New'},
-                            alice)
-    assert status == 200 and data['created'] is False
-    assert data['job']['title'] == 'New' and data['job']['command'] == [script, 'arg']
-    assert data['job']['schedule'] == 'every 5 min'
-    for body, needle in (
-        (_job_body(script, command=['relative']), 'command'),
-        (_job_body(script, timeout=0), 'timeout'),
-        (_job_body(script, timeout=3601), 'timeout'),
-        (_job_body(script, schedule='weekly 1'), 'schedule'),
-        (_job_body(script, extra=1), 'extra'),
-        (_job_body(script, name='bad/name'), 'name'),
-    ):
-        status, data = _request(port, 'POST', '/api/jobs', body, alice)
-        assert status == 400 and needle in data['error'], (status, data)
-    assert _request(port, 'POST', '/api/jobs', _job_body(script))[0] == 401
-    assert _request(port, 'POST', '/api/jobs', _job_body(script), events_only)[0] == 403
-    assert _request(port, 'GET', '/api/jobs')[0] == 401
-    assert _request(port, 'DELETE', '/api/jobs/nightly', token=alice)[0] == 200
-    status, data = _request(port, 'GET', '/api/jobs', token=alice)
-    assert status == 200 and data['jobs'] == []
-    assert _request(port, 'DELETE', '/api/jobs/nightly', token=alice)[0] == 404
-    status, data = _request(port, 'GET', '/api/jobs', token=bob)
-    assert status == 200 and len(data['jobs']) == 1
-
-
-def test_run_job_through_api_emits_events_failure_once_and_works_again(api):
-    port, tmp = api['port'], api['tmp']
-    script = _script(tmp)
-    token = _token(name='alice')
-    status, data = _request(port, 'POST', '/api/jobs', _job_body(script), token)
-    assert status == 201
-    status, data = _request(port, 'POST', '/api/jobs/nightly/run', token=token)
-    assert status == 202 and data['ok']
-    row = _wait_runs(port, token, 'nightly', 1)
-    assert row['runs'][0]['status'] == 'ok'
-    assert clacoto_journal_load(str(api['journal']), kind='event.note') == []
-    mode = tmp / 'mode'
-    # Run the job with its own environment file: the job's clean environment has no custom
-    # variable, so the script cannot read JOB_MODE_FILE; use a fixed file beside the script.
-    script_path = Path(script)
-    script_path.write_text(
-        script_path.read_text(encoding='utf-8').replace(
-            'os.environ.get("JOB_MODE_FILE", "")', repr(str(mode))),
-        encoding='utf-8')
-    mode.write_text('fail', encoding='utf-8')
-    assert _request(port, 'POST', '/api/jobs/nightly/run', token=token)[0] == 202
-    row = _wait_runs(port, token, 'nightly', 2)
-    assert row['runs'][-1]['status'] == 'failed'
-    rows = clacoto_journal_load(str(api['journal']), kind='event.note')
-    assert len(rows) == 1 and rows[0]['payload']['area'] == 'Jobs'
-    assert 'failed' in rows[0]['payload']['title']
-    assert rows[0]['payload']['source'] == 'alice'
-    assert _request(port, 'POST', '/api/jobs/nightly/run', token=token)[0] == 202
-    _wait_runs(port, token, 'nightly', 3)
-    assert len(clacoto_journal_load(str(api['journal']), kind='event.note')) == 1
-    mode.write_text('emit', encoding='utf-8')
-    assert _request(port, 'POST', '/api/jobs/nightly/run', token=token)[0] == 202
-    row = _wait_runs(port, token, 'nightly', 4)
-    assert row['runs'][-1]['status'] == 'ok' and row['runs'][-1]['summary'] == 'emitted'
-    rows = clacoto_journal_load(str(api['journal']), kind='event.note')
-    assert len(rows) == 3
-    titles = [one['payload']['title'] for one in rows]
-    assert any('works again' in title for title in titles)
-    assert any(title == 'job emitted' for title in titles)
-    assert all(one['payload']['source'] == 'alice' for one in rows)
-    assert len(row['runs']) == 4
-    assert row['last_status'] == 'ok' and row['failing'] is False
-
-
-def test_two_clients_register_at_once_and_meta_jobs_carries_runs(api):
-    port, tmp = api['port'], api['tmp']
-    script = _script(tmp)
-    alice = _token(name='alice')
-    bob = _token(name='bob')
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(
-            lambda who: _request(port, 'POST', '/api/jobs', _job_body(script), who),
-            [alice, bob]))
-    assert [status for status, _ in results] == [201, 201]
-    assert _request(port, 'GET', '/api/jobs', token=alice)[1]['jobs'][0]['owner'] == 'alice'
-    assert _request(port, 'POST', '/api/jobs/nightly/run', token=alice)[0] == 202
-    _wait_runs(port, alice, 'nightly', 1)
-    stats = job_stats_collect()
-    assert 'alice/nightly' in stats
-    assert stats['alice/nightly']['runs'][-1]['status'] == 'ok'
-    model = tool_stats_model(
-        days=1, root=str(tmp / 'proj'), catalog=[], usage_path=str(tmp / 'u.jsonl'),
-        recipes_path=str(tmp / 'r.jsonl'), missing_path=str(tmp / 'm.jsonl'),
-        journal_path=str(api['journal']), tokens_cache_path=str(tmp / 't.json'),
-        now=time.time())
-    assert 'alice/nightly' in model['meta']['jobs']
-    assert model['meta']['jobs']['alice/nightly']['runs'][-1]['status'] == 'ok'

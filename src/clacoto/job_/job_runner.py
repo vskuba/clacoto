@@ -28,17 +28,12 @@ JOB_OUTPUT_MAX_BYTES = 256 * 1024
 JOB_EVENTS_MAX = 20
 JOB_PRIORITY_NICE = 10
 JOB_ANSWER_STATUSES = ('ok', 'nothing', 'failed')
-JOB_ANSWER_SUMMARY_CHARS = JOB_SUMMARY_CHARS
 
 # The clean environment keeps only harmless process facts; no CLACOTO_* and no token of anyone.
 _JOB_ENV_KEEP = ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ')
 
 
-class _JobAnswerError(ValueError):
-    """A private answer error: the answer parser turns it into a failure summary."""
-
-
-def job_clean_env(environ=None) -> dict:
+def job_runner_env_clean(environ=None) -> dict:
     """The clean environment of a job child: PATH/LANG/LC_ALL/TZ only, no token variable.
 
     Search: clean job environment, job child without tokens, job environment allowlist.
@@ -53,7 +48,7 @@ def job_clean_env(environ=None) -> dict:
     return env
 
 
-def job_parse_answer(output: bytes) -> dict:
+def job_runner_parse_answer(output: bytes) -> dict:
     """Parse the LAST line of output as the one JSON job answer.
 
     Search: parse job answer, last line JSON answer, job status ok nothing failed.
@@ -84,7 +79,7 @@ def job_parse_answer(output: bytes) -> dict:
     summary = answer.get('summary', '')
     if not isinstance(summary, str):
         raise _JobAnswerError('summary must be text')
-    summary = job_clean_summary(summary)
+    summary = job_runner_summary_clean(summary)
     events = answer.get('events', [])
     if events is None:
         events = []
@@ -96,15 +91,18 @@ def job_parse_answer(output: bytes) -> dict:
             'events': [dict(one) for one in events[:JOB_EVENTS_MAX]]}
 
 
-def job_clean_summary(value) -> str:
-    """One-line cleaned summary capped at 300 characters."""
+def job_runner_summary_clean(value) -> str:
+    """One-line cleaned summary capped at 300 characters.
+
+    Search: clean job summary, job answer summary text.
+    """
     text = value if isinstance(value, str) else str(value)
     clean = ''.join(' ' if ord(ch) < 32 or ord(ch) == 127 else ch for ch in text)
     clean = ' '.join(clean.split())
-    return clean[:JOB_ANSWER_SUMMARY_CHARS]
+    return clean[:JOB_SUMMARY_CHARS]
 
 
-def job_execute(job: dict, now=None) -> dict:
+def job_runner_execute(job: dict, now=None) -> dict:
     """Run one job definition and answer its parsed result without writing the store.
 
     Search: execute job command, run job with timeout, job process group kill, job huge output.
@@ -124,7 +122,7 @@ def job_execute(job: dict, now=None) -> dict:
     try:
         proc = subprocess.Popen(
             command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, env=job_clean_env(), shell=False,
+            stderr=subprocess.STDOUT, env=job_runner_env_clean(), shell=False,
             start_new_session=True, preexec_fn=_job_child_nice)
     except OSError as bad:
         result = _job_failed_result(start, f'cannot start job: {bad.strerror or bad}')
@@ -167,7 +165,7 @@ def job_execute(job: dict, now=None) -> dict:
         return result
     if exit_code != 0:
         try:
-            answer = job_parse_answer(output)
+            answer = job_runner_parse_answer(output)
             detail = answer['summary']
         except ValueError:
             detail = ''
@@ -179,7 +177,7 @@ def job_execute(job: dict, now=None) -> dict:
         result['exit_code'] = exit_code
         return result
     try:
-        answer = job_parse_answer(output)
+        answer = job_runner_parse_answer(output)
     except ValueError as bad:
         result = _job_failed_result(start, str(bad), reason=str(bad))
         result['seconds'] = seconds
@@ -198,7 +196,7 @@ def job_execute(job: dict, now=None) -> dict:
             'failure_key': '', 'reason': ''}
 
 
-def job_apply_result(owner: str, name: str, result: dict, journal_path='', now=None,
+def job_runner_apply_result(owner: str, name: str, result: dict, journal_path='', now=None,
                      expected_created=None, store_path='') -> dict | None:
     """Store one run (keep last 50) and send failure/recovery events for the job.
 
@@ -222,7 +220,7 @@ def job_apply_result(owner: str, name: str, result: dict, journal_path='', now=N
         run = {'start': float(result.get('start', current)),
                'seconds': max(0.0, float(result.get('seconds', 0.0))),
                'status': result.get('status', 'failed'),
-               'summary': job_clean_summary(result.get('summary', ''))}
+               'summary': job_runner_summary_clean(result.get('summary', ''))}
         runs = list(job.get('runs') or [])
         runs.append(run)
         job['runs'] = runs[-JOB_RUNS_KEEP:]
@@ -262,8 +260,11 @@ def job_apply_result(owner: str, name: str, result: dict, journal_path='', now=N
         return None
 
 
-def job_apply_script_events(owner: str, result: dict, journal_path='', now=None) -> list:
-    """Send the successful run's answer events (up to 20) as common-form events from the owner."""
+def job_runner_apply_script_events(owner: str, result: dict, journal_path='', now=None) -> list:
+    """Send the successful run's answer events (up to 20) as common-form events from the owner.
+
+    Search: job script events, job answer events into journal.
+    """
     ids = []
     if result.get('status') not in ('ok', 'nothing') or result.get('timed_out'):
         return ids
@@ -285,6 +286,10 @@ def job_apply_script_events(owner: str, result: dict, journal_path='', now=None)
         if saved.get('ok') and saved.get('id'):
             ids.append(saved['id'])
     return ids
+
+
+class _JobAnswerError(ValueError):
+    """A private answer error: the answer parser turns it into a failure summary."""
 
 
 def _job_failure_event(job, owner, run, journal_path, now) -> str:
@@ -310,7 +315,7 @@ def _job_recovery_event(job, owner, run, journal_path, now) -> str:
 
 
 def _job_failed_result(start: float, summary: str, reason: str = 'failed') -> dict:
-    clean = job_clean_summary(summary)
+    clean = job_runner_summary_clean(summary)
     return {'start': float(start), 'seconds': 0.0, 'status': 'failed', 'summary': clean,
             'events': [], 'exit_code': None, 'timed_out': False,
             'failure_key': f'{reason}:{clean}', 'reason': reason}

@@ -2,7 +2,7 @@
 import tomllib
 from pathlib import Path
 
-from clacoto.api_.api_server import API_DEFAULT_PORT, api_port_resolve
+from clacoto.api_.api_server import API_DEFAULT_PORT, api_server_port_resolve
 from clacoto.service_.service import SERVICES
 
 
@@ -17,7 +17,7 @@ def test_core_declares_one_api_service_record_with_the_console_script():
     pyproject = tomllib.loads((Path(__file__).resolve().parents[3] / 'pyproject.toml')
                               .read_text(encoding='utf-8'))
     scripts = pyproject['project']['scripts']
-    assert scripts['clacoto-api'] == 'clacoto.api_.api_server:api_main'
+    assert scripts['clacoto-api'] == 'clacoto.api_.api_server:api_server_main'
     services = pyproject['project']['entry-points']['clacoto.services']
     assert services['clacoto'] == 'clacoto.service_.service:SERVICES'
 
@@ -26,6 +26,6 @@ def test_api_port_setting_default_is_the_free_loopback_port(monkeypatch):
     """The default listening port comes from the setting and is free to use on loopback."""
     monkeypatch.delenv('CLACOTO_API_PORT', raising=False)
     assert API_DEFAULT_PORT == 8765
-    port = api_port_resolve()
+    port = api_server_port_resolve()
     assert 1 <= port <= 65535
-    assert api_port_resolve(0) == 0
+    assert api_server_port_resolve(0) == 0

@@ -6,8 +6,8 @@ import stat
 import subprocess
 import sys
 
-from clacoto.token_.token_issue import (token_addon_drop, token_addon_issue, token_addon_path,
-                                        token_addon_reconcile, token_issue_add, token_issue_drop,
+from clacoto.token_.token_issue import (token_issue_addon_drop, token_issue_addon_issue, token_issue_addon_path,
+                                        token_issue_addon_reconcile, token_issue_add, token_issue_drop,
                                         token_issue_list)
 from clacoto.token_.token_store import (token_store_path, token_store_read, token_store_touch,
                                         token_store_update)
@@ -115,10 +115,10 @@ def test_token_addon_issue_writes_owner_only_file_and_never_overwrites_a_valid_t
     """The add-on token lands in state/<name>/token 0600, the store keeps its hash, a valid file stays."""
     store = tmp_path / 'state' / 'tokens.json'
     state_home = tmp_path / 'state'
-    got = token_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=5.0)
+    got = token_issue_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=5.0)
     assert got['ok'] is True and got['created'] is True and 'token' not in got
     token_file = state_home / 'addon-one' / 'token'
-    assert token_file.exists() and token_file == token_addon_path('addon-one', str(state_home))
+    assert token_file.exists() and token_file == token_issue_addon_path('addon-one', str(state_home))
     assert stat.S_IMODE(token_file.stat().st_mode) == 0o600
     assert stat.S_IMODE(token_file.parent.stat().st_mode) == 0o700
     plain = token_file.read_text(encoding='utf-8').strip()
@@ -127,13 +127,13 @@ def test_token_addon_issue_writes_owner_only_file_and_never_overwrites_a_valid_t
     assert record['rights'] == ['events', 'jobs']
     assert plain not in json.dumps(got)
     # A second issue keeps the valid token file byte for byte.
-    again = token_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=6.0)
+    again = token_issue_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=6.0)
     assert again['ok'] is True and again['created'] is False
     assert token_file.read_text(encoding='utf-8') == plain + '\n'
     assert token_store_read(store)['addon-one']['created'] == 5.0
     # A broken/missing record gets a fresh token and file.
     token_store_update(store, lambda tokens: (tokens.pop('addon-one'), True))
-    rebuilt = token_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=7.0)
+    rebuilt = token_issue_addon_issue('addon-one', path=str(store), state_home=str(state_home), now=7.0)
     assert rebuilt['created'] is True
     assert token_file.read_text(encoding='utf-8').strip() != plain
 
@@ -142,10 +142,10 @@ def test_token_addon_drop_removes_the_record_and_the_token_file(tmp_path):
     """A removed add-on loses both its stored hash and its token file."""
     store = tmp_path / 'state' / 'tokens.json'
     state_home = tmp_path / 'state'
-    assert token_addon_issue('addon-two', path=str(store), state_home=str(state_home))['ok']
+    assert token_issue_addon_issue('addon-two', path=str(store), state_home=str(state_home))['ok']
     token_file = state_home / 'addon-two' / 'token'
     assert token_file.exists()
-    assert token_addon_drop('addon-two', path=str(store), state_home=str(state_home))['ok']
+    assert token_issue_addon_drop('addon-two', path=str(store), state_home=str(state_home))['ok']
     assert not token_file.exists()
     assert 'addon-two' not in token_store_read(store)
 
@@ -156,13 +156,13 @@ def test_token_addon_reconcile_issues_present_and_drops_removed_but_keeps_human_
     state_home = tmp_path / 'state'
     human = token_issue_add('human', path=str(store), token='human-value')
     assert human['ok'] is True
-    first = token_addon_reconcile(['addon-a', 'addon-b'], path=str(store),
+    first = token_issue_addon_reconcile(['addon-a', 'addon-b'], path=str(store),
                                   state_home=str(state_home))
     assert first['ok'] is True and first['issued'] == ['addon-a', 'addon-b']
     assert (state_home / 'addon-a' / 'token').is_file()
     assert (state_home / 'addon-b' / 'token').is_file()
     token_a = (state_home / 'addon-a' / 'token').read_text(encoding='utf-8')
-    second = token_addon_reconcile(['addon-a', 'addon-c'], path=str(store),
+    second = token_issue_addon_reconcile(['addon-a', 'addon-c'], path=str(store),
                                    state_home=str(state_home))
     assert second['ok'] is True
     assert second['issued'] == ['addon-c'] and second['kept'] == ['addon-a']

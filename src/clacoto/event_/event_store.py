@@ -125,6 +125,3 @@ def _event_store_ids(target: Path):
     _EVENT_STORE_CACHE[str(target)] = (snapshot, ids)
     return ids, snapshot
 
-
-if __name__ == '__main__':
-    raise SystemExit(0)

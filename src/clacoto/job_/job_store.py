@@ -33,10 +33,6 @@ _JOB_STORE_FIELDS = frozenset(('name', 'owner', 'title', 'command', 'schedule', 
 _JOB_RUN_FIELDS = frozenset(('start', 'seconds', 'status', 'summary'))
 
 
-class _JobStoreError(ValueError):
-    """A private store error: helpers raise it, public functions turn it into a reason."""
-
-
 def job_store_path() -> Path:
     """The job store path in the current home (`~/.local/state/clacoto/jobs.json`).
 
@@ -156,6 +152,10 @@ def job_store_records(path='') -> dict:
         return {}
 
 
+class _JobStoreError(ValueError):
+    """A private store error: helpers raise it, public functions turn it into a reason."""
+
+
 def _job_store_record(owner: str, name: str, entry) -> dict | None:
     """One validated job record (own owner/name, command list, runs list) or None."""
     if not isinstance(name, str) or not name or not isinstance(entry, dict):
@@ -229,6 +229,3 @@ def _job_store_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) \
         and math.isfinite(float(value))
 
-
-if __name__ == '__main__':
-    raise SystemExit(0)

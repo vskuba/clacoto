@@ -22,10 +22,6 @@ JOB_COMMAND_ARG_CHARS = 4096
 JOB_FIELDS = frozenset(('name', 'title', 'command', 'schedule', 'timeout'))
 
 
-class _JobFieldError(ValueError):
-    """A private validation error: the public validator turns it into a reason."""
-
-
 def job_validate_name(value) -> str:
     """Return a valid job name or raise ValueError naming `name`.
 
@@ -87,14 +83,20 @@ def job_validate_command(value) -> list:
 
 
 def job_validate_timeout(value) -> int:
-    """Return an integer timeout in seconds 1..3600 or raise naming `timeout`."""
+    """Return an integer timeout in seconds 1..3600 or raise naming `timeout`.
+
+    Search: validate job timeout, job timeout field.
+    """
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3600:
         raise _JobFieldError('timeout must be an integer between 1 and 3600 seconds')
     return value
 
 
 def job_validate_schedule(value) -> str:
-    """Return the normalized schedule text ('' for only on request) or raise naming it."""
+    """Return the normalized schedule text ('' for only on request) or raise naming it.
+
+    Search: validate job schedule, job schedule field.
+    """
     parsed = job_schedule_parse(value)
     return parsed['text'] if parsed else ''
 
@@ -136,3 +138,7 @@ def job_validate_definition(data, owner: str, existing: dict | None = None,
     schedule = job_validate_schedule(data.get('schedule', base.get('schedule', '')))
     return {'name': name, 'owner': owner, 'title': title, 'command': command,
             'schedule': schedule, 'timeout': timeout, 'now': float(now)}
+
+
+class _JobFieldError(ValueError):
+    """A private validation error: the public validator turns it into a reason."""

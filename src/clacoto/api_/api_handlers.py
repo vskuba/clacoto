@@ -1,4 +1,4 @@
-"""The API route functions: events now, jobs next; each answers `(status, body)` from one request.
+"""The API route functions: events and jobs; each answers `(status, body)` from one request.
 
 Search: API event handler, API job handlers, POST /api/events handler.
 
@@ -11,7 +11,7 @@ content type and sends it; no handler and no server answer adds a CORS header.
 from clacoto.event_.event_store import event_store_add
 
 
-def api_events_create(request) -> tuple:
+def api_handlers_events_create(request) -> tuple:
     """`POST /api/events`: validate the note, write it with the token name as source, answer 201.
 
     Search: API events create handler, post event note through service, event id dedupe.
@@ -33,7 +33,7 @@ def api_events_create(request) -> tuple:
     return 201, {'ok': True, 'id': result['id']}
 
 
-def api_jobs_create(request) -> tuple:
+def api_handlers_jobs_create(request) -> tuple:
     """`POST /api/jobs`: validate and register/update one job for the token owner.
 
     Search: API jobs create handler, register job through API, update job by name.
@@ -102,7 +102,7 @@ def api_jobs_create(request) -> tuple:
     return answer['status'], answer['body']
 
 
-def api_jobs_list(request) -> tuple:
+def api_handlers_jobs_list(request) -> tuple:
     """`GET /api/jobs`: list only the token owner's jobs with their last 50 runs.
 
     Search: API jobs list handler, list jobs through API, own jobs.
@@ -118,7 +118,7 @@ def api_jobs_list(request) -> tuple:
     return 200, {'ok': True, 'jobs': rows}
 
 
-def api_jobs_drop(request) -> tuple:
+def api_handlers_jobs_drop(request) -> tuple:
     """`DELETE /api/jobs/NAME`: remove one of the token owner's jobs.
 
     Search: API jobs drop handler, delete job through API.
@@ -135,7 +135,7 @@ def api_jobs_drop(request) -> tuple:
     return 500, {'ok': False, 'error': result.get('error') or 'job was not dropped'}
 
 
-def api_jobs_run(request) -> tuple:
+def api_handlers_jobs_run(request) -> tuple:
     """`POST /api/jobs/NAME/run`: start one run now unless this job is already running.
 
     Search: API jobs run handler, run job on request, job already running 409.

@@ -19,22 +19,6 @@ from clacoto.token_.token_check import TOKEN_CHECK_RATE
 from clacoto_tools.config_.config_setting import config_setting_get, config_setting_set
 
 
-@pytest.fixture(autouse=True)
-def _settings_api(tmp_path, monkeypatch):
-    """A temp HOME and the API service; setting events go through it into the env journal."""
-    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
-    TOKEN_CHECK_RATE.clear()
-    server = api_server_open(0)
-    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
-                              daemon=True)
-    thread.start()
-    monkeypatch.setenv('CLACOTO_API_PORT', str(server.server_address[1]))
-    yield
-    server.shutdown()
-    server.server_close()
-    thread.join(timeout=5)
-
-
 def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):
     """One save, one event: the key, the effective old and new, the who — the whole history line."""
     journal = _scratch(tmp_path, monkeypatch)
@@ -132,6 +116,22 @@ def test_the_cli_entrance_journals_what_the_store_saves(tmp_path, monkeypatch, c
     assert _events(journal)[0]['kind'] == 'event.note'
     assert clacoto_settings._main(['get', 'report.refresh_s']) == 0
     assert capsys.readouterr().out.splitlines()[-1].split('\t') == ['1200', 'setting']
+
+
+@pytest.fixture(autouse=True)
+def _settings_api(tmp_path, monkeypatch):
+    """A temp HOME and the API service; setting events go through it into the env journal."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    TOKEN_CHECK_RATE.clear()
+    server = api_server_open(0)
+    thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02},
+                              daemon=True)
+    thread.start()
+    monkeypatch.setenv('CLACOTO_API_PORT', str(server.server_address[1]))
+    yield
+    server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
 
 
 def _scratch(tmp_path, monkeypatch):

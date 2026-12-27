@@ -18,7 +18,7 @@ TOKEN_RIGHT_ROWS = (
 TOKEN_RIGHTS = tuple(row['name'] for row in TOKEN_RIGHT_ROWS)
 
 
-def token_rights() -> dict:
+def token_right_table() -> dict:
     """The rights table as a name -> meaning map, in table order.
 
     Search: token rights table, rights and their meaning.

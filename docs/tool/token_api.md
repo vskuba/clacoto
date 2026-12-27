@@ -107,7 +107,8 @@ one row `{method, path, right, function}`; a row without a right stops the servi
 checks. Body limit is 16 KiB and a slow client has a read time limit. `api_routes` holds the
 table and its validation, `api_handlers` holds the route functions, `api_server` owns the
 listener, the token check and the limits, `service_.service` declares the record, and the job
-routes (`api_jobs_create`, `api_jobs_list`, `api_jobs_drop`, `api_jobs_run`) call the
+routes (`api_handlers_jobs_create`, `api_handlers_jobs_list`, `api_handlers_jobs_drop`,
+`api_handlers_jobs_run`) call the
 scheduler in the same process.
 
 ## 7. Known problems
@@ -120,21 +121,20 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d270cdda
-api_handlers  527795cc  unverified
+page          68704d94
+api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
-api_server    da74fdeb  unverified
-job_runner    e9e130a5  unverified
-job_schedule  9428e1a5  unverified
+api_server    6808da5e  unverified
+job_runner    7a9d9777  unverified
+job_schedule  0597ec96  unverified
 job_scheduler f73486d7  unverified
 job_stats     9b54e4d8  unverified
 job_store     fa9a861e  unverified
-job_validate  98545736  unverified
-service       fdbc764c  unverified
+job_validate  0aa1d2c1  unverified
+service       1b219212  unverified
 token         9801810d  unverified
-token_check   198e2d89  unverified
-token_issue   3401ba4d  unverified
-token_right   2a898eac  unverified
+token_issue   9cd6a9ea  unverified
+token_right   96715c9a  unverified
 token_store   80305161  unverified
 -->

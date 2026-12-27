@@ -18,22 +18,18 @@ from clacoto.token_.token_right import token_right_check
 API_METHODS = ('GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS')
 
 
-class _ApiRouteError(ValueError):
-    """A private route-table error: start refuses a bad row with this reason."""
-
-
 # The protected routes. A row without a right (or with an unknown right) stops the start.
 API_ROUTES = (
     {'method': 'POST', 'path': '/api/events', 'right': 'events',
-     'function': api_handlers.api_events_create},
+     'function': api_handlers.api_handlers_events_create},
     {'method': 'POST', 'path': '/api/jobs', 'right': 'jobs',
-     'function': api_handlers.api_jobs_create},
+     'function': api_handlers.api_handlers_jobs_create},
     {'method': 'GET', 'path': '/api/jobs', 'right': 'jobs',
-     'function': api_handlers.api_jobs_list},
+     'function': api_handlers.api_handlers_jobs_list},
     {'method': 'DELETE', 'path': '/api/jobs/{name}', 'right': 'jobs',
-     'function': api_handlers.api_jobs_drop},
+     'function': api_handlers.api_handlers_jobs_drop},
     {'method': 'POST', 'path': '/api/jobs/{name}/run', 'right': 'jobs',
-     'function': api_handlers.api_jobs_run},
+     'function': api_handlers.api_handlers_jobs_run},
 )
 
 
@@ -99,6 +95,10 @@ def api_routes_resolve(method, path, routes=None) -> dict:
         if row_method == wanted:
             return {'route': row, 'params': params, 'allowed': allowed}
     return {'route': None, 'params': {}, 'allowed': allowed}
+
+
+class _ApiRouteError(ValueError):
+    """A private route-table error: start refuses a bad row with this reason."""
 
 
 def _api_path_segments(path: str) -> list:

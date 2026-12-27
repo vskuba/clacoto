@@ -117,7 +117,7 @@ def token_issue_drop(name, path='') -> dict:
         return answer
 
 
-def token_addon_path(name, state_home='') -> Path:
+def token_issue_addon_path(name, state_home='') -> Path:
     """The add-on token file: `~/.local/state/<add-on>/token`.
 
     Search: add-on token path, where an add-on keeps its token.
@@ -127,7 +127,7 @@ def token_addon_path(name, state_home='') -> Path:
     return base / clean / 'token'
 
 
-def token_addon_issue(name, rights=None, path='', now=None, token_path='', state_home='') -> dict:
+def token_issue_addon_issue(name, rights=None, path='', now=None, token_path='', state_home='') -> dict:
     """Give one installed add-on its token file (0600), keeping a valid existing token.
 
     Search: issue an add-on token, write the add-on token file, install add-on token,
@@ -148,7 +148,7 @@ def token_addon_issue(name, rights=None, path='', now=None, token_path='', state
                                    else rights)
         stamp = time.time() if now is None else float(now)
         target = Path(path) if path else token_store_path()
-        file_path = Path(token_path) if token_path else token_addon_path(clean, state_home)
+        file_path = Path(token_path) if token_path else token_issue_addon_path(clean, state_home)
 
         def change(tokens):
             current = _token_issue_read_addon(file_path)
@@ -177,7 +177,7 @@ def token_addon_issue(name, rights=None, path='', now=None, token_path='', state
         return answer
 
 
-def token_addon_drop(name, path='', token_path='', state_home='') -> dict:
+def token_issue_addon_drop(name, path='', token_path='', state_home='') -> dict:
     """Remove an add-on's stored hash and its token file; a removed add-on loses its token.
 
     Search: drop an add-on token, remove add-on token file.
@@ -186,7 +186,7 @@ def token_addon_drop(name, path='', token_path='', state_home='') -> dict:
     try:
         clean = _token_issue_addon_name(name)
         target = Path(path) if path else token_store_path()
-        file_path = Path(token_path) if token_path else token_addon_path(clean, state_home)
+        file_path = Path(token_path) if token_path else token_issue_addon_path(clean, state_home)
 
         def change(tokens):
             existed = tokens.pop(clean, None) is not None
@@ -204,7 +204,7 @@ def token_addon_drop(name, path='', token_path='', state_home='') -> dict:
         return answer
 
 
-def token_addon_reconcile(present, path='', state_home='') -> dict:
+def token_issue_addon_reconcile(present, path='', state_home='') -> dict:
     """Give every present add-on a token and drop the tokens of removed add-ons.
 
     Search: reconcile add-on tokens, issue tokens for installed add-ons, removed add-on loses token.
@@ -231,7 +231,7 @@ def token_addon_reconcile(present, path='', state_home='') -> dict:
             if clean not in wanted:
                 wanted.append(clean)
         for name in sorted(wanted):
-            got = token_addon_issue(name, path=str(target), state_home=str(base))
+            got = token_issue_addon_issue(name, path=str(target), state_home=str(base))
             if not got['ok']:
                 answer['error'] = got['error'] or 'add-on token could not be written'
                 return answer
@@ -241,7 +241,7 @@ def token_addon_reconcile(present, path='', state_home='') -> dict:
                 continue
             if not (base / name / 'token').is_file():
                 continue
-            dropped = token_addon_drop(name, path=str(target), state_home=str(base))
+            dropped = token_issue_addon_drop(name, path=str(target), state_home=str(base))
             if not dropped['ok']:
                 answer['error'] = dropped['error'] or 'add-on token could not be dropped'
                 return answer

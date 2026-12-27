@@ -85,6 +85,3 @@ def api_outbox_start(context):
     thread.start()
     return thread
 
-
-if __name__ == '__main__':
-    raise SystemExit(0)

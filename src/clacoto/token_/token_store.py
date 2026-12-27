@@ -29,10 +29,6 @@ TOKEN_STORE_LAST_USED_MIN_S = 60.0
 _TOKEN_STORE_FIELDS = frozenset(('name', 'sha256', 'rights', 'created', 'last_used'))
 
 
-class _TokenStoreError(ValueError):
-    """A private store error: a helper raises it, the public function turns it into a reason."""
-
-
 def token_store_path() -> Path:
     """The token store path: `~/.local/state/clacoto/tokens.json` in the current home.
 
@@ -177,12 +173,6 @@ def token_store_touch(name: str, now=None, path='') -> bool:
         return False
 
 
-def _token_store_number(value) -> bool:
-    """A finite int/float (not a bool) number."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) \
-        and value == value and value not in (float('inf'), float('-inf'))
-
-
 def token_store_records(path='') -> dict:
     """The records of the store as a private copy; unreadable answers `{}` (fail closed).
 
@@ -194,5 +184,12 @@ def token_store_records(path='') -> dict:
         return {}
 
 
-if __name__ == '__main__':
-    raise SystemExit(0)
+class _TokenStoreError(ValueError):
+    """A private store error: a helper raises it, the public function turns it into a reason."""
+
+
+def _token_store_number(value) -> bool:
+    """A finite int/float (not a bool) number."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) \
+        and value == value and value not in (float('inf'), float('-inf'))
+

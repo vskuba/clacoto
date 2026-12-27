@@ -14,8 +14,8 @@ holder of definitions, next due times, failure state and the last 50 runs.
 import threading
 import time
 
-from clacoto.job_.job_runner import (job_apply_result, job_apply_script_events,
-                                     job_execute)
+from clacoto.job_.job_runner import (job_runner_apply_result, job_runner_apply_script_events,
+                                     job_runner_execute)
 from clacoto.job_.job_schedule import job_schedule_after_due, job_schedule_next
 from clacoto.job_.job_store import job_store_records, job_store_update
 
@@ -35,9 +35,9 @@ class JobScheduler:
         self.poll_s = float(poll_s)
         self._store_path = store_path or None
         self.journal_path = journal_path
-        self._execute = job_execute if execute is None else execute
-        self._apply_result = job_apply_result if apply_result is None else apply_result
-        self._script_events = job_apply_script_events if script_events is None else script_events
+        self._execute = job_runner_execute if execute is None else execute
+        self._apply_result = job_runner_apply_result if apply_result is None else apply_result
+        self._script_events = job_runner_apply_script_events if script_events is None else script_events
         self._lock = threading.RLock()
         self._running = {}
         self._stop = threading.Event()

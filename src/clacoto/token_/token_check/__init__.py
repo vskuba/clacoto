@@ -75,7 +75,7 @@ def token_check(token, right, path='', now=None, client='') -> dict:
         return _token_check_refusal(401, _TOKEN_CHECK_ANSWER_401)
 
 
-def token_owner(token, path='') -> str:
+def token_check_owner(token, path='') -> str:
     """The owner name of a plaintext token ('' when missing or unknown); never raises.
 
     Search: token owner name, who owns a token, resolve token name locally.

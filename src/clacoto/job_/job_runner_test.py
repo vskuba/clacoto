@@ -8,9 +8,9 @@ import os
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
-from clacoto.job_.job_runner import (JOB_OUTPUT_MAX_BYTES, job_apply_result,
-                                     job_apply_script_events, job_clean_env, job_execute,
-                                     job_parse_answer)
+from clacoto.job_.job_runner import (JOB_OUTPUT_MAX_BYTES, job_runner_apply_result,
+                                     job_runner_apply_script_events, job_runner_env_clean, job_runner_execute,
+                                     job_runner_parse_answer)
 from clacoto.job_.job_schedule import (job_schedule_after_due, job_schedule_next,
                                        job_schedule_parse)
 from clacoto.job_.job_store import job_store_read, job_store_update
@@ -18,20 +18,8 @@ from clacoto.job_.job_validate import (job_validate_command, job_validate_defini
                                        job_validate_name)
 
 
-def _script(path: Path, text: str) -> str:
-    path.write_text(text, encoding='utf-8')
-    path.chmod(0o700)
-    return str(path)
-
-
-def _job(command, timeout=5):
-    return {'command': command, 'timeout': timeout, 'name': 'j', 'owner': 'owner',
-            'title': 'Job', 'schedule': '', 'created': 1.0, 'updated': 1.0,
-            'next_due': None, 'runs': [], 'failing': False, 'last_failure': '',
-            'last_start': None, 'last_status': ''}
-
-
 def test_schedule_parses_three_forms_and_refuses_bad_ones():
+    """Checks schedule parses three forms and refuses bad ones."""
     assert job_schedule_parse('') is None and job_schedule_parse(None) is None
     assert job_schedule_parse('every 5 min')['seconds'] == 300
     assert job_schedule_parse('every 2 h')['seconds'] == 7200
@@ -53,6 +41,7 @@ def test_schedule_parses_three_forms_and_refuses_bad_ones():
 
 
 def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path):
+    """Checks definition refuses bad fields and accepts one owned executable."""
     good = _script(tmp_path / 'job.sh', '#!/bin/sh\necho ok\n')
     fields = job_validate_definition({'name': 'j1', 'title': 'A job',
                                       'command': [good, 'arg'], 'timeout': 5}, 'owner')
@@ -114,42 +103,44 @@ def test_definition_refuses_bad_fields_and_accepts_one_owned_executable(tmp_path
 
 
 def test_answer_is_the_last_line_and_all_bad_answers_fail(tmp_path):
-    good = job_parse_answer(b'noise\n{"status":"ok","summary":"done","events":[]}\n')
+    """Checks answer is the last line and all bad answers fail."""
+    good = job_runner_parse_answer(b'noise\n{"status":"ok","summary":"done","events":[]}\n')
     assert good['status'] == 'ok' and good['summary'] == 'done'
     for output in (b'', b'\n  \n', b'not json', b'[]', b'{"status":"weird"}',
                    b'{"status":"ok","summary":5}', b'{"status":"ok","events":{}}',
                    b'{"status":"ok","events":[1]}'):
         try:
-            job_parse_answer(output)
+            job_runner_parse_answer(output)
         except ValueError:
             pass
         else:
             raise AssertionError(output)
     script = _script(tmp_path / 'status.sh',
                      '#!/bin/sh\necho \'{"status":"nothing","summary":"quiet","events":[]}\'\n')
-    got = job_execute(_job([script]))
+    got = job_runner_execute(_job([script]))
     assert got['status'] == 'nothing' and got['summary'] == 'quiet'
     script = _script(tmp_path / 'silent.sh', '#!/bin/sh\nexit 0\n')
-    got = job_execute(_job([script]))
+    got = job_runner_execute(_job([script]))
     assert got['status'] == 'failed' and 'no answer' in got['summary']
     script = _script(tmp_path / 'noisy.sh',
                      '#!/bin/sh\necho \'{"status":"ok","summary":"fine","events":[]}\'\nexit 2\n')
-    got = job_execute(_job([script]))
+    got = job_runner_execute(_job([script]))
     assert got['status'] == 'failed' and 'exit code 2' in got['summary']
     script = _script(tmp_path / 'badjson.sh', '#!/bin/sh\necho nope\n')
-    assert job_execute(_job([script]))['status'] == 'failed'
+    assert job_runner_execute(_job([script]))['status'] == 'failed'
     script = _script(tmp_path / 'failed.sh',
                      '#!/bin/sh\necho \'{"status":"failed","summary":"boom","events":[]}\'\n')
-    got = job_execute(_job([script]))
+    got = job_runner_execute(_job([script]))
     assert got['status'] == 'failed' and got['summary'] == 'boom'
 
 
 def test_timeout_kills_the_whole_process_group_and_output_is_bounded(tmp_path):
+    """Checks timeout kills the whole process group and output is bounded."""
     marker = tmp_path / 'child-alive'
     script = _script(
         tmp_path / 'fork.sh',
         '#!/bin/sh\n' f'(sleep 10; touch {marker}) &\n' 'sleep 10\n')
-    got = job_execute(_job([script], timeout=1))
+    got = job_runner_execute(_job([script], timeout=1))
     assert got['status'] == 'failed' and got['timed_out'] and 'timed out' in got['summary']
     import time
     time.sleep(1.2)
@@ -158,17 +149,18 @@ def test_timeout_kills_the_whole_process_group_and_output_is_bounded(tmp_path):
         tmp_path / 'big.sh',
         '#!/bin/sh\n' 'i=0\n' 'while [ $i -lt 5000 ]; do echo "line-$i-padding-padding"; i=$((i+1)); done\n'
         'echo \'{"status":"ok","summary":"last wins","events":[]}\'\n')
-    got = job_execute(_job([big], timeout=20))
+    got = job_runner_execute(_job([big], timeout=20))
     assert got['status'] == 'ok' and got['summary'] == 'last wins'
     assert JOB_OUTPUT_MAX_BYTES <= 256 * 1024
     tail = _script(tmp_path / 'depth.sh',
                    '#!/bin/sh\n' 'python3 -c "print(\'x\'*2000000)"\n'
                    'echo \'{"status":"ok","summary":"still last","events":[]}\'\n')
-    got = job_execute(_job([tail], timeout=20))
+    got = job_runner_execute(_job([tail], timeout=20))
     assert got['status'] == 'ok' and got['summary'] == 'still last'
 
 
 def test_child_environment_has_no_tokens_and_priority_is_lower(tmp_path, monkeypatch):
+    """Checks child environment has no tokens and priority is lower."""
     monkeypatch.setenv('CLACOTO_API_TOKEN', 'secret-token')
     monkeypatch.setenv('MY_SECRET', 'secret-value')
     seen = tmp_path / 'seen.json'
@@ -179,14 +171,74 @@ def test_child_environment_has_no_tokens_and_priority_is_lower(tmp_path, monkeyp
         f'open({str(seen)!r}, "w").write(json.dumps({{"env": dict(os.environ), '
         '"nice": os.getpriority(os.PRIO_PROCESS, 0)}))\n'
         'print(json.dumps({"status": "ok", "summary": "seen", "events": []}))\n')
-    got = job_execute(_job([script]))
+    got = job_runner_execute(_job([script]))
     assert got['status'] == 'ok'
     data = json.loads(seen.read_text())
     assert 'CLACOTO_API_TOKEN' not in data['env'] and 'MY_SECRET' not in data['env']
     assert data['env'].get('HOME') == os.environ.get('HOME')
     assert 'PATH' in data['env']
     assert data['nice'] > os.getpriority(os.PRIO_PROCESS, 0)
-    assert 'CLACOTO_API_TOKEN' not in job_clean_env()
+    assert 'CLACOTO_API_TOKEN' not in job_runner_env_clean()
+
+
+def test_runs_keep_last_50_and_failure_event_repeats_only_once_then_works_again(tmp_path):
+    """Checks runs keep last 50 and failure event repeats only once then works again."""
+    path = _store_job(tmp_path, _job(['/bin/sh']))
+    journal = tmp_path / 'events.jsonl'
+    bad = job_runner_execute(_job([_script(tmp_path / 'bad.sh', '#!/bin/sh\nexit 4\n')]))
+    first = job_runner_apply_result('owner', 'j', bad, journal_path=str(journal), now=200.0,
+                             store_path=path)
+    assert first['stored'] and not first['duplicate_failure']
+    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
+    second = job_runner_apply_result('owner', 'j', bad, journal_path=str(journal), now=201.0,
+                              store_path=path)
+    assert second['duplicate_failure'] and second['event_ids'] == []
+    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
+    other = job_runner_execute(_job([_script(tmp_path / 'other.sh', '#!/bin/sh\nexit 5\n')]))
+    third = job_runner_apply_result('owner', 'j', other, journal_path=str(journal), now=202.0,
+                             store_path=path)
+    assert third['event_ids'] and not third['duplicate_failure'], (third, other, job_store_read(path))
+    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 2
+    good = job_runner_execute(_job([_script(tmp_path / 'good.sh',
+                                     '#!/bin/sh\necho \'{"status":"ok","summary":"fine","events":[]}\'\n')]))
+    fourth = job_runner_apply_result('owner', 'j', good, journal_path=str(journal), now=203.0,
+                              store_path=path)
+    assert fourth['recovered'] and fourth['event_ids']
+    rows = clacoto_journal_load(str(journal), kind='event.note')
+    assert 'works again' in rows[-1]['payload']['title']
+    assert len(rows) == 3
+    for index in range(55):
+        job_runner_apply_result('owner', 'j', good, journal_path=str(journal),
+                         now=300.0 + index, store_path=path)
+    stored = job_store_read(path)['owner']['j']
+    assert len(stored['runs']) == 50
+    assert stored['runs'][-1]['status'] == 'ok'
+    assert stored['runs'][-1]['start'] == good['start']
+
+
+def test_script_events_are_capped_at_20_and_carry_the_owner(tmp_path):
+    """Checks script events are capped at 20 and carry the owner."""
+    journal = tmp_path / 'events.jsonl'
+    events = [{'area': 'Files', 'level': 'info', 'title': f'event {index}',
+               'detail': '', 'project': '', 't': 10.0 + index} for index in range(25)]
+    result = {'start': 10.0, 'status': 'ok', 'events': events, 'timed_out': False}
+    ids = job_runner_apply_script_events('owner', result, journal_path=str(journal), now=100.0)
+    assert len(ids) == 20
+    rows = clacoto_journal_load(str(journal), kind='event.note')
+    assert len(rows) == 20 and all(row['payload']['source'] == 'owner' for row in rows)
+
+
+def _script(path: Path, text: str) -> str:
+    path.write_text(text, encoding='utf-8')
+    path.chmod(0o700)
+    return str(path)
+
+
+def _job(command, timeout=5):
+    return {'command': command, 'timeout': timeout, 'name': 'j', 'owner': 'owner',
+            'title': 'Job', 'schedule': '', 'created': 1.0, 'updated': 1.0,
+            'next_due': None, 'runs': [], 'failing': False, 'last_failure': '',
+            'last_start': None, 'last_status': ''}
 
 
 def _store_job(tmp_path, job, owner='owner'):
@@ -210,48 +262,3 @@ def _store_job(tmp_path, job, owner='owner'):
 
     job_store_update(change, path)
     return path
-
-
-def test_runs_keep_last_50_and_failure_event_repeats_only_once_then_works_again(tmp_path):
-    path = _store_job(tmp_path, _job(['/bin/sh']))
-    journal = tmp_path / 'events.jsonl'
-    bad = job_execute(_job([_script(tmp_path / 'bad.sh', '#!/bin/sh\nexit 4\n')]))
-    first = job_apply_result('owner', 'j', bad, journal_path=str(journal), now=200.0,
-                             store_path=path)
-    assert first['stored'] and not first['duplicate_failure']
-    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
-    second = job_apply_result('owner', 'j', bad, journal_path=str(journal), now=201.0,
-                              store_path=path)
-    assert second['duplicate_failure'] and second['event_ids'] == []
-    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
-    other = job_execute(_job([_script(tmp_path / 'other.sh', '#!/bin/sh\nexit 5\n')]))
-    third = job_apply_result('owner', 'j', other, journal_path=str(journal), now=202.0,
-                             store_path=path)
-    assert third['event_ids'] and not third['duplicate_failure'], (third, other, job_store_read(path))
-    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 2
-    good = job_execute(_job([_script(tmp_path / 'good.sh',
-                                     '#!/bin/sh\necho \'{"status":"ok","summary":"fine","events":[]}\'\n')]))
-    fourth = job_apply_result('owner', 'j', good, journal_path=str(journal), now=203.0,
-                              store_path=path)
-    assert fourth['recovered'] and fourth['event_ids']
-    rows = clacoto_journal_load(str(journal), kind='event.note')
-    assert 'works again' in rows[-1]['payload']['title']
-    assert len(rows) == 3
-    for index in range(55):
-        job_apply_result('owner', 'j', good, journal_path=str(journal),
-                         now=300.0 + index, store_path=path)
-    stored = job_store_read(path)['owner']['j']
-    assert len(stored['runs']) == 50
-    assert stored['runs'][-1]['status'] == 'ok'
-    assert stored['runs'][-1]['start'] == good['start']
-
-
-def test_script_events_are_capped_at_20_and_carry_the_owner(tmp_path):
-    journal = tmp_path / 'events.jsonl'
-    events = [{'area': 'Files', 'level': 'info', 'title': f'event {index}',
-               'detail': '', 'project': '', 't': 10.0 + index} for index in range(25)]
-    result = {'start': 10.0, 'status': 'ok', 'events': events, 'timed_out': False}
-    ids = job_apply_script_events('owner', result, journal_path=str(journal), now=100.0)
-    assert len(ids) == 20
-    rows = clacoto_journal_load(str(journal), kind='event.note')
-    assert len(rows) == 20 and all(row['payload']['source'] == 'owner' for row in rows)

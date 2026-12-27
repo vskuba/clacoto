@@ -20,10 +20,6 @@ _JOB_SCHEDULE_EVERY = re.compile(r'^every\s+(\d+)\s+(min|h)$')
 _JOB_SCHEDULE_DAILY = re.compile(r'^daily\s+(\d{1,2}):(\d{1,2})$')
 
 
-class _JobScheduleError(ValueError):
-    """A private schedule error: parsing turns it into a field reason."""
-
-
 def job_schedule_parse(schedule) -> dict | None:
     """Parse one schedule into a dict; None for empty (only on request).
 
@@ -104,6 +100,18 @@ def job_schedule_after_due(schedule, due: float, now: float) -> float | None:
     return _job_schedule_daily_next(parsed['hour'], parsed['minute'], float(now))
 
 
+def job_schedule_now() -> float:
+    """The wall clock for a scheduler; kept in one place for tests to patch.
+
+    Search: job scheduler clock, current time for job schedule.
+    """
+    return time.time()
+
+
+class _JobScheduleError(ValueError):
+    """A private schedule error: parsing turns it into a field reason."""
+
+
 def _job_schedule_daily_next(hour: int, minute: int, after: float) -> float:
     """The next local wall-clock `hour:minute` strictly after the epoch `after`."""
     current = datetime.fromtimestamp(float(after))
@@ -111,8 +119,3 @@ def _job_schedule_daily_next(hour: int, minute: int, after: float) -> float:
     if target <= current:
         target = target + timedelta(days=1)
     return target.timestamp()
-
-
-def job_schedule_now() -> float:
-    """The wall clock for a scheduler; kept in one place for tests to patch."""
-    return time.time()

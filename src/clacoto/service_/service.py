@@ -3,6 +3,7 @@
 Search: core service record, API service declaration, systemd user unit for API.
 
 Documentation: token_api
+Registry: clacoto.service_.service:SERVICES
 
 The core declares its API process here, in the one spelling the release pipeline discovers:
 the `clacoto.services` entry point `clacoto = "clacoto.service_.service:SERVICES"`. The

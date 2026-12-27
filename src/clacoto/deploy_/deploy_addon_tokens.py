@@ -16,7 +16,7 @@ from pathlib import Path
 
 from clacoto.deploy_.deploy_command import deploy_command_run, deploy_command_tail
 from clacoto.deploy_.deploy_profile import deploy_profile_env
-from clacoto.token_.token_issue import token_addon_reconcile
+from clacoto.token_.token_issue import token_issue_addon_reconcile
 
 # The child prints one JSON list of installed add-on ids from the target environment.
 DEPLOY_ADDON_TOKENS_DISCOVER = (
@@ -35,7 +35,7 @@ def deploy_addon_tokens_apply(addons, state_home='', path='') -> dict:
     """
     present = {str(one) for one in addons or [] if str(one)}
     present.add(DEPLOY_ADDON_TOKENS_CORE_NAME)
-    return token_addon_reconcile(sorted(present), path=path, state_home=state_home)
+    return token_issue_addon_reconcile(sorted(present), path=path, state_home=state_home)
 
 
 def deploy_addon_tokens_sync(env_python, timeout=30.0, log=None, state_home='', path='') -> dict:

@@ -77,7 +77,7 @@ queued. A broken JSON file stays in the outbox and counts as failed.
 page          6df6a31f
 event_core    5a0fccd8  unverified
 event_machine df3277da  unverified
-event_note    6977b1ee  unverified
+event_note    01326893  unverified
 event_outbox  23cdf915  unverified
 event_page    f03630e9  unverified
 event_store   65d2e3db  unverified
