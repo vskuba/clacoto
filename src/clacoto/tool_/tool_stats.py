@@ -558,7 +558,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             counts for a shareable page.
         journal_path: the unified event journal file for tests; empty — the default layout. The
             hooks, deploy/integrate and the token feed read it (`hook.timing`,
-            `hook.decision`, `hook.stray_file`, `deploy.integrate`, `find.show`, `tool.run`).
+            `hook.decision`, `deploy.integrate`, `find.show`, `tool.run`).
         tokens_cache_path: the transcript token cache file for tests; empty — the default layout.
         outcome_cache_path: the transcript outcome parse cache file for tests; empty — the default
             layout (`~/.cache/clacoto/stats-outcomes.json`, categories and timestamps only).
@@ -867,7 +867,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'catalog_used_pct': round(100 * used / len(funcs), 1) if funcs else 0.0,
             'footer': 'Sources: the usage journal (live events; probes and synthetic runs excluded), '
                       'the recipe shown journal, the miss registry, the unified event journal '
-                      '(hook.timing, hook.decision, hook.stray_file, deploy.integrate, find.show, '
+                      '(hook.timing, hook.decision, deploy.integrate, find.show, '
                       'tool.run) and the Claude transcripts (token counts and search-outcome '
                       'categories only). Project attribution '
                       'resolves the cwd to the git main repository (a linked worktree counts under its '

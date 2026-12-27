@@ -159,12 +159,11 @@ CLACOTO_JOURNAL_KINDS = {
     'find.choice': {'text_fields': ('query', 'tool', 'name', 'run', 'run_name', 'via',
                                    'note', 'overrides'),
                     'human_fields': ('query',)},
-    # The observability kinds: the dispatcher's own timings, the hook verdicts, the stray
-    # file facts, the integration steps. None carries people's words — the payloads are
-    # machine facts (the hook's reason never rides along; the check's note is its own text).
+    # The observability kinds: the dispatcher's own timings, the hook verdicts, the
+    # integration steps. None carries people's words — the payloads are machine facts
+    # (the hook's reason never rides along; the check's note is its own text).
     'hook.timing': {'text_fields': ('skipped',), 'human_fields': ()},
     'hook.decision': {'text_fields': ('key', 'valve_used'), 'human_fields': ()},
-    'hook.stray_file': {'text_fields': ('key', 'root', 'files'), 'human_fields': ()},
     # One creation-hook evaluation at a Stop: the verdict counts, the thresholds, the mode and the
     # suppression reason (`tool_loop_creation`). Machine facts — the candidate name is a snake_case
     # tool suggestion, the detail an exception line; no prompt text ever rides along.

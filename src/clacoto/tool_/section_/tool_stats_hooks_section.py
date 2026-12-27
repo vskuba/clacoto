@@ -23,7 +23,7 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
                         {'label': 'plugin hooks', 'kind': 'plugin'}]},
      'layout': {'kind': 'chart-left-stack-right', 'left': 'flags', 'right': ['denies_day'],
                 'below': ['deny_pipe', 'hooks_table', 'events_day', 'events_table',
-                          'checks_gauge', 'valves_bar', 'stray_table', 'hooks_notes']},
+                          'checks_gauge', 'valves_bar', 'hooks_notes']},
      'widgets': [
         {'type': 'verdict', 'id': 'verdict', 'flags': 'flags', 'area': 'kpis',
          'place': {'h': 2, 'fit': True}},
@@ -58,10 +58,7 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
              'text': '{t} valve release(s) came minutes after a deny of the same hook — the '
                      'hook was stepped around, not heeded',
              'clear': 'no valve was used right after a deny'},
-            {'id': 'stray', 'page': 'hooks', 'short': 'stray-file facts',
-             'metric': 'stray_events', 'amber_any': 1,
-             'text': '{t} stray-file facts: writes landing outside any project folder',
-             'clear': 'no stray-file facts in this window'}]},
+            ]},
         # Denies split by what the hook ASKS (search / redirect / retry / undeclared): the
         # stack shows which kind of wall is doing the blocking; `followed` rides the tooltip.
         {'type': 'timeseries', 'id': 'denies_day', 'title': 'Denies per day by hook kind',
@@ -114,9 +111,6 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
                  '×n badge counts how many times over the budget the check runs'},
         {'type': 'bar', 'id': 'valves_bar', 'title': 'Valves used', 'items': 'valve_names',
          'value': 0, 'top': 10},
-        {'type': 'table', 'id': 'stray_table', 'title': 'Stray-file hook facts',
-         'items': 'stray_facts', 'columns': [{'label': 'Fact', 'key': 'key'},
-                                             {'label': 'Count', 'key': 0}]},
         {'type': 'list', 'id': 'hooks_notes', 'title': 'How to read this', 'lines': [
             'Denies followed applies the hook’s own declared rule, so a delegate-ask deny '
             'is followed when the delegation happened, not when someone searched',
@@ -130,7 +124,7 @@ def tool_stats_hooks_section_define(show_queries: bool) -> dict:
             'Budgets: checks are measured against the budget the registry declares; p50/p95 '
             'are nearest-rank quantiles over the milliseconds of the window; record-cap cuts '
             'count checks stopped over the record ceiling',
-            'Source: the unified event journal (hook.timing, hook.decision, hook.stray_file, '
+            'Source: the unified event journal (hook.timing, hook.decision, '
             'find.show, tool.run); live events only']},
     ]}
 

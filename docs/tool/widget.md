@@ -10,9 +10,9 @@ Search: widget two step view, hook widget parts, what to show before how it look
 The hook widgets used to paint their own text: two painters kept their own escape sequences
 and their own tone tables, and a new look meant re-writing the words. The base splits the
 work into two steps, so a hook says what to show once, as parts, and one common draw decides
-the colour. All thirteen core hooks build their widget and decide their own state there.
+the colour. All twelve core hooks build their widget and decide their own state there.
 
-The proof is one call of `widget_proof` over the thirteen core hooks; the helper has its own
+The proof is one call of `widget_proof` over the twelve core hooks; the helper has its own
 test with invented hooks for every failure rule:
 
 ```bash
@@ -103,7 +103,7 @@ carried word for word. A new hook must use the shared answer function — the
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6d06ae9e
+page          4efedbf8
 widget        edebaf2e  unverified
 widget_message 941b4864  unverified
 widget_plain  246fec95  unverified

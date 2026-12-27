@@ -1,8 +1,0 @@
-{
-  "root": "/tmp/acme-work",
-  "fresh": [
-    "notes.txt",
-    "out/shot.png"
-  ],
-  "color": true
-}

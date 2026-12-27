@@ -457,7 +457,7 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     each hook declares what it ASKS (`clacoto_hook.CLACOTO_HOOK_CHECKS`, 'asks'/'follow'), and a
     deny counts followed when within the window the session answered THAT ask (searched, ran the
     tool the hook redirects to, or passed the retried action);
-    `hook.stray_file` gives the stray facts; `deploy.integrate` groups into runs per repo (consecutive
+    `deploy.integrate` groups into runs per repo (consecutive
     steps within the gap) with per-step pass/fail and the land count. Funnel metrics bucket by the
     deny's day; deploy runs by the run's first step day, steps by their own day. A journal event
     from a synthetic temp cwd stays under `TOOL_STATS_OTHER_BUCKET` (real machine work, no project
@@ -490,7 +490,6 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
     hitems, ditems = items['hooks'], items['deploy']
     timings = [e for e in journal if e.get('kind') == 'hook.timing']
     decisions = [e for e in journal if e.get('kind') == 'hook.decision']
-    stray = [e for e in journal if e.get('kind') == 'hook.stray_file']
     integrates = [e for e in journal if e.get('kind') == 'deploy.integrate']
     shows = [e for e in journal if e.get('kind') == 'find.show']
     runs = [e for e in journal if e.get('kind') == 'tool.run']
@@ -667,20 +666,6 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 vrow[0] += 1
                 hitems.setdefault('valve_names', {}).setdefault(valve, {})
             allows_by_session.setdefault(session, []).append((t, hook, key, valve))
-
-    for event in stray:
-        t = float(event.get('t') or 0)
-        day = _key(t)
-        proj = _tool_stats_event_project(event, recipes_path, root, aliases)
-        if proj is None:
-            proj = TOOL_STATS_OTHER_BUCKET   # real machine work from a temp cwd — no project folder
-        payload = event.get('payload') or {}
-        bucket = _tool_stats_slot(hooks, day, proj)
-        bucket['stray_events'] = bucket.get('stray_events', 0) + 1
-        fact = str(payload.get('fact') or '') or '(unknown)'
-        frow = bucket.setdefault('stray_facts', {}).setdefault(fact, [0])
-        frow[0] += 1
-        hitems.setdefault('stray_facts', {}).setdefault(fact, {})
 
     # The effectiveness funnel: deny → search (find.show) → the same action passes.
     shows_by_session: dict = {}

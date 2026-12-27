@@ -409,7 +409,7 @@ def test_kinds_returns_a_fresh_copy():
     assert set(kinds) == {'tool.run', 'tool.find', 'tool.find_docs', 'tool.recipe',
                           'find.show', 'find.miss',
                           'find.choice',
-                          'hook.timing', 'hook.decision', 'hook.stray_file', 'loop.verdict',
+                          'hook.timing', 'hook.decision', 'loop.verdict',
                           'loop.answer', 'deploy.integrate', 'deploy.release', 'machine.disk',
                           'machine.oom', 'machine.service',
                           'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
@@ -430,8 +430,6 @@ def test_the_observability_kinds_journal_and_scrub(tmp_path, monkeypatch):
                              'budget_ms': 300.0, 'skipped': {'b': 'valve X is open'}}),
             ('hook.decision', {'hook': 'deploy', 'verdict': 'deny', 'event': 'PreToolUse',
                                'key': 'git', 'valve_used': ''}),
-            ('hook.stray_file', {'fact': 'cancel_once', 'key': '/repo/x.txt', 'root': '/repo',
-                                 'n': 1, 'files': ['/repo/x.txt']}),
             ('deploy.integrate', {'repo': 'demo', 'step': 'test', 'result': 'fail',
                                   'seconds': 2.5, 'ok': False, 'log': '/logs/demo-integrate.log'}),
             ('lint.debt', {'repo': 'demo', 'counts': {'search_line': 642, 'test_docstring': 1955}})):
@@ -440,7 +438,7 @@ def test_the_observability_kinds_journal_and_scrub(tmp_path, monkeypatch):
     events = json.loads('[' + ','.join(
         one for one in path.read_text(encoding='utf-8').splitlines()) + ']')
     assert [one['kind'] for one in events] == ['hook.timing', 'hook.decision',
-                                               'hook.stray_file', 'deploy.integrate', 'lint.debt']
+                                               'deploy.integrate', 'lint.debt']
 
     assert clacoto_journal_append('hook.decision', {'hook': 'x', 'key': '{"token": "sk-live-9"}'},
                                   path=str(path))

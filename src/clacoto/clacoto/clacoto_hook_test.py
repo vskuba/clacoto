@@ -51,7 +51,7 @@ def test_target_checks_and_names():
     """The checks of a target come in the table's order; the names are the wiring strings."""
     # The Stop row runs `loop` FIRST (the audit of 2026-12-21: a slow sibling must never
     # starve the only hook that can grow the toolbox — see the wiring comment).
-    assert ch.clacoto_hook_target_checks('Stop') == ('loop', 'stray_file', 'outcome_draft', 'outcome')
+    assert ch.clacoto_hook_target_checks('Stop') == ('loop', 'outcome_draft', 'outcome')
     assert ch.clacoto_hook_target_checks('SessionEnd') == ()
     assert set(ch.clacoto_hook_target_names()) == \
         {f'{event}:{matcher}' if matcher else event for event, matcher in ch.CLACOTO_HOOK_EVENTS}
@@ -239,7 +239,7 @@ def test_stop_row_loop_runs_first_in_the_real_wiring():
     """
     row = ch.clacoto_hook_target_checks('Stop')
     assert row[0] == 'loop'
-    assert set(row) == {'loop', 'stray_file', 'outcome_draft', 'outcome'}
+    assert set(row) == {'loop', 'outcome_draft', 'outcome'}
 
 
 def test_first_deny_stops_blocking_hooks_and_shows_records_still_run(fake):
@@ -733,8 +733,6 @@ RETIRED_ROUTE_CALLS = {
     'tool_shadow': ('clacoto.hook_.claude_hook.claude_hook_tool_shadow',
                     'claude_hook_tool_shadow', ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')),
     'deploy': ('clacoto.hook_.claude_hook.claude_hook_deploy', 'claude_hook_deploy', ('Bash',)),
-    'stray_file': ('clacoto.hook_.claude_hook.claude_hook_stray_file',
-                   'claude_hook_stray_file', ('Bash',)),
     'recipe_show': ('clacoto.hook_.claude_hook.claude_hook_recipe_show', 'claude_hook_recipe_show', ('Bash', 'bash')),
     'tool_usage': ('clacoto.hook_.claude_hook.claude_hook_tool_usage', 'claude_hook_tool_usage', ('Bash', 'bash')),
 }
@@ -801,45 +799,6 @@ def test_parity_find_first_holds_a_write_through_bash_as_the_route_held(tmp_path
     assert outcome['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
     assert outcome['answer']['hookSpecificOutput']['permissionDecisionReason'] == said
     assert outcome['ran'] == ['find_first']
-
-
-def test_parity_stray_file_cancels_the_first_attempt_and_passes_the_second(tmp_path, monkeypatch):
-    """The `pre-bash` cancel-once: denied once in the same words, the repeat goes through.
-
-    Search: parity stray file hook cancels once second attempt hook spot dir
-    """
-    import shutil
-    import subprocess
-    import tempfile
-    from clacoto.hook_.claude_hook.claude_hook_policy import CLAUDE_HOOK_POLICY_SPOT_DIR
-    from clacoto.hook_.claude_hook.claude_hook_stray_file import CLAUDE_HOOK_STRAY_FILE_PASS
-
-    monkeypatch.delenv(CLAUDE_HOOK_STRAY_FILE_PASS, raising=False)
-    # ⚠ Under /var/tmp, not /tmp: the hook exempts /tmp/** by design (docs/rule/pattern_hook.md).
-    base = Path(tempfile.mkdtemp(prefix='parity_stray_', dir='/var/tmp'))
-    repo = base / 'proj'
-    repo.mkdir()
-    subprocess.run(['git', 'init', '-q', str(repo)], check=True, capture_output=True)
-    payload = {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
-               'tool_input': {'command': 'echo x > err.txt'}, 'cwd': str(repo), 'session_id': 't'}
-
-    try:
-        # Two memories, two routes: the verdict writes it itself, and one shared file would make
-        # the second route watches a call the first route has already forgiven.
-        monkeypatch.setenv('HOME', str(base / 'home'))       # ⚠ the memory: nowhere near the real home
-        monkeypatch.setenv(CLAUDE_HOOK_POLICY_SPOT_DIR, str(base / 'core'))
-        first = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
-        second = ch.clacoto_hook_run('PreToolUse', 'Bash', payload)
-        monkeypatch.setenv(CLAUDE_HOOK_POLICY_SPOT_DIR, str(base / 'route'))
-        said = _old_route('clacoto.hook_.claude_hook.claude_hook_stray_file',
-                          'claude_hook_stray_file', payload)
-
-        assert said, 'the retired route cancelled this command — the payload lost its power to cancel'
-        assert first['answer']['hookSpecificOutput']['permissionDecision'] == 'deny'
-        assert first['answer']['hookSpecificOutput']['permissionDecisionReason'] == said
-        assert second['answer'] == {}, 'a cancel is once, not forever: the repeat goes through'
-    finally:
-        shutil.rmtree(base, ignore_errors=True)
 
 
 def test_parity_the_deploy_segment_valve_releases_only_the_deploy_hook(monkeypatch, tmp_path):
@@ -920,10 +879,12 @@ def test_live_timing_env_prints_the_line(tmp_path):
 
 
 def test_live_valve_releases_the_whole_event(tmp_path):
-    """Both valves open — the migrated prompt event is silent, the processes import nothing."""
-    got, _ = _live(tmp_path, 'UserPromptSubmit',
-                   {'hook_event_name': 'UserPromptSubmit', 'prompt': 'hello', 'session_id': 't'},
-                   env={'CLAUDE_GATE_STRAY_FILE_PASS': '1'})
+    """The old valve spelling opens its check — the Bash event stays silent and imports nothing."""
+    got, _ = _live(tmp_path, 'PreToolUse:Bash',
+                   {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                    'tool_input': {'command': 'python -m pytest tests/test_x.py'},
+                    'cwd': str(tmp_path / 'project'), 'session_id': 't'},
+                   env={'CLAUDE_GATE_TEST_SANDBOX_PASS': '1'})
     assert got.stdout.decode().strip() == '' and got.returncode == 0
 
 

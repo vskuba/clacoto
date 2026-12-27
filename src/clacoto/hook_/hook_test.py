@@ -1,6 +1,6 @@
 """Tests for the core HOOKS declaration and the tables derived from it.
 
-Search: core hook records test, derive CLACOTO_HOOK_CHECKS from HOOKS, stray_file kind by event.
+Search: core hook records test, derive CLACOTO_HOOK_CHECKS from HOOKS, kind by event.
 """
 import pytest
 
@@ -25,21 +25,9 @@ def test_hooks_keep_the_run_order_of_the_old_rows():
     assert stop[0] == 'loop'
 
 
-def test_a_kind_by_event_check_is_several_records():
-    """`stray_file` is a gate at PreToolUse and a record at UserPromptSubmit and Stop."""
-    stray = [one for one in HOOKS if one.name == 'stray_file']
-    assert {one.events[0]: one.kind for one in stray} == {
-        'PreToolUse': 'gate', 'UserPromptSubmit': 'record', 'Stop': 'record'}
-    assert all(one.tools == ('Bash',) for one in stray if one.events == ('PreToolUse',))
-    assert all(one.tools == () for one in stray if one.events != ('PreToolUse',))
-
-
 def test_derived_checks_match_the_old_shape():
     """The derived CLACOTO_HOOK_CHECKS keeps file, tools, kind, budgets and valves."""
     checks = ch.CLACOTO_HOOK_CHECKS
-    assert checks['stray_file']['kind'] == 'record'
-    assert checks['stray_file']['kind_by_event'] == {'PreToolUse': 'gate'}
-    assert checks['stray_file']['file'] == 'src/clacoto/hook_/claude_hook/claude_hook_stray_file.py'
     assert checks['find_first']['tools'] == ('Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash')
     assert checks['tool_usage']['budget_ms'] == 400
     assert checks['loop']['budget_ms'] == 200
@@ -51,10 +39,9 @@ def test_derived_checks_match_the_old_shape():
 def test_derived_events_group_records_on_event_and_tools():
     """The derived wiring groups records by (event, tools); UserPromptSubmit and Stop stay one row."""
     events = ch.CLACOTO_HOOK_EVENTS
-    assert events[('UserPromptSubmit', '')] == \
-        ('stray_file', 'tool_stats', 'stats_refresh', 'outcome_draft')
-    assert events[('Stop', '')] == ('loop', 'stray_file', 'outcome_draft', 'outcome')
-    assert events[('PreToolUse', 'Bash')] == ('shared_tmp', 'test_sandbox', 'deploy', 'stray_file')
+    assert events[('UserPromptSubmit', '')] == ('tool_stats', 'stats_refresh', 'outcome_draft')
+    assert events[('Stop', '')] == ('loop', 'outcome_draft', 'outcome')
+    assert events[('PreToolUse', 'Bash')] == ('shared_tmp', 'test_sandbox', 'deploy')
     assert events[('PreToolUse', 'Write|Edit|MultiEdit|NotebookEdit')] == ('tool_exists', 'tool_shadow')
     assert events[('PostToolUse', 'Bash')] == ('recipe_show', 'tool_usage')
     assert events[('PostToolUse', '')] == ('retro_in',)

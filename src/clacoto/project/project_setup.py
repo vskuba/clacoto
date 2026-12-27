@@ -139,14 +139,12 @@ PROJECT_SETUP_CORE_DISPATCH_FILE = 'src/clacoto/clacoto/clacoto_hook.py'
 # Human labels for the dispatcher specs — the table gives names, the checklist gives sentences.
 # A row added to the table without a label here still wires itself, under the generated one.
 PROJECT_SETUP_CORE_LABELS = {
-    # the same stray_file as the pre-bash hook: the baseline at the first prompt, the reminder at turn end.
-    'UserPromptSubmit': 'the stray-file baseline, the tool statistics and the stats report '
-                        'self-refresh at the prompt',
+    'UserPromptSubmit': 'the tool statistics and the stats report self-refresh at the prompt',
     'PostToolUse:Write|Edit|MultiEdit': 'the code-review hook on written code',
-    'Stop': 'the stray-file reminder at the turn end',
+    'Stop': 'the outcome drafts at the turn end',
     'PreToolUse:Write|Edit|MultiEdit|NotebookEdit': 'the write hooks: search first, a ready tool, '
                                                     'a same-named twin',
-    'PreToolUse:Bash': 'the Bash hooks: search first, the deploy hook, the stray file',
+    'PreToolUse:Bash': 'the Bash hooks: search first, the deploy hook, the test sandbox and shared temp',
     'PostToolUse:Bash': 'the recipe hint and the tool_usage journal',
 }
 

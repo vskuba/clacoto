@@ -17,7 +17,6 @@ from clacoto.hook_.claude_hook.claude_hook_deploy import claude_hook_deploy_widg
 from clacoto.hook_.claude_hook.claude_hook_find_first import claude_hook_find_first_widget
 from clacoto.hook_.claude_hook.claude_hook_retro_out import claude_hook_retro_out_widget
 from clacoto.hook_.claude_hook.claude_hook_shared_tmp import claude_hook_shared_tmp_widget
-from clacoto.hook_.claude_hook.claude_hook_stray_file import claude_hook_stray_file_widget
 from clacoto.hook_.claude_hook.claude_hook_test_sandbox import claude_hook_test_sandbox_widget
 from clacoto.hook_.claude_hook.claude_hook_tool_exists_check import (
     claude_hook_tool_exists_check_widget)
@@ -35,7 +34,6 @@ WIDGETS = {
     'shared_tmp': claude_hook_shared_tmp_widget,
     'test_sandbox': claude_hook_test_sandbox_widget,
     'deploy': claude_hook_deploy_widget,
-    'stray_file': claude_hook_stray_file_widget,
     'recipe_show': claude_hook_recipe_show_widget,
     'loop': tool_loop_creation_widget,
     'outcome': outcome_draft_widget,
@@ -44,8 +42,8 @@ WIDGETS = {
 }
 
 
-def test_the_thirteen_core_hook_samples_are_proven():
-    """All thirteen hooks' speaking and silent samples pass `widget_proof`; the old-data sample stays named."""
+def test_the_twelve_core_hook_samples_are_proven():
+    """All twelve hooks' speaking and silent samples pass `widget_proof`; the old-data sample stays named."""
     assert widget_proof(HERE / 'widgets', WIDGETS) == []
     primary = json.loads((HERE / 'widgets' / 'recipe_show_mixed-chain.json').read_text(encoding='utf-8'))
     steps = primary['shown'][0]['steps']

@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 216 exact variables and 14 open families.
+The layer declares 213 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -93,7 +93,6 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLACOTO_PLUGIN_EVERYWHERE` | deprecated everywhere env the plugin still reads | `(empty)` | no | scripts/claude_plugin.py | no | `CLAUDE_PLUGIN_OPTION_EVERYWHERE` |
 | `CLAUDE_RECIPE_SHOW_COLOR` | color the recipe-show hook output | `1` | no | src/clacoto/hook_/claude_hook.py | no | — |
 | `CLAUDE_SESSION_TRANSCRIPT_HOMES` | the home globs whose transcripts the session reads | `~/projects/*,/srv/www/*,~/*` | no | claude_/session/claude_session_transcript.py | no | — |
-| `CLAUDE_SESSION_SCRATCH_DIR` | the scratch dir the stray-file hook blesses | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
 | `CLAUDE_HOOK_SPOT_DIR` | where the hook keeps its checkpoint spots | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
 | `CLAUDE_GATE_SPOT_DIR` | deprecated CLAUDE_HOOK_SPOT_DIR spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_SPOT_DIR` |
 | `CLAUDE_HOOK_CODE_REVIEW_PASS` | release valve: skip the code-review hook once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
@@ -102,8 +101,6 @@ extension installed (`docs/rule/ecosystem.md`).
 | `CLAUDE_GATE_DEPLOY_PASS` | deprecated CLAUDE_HOOK_DEPLOY_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_DEPLOY_PASS` |
 | `CLAUDE_HOOK_FIND_FIRST_PASS` | release valve: skip the find-first hook once (env or a Bash command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
 | `CLAUDE_GATE_FIND_FIRST_PASS` | deprecated CLAUDE_HOOK_FIND_FIRST_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_FIND_FIRST_PASS` |
-| `CLAUDE_HOOK_STRAY_FILE_PASS` | release valve: skip the stray-file hook once (env or a command prefix) | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
-| `CLAUDE_GATE_STRAY_FILE_PASS` | deprecated CLAUDE_HOOK_STRAY_FILE_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_STRAY_FILE_PASS` |
 | `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS` | release valve: skip the tool-exists hook once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
 | `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | deprecated CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS spelling, still read as a fallback | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS` |
 | `CLAUDE_HOOK_TOOL_SHADOW_PASS` | release valve: skip the tool-shadow hook once | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
@@ -229,7 +226,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `XDG_CACHE_HOME` | the freedesktop cache home; the machine-event cursor lives under its clacoto folder | `~/.cache` | no | (os) | no | — |
 | `XDG_CONFIG_HOME` | the freedesktop config home; the installed user unit files live under its systemd/user folder | `~/.config` | no | (os) | no | — |
 | `PATH` | the executable search path (the OS variable) | `(empty)` | no | (os) | no | — |
-| `TMPDIR` | the temporary directory the stray-file hook blesses | `(empty)` | no | src/clacoto/hook_/claude_hook/ | no | — |
+| `TMPDIR` | the temporary directory (the OS variable) | `(empty)` | no | (os) | no | — |
 | `ANDROID_HOME` | the Android SDK home the emulator search reads | `(empty)` | no | adb_/adb_emu.py | no | — |
 | `ANDROID_SDK_ROOT` | the Android SDK root the emulator search reads | `(empty)` | no | adb_/adb_emu.py | no | — |
 | `PLAYWRIGHT_BROWSERS_PATH` | where the playwright browsers are installed | `(empty)` | no | web_/web_shot.py | no | — |

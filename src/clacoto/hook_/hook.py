@@ -8,10 +8,10 @@ the same way: one `hook_/hook.py`, registered in the entry-point group `clacoto.
 `<module>:<function>`, resolved at run time. The order of the list is the order of
 running: records and gates run in this order, shows last (the dispatcher's rule).
 
-One record per `(name, event)`: a check whose kind differs by event — `stray_file` is a
-`gate` at `PreToolUse` and a `record` elsewhere — is two (or three) records with the same
-name and different events. A record's `tools` are the row's matcher and the check's tools
-together: a row without a tool filter (a non-tool event) leaves `tools` empty.
+One record per `(name, event)`: a check whose kind differs by event is two (or three)
+records with the same name and different events. A record's `tools` are the row's matcher
+and the check's tools together: a row without a tool filter (a non-tool event) leaves
+`tools` empty.
 
 Registry: clacoto.hook_.hook:HOOKS
 Documentation: hook_records
@@ -65,15 +65,6 @@ HOOKS = [
         run='clacoto.hook_.claude_hook.claude_hook_deploy:claude_hook_deploy',
         tools=('Bash',), budget_ms=100, valve='CLAUDE_HOOK_DEPLOY_PASS',
         asks='integrate through the loop before landing', follow='deploy_integrate'),
-    # The pre-bash segment of the old route denied with stray_file and ran it last —
-    # behind a deny it was never reached, so its one cancel question stayed unspent:
-    # as a hook here it is skipped the same way.
-    HookRecord(
-        name='stray_file', events=('PreToolUse',), kind='gate',
-        run='clacoto.hook_.claude_hook.claude_hook_stray_file:claude_hook_stray_file',
-        tools=('Bash',), budget_ms=100, cancel_once=True,
-        valve='CLAUDE_HOOK_STRAY_FILE_PASS',
-        asks='look where the output lands', follow='retry'),
     # PreToolUse without a tool filter — the retro OUT hook.
     HookRecord(
         name='retro_out', events=('PreToolUse',), kind='gate',
@@ -100,12 +91,7 @@ HOOKS = [
         name='retro_in', events=('PostToolUse',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_retro_in:claude_hook_retro_in',
         budget_ms=100),
-    # UserPromptSubmit — the stray-file baseline, the statistics and the stats refresh.
-    HookRecord(
-        name='stray_file', events=('UserPromptSubmit',), kind='record',
-        run='clacoto.hook_.claude_hook.claude_hook_stray_file:claude_hook_stray_file',
-        budget_ms=100, cancel_once=True, valve='CLAUDE_HOOK_STRAY_FILE_PASS',
-        asks='look where the output lands', follow='retry'),
+    # UserPromptSubmit — the statistics and the stats refresh.
     HookRecord(
         name='tool_stats', events=('UserPromptSubmit',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_tool_stats:claude_hook_tool_stats',
@@ -126,19 +112,13 @@ HOOKS = [
         name='outcome_draft', events=('UserPromptSubmit',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_outcome_draft:claude_hook_outcome_draft',
         budget_ms=100),
-    # Stop — the creation hook first (see the order note above), then the stray-file
-    # reminder and the outcome drafts.
+    # Stop — the creation hook first (see the order note above), then the outcome drafts.
     HookRecord(
         name='loop', events=('Stop',), kind='gate',
         run='clacoto.hook_.claude_hook.claude_hook_loop:claude_hook_loop',
         budget_ms=200, valve='CLAUDE_HOOK_LOOP_PASS',
         asks='create project or universal tools, or answer the candidates',
         follow='tool-new'),
-    HookRecord(
-        name='stray_file', events=('Stop',), kind='record',
-        run='clacoto.hook_.claude_hook.claude_hook_stray_file:claude_hook_stray_file',
-        budget_ms=100, cancel_once=True, valve='CLAUDE_HOOK_STRAY_FILE_PASS',
-        asks='look where the output lands', follow='retry'),
     HookRecord(
         name='outcome_draft', events=('Stop',), kind='record',
         run='clacoto.hook_.claude_hook.claude_hook_outcome_draft:claude_hook_outcome_draft',

@@ -165,18 +165,6 @@ EVENTS = [
         ),
     ),
     EventRecord(
-        kind='hook.stray_file',
-        meaning='One stray-file hook fact: the episode key, the targets and their count.',
-        version=1,
-        fields=(
-            EventField('fact', 'str', required=True),
-            EventField('key', 'str', required=True),
-            EventField('root', 'str', required=True),
-            EventField('n', 'int', required=True),
-            EventField('files', 'list', required=True),
-        ),
-    ),
-    EventRecord(
         kind='recipe.saved',
         meaning='One recipe written to the store: its intent, the task, the reason, the step count.',
         version=1,

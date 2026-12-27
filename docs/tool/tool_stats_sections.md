@@ -19,7 +19,7 @@ Overview is base-owned data; it has no collector module of its own.
 
 Every tile and widget states a value and its change against the previous interval; there is no
 target threshold and no install override, and no status is computed from one. The flags report
-facts only: a failed run or landing, a killed process, a stray disk write, a missed upkeep run,
+facts only: a failed run or landing, a killed process, a missed upkeep run,
 days without a full run and a test suite 1.5 times slower than before. The Overview opens on 7d
 while the history is younger than `TOOL_STATS_SHORT_HISTORY_DAYS` (60), because a 30d pick has no
 previous window to compare.
@@ -207,7 +207,7 @@ still releases the turn; its failure is a visible event, not a missing row. A de
 (10) minutes and the same action then passes: an explicit `allow` of the same hook on the same key, or a successful run (`rc=0`) of a tool the search surfaced, within 10 minutes of the
 search. A silent hook pass writes no `gate.decision`, so the successful-run branch is what makes a find-first conversion observable — except the second try of a `cancel_once` hook, journaled
 as a `second_try` verdict (the `Second try passes` KPI is `second_try` over `cancel_once`). Each hook row carries `[deny, ask, cancel_once, allow, valve, searched, converted, followed,
-second_try]`; `dur_from` names the event durations for the median/p95 chart, and `gate.stray_file` is the stray-facts row; a hook with no declared follow shows silence, never a 0% score.
+second_try]`; `dur_from` names the event durations for the median/p95 chart; a hook with no declared follow shows silence, never a 0% score.
 "Valve right after deny" flags an `allow` released by a valve within 10 minutes of a deny of the same hook in the same session. The section reports values and their change against the
 previous interval; no target threshold is attached to followed denies, valve after deny or hook over budget.
 
@@ -281,7 +281,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          dbc1fc4f
+page          600ae3c5
 tool_stats_events d2f30d2b
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5

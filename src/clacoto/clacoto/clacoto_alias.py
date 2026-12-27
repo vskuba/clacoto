@@ -107,7 +107,6 @@ _CLACOTO_ALIAS_ENV_WHERE = {
     'CLAUDE_GATE_CODE_REVIEW_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
     'CLAUDE_GATE_DEPLOY_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
     'CLAUDE_GATE_FIND_FIRST_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
-    'CLAUDE_GATE_STRAY_FILE_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
     'CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
     'CLAUDE_GATE_TOOL_SHADOW_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',
     'CLAUDE_GATE_RETRO_OUT_PASS': 'src/clacoto/hook_/claude_hook/claude_hook_policy.py:90',

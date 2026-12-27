@@ -28,7 +28,6 @@ regenerate it with `python -m clacoto.docs_.docs_blocks --docs` (see [`docs_bloc
 | [`claude_hook_outcome.py`](../tool/claude_hook_outcome.md) | — | The search-memory confirmation hook on Stop: an unconfirmed outcome draft holds the turn once, |
 | [`claude_hook_retro_out.py`](../tool/claude_hook_retro_out.md) | — | PreToolUse OUT hook: append the one retro contract to a configured subagent channel. |
 | [`claude_hook_shared_tmp.py`](../tool/claude_hook_shared_tmp.md) | `Bash` | The hook before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown. |
-| [`claude_hook_stray_file.py`](../tool/claude_hook_stray_file.md) | `Bash` | The stray-file hook: temp output belongs in /tmp, not in the project root. |
 | [`claude_hook_test_sandbox.py`](../tool/claude_hook_test_sandbox.md) | `Bash` | The hook before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown. |
 | [`claude_hook_tool_exists_check.py`](../tool/claude_hook_tool_exists_check.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint before writing code: first look whether this is already in the common layer. |
 | [`claude_hook_tool_shadow.py`](../tool/claude_hook_tool_shadow.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint on the same-named files: what a merge of packages cannot decide. |
@@ -65,19 +64,3 @@ hook reaches the machine only with a release.
 
 Which interpreter a hook runs on and how a new version reaches the machine —
 [`rule/deploy_env.md`](../rule/deploy_env.md) § 3 and [`guide/deploy_ship.md`](../guide/deploy_ship.md) § 3.
-
-<!-- generated:hook-table -->
-| Hook | Answers for | About |
-|------|-------------|-------|
-| [`claude_hook_code_review.py`](../tool/claude_hook_code_review.md) | `Write`, `Edit`, `MultiEdit` | Checkpoint for review after an edit: the code is cut into three files — compare it with the rules. |
-| [`claude_hook_deploy.py`](../tool/claude_hook_deploy.md) | `Bash` | The hook before a deploy: recognize the deploy command and not let an unchecked commit through. |
-| [`claude_hook_find_first.py`](../tool/claude_hook_find_first.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash` | The "search first" hook: code is not written and prod is not visited until the session asked the search. |
-| [`claude_hook_loop.py`](../tool/claude_hook_loop.md) | — | Stop hook: offer matured tool candidates at a turn end, at most hourly. |
-| [`claude_hook_outcome.py`](../tool/claude_hook_outcome.md) | — | The search-memory confirmation hook on Stop: an unconfirmed outcome draft holds the turn once, |
-| [`claude_hook_retro_out.py`](../tool/claude_hook_retro_out.md) | — | PreToolUse OUT hook: append the one retro contract to a configured subagent channel. |
-| [`claude_hook_shared_tmp.py`](../tool/claude_hook_shared_tmp.md) | `Bash` | The hook before deleting from the shared temp roots: `rm -rf /tmp/...` that sweeps other sessions' live roots is refused, and the session's own scratch is shown. |
-| [`claude_hook_stray_file.py`](../tool/claude_hook_stray_file.md) | `Bash` | The stray-file hook: temp output belongs in /tmp, not in the project root. |
-| [`claude_hook_test_sandbox.py`](../tool/claude_hook_test_sandbox.md) | `Bash` | The hook before a test run: a pytest command that does not go through the sandbox is held, and the right command is shown. |
-| [`claude_hook_tool_exists_check.py`](../tool/claude_hook_tool_exists_check.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint before writing code: first look whether this is already in the common layer. |
-| [`claude_hook_tool_shadow.py`](../tool/claude_hook_tool_shadow.md) | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | Checkpoint on the same-named files: what a merge of packages cannot decide. |
-<!-- /generated:hook-table -->

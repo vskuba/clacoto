@@ -8,7 +8,7 @@ Search: old names still answered, alias rows by kind, deprecated name removal da
 
 ## 1. How to read the table
 
-The layer answers to 123 deprecated aliases. A row records the old name, its
+The layer answers to 122 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`). Every row carries a
 date, and a past date is a wall: the precheck `alias` check and `code_lint` `alias_use`
@@ -41,7 +41,6 @@ sweep, one quiet window of the usage journal — never a calendar alone.
 | `CLAUDE_GATE_RETRO_OUT_PASS` | `CLAUDE_HOOK_RETRO_OUT_PASS` | env-var | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:90` | 2026-12-26 | 2027-06-15 | env fallback: the new name is read first, the old second; the fallback answers for no reader left in the tree |
 | `CLAUDE_GATE_SHARED_TMP_PASS` | `CLAUDE_HOOK_SHARED_TMP_PASS` | env-var | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:90` | 2026-12-26 | 2027-06-15 | env fallback: the new name is read first, the old second; the fallback answers for no reader left in the tree |
 | `CLAUDE_GATE_SPOT_DIR` | `CLAUDE_HOOK_SPOT_DIR` | env-var | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:161` | 2026-12-26 | 2027-06-15 | env fallback: the new name is read first, the old second; the fallback answers for no reader left in the tree |
-| `CLAUDE_GATE_STRAY_FILE_PASS` | `CLAUDE_HOOK_STRAY_FILE_PASS` | env-var | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:90` | 2026-12-26 | 2027-06-15 | env fallback: the new name is read first, the old second; the fallback answers for no reader left in the tree |
 | `CLAUDE_GATE_TEST_SANDBOX_PASS` | `CLAUDE_HOOK_TEST_SANDBOX_PASS` | env-var | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:90` | 2026-12-26 | 2027-06-15 | env fallback: the new name is read first, the old second; the fallback answers for no reader left in the tree |
 | `CLAUDE_GATE_TOOL_EXISTS_CHECK_PASS` | `CLAUDE_HOOK_TOOL_EXISTS_CHECK_PASS` | env-var | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:90` | 2026-12-26 | 2027-06-15 | env fallback: the new name is read first, the old second; the fallback answers for no reader left in the tree |
 | `CLAUDE_GATE_TOOL_SHADOW_PASS` | `CLAUDE_HOOK_TOOL_SHADOW_PASS` | env-var | `src/clacoto/hook_/claude_hook/claude_hook_policy.py:90` | 2026-12-26 | 2027-06-15 | env fallback: the new name is read first, the old second; the fallback answers for no reader left in the tree |

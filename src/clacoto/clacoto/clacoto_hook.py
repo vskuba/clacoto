@@ -40,7 +40,7 @@ contract — the base names no extension (`docs/guide/hook_dispatcher.md`).
 | kind | may | skipped? |
 |------|-----|----------|
 | `gate` | deny/block the call | after the first deny — a stopped call has no second audience |
-| `record` | nothing — writes a journal or a snapshot | **never**: bookkeeping must not depend on the luck of another check (`tool_usage`, the `stray_file` snapshots) |
+| `record` | nothing — writes a journal or a snapshot | **never**: bookkeeping must not depend on the luck of another check (`tool_usage`) |
 | `show` | speak (context, `systemMessage`) | when the event's budget is spent, or after a deny — an explanation is not worth the turn when the call is already stopped |
 
 Order: records and gates run in the table's order, shows last — a show speaks about what the
@@ -50,10 +50,7 @@ still run* — their side effects are the event's bookkeeping, they are cheap, a
 would silently corrupt the journals. `deny` from a later check is ignored, as is the second one.
 
 One check may wear a different kind at a different event — `kind_by_event` in its entry says
-where. `stray_file` is the case: a `record` at `UserPromptSubmit` and `Stop`, where it only
-writes its snapshot and its reminder, and a `gate` at `PreToolUse`, where its cancel-once
-question must not be spent by a call another gate had already stopped — the old group route
-ran it last and never reached it behind a deny, and that is the behaviour kept here.
+where.
 
 Records are also the only checks cut off by the wall clock: a record never has the right to
 delay the tool it watches, so a record past `CLACOTO_HOOK_RECORD_CAP_MS` is interrupted, its

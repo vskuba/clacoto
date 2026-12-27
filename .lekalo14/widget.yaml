@@ -50,7 +50,6 @@ hook_answer_shared:
     - "src/clacoto/hook_/claude_hook/claude_hook_find_first.py"
     - "src/clacoto/hook_/claude_hook/claude_hook_outcome.py"
     - "src/clacoto/hook_/claude_hook/claude_hook_shared_tmp.py"
-    - "src/clacoto/hook_/claude_hook/claude_hook_stray_file.py"
     - "src/clacoto/hook_/claude_hook/claude_hook_test_sandbox.py"
     - "src/clacoto/hook_/claude_hook/claude_hook_tool_exists_check.py"
     - "src/clacoto/hook_/claude_hook/claude_hook_tool_shadow.py"

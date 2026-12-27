@@ -1095,11 +1095,10 @@ def test_model_hooks_verdicts_and_valves(tmp_path):
     agg = _tool_stats_aggregate(model, 'hooks', model['days'])
     m = agg['metrics']
     assert m['denies'] == 2 and m['asks'] == 1 and m['cancel_once'] == 1 and m['valves'] == 1
-    assert m['stray_events'] == 1
     # row: deny, ask, cancel, allow, valve, searched, converted, followed (data bug 7 widened it)
     assert agg['items']['hooks']['deploy'] == [1, 0, 0, 1, 1, 0, 0, 0, 0]
     assert agg['items']['valve_names']['CLAUDE_HOOK_DEPLOY_PASS'] == [1]
-    assert agg['items']['stray_facts']['reminder'] == [1]
+    assert 'stray_events' not in m and 'stray_facts' not in agg['items']
 
 
 def test_model_hooks_effectiveness_funnel(tmp_path):
@@ -2384,7 +2383,7 @@ def test_a_mixed_journal_adds_up_old_and_new_words(tmp_path):
 
 def _journal(tmp_path):
     """A unified event journal: hook timings, hook verdicts, a converted deny, a valve release,
-    a stray fact and two deploy runs (one ok, one failed)."""
+    an old stray-file fact and two deploy runs (one ok, one failed)."""
     cwd = str(tmp_path / 'proj')
 
     def ev(kind, payload, t, session='s1'):
@@ -2394,7 +2393,7 @@ def _journal(tmp_path):
     rows = [
         ev('hook.timing', {'event': 'PreToolUse:Bash', 'timings': {'find_first': 8.0, 'deploy': 12.5},
                            'total_ms': 20.5, 'budget_ms': 15.0, 'skipped': {}}, NOW - 3600),
-        ev('hook.timing', {'event': 'PreToolUse:Write', 'timings': {'stray_file': 3.0},
+        ev('hook.timing', {'event': 'PreToolUse:Write', 'timings': {'tool_shadow': 3.0},
                            'total_ms': 520.0, 'budget_ms': 500.0,
                            'skipped': {'code_review': 'stopped over the 500 ms ceiling'}}, NOW - 3000),
         ev('gate.decision', {'gate': 'find_first', 'verdict': 'deny', 'event': 'PreToolUse',
