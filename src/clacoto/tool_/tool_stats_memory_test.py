@@ -154,7 +154,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 49
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 50
     sections = [section['id'] for section in model['sections']]
     assert 'search_memory' not in sections
     section = next(one for one in model['sections'] if one['id'] == 'search')
@@ -162,6 +162,23 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
     assert widget['map'] == 'memory' and widget['filter'] is True   # the empty state rides on `map`
     assert widget['help'] and any('learned outcome' in one for one in widget['help'])
     assert section['items']['memory'] == {}                        # an empty snapshot is still a map
+
+
+def test_hooks_items_carry_the_shown_prints_and_the_approved_looks(tmp_path):
+    """Model 50: the hooks section items carry `hook_widgets` and `hook_looks`, side by side."""
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    model = tool_stats_model(days=7, root=str(proj), catalog=[],
+                             usage_path=str(tmp_path / 'u.jsonl'),
+                             recipes_path=str(tmp_path / 'r.jsonl'),
+                             missing_path=str(tmp_path / 'm.jsonl'),
+                             journal_path=str(tmp_path / 'j.jsonl'),
+                             tokens_cache_path=str(tmp_path / 't.json'))
+    section = next(one for one in model['sections'] if one['id'] == 'hooks')
+    assert isinstance(section['items']['hook_widgets'], list)
+    looks = section['items']['hook_looks']
+    assert looks and all(set(('package', 'name', 'state', 'text', 'on')) <= set(row) for row in looks)
+    assert any(row['name'] == 'retro_out' and row['state'] == 'appended' for row in looks)
 
 
 def _seed(proj, query, outcome='Use the ready tool', do='clacoto.tool_.acme.acme_do', reads=None):

@@ -116,7 +116,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 49  # 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_MODEL_VERSION = 50  # 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -778,6 +778,13 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     for meta in (items.get('search') or {}).get('searchlog', {}).values():
         meta.pop('_t', None)
     _tool_stats_cap_items(data, items)
+    try:                                # the hook widgets: the shown prints and the approved looks
+        from clacoto.clacoto.clacoto_hook_widgets import (clacoto_hook_widgets_looks,
+                                                          clacoto_hook_widgets_shown)
+        items['hooks']['hook_widgets'] = clacoto_hook_widgets_shown()
+        items['hooks']['hook_looks'] = clacoto_hook_widgets_looks()
+    except Exception:                   # noqa: BLE001 — the page stands without the widget rows
+        pass
     for section in sections:
         section['data'] = data[section['id']]
         section['items'] = items[section['id']]
