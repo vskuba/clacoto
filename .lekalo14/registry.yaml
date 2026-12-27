@@ -53,3 +53,14 @@ registry_hooks:
     contain: "HOOKS = [*"
   validators:
     - internal.value_found: {line: "Registry: *", in: "**/pyproject.toml", as: 'clacoto* = "{value}"'}
+
+
+registry_jobs:
+  description: The jobs a package registers in the group clacoto.jobs
+  files: "{home}/{package}/job_/job.py"
+  comment:
+    contain: "Registry: {package}.job_.job:JOBS"
+  code:
+    contain: "JOBS = [*"
+  validators:
+    - internal.value_found: {line: "Registry: *", in: "**/pyproject.toml", as: 'clacoto* = "{value}"'}

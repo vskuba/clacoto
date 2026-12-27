@@ -48,3 +48,16 @@ def test_job_command_accepts_the_current_link_and_refuses_a_missing_script(tmp_p
         job_validate_command([missing])
     assert 'missing' in str(bad.value) and missing in str(bad.value)
     assert Path(accepted).exists() and current.is_symlink()
+
+
+def test_core_declares_the_jobs_entry_point_and_an_empty_list():
+    """The core's job list is registered under clacoto.jobs exactly like the other groups."""
+    import tomllib
+    from clacoto.job_.job import JOBS
+    assert JOBS == []
+    root = Path(__file__).resolve().parents[3]
+    pyproject = tomllib.loads((root / 'pyproject.toml').read_text(encoding='utf-8'))
+    jobs = pyproject['project']['entry-points']['clacoto.jobs']
+    assert jobs['clacoto'] == 'clacoto.job_.job:JOBS'
+    assert 'Registry: clacoto.job_.job:JOBS' in (root / 'src/clacoto/job_/job.py').read_text(
+        encoding='utf-8')

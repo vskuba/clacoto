@@ -28,6 +28,7 @@ registry:
     - registry_settings?
     - registry_services?
     - registry_hooks?
+    - registry_jobs?
 
 pipeline:
   description: A release goes through a row of independent steps and leaves with one mark

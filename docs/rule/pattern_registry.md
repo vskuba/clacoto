@@ -5,7 +5,7 @@
 
 Search: registry pattern, plugin registry, how a package registers itself, one place where packages register, entry point group of a package
 
-## 1. The five lists
+## 1. The six lists
 
 | What | File in the package | List | Group |
 |---|---|---|---|
@@ -14,6 +14,7 @@ Search: registry pattern, plugin registry, how a package registers itself, one p
 | settings | `settings_/settings.py` | `settings_registration()` | `clacoto.settings` |
 | services | `service_/service.py` | `SERVICES` | `clacoto.services` |
 | hooks | `hook_/hook.py` | `HOOKS` | `clacoto.hooks` |
+| jobs | `job_/job.py` | `JOBS` | `clacoto.jobs` |
 
 The core, the universal tools and every add-on use the same files and the same groups. Checks and
 data are always there; the other lists only when the package has something to register.
