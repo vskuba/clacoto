@@ -36,6 +36,28 @@ def api(tmp_path, monkeypatch):
     thread.join(timeout=5)
 
 
+def test_registering_a_job_again_keeps_its_next_run_until_the_schedule_changes(tmp_path):
+    """A release registers the same jobs again: that must not put their next run off."""
+    from types import SimpleNamespace
+
+    from clacoto.api_.api_handlers import api_handlers_jobs_create
+    script = tmp_path / 'watch.sh'
+    script.write_text('#!/bin/sh\n', encoding='utf-8')
+    script.chmod(0o700)
+    service = SimpleNamespace(jobs=SimpleNamespace(store_path=str(tmp_path / 'jobs.json')))
+
+    def register(schedule, now):
+        body = {'name': 'watch', 'title': 'Watch', 'command': [str(script)], 'timeout': 5}
+        status, answer = api_handlers_jobs_create(SimpleNamespace(
+            service=service, owner='alice', now=now, json={**body, 'schedule': schedule}))
+        assert status in (200, 201), answer
+        return answer['job']['next_due']
+
+    first = register('every 1 h', 1000.0)
+    assert register('every 1 h', 2000.0) == first == 4600.0
+    assert register('every 2 h', 2000.0) == 9200.0
+
+
 def test_register_list_update_delete_owner_isolation_and_refusals(api):
     """Checks register list update delete owner isolation and refusals."""
     port, tmp = api['port'], api['tmp']

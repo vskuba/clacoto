@@ -76,7 +76,8 @@ journal rows stay readable and look the same on the Events page.
 
 ## 5. Jobs
 
-`POST /api/jobs` registers or updates a job by name for the token's owner. `GET /api/jobs`
+`POST /api/jobs` registers or updates a job by name for the token's owner. An update with the same
+schedule keeps the time of the next run. `GET /api/jobs`
 lists the owner's jobs. `DELETE /api/jobs/NAME` drops one. `POST /api/jobs/NAME/run` starts
 one now. The body fields are `name`, `title`, `command` (a list of texts; the first is an
 absolute path of an existing executable owned by you or root and not writable by anyone else (a group with the owner alone in it is fine);
@@ -170,7 +171,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d70b1eb2
+page          adeb6c46
 api_handlers  7164f570  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified

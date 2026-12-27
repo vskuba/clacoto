@@ -75,6 +75,8 @@ def api_handlers_jobs_create(request) -> tuple:
         now = float(request.now)
         next_due = job_schedule_next(fields['schedule'], now)
         if isinstance(existing, dict):
+            if existing.get('schedule') == fields['schedule'] and existing.get('next_due'):
+                next_due = existing['next_due']   # registered again as it was: its time stands
             record = dict(existing)
             record.update({'title': fields['title'], 'command': fields['command'],
                            'schedule': fields['schedule'], 'timeout': fields['timeout'],
