@@ -60,16 +60,23 @@ speaking `.ans` after an approved change; the real output record lives under
 `~/.cache/clacoto/hook_widgets/` and is skipped for probes/tests.
 
 The setting `hooks.widgets_off` lists `package/hook` names whose message the person
-does not see (default: `clacoto/retro_out`). The dispatcher takes only the
-person-only `systemMessage` out of such an answer — `decision`,
-`permissionDecisionReason`, `additionalContext`, `updatedInput` and a `Stop`
-`reason` (which the person and the agent both see) stay, a failure message
-always stays, and a hidden message is not recorded as printed. The hook still
-works for the agent. `clacoto_hook_widgets_shown()` returns the newest printed
-text of every registered hook and `clacoto_hook_widgets_looks()` the approved
+does not see (default: `clacoto/retro_out`). A person-only `systemMessage` goes out
+of such an answer; `decision`, `permissionDecisionReason`, `additionalContext` and
+`updatedInput` stay. A `decision: block` with a `reason` on `Stop`, `SubagentStop` or
+`PostToolUse` becomes one short line for the person — the look's first line, colours
+kept, at most 100 visible characters, or the first sentence of a plain reason cut at a
+word to 100 — and the full original reason, without colour codes, goes first into
+`hookSpecificOutput.additionalContext` of that event. Those three events deliver
+`additionalContext` to the agent together with the block; a `UserPromptSubmit` block
+does not, so its answer stays as it is. A failure message always stays, a hidden
+message is not recorded as printed, and the short block line is what gets recorded.
+The hook still works for the agent. `clacoto_hook_widgets_shown()` returns the newest
+printed text of every registered hook and `clacoto_hook_widgets_looks()` the approved
 looks from the package's own `widgets` folders (longest registered name first,
-`silent`, `failure` and empty looks left out); both rows carry `on`, whether the
-widget is on, and the statistics model carries them as the hooks section's
+`silent`, `failure` and empty looks left out); both rows carry `on`, whether the widget
+is on, the looks rows also carry `off_text` (what the person sees when the hook is off:
+`''` for a hidden message, the short line for a shortened block, the look itself where
+the answer stays), and the statistics model carries them as the hooks section's
 `hook_widgets` and `hook_looks` items.
 
 ## 4. Known problems
@@ -93,8 +100,8 @@ widget is on, and the statistics model carries them as the hooks section's
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c12387b6
+page          911b4d48
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 0c74cd6c
+clacoto_hook_widgets 22596b68
 -->

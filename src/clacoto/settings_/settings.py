@@ -153,8 +153,10 @@ SETTINGS = (
     ConfigSetting(key='hooks.widgets_off', label='Hook messages hidden from the person',
                   kind='json', default=['clacoto/retro_out'],
                   help='Hooks whose message the person does not see, written as '
-                       'package/hook name (for example clacoto/retro_out). The hook still '
-                       'works for the agent; only its message to the person is taken out. '
+                       'package/hook name (for example clacoto/retro_out). A hidden '
+                       'systemMessage goes out; a block with a reason on Stop, SubagentStop '
+                       'or PostToolUse shows one short line and the full reason still reaches '
+                       'the agent in additionalContext. A failure message always shows. '
                        'An empty list lets every hook speak.',
                   tab='hooks', group='widgets', order=10,
                   owner='clacoto/clacoto_hook_widgets.py'),
