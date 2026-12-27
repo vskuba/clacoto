@@ -2151,11 +2151,11 @@ def test_shared_git_state_and_profile_fill(tmp_path):
 
 
 def test_bump_release_events_write_one_row_per_package(monkeypatch, tmp_path):
-    """A bumped release writes one `deploy.release` row per package, old -> new."""
-    from clacoto.clacoto import clacoto_journal
+    """A bumped release sends one `deploy.release` note per package, old -> new."""
+    from clacoto.event_ import event_core
     from clacoto.deploy_ import deploy_integrate
     seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+    monkeypatch.setattr(event_core, 'event_core_note',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
     bump_step._bump_release_events(tmp_path / 'clacoto', {
         'releases': [{'package': 'core', 'old': '1.0', 'new': '1.1'},
@@ -2169,10 +2169,10 @@ def test_bump_release_events_write_one_row_per_package(monkeypatch, tmp_path):
 
 def test_bump_release_events_of_a_tag_name_the_declared_version(monkeypatch, tmp_path):
     """A `--no-bump` tag only names the declared version: from and to are the same."""
-    from clacoto.clacoto import clacoto_journal
+    from clacoto.event_ import event_core
     from clacoto.deploy_ import deploy_integrate
     seen = []
-    monkeypatch.setattr(clacoto_journal, 'clacoto_journal_append',
+    monkeypatch.setattr(event_core, 'event_core_note',
                         lambda kind, payload, **kw: seen.append((kind, payload)))
     bump_step._bump_release_events(tmp_path / 'clacoto', {
         'releases': [{'package': 'core', 'version': '1.2', 'tag': 'v1.2', 'tagged': True}]})

@@ -29,6 +29,7 @@ from clacoto.token_.token_check import token_check, token_check_bearer
 API_HOST = '127.0.0.1'
 API_DEFAULT_PORT = 8765
 API_SERVICE_NAME = 'clacoto-api'
+API_COMMAND_NAME = 'cct-api'
 API_BODY_MAX_BYTES = 16 * 1024
 API_READ_TIME_LIMIT_S = 5.0
 API_VERSION_FALLBACK = '0.0.0'
@@ -423,11 +424,11 @@ def api_server_host_valid(host: str, port: int) -> bool:
 
 
 def api_server_main(argv=None) -> int:
-    """Console entry `clacoto-api`: parse `--port`, bind 127.0.0.1 and serve until stopped.
+    """Console entry `cct-api`: parse `--port`, bind 127.0.0.1 and serve until stopped.
 
-    Search: start API service, run API daemon, clacoto-api command.
+    Search: start API service, run API daemon, cct-api command.
     """
-    ap = argparse.ArgumentParser(prog=API_SERVICE_NAME, description=__doc__)
+    ap = argparse.ArgumentParser(prog=API_COMMAND_NAME, description=__doc__)
     ap.add_argument('--port', type=int, default=None,
                     help='listening port (0 asks the system; default from the api.port setting)')
     ns = ap.parse_args(argv)

@@ -16,7 +16,7 @@ SERVICES = [
     ServiceRecord(
         name='clacoto-api',
         description='Clacoto protected API: events and jobs on 127.0.0.1',
-        command='clacoto-api',
+        command='cct-api',
         port=0,
         health='',
         may_restart=True,

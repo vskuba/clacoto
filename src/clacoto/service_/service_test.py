@@ -11,13 +11,13 @@ def test_core_declares_one_api_service_record_with_the_console_script():
     assert len(SERVICES) == 1
     record = SERVICES[0]
     assert record.name == 'clacoto-api'
-    assert record.command == 'clacoto-api'
+    assert record.command == 'cct-api'
     assert record.port == 0 and record.health == ''
     assert record.may_restart is True
     pyproject = tomllib.loads((Path(__file__).resolve().parents[3] / 'pyproject.toml')
                               .read_text(encoding='utf-8'))
     scripts = pyproject['project']['scripts']
-    assert scripts['clacoto-api'] == 'clacoto.api_.api_server:api_server_main'
+    assert scripts['cct-api'] == 'clacoto.api_.api_server:api_server_main'
     services = pyproject['project']['entry-points']['clacoto.services']
     assert services['clacoto'] == 'clacoto.service_.service:SERVICES'
 
