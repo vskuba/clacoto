@@ -1,53 +1,35 @@
-"""The event HTTP contract as one pure function: request bytes in, status/headers/body out.
+"""The event HTTP contract: request bytes in, status/headers/body out (until the API serves it).
 
-Search: event HTTP request contract, post an event with a bearer token, event API status answers,
-event rate limit per token.
+Search: event HTTP request contract, post an event with a bearer token, event API status answers.
+
 Documentation: event
 
-There is no server here and the core gets none. `event_request(method, headers, body, now=None)`
-runs the whole contract in the fixed order: method, body length, token, Content-Type, JSON,
-fields, rate. The caller's server only hands it the request and sends the answer back.
-
-* wrong method: 405; body over 16 KiB: 413
-* missing or wrong token: the same 401 body (`Authorization: Bearer TOKEN`)
-* missing or non-JSON Content-Type: 415
-* malformed JSON, a non-object, or a wrong field: 400 and the reason names the field
-* more than 60 valid requests a minute for one token: 429
-* success: 201 `{"ok": true}`
-
-There is no CORS header at all and the token never appears in the answer, a log, an exception
-or the journal. The token's name is the event `source`.
+`event_request(method, headers, body, now=None)` runs the contract in a fixed order: method,
+body length, token and right (through `token_check`, which counts every request), Content-Type,
+JSON, fields. There is no server here. The caller's server only hands it the request and sends
+the answer back.
 """
-import hashlib
 import json
-import threading
 import time
 from collections.abc import Mapping
 
 from clacoto.event_.event_note import EVENT_NOTE_FIELDS, event_note, event_note_check
-from clacoto.event_.event_token import event_token_check
+from clacoto.token_.token_check import token_check, token_check_bearer
 
 EVENT_REQUEST_MAX_BYTES = 16 * 1024
-EVENT_REQUEST_MAX_PER_MINUTE = 60
-EVENT_REQUEST_RATE_WINDOW_S = 60
 # The request body's fields: the contract fields without `source` (the token names it).
 EVENT_REQUEST_FIELDS = ('area', 'level', 'title', 'detail', 'project', 't')
-# In-process sliding windows keyed by the token's SHA-256, never by its plaintext. Public so a
-# test can clear it; the window list itself stays private to the lock below.
-EVENT_REQUEST_RATE = {}
-_EVENT_REQUEST_RATE_LOCK = threading.Lock()
 
 
 def event_request(method, headers, body: bytes, now=None) -> dict:
     """Run the event HTTP contract: `{status, headers, body}` for one request, no server needed.
 
-    Search: event HTTP request contract, post an event with a bearer token, event API status
-    answers, event rate limit per token.
+    Search: event HTTP request contract, post an event with a bearer token, event API status answers.
 
     `headers` is a mapping or a list of pairs and is read case-insensitively; `body` is bytes.
-    `now` overrides the clock for the time and rate checks (tests); no token is stored in the
-    answer, logged, raised in an exception or written to the journal. The success body is the
-    JSON text `{"ok": true}`; a refusal is `{"ok": false, "error": ...}`.
+    `now` overrides the clock for the time and rate checks (tests); the token never appears in
+    the answer. The success body is the JSON text `{"ok": true}`; a refusal is
+    `{"ok": false, "error": ...}`.
     """
     try:
         current = _event_request_time(now)
@@ -56,11 +38,12 @@ def event_request(method, headers, body: bytes, now=None) -> dict:
         raw = _event_request_bytes(body)
         if len(raw) > EVENT_REQUEST_MAX_BYTES:
             return _event_request_answer(413, {'ok': False, 'error': 'body is too large'})
-        token = _event_request_bearer(headers)
-        name = event_token_check(token) if token else ''
-        if not token or not name:
-            return _event_request_answer(401, {'ok': False,
-                                               'error': 'a valid event token is required'})
+        token = token_check_bearer(headers)
+        checked = token_check(token, 'events', now=current)
+        if not checked['ok']:
+            return _event_request_answer(checked['status'],
+                                         {'ok': False, 'error': checked['error']})
+        name = checked['owner']
         content_type = _event_request_header(headers, 'content-type')
         if content_type.split(';', 1)[0].strip().lower() != 'application/json':
             return _event_request_answer(415, {'ok': False,
@@ -80,9 +63,6 @@ def event_request(method, headers, body: bytes, now=None) -> dict:
             data.get('project', ''), data.get('t'), source='', now=current)
         if error:
             return _event_request_answer(400, {'ok': False, 'error': error})
-        rate_key = hashlib.sha256(token.encode('utf-8')).hexdigest()
-        if not _event_request_rate_allow(rate_key, current):
-            return _event_request_answer(429, {'ok': False, 'error': 'too many requests'})
         result = event_note(payload['area'], payload['level'], payload['title'],
                            detail=payload['detail'], project=payload['project'],
                            t=payload['t'], source=name)
@@ -136,26 +116,3 @@ def _event_request_header(headers, wanted: str) -> str:
     except (AttributeError, TypeError, ValueError):
         return ''
     return ''
-
-
-def _event_request_bearer(headers) -> str:
-    """The bearer token of `Authorization: Bearer TOKEN`, or '' when absent/malformed."""
-    value = _event_request_header(headers, 'authorization').strip()
-    if not value:
-        return ''
-    parts = value.split(None, 1)
-    if len(parts) != 2 or parts[0].lower() != 'bearer':
-        return ''
-    return parts[1].strip()
-
-
-def _event_request_rate_allow(key: str, now: float) -> bool:
-    """One token's sliding window: 60 requests in 60 s, the 61st refused; the oldest expires
-    when `now - first >= 60`. The lock makes concurrent callers inside one process count right."""
-    with _EVENT_REQUEST_RATE_LOCK:
-        stamps = EVENT_REQUEST_RATE.setdefault(key, [])
-        stamps[:] = [one for one in stamps if now - one < EVENT_REQUEST_RATE_WINDOW_S]
-        if len(stamps) >= EVENT_REQUEST_MAX_PER_MINUTE:
-            return False
-        stamps.append(now)
-        return True

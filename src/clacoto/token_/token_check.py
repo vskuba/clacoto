@@ -1,0 +1,143 @@
+"""The one token check before any API request: 401, 403, 429 or the owner's name.
+
+Search: check an API token, bearer token check, token right check, API rate limit,
+constant time token comparison, unknown token limit.
+
+Documentation: token_api
+
+The check runs before every API route: a missing or unknown token answers the same 401; a
+known token without the route's right answers 403; over the limit answers 429. The supplied
+token is hashed and compared with every stored SHA-256 using `hmac.compare_digest`, never
+stopping at the first match. Every request with a known token counts in that token's sliding
+window (also a request that later fails the right check); unknown tokens share one separate
+small window so guessing is expensive. A successful match records `last_used` at most once a
+minute. The token never appears in the answer.
+"""
+import hashlib
+import hmac
+import threading
+import time
+from collections.abc import Mapping
+
+from clacoto.token_.token_store import token_store_read, token_store_touch
+
+TOKEN_CHECK_KNOWN_MAX = 60
+TOKEN_CHECK_UNKNOWN_MAX = 10
+TOKEN_CHECK_WINDOW_S = 60.0
+# In-process sliding windows keyed by the token's SHA-256 (known) or `unknown:<client>`;
+# public so a test can clear it between cases.
+TOKEN_CHECK_RATE = {}
+_TOKEN_CHECK_RATE_LOCK = threading.Lock()
+_TOKEN_CHECK_ANSWER_401 = 'a valid token is required'
+
+
+def token_check(token, right, path='', now=None, client='') -> dict:
+    """Check one bearer token for one right; answer `{ok, status, owner, rights, error}`.
+
+    Search: check an API token, authorize a bearer token, token rate limit, token owner name.
+
+    Args:
+        token: the bearer token text; empty is missing.
+        right: the API route's right name.
+        path: the token store path; empty — the real home's store.
+        now: epoch seconds for the rate window and last_used; empty — the wall clock.
+        client: the caller address for the separate unknown-token window.
+
+    Returns:
+        dict: on success `{ok: True, status: 200, owner: name, rights: [...], error: ''}`;
+        on refusal `{ok: False, status: 401|403|429, owner: '', rights: [], error: text}`.
+    """
+    try:
+        current = time.time() if now is None else float(now)
+        value = str(token or '')
+        records = _token_check_records(path)
+        if not value:
+            if not _token_check_rate_allow(_token_check_unknown_key(client), current,
+                                           TOKEN_CHECK_UNKNOWN_MAX):
+                return _token_check_refusal(429, 'too many requests')
+            return _token_check_refusal(401, _TOKEN_CHECK_ANSWER_401)
+        digest = hashlib.sha256(value.encode('utf-8')).hexdigest()
+        owner = _token_check_owner(records, digest)
+        if not owner:
+            if not _token_check_rate_allow(_token_check_unknown_key(client), current,
+                                           TOKEN_CHECK_UNKNOWN_MAX):
+                return _token_check_refusal(429, 'too many requests')
+            return _token_check_refusal(401, _TOKEN_CHECK_ANSWER_401)
+        entry = records[owner]
+        if not _token_check_rate_allow(digest, current, TOKEN_CHECK_KNOWN_MAX):
+            return _token_check_refusal(429, 'too many requests')
+        token_store_touch(owner, now=current, path=path)
+        if not isinstance(right, str) or right not in entry.get('rights', []):
+            return _token_check_refusal(403, 'this token has no right for that')
+        return {'ok': True, 'status': 200, 'owner': owner, 'error': '',
+                'rights': list(entry.get('rights') or [])}
+    except Exception:                    # noqa: BLE001 — a broken check answers 401, never leaks
+        return _token_check_refusal(401, _TOKEN_CHECK_ANSWER_401)
+
+
+def token_check_bearer(headers) -> str:
+    """The bearer token of `Authorization: Bearer TOKEN`, or '' when absent/malformed.
+
+    Search: bearer token from headers, read Authorization header.
+    """
+    value = _token_check_header(headers, 'authorization').strip()
+    if not value:
+        return ''
+    parts = value.split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != 'bearer':
+        return ''
+    return parts[1].strip()
+
+
+def _token_check_records(path) -> dict:
+    """The store records; an unreadable store is empty (fail closed)."""
+    try:
+        return token_store_read(path if path else None)
+    except (ValueError, OSError):
+        return {}
+
+
+def _token_check_owner(records: dict, digest: str) -> str:
+    """Compare the digest with every stored hash in constant time; the matching name or ''."""
+    found = ''
+    for name in sorted(records):
+        stored = str(records[name].get('sha256') or '')
+        if hmac.compare_digest(digest, stored):
+            found = name
+    return found
+
+
+def _token_check_refusal(status: int, error: str) -> dict:
+    """One refusal answer; the 401 text is the same for a missing and an unknown token."""
+    return {'ok': False, 'status': int(status), 'owner': '', 'rights': [], 'error': error}
+
+
+def _token_check_unknown_key(client) -> str:
+    """The separate unknown-token window key for one client address."""
+    return 'unknown:' + str(client or '')
+
+
+def _token_check_header(headers, wanted: str) -> str:
+    """One header value matched case-insensitively; a mapping or a list of pairs."""
+    target = str(wanted).lower()
+    if not headers:
+        return ''
+    try:
+        items = headers.items() if isinstance(headers, Mapping) else headers
+        for key, value in items:
+            if str(key).lower() == target:
+                return str(value or '')
+    except (AttributeError, TypeError, ValueError):
+        return ''
+    return ''
+
+
+def _token_check_rate_allow(key: str, now: float, limit: int) -> bool:
+    """One sliding window of `limit` requests per minute; every call is counted."""
+    with _TOKEN_CHECK_RATE_LOCK:
+        stamps = TOKEN_CHECK_RATE.setdefault(key, [])
+        stamps[:] = [one for one in stamps if now - one < TOKEN_CHECK_WINDOW_S]
+        if len(stamps) >= limit:
+            return False
+        stamps.append(now)
+        return True

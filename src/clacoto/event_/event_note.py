@@ -182,9 +182,10 @@ def _main(argv: list) -> int:
     ap.add_argument('--project', default='', help='optional project or repository name')
     ap.add_argument('--source', default='', help='who says it')
     ap.add_argument('--t', type=float, default=None, help='Unix seconds when it happened')
+    ap.add_argument('--token-file', default='', help='file holding the caller token')
     ns = ap.parse_args(argv)
     result = event_note(ns.area, ns.level, ns.title, detail=ns.detail, project=ns.project,
-                       t=ns.t, source=ns.source)
+                       t=ns.t, source=ns.source, token_file=ns.token_file)
     if result['ok']:
         print(json.dumps(result, ensure_ascii=False))
         return 0

@@ -15,20 +15,19 @@ page or the journal itself. `event_page` chooses the page record and collects th
 
 ## 2. Commands
 
-The terminal ways call `event_note` and manage the HTTP tokens:
+The terminal way calls `event_note`; tokens are managed by the `token` command
+(documented on the [API page](token_api.md)):
 
 ```bash
-cct event_.event_note --area Files --level warn --title "Disk almost full" --source deploy
-cct event_.event_token add deploy   # prints the token once
-cct event_.event_token list         # names and days only
-cct event_.event_token drop deploy
+cct event_.event_note --area Files --level warn --title "Disk almost full" --token-file TOKEN_FILE
+cct token_.token add deploy --can events,jobs   # prints the token once
 ```
 
 The Python way calls the same function:
 
 ```python
 from clacoto.event_.event_note import event_note
-event_note(area='Files', level='warn', title='Disk almost full', source='deploy')
+event_note(area='Files', level='warn', title='Disk almost full', token=token)
 ```
 
 The HTTP way posts the same fields without `source` to `/api/events`; the token's name
@@ -55,9 +54,8 @@ kept as plain text. The one `event.note` row goes through the journal with `live
 journal's secret scrub stays in force. The Statistics Events section only calls
 `event_page_collect`; its `EVENT_PAGE_RECORDS` table maps each old kind and `event.note` to a
 function(payload, event) that returns the record. `event_machine_sync` reads the kernel and
-user journal into `machine.*` rows before the section reads them. `event_token` keeps the named
-HTTP tokens in `~/.local/state/clacoto/event_tokens.json` and checks them in constant time;
-`event_token_check` returns the matching name. `event_request` is the pure HTTP contract:
+user journal into `machine.*` rows before the section reads them. Tokens live in `token_` (`token_store`, `token_check`, `token_issue`) and
+are documented on the [API page](token_api.md). `event_request` is the pure HTTP contract:
 `event_request(method, headers, body, now=None)` checks the request and calls `event_note`, without
 a server in the core.
 
@@ -68,10 +66,9 @@ or area that becomes empty after cleaning is refused. The journal is the only st
 write returns `ok` false and never raises.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e92207c8
+page          f76c8330
 event_machine df3277da
-event_note    cae7ce57
+event_note    6fd6d031
 event_page    b0d64e29
-event_request f03ed84e
-event_token   6e76f115
+event_request c8023b14
 -->

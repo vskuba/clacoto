@@ -1,0 +1,116 @@
+"""Checks for token_check: 401/403/429, right check, constant time and the rate windows."""
+import pytest
+
+from clacoto.token_.token_check import (TOKEN_CHECK_RATE, TOKEN_CHECK_UNKNOWN_MAX,
+                                        token_check, token_check_bearer)
+from clacoto.token_.token_issue import token_issue_add, token_issue_drop
+from clacoto.token_.token_store import token_store_read
+
+
+def test_token_check_answers_owner_for_a_right_and_the_same_401_for_missing_or_unknown(tmp_path):
+    """The matching token with the right gives the owner; missing and unknown answer identically."""
+    target = tmp_path / 'state' / 'tokens.json'
+    token = token_issue_add('owner', rights='events,jobs', path=str(target), now=1.0)['token']
+    good = token_check(token, 'events', path=str(target), now=2.0)
+    assert good == {'ok': True, 'status': 200, 'owner': 'owner', 'error': '',
+                    'rights': ['events', 'jobs']}
+    missing = token_check('', 'events', path=str(target), now=3.0)
+    unknown = token_check('not-a-known-token', 'events', path=str(target), now=4.0)
+    assert missing['status'] == unknown['status'] == 401
+    assert missing['error'] == unknown['error']
+    assert 'not-a-known-token' not in missing['error'] and token not in unknown['error']
+
+
+def test_token_check_refuses_a_token_without_the_right(tmp_path):
+    """A known token without the route's right answers 403 and names the owner nowhere."""
+    target = tmp_path / 'state' / 'tokens.json'
+    token = token_issue_add('events-only', rights='events', path=str(target))['token']
+    refused = token_check(token, 'jobs', path=str(target), now=5.0)
+    assert refused['status'] == 403 and refused['ok'] is False and refused['owner'] == ''
+    assert token_check(token, 'events', path=str(target), now=6.0)['ok'] is True
+
+
+def test_token_check_compares_every_stored_hash_in_constant_time(tmp_path, monkeypatch):
+    """The check hashes the token and calls compare_digest against every record, not stopping early."""
+    import clacoto.token_.token_check as module
+    target = tmp_path / 'state' / 'tokens.json'
+    first = token_issue_add('one', rights='events', path=str(target))['token']
+    token_issue_add('two', rights='events', path=str(target))
+    calls = []
+    real = module.hmac.compare_digest
+
+    def counted(left, right):
+        calls.append((left, right))
+        return real(left, right)
+
+    monkeypatch.setattr(module.hmac, 'compare_digest', counted)
+    assert token_check(first, 'events', path=str(target), now=1.0)['owner'] == 'one'
+    assert len(calls) == 2
+    calls.clear()
+    assert token_check('unknown', 'events', path=str(target), now=2.0)['status'] == 401
+    assert len(calls) == 2
+
+
+def test_token_check_counts_every_request_with_a_known_token_and_limits_unknowns_small(tmp_path):
+    """60 known requests pass and the 61st is 429, also for a wrong right; unknown tokens get a small limit."""
+    target = tmp_path / 'state' / 'tokens.json'
+    token = token_issue_add('rate', rights='events', path=str(target))['token']
+    other = token_issue_add('other', rights='events', path=str(target))['token']
+    base = 1_700_000_000.0
+    for index in range(60):
+        # Requests without the right also spend a slot of the known token's window.
+        answer = token_check(token, 'jobs', path=str(target), now=base + index * 0.1)
+        assert answer['status'] == 403
+    refused = token_check(token, 'events', path=str(target), now=base + 6.0)
+    assert refused['status'] == 429
+    assert len(TOKEN_CHECK_RATE) == 1
+    # Another token has its own window.
+    assert token_check(other, 'events', path=str(target), now=base + 6.0)['ok'] is True
+    # At exactly 60 s the oldest stamp leaves the window.
+    assert token_check(token, 'events', path=str(target), now=base + 60.0)['ok'] is True
+    assert token_check(token, 'events', path=str(target), now=base + 60.0)['status'] == 429
+    # Unknown tokens share one small window: ten attempts, the eleventh is 429.
+    for index in range(TOKEN_CHECK_UNKNOWN_MAX):
+        assert token_check(f'unknown-{index}', 'events', path=str(target),
+                           now=base + 100.0 + index) ['status'] == 401
+    assert token_check('unknown-more', 'events', path=str(target),
+                       now=base + 120.0)['status'] == 429
+    assert token_check('', 'events', path=str(target), now=base + 120.0)['status'] == 429
+
+
+def test_token_check_records_last_used_at_most_once_a_minute(tmp_path):
+    """A successful check touches last_used; a second check inside the minute does not rewrite it."""
+    target = tmp_path / 'state' / 'tokens.json'
+    token = token_issue_add('used', rights='events', path=str(target), now=10.0)['token']
+    assert token_check(token, 'events', path=str(target), now=100.0)['ok'] is True
+    assert token_store_read(target)['used']['last_used'] == 100.0
+    assert token_check(token, 'events', path=str(target), now=120.0)['ok'] is True
+    assert token_store_read(target)['used']['last_used'] == 100.0
+    assert token_check(token, 'events', path=str(target), now=161.0)['ok'] is True
+    assert token_store_read(target)['used']['last_used'] == 161.0
+
+
+def test_token_check_refuses_a_dropped_token_at_once(tmp_path):
+    """After drop the same token is 401 and its value never appears in the answer."""
+    target = tmp_path / 'state' / 'tokens.json'
+    token = token_issue_add('drop-me', rights='events', path=str(target))['token']
+    assert token_check(token, 'events', path=str(target), now=1.0)['ok'] is True
+    assert token_issue_drop('drop-me', path=str(target))['ok'] is True
+    answer = token_check(token, 'events', path=str(target), now=2.0)
+    assert answer['status'] == 401 and token not in str(answer)
+
+
+def test_token_check_bearer_parses_only_bearer_headers():
+    """`Authorization: Bearer TOKEN` gives the token; other forms give ''."""
+    assert token_check_bearer({'Authorization': 'Bearer abc'}) == 'abc'
+    assert token_check_bearer([('authorization', 'bearer  abc ')]) == 'abc'
+    assert token_check_bearer({'Authorization': 'Token abc'}) == ''
+    assert token_check_bearer({'Authorization': 'Bearer'}) == ''
+    assert token_check_bearer({}) == ''
+
+
+@pytest.fixture(autouse=True)
+def _clean_rate():
+    TOKEN_CHECK_RATE.clear()
+    yield
+    TOKEN_CHECK_RATE.clear()

@@ -4,9 +4,9 @@ import json
 import pytest
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_load
-from clacoto.event_.event_request import (EVENT_REQUEST_MAX_BYTES, EVENT_REQUEST_RATE,
-                                          event_request)
-from clacoto.event_.event_token import event_token_add, event_token_drop
+from clacoto.event_.event_request import EVENT_REQUEST_MAX_BYTES, event_request
+from clacoto.token_.token_check import TOKEN_CHECK_RATE
+from clacoto.token_.token_issue import token_issue_add, token_issue_drop
 
 
 def test_event_request_success_writes_one_note_and_never_reveals_the_token(tmp_path, monkeypatch):
@@ -102,9 +102,9 @@ def test_event_request_rate_limit_is_sixty_a_minute_per_token_with_the_oldest_ex
     assert len(clacoto_journal_load(str(tmp_path / 'journal.jsonl'))) == 60
     # another token has its own window
     assert event_request('POST', _headers(other), _body(**_valid()), now=base + 6.0)['status'] == 201
-    # an invalid field is checked before the rate and does not spend a slot
+    # every request with a known token counts, also one refused for a bad field
     invalid = event_request('POST', _headers(token), _body(**_valid(level='nope')), now=base + 6.0)
-    assert invalid['status'] == 400
+    assert invalid['status'] == 429
     # at exactly 60 s the oldest timestamp (base) is out of the window: one slot returns
     assert event_request('POST', _headers(token), _body(**_valid()), now=base + 60.0)['status'] == 201
     assert event_request('POST', _headers(token), _body(**_valid()), now=base + 60.0)['status'] == 429
@@ -114,7 +114,7 @@ def test_event_request_dropped_token_is_refused_at_once(tmp_path, monkeypatch):
     """After `drop` the same request is 401 and the token is not in the answer."""
     token = _token(tmp_path, monkeypatch)
     assert event_request('POST', _headers(token), _body(**_valid()))['status'] == 201
-    assert event_token_drop('api')['ok'] is True
+    assert token_issue_drop('api')['ok'] is True
     response = event_request('POST', _headers(token), _body(**_valid()))
     assert response['status'] == 401
     _assert_quiet(response, token)
@@ -137,16 +137,16 @@ def test_event_request_never_throws_and_returns_generic_500_without_leaking(tmp_
 
 @pytest.fixture(autouse=True)
 def _clean_rate():
-    EVENT_REQUEST_RATE.clear()
+    TOKEN_CHECK_RATE.clear()
     yield
-    EVENT_REQUEST_RATE.clear()
+    TOKEN_CHECK_RATE.clear()
 
 
 def _token(tmp_path, monkeypatch, name='api', now=1_700_000_000.0):
     """A temp home and one named token; the journal is a temp file too."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
     monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(tmp_path / 'journal.jsonl'))
-    got = event_token_add(name, now=now)
+    got = token_issue_add(name, rights='events', now=now)
     assert got['ok'] is True
     return got['token']
 

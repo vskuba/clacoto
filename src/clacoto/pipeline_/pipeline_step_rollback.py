@@ -6,6 +6,7 @@ Documentation: pipeline
 from clacoto.pipeline_ import pipeline_switch_time
 from pathlib import Path
 from clacoto.deploy_ import deploy_service_snapshot, deploy_ship_release
+from clacoto.deploy_.deploy_addon_tokens import deploy_addon_tokens_sync
 from clacoto.deploy_.deploy_plugin import deploy_plugin_identity, deploy_plugin_installed_info
 from clacoto.deploy_.deploy_ship_release import DEPLOY_SHIP_RELEASE_DIR
 from clacoto.pipeline_.pipeline import PipelineStop
@@ -81,6 +82,12 @@ def _ship_release_rollback(run, res, log, main, data_dir, payload, claude_home, 
         deploy_ship_release._ship_release_mark(data_dir, payload, 'failed', message)
         res['error'] = message
         raise PipelineStop(message, reason='rollback_failed')
+    try:
+        target = deploy_ship_release._ship_current_python(str(data_dir))
+        if target and Path(target).is_file():
+            deploy_addon_tokens_sync(target, timeout=30.0, log=getattr(run, 'log', None))
+    except Exception:                                # noqa: BLE001 — token sync never breaks rollback
+        pass
     restore_error = deploy_service_snapshot._ship_service_restore_snapshot(
         res, log, main, data_dir, payload, profile or {})
     note = _ship_plugin_rollback_note(main, claude_home, previous)

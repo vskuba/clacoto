@@ -1,0 +1,109 @@
+# Protected API — tokens, events and jobs behind one local service
+
+> One core service listens on 127.0.0.1; every route needs a named token with a right, every
+> event of the Events page goes through `POST /api/events`, and jobs register and report there.
+
+Search: API service, token rights events jobs, POST /api/events, jobs API, bearer token,
+local service port, add-on token file
+
+## 1. Purpose
+
+The core runs one long-lived service (`clacoto.api_.api`) that owns the protected HTTP API on
+the loopback interface. A token is a named secret with rights; the token store keeps only its
+SHA-256. The Events page has one ingress: `POST /api/events`, used by scripts, add-ons and
+the core's own events. Jobs register a command and schedule through the same service, which
+runs them one at a time, keeps their last runs and sends the events they report.
+
+## 2. Commands
+
+```bash
+cct token_.token add deploy --can events,jobs   # prints the token once
+cct token_.token list                           # names, rights, dates (never token or hash)
+cct token_.token drop deploy
+curl -sS -X POST http://127.0.0.1:8765/api/events \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"area":"Files","level":"warn","title":"Disk almost full","project":"deploy"}'
+curl -sS -X POST http://127.0.0.1:8765/api/jobs \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"nightly","title":"Nightly check","command":["/usr/local/bin/check"],"schedule":"daily 05:00","timeout":600}'
+```
+
+The service runs as the core's declared service record and user unit. The add-on token file is
+`~/.local/state/<add-on>/token` (0600, folder 0700), written by the release step that
+installs the add-on; the core keeps its hash under the add-on's name.
+
+## 3. Tokens
+
+The store is `~/.local/state/clacoto/tokens.json` (0600, folder 0700) with a side lock and
+atomic replace. The record fields are name, SHA-256, rights, created and last_used (written at
+most once a minute per token). Rights today: `events` (read and add events) and `jobs`
+(register, list, drop and run jobs). A new right is one row in
+`token_right.TOKEN_RIGHT_ROWS`.
+
+`token_issue` adds, lists and drops tokens (and reconciles add-on token files); `token_store`
+is the only reader and writer of the store; `token_check` runs before every API route: no
+token or an unknown token answers the same 401; a known token without the route's right
+answers 403; over the limit answers 429. Every request with a known token counts (60 a minute
+per token), unknown tokens share one small window (10 a minute). The token is compared in
+constant time and never appears in an answer, a log, an exception text, the journal or the
+process list. A removed add-on loses its file and hash; a valid existing file is never
+overwritten.
+
+## 4. Events
+
+The body fields are `area`, `level`, `title`, optional `detail`, `project`, `id` and `t`; the
+token's name becomes `source`. Success is 201 `{"ok": true}`. Refusals: 400 (a wrong field,
+named), 401 (no or unknown token, the same answer), 403 (no `events` right), 405 (not POST),
+413 (body over 16 KiB), 415 (not `application/json`), 429 (over the limit). There is no CORS
+header at all. `event_note` and `cct event_.event_note --token-file FILE ...` are clients of
+this route: when the service does not answer within 0.3 s the event is written as a file into
+`~/.local/state/clacoto/outbox/` (0700) and the service takes it when it is up; the event
+keeps the time it happened and an id prevents loss or duplication. The tool and hook
+statistics do not go through the API. Old journal rows stay readable and look the same on the
+Events page.
+
+## 5. Jobs
+
+`POST /api/jobs` registers or updates a job by name for the token's owner. `GET /api/jobs`
+lists the owner's jobs. `DELETE /api/jobs/NAME` drops one. `POST /api/jobs/NAME/run` starts
+one now. The body fields are `name`, `title`, `command` (a list of texts; the first is an
+absolute path of an existing executable owned by the user and not writable by others; no
+shell), `schedule` (`every 5 min`, `every 2 h`, `daily 05:00`; absent means only on request)
+and `timeout` seconds (1-3600). The service schedules the jobs, never runs one job twice at
+once, makes up a missed start after sleep once, kills the whole process group at the timeout
+and runs at low priority. The child gets a clean environment without any token.
+
+The script's answer is the LAST line of its output: one JSON object `{"status": "ok" |
+"nothing" | "failed", "summary": text up to 300, "events": [event objects up to 20]}`. A
+non-zero code, no answer, non-JSON, an unknown status or the timeout is a failure; silence is
+never success. A failure sends one event, the same failure in a row does not repeat it, and
+recovery sends `works again`. The last 50 runs per job keep start, seconds, status and
+summary; the statistics model carries them in `meta.jobs`.
+
+## 6. How it works
+
+The service listens on 127.0.0.1 only; the port comes from the `api.port` setting (default
+8765). The `Host` header must be `127.0.0.1` or `localhost` with that port. Every route is
+one row `{method, path, right, function}`; a row without a right stops the service at start.
+`GET /health` is the unauthenticated health answer `{service, version}` the service record
+checks. Body limit is 16 KiB and a slow client has a read time limit.
+
+## 7. Known problems
+
+A refusal carries JSON `{"ok": false, "error": ...}` and names the bad field or the refused
+right without revealing a token. A request outside `127.0.0.1`/`localhost` with the listening
+port is refused. An event whose service is down waits in the outbox and is delivered once
+when the service starts; the event time is the moment it happened, not the delivery time. A
+job that prints far more than its answer is cut to a bounded tail, so its last line still
+answers; a timeout kills the whole process group.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          77635606
+token         9801810d  unverified
+token_check   af87d83b  unverified
+token_issue   3401ba4d  unverified
+token_right   2a898eac  unverified
+token_store   80305161  unverified
+-->

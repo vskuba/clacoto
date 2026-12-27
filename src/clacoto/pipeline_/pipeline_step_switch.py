@@ -5,6 +5,7 @@ Documentation: pipeline
 """
 from clacoto.pipeline_ import pipeline_switch_time
 from pathlib import Path
+from clacoto.deploy_.deploy_addon_tokens import deploy_addon_tokens_sync
 from clacoto.deploy_ import deploy_ship_release
 from clacoto.deploy_.deploy_ship_release import (
     DEPLOY_SHIP_RELEASE_DIR,
@@ -24,6 +25,22 @@ def pipeline_step_switch(run) -> str:
         reason, detail = run.skip_steps['switch']
         raise PipelineSkip(reason, detail)
     return _ship_switch_step(run)
+
+
+def _sync_addon_tokens(data_dir, run_python, log=None) -> dict:
+    """Give installed add-ons of the now-current environment their tokens; failure-soft."""
+    try:
+        target = deploy_ship_release._ship_current_python(str(data_dir))
+    except Exception:                                # noqa: BLE001 — token sync never breaks switch
+        target = ''
+    if not target or not Path(target).is_file():
+        target = run_python
+    if not target or not Path(target).is_file():
+        return {'ok': False, 'error': 'no environment interpreter'}
+    try:
+        return deploy_addon_tokens_sync(target, timeout=30.0, log=log)
+    except Exception as bad:                         # noqa: BLE001 — a switch row stays green
+        return {'ok': False, 'error': str(bad)}
 
 
 def _ship_switch_step(run):
@@ -91,4 +108,5 @@ def _ship_switch_step(run):
         run.rollback_trigger = 'switch_timeout'
         raise PipelineStop(message, reason='switch_timeout')
     run.res['release'].update(result='checked', previous=switch_previous)
+    _sync_addon_tokens(data_dir, getattr(run, 'python', '') or '', log=getattr(run, 'log', None))
     return f'current -> {stamp} (previous {switch_previous or "none"})'
