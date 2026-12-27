@@ -230,6 +230,11 @@ _LINT_API_LEVELS = {
         'clacoto.job_.job_record:JobRecord',
         'clacoto.project.project_registry:project_registry_list',
     ),
+    33: (
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_on',
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_stage',
+        'clacoto.hook_.hook_widget:hook_widget_common',
+    ),
 }
 
 def _lint_imported_frozen_names(root):

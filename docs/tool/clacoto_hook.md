@@ -59,8 +59,17 @@ declared samples against installed renderers. `CLACOTO_HOOK_WIDGETS_BLESS=1` reg
 speaking `.ans` after an approved change; the real output record lives under
 `~/.cache/clacoto/hook_widgets/` and is skipped for probes/tests.
 
-The setting `hooks.widgets_off` lists `package/hook` names whose message the person
-does not see (default: `clacoto/retro_out`). A person-only `systemMessage` goes out
+A hook without its own approved look gets the one common widget, filled from its
+record: `hook_widget_common` in `clacoto/hook_/hook_widget.py` draws the hook's name
+in capitals with the badge of its role (`gate` — `STOPPED`, `show` — `TOLD AGENT`,
+`record` — `SAVED`), what the hook does, and one line of what happened now. The
+dispatcher adds it just before the message is recorded, only when the widget is on,
+the check answered without a `systemMessage`, and there is a line of what happened:
+a show's first agent sentence, a gate's first reason sentence, or a line a record
+hook staged with `clacoto_hook_widget_stage` when it really wrote something. Only
+`systemMessage` is set; the agent fields stay byte for byte. The switch is one rule,
+`clacoto_hook_widget_on`: the setting `hooks.widgets_off` wins, then `hooks.widgets_on`,
+then the record's `widget_on` (default off, empty lists by default). A person-only `systemMessage` goes out
 of such an answer; `decision`, `permissionDecisionReason`, `additionalContext` and
 `updatedInput` stay. A `decision: block` with a `reason` on `Stop`, `SubagentStop` or
 `PostToolUse` becomes one short line for the person — the look's first line, colours
@@ -100,8 +109,9 @@ the answer stays), and the statistics model carries them as the hooks section's
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          911b4d48
+page          010bf8a1
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 22596b68
+clacoto_hook_widgets b86d674d
+hook_widget   fb582e19  unverified
 -->

@@ -59,7 +59,9 @@ Register the file in the package's `pyproject.toml`:
 Fields: `name`, `events` (known events only), `kind` (`gate` | `show` | `record`), `run`
 (`<module>:<function>`), `tools` (empty — any tool), `hosts` (empty — every host),
 `budget_ms` (default 100), `timeout` (seconds a package may take at an event, default 10.0),
-`cancel_once`, `valve`, `asks`, `follow`. `package` is filled by discovery with the
+`cancel_once`, `valve`, `asks`, `follow`, `does` (one short line of what the hook does,
+at most 80 characters, one line), `widget_on` (the widget starts on, default off).
+`package` is filled by discovery with the
 distribution name — the plugin name the on/off switch reads. A `(name, event)` repeated
 inside one package keeps its first record and is an error of that package.
 
@@ -95,9 +97,9 @@ has a valve or says why not, `name` is unique per event.
    group entry is ready.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7c70143b
+page          b499f05b
 hook          46f7041d  unverified
 hook_cli      873394f9  unverified
 hook_contract f8392eb0  unverified
-hook_record   e162c0f4  unverified
+hook_record   3ff24c30  unverified
 -->

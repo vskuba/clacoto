@@ -124,7 +124,10 @@ import sys
 # Level 31 froze the fresh lists of jobs and tokens a dashboard reads.
 # Level 32 froze `JobRecord` (an add-on declares its jobs in `job_/job.py`) and
 # `project_registry_list`, the registered projects such a job may walk.
-CLACOTO_API_LEVEL = 32
+# Level 33 froze the common widget: `hook_widget_common` fills the one widget for
+# a hook without its own look, and `clacoto_hook_widget_on` / `clacoto_hook_widget_stage`
+# are the one on/off rule and the record hook's happened line.
+CLACOTO_API_LEVEL = 33
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -233,6 +236,9 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_shown',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_failure_format',
+    'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_on',
+    'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_stage',
+    'clacoto.hook_.hook_widget:hook_widget_common',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_register',
     'clacoto.commit_.commit_pr:commit_pr_retry',
