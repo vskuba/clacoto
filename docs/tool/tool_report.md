@@ -54,7 +54,9 @@ terminal summary and the JSON model still work. `tool_stats_render_page` and
 ## 2. What is in the report
 
 The model has per-day buckets for ten base sections: Overview, Tools, Search, Recipes, Time,
-Retro, Tests, Code lint, Hooks and Deploy / integrate. Extensions may add sections. Each
+Retro, Tests, Code lint, Hooks and Deploy / integrate. Extensions may add sections. `meta.plugins`
+lists the installed add-ons with their versions, release moments and service/timer states, as
+documented in [tool_stats_engine.md](tool_stats_engine.md) §2. Each
 section has `id`, `title`, `description`, `group`, `order`, `widgets`, `data` and `items`. The
 Overview folds one key KPI per section into health tiles and flags. The exact tiles and widgets
 are in [tool_stats_sections.md](tool_stats_sections.md).
@@ -226,7 +228,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          06b13017
+page          e0b19a17
 tool_stable_test_clock 48b296a7
 tool_stats    12c7c92a
 tool_stats_changes bec162a6

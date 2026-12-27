@@ -48,7 +48,15 @@ interval. A plugin section gets the same bucket helpers and rolling-hour slots a
 The About page renders its fact lists from the code (`docs_blocks`), not from the report model.
 
 The model is `{version, meta, days, hours, sections}`. `meta` carries title/project/root/stamp,
-`mode` (`live` or `static`), the initial `interval` and the `projects` filter options; `days` are
+`mode` (`live` or `static`), the initial `interval` and the `projects` filter options; `meta.plugins`
+names every installed add-on distribution (the `clacoto.extensions` entry-point group) sorted by
+`id`, each with `version`, `released` (the latest unix second that exact version was made live, or
+null), `checked` (unix seconds when the services were asked) and `services` (`name`, `kind` =
+service/timer, `state` = running/waiting/stopped/failed/unknown, `since` = unix seconds of the
+last state change or null). The service records come from `clacoto.services`; all declared units
+are asked in one `systemctl --user show` call with a five-second ceiling and a machine without
+systemd answers `unknown`, never an error. The collector is `tool_stats_plugins`
+(`tool_stats_plugins_collect`). `days` are
 the ordered day labels; `hours` are the ordered local hour slots (`YYYY-MM-DDTHH`,
 `TOOL_STATS_HOUR_BUCKETS` = 48 of them). An `Nd` selection is N dates with today, its
 previous one the N dates before. A rolling `24h` selection reads the last 24; inside a
@@ -122,6 +130,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stats_r
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e44596ee
+page          2aaac36c
 tool_stats_base 99baa6e6
+tool_stats_plugins 570fd959
 -->

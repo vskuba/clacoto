@@ -75,6 +75,7 @@ from clacoto.tool_.tool_stats_tokens import tool_stats_tokens_buckets, tool_stat
 from clacoto.tool_.tool_stats_recipes import TOOL_STATS_RECIPE_CANDIDATE_MIN
 from clacoto.tool_.tool_stats_time import tool_stats_time_collect  # noqa: F401 — test seam
 from clacoto.tool_.tool_stats_events import tool_stats_events_machine_sync
+from clacoto.tool_.tool_stats_plugins import tool_stats_plugins_collect
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_HOST_BUCKET,
                                            TOOL_STATS_HOUR_BUCKETS, TOOL_STATS_LEGACY_BUCKET,
                                            TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
@@ -113,7 +114,9 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 45  # 45: a never-shown retire decision is dated when it became a candidate, not now;
+TOOL_STATS_MODEL_VERSION = 46  # 46: meta.plugins lists installed add-ons with version, release moment,
+                               #     checked moment and service/timer states;
+                               # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
                                # 44: the gate words become hook words — `hooks` (verdict rows),
                                #     `hooks_run` (run rows), `hook_runs`/`hook_failures`/
@@ -844,6 +847,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # the range the core declares and the verdict — Overview and About show it, an
             # out-of-range install raises the warning flag there.
             'tools': _tool_stats_tools_state(),
+            # The installed add-ons (model 46): every distribution that registers the
+            # `clacoto.extensions` entry-point group, with its version, release moment
+            # (when this version was made live) and the states of its declared units.
+            'plugins': tool_stats_plugins_collect(now=now, journal_path=journal_path),
             # The selector's options come from the project rule and the machine's registry — not from
             # the labels the journals happened to carry (owner 19.12): the connected projects, the one
             # layer/plugins entry and the one legacy entry. `project_keys` stays every bucket the
