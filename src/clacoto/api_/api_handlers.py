@@ -31,3 +31,133 @@ def api_events_create(request) -> tuple:
             return 400, {'ok': False, 'error': reason}
         return 500, {'ok': False, 'error': 'event was not written'}
     return 201, {'ok': True, 'id': result['id']}
+
+
+def api_jobs_create(request) -> tuple:
+    """`POST /api/jobs`: validate and register/update one job for the token owner.
+
+    Search: API jobs create handler, register job through API, update job by name.
+
+    A new name answers 201 and an existing name answers 200. On update omitted fields keep
+    their old values; the name cannot change. The next due time is recomputed from the
+    schedule and the request clock; the runs and the failure state stay with the job.
+    """
+    from clacoto.job_.job_schedule import job_schedule_next
+    from clacoto.job_.job_store import job_store_update
+    from clacoto.job_.job_validate import job_validate_definition, job_validate_name
+
+    scheduler = getattr(request.service, 'jobs', None)
+    if scheduler is None:
+        return 500, {'ok': False, 'error': 'job scheduler is not available'}
+    if not isinstance(request.json, dict):
+        return 400, {'ok': False, 'error': 'job body must be a JSON object'}
+    data = request.json
+    try:
+        job_validate_name(data.get('name'))
+    except ValueError as bad:
+        return 400, {'ok': False, 'error': str(bad)}
+    name = data['name']
+    owner = request.owner
+    answer = {}
+
+    def change(records):
+        jobs = records.get(owner)
+        if not isinstance(jobs, dict):
+            jobs = {}
+            records[owner] = jobs
+        existing = jobs.get(name)
+        try:
+            fields = job_validate_definition(data, owner, existing, now=request.now)
+        except ValueError as bad:
+            answer.update({'status': 400, 'body': {'ok': False, 'error': str(bad)}})
+            return False, False
+        now = float(request.now)
+        next_due = job_schedule_next(fields['schedule'], now)
+        if isinstance(existing, dict):
+            record = dict(existing)
+            record.update({'title': fields['title'], 'command': fields['command'],
+                           'schedule': fields['schedule'], 'timeout': fields['timeout'],
+                           'owner': owner, 'name': name, 'updated': now,
+                           'next_due': next_due})
+            created = False
+        else:
+            record = {'name': name, 'owner': owner, 'title': fields['title'],
+                      'command': fields['command'], 'schedule': fields['schedule'],
+                      'timeout': fields['timeout'], 'created': now, 'updated': now,
+                      'next_due': next_due, 'runs': [], 'failing': False,
+                      'last_failure': '', 'last_start': None, 'last_status': ''}
+            created = True
+        jobs[name] = record
+        answer.update({'status': 201 if created else 200,
+                       'body': {'ok': True, 'name': name, 'created': created,
+                                'job': _job_public(record)}})
+        return True, True
+
+    try:
+        job_store_update(change, getattr(scheduler, 'store_path', None))
+    except (ValueError, OSError):
+        return 500, {'ok': False, 'error': 'job store is not available'}
+    if 'status' not in answer:
+        return 500, {'ok': False, 'error': 'job was not stored'}
+    return answer['status'], answer['body']
+
+
+def api_jobs_list(request) -> tuple:
+    """`GET /api/jobs`: list only the token owner's jobs with their last 50 runs.
+
+    Search: API jobs list handler, list jobs through API, own jobs.
+    """
+    from clacoto.job_.job_store import job_store_records
+
+    scheduler = getattr(request.service, 'jobs', None)
+    if scheduler is None:
+        return 500, {'ok': False, 'error': 'job scheduler is not available'}
+    records = job_store_records(getattr(scheduler, 'store_path', None) or '')
+    jobs = records.get(request.owner) or {}
+    rows = [_job_public(jobs[name]) for name in sorted(jobs)]
+    return 200, {'ok': True, 'jobs': rows}
+
+
+def api_jobs_drop(request) -> tuple:
+    """`DELETE /api/jobs/NAME`: remove one of the token owner's jobs.
+
+    Search: API jobs drop handler, delete job through API.
+    """
+    scheduler = getattr(request.service, 'jobs', None)
+    if scheduler is None:
+        return 500, {'ok': False, 'error': 'job scheduler is not available'}
+    name = request.params.get('name', '')
+    result = scheduler.drop(request.owner, name)
+    if result.get('ok'):
+        return 200, {'ok': True, 'name': name}
+    if result.get('error') == 'job not found':
+        return 404, {'ok': False, 'error': 'job not found'}
+    return 500, {'ok': False, 'error': result.get('error') or 'job was not dropped'}
+
+
+def api_jobs_run(request) -> tuple:
+    """`POST /api/jobs/NAME/run`: start one run now unless this job is already running.
+
+    Search: API jobs run handler, run job on request, job already running 409.
+    """
+    scheduler = getattr(request.service, 'jobs', None)
+    if scheduler is None:
+        return 500, {'ok': False, 'error': 'job scheduler is not available'}
+    name = request.params.get('name', '')
+    result = scheduler.run_now(request.owner, name)
+    if result.get('ok'):
+        return 202, {'ok': True, 'name': name, 'started': True}
+    return int(result.get('status') or 500), {'ok': False,
+                                             'error': result.get('error') or 'job was not started'}
+
+
+def _job_public(record: dict) -> dict:
+    """The safe public view of one job record (no store internals beyond the documented runs)."""
+    return {'name': record.get('name'), 'owner': record.get('owner'),
+            'title': record.get('title'), 'command': list(record.get('command') or []),
+            'schedule': record.get('schedule', ''), 'timeout': record.get('timeout'),
+            'created': record.get('created'), 'updated': record.get('updated'),
+            'next_due': record.get('next_due'), 'last_start': record.get('last_start'),
+            'last_status': record.get('last_status', ''),
+            'failing': bool(record.get('failing')),
+            'runs': [dict(one) for one in (record.get('runs') or [])]}

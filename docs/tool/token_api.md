@@ -52,6 +52,11 @@ process list. A removed add-on loses its file and hash; a valid existing file is
 overwritten. The core itself always gets `~/.local/state/clacoto/token`, so its own events
 use this API.
 
+```bash
+TOKEN=$(cct token_.token add demo --can events,jobs)   # printed once, keep it private
+curl -sS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/api/jobs
+```
+
 ## 4. Events
 
 The body fields are `area`, `level`, `title`, optional `detail`, `project`, `id` and `t`; the
@@ -77,12 +82,21 @@ and `timeout` seconds (1-3600). The service schedules the jobs, never runs one j
 once, makes up a missed start after sleep once, kills the whole process group at the timeout
 and runs at low priority. The child gets a clean environment without any token.
 
+`job_store` is the only reader and writer of `~/.local/state/clacoto/jobs.json` (0600, folder
+0700, side lock, atomic replace), keyed by owner and job name; `job_validate` checks the
+definition, `job_schedule` parses the three forms and computes the next start, `job_scheduler`
+owns the service clock and the one-run-per-job rule, `job_runner` executes the command with a
+clean environment (PATH, HOME, LANG, LC_ALL, TZ; no token variable), lower priority and a
+bounded output tail, and `job_stats` builds the `meta.jobs` map keyed by `owner/name`.
+
 The script's answer is the LAST line of its output: one JSON object `{"status": "ok" |
 "nothing" | "failed", "summary": text up to 300, "events": [event objects up to 20]}`. A
 non-zero code, no answer, non-JSON, an unknown status or the timeout is a failure; silence is
 never success. A failure sends one event, the same failure in a row does not repeat it, and
 recovery sends `works again`. The last 50 runs per job keep start, seconds, status and
-summary; the statistics model carries them in `meta.jobs`.
+summary; the statistics model carries them in `meta.jobs`. An update may name only the
+changed fields; the name cannot change. A status failed script answer sends only the failure
+event; a good answer's events are sent with the token owner as source and capped at 20.
 
 ## 6. How it works
 
@@ -92,7 +106,9 @@ one row `{method, path, right, function}`; a row without a right stops the servi
 `GET /health` is the unauthenticated health answer `{service, version}` the service record
 checks. Body limit is 16 KiB and a slow client has a read time limit. `api_routes` holds the
 table and its validation, `api_handlers` holds the route functions, `api_server` owns the
-listener, the token check and the limits, and `service_.service` declares the record.
+listener, the token check and the limits, `service_.service` declares the record, and the job
+routes (`api_jobs_create`, `api_jobs_list`, `api_jobs_drop`, `api_jobs_run`) call the
+scheduler in the same process.
 
 ## 7. Known problems
 
@@ -104,11 +120,17 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          24d54124
-api_handlers  c21d0123  unverified
+page          d270cdda
+api_handlers  527795cc  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
 api_server    da74fdeb  unverified
+job_runner    e9e130a5  unverified
+job_schedule  9428e1a5  unverified
+job_scheduler f73486d7  unverified
+job_stats     9b54e4d8  unverified
+job_store     fa9a861e  unverified
+job_validate  98545736  unverified
 service       fdbc764c  unverified
 token         9801810d  unverified
 token_check   198e2d89  unverified

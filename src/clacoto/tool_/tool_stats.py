@@ -63,6 +63,7 @@ from clacoto.clacoto.clacoto_stats_renderer import (CLACOTO_STATS_RENDERER_GROUP
                                                     clacoto_stats_renderer_page)
 from clacoto.clacoto.clacoto_stats_sections import clacoto_stats_sections_collect
 from clacoto.deploy_.deploy_lekalo14 import deploy_lekalo14_report
+from clacoto.job_.job_stats import job_stats_collect
 from clacoto.docs_.docs_about import DOCS_ABOUT_PAGE, docs_about_packaged
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto.project.project import CLACOTO_DIR, CLACOTO_LEGACY_DIR
@@ -114,7 +115,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 46  # 46: meta.plugins lists installed add-ons with version, release moment,
+TOOL_STATS_MODEL_VERSION = 47  # 47: meta.jobs carries each job's last 50 runs; 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -851,6 +852,8 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             # `clacoto.extensions` entry-point group, with its version, release moment
             # (when this version was made live) and the states of its declared units.
             'plugins': tool_stats_plugins_collect(now=now, journal_path=journal_path),
+            # Job runs for the dashboard (model 47): the last 50 runs per job, owner/name keyed.
+            'jobs': job_stats_collect(),
             # The selector's options come from the project rule and the machine's registry — not from
             # the labels the journals happened to carry (owner 19.12): the connected projects, the one
             # layer/plugins entry and the one legacy entry. `project_keys` stays every bucket the

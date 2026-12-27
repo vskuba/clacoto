@@ -401,6 +401,9 @@ def api_server_open(port=None, routes=None, journal_path='', now=None, jobs=None
     """
     if host != API_HOST:
         raise ValueError('the API listens on 127.0.0.1 only')
+    if jobs is None:
+        from clacoto.job_.job_scheduler import JobScheduler
+        jobs = JobScheduler(journal_path=journal_path, now=now)
     chosen = api_port_resolve(port)
     context = ApiContext(port=chosen, routes=tuple(routes if routes is not None else API_ROUTES),
                          journal_path=journal_path, now=now, jobs=jobs, host=host)

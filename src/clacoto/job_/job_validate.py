@@ -1,0 +1,138 @@
+"""Job definition rules: name, title, command, schedule and timeout.
+
+Search: validate job name, job command executable owned not writable, job timeout, job fields,
+job update partial fields.
+
+Documentation: token_api
+
+The command is a list of texts run without a shell. The first text is an absolute path of an
+existing regular executable that belongs to this user and is not writable by group or others.
+The schedule is optional; an empty schedule means the job runs only on request.
+"""
+import os
+import re
+import stat
+
+from clacoto.job_.job_schedule import job_schedule_parse
+
+JOB_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
+JOB_TITLE_CHARS = 200
+JOB_COMMAND_MAX_ARGS = 64
+JOB_COMMAND_ARG_CHARS = 4096
+JOB_FIELDS = frozenset(('name', 'title', 'command', 'schedule', 'timeout'))
+
+
+class _JobFieldError(ValueError):
+    """A private validation error: the public validator turns it into a reason."""
+
+
+def job_validate_name(value) -> str:
+    """Return a valid job name or raise ValueError naming `name`.
+
+    Search: validate job name, job name characters.
+    """
+    if not isinstance(value, str) or not JOB_NAME_RE.match(value):
+        raise _JobFieldError(
+            'name must be 1-64 letters, digits, dots, dashes or underscores and start with a '
+            'letter or digit')
+    return value
+
+
+def job_validate_title(value) -> str:
+    """Clean one-line title text and cap it at 200 characters; refuse an empty title.
+
+    Search: validate job title, clean job title.
+    """
+    if not isinstance(value, str):
+        raise _JobFieldError('title must be text')
+    clean = ''.join(' ' if ord(ch) < 32 or ord(ch) == 127 else ch for ch in value)
+    clean = ' '.join(clean.split())
+    if not clean:
+        raise _JobFieldError('title must not be empty')
+    return clean[:JOB_TITLE_CHARS]
+
+
+def job_validate_command(value) -> list:
+    """Validate the no-shell command list and its first executable path.
+
+    Search: validate job command, job executable path owner not writable, no shell command.
+
+    Raises:
+        ValueError: the list, an argument or the executable fails a rule; the reason names
+            `command`.
+    """
+    if not isinstance(value, list) or not value:
+        raise _JobFieldError('command must be a non-empty list of texts')
+    if len(value) > JOB_COMMAND_MAX_ARGS:
+        raise _JobFieldError(f'command must have at most {JOB_COMMAND_MAX_ARGS} arguments')
+    clean = []
+    for index, part in enumerate(value):
+        if not isinstance(part, str) or not part or '\x00' in part or len(part) > JOB_COMMAND_ARG_CHARS:
+            raise _JobFieldError(f'command[{index}] must be a non-empty text without NUL')
+        clean.append(part)
+    path = clean[0]
+    if not os.path.isabs(path):
+        raise _JobFieldError('command[0] must be an absolute path')
+    try:
+        info = os.stat(path)
+    except OSError:
+        raise _JobFieldError('command[0] must be an existing executable') from None
+    if not stat.S_ISREG(info.st_mode) or not os.access(path, os.X_OK):
+        raise _JobFieldError('command[0] must be an existing executable')
+    if info.st_uid != os.getuid():
+        raise _JobFieldError('command[0] must belong to you')
+    if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise _JobFieldError('command[0] must not be writable by others')
+    return clean
+
+
+def job_validate_timeout(value) -> int:
+    """Return an integer timeout in seconds 1..3600 or raise naming `timeout`."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3600:
+        raise _JobFieldError('timeout must be an integer between 1 and 3600 seconds')
+    return value
+
+
+def job_validate_schedule(value) -> str:
+    """Return the normalized schedule text ('' for only on request) or raise naming it."""
+    parsed = job_schedule_parse(value)
+    return parsed['text'] if parsed else ''
+
+
+def job_validate_definition(data, owner: str, existing: dict | None = None,
+                            now: float = 0.0) -> dict:
+    """Validate one create/update body and return the definition fields.
+
+    Search: validate job definition, register job fields, update job by name.
+
+    On create `title`, `command` and `timeout` are required; `schedule` may be absent or empty.
+    On update missing fields keep the existing values, and the name must equal the existing
+    name. Unknown fields are refused by name.
+
+    Raises:
+        ValueError: one field is wrong; the reason names the field.
+    """
+    if not isinstance(data, dict):
+        raise _JobFieldError('job body must be a JSON object')
+    unknown = sorted(set(data) - JOB_FIELDS)
+    if unknown:
+        raise _JobFieldError(f"unknown field '{unknown[0]}'")
+    base = existing or {}
+    name = data.get('name', base.get('name'))
+    if name is None:
+        raise _JobFieldError('name is required')
+    job_validate_name(name)
+    if existing is not None and name != existing.get('name'):
+        raise _JobFieldError('name cannot change on update')
+    if 'title' not in data and 'title' not in base:
+        raise _JobFieldError('title is required')
+    if 'command' not in data and 'command' not in base:
+        raise _JobFieldError('command is required')
+    if 'timeout' not in data and 'timeout' not in base:
+        raise _JobFieldError('timeout is required')
+    title = job_validate_title(data.get('title', base.get('title')))
+    command = job_validate_command(data.get('command', base.get('command')))
+    timeout = job_validate_timeout(data.get('timeout', base.get('timeout')))
+    schedule = job_validate_schedule(data.get('schedule', base.get('schedule', '')))
+    return {'name': name, 'owner': owner, 'title': title, 'command': command,
+            'schedule': schedule, 'timeout': timeout, 'now': float(now)}

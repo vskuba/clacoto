@@ -26,6 +26,14 @@ class _ApiRouteError(ValueError):
 API_ROUTES = (
     {'method': 'POST', 'path': '/api/events', 'right': 'events',
      'function': api_handlers.api_events_create},
+    {'method': 'POST', 'path': '/api/jobs', 'right': 'jobs',
+     'function': api_handlers.api_jobs_create},
+    {'method': 'GET', 'path': '/api/jobs', 'right': 'jobs',
+     'function': api_handlers.api_jobs_list},
+    {'method': 'DELETE', 'path': '/api/jobs/{name}', 'right': 'jobs',
+     'function': api_handlers.api_jobs_drop},
+    {'method': 'POST', 'path': '/api/jobs/{name}/run', 'right': 'jobs',
+     'function': api_handlers.api_jobs_run},
 )
 
 
