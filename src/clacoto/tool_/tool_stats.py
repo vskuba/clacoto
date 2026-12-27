@@ -116,7 +116,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 50  # 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_MODEL_VERSION = 51  # 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
