@@ -23,6 +23,7 @@ from clacoto_tools.file_.file_write_atomic import file_write_atomic
 from clacoto.job_.job_schedule import job_schedule_parse
 
 JOB_STORE_REL = '.local/state/clacoto/jobs.json'
+JOB_TROUBLE_NAME = 'job-trouble.json'
 JOB_STORE_LOCK_SUFFIX = '.lock'
 JOB_RUNS_KEEP = 50
 JOB_RUN_STATUSES = ('ok', 'nothing', 'failed')
@@ -39,6 +40,75 @@ def job_store_path() -> Path:
     Search: job store path, where jobs live, jobs.json location.
     """
     return Path.home() / JOB_STORE_REL
+
+
+def job_subject(owner: str, name: str) -> str:
+    """The one stable subject of a job's trouble: `job:<owner>/<name>`.
+
+    Search: job event subject, stable job subject, close a job alert.
+    """
+    return f'job:{owner}/{name}'
+
+
+def job_trouble_path(store_path='') -> Path:
+    """The open-trouble registry beside the job store; explicit store path wins."""
+    base = Path(store_path) if store_path else job_store_path()
+    return base.with_name(JOB_TROUBLE_NAME)
+
+
+def job_trouble_open(owner: str, name: str, now=None, store_path='') -> bool:
+    """Remember that a job has an open trouble; answers whether the registry is written.
+
+    Search: remember open job trouble, mark job failure open, refused job registration trouble.
+    """
+    import time
+    path = job_trouble_path(store_path)
+    subject = job_subject(owner, name)
+    try:
+        with job_store_lock(path):
+            troubles = _job_trouble_read(path)
+            if subject not in troubles:
+                troubles[subject] = {'owner': owner, 'name': name,
+                                     'opened': float(time.time() if now is None else now)}
+                _job_trouble_write(path, troubles)
+            return True
+    except (ValueError, OSError):
+        return False
+
+
+def job_trouble_is_open(owner: str, name: str, store_path='') -> bool:
+    """Whether the registry holds an open trouble for this job."""
+    path = job_trouble_path(store_path)
+    try:
+        with job_store_lock(path):
+            return job_subject(owner, name) in _job_trouble_read(path)
+    except (ValueError, OSError):
+        return False
+
+
+def job_trouble_close(owner: str, name: str, writer, store_path='') -> tuple:
+    """Write the closing event while the trouble is still open, then clear it.
+
+    Search: close job trouble once, take the open job trouble, job works again once.
+
+    `writer()` is called only when the subject is open; a truthy result clears the subject.
+    Answers `(was_open, result)`. Concurrent callers serialize on the registry lock, so only
+    one of them writes the closing event.
+    """
+    path = job_trouble_path(store_path)
+    subject = job_subject(owner, name)
+    try:
+        with job_store_lock(path):
+            troubles = _job_trouble_read(path)
+            if subject not in troubles:
+                return False, None
+            result = writer()
+            if result:
+                troubles.pop(subject, None)
+                _job_trouble_write(path, troubles)
+            return True, result
+    except (ValueError, OSError):
+        return False, None
 
 
 @contextlib.contextmanager
@@ -228,6 +298,28 @@ def _job_store_run(entry) -> dict | None:
         return None
     return {'start': float(start), 'seconds': float(seconds), 'status': status,
             'summary': summary[:JOB_SUMMARY_CHARS]}
+
+
+def _job_trouble_read(path: Path) -> dict:
+    """Read the open-trouble map; a missing or unreadable file is an empty map."""
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(key): value for key, value in data.items() if isinstance(value, dict)}
+
+
+def _job_trouble_write(path: Path, troubles: dict) -> None:
+    """Replace the open-trouble map atomically at mode 0600; caller holds the lock."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(path.parent, 0o700)
+        text = json.dumps(troubles, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+        file_write_atomic(str(path), text, mode=0o600)
+    except OSError as bad:
+        raise _JobStoreError('job trouble store could not be written') from bad
 
 
 def _job_store_number(value) -> bool:

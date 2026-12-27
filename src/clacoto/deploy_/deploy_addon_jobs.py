@@ -26,6 +26,7 @@ from pathlib import Path
 from clacoto.deploy_.deploy_command import deploy_command_run, deploy_command_tail
 from clacoto.deploy_.deploy_profile import deploy_profile_env
 from clacoto.event_.event_note import event_note
+from clacoto.job_.job_store import job_subject, job_trouble_open
 from clacoto.token_.token_issue import token_issue_addon_path
 
 # One child process of the release environment prints each owner's records and discovery errors.
@@ -419,7 +420,14 @@ def _deploy_addon_jobs_failure(addon, job, reason, log=None, state_home='') -> d
         token_file = ''
         if state_home:
             token_file = str(token_issue_addon_path(DEPLOY_ADDON_JOBS_CORE_NAME, state_home))
-        event_note('Jobs', 'bad', title, detail=detail, token_file=token_file)
+        subject = job_subject(addon, job)
+        answer = event_note('Jobs', 'bad', title, detail=detail, token_file=token_file,
+                            subject=subject)
+        if not isinstance(answer, dict) or answer.get('ok') is not False:
+            jobs_path = ''
+            if state_home:
+                jobs_path = str(Path(state_home) / 'clacoto' / 'jobs.json')
+            job_trouble_open(addon, job, store_path=jobs_path)
     except Exception:                                # noqa: BLE001 — event never breaks a release
         pass
     return {'addon': addon, 'job': job, 'reason': reason}

@@ -13,6 +13,9 @@ import pytest
 
 from clacoto.api_.api_server import api_server_open
 from clacoto.deploy_ import deploy_addon_jobs as jobs
+from clacoto.job_.job_runner import job_runner_apply_result
+from clacoto.job_.job_store import (job_store_update, job_subject,
+                                    job_trouble_is_open)
 from clacoto.token_.token_filter import TOKEN_FILTER_RATE
 from clacoto.token_.token_issue import token_issue_addon_issue, token_issue_addon_path
 
@@ -77,6 +80,56 @@ def test_register_update_remove_declared_and_keep_hand_made(api, tmp_path):
     rows = {row['name']: row for row in _jobs(port, token)}
     assert set(rows) == {'hand'}
     assert answer['removed'] == [f'{owner}/nightly']
+
+
+def test_refused_registration_remembers_trouble_until_the_job_runs_again(tmp_path, monkeypatch):
+    """A refused registration opens the job's subject; the first good run closes it once."""
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_load
+    home = tmp_path / 'home'
+    monkeypatch.setenv('HOME', str(home))
+    state_home = home / '.local' / 'state'
+    notes = []
+
+    def note(*args, **kwargs):
+        notes.append((args, kwargs))
+        return {'ok': True, 'error': ''}
+
+    monkeypatch.setattr(jobs, 'event_note', note)
+    jobs.deploy_addon_jobs_failure(
+        'acme-addon', 'nightly', 'POST /api/jobs refused: service starting',
+        state_home=str(state_home))
+    assert len(notes) == 1
+    assert notes[0][0][:2] == ('Jobs', 'bad')
+    assert notes[0][1]['subject'] == job_subject('acme-addon', 'nightly')
+    assert job_trouble_is_open('acme-addon', 'nightly')
+
+    def add_job(records):
+        records.setdefault('acme-addon', {})['nightly'] = {
+            'title': 'Nightly check', 'command': ['/bin/true'], 'schedule': '',
+            'timeout': 60, 'created': 1.0, 'updated': 1.0, 'next_due': None, 'runs': [],
+            'failing': False, 'last_failure': '', 'last_start': None, 'last_status': '',
+            'owner': 'acme-addon', 'name': 'nightly', 'declared': True}
+        return True, True
+
+    job_store_update(add_job)
+    journal = tmp_path / 'events.jsonl'
+    good = {'start': 200.0, 'seconds': 0.1, 'status': 'ok', 'summary': 'fine'}
+    result = job_runner_apply_result('acme-addon', 'nightly', good,
+                                     journal_path=str(journal), now=200.0)
+    assert result['recovered'] and result['event_ids']
+    rows = clacoto_journal_load(str(journal), kind='event.note')
+    assert len(rows) == 1
+    close = rows[0]['payload']
+    assert close['subject'] == job_subject('acme-addon', 'nightly')
+    assert close['closes'] is True
+    assert close['level'] == 'info' and 'works again' in close['title']
+    assert job_trouble_is_open('acme-addon', 'nightly') is False
+    # A later good run has nothing open, so no second closing event appears.
+    again = job_runner_apply_result('acme-addon', 'nightly',
+                                    dict(good, start=201.0),
+                                    journal_path=str(journal), now=201.0)
+    assert again['event_ids'] == [] and not again['recovered']
+    assert len(clacoto_journal_load(str(journal), kind='event.note')) == 1
 
 
 def test_no_api_service_is_visible_in_output_and_one_bad_event_and_never_raises(

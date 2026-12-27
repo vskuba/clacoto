@@ -25,7 +25,8 @@ import time
 from collections import deque
 
 from clacoto.event_.event_store import event_store_add
-from clacoto.job_.job_store import (JOB_RUNS_KEEP, JOB_SUMMARY_CHARS, job_store_update)
+from clacoto.job_.job_store import (JOB_RUNS_KEEP, JOB_SUMMARY_CHARS, job_store_update,
+                                    job_subject, job_trouble_close, job_trouble_open)
 
 JOB_OUTPUT_MAX_BYTES = 256 * 1024
 JOB_EVENTS_MAX = 20
@@ -222,7 +223,9 @@ def job_runner_apply_result(owner: str, name: str, result: dict, journal_path=''
     The job must still exist for its owner; a job dropped while its run was in flight gets no
     row and no event. A failed run sends one event and remembers its failure signature; the
     same failure next time is silent, a different failure or the next failure after recovery
-    sends again. A non-failed run after failure sends one "works again" event and clears it.
+    sends again. A non-failed run after failure or after a refused registration sends one
+    "works again" event that closes the same subject and clears it. Two fast closing runs
+    send one event: the open-trouble registry is claimed under its lock.
     """
     current = float(time.time() if now is None else now)
     answer = {'stored': False, 'event_ids': [], 'duplicate_failure': False, 'recovered': False}
@@ -249,23 +252,29 @@ def job_runner_apply_result(owner: str, name: str, result: dict, journal_path=''
             signature = str(result.get('failure_key') or run['summary'])
             if job.get('failing') and job.get('last_failure') == signature:
                 answer['duplicate_failure'] = True
+                job_trouble_open(owner, name, now=current, store_path=store_path)
             else:
                 event_id = _job_failure_event(job, owner, run, journal_path, current)
                 if event_id:
                     event_ids.append(event_id)
                     job['failing'] = True
                     job['last_failure'] = signature
+                    job_trouble_open(owner, name, now=current, store_path=store_path)
             answer['event_ids'] = event_ids
             answer['stored'] = True
             answer['job'] = dict(job)
             return dict(answer), changed
-        if job.get('failing'):
+        trouble_found, event_id = job_trouble_close(
+            owner, name,
+            lambda: _job_recovery_event(job, owner, run, journal_path, current),
+            store_path=store_path)
+        if not trouble_found and job.get('failing'):
             event_id = _job_recovery_event(job, owner, run, journal_path, current)
-            if event_id:
-                event_ids.append(event_id)
-                job['failing'] = False
-                job['last_failure'] = ''
-                answer['recovered'] = True
+        if event_id:
+            event_ids.append(event_id)
+            job['failing'] = False
+            job['last_failure'] = ''
+            answer['recovered'] = True
         answer['event_ids'] = event_ids
         answer['stored'] = True
         answer['job'] = dict(job)
@@ -290,7 +299,8 @@ def job_runner_apply_script_events(owner: str, result: dict, journal_path='', no
         if not isinstance(event, dict):
             continue
         fields = {}
-        for key in ('area', 'level', 'title', 'detail', 'project', 't', 'id'):
+        for key in ('area', 'level', 'title', 'detail', 'project', 't', 'id', 'subject',
+                    'closes'):
             if key in event:
                 fields[key] = event[key]
         fields.setdefault('t', result.get('start', current))
@@ -299,7 +309,9 @@ def job_runner_apply_script_events(owner: str, result: dict, journal_path='', no
                                 project=fields.get('project', ''),
                                 t=fields.get('t'), source=owner, id=fields.get('id'),
                                 now=max(current, float(result.get('start') or current)),
-                                journal_path=journal_path)
+                                journal_path=journal_path,
+                                subject=fields.get('subject', ''),
+                                closes=fields.get('closes', False))
         if saved.get('ok') and saved.get('id'):
             ids.append(saved['id'])
     return ids
@@ -316,7 +328,8 @@ def _job_failure_event(job, owner, run, journal_path, now) -> str:
     saved = event_store_add(
         'Jobs', 'bad', f"job {job.get('name')} failed", detail=run.get('summary', ''),
         project='', t=run.get('start'), source=owner, id=event_id,
-        now=max(float(now), float(run.get('start', now))), journal_path=journal_path)
+        now=max(float(now), float(run.get('start', now))), journal_path=journal_path,
+        subject=job_subject(owner, job.get('name')))
     return saved.get('id', '') if saved.get('ok') else ''
 
 
@@ -327,7 +340,8 @@ def _job_recovery_event(job, owner, run, journal_path, now) -> str:
     saved = event_store_add(
         'Jobs', 'info', f"job {job.get('name')} works again", detail=run.get('summary', ''),
         project='', t=run.get('start'), source=owner, id=event_id,
-        now=max(float(now), float(run.get('start', now))), journal_path=journal_path)
+        now=max(float(now), float(run.get('start', now))), journal_path=journal_path,
+        subject=job_subject(owner, job.get('name')), closes=True)
     return saved.get('id', '') if saved.get('ok') else ''
 
 
