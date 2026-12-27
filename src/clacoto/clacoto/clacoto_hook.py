@@ -327,7 +327,9 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
         _clacoto_hook_journal_decision(name, entry, event, kind, data, answer, why)
 
         if not answer:                                # {} — silent; None — its own crash, logged
-            continue
+            _clacoto_hook_widget_add(name, entry, event, answer)  # a record hook staged a line
+            if answer is None or not answer.get('systemMessage'):
+                continue
         answers.append(answer)
         ran.append(name)
         _clacoto_hook_widget_record(name, entry, event, answer, allowed=not denied)
@@ -352,7 +354,9 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
         _clacoto_hook_journal_decision(name, entry, event, kind, data, answer, why)
 
         if not answer:
-            continue
+            _clacoto_hook_widget_add(name, entry, event, answer)  # a record hook staged a line
+            if answer is None or not answer.get('systemMessage'):
+                continue
         answers.append(answer)
         ran.append(name)
         _clacoto_hook_widget_record(name, entry, event, answer, allowed=True)
@@ -548,6 +552,9 @@ def _clacoto_hook_checks_from_hooks(hooks: list) -> dict:
             value = next((getattr(one, field) for one in records if getattr(one, field)), '')
             if value:
                 entry[field] = value
+        entry['does'] = next((str(getattr(one, 'does', '') or '') for one in records
+                              if getattr(one, 'does', '')), '')
+        entry['widget_on'] = any(bool(getattr(one, 'widget_on', False)) for one in records)
         out[name] = entry
     return out
 
@@ -912,6 +919,7 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
                 [{'field': 'reason', 'text': str(answer.get('reason') or '')}],
                 event=event, check=str(name))
             return
+        _clacoto_hook_widget_add(name, entry, event, answer)
         texts = _widgets.clacoto_hook_widgets_human_texts(answer)
         if not allowed:
             texts = [one for one in texts if one.get('field') == 'systemMessage']
@@ -960,15 +968,21 @@ def _clacoto_hook_widget_short_block(name: str, entry: dict, event: str, answer,
     return True
 
 
+def _clacoto_hook_widget_is_on(name: str, entry: dict) -> bool:
+    """Whether the hook's message is shown — the one rule, through `clacoto_hook_widget_on`."""
+    from clacoto.clacoto import clacoto_hook_widgets as _widgets
+    package = str(entry.get('module') or '').split('.')[0].replace('_', '-')
+    return _widgets.clacoto_hook_widget_on(package, name, bool(entry.get('widget_on')))
+
+
 def _clacoto_hook_widget_off(name: str, entry: dict, answer) -> bool:
-    """Whether `hooks.widgets_off` takes this hook's person text out of its answer.
+    """Whether the on/off rule takes this hook's person text out of its answer.
 
     A failure message always stays: the staged variant or the `[BROKEN]` mark in the
     person text or the reason says the hook broke.
     """
     from clacoto.clacoto import clacoto_hook_widgets as _widgets
-    package = str(entry.get('module') or '').split('.')[0].replace('_', '-')
-    if not package or f'{package}/{name}' not in _widgets._clacoto_hook_widgets_off_set():
+    if _clacoto_hook_widget_is_on(name, entry):
         return False
     text = str(answer.get('systemMessage') or '') if isinstance(answer, dict) else ''
     reason = str(answer.get('reason') or '') if isinstance(answer, dict) else ''
@@ -976,6 +990,71 @@ def _clacoto_hook_widget_off(name: str, entry: dict, answer) -> bool:
         return False
     pending = _widgets._CLACOTO_HOOK_WIDGETS_PENDING.get(str(entry.get('module') or ''), {})
     return str(pending.get('variant') or '') != 'failure'
+
+
+def _clacoto_hook_widget_first_sentence(text: str) -> str:
+    """The first sentence of plain text, one line, at most 100 characters.
+
+    The "what happened" line of a `show` hook's agent text and of a `gate`'s reason:
+    no change in the hook itself, the dispatcher reads what it already said.
+    """
+    import re
+    plain = ' '.join(str(text or '').split())
+    end = re.search(r'[.!?](?:\s|$)', plain)
+    sentence = (plain[:end.end()] if end else plain).strip()
+    if len(sentence) <= 100:
+        return sentence
+    cut = sentence[:99].rsplit(' ', 1)[0].rstrip(' ,;:—-(')
+    return cut + '…'
+
+
+def _clacoto_hook_widget_happened(name: str, entry: dict, event: str, answer, kind: str) -> str:
+    """The one line of what happened now, by the hook's kind; '' when nothing happened.
+
+    A `show` hook's line is the first sentence of the plain text it gives the agent;
+    a `gate`'s is the first sentence of its reason (a reason opening with the hook's
+    own look header has its own look and says nothing here); a `record` hook's line
+    is the one it staged itself. Nothing told, nothing staged — ''.
+    """
+    from clacoto.clacoto import clacoto_hook_widgets as _widgets
+    if kind == 'record':
+        return _widgets._clacoto_hook_widget_happened_take(str(entry.get('module') or ''))
+    specific = answer.get('hookSpecificOutput') if isinstance(answer, dict) else None
+    specific = specific if isinstance(specific, dict) else {}
+    if kind == 'show':
+        text = str(specific.get('additionalContext') or answer.get('additionalContext') or '')
+        return _clacoto_hook_widget_first_sentence(text) if text else ''
+    if kind == 'gate':
+        reason = str(answer.get('permissionDecisionReason') or specific.get('permissionDecisionReason')
+                     or answer.get('reason') or '')
+        if not reason:
+            return ''
+        first = _widgets._clacoto_hook_widgets_plain_reason(reason.split('\n', 1)[0])
+        if _widgets._CLACOTO_HOOK_WIDGETS_LOOK_HEADER.match(first):
+            return ''
+        return _clacoto_hook_widget_first_sentence(
+            _widgets._clacoto_hook_widgets_plain_reason(reason))
+    return ''
+
+
+def _clacoto_hook_widget_add(name: str, entry: dict, event: str, answer) -> bool:
+    """Give a `systemMessage` to a hook without one, when its common widget is on.
+
+    Only when the widget is on and there is a line of what happened. The widget
+    modules are imported here, only on this path: a widget off costs nothing. The
+    agent's fields stay byte for byte — only `systemMessage` is set.
+    """
+    if not isinstance(answer, dict) or answer.get('systemMessage'):
+        return False
+    happened = _clacoto_hook_widget_happened(
+        name, entry, event, answer, _clacoto_hook_kind(entry, event))
+    if not happened or not _clacoto_hook_widget_is_on(name, entry):
+        return False
+    from clacoto.hook_.hook_widget import hook_widget_common              # noqa: PLC0415
+    from clacoto.widget_.widget_terminal import widget_terminal          # noqa: PLC0415
+    answer['systemMessage'] = widget_terminal(hook_widget_common(
+        name, _clacoto_hook_kind(entry, event), str(entry.get('does') or ''), happened))
+    return True
 
 
 if __package__ in (None, ''):

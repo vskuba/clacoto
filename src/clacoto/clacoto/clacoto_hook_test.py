@@ -180,12 +180,13 @@ def test_widgets_off_one_of_several_hooks_in_one_event(fake, monkeypatch):
 
 
 def test_widgets_off_default_hides_retro_and_keeps_the_contract(fake, monkeypatch):
-    """The declared default hides `clacoto/retro_out`; the contract still reaches the agent."""
+    """The declared default is an empty list; `retro_out` stays off by its declaration."""
     from clacoto.settings_.settings import SETTINGS
     default = next(row.default for row in SETTINGS if row.key == 'hooks.widgets_off')
-    assert default == ['clacoto/retro_out']
+    assert default == []
     _widgets_off(monkeypatch, default)
-    fake.add('retro_out', kind='gate', module='clacoto.hook_.claude_hook.claude_hook_retro_out',
+    fake.add('retro_out', kind='gate', widget_on=False,
+             module='clacoto.hook_.claude_hook.claude_hook_retro_out',
              answers={'hookSpecificOutput': {'hookEventName': 'PreToolUse',
                                              'updatedInput': {'prompt': 'run it with the contract'}},
                       'systemMessage': 'RETRO  [APPENDED]  "Bash"'}) \
@@ -422,6 +423,145 @@ def test_widgets_off_block_records_the_short_line_not_the_full_reason(tmp_path, 
         [{'field': 'reason', 'text': 'STOP  [BLOCK]  "subject"'}]]
 
 
+def _plain(text):
+    """The terminal text without colours, for widget assertions."""
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    return _widget_terminal_plain(text)
+
+
+def test_common_widget_off_is_byte_for_byte_for_gate_show_and_record(fake, monkeypatch):
+    """Widget off: the answer is exactly today's, for a gate, a show and a record."""
+    _widgets_off(monkeypatch, [])
+    fake.add('gate_one', widget_on=False, does='holds the call',
+             answers={'permissionDecision': 'deny',
+                      'permissionDecisionReason': 'the call is held. More detail here.'}) \
+        .add('record_one', kind='record', widget_on=False, does='notes the run',
+             answers={}) \
+        .event('PreToolUse', '', 'gate_one', 'record_one')
+
+    outcome = ch.clacoto_hook_run('PreToolUse', '', {'hook_event_name': 'PreToolUse'})
+
+    assert outcome['answer'] == {'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+        'permissionDecisionReason': 'the call is held. More detail here.'}}
+    # A show hook off: its agent text reaches the merged answer, nothing is added.
+    fake.add('show_one', kind='show', widget_on=False, does='tells the agent',
+             answers={'hookSpecificOutput': {'additionalContext': 'the agent text. Extra.'}}) \
+        .event('PostToolUse', 'Bash', 'show_one')
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash'})
+    assert outcome['answer'] == {'hookSpecificOutput': {
+        'hookEventName': 'PostToolUse', 'additionalContext': 'the agent text. Extra.'}}
+
+
+def test_common_widget_on_gate_adds_three_lines_and_keeps_context(fake, monkeypatch):
+    """Widget on: `systemMessage` is the three lines; the agent text is unchanged."""
+    _widgets_off(monkeypatch, [])
+    fake.add('gate_one', widget_on=True, does='holds the call',
+             answers={'permissionDecision': 'deny',
+                      'permissionDecisionReason': 'the call is held. More detail here.',
+                      'hookSpecificOutput': {'additionalContext': 'agent only'}}) \
+        .event('PreToolUse', '', 'gate_one')
+
+    outcome = ch.clacoto_hook_run('PreToolUse', '', {'hook_event_name': 'PreToolUse'})
+
+    answer = outcome['answer']
+    assert answer['hookSpecificOutput']['additionalContext'] == 'agent only'
+    plain = _plain(answer['systemMessage'])
+    lines = plain.split('\n')
+    assert 'GATE ONE' in lines[0] and '[STOPPED]' in lines[0] and '"holds the call"' in lines[0]
+    assert lines[1] == 'the call is held.'
+
+
+def test_common_widget_on_show_uses_first_sentence_of_agent_text(fake, monkeypatch):
+    """A show hook's happened line is the first sentence of its `additionalContext`."""
+    _widgets_off(monkeypatch, [])
+    fake.add('show_one', kind='show', widget_on=True, does='tells the agent',
+             answers={'hookSpecificOutput': {'additionalContext':
+                 'Search first before writing code. The rest is for the agent.'}}) \
+        .event('PostToolUse', 'Bash', 'show_one')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash'})
+
+    answer = outcome['answer']
+    assert answer['hookSpecificOutput']['additionalContext'] == \
+        'Search first before writing code. The rest is for the agent.'
+    plain = _plain(answer['systemMessage'])
+    assert '[TOLD AGENT]' in plain.split('\n')[0]
+    assert plain.split('\n')[1] == 'Search first before writing code.'
+
+
+def test_common_widget_nothing_said_prints_nothing(fake, monkeypatch):
+    """A show hook that told nothing prints nothing, even with the widget on."""
+    _widgets_off(monkeypatch, [])
+    fake.add('quiet_show', kind='show', widget_on=True, does='tells the agent',
+             answers={'hookSpecificOutput': {'additionalContext': ''}}) \
+        .event('PostToolUse', 'Bash', 'quiet_show')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash'})
+
+    assert outcome['answer'] == {}
+
+
+def test_common_widget_hook_that_failed_prints_nothing(fake, monkeypatch):
+    """A hook that broke answers None: no widget, the event goes on."""
+    _widgets_off(monkeypatch, [])
+    fake.add('broken_one', widget_on=True, does='holds the call', raises=RuntimeError('boom')) \
+        .event('PreToolUse', '', 'broken_one')
+
+    outcome = ch.clacoto_hook_run('PreToolUse', '', {'hook_event_name': 'PreToolUse'})
+
+    assert outcome['answer'] == {}
+    assert 'broken_one' in outcome['skipped']
+
+
+def test_common_widget_merged_answer_of_several_hooks(fake, monkeypatch):
+    """Two shows in one event each get their own common widget in the merge."""
+    _widgets_off(monkeypatch, [])
+    fake.add('show_one', kind='show', widget_on=True, does='tells the agent',
+             answers={'hookSpecificOutput': {'additionalContext': 'first told here.'}}) \
+        .add('show_two', kind='show', widget_on=True, does='tells the agent too',
+             answers={'hookSpecificOutput': {'additionalContext': 'second told here.'}}) \
+        .event('PostToolUse', 'Bash', 'show_one', 'show_two')
+
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Bash',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash'})
+
+    answer = outcome['answer']
+    assert answer['hookSpecificOutput']['additionalContext'] == \
+        'first told here.\nsecond told here.'
+    plain = _plain(answer['systemMessage'])
+    assert '[TOLD AGENT]' in plain
+    assert 'first told here.' in plain and 'second told here.' in plain
+
+
+def test_common_widget_record_uses_the_staged_line(fake, monkeypatch):
+    """A record hook's happened line is the one it staged; unstaged — nothing."""
+    from clacoto.clacoto import clacoto_hook_widgets as widgets
+    _widgets_off(monkeypatch, [])
+
+    def note(data):
+        widgets.clacoto_hook_widget_stage('fake_check_note', '2 searches noted')
+        return {}
+
+    module = types.ModuleType('fake_check_note')
+    setattr(module, 'check_note', note)
+    monkeypatch.setitem(sys.modules, 'fake_check_note', module)
+    monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'note',
+                        {'file': 'x.py', 'module': 'fake_check_note', 'func': 'check_note',
+                         'tools': (), 'kind': 'record', 'budget_ms': 100,
+                         'does': 'notes how a search ended', 'widget_on': True})
+    monkeypatch.setitem(ch.CLACOTO_HOOK_EVENTS, ('Stop', ''), ('note',))
+
+    outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
+
+    plain = _plain(outcome['answer']['systemMessage'])
+    assert '[SAVED]' in plain.split('\n')[0] and '"notes how a search ended"' in plain
+    assert plain.split('\n')[1] == '2 searches noted'
+
+
 @pytest.fixture
 def fake(monkeypatch):
     """A sandbox for the tables: fake checks registered under fake module names.
@@ -473,13 +613,17 @@ def test_a_whole_table_says_nothing_about_drift(fake, capsys):
 
 def test_hook_answer_speaks_and_record_silent(fake):
     """A hook's block reason reaches the merged answer; a silent record adds nothing."""
-    fake.add('journal', kind='record').add('stopper',
+    fake.add('journal', kind='record', widget_on=False).add('stopper', widget_on=False,
                                            answers={'decision': 'block', 'reason': 'stop here'}) \
         .event('Stop', '', 'journal', 'stopper')
 
     outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
 
-    assert outcome['answer'] == {'decision': 'block', 'reason': 'stop here'}
+    # A turned-off gate keeps today's behaviour: the short line in `reason`, the
+    # full reason first in `additionalContext` (spec 7).
+    assert outcome['answer'] == {'decision': 'block', 'reason': 'stop here',
+                                 'hookSpecificOutput': {'hookEventName': 'Stop',
+                                                        'additionalContext': 'stop here'}}
     assert fake.calls == ['journal', 'stopper']
 
 
@@ -514,7 +658,7 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
     checks = {'loop': {'file': 'hooks/x.py', 'module': 'fake_stop_loop', 'func': 'loop_hook',
                        'tools': (), 'kind': 'gate', 'budget_ms': 100},
               'slow': {'file': 'hooks/y.py', 'module': 'fake_stop_slow', 'func': 'slow_record',
-                       'tools': (), 'kind': 'record', 'budget_ms': 100}}
+                       'tools': (), 'kind': 'record', 'budget_ms': 100, 'widget_on': True}}
     events = {('Stop', ''): ('loop', 'slow')}
     monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '20')
 
@@ -523,7 +667,11 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
 
     assert calls == ['loop', 'slow']                       # the table order is the run order
     assert armed == [0.02, 0.0]                            # armed for 20 ms, cleared after the cut
-    assert outcome['answer'] == {'decision': 'block', 'reason': 'loop spoke'}
+    # A turned-off gate keeps today's behaviour: the short line in `reason`, the
+    # full reason first in `additionalContext`.
+    assert outcome['answer'] == {'decision': 'block', 'reason': 'loop spoke',
+                                 'hookSpecificOutput': {'hookEventName': 'Stop',
+                                                        'additionalContext': 'loop spoke'}}
     assert 'ceiling' in outcome['skipped']['slow']         # the slow sibling was cut, the loop kept
 
 
@@ -548,7 +696,7 @@ def test_first_deny_stops_blocking_hooks_and_shows_records_still_run(fake):
     Search: first deny wins hooks skipped records still run
     """
     fake.add('before_record', kind='record') \
-        .add('denier', answers={'decision': 'block', 'reason': 'the first'}) \
+        .add('denier', widget_on=False, answers={'decision': 'block', 'reason': 'the first'}) \
         .add('after_record', kind='record') \
         .add('later_hook', answers={'decision': 'block', 'reason': 'too late'}) \
         .add('explainer', kind='show', answers={'systemMessage': 'why it stopped'}) \
@@ -698,7 +846,7 @@ def test_main_prints_one_json_and_exits_zero(fake, monkeypatch, capsys):
 
     Search: dispatcher main one json stdout exit code
     """
-    fake.add('journal', kind='record').add('stopper',
+    fake.add('journal', kind='record').add('stopper', widget_on=False,
                                           answers={'decision': 'block', 'reason': 'prompt eaten'}) \
         .event('UserPromptSubmit', '', 'journal', 'stopper')
     _feed(monkeypatch, {'hook_event_name': 'UserPromptSubmit', 'prompt': '/tool-stats'})
@@ -766,7 +914,7 @@ def test_main_payload_picks_the_row_when_no_target_is_named(fake, monkeypatch, c
 
     Search: dispatcher derive target from payload event json
     """
-    fake.add('stopper', answers={'decision': 'block', 'reason': 'eaten'}) \
+    fake.add('stopper', widget_on=False, answers={'decision': 'block', 'reason': 'eaten'}) \
         .event('UserPromptSubmit', '', 'stopper')
     _feed(monkeypatch, {'hook_event_name': 'UserPromptSubmit', 'prompt': 'go'})
     monkeypatch.delenv('FAKE_EXT_HOOK_TARGET', raising=False)
@@ -870,7 +1018,8 @@ def test_a_record_under_an_off_ceiling_runs_to_its_end(fake, monkeypatch):
     monkeypatch.setitem(sys.modules, 'fake_check_slowish', module)
     monkeypatch.setitem(ch.CLACOTO_HOOK_CHECKS, 'slowish',
                         {'file': 'src/clacoto/hook_/claude_hook/fake/slowish.py', 'module': 'fake_check_slowish',
-                         'func': 'check_slowish', 'tools': ('Bash',), 'kind': 'record', 'budget_ms': 1000})
+                         'func': 'check_slowish', 'tools': ('Bash',), 'kind': 'record', 'budget_ms': 1000,
+                         'widget_on': True})
     monkeypatch.setenv(ch.CLACOTO_HOOK_RECORD_CAP_ENV, '0')
     fake.event('PostToolUse', 'Bash', 'slowish')
 
@@ -933,7 +1082,7 @@ def test_a_cut_record_check_leaves_a_journal_record(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, 'fake_check_dropped', module)
     checks = {'dropped': {'file': 'src/clacoto/hook_/claude_hook/fake/dropped.py',
                           'module': 'fake_check_dropped', 'func': 'check_dropped',
-                          'tools': (), 'kind': 'record', 'budget_ms': 100}}
+                          'tools': (), 'kind': 'record', 'budget_ms': 100, 'widget_on': True}}
     events = {('Stop', ''): ('dropped',)}
     raw = json.dumps({'hook_event_name': 'Stop', 'session_id': 's-drop'}).encode('utf-8')
     monkeypatch.setattr(sys, 'stdin', _Pipe(raw))
@@ -1427,10 +1576,12 @@ def test_run_with_passed_tables_names_only_the_caller_s_checks(tmp_path, monkeyp
     assert set(outcome['timings']) == {'marker', 'greeter'}
 
 
-def _widgets_off(monkeypatch, value):
-    """Point the dispatcher's `hooks.widgets_off` read at one fixed list."""
+def _widgets_off(monkeypatch, value, on_value=None):
+    """Point the dispatcher's `hooks.widgets_off` (and `widgets_on`) reads at fixed lists."""
     import clacoto_tools.config_.config_setting as _cfg
-    monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: value)
+    table = {'hooks.widgets_off': value, 'hooks.widgets_on': on_value or []}
+    monkeypatch.setattr(_cfg, 'config_setting_get',
+                        lambda key, default=None: table.get(key, default))
 
 
 class _Fake:
@@ -1439,11 +1590,11 @@ class _Fake:
         self._monkeypatch = monkeypatch
 
     def add(self, name, kind='gate', answers=None, raises=None, budget_ms=100, tools=(), valve='',
-            cancel_once=False, module=None):
+            cancel_once=False, module=None, does='', widget_on=True):
         entry = {'file': f'src/clacoto/hook_/claude_hook/fake/{name}.py',
                  'module': module or f'fake_check_{name}',
                  'func': f'check_{name}', 'tools': tuple(tools), 'kind': kind,
-                 'budget_ms': budget_ms}
+                 'budget_ms': budget_ms, 'does': does, 'widget_on': widget_on}
         if valve:
             entry['valve'] = valve
         if cancel_once:

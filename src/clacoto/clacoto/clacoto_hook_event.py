@@ -270,6 +270,8 @@ def _answer_of_records(package: str, event: str, data: dict, chosen: list) -> di
             value = getattr(record, field, '')
             if value:
                 entry[field] = value
+        entry['does'] = str(getattr(record, 'does', '') or '')
+        entry['widget_on'] = bool(getattr(record, 'widget_on', False))
         checks[record.name] = entry
     wait = max(float(record.timeout) for record in chosen)
     wanted = tuple(dict.fromkeys(one.name for one in chosen))

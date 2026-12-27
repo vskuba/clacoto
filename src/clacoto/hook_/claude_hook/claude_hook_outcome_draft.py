@@ -35,11 +35,19 @@ def claude_hook_outcome_draft(event: dict) -> dict:
     except Exception:
         pass
     try:
-        outcome_draft_refresh(root=str(event.get('cwd') or '') or None,
-                              session=session,
-                              prompt=str(event.get('hook_event_name') or '') == 'UserPromptSubmit')
+        noted = outcome_draft_refresh(root=str(event.get('cwd') or '') or None,
+                                      session=session,
+                                      prompt=str(event.get('hook_event_name') or '') == 'UserPromptSubmit')
     except Exception:
-        pass
+        noted = 0
+    if noted:
+        try:
+            from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widget_stage
+            clacoto_hook_widget_stage(
+                'clacoto.hook_.claude_hook.claude_hook_outcome_draft',
+                f'{noted} search{"es" if noted != 1 else ""} noted')
+        except Exception:
+            pass
     return {}
 
 

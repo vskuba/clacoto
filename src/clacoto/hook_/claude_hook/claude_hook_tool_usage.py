@@ -33,8 +33,18 @@ def claude_hook_tool_usage(event: dict) -> dict:
     from clacoto.tool_.tool_usage_bash import (tool_usage_bash_detached,   # the layer: at call time, not at import
                                                tool_usage_bash_log)
 
-    if not tool_usage_bash_detached(event):
-        tool_usage_bash_log(event)
+    if tool_usage_bash_detached(event):
+        noted = 1
+    else:
+        noted = tool_usage_bash_log(event)
+    if noted:
+        try:
+            from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widget_stage
+            clacoto_hook_widget_stage(
+                'clacoto.hook_.claude_hook.claude_hook_tool_usage',
+                f'{noted} tool{"s" if noted != 1 else ""} noted', min_gap_s=60)
+        except Exception:
+            pass
 
     return {}
 

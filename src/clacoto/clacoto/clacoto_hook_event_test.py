@@ -4,6 +4,7 @@ Search: tests of one process per event, add-on hook declaration tests
 """
 import io
 import json
+import types
 import os
 import sys
 import time
@@ -135,6 +136,37 @@ def test_records_run_once_in_order_with_the_canonical_tool_spelling(monkeypatch)
     assert events == {('PreToolUse', ''): ('bashy', 'anyway')}  # the Write record does not fit
     assert checks['bashy']['tools'] == ('Bash',) and checks['anyway']['kind'] == 'record'
     assert seen[1] == 'PreToolUse'
+
+
+def test_an_add_on_hook_gets_the_common_widget_through_the_registry(monkeypatch):
+    """The DSH host's own way: a record carries `does`/`widget_on` into the engine's checks."""
+    from clacoto.hook_.hook_record import HookRecord
+    import clacoto_tools.config_.config_setting as _cfg
+    monkeypatch.setattr(_cfg, 'config_setting_get', lambda key, default=None: [])
+    records = [
+        HookRecord(name='alive', events=('PreToolUse',), kind='show',
+                   run='demo_hooks:tell', tools=('Read',), package='demo',
+                   does='no second look at what a working subagent reads', widget_on=True),
+    ]
+    monkeypatch.setattr(every, 'hook_record_discover',
+                        lambda: {'records': records, 'errors': []})
+    monkeypatch.setattr(every, 'clacoto_hook_event_plugins', lambda **_: [])
+    def tell(data):
+        return {'hookSpecificOutput': {'additionalContext':
+            'Wait for the working card. The rest is detail.'}}
+    module = types.ModuleType('demo_hooks')
+    setattr(module, 'tell', tell)
+    monkeypatch.setitem(sys.modules, 'demo_hooks', module)
+
+    answer = every.clacoto_hook_event_run(
+        'PreToolUse', {'hook_event_name': 'PreToolUse', 'tool_name': 'Read'}, host='dsh')
+
+    assert answer['hookSpecificOutput']['additionalContext'] == \
+        'Wait for the working card. The rest is detail.'
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    plain = _widget_terminal_plain(answer['systemMessage'])
+    assert '[TOLD AGENT]' in plain.split('\n')[0]
+    assert plain.split('\n')[1] == 'Wait for the working card.'
 
 
 def test_the_command_line_answers_for_the_whole_event(addon, monkeypatch, capsys):

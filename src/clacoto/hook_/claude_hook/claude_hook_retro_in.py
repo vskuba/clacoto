@@ -49,11 +49,21 @@ def claude_hook_retro_in(event: dict) -> dict:
         session = str(event.get('session_id') or '')
         cwd = str(event.get('cwd') or '')
         project = tool_usage_event_project({'cwd': cwd}) if cwd else ''
+        noted = 0
         for text in texts:
             parsed = clacoto_retro_parse(str(text).replace(CLACOTO_RETRO_ASK, ''))
             if not parsed or parsed == _RETRO_EXAMPLE:
                 continue
-            tool_retro_signal_add(parsed, session=session, project=project)
+            if tool_retro_signal_add(parsed, session=session, project=project):
+                noted += 1
+        if noted:
+            try:
+                from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widget_stage
+                clacoto_hook_widget_stage(
+                    'clacoto.hook_.claude_hook.claude_hook_retro_in',
+                    f'{noted} retro note{"s" if noted != 1 else ""} noted')
+            except Exception:
+                pass
     except Exception:  # noqa: BLE001 — the answer is safe; the signal is extra
         return {}
     return {}

@@ -33,9 +33,23 @@ def claude_hook_stats_refresh(event: dict) -> dict:
     Returns:
         dict: always `{}` — a record speaks nothing.
     """
-    from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_tick    # the core: at call time
+    from clacoto.clacoto import clacoto_stats_cache    # the core: at call time
 
-    return clacoto_stats_cache_tick()
+    try:
+        due = clacoto_stats_cache.clacoto_stats_cache_due()
+        allowed = due and clacoto_stats_cache.clacoto_stats_cache_spawn_allowed()
+    except Exception:                                   # noqa: BLE001 — the tick decides itself
+        allowed = False
+    answer = clacoto_stats_cache.clacoto_stats_cache_tick()
+    if allowed:
+        try:
+            from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widget_stage
+            clacoto_hook_widget_stage(
+                'clacoto.hook_.claude_hook.claude_hook_stats_refresh',
+                'stats refresh started')
+        except Exception:
+            pass
+    return answer
 
 
 if __name__ == '__main__':

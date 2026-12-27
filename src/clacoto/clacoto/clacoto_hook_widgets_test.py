@@ -205,6 +205,47 @@ def test_looks_on_this_machine_returns_core_samples_with_no_silent_or_failure():
     assert stats['off_text'] == stats['text']
 
 
+def test_looks_common_sample_for_a_hook_without_looks(tmp_path, monkeypatch):
+    """A hook without approved looks gets one common sample, state `common`, from its record."""
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    _looks_package(tmp_path, monkeypatch, {'bare_gate': []}, {},
+                   records={'bare_gate': {'events': ('PreToolUse',), 'kind': 'gate',
+                                          'does': 'holds the call', 'widget_on': True}})
+    rows = widgets.clacoto_hook_widgets_looks()
+    assert len(rows) == 1 and rows[0]['state'] == 'common' and rows[0]['on'] is True
+    plain = _widget_terminal_plain(rows[0]['text'])
+    assert '[STOPPED]' in plain.split('\n')[0] and '"holds the call"' in plain
+    assert plain.split('\n')[1] == 'example: the call was stopped'
+
+
+def test_looks_old_add_on_without_the_new_fields(tmp_path, monkeypatch):
+    """An older add-on whose record has no `does`/`widget_on` still gets a common sample."""
+    import clacoto.hook_.hook_record as hook_record
+    package_root = tmp_path / 'oldpkg'
+    module_dir = package_root / 'hook_'
+    module_dir.mkdir(parents=True)
+    (package_root / '__init__.py').write_text('', encoding='utf-8')
+    (module_dir / '__init__.py').write_text('', encoding='utf-8')
+    (module_dir / 'check.py').write_text('def check(data):\n    return {}\n', encoding='utf-8')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(hook_record, 'hook_record_discover',
+                        lambda: {'records': [SimpleNamespace(
+                            package='oldpkg', name='old_hook', kind='record',
+                            events=('PostToolUse',),
+                            run='oldpkg.hook_.check:check')], 'errors': []})
+    rows = widgets.clacoto_hook_widgets_looks()
+    assert len(rows) == 1 and rows[0]['state'] == 'common'
+    assert rows[0]['on'] is False  # no declaration: the default is off
+
+
+def test_looks_every_registered_hook_has_a_look():
+    """Every hook of the running registry appears in the looks, common sample or own."""
+    from clacoto.hook_.hook import HOOKS
+    rows = widgets.clacoto_hook_widgets_looks()
+    present = {row['name'] for row in rows if row['package'] == 'clacoto'}
+    assert {record.name for record in HOOKS} <= present
+
+
 def _looks_package(tmp_path, monkeypatch, registry, files, records=None):
     """An invented add-on package in tmp_path: registry records plus a widgets folder."""
     import clacoto.hook_.hook_record as hook_record
@@ -224,7 +265,9 @@ def _looks_package(tmp_path, monkeypatch, registry, files, records=None):
         return SimpleNamespace(package='fakepkg', name=name,
                                run='fakepkg.hook_.claude_fake.check:check',
                                events=meta.get('events', ('Stop',)),
-                               kind=meta.get('kind', 'gate'))
+                               kind=meta.get('kind', 'gate'),
+                               does=meta.get('does', ''),
+                               widget_on=meta.get('widget_on', True))
 
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(hook_record, 'hook_record_discover',
@@ -236,8 +279,8 @@ def _shown_store(tmp_path, monkeypatch, files, registry):
     import clacoto.hook_.hook_record as hook_record
     monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
     monkeypatch.setattr(hook_record, 'hook_record_discover',
-                        lambda: {'records': [SimpleNamespace(package=p, name=n) for p, n in registry],
-                                 'errors': []})
+                        lambda: {'records': [SimpleNamespace(package=p, name=n, widget_on=True)
+                                             for p, n in registry], 'errors': []})
     for name, content in files.items():
         (tmp_path / name).write_text(content if isinstance(content, str) else json.dumps(content),
                                      encoding='utf-8')
