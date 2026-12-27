@@ -30,11 +30,12 @@ class JobScheduler:
     Search: job scheduler class, job run threads, tick due jobs, start stop scheduler.
 
     `now` and `poll_s` are injectable for fake-clock tests; `execute`, `apply_result` and
-    `script_events` are seams for tests that replace the process runner.
+    `script_events` are seams for tests that replace the process runner. `owner_may(owner)` says
+    whether a job's owner may still run jobs; the service asks the token store.
     """
 
     def __init__(self, now=None, poll_s=0.5, store_path='', journal_path='',
-                 execute=None, apply_result=None, script_events=None):
+                 execute=None, apply_result=None, script_events=None, owner_may=None):
         self._now = time.time if now is None else now
         self.poll_s = float(poll_s)
         self._store_path = store_path or None
@@ -42,6 +43,7 @@ class JobScheduler:
         self._execute = job_runner_execute if execute is None else execute
         self._apply_result = job_runner_apply_result if apply_result is None else apply_result
         self._script_events = job_runner_apply_script_events if script_events is None else script_events
+        self._owner_may = owner_may
         self._lock = threading.RLock()
         self._running = {}
         self._stop = threading.Event()
@@ -85,6 +87,8 @@ class JobScheduler:
         due_jobs = []
         for owner in sorted(records):
             jobs = records[owner]
+            if self._owner_may is not None and not self._owner_may(owner):
+                continue
             for name in sorted(jobs):
                 job = jobs[name]
                 schedule = job.get('schedule') or ''

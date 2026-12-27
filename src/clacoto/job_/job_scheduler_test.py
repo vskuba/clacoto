@@ -171,6 +171,26 @@ def test_a_fresh_service_forgets_the_running_mark_of_a_killed_one(tmp_path):
     assert job_store_read(path)['owner']['j'].get('running') is False
 
 
+def test_jobs_of_an_owner_without_the_right_wait_and_run_once_when_it_is_back(tmp_path):
+    """A dropped token stops the owner's jobs; the due time is kept until the right is back."""
+    path = tmp_path / 'jobs.json'
+    _put(path, _job(next_due=100.0))
+    allowed = set()
+
+    def execute(job, now=None):
+        return {'start': 100.0, 'seconds': 0.0, 'status': 'ok', 'summary': 'fine',
+                'events': [], 'timed_out': False, 'failure_key': '', 'reason': ''}
+
+    scheduler = JobScheduler(now=lambda: 100.0, poll_s=0.01, store_path=str(path),
+                             execute=execute, apply_result=_no_apply, script_events=_no_script,
+                             owner_may=allowed.__contains__)
+    assert scheduler.tick() == []
+    assert job_store_read(path)['owner']['j']['next_due'] == 100.0
+    allowed.add('owner')
+    assert len(scheduler.tick()) == 1
+    _wait_gone(scheduler)
+
+
 def test_manual_run_uses_a_slot_and_refuses_when_two_jobs_are_running(tmp_path):
     """A manual run counts toward the two-job limit and is refused while both slots are busy."""
     path = tmp_path / 'jobs.json'

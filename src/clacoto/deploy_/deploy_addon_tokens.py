@@ -9,13 +9,14 @@ The add-ons installed in a release environment are the distributions that regist
 `clacoto.extensions` entry-point group. The step that makes a generation current discovers
 them in that environment and reconciles the token files: every present add-on gets
 `~/.local/state/<add-on>/token` (0600, a valid existing file is kept), every removed add-on
-loses its stored hash and its file. Human tokens (no token file) are never touched.
+loses its stored hash, its file and its registered jobs. Human tokens (no token file) are never touched.
 """
 import json
 from pathlib import Path
 
 from clacoto.deploy_.deploy_command import deploy_command_run, deploy_command_tail
 from clacoto.deploy_.deploy_profile import deploy_profile_env
+from clacoto.job_.job_store import job_store_update
 from clacoto.token_.token_issue import token_issue_addon_reconcile
 
 # The child prints one JSON list of installed add-on ids from the target environment.
@@ -28,14 +29,17 @@ DEPLOY_ADDON_TOKENS_DISCOVER = (
 DEPLOY_ADDON_TOKENS_CORE_NAME = 'clacoto'
 
 
-def deploy_addon_tokens_apply(addons, state_home='', path='') -> dict:
+def deploy_addon_tokens_apply(addons, state_home='', path='', jobs_path='') -> dict:
     """Reconcile token files for the given add-on ids (sorted); returns the reconcile answer.
 
     Search: add-on token reconcile, apply add-on tokens.
     """
     present = {str(one) for one in addons or [] if str(one)}
     present.add(DEPLOY_ADDON_TOKENS_CORE_NAME)
-    return token_issue_addon_reconcile(sorted(present), path=path, state_home=state_home)
+    answer = token_issue_addon_reconcile(sorted(present), path=path, state_home=state_home)
+    if answer['dropped']:
+        _deploy_addon_jobs_drop(answer['dropped'], jobs_path)
+    return answer
 
 
 def deploy_addon_tokens_sync(env_python, timeout=30.0, log=None, state_home='', path='') -> dict:
@@ -78,3 +82,15 @@ def deploy_addon_tokens_sync(env_python, timeout=30.0, log=None, state_home='', 
         answer['error'] = 'add-on discovery returned no JSON list'
         return answer
     return deploy_addon_tokens_apply(addons, state_home=state_home, path=path)
+
+
+def _deploy_addon_jobs_drop(owners, jobs_path='') -> None:
+    """Remove the registered jobs of removed add-ons; without a token they would not run anyway."""
+    def change(records):
+        gone = [owner for owner in owners if records.pop(owner, None) is not None]
+        return gone, bool(gone)
+
+    try:
+        job_store_update(change, jobs_path or None)
+    except (ValueError, OSError):
+        pass

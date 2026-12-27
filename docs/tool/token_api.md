@@ -86,7 +86,8 @@ and `timeout` seconds (1-3600). The service schedules the jobs, runs at most two
 never runs one job twice at once, makes up a missed start after sleep once, kills the whole
 process group at the timeout and runs at low priority. A due job with no free slot keeps its
 due time and waits for the next poll, oldest due first, without being lost or counted as
-missed. The child starts in HOME and gets a clean environment without any token.
+missed. Jobs run only while their owner holds a token with the `jobs` right: dropping the token
+stops them, and removing an add-on removes its jobs. The child starts in HOME and gets a clean environment without any token.
 
 `job_store` is the only reader and writer of `~/.local/state/clacoto/jobs.json` (0600, folder
 0700, side lock, atomic replace), keyed by owner and job name; `job_validate` checks the
@@ -115,7 +116,8 @@ The service listens on 127.0.0.1 only; the port comes from the `api.port` settin
 8765). The `Host` header must be `127.0.0.1` or `localhost` with that port. Every route is
 one row `{method, path, right, function}`; a row without a right stops the service at start.
 `GET /health` is the unauthenticated health answer `{ok, service, version}` the service record
-checks; when the outbox or job scheduler fails to start or its loop raises, it answers
+checks; when the outbox or job scheduler fails to start, its loop raises or a queued event cannot be
+stored, it answers
 `ok: false` naming the failed part, writes one stderr line and one `bad` event per start of
 the trouble, and clears the part when its loop succeeds again. Body limit is 16 KiB and a slow
 client has a read time limit. `api_routes` holds the
@@ -135,20 +137,20 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f237673e
+page          59b223e3
 api_handlers  9a7c6082  unverified
-api_outbox    c71f5358  unverified
+api_outbox    ff778642  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
 job_runner    9979086d  unverified
 job_schedule  0597ec96  unverified
-job_scheduler cd2e6fae  unverified
+job_scheduler 4ac46d28  unverified
 job_stats     ae071eaf  unverified
 job_store     46c06a8a  unverified
 job_validate  7e3f61c9  unverified
 service       1b219212  unverified
 token         9801810d  unverified
-token_filter  c3406596  unverified
+token_filter  79e71863  unverified
 token_issue   9cd6a9ea  unverified
 token_right   96715c9a  unverified
 token_stats   0aabb37a  unverified

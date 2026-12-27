@@ -28,7 +28,8 @@ from clacoto.api_.api_outbox import api_outbox_start
 from clacoto.api_.api_routes import API_ROUTES, api_routes_resolve, api_routes_validate
 from clacoto.event_.event_store import event_store_add
 from clacoto.job_.job_scheduler import JobScheduler
-from clacoto.token_.token_filter import token_filter_check, token_filter_bearer
+from clacoto.token_.token_filter import (token_filter_bearer, token_filter_check,
+                                          token_filter_owner_may)
 
 API_HOST = '127.0.0.1'
 API_DEFAULT_PORT = 8765
@@ -437,7 +438,8 @@ def api_server_open(port=None, routes=None, journal_path='', now=None, jobs=None
     if host != API_HOST:
         raise ValueError('the API listens on 127.0.0.1 only')
     if jobs is None:
-        jobs = JobScheduler(journal_path=journal_path, now=now)
+        jobs = JobScheduler(journal_path=journal_path, now=now,
+                            owner_may=lambda owner: token_filter_owner_may(owner, 'jobs'))
     chosen = api_server_port_resolve(port)
     context = ApiContext(port=chosen, routes=tuple(routes if routes is not None else API_ROUTES),
                          journal_path=journal_path, now=now, jobs=jobs, host=host)

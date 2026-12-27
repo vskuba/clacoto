@@ -4,6 +4,7 @@ import stat
 
 from clacoto.deploy_.deploy_addon_tokens import (deploy_addon_tokens_apply,
                                                  deploy_addon_tokens_sync)
+from clacoto.job_.job_store import job_store_records, job_store_update
 from clacoto.token_.token_issue import token_issue_list
 from clacoto.token_.token_store import token_store_read
 
@@ -16,7 +17,21 @@ def test_deploy_addon_tokens_apply_issues_add_on_files_and_drops_removed(tmp_pat
     assert got['ok'] is True and got['issued'] == ['a', 'b', 'clacoto']
     assert (state_home / 'a' / 'token').is_file() and (state_home / 'b' / 'token').is_file()
     assert 'a' in token_store_read(store) and 'b' in token_store_read(store)
-    gone = deploy_addon_tokens_apply(['a'], state_home=str(state_home), path=str(store))
+    jobs = tmp_path / 'state' / 'jobs.json'
+
+    def register(records):
+        for owner in ('a', 'b', 'person'):
+            records[owner] = {'j': {
+                'name': 'j', 'owner': owner, 'title': 'J', 'command': ['/bin/true'],
+                'schedule': '', 'timeout': 60, 'created': 1.0, 'updated': 1.0, 'next_due': None,
+                'runs': [], 'failing': False, 'last_failure': '', 'last_start': None,
+                'last_status': '', 'running': False}}
+        return True, True
+
+    job_store_update(register, str(jobs))
+    gone = deploy_addon_tokens_apply(['a'], state_home=str(state_home), path=str(store),
+                                     jobs_path=str(jobs))
+    assert sorted(job_store_records(str(jobs))) == ['a', 'person']
     assert gone['dropped'] == ['b'] and not (state_home / 'b' / 'token').exists()
     assert [row['name'] for row in token_issue_list(path=str(store))] == ['a', 'clacoto']
     assert (state_home / 'clacoto' / 'token').is_file()

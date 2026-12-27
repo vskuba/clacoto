@@ -121,6 +121,25 @@ def test_event_note_scrubs_secrets_by_the_journal_and_never_returns_them(tmp_pat
         _stop(server, thread)
 
 
+def test_a_queued_event_that_cannot_be_stored_is_reported_and_kept(tmp_path, monkeypatch):
+    """A broken outbox file stays, and the service names its outbox as failed until it is gone."""
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    folder = event_outbox_dir()
+    folder.mkdir(parents=True)
+    broken = folder / 'broken.json'
+    broken.write_text('{"area": "Releases"}', encoding='utf-8')
+    server = api_server_open(port=_free_port(), journal_path=str(tmp_path / 'journal.jsonl'))
+    context = server.api_context
+    try:
+        _wait_for(lambda: 'outbox' in context.failed)
+        assert broken.is_file()
+        broken.unlink()
+        _wait_for(lambda: 'outbox' not in context.failed)
+    finally:
+        context.stop()
+        server.server_close()
+
+
 def test_event_note_queues_in_the_outbox_when_the_service_is_down_and_drains_once(tmp_path, monkeypatch):
     """No service: a 0600 file lands in the 0700 outbox with the event time; the service takes it once."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
@@ -272,3 +291,13 @@ def _free_port():
     port = sock.getsockname()[1]
     sock.close()
     return port
+
+
+def _wait_for(check, timeout=5.0):
+    """Wait until the service's own thread has made the condition true."""
+    limit = time.time() + timeout
+    while time.time() < limit:
+        if check():
+            return
+        time.sleep(0.01)
+    raise AssertionError('the condition did not come true')

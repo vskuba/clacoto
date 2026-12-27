@@ -34,7 +34,7 @@ The command is split by job: `deploy_ship` owns the order, report and exit codes
 its `pipeline_step_*` modules run the list, build, check, switch, restart, live check, publish,
 cleanup and rollback steps; `deploy_service`, `deploy_service_snapshot`, `deploy_service_live` and `deploy_service_apply` hold
 the service records, snapshots, live checks and unit application; `deploy_addon_tokens` gives the
-installed add-ons their API token files on the switch and rollback; `deploy_package_checks` runs the
+installed add-ons their API token files on the switch and rollback (a removed one loses its token and jobs); `deploy_package_checks` runs the
 package-declared working checks and the old-reads-new data proof in temporary homes;
 `deploy_ship_pins` prepares consumer pins; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
 `deploy_lint --machine`.
@@ -190,10 +190,10 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b2680c7f
+page          794b6553
 checks        02d169cd
 data          ab850fb4
-deploy_addon_tokens 0f6f3e14  unverified
+deploy_addon_tokens 07a37a6c  unverified
 deploy_package_checks be4ae629
 deploy_service a9224da6  unverified
 deploy_service_apply a7158e8f  unverified

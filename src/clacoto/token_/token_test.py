@@ -32,3 +32,20 @@ def test_token_cli_add_refuses_an_unknown_right(tmp_path, monkeypatch, capsys):
     assert _main(['add', 'bad', '--can', 'nope']) == 1
     assert 'unknown right' in capsys.readouterr().err
     assert not token_store_path().exists()
+
+
+def test_an_owner_may_only_while_the_token_with_the_right_exists(tmp_path):
+    """The owner's registered work runs only with a live token of that right; a broken store is no."""
+    from clacoto.token_.token_filter import token_filter_owner_may
+    from clacoto.token_.token_issue import token_issue_add, token_issue_drop
+    store = tmp_path / 'tokens.json'
+    token_issue_add('worker', 'jobs', path=str(store))
+    token_issue_add('teller', 'events', path=str(store))
+    assert token_filter_owner_may('worker', 'jobs', path=str(store))
+    assert not token_filter_owner_may('teller', 'jobs', path=str(store))
+    assert not token_filter_owner_may('nobody', 'jobs', path=str(store))
+    token_issue_drop('worker', path=str(store))
+    assert not token_filter_owner_may('worker', 'jobs', path=str(store))
+    store.write_text('broken', encoding='utf-8')
+    assert not token_filter_owner_may('worker', 'jobs', path=str(store),
+                                      journal_path=str(tmp_path / 'journal.jsonl'))

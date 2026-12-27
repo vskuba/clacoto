@@ -100,6 +100,21 @@ def token_filter_owner(token, path='', journal_path='') -> str:
         return ''
 
 
+def token_filter_owner_may(owner, right, path='', journal_path='') -> bool:
+    """Whether the named owner still holds a token with the right; never raises.
+
+    Search: owner still has right, revoked token stops jobs, owner token right.
+
+    Work an owner registered earlier runs only while this answers True: dropping the token
+    stops the owner's jobs too. An unreadable store answers False and reports its trouble.
+    """
+    try:
+        record = _token_filter_records(path, journal_path).get(str(owner or ''))
+        return isinstance(record, dict) and right in (record.get('rights') or [])
+    except Exception:                    # noqa: BLE001 — an unreadable store is no right
+        return False
+
+
 def token_filter_bearer(headers) -> str:
     """The bearer token of `Authorization: Bearer TOKEN`, or '' when absent/malformed.
 

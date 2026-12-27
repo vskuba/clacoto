@@ -7,7 +7,7 @@ Documentation: token_api
 The thread wakes at once on start and then polls the outbox folder; each valid file goes
 through the same `event_store_add` sink as a live `POST /api/events`, with the source the
 client resolved and the event's own time. A delivered or already-known id removes the file;
-an event whose journal write is not possible stays for the next poll.
+an event whose journal write is not possible stays for the next poll, and the service says so.
 """
 import threading
 import time
@@ -76,11 +76,14 @@ def api_outbox_start(context):
     def drain():
         while not stop.is_set():
             try:
-                api_outbox_deliver(journal_path=context.journal_path, now=context.clock())
+                done = api_outbox_deliver(journal_path=context.journal_path, now=context.clock())
             except Exception as bad:             # noqa: BLE001 — retry next poll and report once
                 context.part_failed('outbox', bad)
             else:
-                context.part_ok('outbox')
+                if done['failed']:
+                    context.part_failed('outbox', f"{done['failed']} queued events cannot be stored")
+                else:
+                    context.part_ok('outbox')
             stop.wait(API_OUTBOX_POLL_S)
 
     thread = threading.Thread(target=drain, name='clacoto-api-outbox', daemon=True)
