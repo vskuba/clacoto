@@ -195,13 +195,14 @@ def test_child_environment_has_no_tokens_and_priority_is_lower(tmp_path, monkeyp
         '#!/usr/bin/env python3\n'
         'import json, os, sys\n'
         f'open({str(seen)!r}, "w").write(json.dumps({{"env": dict(os.environ), '
-        '"nice": os.getpriority(os.PRIO_PROCESS, 0)}))\n'
+        '"nice": os.getpriority(os.PRIO_PROCESS, 0), "cwd": os.getcwd()}))\n'
         'print(json.dumps({"status": "ok", "summary": "seen", "events": []}))\n')
     got = job_runner_execute(_job([script]))
     assert got['status'] == 'ok'
     data = json.loads(seen.read_text())
     assert 'CLACOTO_API_TOKEN' not in data['env'] and 'MY_SECRET' not in data['env']
     assert data['env'].get('HOME') == os.environ.get('HOME')
+    assert data['cwd'] == os.path.realpath(os.environ.get('HOME'))
     assert 'PATH' in data['env']
     assert data['nice'] > os.getpriority(os.PRIO_PROCESS, 0)
     assert 'CLACOTO_API_TOKEN' not in job_runner_env_clean()

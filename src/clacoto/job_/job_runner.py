@@ -5,8 +5,9 @@ environment, job failure event, job works again event, job last 50 runs.
 
 Documentation: token_api
 
-The runner starts the command list directly (no shell), in its own session/process group and at
-a lower priority (nice +10), with a clean environment that carries no token of anyone. Stdout
+The runner starts the command list directly (no shell), in HOME, in its own session/process
+group and at a lower priority (nice +10), with a clean environment that carries no token of
+anyone. Stdout
 and stderr are read continuously into separate bounded tails, so a huge output cannot grow
 memory or stop a pipe. The last non-empty line of stdout is the one JSON answer; stderr is
 never part of the answer, and its last non-empty line joins the summary of a failed run. A
@@ -36,7 +37,7 @@ _JOB_ENV_KEEP = ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ')
 
 
 def job_runner_env_clean(environ=None) -> dict:
-    """The clean environment of a job child: PATH/LANG/LC_ALL/TZ only, no token variable.
+    """The clean environment of a job child: PATH/HOME/LANG/LC_ALL/TZ only, no token variable.
 
     Search: clean job environment, job child without tokens, job environment allowlist.
     """
@@ -117,10 +118,12 @@ def job_runner_execute(job: dict, now=None) -> dict:
         result = _job_failed_result(start, 'invalid job command')
         result['seconds'] = 0.0
         return result
+    env = job_runner_env_clean()
     try:
         proc = subprocess.Popen(
             command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            env=job_runner_env_clean(), shell=False, start_new_session=True)
+            env=env, cwd=env.get('HOME') or os.path.expanduser('~'), shell=False,
+            start_new_session=True)
     except OSError as bad:
         result = _job_failed_result(start, f'cannot start job: {bad.strerror or bad}')
         result['seconds'] = max(0.0, float(clock()) - start)

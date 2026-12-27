@@ -84,7 +84,8 @@ others; no
 shell), `schedule` (`every 5 min`, `every 2 h`, `daily 05:00`; absent means only on request)
 and `timeout` seconds (1-3600). The service schedules the jobs, never runs one job twice at
 once, makes up a missed start after sleep once, kills the whole process group at the timeout
-and runs at low priority. The child gets a clean environment without any token.
+and runs at low priority. The child starts in HOME and gets a clean environment without any
+token.
 
 `job_store` is the only reader and writer of `~/.local/state/clacoto/jobs.json` (0600, folder
 0700, side lock, atomic replace), keyed by owner and job name; `job_validate` checks the
@@ -129,12 +130,12 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cd691a72
+page          d78d3687
 api_handlers  9a7c6082  unverified
 api_outbox    c71f5358  unverified
 api_routes    76d67083  unverified
 api_server    ba239a36  unverified
-job_runner    13e5d129  unverified
+job_runner    9979086d  unverified
 job_schedule  0597ec96  unverified
 job_scheduler a67f445b  unverified
 job_stats     9b54e4d8  unverified
