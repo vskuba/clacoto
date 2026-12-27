@@ -1,0 +1,51 @@
+# The job layer: one store owns jobs.json, one validator and schedule parser prepare a job, one
+# scheduler decides whose turn it is, and one runner executes it.
+store_job:
+  description: The repository of scheduled jobs and their last runs, jobs.json under a lock
+  files: "src/clacoto/job_/job_store.py"
+  code:
+    contain: ["def job_store_path() -> Path:",
+              "def job_store_read(target=None) -> dict:",
+              "def job_store_write(target, records: dict) -> None:",
+              "def job_store_update(change, target=None):"]
+
+
+job_schedule_parser:
+  description: The schedule parser, it reads the three forms and computes the next start
+  files: "src/clacoto/job_/job_schedule.py"
+  code:
+    contain: ["def job_schedule_parse(schedule) -> dict | None:",
+              "def job_schedule_next(schedule, after: float) -> float | None:",
+              "def job_schedule_after_due(schedule, due: float, now: float) -> float | None:"]
+
+
+job_validate_definition:
+  description: The job validator, it turns a create or update body into the stored definition
+  files: "src/clacoto/job_/job_validate.py"
+  code:
+    contain: ["JOB_FIELDS = frozenset(*", "def job_validate_definition(data, owner: str, existing: dict | None = None,"]
+
+
+job_scheduler_clock:
+  description: The scheduler, it takes due jobs oldest first and keeps at most two running
+  files: "src/clacoto/job_/job_scheduler.py"
+  code:
+    contain: ["JOB_SCHEDULER_RUNS_MAX = 2", "class JobScheduler:", "def tick(self) -> list:"]
+
+
+job_runner_execute:
+  description: The runner, it executes one job in its own process group and parses its answer
+  files: "src/clacoto/job_/job_runner.py"
+  code:
+    contain: ["JOB_OUTPUT_MAX_BYTES = 256 * 1024", "def job_runner_execute(job: dict, now=None) -> dict:",
+              "def job_runner_parse_answer(output: bytes) -> dict:"]
+
+
+job_store_owner:
+  description: Nobody but the job store names the jobs.json file, all others ask the store
+  files: "src/clacoto/**/*.py"
+  except:
+    - "**/*_test.py"
+    - "src/clacoto/job_/job_store.py"
+  anywhere:
+    not_contain: ["*'jobs.json'*", '*"jobs.json"*']

@@ -1,0 +1,43 @@
+# The API layer: one route table names a right and a handler for every protected route, the
+# dispatch runs the token filter first, and the listener binds loopback only.
+api_route_table:
+  description: The route table, every protected route names its right and handler
+  files: "src/clacoto/api_/api_routes.py"
+  code:
+    contain: ["API_ROUTES = (", "def api_routes_validate(routes=None) -> None:",
+              "def api_routes_resolve(method, path, routes=None) -> dict:"]
+
+
+api_request_gate:
+  description: The API dispatch, it runs the token filter before a route can be called
+  files: "src/clacoto/api_/api_server.py"
+  code:
+    contain: ["def _api_dispatch_inner(self, method: str) -> None:", "*token_filter_check(*"]
+
+
+api_outbox_drain:
+  description: The service drain, it sends each queued outbox file through the event store once
+  files: "src/clacoto/api_/api_outbox.py"
+  code:
+    contain: ["def api_outbox_deliver(*", "def api_outbox_start(context):",
+              "API_OUTBOX_POLL_S = 0.5"]
+
+
+api_loopback_host:
+  description: The API listen host is 127.0.0.1, never a public or wildcard address
+  files: "src/clacoto/api_/api_server.py"
+  anywhere:
+    contain: ["API_HOST = '127.0.0.1'"]
+    not_contain: ["*'0.0.0.0'*", '*"0.0.0.0"*', "*'::'*", '*"::"*']
+
+
+api_loopback_only:
+  description: No API module binds another listener; the server class is the one loopback listener
+  files: "src/clacoto/api_/**/*.py"
+  except:
+    - "**/*_test.py"
+  code:
+    not_contain: ["*.bind((*", "*ThreadingHTTPServer((*", "*HTTPServer((*"]
+  anywhere:
+    not_contain: ["*'0.0.0.0'*", '*"0.0.0.0"*', "*'::'*", '*"::"*"',
+                  "*gethostname(*", "*getaddrinfo(*"]

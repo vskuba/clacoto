@@ -1,0 +1,27 @@
+# The event outbox: one event store writes event.note rows, one outbox repository keeps queued
+# notes as files, and the API drain replays them through the same store.
+store_event:
+  description: The repository of event.note rows, dedupe by id and one append to the journal
+  files: "src/clacoto/event_/event_store.py"
+  code:
+    contain: ["def event_store_add(*", "def event_store_known_ids(journal_path='') -> set:"]
+
+
+store_event_outbox:
+  description: The repository of undelivered event notes, one 0600 JSON file per event id
+  files: "src/clacoto/event_/event_outbox.py"
+  code:
+    contain: ["def event_outbox_dir() -> Path:",
+              "def event_outbox_write(fields: dict, source: str, folder=None) -> str:",
+              "def event_outbox_pending(folder=None) -> list:"]
+
+
+event_store_owner:
+  description: Nobody but the event store writes an event.note row into the journal
+  files: "src/clacoto/**/*.py"
+  except:
+    - "**/*_test.py"
+    - "src/clacoto/event_/event_store.py"
+  anywhere:
+    not_contain: ["*clacoto_journal_append('event.note'*", '*clacoto_journal_append("event.note"*',
+                  "*clacoto_journal_append(kind='event.note'*", '*clacoto_journal_append(kind="event.note"*']

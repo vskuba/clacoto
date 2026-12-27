@@ -1,0 +1,35 @@
+# The token layer: one store owns tokens.json, one rights table is the registry, one filter gates
+# every API route.
+store_token:
+  description: The repository of the API tokens, their SHA-256 hashes, rights and use times under a lock
+  files: "src/clacoto/token_/token_store.py"
+  code:
+    contain: ["def token_store_path() -> Path:",
+              "def token_store_read(target=None) -> dict:",
+              "def token_store_write(target, tokens: dict) -> None:",
+              "def token_store_update(target, change):"]
+
+
+api_rights_registry:
+  description: The rights registry, every right the API checks is one row of the table
+  files: "src/clacoto/token_/token_right.py"
+  code:
+    contain: ["TOKEN_RIGHT_ROWS = (", "def token_right_check(right) -> bool:"]
+
+
+api_request_filter:
+  description: The token filter, it turns a bearer token and a right into the owner or one refusal
+  files: "src/clacoto/token_/token_filter.py"
+  code:
+    contain: ["TOKEN_FILTER_KNOWN_MAX = 60", "def token_filter_check(*",
+              "def token_filter_bearer(headers) -> str:"]
+
+
+token_store_owner:
+  description: Nobody but the token store names the tokens.json file, all others ask the store
+  files: "src/clacoto/**/*.py"
+  except:
+    - "**/*_test.py"
+    - "src/clacoto/token_/token_store.py"
+  anywhere:
+    not_contain: ["*'tokens.json'*", '*"tokens.json"*']

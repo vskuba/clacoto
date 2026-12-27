@@ -86,6 +86,42 @@ stores:
     - store_recipe
     - store_usage
     - store_find
+    - store_token
+    - store_job
+    - store_event
+    - store_event_outbox
+
+api_registry:
+  description: The API's one rights table and one route table; every protected route names a right from the table
+  kind: registry
+  patterns:
+    - api_rights_registry
+    - api_route_table
+
+token_filter:
+  description: One token filter runs before every API route and refuses a missing, unknown or unentitled token
+  kind: intercepting_filter
+  patterns:
+    - api_request_gate
+    - api_request_filter
+
+jobs:
+  description: Jobs are stored once, due ones wait until a slot is free, and one runner executes each
+  kind: scheduler
+  patterns:
+    - store_job
+    - job_schedule_parser
+    - job_validate_definition
+    - job_scheduler_clock
+    - job_runner_execute
+
+event_outbox:
+  description: A page event waits as one file in the outbox while the service is down and the service drains it once
+  kind: transactional_outbox
+  patterns:
+    - store_event
+    - store_event_outbox
+    - api_outbox_drain
 
 creation_loop:
   description: A need goes from the first search to a new tool through states kept between sessions

@@ -13,4 +13,8 @@ import:
   - other.yaml
   - stats.yaml
   - store.yaml
+  - token.yaml
+  - api.yaml
+  - job.yaml
+  - outbox.yaml
   - loop.yaml
