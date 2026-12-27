@@ -57,7 +57,7 @@ StateChangeTimestamp=@1700000100
          'since': 1700000100.0},
     ]
     assert zeta == {'id': 'zeta-addon', 'version': '2.0.0', 'released': None,
-                    'checked': NOW, 'services': []}
+                    'checked': NOW, 'services': [], 'releases': []}
     assert len(calls) == 1
     argv, kwargs = calls[0]
     assert argv[:3] == ['systemctl', '--user', 'show']
@@ -126,6 +126,7 @@ def test_first_live_switch_of_the_installed_version_wins(tmp_path, monkeypatch):
         _release_row(50.0, 'alpha-addon', '1.2.3', 'failed'),
         _release_row(100.5, 'alpha-addon', '1.2.3', 'live'),
         _release_row(200.25, 'alpha-addon', '1.2.3', 'live'),
+        _release_row(20.0, 'alpha-addon', '1.2.2', 'live'),
         _release_row(250.0, 'alpha-addon', '9.9.9', 'live'),
         _release_row(300.0, 'alpha-addon', '1.2.3', 'failed'),
         _release_row(350.0, 'beta-addon', '1.2.3', 'live'),
@@ -135,6 +136,8 @@ def test_first_live_switch_of_the_installed_version_wins(tmp_path, monkeypatch):
     plugin = tool_stats_plugins_collect(
         now=NOW, journal_path=str(journal))[0]
     assert plugin['released'] == 100.5
+    assert plugin['releases'] == [{'version': '9.9.9', 't': 250.0}, {'version': '1.2.3', 't': 100.5},
+                                  {'version': '1.2.2', 't': 20.0}]
 
 
 def test_core_and_libraries_are_not_addons(tmp_path, monkeypatch):

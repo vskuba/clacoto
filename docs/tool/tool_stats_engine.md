@@ -51,7 +51,8 @@ The model is `{version, meta, days, hours, sections}`. `meta` carries title/proj
 `mode` (`live` or `static`), the initial `interval` and the `projects` filter options; `meta.plugins`
 names every installed add-on distribution (the `clacoto.extensions` entry-point group) sorted by
 `id`, each with `version`, `released` (the unix second that exact version first became live, or
-null), `checked` (unix seconds when the services were asked) and `services` (`name`, `kind` =
+null), `checked` (unix seconds when the services were asked), `releases` (every version the journal remembers
+going live, `version` and `t`, newest first) and `services` (`name`, `kind` =
 service/timer, `state` = running/waiting/stopped/failed/unknown, `since` = unix seconds of the
 last state change or null). The service records come from `clacoto.services`; all declared units
 are asked in one `systemctl --user show` call with a five-second ceiling and a machine without
@@ -130,7 +131,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_stats_r
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7abd5ddd
+page          af0d8f7d
 tool_stats_base 99baa6e6
-tool_stats_plugins 5934847b
+tool_stats_plugins 15f61fa2
 -->

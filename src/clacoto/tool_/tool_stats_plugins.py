@@ -34,9 +34,10 @@ def tool_stats_plugins_collect(now: float = 0.0, journal_path: str = '', runner=
         runner: a replacement for `subprocess.run` of the one systemd poll, for tests.
 
     Returns:
-        list[dict]: `{id, version, released, checked, services}`; `released` is the unix second
-        the installed version first became live, or None; each service is `{name, kind, state,
-        since}`, state one of running/waiting/stopped/failed/unknown.
+        list[dict]: `{id, version, released, checked, services, releases}`; `released` is the unix
+        second the installed version first became live, or None; each service is `{name, kind,
+        state, since}`, state one of running/waiting/stopped/failed/unknown; `releases` are
+        `{version, t}`, newest first: every version the journal remembers going live.
     """
     from clacoto_tools.systemd_.systemd_service_record import systemd_service_record_discover
     from clacoto_tools.systemd_.systemd_status import systemd_status_units_get
@@ -53,7 +54,10 @@ def tool_stats_plugins_collect(now: float = 0.0, journal_path: str = '', runner=
     return [{'id': addon['id'], 'version': addon['version'],
              'released': released.get((addon['id'], addon['version'])), 'checked': now,
              'services': [{'name': name, 'kind': kind, **_plugins_state(states[f'{name}.{kind}'])}
-                          for name, kind in units[addon['id']]]}
+                          for name, kind in units[addon['id']]],
+             'releases': [{'version': version, 't': t} for t, version in sorted(
+                 ((t, version) for (package, version), t in released.items() if package == addon['id']),
+                 reverse=True)]}
             for addon in addons]
 
 
