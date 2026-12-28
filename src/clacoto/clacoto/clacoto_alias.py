@@ -186,6 +186,10 @@ class DeprecatedAlias(NamedTuple):
 # The static rows: everything that is not an env rename (config_env.replaces) and not a
 # clacoto_path table entry (derived by reference). Ordered by kind, then old name.
 CLACOTO_ALIASES = (
+    DeprecatedAlias('hook_badge', 'hook_event_badge', 'function',
+                    'hook_/hook_event.py:216', '2026-12-28', '2027-06-15',
+                    'the frozen short name of the badge reader; the implementation keeps the '
+                    'file prefix'),
     # — functions / objects: the moved layout resolver (project.py, the core/tools split) —
     DeprecatedAlias('project_root', 'config_root_project_root', 'function',
                     'project/project.py:73', '2026-12-16', '2027-06-15',

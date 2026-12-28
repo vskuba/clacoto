@@ -8,7 +8,7 @@ Search: old names still answered, alias rows by kind, deprecated name removal da
 
 ## 1. How to read the table
 
-The layer answers to 122 deprecated aliases. A row records the old name, its
+The layer answers to 123 deprecated aliases. A row records the old name, its
 canonical replacement, where the old name still lives, the date the rename landed
 (`since`), and the date past which it may be removed (`remove_after`). Every row carries a
 date, and a past date is a wall: the precheck `alias` check and `code_lint` `alias_use`
@@ -66,6 +66,7 @@ sweep, one quiet window of the usage journal — never a calendar alone.
 | `email_latin` | `email_address_latin` | function | `email_/email_address.py:196` | 2026-12-17 | 2027-01-15 | no reader of the old name anywhere (2026-12-19); the twins stay with the fold |
 | `email_local` | `email_address_local` | function | `email_/email_address.py:195` | 2026-12-17 | 2027-06-15 | a consumer imports it via email_.email_; the name goes with that fold |
 | `email_make` | `email_address_from_name` | function | `email_/email_address.py:194` | 2026-12-17 | 2027-06-15 | a consumer imports it via email_.email_; the name goes with that fold |
+| `hook_badge` | `hook_event_badge` | function | `hook_/hook_event.py:216` | 2026-12-28 | 2027-06-15 | the frozen short name of the badge reader; the implementation keeps the file prefix |
 | `mysql_seed_split` | `sql_split_statements` | function | `mysql_/mysql_seed.py:96` | 2026-10-05 | 2027-03-15 | a door: no code caller outside clacoto and no hit for the name in the usage journal (checked 2026-12-19); the removal day re-runs `cct stats` for a quiet window |
 | `project_layer_checkout` | `config_root_layer_checkout` | function | `project/project.py:76` | 2026-12-16 | 2027-01-15 | no reader anywhere (scan of the six repos and the siblings, 2026-12-19) |
 | `project_layer_up` | `config_root_layer_up` | function | `project/project.py:75` | 2026-12-16 | 2027-01-15 | no reader anywhere (scan of the six repos and the siblings, 2026-12-19) |

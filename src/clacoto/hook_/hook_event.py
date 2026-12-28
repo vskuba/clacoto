@@ -4,7 +4,7 @@ Search: hook event catalogue, hook_event_outcome, hook_badge, hook events outcom
 Documentation: widget
 
 The event names and the outcome ids are the reference's own words
-(`~/.dsh/reports/claude-hooks/hooks-reference.md`): an outcome is one answer a
+(the reference hook lifecycle table): an outcome is one answer a
 hook can give at that event, in the order the owner set. `when` is one short
 own-words line, at most 60 characters. `hook_event_outcome` reads an answer —
 flat or under `hookSpecificOutput`, with an exit code when the dispatcher
@@ -140,9 +140,11 @@ _BLOCKING_EXIT_EVENTS = frozenset((
     'ConfigChange', 'PostToolBatch', 'PreCompact', 'PreModelSwitch', 'Elicitation',
     'ElicitationResult', 'WorktreeCreate', 'WorktreeRemove'))
 
-
 def hook_event(name: str) -> HookEvent | None:
-    """The catalogue record of one event, or None when the name is unknown."""
+    """The catalogue record of one event, or None when the name is unknown.
+
+    Search: hook event by name, catalogue record lookup.
+    """
     for one in HOOK_EVENTS:
         if one.name == str(name or ''):
             return one
@@ -150,7 +152,10 @@ def hook_event(name: str) -> HookEvent | None:
 
 
 def hook_event_outcomes(name: str) -> tuple:
-    """The outcome ids of one event in order; () when the event is unknown."""
+    """The outcome ids of one event in order; () when the event is unknown.
+
+    Search: outcomes of one hook event, outcome list by event.
+    """
     record = hook_event(name)
     return record.outcomes if record else ()
 
@@ -177,6 +182,245 @@ def hook_event_outcome(event: str, answer) -> str:
         return _hook_event_outcome_generic(answer)
     outcome = _hook_event_outcome_for(record, answer)
     return outcome or _hook_event_fallback(record, answer)
+
+
+def hook_event_badge(event: str, outcome: str) -> dict:
+    """The badge in force for one outcome: `{'word': ..., 'colour': ...}`.
+
+    Search: hook badge by outcome, start badge, hooks.badges override.
+
+    The start set is by outcome, with one exception: `decision: block` on
+    `PostToolUse` and `PostToolUseFailure` stops nothing, so it tells the
+    agent. `hooks.badges` overrides word and colour per event and outcome; a
+    broken entry is ignored and the start badge shows. An unknown outcome
+    shows the `no answer` badge.
+    """
+    word, colour = _hook_event_start_badge(str(event or ''), str(outcome or ''))
+    override = _hook_event_badges_setting().get(str(event or ''), {})
+    if isinstance(override, dict):
+        entry = override.get(str(outcome or ''))
+        if isinstance(entry, dict):
+            if 'word' in entry and not _hook_event_badge_word_ok(entry.get('word')):
+                start = _hook_event_start_badge(str(event or ''), str(outcome or ''))
+                return {'word': start[0], 'colour': start[1]}
+            if 'colour' in entry and entry.get('colour') not in HOOK_BADGE_COLOUR_NAMES:
+                start = _hook_event_start_badge(str(event or ''), str(outcome or ''))
+                return {'word': start[0], 'colour': start[1]}
+            if 'word' in entry:
+                word = str(entry['word'])
+            if 'colour' in entry:
+                colour = str(entry['colour'])
+    return {'word': word, 'colour': colour}
+
+
+hook_badge = hook_event_badge
+
+
+def hook_event_own_badge(event: str, badge_id: str) -> tuple:
+    """The badge of an own-badge hook: (word, colour), from `hooks.badges` or the start.
+
+    Search: own hook badge, recipe_show badge, loop badge.
+
+    The own badges are declared in the hook record (`badges=`) and mirrored
+    in `HOOK_OWN_BADGE_DEFAULTS`; `hooks.badges` rewords them under the
+    badge id (for example `{"PostToolUse": {"confident": {...}}}`).
+    Unknown event or id gives ('', '').
+    """
+    default = HOOK_OWN_BADGE_DEFAULTS.get(str(event or ''), {}).get(str(badge_id or ''))
+    if not default:
+        return '', ''
+    word, colour = default
+    entry = _hook_event_badges_setting().get(str(event or ''), {})
+    if isinstance(entry, dict):
+        one = entry.get(str(badge_id or ''))
+        if isinstance(one, dict):
+            if 'word' in one and _hook_event_badge_word_ok(one.get('word')):
+                word = str(one['word'])
+            if one.get('colour') in HOOK_BADGE_COLOUR_NAMES:
+                colour = str(one['colour'])
+    return word, colour
+
+
+def hook_event_own_badge_is_off(hook: str, event: str, badge_id: str) -> bool:
+    """Whether one own badge is switched off in `hooks.outcomes_off`.
+
+    Search: own badge switched off, outcomes_off own badge.
+    """
+    return (str(hook or ''), str(event or ''), str(badge_id or '')) in hook_event_outcomes_off()
+
+
+def hook_event_outcomes_off() -> set:
+    """The `(hook, event, outcome)` triples of `hooks.outcomes_off`; empty when unreadable.
+
+    Search: outcomes off set, per outcome switch, hooks.outcomes_off reader.
+
+    Read the way `hooks.widgets_on` is read — the same store, one
+    `config_setting_get` call. Entries are objects; a malformed entry is
+    ignored, never an error.
+    """
+    try:
+        from clacoto_tools.config_.config_setting import config_setting_get
+        value = config_setting_get('hooks.outcomes_off')
+    except Exception:                                         # noqa: BLE001 — the declared default
+        return set()
+    if not isinstance(value, (list, tuple)):
+        return set()
+    out = set()
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        hook, event, outcome = entry.get('hook'), entry.get('event'), entry.get('outcome')
+        if isinstance(hook, str) and isinstance(event, str) and isinstance(outcome, str) \
+                and hook and event and outcome:
+            out.add((hook, event, outcome))
+    return out
+
+
+def hook_event_outcome_is_off(hook: str, event: str, outcome: str) -> bool:
+    """Whether one hook's outcome prints nothing in `hooks.outcomes_off`.
+
+    Search: outcome prints nothing, outcomes_off check.
+    """
+    return (str(hook or ''), str(event or ''), str(outcome or '')) in hook_event_outcomes_off()
+
+
+def hook_event_badges_error(value, all_values=None) -> str:
+    """Why a `hooks.badges` value is refused, or '' when every entry is well formed.
+
+    Search: validate hooks.badges, badge word validation, hooks.badges schema.
+    """
+    if isinstance(value, str):
+        import json
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return 'hooks.badges must be a JSON object'
+    if not isinstance(value, dict):
+        return 'hooks.badges must be a JSON object of event to outcome to badge'
+    for event, per_event in value.items():
+        if not isinstance(event, str) or hook_event(event) is None:
+            return f'{event!r}: unknown hook event, expected one of the catalogue events'
+        if not isinstance(per_event, dict):
+            return f'{event}: an object of outcome to badge expected'
+        allowed = set(hook_event(event).outcomes) | set(HOOK_OWN_BADGE_DEFAULTS.get(event, {}))
+        for outcome, entry in per_event.items():
+            where = f'{event}/{outcome}'
+            if outcome not in allowed:
+                return f'{where}: unknown outcome of {event}'
+            if not isinstance(entry, dict) or not entry:
+                return f'{where}: a badge object with word and/or colour expected'
+            for key in entry:
+                if key not in ('word', 'colour'):
+                    return f'{where}: unknown badge key {key!r}, expected word or colour'
+            if 'word' in entry and not _hook_event_badge_word_ok(entry.get('word')):
+                return (f'{where}: word must be 1-16 capital letters, digits or '
+                        f'spaces, got {entry.get("word")!r}')
+            if 'colour' in entry and entry.get('colour') not in HOOK_BADGE_COLOUR_NAMES:
+                return (f'{where}: colour must be one of '
+                        f'{", ".join(HOOK_BADGE_COLOUR_NAMES)}, got {entry.get("colour")!r}')
+    return ''
+
+
+def hook_event_outcomes_off_error(value, all_values=None) -> str:
+    """Why a `hooks.outcomes_off` value is refused, or '' when every entry is well formed.
+
+    Search: validate hooks.outcomes_off, outcomes_off schema.
+    """
+    if isinstance(value, str):
+        import json
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return 'hooks.outcomes_off must be a JSON array'
+    if not isinstance(value, list):
+        return 'hooks.outcomes_off must be a JSON array of hook/event/outcome objects'
+    for index, entry in enumerate(value):
+        where = f'entry {index + 1}'
+        if not isinstance(entry, dict):
+            return f'{where}: an object with hook, event and outcome expected'
+        for key in entry:
+            if key not in ('hook', 'event', 'outcome'):
+                return f'{where}: unknown key {key!r}, expected hook, event or outcome'
+        hook, event, outcome = entry.get('hook'), entry.get('event'), entry.get('outcome')
+        if not isinstance(hook, str) or not hook or '/' not in hook:
+            return f'{where}: hook must be written as package/name, got {hook!r}'
+        if not isinstance(event, str) or hook_event(event) is None:
+            return f'{where}: unknown hook event {event!r}'
+        allowed = set(hook_event(event).outcomes) | set(HOOK_OWN_BADGE_DEFAULTS.get(event, {}))
+        if outcome not in allowed:
+            return f'{where}: unknown outcome {outcome!r} of {event}'
+    return ''
+
+
+def clacoto_hook_events() -> dict:
+    """Every event with its `when`, outcomes and badges in force, hooks, and own badges.
+
+    Search: hook events API, clacoto_hook_events, events outcomes badges page.
+
+    Returns:
+        dict: `events` — one row per catalogue event with `name`, `when`,
+            `outcomes` (one row per outcome: `id`, `badge` in force, `own`
+            when the person changed it) and `hooks` (the registered hooks
+            answering the event); `hooks` — one row per registered hook with
+            the outcomes seen in its approved looks, by event; `own` — the
+            own badges of `recipe_show` and `loop`, with the badge in force
+            and `own` when the person changed it.
+    """
+    try:
+        from clacoto.hook_.hook_record import hook_record_discover
+    except ImportError:
+        records = []
+    else:
+        try:
+            records = (hook_record_discover() or {}).get('records') or []
+        except Exception:                                     # noqa: BLE001 — the page stays useful
+            records = []
+    rows = []
+    for record in records:
+        rows.append({
+            'package': str(_hook_event_record_value(record, 'package') or '')
+            .split('.')[0].replace('_', '-'),
+            'name': str(_hook_event_record_value(record, 'name') or ''),
+            'events': tuple(_hook_event_record_value(record, 'events') or ()),
+            'kind': str(_hook_event_record_value(record, 'kind') or ''),
+            'badges': tuple(_hook_event_record_value(record, 'badges') or ()),
+            'widget_on': bool(_hook_event_record_value(record, 'widget_on')),
+            'does': str(_hook_event_record_value(record, 'does') or ''),
+        })
+    rows = [row for row in rows if row['package'] and row['name']]
+    badges_setting = _hook_event_badges_setting()
+    events = []
+    for one in HOOK_EVENTS:
+        outcome_rows = []
+        for outcome in one.outcomes:
+            override = badges_setting.get(one.name, {})
+            outcome_rows.append({
+                'id': outcome,
+                'badge': hook_event_badge(one.name, outcome),
+                'own': isinstance(override, dict) and outcome in override,
+            })
+        events.append({
+            'name': one.name,
+            'when': one.when,
+            'outcomes': outcome_rows,
+            'hooks': [{'package': row['package'], 'name': row['name']}
+                      for row in rows if one.name in row['events']],
+        })
+    own = []
+    for row in rows:
+        for event in row['events']:
+            for badge in row['badges']:
+                if not (isinstance(badge, (list, tuple)) and len(badge) == 3):
+                    continue
+                badge_id, word, colour = (str(badge[0]), str(badge[1]), str(badge[2]))
+                override = badges_setting.get(event, {})
+                own.append({
+                    'package': row['package'], 'name': row['name'], 'event': event,
+                    'id': badge_id,
+                    'badge': {'word': word, 'colour': colour},
+                    'own': isinstance(override, dict) and badge_id in override,
+                })
+    return {'events': events, 'hooks': _hook_event_hooks_seen(rows), 'own': own}
 
 
 def _hook_event_outcome_for(record: HookEvent, answer: dict) -> str:
@@ -371,35 +615,6 @@ def _hook_event_failed(answer: dict) -> bool:
     return code is not None and code != 0
 
 
-def hook_badge(event: str, outcome: str) -> dict:
-    """The badge in force for one outcome: `{'word': ..., 'colour': ...}`.
-
-    Search: hook badge by outcome, start badge, hooks.badges override.
-
-    The start set is by outcome, with one exception: `decision: block` on
-    `PostToolUse` and `PostToolUseFailure` stops nothing, so it tells the
-    agent. `hooks.badges` overrides word and colour per event and outcome; a
-    broken entry is ignored and the start badge shows. An unknown outcome
-    shows the `no answer` badge.
-    """
-    word, colour = _hook_event_start_badge(str(event or ''), str(outcome or ''))
-    override = _hook_event_badges_setting().get(str(event or ''), {})
-    if isinstance(override, dict):
-        entry = override.get(str(outcome or ''))
-        if isinstance(entry, dict):
-            if 'word' in entry and not _hook_event_badge_word_ok(entry.get('word')):
-                start = _hook_event_start_badge(str(event or ''), str(outcome or ''))
-                return {'word': start[0], 'colour': start[1]}
-            if 'colour' in entry and entry.get('colour') not in HOOK_BADGE_COLOUR_NAMES:
-                start = _hook_event_start_badge(str(event or ''), str(outcome or ''))
-                return {'word': start[0], 'colour': start[1]}
-            if 'word' in entry:
-                word = str(entry['word'])
-            if 'colour' in entry:
-                colour = str(entry['colour'])
-    return {'word': word, 'colour': colour}
-
-
 def _hook_event_start_badge(event: str, outcome: str) -> tuple:
     """The start (word, colour) of an outcome; the `no answer` badge when unknown."""
     if outcome in ('permissionDecision: deny', 'behavior: deny', 'action: decline',
@@ -424,68 +639,6 @@ def _hook_event_start_badge(event: str, outcome: str) -> tuple:
     return 'SAVED', 'green'
 
 
-def hook_event_own_badge(event: str, badge_id: str) -> tuple:
-    """The badge of an own-badge hook: (word, colour), from `hooks.badges` or the start.
-
-    Search: own hook badge, recipe_show badge, loop badge.
-
-    The own badges are declared in the hook record (`badges=`) and mirrored
-    in `HOOK_OWN_BADGE_DEFAULTS`; `hooks.badges` rewords them under the
-    badge id (for example `{"PostToolUse": {"confident": {...}}}`).
-    Unknown event or id gives ('', '').
-    """
-    default = HOOK_OWN_BADGE_DEFAULTS.get(str(event or ''), {}).get(str(badge_id or ''))
-    if not default:
-        return '', ''
-    word, colour = default
-    entry = _hook_event_badges_setting().get(str(event or ''), {})
-    if isinstance(entry, dict):
-        one = entry.get(str(badge_id or ''))
-        if isinstance(one, dict):
-            if 'word' in one and _hook_event_badge_word_ok(one.get('word')):
-                word = str(one['word'])
-            if one.get('colour') in HOOK_BADGE_COLOUR_NAMES:
-                colour = str(one['colour'])
-    return word, colour
-
-
-def hook_event_own_badge_is_off(hook: str, event: str, badge_id: str) -> bool:
-    """Whether one own badge is switched off in `hooks.outcomes_off`."""
-    return (str(hook or ''), str(event or ''), str(badge_id or '')) in hook_event_outcomes_off()
-
-
-def hook_event_outcomes_off() -> set:
-    """The `(hook, event, outcome)` triples of `hooks.outcomes_off`; empty when unreadable.
-
-    Search: outcomes off set, per outcome switch, hooks.outcomes_off reader.
-
-    Read the way `hooks.widgets_on` is read — the same store, one
-    `config_setting_get` call. Entries are objects; a malformed entry is
-    ignored, never an error.
-    """
-    try:
-        from clacoto_tools.config_.config_setting import config_setting_get
-        value = config_setting_get('hooks.outcomes_off')
-    except Exception:                                         # noqa: BLE001 — the declared default
-        return set()
-    if not isinstance(value, (list, tuple)):
-        return set()
-    out = set()
-    for entry in value:
-        if not isinstance(entry, dict):
-            continue
-        hook, event, outcome = entry.get('hook'), entry.get('event'), entry.get('outcome')
-        if isinstance(hook, str) and isinstance(event, str) and isinstance(outcome, str) \
-                and hook and event and outcome:
-            out.add((hook, event, outcome))
-    return out
-
-
-def hook_event_outcome_is_off(hook: str, event: str, outcome: str) -> bool:
-    """Whether one hook's outcome prints nothing in `hooks.outcomes_off`."""
-    return (str(hook or ''), str(event or ''), str(outcome or '')) in hook_event_outcomes_off()
-
-
 def _hook_event_badges_setting() -> dict:
     """The `hooks.badges` dict as stored; {} when unreadable or not a dict."""
     try:
@@ -499,145 +652,6 @@ def _hook_event_badges_setting() -> dict:
 def _hook_event_badge_word_ok(word) -> bool:
     """A badge word: 1–16 characters, capital letters, digits or spaces."""
     return isinstance(word, str) and bool(_BADGE_WORD_RE.match(word)) and bool(word.strip())
-
-
-def hook_event_badges_error(value, all_values=None) -> str:
-    """Why a `hooks.badges` value is refused, or '' when every entry is well formed.
-
-    Search: validate hooks.badges, badge word validation, hooks.badges schema.
-    """
-    if isinstance(value, str):
-        import json
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return 'hooks.badges must be a JSON object'
-    if not isinstance(value, dict):
-        return 'hooks.badges must be a JSON object of event to outcome to badge'
-    for event, per_event in value.items():
-        if not isinstance(event, str) or hook_event(event) is None:
-            return f'{event!r}: unknown hook event, expected one of the catalogue events'
-        if not isinstance(per_event, dict):
-            return f'{event}: an object of outcome to badge expected'
-        allowed = set(hook_event(event).outcomes) | set(HOOK_OWN_BADGE_DEFAULTS.get(event, {}))
-        for outcome, entry in per_event.items():
-            where = f'{event}/{outcome}'
-            if outcome not in allowed:
-                return f'{where}: unknown outcome of {event}'
-            if not isinstance(entry, dict) or not entry:
-                return f'{where}: a badge object with word and/or colour expected'
-            for key in entry:
-                if key not in ('word', 'colour'):
-                    return f'{where}: unknown badge key {key!r}, expected word or colour'
-            if 'word' in entry and not _hook_event_badge_word_ok(entry.get('word')):
-                return (f'{where}: word must be 1-16 capital letters, digits or '
-                        f'spaces, got {entry.get("word")!r}')
-            if 'colour' in entry and entry.get('colour') not in HOOK_BADGE_COLOUR_NAMES:
-                return (f'{where}: colour must be one of '
-                        f'{", ".join(HOOK_BADGE_COLOUR_NAMES)}, got {entry.get("colour")!r}')
-    return ''
-
-
-def hook_event_outcomes_off_error(value, all_values=None) -> str:
-    """Why a `hooks.outcomes_off` value is refused, or '' when every entry is well formed.
-
-    Search: validate hooks.outcomes_off, outcomes_off schema.
-    """
-    if isinstance(value, str):
-        import json
-        try:
-            value = json.loads(value)
-        except ValueError:
-            return 'hooks.outcomes_off must be a JSON array'
-    if not isinstance(value, list):
-        return 'hooks.outcomes_off must be a JSON array of hook/event/outcome objects'
-    for index, entry in enumerate(value):
-        where = f'entry {index + 1}'
-        if not isinstance(entry, dict):
-            return f'{where}: an object with hook, event and outcome expected'
-        for key in entry:
-            if key not in ('hook', 'event', 'outcome'):
-                return f'{where}: unknown key {key!r}, expected hook, event or outcome'
-        hook, event, outcome = entry.get('hook'), entry.get('event'), entry.get('outcome')
-        if not isinstance(hook, str) or not hook or '/' not in hook:
-            return f'{where}: hook must be written as package/name, got {hook!r}'
-        if not isinstance(event, str) or hook_event(event) is None:
-            return f'{where}: unknown hook event {event!r}'
-        allowed = set(hook_event(event).outcomes) | set(HOOK_OWN_BADGE_DEFAULTS.get(event, {}))
-        if outcome not in allowed:
-            return f'{where}: unknown outcome {outcome!r} of {event}'
-    return ''
-
-
-def clacoto_hook_events() -> dict:
-    """Every event with its `when`, outcomes and badges in force, hooks, and own badges.
-
-    Search: hook events API, clacoto_hook_events, events outcomes badges page.
-
-    Returns:
-        dict: `events` — one row per catalogue event with `name`, `when`,
-            `outcomes` (one row per outcome: `id`, `badge` in force, `own`
-            when the person changed it) and `hooks` (the registered hooks
-            answering the event); `hooks` — one row per registered hook with
-            the outcomes seen in its approved looks, by event; `own` — the
-            own badges of `recipe_show` and `loop`, with the badge in force
-            and `own` when the person changed it.
-    """
-    try:
-        from clacoto.hook_.hook_record import hook_record_discover
-    except ImportError:
-        records = []
-    else:
-        try:
-            records = (hook_record_discover() or {}).get('records') or []
-        except Exception:                                     # noqa: BLE001 — the page stays useful
-            records = []
-    rows = []
-    for record in records:
-        rows.append({
-            'package': str(_hook_event_record_value(record, 'package') or '')
-            .split('.')[0].replace('_', '-'),
-            'name': str(_hook_event_record_value(record, 'name') or ''),
-            'events': tuple(_hook_event_record_value(record, 'events') or ()),
-            'kind': str(_hook_event_record_value(record, 'kind') or ''),
-            'badges': tuple(_hook_event_record_value(record, 'badges') or ()),
-            'widget_on': bool(_hook_event_record_value(record, 'widget_on')),
-            'does': str(_hook_event_record_value(record, 'does') or ''),
-        })
-    rows = [row for row in rows if row['package'] and row['name']]
-    badges_setting = _hook_event_badges_setting()
-    events = []
-    for one in HOOK_EVENTS:
-        outcome_rows = []
-        for outcome in one.outcomes:
-            override = badges_setting.get(one.name, {})
-            outcome_rows.append({
-                'id': outcome,
-                'badge': hook_badge(one.name, outcome),
-                'own': isinstance(override, dict) and outcome in override,
-            })
-        events.append({
-            'name': one.name,
-            'when': one.when,
-            'outcomes': outcome_rows,
-            'hooks': [{'package': row['package'], 'name': row['name']}
-                      for row in rows if one.name in row['events']],
-        })
-    own = []
-    for row in rows:
-        for event in row['events']:
-            for badge in row['badges']:
-                if not (isinstance(badge, (list, tuple)) and len(badge) == 3):
-                    continue
-                badge_id, word, colour = (str(badge[0]), str(badge[1]), str(badge[2]))
-                override = badges_setting.get(event, {})
-                own.append({
-                    'package': row['package'], 'name': row['name'], 'event': event,
-                    'id': badge_id,
-                    'badge': {'word': word, 'colour': colour},
-                    'own': isinstance(override, dict) and badge_id in override,
-                })
-    return {'events': events, 'hooks': _hook_event_hooks_seen(rows), 'own': own}
 
 
 def _hook_event_hooks_seen(rows: list) -> list:

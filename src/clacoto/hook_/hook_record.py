@@ -125,31 +125,6 @@ class HookRecord:
             _validate_hook_package(self.name, self.package)
 
 
-def _validate_hook_badges(name: str, badges) -> tuple:
-    """The own badges of a hook: (badge id, word, colour) triples, in declaration order."""
-    if isinstance(badges, (list, tuple)):
-        out = []
-        for one in badges:
-            if not (isinstance(one, (list, tuple)) and len(one) == 3
-                    and all(isinstance(part, str) and part for part in one)):
-                raise ValueError(
-                    f"hook {name!r}: field 'badges' entries must be (id, word, colour) "
-                    f"triples, found {one!r}")
-            if one[1] != one[1].strip() or len(one[1]) > 16 or one[1] != one[1].upper():
-                raise ValueError(
-                    f"hook {name!r}: badge {one[0]!r} word must be 1-16 capital letters, "
-                    f"digits or spaces, found {one[1]!r}")
-            if one[2] not in ('pink', 'yellow', 'green', 'blue', 'violet', 'orange', 'gray'):
-                raise ValueError(
-                    f"hook {name!r}: badge {one[0]!r} colour must be one of pink, yellow, "
-                    f"green, blue, violet, orange, gray, found {one[2]!r}")
-            out.append((one[0], one[1], one[2]))
-        return tuple(out)
-    raise ValueError(
-        f"hook {name!r}: field 'badges' must be a tuple of (id, word, colour) triples, "
-        f"found {badges!r}")
-
-
 def hook_record_discover() -> dict:
     """Every hook record installed packages declare, with the packages that failed.
 
@@ -288,3 +263,30 @@ def _validate_hook_run(name: str, run) -> None:
             or not func.isidentifier():
         raise ValueError(
             f"hook {name!r}: field 'run' must be '<module>:<function>', found {run!r}")
+
+
+def _validate_hook_badges(name: str, badges) -> tuple:
+    """The own badges of a hook: (badge id, word, colour) triples, in declaration order."""
+    if isinstance(badges, (list, tuple)):
+        out = []
+        for one in badges:
+            if not (isinstance(one, (list, tuple)) and len(one) == 3
+                    and all(isinstance(part, str) and part for part in one)):
+                raise ValueError(
+                    f"hook {name!r}: field 'badges' entries must be (id, word, colour) "
+                    f"triples, found {one!r}")
+            if one[1] != one[1].strip() or len(one[1]) > 16 or one[1] != one[1].upper():
+                raise ValueError(
+                    f"hook {name!r}: badge {one[0]!r} word must be 1-16 capital letters, "
+                    f"digits or spaces, found {one[1]!r}")
+            if one[2] not in ('pink', 'yellow', 'green', 'blue', 'violet', 'orange', 'gray'):
+                raise ValueError(
+                    f"hook {name!r}: badge {one[0]!r} colour must be one of pink, yellow, "
+                    f"green, blue, violet, orange, gray, found {one[2]!r}")
+            out.append((one[0], one[1], one[2]))
+        return tuple(out)
+    raise ValueError(
+        f"hook {name!r}: field 'badges' must be a tuple of (id, word, colour) triples, "
+        f"found {badges!r}")
+
+

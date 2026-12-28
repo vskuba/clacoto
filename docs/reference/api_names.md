@@ -210,5 +210,5 @@ API level: **34**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          19ced92a
+page          f7f1bc8a
 -->

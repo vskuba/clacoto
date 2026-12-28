@@ -45,8 +45,8 @@ def hook_widget_common(name: str, kind: str, does: str, happened: str,
     """
     from clacoto.widget_.widget_message import widget_message
     if event and isinstance(answer, dict):
-        from clacoto.hook_.hook_event import hook_badge, hook_event_outcome
-        badge = hook_badge(event, hook_event_outcome(event, answer))
+        from clacoto.hook_.hook_event import hook_event_badge, hook_event_outcome
+        badge = hook_event_badge(event, hook_event_outcome(event, answer))
         word, colour = str(badge.get('word') or ''), str(badge.get('colour') or '')
         if word and colour:
             shown_name = str(name or '').upper().replace('_', ' ').replace('-', ' ').strip() or '?'
