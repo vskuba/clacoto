@@ -1126,7 +1126,7 @@ def _clacoto_hook_widget_message_put(answer: dict, message: str, new: str) -> No
 
 
 def _clacoto_hook_widget_retitle(name: str, entry: dict, answer) -> None:
-    """Put the name the owner chose (`hooks.titles`) on the message the person reads.
+    """Put the name (`hooks.titles`) and its colour (`hooks.title_colours`) the owner chose on the message the person reads.
 
     That is `systemMessage`, or the block `reason` when there is none; a field that holds
     the very same text moves with it. A `BROKEN` message keeps the real name of the hook.
@@ -1137,11 +1137,11 @@ def _clacoto_hook_widget_retitle(name: str, entry: dict, answer) -> None:
     if not message:
         return
     try:
-        from clacoto.hook_.hook_title import hook_title                   # noqa: PLC0415
+        from clacoto.hook_.hook_title import hook_title, hook_title_colour  # noqa: PLC0415
         from clacoto.widget_.widget_terminal import widget_terminal_retitle  # noqa: PLC0415
         package = str(entry.get('module') or '').split('.')[0].replace('_', '-')
-        title = hook_title(package + '/' + str(name or ''))
-        new = widget_terminal_retitle(message, title) if title else message
+        hook = package + '/' + str(name or '')
+        new = widget_terminal_retitle(message, hook_title(hook), hook_title_colour(hook))
     except Exception:                                       # noqa: BLE001 — the settings never break a hook
         return
     if new != message:

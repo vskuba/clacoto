@@ -2,7 +2,7 @@
 
 import pytest
 
-from clacoto.hook_.hook_title import hook_title, hook_title_error
+from clacoto.hook_.hook_title import hook_title, hook_title_colour, hook_title_colour_error, hook_title_error
 from clacoto.widget_.widget_terminal import widget_terminal_retitle, widget_terminal_title
 
 ORANGE, END = '\x1b[1m\x1b[38;5;208m', '\x1b[0m'
@@ -55,17 +55,44 @@ def test_the_person_reads_the_chosen_name_and_the_agent_text_stays(monkeypatch):
     assert broken == before
 
 
+def test_the_chosen_colour_paints_every_name_and_nothing_else(monkeypatch):
+    """The colour changes on each line the name opens, with or without a new name; plain text stays plain."""
+    from clacoto.clacoto.clacoto_hook import _clacoto_hook_widget_retitle
+    blue = ORANGE.replace('208', '75')
+    painted = widget_terminal_retitle(TWO_STEPS, '', 'blue')
+    assert painted == TWO_STEPS.replace(ORANGE, blue)
+    assert widget_terminal_title(painted) == 'TOOL SEARCH'
+    assert widget_terminal_retitle(painted, 'FIND', 'orange') == TWO_STEPS.replace(ORANGE + 'TOOL SEARCH', ORANGE + 'FIND')
+    assert widget_terminal_retitle(TWO_STEPS, '', 'no colour') == TWO_STEPS
+    assert widget_terminal_retitle('SHARED TMP [DENY] "a"', '', 'blue') == 'SHARED TMP [DENY] "a"'
+    _set(monkeypatch, {}, {'clacoto/recipe_show': 'blue'})
+    answer = {'systemMessage': TWO_STEPS}
+    _clacoto_hook_widget_retitle('recipe_show', {'module': 'clacoto.hook_.x'}, answer)
+    assert answer['systemMessage'] == painted
+
+
+def test_the_colour_setting_is_read_and_checked(monkeypatch):
+    """A known colour is taken, an unknown one leaves orange and is refused with the list."""
+    _set(monkeypatch, {}, {'clacoto/a': 'blue', 'clacoto/b': 'red', 'clacoto/c': 5})
+    assert [hook_title_colour('clacoto/' + one) for one in 'abcd'] == ['blue', '', '', '']
+    assert hook_title_colour_error({'clacoto/a': 'blue'}) == hook_title_colour_error('{}') == ''
+    assert 'one of pink, yellow' in hook_title_colour_error({'clacoto/a': 'red'})
+    assert 'package/hook' in hook_title_colour_error({'a': 'blue'})
+    assert 'JSON object' in hook_title_colour_error([])
+
+
 def test_a_look_carries_both_names(monkeypatch):
     """The page gets the shown name and the hook's own one, and the renamed sample."""
     from clacoto.clacoto.clacoto_hook_widgets import _clacoto_hook_widgets_title_look
-    _set(monkeypatch, {'clacoto/recipe_show': 'FIND'})
+    _set(monkeypatch, {'clacoto/recipe_show': 'FIND'}, {'clacoto/recipe_show': 'green'})
     row = {'text': TWO_STEPS, 'off_text': ''}
     _clacoto_hook_widgets_title_look('clacoto/recipe_show', row)
-    assert (row['title'], row['title_start']) == ('FIND', 'TOOL SEARCH')
+    assert (row['title'], row['title_start'], row['title_colour']) == ('FIND', 'TOOL SEARCH', 'green')
+    assert ORANGE not in row['text'] and row['text'].count('38;5;41mFIND') == 2
     assert 'TOOL SEARCH' + END not in row['text']
     bare = {'text': 'goal set', 'off_text': ''}
     _clacoto_hook_widgets_title_look('clacoto/recipe_show', bare)
-    assert (bare['title'], bare['title_start'], bare['text']) == ('', '', 'goal set')
+    assert (bare['title'], bare['title_start'], bare['title_colour'], bare['text']) == ('', '', '', 'goal set')
 
 
 def test_a_stop_block_shows_the_badge_in_force(monkeypatch):
@@ -107,8 +134,9 @@ def test_every_hook_with_an_orange_name_can_be_renamed(monkeypatch):
             ORANGE + before['title_start'] + END, ORANGE + 'CHOSEN' + END), after['name']
 
 
-def _set(monkeypatch, titles):
-    """Make `hooks.titles` read as `titles`, every other setting as an empty dict."""
+def _set(monkeypatch, titles, colours=None):
+    """Make the two name settings read as `titles` and `colours`, every other one as an empty dict."""
+    values = {'hooks.titles': titles, 'hooks.title_colours': colours or {}}
     from clacoto_tools.config_ import config_setting
     monkeypatch.setattr(config_setting, 'config_setting_get',
-                        lambda key, *a, **k: titles if key == 'hooks.titles' else {})
+                        lambda key, *a, **k: values.get(key, {}))

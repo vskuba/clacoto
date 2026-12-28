@@ -126,7 +126,9 @@ The setting `hooks.titles` changes the NAME a message opens with, per hook:
 `{"clacoto/recipe_show": "FIND A TOOL"}`, 1-24 capital letters, digits or spaces.
 `hook_title.py` reads and checks it; at dispatch `widget_terminal_retitle` puts the name
 on every line that opens with the old one. The samples stay as drawn, and
-`clacoto_hook_widgets_looks` gives the page both names, `title` and `title_start`.
+`clacoto_hook_widgets_looks` gives the page both names, `title` and `title_start`, and the colour, `title_colour`.
+The setting `hooks.title_colours` paints that NAME, per hook: `{"clacoto/recipe_show": "blue"}`,
+one of the badge colours; a hook without an entry keeps orange.
 A `BROKEN` message keeps the real name of the hook.
 
 `hooks.outcomes_off` lists objects `{"hook": "package/name", "event": "Stop",
@@ -164,12 +166,12 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9d5fa87e
+page          1bac4155
 hook_event    328253c0  unverified
-hook_title    67a38afc  unverified
+hook_title    99525091  unverified
 widget        edebaf2e  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
 widget_proof  8ef4143a  unverified
-widget_terminal b448c7a1  unverified
+widget_terminal 245fc92a  unverified
 -->

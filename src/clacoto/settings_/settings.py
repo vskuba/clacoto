@@ -188,6 +188,15 @@ SETTINGS = (
                   tab='hooks', group='widgets', order=14,
                   check='clacoto.hook_.hook_title:hook_title_error',
                   owner='hook_/hook_title.py'),
+    ConfigSetting(key='hooks.title_colours', label='Colours of the hook names in the terminal',
+                  kind='json', default={},
+                  help='The colour of the name a hook message opens with, per hook, written as '
+                       '{"clacoto/recipe_show": "blue"}. The colour is one of pink, yellow, '
+                       'green, blue, violet, orange, gray. A hook without an entry keeps '
+                       'orange; a broken entry is ignored.',
+                  tab='hooks', group='widgets', order=15,
+                  check='clacoto.hook_.hook_title:hook_title_colour_error',
+                  owner='hook_/hook_title.py'),
     ConfigSetting(key='hooks.outcomes_off', label='Outcomes that print nothing',
                   kind='json', default=[],
                   help='Outcomes whose message the person does not see, written as '

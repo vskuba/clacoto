@@ -57,8 +57,11 @@ BAR_CELLS = 10
 COMMAND_INDENT = '    '
 
 # The NAME a message opens with: the bold orange segment, or capitals in plain text.
-_TITLE_COLOURED = re.compile('(?:' + re.escape(RESET) + ')?' + re.escape(BOLD_208) + r'([^\x1b\n]+)' + re.escape(RESET))
-_TITLE_PLAIN = re.compile(r'([A-Z0-9][A-Z0-9 _./:-]*?)(?=\s+\[[^\]\n]+\]|  )')
+# The colour is orange, or another one of `BADGE_COLOUR_NUMBERS` the owner chose for the hook.
+_TITLE_COLOURED = re.compile('(?:' + re.escape(RESET) + r')?\x1b\[1m\x1b\[38;5;(?P<colour>'
+                             + '|'.join(str(one) for one in BADGE_COLOUR_NUMBERS.values())
+                             + r')m(?P<name>[^\x1b\n]+)' + re.escape(RESET))
+_TITLE_PLAIN = re.compile(r'(?P<name>[A-Z0-9][A-Z0-9 _./:-]*?)(?=\s+\[[^\]\n]+\]|  )')
 
 
 def widget_terminal_rebadge(text: str, word: str, colour: str) -> str:
@@ -102,26 +105,31 @@ def widget_terminal_title(text: str) -> str:
     """
     first = str(text or '').lstrip('\n').partition('\n')[0]
     found = _TITLE_COLOURED.match(first) or _TITLE_PLAIN.match(first)
-    return found.group(1) if found else ''
+    return found.group('name') if found else ''
 
 
-def widget_terminal_retitle(text: str, title: str) -> str:
-    """Drawn text with its NAME replaced on every line that opens with it.
+def widget_terminal_retitle(text: str, title: str, colour: str = '') -> str:
+    """Drawn text with its NAME, and its colour, replaced on every line that opens with it.
 
     Search: rename drawn hook message, replace the name of a widget, widget_terminal_retitle.
 
     A message of several blocks opens each one with the same name, so all of them
-    change together. Text without a name, or an empty title, comes back unchanged;
-    colours, badges and every other word stay byte for byte.
+    change together. An empty title keeps the name, an empty or unknown `colour` (a name of
+    `BADGE_COLOUR_NUMBERS`) keeps the colour, and plain text stays plain; text without a
+    name comes back unchanged. Badges and every other word stay byte for byte.
     """
     start = widget_terminal_title(text)
-    if not start or not title or title == start:
+    number = BADGE_COLOUR_NUMBERS.get(colour)
+    if not start or not (title or number):
         return text
     lines = text.split('\n')
     for index, line in enumerate(lines):
         found = _TITLE_COLOURED.match(line) or _TITLE_PLAIN.match(line)
-        if found and found.group(1) == start:
-            lines[index] = line[:found.start(1)] + title + line[found.end(1):]
+        if found and found.group('name') == start:
+            line = line[:found.start('name')] + (title or start) + line[found.end('name'):]
+            if number and 'colour' in found.groupdict():
+                line = line[:found.start('colour')] + str(number) + line[found.end('colour'):]
+            lines[index] = line
     return '\n'.join(lines)
 
 
