@@ -298,24 +298,6 @@ def test_recipe_show_badge_rewords_and_switches_off(monkeypatch):
     assert _plain(claude_hook_recipe_show_widget(payload)) == ''
 
 
-def _outcomes(name):
-    return list(hook_event(name).outcomes)
-
-
-def _load(name):
-    here = Path(__file__).resolve().parent / 'claude_hook' / 'widgets'
-    return json.loads((here / name).read_text(encoding='utf-8'))
-
-
-def _plain(widget, color=True):
-    return widget_terminal(widget, color=color)
-
-
-def _set(monkeypatch, value):
-    import clacoto_tools.config_.config_setting as cfg
-    monkeypatch.setattr(cfg, 'config_setting_get', lambda key, default=None: value)
-
-
 def test_declared_outcomes_cover_every_approved_look():
     """Every approved look of a core hook gives an answer of a declared outcome.
 
@@ -345,25 +327,6 @@ def test_declared_outcomes_cover_every_approved_look():
             f'{sample.name}: {outcome!r} is not one of {sorted(declared[(hook, event)])}')
         checked += 1
     assert checked >= 25
-
-
-def _representative_answer(event, payload):
-    """The answer a look payload stands for, from its decision signals only."""
-    if payload.get('block') is True or payload.get('stopped'):
-        if event == 'PreToolUse':
-            return {'hookSpecificOutput': {'permissionDecision': 'deny'}}
-        if event == 'PostToolUse':          # claude_hook_answer: additionalContext, no block
-            return {'hookSpecificOutput': {'additionalContext': 'x'}}
-        return {'decision': 'block'}
-    if isinstance(payload.get('decision'), dict):
-        return {'decision': 'block'}
-    if 'shown' in payload:
-        return {'hookSpecificOutput': {'additionalContext': 'x'}}
-    if 'stats' in payload:
-        return {'decision': 'block'}
-    if payload.get('changed'):
-        return {'hookSpecificOutput': {'updatedInput': {}}}
-    return {}
 
 
 def test_chosen_word_rebadges_deploy_and_keeps_the_agent_field(monkeypatch):
@@ -408,3 +371,40 @@ def test_default_widget_chosen_word_shows(monkeypatch):
                                 answer={'hookSpecificOutput': {'permissionDecision': 'deny'}})
     drawn = widget_terminal(widget, color=True)
     assert '[HELD]' in drawn and '\x1b[48;5;208m' in drawn
+
+
+def _outcomes(name):
+    return list(hook_event(name).outcomes)
+
+
+def _load(name):
+    here = Path(__file__).resolve().parent / 'claude_hook' / 'widgets'
+    return json.loads((here / name).read_text(encoding='utf-8'))
+
+
+def _plain(widget, color=True):
+    return widget_terminal(widget, color=color)
+
+
+def _set(monkeypatch, value):
+    import clacoto_tools.config_.config_setting as cfg
+    monkeypatch.setattr(cfg, 'config_setting_get', lambda key, default=None: value)
+
+
+def _representative_answer(event, payload):
+    """The answer a look payload stands for, from its decision signals only."""
+    if payload.get('block') is True or payload.get('stopped'):
+        if event == 'PreToolUse':
+            return {'hookSpecificOutput': {'permissionDecision': 'deny'}}
+        if event == 'PostToolUse':          # claude_hook_answer: additionalContext, no block
+            return {'hookSpecificOutput': {'additionalContext': 'x'}}
+        return {'decision': 'block'}
+    if isinstance(payload.get('decision'), dict):
+        return {'decision': 'block'}
+    if 'shown' in payload:
+        return {'hookSpecificOutput': {'additionalContext': 'x'}}
+    if 'stats' in payload:
+        return {'decision': 'block'}
+    if payload.get('changed'):
+        return {'hookSpecificOutput': {'updatedInput': {}}}
+    return {}
