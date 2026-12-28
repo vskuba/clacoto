@@ -107,9 +107,9 @@ def test_hook_events_api_gives_events_badges_hooks_and_own():
     assert hooks[('clacoto', 'find_first')]['events']['PreToolUse'] \
         == ['permissionDecision: deny', 'no answer']
     assert hooks[('clacoto', 'recipe_show')]['events']['PostToolUse'] \
-        == ['additionalContext']
+        == ['confident', 'weak', 'none']
     assert hooks[('clacoto', 'tool_stats')]['events']['UserPromptSubmit'] \
-        == ['decision: block']
+        == ['decision: block', 'no answer']
     for row in data['events']:
         for outcome in row['outcomes']:
             assert outcome['badge']['word'] and outcome['badge']['colour']
