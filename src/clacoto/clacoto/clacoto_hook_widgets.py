@@ -395,6 +395,49 @@ def clacoto_hook_widgets_looks() -> list:
     return out + _clacoto_hook_widgets_neutral_looks() if out else out
 
 
+def clacoto_hook_widgets_agent_texts() -> list:
+    """The texts every registered hook told the agent: real runs first, then examples.
+
+    For every registered hook, in registry order, first the newest recorded entry with
+    `agent` texts per `(package, name, state=variant)` — one row per agent field of that
+    entry, `at` > 0 the real run's time — then the examples: the `<function>_format` of
+    the hook's module applied to each `<hook id>_<state>.json` beside its `.ans` (the same
+    search as `clacoto_hook_widgets_looks`; `silent` and `failure` left out), `at` == 0.
+    An example result with ANSI codes is the person's look, not the agent's text, and is
+    skipped; a broken sample or module gives no row. A row carries `package`, `name`,
+    `state`, `event`, `field`, `text` and `at`; text is plain, no ANSI codes. Order:
+    registry order, real before examples, newest first inside the real rows.
+
+    Search: what the hook told the agent, agent texts of hooks, dashboard hook agent texts
+    """
+    hooks = _clacoto_hook_widgets_agent_registry()
+    if not hooks:
+        return []
+    known = {(hook['package'], hook['name']) for hook in hooks}
+    names_by_package = {}
+    for hook in hooks:
+        names_by_package.setdefault(hook['package'], set()).add(hook['name'])
+    tuples = [(hook['package'], hook['name'], hook['run']) for hook in hooks]
+    by_hook = {}
+    for (package, name, _variant), one in _clacoto_hook_widgets_agent_real(known).items():
+        by_hook.setdefault((package, name), []).append((_variant, one))
+    files_by_package = {}
+    out = []
+    for hook in hooks:
+        for variant, one in sorted(by_hook.get((hook['package'], hook['name']), []),
+                                   key=lambda pair: -pair[1]['at']):
+            for item in one['agent']:
+                out.append({'package': hook['package'], 'name': hook['name'],
+                            'state': variant, 'event': one['event'],
+                            'field': item['field'], 'text': item['text'], 'at': one['at']})
+        if hook['package'] not in files_by_package:
+            files_by_package[hook['package']] = _clacoto_hook_widgets_sample_files_for(
+                hook['package'], tuples)
+        out.extend(_clacoto_hook_widgets_agent_examples(
+            hook, files_by_package[hook['package']], names_by_package))
+    return out
+
+
 _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES = {
     'gate': 'example: the call was stopped',
     'show': 'example: the agent was told',
@@ -513,6 +556,141 @@ def _clacoto_hook_widgets_sample_files_for(package: str, hooks: list) -> list:
             seen.add(str(path))
             out.append(path)
     return out
+
+
+def _clacoto_hook_widgets_agent_registry() -> list:
+    """The registered hooks for agent texts, in registry order.
+
+    One dict per `(package, name)` with `run`, the declared `events` in order and the
+    first declared `outcomes`; the same naming as `clacoto_hook_widgets_shown`.
+    """
+    try:
+        from clacoto.hook_.hook_record import hook_record_discover    # noqa: PLC0415
+    except ImportError:
+        return []
+    try:
+        found = hook_record_discover() or {}
+    except Exception:                                             # noqa: BLE001 — a registry break keeps the page empty
+        return []
+    hooks, by_key = [], {}
+    for record in found.get('records') or []:
+        package = str(_clacoto_hook_widgets_record_value(record, 'package') or '') \
+            .split('.')[0].replace('_', '-')
+        name = str(_clacoto_hook_widgets_record_value(record, 'name') or '')
+        if not (package and name):
+            continue
+        hook = by_key.get((package, name))
+        if hook is None:
+            hook = {'package': package, 'name': name,
+                    'run': str(_clacoto_hook_widgets_record_value(record, 'run') or ''),
+                    'events': [], 'outcomes': ()}
+            by_key[(package, name)] = hook
+            hooks.append(hook)
+        events = _clacoto_hook_widgets_record_value(record, 'events') or ()
+        if isinstance(events, str):
+            events = (events,)
+        for event in events:
+            if str(event) not in hook['events']:
+                hook['events'].append(str(event))
+        if not hook['outcomes']:
+            hook['outcomes'] = tuple(_clacoto_hook_widgets_record_value(record, 'outcomes') or ())
+    return hooks
+
+
+def _clacoto_hook_widgets_agent_real(known) -> dict:
+    """The newest recorded entry with `agent` texts per `(package, name, variant)`.
+
+    `at`, `event` and the capped `agent` list ride the newest such entry; only entries
+    whose `(package, name)` is in the registry count. A missing store folder gives {}.
+    """
+    folder = Path(clacoto_hook_widgets_store_dir())
+    if not folder.is_dir():
+        return {}
+    try:
+        paths = sorted(folder.glob('*.json'))
+    except OSError:
+        return {}
+    best = {}
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not data.get('module'):
+            continue
+        package = str(data['module']).split('.')[0].replace('_', '-')
+        for entry in _clacoto_hook_widgets_read(path):
+            if not entry.get('check') or not entry.get('agent'):
+                continue
+            name = str(entry['check'])
+            if (package, name) not in known:
+                continue
+            try:
+                at = float(entry.get('at') or 0)
+            except (TypeError, ValueError):
+                at = 0.0
+            key = (package, name, str(entry.get('variant') or ''))
+            if key in best and best[key]['at'] >= at:
+                continue
+            best[key] = {'at': at, 'event': str(entry.get('event') or ''),
+                         'agent': [{'field': str(one.get('field') or ''),
+                                    'text': str(one.get('text') or '')}
+                                   for one in entry['agent'] if isinstance(one, dict)]}
+    return best
+
+
+def _clacoto_hook_widgets_agent_example_field(outcomes) -> str:
+    """The agent field of a hook's first declared outcome that is not `no answer`."""
+    mapping = {'permissionDecision: deny': 'permissionDecisionReason',
+               'decision: block': 'reason', 'additionalContext': 'additionalContext'}
+    for outcome in outcomes or ():
+        if outcome != 'no answer':
+            return mapping.get(str(outcome), '')
+    return ''
+
+
+def _clacoto_hook_widgets_agent_format(run: str, payload) -> str:
+    """The agent text of one sample: `<function>_format(payload)` of the hook's module, or ''."""
+    module, _, func = str(run or '').partition(':')
+    if not module or not func:
+        return ''
+    try:
+        format_func = getattr(importlib.import_module(module), func + '_format', None)
+        if format_func is None:
+            return ''
+        result = format_func(payload)
+    except Exception:                                         # noqa: BLE001 — a broken module is no row
+        return ''
+    return result if isinstance(result, str) else ''
+
+
+def _clacoto_hook_widgets_agent_examples(hook: dict, paths: list, names_by_package: dict) -> list:
+    """The example agent texts of one hook, from its own package's samples; state-sorted."""
+    field = _clacoto_hook_widgets_agent_example_field(hook['outcomes'])
+    if not field:
+        return []
+    rows = []
+    for path in paths:
+        matched = _clacoto_hook_widgets_state(path.stem, names_by_package[hook['package']])
+        if not matched or matched[0] != hook['name']:
+            continue
+        state = matched[1]
+        if state in ('silent', 'failure'):
+            continue
+        json_path = path.with_suffix('.json')
+        if not json_path.is_file():
+            continue
+        try:
+            payload = json.loads(json_path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        text = _clacoto_hook_widgets_agent_format(hook['run'], payload)
+        if not text.strip() or '\x1b' in text:
+            continue          # no text, or the person's look, not the agent's
+        rows.append({'package': hook['package'], 'name': hook['name'], 'state': state,
+                     'event': hook['events'][0] if hook['events'] else '',
+                     'field': field, 'text': text, 'at': 0})
+    return sorted(rows, key=lambda row: row['state'])
 
 
 def _clacoto_hook_widgets_package_root(run: str):
