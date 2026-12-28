@@ -7,7 +7,7 @@ A hook without its own approved look gets this widget, filled from its record:
 the hook's name in capitals with spaces, the badge of the outcome its answer
 gives at the event, what the hook does, and one line of what happened now.
 The three-line look is the shared `widget_message`; the badge comes from
-`hook_event_outcome` and `hook_badge`, not from the kind. Without an event
+`hook_event_outcome` and `hook_event_badge`, not from the kind. Without an event
 and an answer (the approved neutral samples) the badge falls back to the
 kind: `gate` — `STOPPED` pink, `show` — `TOLD AGENT` yellow,
 `record` — `SAVED` green, exactly as before.

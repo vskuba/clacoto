@@ -110,7 +110,7 @@ missing path is `hook failed`). Equal spellings are one outcome: exit code 2
 where it blocks and a top-level `decision: block` on `PreToolUse` or
 `PreModelSwitch` count as `permissionDecision: deny`.
 
-`hook_badge(event, outcome)` gives the badge in force: a word and a colour
+`hook_event_badge(event, outcome)` gives the badge in force: a word and a colour
 name. The start set is by outcome — deny, block, decline and `hook failed`
 show `STOPPED` pink (except `decision: block` on `PostToolUse` /
 `PostToolUseFailure`, which tells the agent: `TOLD AGENT` yellow), `ask`
@@ -151,8 +151,8 @@ separate `own` list.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          45002bdd
-hook_event    3281d317  unverified
+page          ca79d1bb
+hook_event    328253c0  unverified
 widget        edebaf2e  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified

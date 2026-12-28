@@ -240,9 +240,8 @@ _LINT_API_LEVELS = {
         'clacoto.hook_.hook_event:HookEvent',
         'clacoto.hook_.hook_event:HOOK_EVENTS',
         'clacoto.hook_.hook_event:hook_event_outcome',
-        'clacoto.hook_.hook_event:hook_badge',
+        'clacoto.hook_.hook_event:hook_event_badge',
         'clacoto.hook_.hook_event:clacoto_hook_events',
-        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_events',
     ),
 }
 

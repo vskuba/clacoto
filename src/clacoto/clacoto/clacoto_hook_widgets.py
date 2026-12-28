@@ -25,8 +25,6 @@ import sys
 import time
 from pathlib import Path
 
-from clacoto.hook_.hook_event import clacoto_hook_events  # noqa: F401  — the frozen API address
-
 CLACOTO_HOOK_WIDGETS_DIR_ENV = 'CLACOTO_HOOK_WIDGETS_DIR'
 CLACOTO_HOOK_WIDGETS_OFF_ENV = 'CLACOTO_HOOK_WIDGETS_OFF'
 CLACOTO_HOOK_WIDGETS_KEEP = 3

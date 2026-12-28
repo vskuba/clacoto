@@ -1,6 +1,6 @@
 """The hook event catalogue: every event, its outcomes in order, outcome reading, badges.
 
-Search: hook event catalogue tests, hook_event_outcome, hook_badge, hooks.badges
+Search: hook event catalogue tests, hook_event_outcome, hook_event_badge, hooks.badges
 """
 import json
 from pathlib import Path
@@ -10,7 +10,7 @@ import pytest
 from clacoto.widget_.widget_terminal import widget_terminal
 
 from clacoto.hook_.hook_event import (
-    HOOK_EVENTS, HookEvent, hook_event, hook_event_outcome, hook_badge,
+    HOOK_EVENTS, HookEvent, hook_event, hook_event_outcome, hook_event_badge,
     hook_event_badges_error, hook_event_outcomes_off_error,
     hook_event_outcomes_off, hook_event_own_badge,
 )
@@ -166,33 +166,33 @@ def test_every_outcome_is_within_its_event_list_for_sample_answers():
 
 def test_start_badges_by_outcome():
     """The start set: deny/block/decline/hook failed STOPPED pink, and the rest."""
-    assert hook_badge('PreToolUse', 'permissionDecision: deny') \
+    assert hook_event_badge('PreToolUse', 'permissionDecision: deny') \
         == {'word': 'STOPPED', 'colour': 'pink'}
-    assert hook_badge('Stop', 'decision: block') == {'word': 'STOPPED', 'colour': 'pink'}
+    assert hook_event_badge('Stop', 'decision: block') == {'word': 'STOPPED', 'colour': 'pink'}
     # decision: block stops nothing after the tool ran: the agent is told.
-    assert hook_badge('PostToolUse', 'decision: block') \
+    assert hook_event_badge('PostToolUse', 'decision: block') \
         == {'word': 'TOLD AGENT', 'colour': 'yellow'}
-    assert hook_badge('PostToolUseFailure', 'decision: block') \
+    assert hook_event_badge('PostToolUseFailure', 'decision: block') \
         == {'word': 'TOLD AGENT', 'colour': 'yellow'}
-    assert hook_badge('PreToolUse', 'permissionDecision: ask') \
+    assert hook_event_badge('PreToolUse', 'permissionDecision: ask') \
         == {'word': 'ASKED YOU', 'colour': 'violet'}
-    assert hook_badge('PreToolUse', 'permissionDecision: allow') \
+    assert hook_event_badge('PreToolUse', 'permissionDecision: allow') \
         == {'word': 'ALLOWED', 'colour': 'green'}
-    assert hook_badge('PermissionRequest', 'behavior: allow') \
+    assert hook_event_badge('PermissionRequest', 'behavior: allow') \
         == {'word': 'ALLOWED', 'colour': 'green'}
-    assert hook_badge('Elicitation', 'action: accept') == {'word': 'ALLOWED', 'colour': 'green'}
-    assert hook_badge('PreToolUse', 'permissionDecision: defer') \
+    assert hook_event_badge('Elicitation', 'action: accept') == {'word': 'ALLOWED', 'colour': 'green'}
+    assert hook_event_badge('PreToolUse', 'permissionDecision: defer') \
         == {'word': 'DEFERRED', 'colour': 'gray'}
-    assert hook_badge('Elicitation', 'action: cancel') == {'word': 'CANCELLED', 'colour': 'gray'}
-    assert hook_badge('PreToolUse', 'updatedInput') == {'word': 'CHANGED', 'colour': 'blue'}
-    assert hook_badge('PostToolUse', 'updatedToolOutput') == {'word': 'CHANGED', 'colour': 'blue'}
-    assert hook_badge('MessageDisplay', 'displayContent') == {'word': 'CHANGED', 'colour': 'blue'}
-    assert hook_badge('WorktreeCreate', 'worktreePath') == {'word': 'CHANGED', 'colour': 'blue'}
-    assert hook_badge('Stop', 'additionalContext') == {'word': 'TOLD AGENT', 'colour': 'yellow'}
-    assert hook_badge('PermissionDenied', 'retry: true') \
+    assert hook_event_badge('Elicitation', 'action: cancel') == {'word': 'CANCELLED', 'colour': 'gray'}
+    assert hook_event_badge('PreToolUse', 'updatedInput') == {'word': 'CHANGED', 'colour': 'blue'}
+    assert hook_event_badge('PostToolUse', 'updatedToolOutput') == {'word': 'CHANGED', 'colour': 'blue'}
+    assert hook_event_badge('MessageDisplay', 'displayContent') == {'word': 'CHANGED', 'colour': 'blue'}
+    assert hook_event_badge('WorktreeCreate', 'worktreePath') == {'word': 'CHANGED', 'colour': 'blue'}
+    assert hook_event_badge('Stop', 'additionalContext') == {'word': 'TOLD AGENT', 'colour': 'yellow'}
+    assert hook_event_badge('PermissionDenied', 'retry: true') \
         == {'word': 'TOLD AGENT', 'colour': 'yellow'}
-    assert hook_badge('WorktreeCreate', 'hook failed') == {'word': 'STOPPED', 'colour': 'pink'}
-    assert hook_badge('Setup', 'no answer') == {'word': 'SAVED', 'colour': 'green'}
+    assert hook_event_badge('WorktreeCreate', 'hook failed') == {'word': 'STOPPED', 'colour': 'pink'}
+    assert hook_event_badge('Setup', 'no answer') == {'word': 'SAVED', 'colour': 'green'}
 
 
 def test_badge_setting_overrides_and_broken_entries_fall_back(monkeypatch):
@@ -201,15 +201,15 @@ def test_badge_setting_overrides_and_broken_entries_fall_back(monkeypatch):
     monkeypatch.setattr(cfg, 'config_setting_get',
                         lambda key, default=None: {'Stop': {'decision: block': {
                             'word': 'HELD', 'colour': 'orange'}}})
-    assert hook_badge('Stop', 'decision: block') == {'word': 'HELD', 'colour': 'orange'}
+    assert hook_event_badge('Stop', 'decision: block') == {'word': 'HELD', 'colour': 'orange'}
     monkeypatch.setattr(cfg, 'config_setting_get',
                         lambda key, default=None: {'Stop': {'decision: block': {
                             'word': 'held', 'colour': 'orange'}}})
-    assert hook_badge('Stop', 'decision: block') == {'word': 'STOPPED', 'colour': 'pink'}
+    assert hook_event_badge('Stop', 'decision: block') == {'word': 'STOPPED', 'colour': 'pink'}
     monkeypatch.setattr(cfg, 'config_setting_get',
                         lambda key, default=None: {'Stop': {'decision: block': {
                             'word': 'HELD', 'colour': 'red'}}})
-    assert hook_badge('Stop', 'decision: block') == {'word': 'STOPPED', 'colour': 'pink'}
+    assert hook_event_badge('Stop', 'decision: block') == {'word': 'STOPPED', 'colour': 'pink'}
 
 
 def test_badges_setting_validation():

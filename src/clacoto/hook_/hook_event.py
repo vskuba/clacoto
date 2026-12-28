@@ -1,6 +1,6 @@
 """The catalogue of the 35 Claude Code hook events, their outcomes, and their badges.
 
-Search: hook event catalogue, hook_event_outcome, hook_badge, hook events outcomes.
+Search: hook event catalogue, hook_event_outcome, hook_event_badge, hook events outcomes.
 Documentation: widget
 
 The event names and the outcome ids are the reference's own words
@@ -9,7 +9,7 @@ hook can give at that event, in the order the owner set. `when` is one short
 own-words line, at most 60 characters. `hook_event_outcome` reads an answer —
 flat or under `hookSpecificOutput`, with an exit code when the dispatcher
 knows it — and gives the first outcome of the event's list that the answer
-holds; nothing of them gives `no answer`. `hook_badge` gives the start badge
+holds; nothing of them gives `no answer`. `hook_event_badge` gives the start badge
 of an outcome (word and colour name), overridden by `hooks.badges`. The two
 hooks with badges of their own, `recipe_show` and `loop`, keep them through
 `hook_event_own_badge`; their ids live in `hooks.badges` the same way and
@@ -213,7 +213,6 @@ def hook_event_badge(event: str, outcome: str) -> dict:
     return {'word': word, 'colour': colour}
 
 
-hook_badge = hook_event_badge
 
 
 def hook_event_own_badge(event: str, badge_id: str) -> tuple:

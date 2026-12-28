@@ -121,9 +121,8 @@ API level: **34**.
 | `HookEvent` | `clacoto.hook_.hook_event` |
 | `HOOK_EVENTS` | `clacoto.hook_.hook_event` |
 | `hook_event_outcome` | `clacoto.hook_.hook_event` |
-| `hook_badge` | `clacoto.hook_.hook_event` |
+| `hook_event_badge` | `clacoto.hook_.hook_event` |
 | `clacoto_hook_events` | `clacoto.hook_.hook_event` |
-| `clacoto_hook_events` | `clacoto.clacoto.clacoto_hook_widgets` |
 | `clacoto_journal_append` | `clacoto.clacoto.clacoto_journal` |
 | `clacoto_journal_register` | `clacoto.clacoto.clacoto_journal` |
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |
@@ -210,5 +209,5 @@ API level: **34**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f7f1bc8a
+page          05885e2c
 -->

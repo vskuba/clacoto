@@ -130,7 +130,7 @@ import sys
 # gives the page every hook's approved look and the neutral samples of the common widget.
 # Level 34 froze the hook events: `HookEvent` / `HOOK_EVENTS` are the catalogue of
 # the 35 events with their outcomes, `hook_event_outcome` reads the outcome of an
-# answer, `hook_badge` gives its badge in force, and `clacoto_hook_events` gives
+# answer, `hook_event_badge` gives its badge in force, and `clacoto_hook_events` gives
 # every event with its badges and the registered hooks answering it.
 CLACOTO_API_LEVEL = 34
 
@@ -248,9 +248,8 @@ CLACOTO_API_NAMES = (
     'clacoto.hook_.hook_event:HookEvent',
     'clacoto.hook_.hook_event:HOOK_EVENTS',
     'clacoto.hook_.hook_event:hook_event_outcome',
-    'clacoto.hook_.hook_event:hook_badge',
+    'clacoto.hook_.hook_event:hook_event_badge',
     'clacoto.hook_.hook_event:clacoto_hook_events',
-    'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_events',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_append',
     'clacoto.clacoto.clacoto_journal:clacoto_journal_register',
     'clacoto.commit_.commit_pr:commit_pr_retry',
