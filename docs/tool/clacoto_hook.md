@@ -89,6 +89,14 @@ the answer stays). Three neutral samples of the common widget, one per role, clo
 list; their `package` is empty and they are no hook. The statistics model carries both as the hooks section's
 `hook_widgets` and `hook_looks` items.
 
+The agent's side has its own row. The dispatcher records `clacoto_hook_widgets_agent_fields` —
+`permissionDecisionReason` of a deny, `reason` of a block and `additionalContext`, plain and colour-free —
+beside the person's text, even when the person sees nothing; the store keeps the last three entries with
+`texts` and the last three with `agent`, so a run of agent-only entries never pushes a printed one out.
+`clacoto_hook_widgets_agent_texts()` returns, per registered hook, the newest recorded entry per variant
+(`at` > 0) and then the examples drawn by the hook's own `<function>_format` from its samples (`at` == 0);
+the statistics model carries it as the hooks section's `hook_agent_texts` item.
+
 ## 4. Known problems
 
 1. **A hook looks silent although it ran** — unknown target, unparsable stdin, a non-object
@@ -110,9 +118,9 @@ list; their `package` is empty and they are no hook. The statistics model carrie
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b93f3ab1
+page          89d9ec1a
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 784462ea
+clacoto_hook_widgets 714fc446
 hook_widget   d051b473  unverified
 -->

@@ -220,6 +220,39 @@ def test_widgets_off_hidden_message_is_not_recorded(tmp_path, monkeypatch):
             [{'field': 'systemMessage', 'text': 'hidden line'}]]
 
 
+def test_widgets_hidden_widget_still_records_the_agents_text(tmp_path, monkeypatch):
+    """Off hides the person text, but the agent's deny reason is recorded with `texts: []`."""
+    from clacoto.clacoto import clacoto_hook_widgets as widgets
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    _widgets_off(monkeypatch, ['clacoto/speaker'])
+    fake = _Fake(monkeypatch)
+    fake.add('speaker', kind='show', module='clacoto.fake_speaker',
+             answers={'systemMessage': 'hidden line', 'permissionDecision': 'deny',
+                      'permissionDecisionReason': 'agent reason'}) \
+        .event('PreToolUse', '', 'speaker')
+    ch.clacoto_hook_run('PreToolUse', '', {'hook_event_name': 'PreToolUse'})
+
+    rows = widgets._clacoto_hook_widgets_read(
+        widgets._clacoto_hook_widgets_path('clacoto.fake_speaker'))
+    assert [row['texts'] for row in rows] == [[]]
+    assert [row['agent'] for row in rows] == [
+        [{'field': 'permissionDecisionReason', 'text': 'agent reason'}]]
+
+
+def test_widgets_silent_answer_writes_nothing(tmp_path, monkeypatch):
+    """An answer with no text at all costs no file write."""
+    from clacoto.clacoto import clacoto_hook_widgets as widgets
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    _widgets_off(monkeypatch, [])
+    fake = _Fake(monkeypatch)
+    fake.add('quiet', kind='show', module='clacoto.fake_quiet',
+             answers={'hookSpecificOutput': {'additionalContext': ''}}) \
+        .event('PostToolUse', 'Bash', 'quiet')
+    ch.clacoto_hook_run('PostToolUse', 'Bash',
+                        {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash'})
+    assert list(tmp_path.glob('*.json')) == []
+
+
 def test_widgets_off_stop_reason_becomes_one_line_and_agent_keeps_the_full_text(fake, monkeypatch):
     """A Stop block in the off list shows the look header; the full reason goes to context first."""
     _widgets_off(monkeypatch, ['clacoto/stopper'])

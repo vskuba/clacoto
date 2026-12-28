@@ -260,6 +260,135 @@ def test_looks_every_registered_hook_has_a_look():
     assert {record.name for record in HOOKS} <= present
 
 
+def test_agent_fields_per_outcome():
+    """Deny, block and context give their fields; allow, empty and non-dicts give none."""
+    assert widgets.clacoto_hook_widgets_agent_fields(
+        {'permissionDecision': 'deny', 'permissionDecisionReason': 'held'}) == [
+        {'field': 'permissionDecisionReason', 'text': 'held'}]
+    assert widgets.clacoto_hook_widgets_agent_fields(
+        {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
+                                'permissionDecisionReason': 'held inside'}}) == [
+        {'field': 'permissionDecisionReason', 'text': 'held inside'}]
+    assert widgets.clacoto_hook_widgets_agent_fields(
+        {'decision': 'block', 'reason': 'stop here'}) == [
+        {'field': 'reason', 'text': 'stop here'}]
+    assert widgets.clacoto_hook_widgets_agent_fields(
+        {'hookSpecificOutput': {'additionalContext': 'agent only'}}) == [
+        {'field': 'additionalContext', 'text': 'agent only'}]
+    assert widgets.clacoto_hook_widgets_agent_fields(
+        {'permissionDecision': 'allow', 'permissionDecisionReason': 'dropped'}) == []
+    assert widgets.clacoto_hook_widgets_agent_fields({}) == []
+    assert widgets.clacoto_hook_widgets_agent_fields(None) == []
+
+
+def test_agent_fields_deny_keeps_both_reason_and_context():
+    """A deny carrying both keeps both: the reason and its context."""
+    answer = {'permissionDecision': 'deny', 'permissionDecisionReason': 'held',
+              'hookSpecificOutput': {'additionalContext': 'context'}}
+    assert widgets.clacoto_hook_widgets_agent_fields(answer) == [
+        {'field': 'permissionDecisionReason', 'text': 'held'},
+        {'field': 'additionalContext', 'text': 'context'}]
+
+
+def test_agent_fields_block_keeps_only_the_context():
+    """A block with both reason and context keeps only the context, colour-free."""
+    answer = {'decision': 'block', 'reason': '\x1b[31mshort\x1b[0m',
+              'hookSpecificOutput': {'additionalContext': '\x1b[31mfull\x1b[0m'}}
+    assert widgets.clacoto_hook_widgets_agent_fields(answer) == [
+        {'field': 'additionalContext', 'text': 'full'}]
+
+
+def test_record_printed_texts_survive_ten_agent_only_entries(tmp_path, monkeypatch):
+    """Ten agent-only runs keep the last printed entry; only the last three agents stay."""
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    widgets.clacoto_hook_widgets_record('demo.module', [{'field': 'systemMessage', 'text': 'printed'}],
+                                        event='PreToolUse', check='demo', variant='printed')
+    for index in range(10):
+        widgets.clacoto_hook_widgets_record('demo.module', [],
+                                            event='PreToolUse', check='demo', variant='agent',
+                                            agent=[{'field': 'permissionDecisionReason',
+                                                    'text': f'agent {index}'}])
+    entries = widgets._clacoto_hook_widgets_read(
+        widgets._clacoto_hook_widgets_path('demo.module'))
+    assert [row['texts'] for row in entries if row['texts']] == [
+        [{'field': 'systemMessage', 'text': 'printed'}]]
+    assert [row['agent'][0]['text'] for row in entries if row['agent']] == [
+        'agent 7', 'agent 8', 'agent 9']
+
+
+def test_shown_keeps_the_printed_entry_past_newer_agent_only_ones(tmp_path, monkeypatch):
+    """A newer agent-only entry does not hide the last printed text of the variant."""
+    rows = _shown_store(tmp_path, monkeypatch, {
+        'clacoto.hook_.claude_hook.claude_hook_loop.json': {
+            'module': 'clacoto.hook_.claude_hook.claude_hook_loop',
+            'entries': [_entry(100.0, 'loop', 'auto-improve', text='printed'),
+                        _agent_entry(200.0, 'loop', 'auto-improve', agent='agent text')]},
+    }, [('clacoto', 'loop')])
+    assert [(row['at'], row['texts']) for row in rows] == [
+        (100.0, [{'field': 'systemMessage', 'text': 'printed'}])]
+
+
+def test_agent_texts_examples_of_find_first_carry_the_search_note():
+    """The real registry: find_first's examples are its own agent note, `at` 0."""
+    rows = [row for row in widgets.clacoto_hook_widgets_agent_texts()
+            if row['name'] == 'find_first']
+    assert rows, 'the find_first examples must be found'
+    assert all(row['package'] == 'clacoto' and row['at'] == 0
+               and row['event'] == 'PreToolUse'
+               and row['field'] == 'permissionDecisionReason' for row in rows)
+    assert any('Cancelled by the "search first" hook' in row['text'] for row in rows)
+
+
+def test_agent_texts_every_row_is_plain():
+    """The real registry: every row carries the contract keys and no ANSI codes."""
+    rows = widgets.clacoto_hook_widgets_agent_texts()
+    assert rows, 'the real registry must give agent texts'
+    for row in rows:
+        assert set(row) == {'package', 'name', 'state', 'event', 'field', 'text', 'at'}
+        assert '\x1b' not in row['text'] and row['text'].strip()
+
+
+def test_agent_texts_real_rows_first_newest_first(tmp_path, monkeypatch):
+    """Real rows come before the examples, newest first; the newest entry per variant stands."""
+    _agent_texts_package(tmp_path, monkeypatch, ['wait'],
+                         {'wait_block.ans': 'WAIT BLOCK',
+                          'wait_block.json': '{"text": "example text"}'},
+                         store={'fakepkg.hook_.claude_fake.check.json': {
+                             'module': 'fakepkg.hook_.claude_fake.check',
+                             'entries': [
+                                 _agent_entry(100.0, 'wait', 'block', agent='old block'),
+                                 _agent_entry(150.0, 'wait', 'plain', agent='plain real'),
+                                 _agent_entry(200.0, 'wait', 'block', agent='new block')]}})
+    rows = widgets.clacoto_hook_widgets_agent_texts()
+    assert [(row['state'], row['at'], row['text']) for row in rows] == [
+        ('block', 200.0, 'new block'),
+        ('plain', 150.0, 'plain real'),
+        ('block', 0, 'example text')]
+
+
+def test_agent_texts_examples_skip_broken_coloured_and_formatless(tmp_path, monkeypatch):
+    """A broken format, bad JSON, colours and a missing `_format` all give no row."""
+    _agent_texts_package(tmp_path, monkeypatch, ['wait', 'plain_hook'],
+                         {'wait_block.ans': 'WAIT BLOCK',
+                          'wait_block.json': '{"text": "the agent text"}',
+                          'wait_broken.ans': 'WAIT BROKEN',
+                          'wait_broken.json': '{"boom": true}',
+                          'wait_bad.ans': 'WAIT BAD',
+                          'wait_bad.json': '{not json',
+                          'wait_colours.ans': 'WAIT COLOURS',
+                          'wait_colours.json': '{"text": "\\x1b[31mred\\x1b[0m"}',
+                          'wait_silent.ans': '',
+                          'wait_silent.json': '{"text": "silent"}',
+                          'plain_hook_block.ans': 'PLAIN BLOCK',
+                          'plain_hook_block.json': '{"text": "plain text"}'},
+                         extra_modules={'plain.py': 'def plain(data):\n    return {}\n'},
+                         runs={'plain_hook': 'fakepkg.hook_.claude_fake.plain:plain'})
+    rows = widgets.clacoto_hook_widgets_agent_texts()
+    assert rows == [{'package': 'fakepkg', 'name': 'wait', 'state': 'block',
+                     'event': 'PreToolUse', 'field': 'permissionDecisionReason',
+                     'text': 'the agent text', 'at': 0}]
+
+
 def _hook_looks():
     """The looks of real hooks: the list without its closing neutral samples."""
     rows = widgets.clacoto_hook_widgets_looks()
@@ -312,3 +441,56 @@ def _entry(at, check, variant='', event='Stop', text='line'):
     """One store entry as the dispatcher writes it."""
     return {'at': at, 'event': event, 'check': check, 'variant': variant,
             'texts': [{'field': 'systemMessage', 'text': text}]}
+
+
+def _agent_entry(at, check, variant='', event='PreToolUse', agent=''):
+    """One store entry carrying only agent texts, as the dispatcher writes it."""
+    return {'at': at, 'event': event, 'check': check, 'variant': variant,
+            'texts': [], 'agent': [{'field': 'permissionDecisionReason', 'text': agent}]}
+
+
+_AGENT_TEXTS_CHECK_CODE = (
+    "def check(data):\n"
+    "    return {}\n"
+    "\n"
+    "def check_format(payload):\n"
+    "    if payload.get('boom'):\n"
+    "        raise ValueError('boom')\n"
+    "    return str(payload.get('text') or '')\n")
+
+
+def _agent_texts_package(tmp_path, monkeypatch, registry, files, store=None, runs=None,
+                         extra_modules=None):
+    """An invented add-on package: registry records, widget samples and a store.
+
+    `registry` is the ordered list of hook names; `files` are the `widgets` folder
+    files; `store` maps store file names to their full content; `runs` overrides the
+    default `...:check` run; `extra_modules` writes more modules beside `check.py`.
+    The store folder is `tmp_path` itself, as `clacoto_hook_widgets_store_dir` reads.
+    """
+    import clacoto.hook_.hook_record as hook_record
+    package_root = tmp_path / 'fakepkg'
+    module_dir = package_root / 'hook_' / 'claude_fake'
+    widgets_dir = module_dir / 'widgets'
+    widgets_dir.mkdir(parents=True)
+    for parent in (package_root, package_root / 'hook_', module_dir):
+        (parent / '__init__.py').write_text('', encoding='utf-8')
+    (module_dir / 'check.py').write_text(_AGENT_TEXTS_CHECK_CODE, encoding='utf-8')
+    for name, code in (extra_modules or {}).items():
+        (module_dir / name).write_text(code, encoding='utf-8')
+    for name, text in files.items():
+        (widgets_dir / name).write_text(text, encoding='utf-8')
+    runs = runs or {}
+
+    def one(name):
+        return SimpleNamespace(package='fakepkg', name=name,
+                               run=runs.get(name, 'fakepkg.hook_.claude_fake.check:check'),
+                               events=('PreToolUse',), kind='gate', does='', widget_on=True,
+                               outcomes=('permissionDecision: deny', 'no answer'))
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
+    monkeypatch.setattr(hook_record, 'hook_record_discover',
+                        lambda: {'records': [one(name) for name in registry], 'errors': []})
+    for name, content in (store or {}).items():
+        (tmp_path / name).write_text(json.dumps(content), encoding='utf-8')
