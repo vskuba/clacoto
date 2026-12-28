@@ -27,7 +27,7 @@ WIDGET_MESSAGE_WIDTH = 100
 
 
 def widget_message(name: str, badge: str, tone: str, subject: str, why: str = '',
-                   command: str = '', *, state: str = '') -> 'Widget':
+                   command: str = '', *, state: str = '', colour: str = '') -> 'Widget':
     """The three-line message of one hook as a widget: header, why, command.
 
     Search: three-line hook message, widget_message builder, hook message look
@@ -41,11 +41,15 @@ def widget_message(name: str, badge: str, tone: str, subject: str, why: str = ''
         why: the one-line why; left out of the widget when empty.
         command: the command line after the arrow; left out when empty.
         state: the widget state the sample proof checks against its file name.
+        colour: a badge colour name (`pink`, `yellow`, `green`, `blue`,
+            `violet`, `orange`, `gray`); when given, the badge draws in black
+            letters on it instead of by `tone`.
 
     Returns:
         Widget: `Title` + `Topic`, then `Note` and `Span` as given.
     """
-    parts = [Title(text=str(name or ''), label=str(badge or ''), tone=str(tone or '')),
+    parts = [Title(text=str(name or ''), label=str(badge or ''), tone=str(tone or ''),
+                   colour=str(colour or '')),
              Topic(text=_widget_message_subject(subject, name, badge))]
     if why and _widget_message_one_line(why):
         parts.append(Note(text=_widget_message_one_line(why)))

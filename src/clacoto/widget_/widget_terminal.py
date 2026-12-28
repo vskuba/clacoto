@@ -40,6 +40,17 @@ BADGE_COLOURS = {
     'bad': '\x1b[1m\x1b[38;5;16m\x1b[48;5;211m',
 }
 
+# The one terminal number of each badge colour name; letters are always
+# black (38;5;16) on the colour, bold, as in BADGE_COLOURS.
+BADGE_COLOUR_NUMBERS = {
+    'pink': 211, 'yellow': 220, 'green': 41, 'blue': 75,
+    'violet': 141, 'orange': 208, 'gray': 245,
+}
+BADGE_NAME_COLOURS = {
+    name: f'\x1b[1m\x1b[38;5;16m\x1b[48;5;{number}m'
+    for name, number in BADGE_COLOUR_NUMBERS.items()
+}
+
 BAR_FULL = '◼'
 BAR_EMPTY = '◻'
 BAR_CELLS = 10
@@ -172,7 +183,8 @@ def _render_header(parts: list, color: bool) -> str:
             if part.step:
                 out.append('  ' + _seg(GRAY, part.step))
             if part.label:
-                badge = BADGE_COLOURS.get(part.tone, BADGE_COLOURS['good'])
+                badge = BADGE_NAME_COLOURS.get(part.colour) \
+                    or BADGE_COLOURS.get(part.tone, BADGE_COLOURS['good'])
                 out.append('  ' + _seg(badge, '[' + part.label + ']'))
         elif isinstance(part, Topic):
             out.append('  ' + _seg(BOLD_WHITE, '"' + part.text + '"'))

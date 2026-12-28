@@ -31,6 +31,25 @@ def test_common_widget_badges_by_role():
         assert plain.split('\n')[1] == 'it happened'
 
 
+def test_common_widget_badge_comes_from_the_outcome():
+    """With an event and an answer the badge is the outcome's, not the kind's."""
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain, widget_terminal
+    deny = {'hookSpecificOutput': {'permissionDecision': 'deny'}}
+    plain = _widget_terminal_plain(widget_terminal(hook_widget_common(
+        'find_first', 'gate', 'does it', 'it happened',
+        event='PreToolUse', answer=deny)))
+    assert '[STOPPED]' in plain.split('\n')[0]
+    allowed = {'hookSpecificOutput': {'permissionDecision': 'allow'}}
+    plain = _widget_terminal_plain(widget_terminal(hook_widget_common(
+        'find_first', 'gate', 'does it', 'it happened',
+        event='PreToolUse', answer=allowed)))
+    assert '[ALLOWED]' in plain.split('\n')[0]
+    plain = _widget_terminal_plain(widget_terminal(hook_widget_common(
+        'outcome_draft', 'record', 'does it', 'it happened',
+        event='UserPromptSubmit', answer={})))
+    assert '[SAVED]' in plain.split('\n')[0]
+
+
 def test_common_widget_unknown_kind_falls_back_to_record():
     """An unknown kind shows the record badge, never an exception."""
     from clacoto.widget_.widget_terminal import _widget_terminal_plain, widget_terminal

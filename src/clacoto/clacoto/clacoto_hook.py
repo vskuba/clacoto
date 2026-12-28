@@ -924,7 +924,8 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
         if not allowed:
             texts = [one for one in texts if one.get('field') == 'systemMessage']
         if any(one.get('field') == 'systemMessage' for one in texts) \
-                and _clacoto_hook_widget_off(name, entry, answer):
+                and (_clacoto_hook_widget_off(name, entry, answer)
+                     or _clacoto_hook_widget_outcome_off(name, entry, event, answer)):
             # The person-only channel goes out of the answer itself (the merge runs after
             # this record), so the agent keeps every field that serves it — and the hidden
             # message is not recorded as printed.
@@ -1046,6 +1047,8 @@ def _clacoto_hook_widget_add(name: str, entry: dict, event: str, answer) -> bool
     """
     if not isinstance(answer, dict) or answer.get('systemMessage'):
         return False
+    if _clacoto_hook_widget_outcome_off(name, entry, event, answer):
+        return False
     happened = _clacoto_hook_widget_happened(
         name, entry, event, answer, _clacoto_hook_kind(entry, event))
     if not happened or not _clacoto_hook_widget_is_on(name, entry):
@@ -1053,8 +1056,22 @@ def _clacoto_hook_widget_add(name: str, entry: dict, event: str, answer) -> bool
     from clacoto.hook_.hook_widget import hook_widget_common              # noqa: PLC0415
     from clacoto.widget_.widget_terminal import widget_terminal          # noqa: PLC0415
     answer['systemMessage'] = widget_terminal(hook_widget_common(
-        name, _clacoto_hook_kind(entry, event), str(entry.get('does') or ''), happened))
+        name, _clacoto_hook_kind(entry, event), str(entry.get('does') or ''), happened,
+        event=event, answer=answer))
     return True
+
+
+def _clacoto_hook_widget_outcome_off(name: str, entry: dict, event: str, answer) -> bool:
+    """Whether `hooks.outcomes_off` takes this hook's outcome out of its answer."""
+    if not isinstance(answer, dict) or not event:
+        return False
+    try:
+        from clacoto.hook_.hook_event import hook_event_outcome, hook_event_outcome_is_off
+        package = str(entry.get('module') or '').split('.')[0].replace('_', '-')
+        return hook_event_outcome_is_off(package + '/' + str(name or ''), str(event),
+                                         hook_event_outcome(str(event), answer))
+    except Exception:                                       # noqa: BLE001 — the settings never break a hook
+        return False
 
 
 if __package__ in (None, ''):

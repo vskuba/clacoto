@@ -168,6 +168,26 @@ SETTINGS = (
                        'look of its own gets one common message when it is on.',
                   tab='hooks', group='widgets', order=11,
                   owner='clacoto/clacoto_hook_widgets.py'),
+    ConfigSetting(key='hooks.badges', label='Badge words and colours per outcome',
+                  kind='json', default={},
+                  help='Badge word and colour per event and outcome, written as '
+                       '{"Stop": {"decision: block": {"word": "HELD", "colour": "orange"}}}. '
+                       'The word is 1-16 capital letters, digits or spaces; the colour is '
+                       'one of pink, yellow, green, blue, violet, orange, gray. A broken '
+                       'entry is ignored and the start badge shows. Own badges of '
+                       'recipe_show and loop are written under their badge id the same way.',
+                  tab='hooks', group='widgets', order=12,
+                  check='clacoto.hook_.hook_event:hook_event_badges_error',
+                  owner='hook_/hook_event.py'),
+    ConfigSetting(key='hooks.outcomes_off', label='Outcomes that print nothing',
+                  kind='json', default=[],
+                  help='Outcomes whose message the person does not see, written as '
+                       '[{"hook": "package/name", "event": "Stop", "outcome": "decision: block"}]. '
+                       'The whole-hook rule (hooks.widgets_off) stays above it. Own badges of '
+                       'recipe_show and loop switch off the same way, under their badge id.',
+                  tab='hooks', group='widgets', order=13,
+                  check='clacoto.hook_.hook_event:hook_event_outcomes_off_error',
+                  owner='hook_/hook_event.py'),
 )
 
 
