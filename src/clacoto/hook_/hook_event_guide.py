@@ -56,7 +56,7 @@ HOOK_EVENT_GUIDES = {
         _TOOL_MATCHER,
         'tool_name, tool_input with the arguments, and tool_use_id.',
         'permissionDecision: deny stops the call and tells Claude why, ask shows the question to the person, '
-        'allow skips the question, defer leaves the call for later in a -p run. updatedInput replaces the arguments, '
+        'allow skips the question, defer leaves the call for later in a non-interactive run. updatedInput replaces the arguments, '
         'additionalContext is added for Claude. Exit code 2 works as deny. '
         'Of several answers the strictest wins: deny, defer, ask, allow.'),
     'PermissionRequest': (
