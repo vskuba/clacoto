@@ -383,6 +383,7 @@ def clacoto_hook_events() -> dict:
             'events': tuple(_hook_event_record_value(record, 'events') or ()),
             'kind': str(_hook_event_record_value(record, 'kind') or ''),
             'badges': tuple(_hook_event_record_value(record, 'badges') or ()),
+            'outcomes': tuple(_hook_event_record_value(record, 'outcomes') or ()),
             'widget_on': bool(_hook_event_record_value(record, 'widget_on')),
             'does': str(_hook_event_record_value(record, 'does') or ''),
         })
@@ -654,75 +655,38 @@ def _hook_event_badge_word_ok(word) -> bool:
 
 
 def _hook_event_hooks_seen(rows: list) -> list:
-    """One row per registered hook: the outcomes seen in its approved looks, by event."""
-    looks = []
-    try:
-        from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_looks
-        looks = clacoto_hook_widgets_looks() or []
-    except Exception:                                         # noqa: BLE001 — no looks, no crash
-        looks = []
-    by_hook = {}
-    for look in looks:
-        if isinstance(look, dict) and look.get('package') and look.get('name'):
-            by_hook.setdefault((str(look['package']), str(look['name'])), []).append(look)
+    """One row per registered hook: its declared outcomes, by event.
+
+    A record that declares `outcomes` gives them as written; a record without
+    one falls back to its kind: `gate` — the first stopping outcome, `show` —
+    `additionalContext` when the event has it, else its first, `record` —
+    `no answer`.
+    """
     out = []
     for row in rows:
         seen = {}
         for event in row['events']:
-            outcomes = []
-            for look in by_hook.get((row['package'], row['name']), []):
-                outcome = _hook_event_look_outcome(event, row['kind'], look)
-                if outcome and outcome not in outcomes:
-                    outcomes.append(outcome)
-            seen[event] = outcomes
+            declared = [outcome for outcome in row.get('outcomes') or ()
+                        if outcome in hook_event_outcomes(event)]
+            if declared:
+                seen[event] = declared
+            else:
+                fallback = _hook_event_kind_fallback(event, row.get('kind', ''))
+                seen[event] = [fallback] if fallback else []
         out.append({'package': row['package'], 'name': row['name'], 'events': seen})
     return out
 
 
-def _hook_event_look_outcome(event: str, kind: str, look: dict) -> str:
-    """The outcome one approved look shows, by its state and its badge word."""
+def _hook_event_kind_fallback(event: str, kind: str) -> str:
+    """The one outcome a record without a declaration stands for, by its kind."""
     outcomes = hook_event_outcomes(event)
     if not outcomes:
         return ''
-    state = str(look.get('state') or '')
-    text = str(look.get('text') or '')
-    if state == 'common':
-        if kind == 'gate':
-            return _hook_event_stopped_like(event)
-        if kind == 'show':
-            return _hook_event_told_like(event)
-        return 'no answer' if 'no answer' in outcomes else outcomes[-1]
-    if state == 'batch' or look.get('name') == 'recipe_show':
+    if kind == 'gate':
+        return _hook_event_stopped_like(event)
+    if kind == 'show':
         return 'additionalContext' if 'additionalContext' in outcomes else outcomes[0]
-    if state in ('file', 'renderer-hint', 'text'):
-        return 'decision: block' if 'decision: block' in outcomes else outcomes[0]
-    if state == 'appended':
-        return 'updatedInput' if 'updatedInput' in outcomes else outcomes[0]
-    if state.startswith('ask') or state in ('auto-create', 'auto-improve',
-                                            'more-queries', 'with-warning'):
-        return 'decision: block' if 'decision: block' in outcomes else outcomes[0]
-    badge = _hook_event_badge_word(text)
-    word_outcomes = {
-        'FOUND': 'additionalContext', 'NOT SURE': 'additionalContext',
-        'NOT FOUND': 'additionalContext', 'BROKEN': 'decision: block',
-        'QUESTION': 'decision: block', 'CONFIRM': 'decision: block',
-        'CREATE': 'decision: block', 'IMPROVE': 'decision: block',
-        'APPENDED': 'updatedInput', 'SAVED': 'no answer',
-    }
-    if badge in word_outcomes and word_outcomes[badge] in outcomes:
-        return word_outcomes[badge]
-    if badge.startswith('STOPPED'):
-        return _hook_event_stopped_like(event)
-    if state in ('code', 'report', 'unchecked', 'candidates', 'twins', 'default',
-                 'scratch', 'plain', 'block', 'found', 'weak', 'none'):
-        return _hook_event_stopped_like(event)
-    return outcomes[0] if outcomes[0] != 'no answer' else 'no answer'
-
-
-def _hook_event_badge_word(text: str) -> str:
-    """The `[BADGE]` word of a drawn look's first line, or ''."""
-    match = re.search(r'\[([^\]\n]+)\]', text.split('\n', 1)[0])
-    return match.group(1).strip() if match else ''
+    return 'no answer' if 'no answer' in outcomes else outcomes[-1]
 
 
 def _hook_event_stopped_like(event: str) -> str:
@@ -730,15 +694,6 @@ def _hook_event_stopped_like(event: str) -> str:
     outcomes = hook_event_outcomes(event)
     for outcome in outcomes:
         if _hook_event_start_badge(event, outcome)[0] == 'STOPPED':
-            return outcome
-    return outcomes[0] if outcomes else 'no answer'
-
-
-def _hook_event_told_like(event: str) -> str:
-    """The first outcome of the event whose start badge is TOLD AGENT, else its first."""
-    outcomes = hook_event_outcomes(event)
-    for outcome in outcomes:
-        if _hook_event_start_badge(event, outcome)[0] == 'TOLD AGENT':
             return outcome
     return outcomes[0] if outcomes else 'no answer'
 

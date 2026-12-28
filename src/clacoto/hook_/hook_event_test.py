@@ -316,3 +316,51 @@ def _set(monkeypatch, value):
     monkeypatch.setattr(cfg, 'config_setting_get', lambda key, default=None: value)
 
 
+def test_declared_outcomes_cover_every_approved_look():
+    """Every approved look of a core hook gives an answer of a declared outcome.
+
+    The look payloads are renderer inputs, so the representative answer is
+    read from their signals: a block/stopped verdict denies, a decision
+    blocks, a shown recipe tells the agent, a stats report blocks, a
+    changed retro_out updates the input, and nothing else gives `no answer`.
+    """
+    from clacoto.hook_.hook import HOOKS
+    declared = {}
+    for record in HOOKS:
+        if record.outcomes:
+            declared.setdefault((record.name, record.events[0]), set()).update(record.outcomes)
+    widgets = Path(__file__).resolve().parent / 'claude_hook' / 'widgets'
+    checked = 0
+    for sample in sorted(widgets.glob('*.json')):
+        hook, _, state = sample.name[:-5].rpartition('_')
+        if state in ('silent', 'failure', 'common'):
+            continue
+        payload = json.loads(sample.read_text(encoding='utf-8'))
+        event = next((ev for (name, ev), _ in declared.items() if name == hook), None)
+        if not event or (hook, event) not in declared:
+            continue
+        answer = _representative_answer(event, payload)
+        outcome = hook_event_outcome(event, answer)
+        assert outcome in declared[(hook, event)], (
+            f'{sample.name}: {outcome!r} is not one of {sorted(declared[(hook, event)])}')
+        checked += 1
+    assert checked >= 25
+
+
+def _representative_answer(event, payload):
+    """The answer a look payload stands for, from its decision signals only."""
+    if payload.get('block') is True or payload.get('stopped'):
+        if event == 'PreToolUse':
+            return {'hookSpecificOutput': {'permissionDecision': 'deny'}}
+        if event == 'PostToolUse':          # claude_hook_answer: additionalContext, no block
+            return {'hookSpecificOutput': {'additionalContext': 'x'}}
+        return {'decision': 'block'}
+    if isinstance(payload.get('decision'), dict):
+        return {'decision': 'block'}
+    if 'shown' in payload:
+        return {'hookSpecificOutput': {'additionalContext': 'x'}}
+    if 'stats' in payload:
+        return {'decision': 'block'}
+    if payload.get('changed'):
+        return {'hookSpecificOutput': {'updatedInput': {}}}
+    return {}

@@ -72,6 +72,7 @@ class HookRecord:
     does: str = ''
     widget_on: bool = False
     badges: tuple = ()
+    outcomes: tuple = ()
     package: str = ''
 
     def __post_init__(self):
@@ -121,6 +122,8 @@ class HookRecord:
                 f"hook {self.name!r}: field 'widget_on' must be a boolean, "
                 f"found {self.widget_on!r}")
         object.__setattr__(self, 'badges', _validate_hook_badges(self.name, self.badges))
+        object.__setattr__(self, 'outcomes',
+                           _validate_hook_outcomes(self.name, self.outcomes, self.events))
         if self.package:
             _validate_hook_package(self.name, self.package)
 
@@ -290,3 +293,33 @@ def _validate_hook_badges(name: str, badges) -> tuple:
         f"found {badges!r}")
 
 
+
+
+def _validate_hook_outcomes(name: str, outcomes, events) -> tuple:
+    """The outcomes a hook declares: catalogue ids, each held by one of its events.
+
+    A wrong id is an error naming the allowed ones; a duplicate id is an error.
+    """
+    if not isinstance(outcomes, (list, tuple)):
+        raise ValueError(
+            f"hook {name!r}: field 'outcomes' must be a tuple of outcome ids, "
+            f"found {outcomes!r}")
+    try:
+        from clacoto.hook_.hook_event import HOOK_EVENT_NAMES, hook_event_outcomes
+    except ImportError:                                               # pragma: no cover — path fallback
+        HOOK_EVENT_NAMES, hook_event_outcomes = _HOOK_RECORD_EVENTS_NAMES, lambda e: ()
+    allowed = []
+    for event in events:
+        for outcome in hook_event_outcomes(event):
+            if outcome not in allowed:
+                allowed.append(outcome)
+    out = []
+    for outcome in outcomes:
+        if outcome not in allowed:
+            raise ValueError(
+                f"hook {name!r}: outcome {outcome!r} is not one of its events' "
+                f"outcomes: {', '.join(allowed)}")
+        if outcome in out:
+            raise ValueError(f"hook {name!r}: outcome {outcome!r} is repeated")
+        out.append(outcome)
+    return tuple(out)

@@ -21,6 +21,19 @@ def test_record_holds_defaults_for_the_optional_fields():
     assert record.package == ''
 
 
+def test_record_declares_outcomes_of_its_events():
+    """outcomes= holds catalogue ids of its events; a wrong id names the allowed ones."""
+    record = _record(outcomes=('permissionDecision: deny', 'no answer'))
+    assert record.outcomes == ('permissionDecision: deny', 'no answer')
+    assert _record().outcomes == ()
+    with pytest.raises(ValueError, match='permissionDecision: deny'):
+        _record(outcomes=('decision: block',))
+    with pytest.raises(ValueError, match='repeated'):
+        _record(outcomes=('no answer', 'no answer'))
+    with pytest.raises(ValueError, match='outcomes'):
+        _record(outcomes='no answer')
+
+
 def test_record_declares_own_badges_as_triples():
     """badges= holds (id, word, colour) triples; a bad word or colour is refused."""
     record = _record(badges=(('confident', 'FOUND', 'green'),))
