@@ -21,6 +21,35 @@ def test_record_holds_defaults_for_the_optional_fields():
     assert record.package == ''
 
 
+def test_record_declares_own_badges_as_triples():
+    """badges= holds (id, word, colour) triples; a bad word or colour is refused."""
+    record = _record(badges=(('confident', 'FOUND', 'green'),))
+    assert record.badges == (('confident', 'FOUND', 'green'),)
+    assert _record().badges == ()
+    with pytest.raises(ValueError, match='badge'):
+        _record(badges=(('confident', 'found', 'green'),))
+    with pytest.raises(ValueError, match='badge'):
+        _record(badges=(('confident', 'FOUND', 'red'),))
+    with pytest.raises(ValueError, match='badge'):
+        _record(badges=(('confident', 'FOUND'),))
+
+
+def test_recipe_show_and_loop_declare_their_own_badges():
+    """The two hooks with badges of their own declare them in the registry."""
+    from clacoto.hook_.hook import HOOKS
+    by_name = {}
+    for record in HOOKS:
+        by_name.setdefault(record.name, []).append(record)
+    assert by_name['recipe_show'][0].badges == (
+        ('confident', 'FOUND', 'green'), ('weak', 'NOT SURE', 'yellow'),
+        ('none', 'NOT FOUND', 'pink'))
+    assert by_name['loop'][0].badges == (
+        ('create', 'CREATE', 'yellow'), ('improve', 'IMPROVE', 'yellow'),
+        ('question', 'QUESTION', 'yellow'))
+    assert all(record.badges == () for record in HOOKS
+               if record.name not in ('recipe_show', 'loop'))
+
+
 def test_record_refuses_bad_name_kind_and_run():
     """A bad name, an unknown kind or a run that is not '<module>:<function>' is refused."""
     with pytest.raises(ValueError, match='hook .*name'):

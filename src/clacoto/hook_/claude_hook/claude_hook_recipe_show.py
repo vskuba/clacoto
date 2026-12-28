@@ -216,6 +216,9 @@ def claude_hook_recipe_show_widget(payload: dict) -> 'Widget':
     if total > len(shown):
         parts.append(Gap())
         parts.append(Note(text=f'… {total - len(shown)} more'))
+    from clacoto.widget_.widget import Title as _Title
+    if not any(isinstance(part, _Title) for part in parts):
+        return Widget(state='silent', parts=())  # every badge switched off: nothing prints
     state = _widget_recipe_state(payload, shown, parts)
     return Widget(state=state, parts=tuple(parts))
 
@@ -334,15 +337,19 @@ def _widget_block_units(phrase: str, verdict: str, number, total: int, rows: lis
     """The parts of one search block: header, then one Bar per candidate row."""
     from clacoto.widget_.widget import Title, Topic
 
-    label = SEARCH_HINT_LABELS.get(verdict, SEARCH_HINT_LABELS['none'])
+    from clacoto.hook_.hook_event import hook_event_own_badge, hook_event_own_badge_is_off
+    if hook_event_own_badge_is_off('clacoto/recipe_show', 'PostToolUse', verdict):
+        return []  # this verdict's badge is switched off: the block prints nothing
+    badge = hook_event_own_badge('PostToolUse', verdict)
+    label, colour = badge if badge and badge[0] else (
+        SEARCH_HINT_LABELS.get(verdict, SEARCH_HINT_LABELS['none']), '')
     marker = f'step {number}/{total}' if number and total else ''
     prefix = [SEARCH_HINT_TITLE]
     if marker:
         prefix.append(marker)
     prefix.append(f'[{label}]')
     phrase_limit = max(0, width - len(SEARCH_HINT_INDENT) - len('  '.join(prefix)) - 2 - 2)
-    header = [Title(text=SEARCH_HINT_TITLE, step=marker, label=label,
-                    tone={'confident': 'good', 'weak': 'warn', 'none': 'bad'}.get(verdict, 'bad'))]
+    header = [Title(text=SEARCH_HINT_TITLE, step=marker, label=label, colour=colour)]
     if phrase_limit > 0:
         header.append(Topic(text=_short(phrase or '', phrase_limit)))
     return [header] + [[bar] for bar in _widget_bar_units(rows, verdict, width)]

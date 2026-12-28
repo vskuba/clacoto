@@ -26,10 +26,14 @@ _HOOK_RECORD_SUFFIX = '.hook_.hook'
 _HOOK_RECORD_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.@-]*$')
 _HOOK_RECORD_PACKAGE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]*$')
 _HOOK_RECORD_KINDS = frozenset(('gate', 'show', 'record'))
-# The events a hook may stand at — the same list `hooks.json` is written with
-# (`code_lint.CODE_LINT_HOOK_EVENTS`).
-_HOOK_RECORD_EVENTS = frozenset(('PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Notification',
-                                 'Stop', 'SubagentStop', 'SessionStart', 'SessionEnd', 'PreCompact'))
+# The events a hook may stand at — every event of the catalogue.
+try:
+    from clacoto.hook_.hook_event import HOOK_EVENT_NAMES as _HOOK_RECORD_EVENTS_NAMES
+except ImportError:                                               # pragma: no cover — path fallback
+    _HOOK_RECORD_EVENTS_NAMES = ('PreToolUse', 'PostToolUse', 'UserPromptSubmit',
+                                 'Notification', 'Stop', 'SubagentStop', 'SessionStart',
+                                 'SessionEnd', 'PreCompact')
+_HOOK_RECORD_EVENTS = frozenset(_HOOK_RECORD_EVENTS_NAMES)
 
 
 @dataclass(frozen=True)
@@ -67,6 +71,7 @@ class HookRecord:
     follow: str = ''
     does: str = ''
     widget_on: bool = False
+    badges: tuple = ()
     package: str = ''
 
     def __post_init__(self):
@@ -115,8 +120,34 @@ class HookRecord:
             raise ValueError(
                 f"hook {self.name!r}: field 'widget_on' must be a boolean, "
                 f"found {self.widget_on!r}")
+        object.__setattr__(self, 'badges', _validate_hook_badges(self.name, self.badges))
         if self.package:
             _validate_hook_package(self.name, self.package)
+
+
+def _validate_hook_badges(name: str, badges) -> tuple:
+    """The own badges of a hook: (badge id, word, colour) triples, in declaration order."""
+    if isinstance(badges, (list, tuple)):
+        out = []
+        for one in badges:
+            if not (isinstance(one, (list, tuple)) and len(one) == 3
+                    and all(isinstance(part, str) and part for part in one)):
+                raise ValueError(
+                    f"hook {name!r}: field 'badges' entries must be (id, word, colour) "
+                    f"triples, found {one!r}")
+            if one[1] != one[1].strip() or len(one[1]) > 16 or one[1] != one[1].upper():
+                raise ValueError(
+                    f"hook {name!r}: badge {one[0]!r} word must be 1-16 capital letters, "
+                    f"digits or spaces, found {one[1]!r}")
+            if one[2] not in ('pink', 'yellow', 'green', 'blue', 'violet', 'orange', 'gray'):
+                raise ValueError(
+                    f"hook {name!r}: badge {one[0]!r} colour must be one of pink, yellow, "
+                    f"green, blue, violet, orange, gray, found {one[2]!r}")
+            out.append((one[0], one[1], one[2]))
+        return tuple(out)
+    raise ValueError(
+        f"hook {name!r}: field 'badges' must be a tuple of (id, word, colour) triples, "
+        f"found {badges!r}")
 
 
 def hook_record_discover() -> dict:

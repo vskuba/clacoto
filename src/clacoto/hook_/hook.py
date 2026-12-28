@@ -89,7 +89,9 @@ HOOKS = [
         name='recipe_show', events=('PostToolUse',), kind='show',
         run='clacoto.hook_.claude_hook.claude_hook_recipe_show:claude_hook_recipe_show',
         tools=('Bash',), budget_ms=100,
-        does='shows the found command chains', widget_on=True
+        does='shows the found command chains', widget_on=True,
+        badges=(('confident', 'FOUND', 'green'), ('weak', 'NOT SURE', 'yellow'),
+                ('none', 'NOT FOUND', 'pink'))
     ),
     HookRecord(
         name='tool_usage', events=('PostToolUse',), kind='record',
@@ -147,7 +149,9 @@ HOOKS = [
         budget_ms=200, valve='CLAUDE_HOOK_LOOP_PASS',
         asks='create project or universal tools, or answer the candidates',
         follow='tool-new',
-        does='offers new tools at the end of an answer', widget_on=True
+        does='offers new tools at the end of an answer', widget_on=True,
+        badges=(('create', 'CREATE', 'yellow'), ('improve', 'IMPROVE', 'yellow'),
+                ('question', 'QUESTION', 'yellow'))
     ),
     HookRecord(
         name='outcome_draft', events=('Stop',), kind='record',

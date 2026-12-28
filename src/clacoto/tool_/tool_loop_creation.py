@@ -387,12 +387,17 @@ def tool_loop_creation_widget(payload: dict) -> 'Widget':
     if improve:
         name = name.rsplit('.', 1)[-1].rsplit(':', 1)[-1]
     if ask:
-        badge = 'QUESTION'
+        badge_id = 'question'
         command = 'improve it? yes / later / never' if improve else 'create it? yes / later / never'
     elif improve:
-        badge, command = 'IMPROVE', 'improve the tool now'
+        badge_id, command = 'improve', 'improve the tool now'
     else:
-        badge, command = 'CREATE', 'create the tool now'
+        badge_id, command = 'create', 'create the tool now'
+    from clacoto.hook_.hook_event import hook_event_own_badge, hook_event_own_badge_is_off
+    if hook_event_own_badge_is_off('clacoto/loop', 'Stop', badge_id):
+        return Widget(state='silent', parts=())  # this badge is switched off: nothing prints
+    badge, colour = hook_event_own_badge('Stop', badge_id) or (
+        badge_id.upper(), 'yellow')
     if warnings:
         state = 'with-warning'
     elif _tool_loop_widget_queries(decision) > 10:
@@ -401,9 +406,9 @@ def tool_loop_creation_widget(payload: dict) -> 'Widget':
         state = 'plain'
     else:
         state = f"{'ask' if ask else 'auto'}-{'improve' if improve else 'create'}"
-    return widget_message('TOOL LOOP', badge, 'warn', name,
+    return widget_message('TOOL LOOP', badge, '', name,
                           f"searched for: {_tool_loop_human_query(decision, improve, name)}",
-                          command, state=state)
+                          command, state=state, colour=colour)
 
 
 def tool_loop_creation_human_format(payload: dict) -> str:
