@@ -243,6 +243,9 @@ _LINT_API_LEVELS = {
         'clacoto.hook_.hook_event:hook_event_badge',
         'clacoto.hook_.hook_event:clacoto_hook_events',
     ),
+    35: (
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_agent_texts',
+    ),
 }
 
 def _lint_imported_frozen_names(root):

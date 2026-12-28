@@ -132,7 +132,8 @@ import sys
 # the 35 events with their outcomes, `hook_event_outcome` reads the outcome of an
 # answer, `hook_event_badge` gives its badge in force, and `clacoto_hook_events` gives
 # every event with its badges and the registered hooks answering it.
-CLACOTO_API_LEVEL = 34
+# Level 35 froze `clacoto_hook_widgets_agent_texts`: what every hook tells the agent.
+CLACOTO_API_LEVEL = 35
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted
@@ -241,6 +242,7 @@ CLACOTO_API_NAMES = (
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_stage',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_shown',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_looks',
+    'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_agent_texts',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_failure_format',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_on',
     'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widget_stage',
