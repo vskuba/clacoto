@@ -198,7 +198,7 @@ def test_human_message_is_the_three_lines_and_agent_gets_the_task(monkeypatch):
     assert widget.state == 'ask-improve'
     assert [type(one).__name__ for one in widget.parts] == ['Title', 'Topic', 'Note', 'Span']
     assert widget.parts[0].text == 'TOOL LOOP' and widget.parts[0].label == 'QUESTION'
-    assert widget.parts[0].tone == 'warn' and widget.parts[1].text == 'deploy_precheck'
+    assert widget.parts[0].colour == 'yellow' and widget.parts[1].text == 'deploy_precheck'
     assert widget.parts[2].text == 'searched for: base branch flag'
     assert widget.parts[3].text == '→ improve it? yes / later / never'
     drawn = draw.widget_terminal(widget, color=True)
