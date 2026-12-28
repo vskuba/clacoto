@@ -10,7 +10,7 @@ import pytest
 
 from clacoto.tool_ import tool_stats_tests as tst
 from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
-from clacoto.tool_.tool_stats import TOOL_STATS_FAST_BORN, tool_stats_kpi_value, tool_stats_model
+from clacoto.tool_.tool_stats import tool_stats_kpi_value, tool_stats_model
 
 NOW = tool_stable_test_clock_now()
 
@@ -509,13 +509,12 @@ def test_fast_tile_dash_when_no_run_could_be_fast(tmp_path, monkeypatch):
     for name in ('a', 'b', 'c'):
         (tmp_path / name).mkdir()
     kpi = {'type': 'kpi', 'id': 'fast_runs', 'metric': 'runs_fast', 'capable': 'runs_integrate',
-           'born': TOOL_STATS_FAST_BORN, 'na': '—'}
+           'born': time.strftime('%Y-%m-%d', time.localtime(NOW - 5 * 86400)), 'na': '—'}
     manual = _model_with([_run(NOW - 3600, trigger='manual')], tmp_path / 'a')
     assert tool_stats_kpi_value(manual, 'clacoto', kpi, manual['days']) is None
     integrate = _model_with([_run(NOW - 3600, trigger='integrate')], tmp_path / 'b')
     assert tool_stats_kpi_value(integrate, 'clacoto', kpi, integrate['days']) == 0
-    old = NOW - 10 * 86400                    # a day before the marker was born
-    assert time.strftime('%Y-%m-%d', time.localtime(old)) < TOOL_STATS_FAST_BORN
+    old = NOW - 10 * 86400                    # days before the marker was born, whatever today is
     preborn = _model_with([_run(old, trigger='integrate')], tmp_path / 'c')
     assert tool_stats_kpi_value(preborn, 'clacoto', kpi, preborn['days']) is None
 
