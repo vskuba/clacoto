@@ -121,3 +121,26 @@ def test_every_frozen_name_has_its_level():
     known = {name for names in _LINT_API_LEVELS.values() for name in names}
     assert sorted(set(ca.CLACOTO_API_NAMES) - known) == []
     assert max(_LINT_API_LEVELS) == ca.CLACOTO_API_LEVEL
+
+
+def test_hook_events_give_badges_per_hook_and_default_samples():
+    """hooks rows carry badges in event/outcome order; samples cover default-widget hooks."""
+    from clacoto.hook_.hook_event import clacoto_hook_events
+    data = clacoto_hook_events()
+    by_name = {row['name']: row for row in data['hooks']}
+    deploy = by_name['deploy']['badges']
+    assert [row['outcome'] for row in deploy] == [
+        'permissionDecision: deny', 'permissionDecision: allow', 'no answer']
+    assert deploy[0] == {'event': 'PreToolUse', 'outcome': 'permissionDecision: deny',
+                          'word': 'STOPPED', 'colour': 'pink', 'on': True, 'own_badge': False}
+    own = by_name['recipe_show']['badges']
+    assert [(row['outcome'], row['own_badge']) for row in own] == [
+        ('confident', True), ('weak', True), ('none', True)]
+    assert all(row['on'] for row in data['hooks'][0]['badges'])
+    samples = data['samples']
+    assert samples, 'default-widget hooks give samples'
+    for sample in samples:
+        assert set(sample) == {'outcome', 'word', 'colour', 'events', 'hooks', 'text'}
+        assert sample['text'] and '[' + sample['word'] + ']' in sample['text']
+    assert any(sample['outcome'] == 'no answer' and sample['word'] == 'SAVED'
+               for sample in samples)

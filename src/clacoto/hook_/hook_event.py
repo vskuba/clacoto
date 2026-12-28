@@ -420,7 +420,134 @@ def clacoto_hook_events() -> dict:
                     'badge': {'word': word, 'colour': colour},
                     'own': isinstance(override, dict) and badge_id in override,
                 })
-    return {'events': events, 'hooks': _hook_event_hooks_seen(rows), 'own': own}
+    hooks = _hook_event_hooks_with_badges(rows)
+    return {'events': events, 'hooks': hooks,
+            'samples': _hook_event_samples(rows, hooks), 'own': own}
+
+
+def _hook_event_hooks_with_badges(rows: list) -> list:
+    """The seen-outcomes rows, each with the badge in force per event and outcome.
+
+    `badges` follows the order of the hook's events and their declared
+    outcomes; `on` is false when `hooks.outcomes_off` holds the outcome.
+    Hooks with own badges (`badges=` on the record) give their badge ids
+    with `own_badge` true instead of the catalogue outcomes.
+    """
+    out = []
+    for row in rows:
+        seen = {}
+        badges = []
+        full_name = row['package'] + '/' + row['name']
+        for event in row['events']:
+            if row.get('badges'):
+                outcomes = []
+                for badge in row['badges']:
+                    if not (isinstance(badge, (list, tuple)) and len(badge) == 3):
+                        continue
+                    badge_id = str(badge[0])
+                    outcomes.append(badge_id)
+                    word, colour = hook_event_own_badge(event, badge_id)
+                    badges.append({
+                        'event': event, 'outcome': badge_id,
+                        'word': word, 'colour': colour,
+                        'on': not hook_event_own_badge_is_off(full_name, event, badge_id),
+                        'own_badge': True})
+                seen[event] = outcomes
+                continue
+            declared = [outcome for outcome in row.get('outcomes') or ()
+                        if outcome in hook_event_outcomes(event)]
+            if not declared:
+                fallback = _hook_event_kind_fallback(event, row.get('kind', ''))
+                declared = [fallback] if fallback else []
+            seen[event] = declared
+            for outcome in declared:
+                in_force = hook_event_badge(event, outcome)
+                badges.append({
+                    'event': event, 'outcome': outcome,
+                    'word': in_force['word'], 'colour': in_force['colour'],
+                    'on': not hook_event_outcome_is_off(full_name, event, outcome),
+                    'own_badge': False})
+        out.append({'package': row['package'], 'name': row['name'],
+                    'events': seen, 'badges': badges})
+    return out
+
+
+def _hook_event_samples(rows: list, hooks: list) -> list:
+    """One drawn sample per (outcome, badge in force), default-widget hooks only.
+
+    The text is the common widget with the example line of the hook's kind,
+    drawn for a representative answer of the outcome. The same outcome with
+    another badge on another event is a row of its own; rows follow the
+    catalogue order of events and outcomes.
+    """
+    try:
+        from clacoto.clacoto.clacoto_hook_widgets import (  # noqa: PLC0415
+            _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES, clacoto_hook_widgets_looks)
+        own_looks = {(str(look.get('package')), str(look.get('name')))
+                     for look in (clacoto_hook_widgets_looks() or [])
+                     if isinstance(look, dict) and look.get('state') != 'common'}
+    except Exception:                                         # noqa: BLE001 — no looks, every hook is default
+        _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES = {}
+        own_looks = set()
+    by_key = {}
+    order = []
+    for row in rows:
+        if (row['package'], row['name']) in own_looks:
+            continue
+        hook_row = next((one for one in hooks
+                         if one['package'] == row['package'] and one['name'] == row['name']), None)
+        if not hook_row:
+            continue
+        for event in row['events']:
+            for outcome in hook_row.get('events', {}).get(event, []):
+                badge = next((one for one in hook_row.get('badges', [])
+                              if one['event'] == event and one['outcome'] == outcome), None)
+                if not badge or not badge.get('on'):
+                    continue
+                key = (outcome, badge['word'], badge['colour'])
+                if key not in by_key:
+                    by_key[key] = {'outcome': outcome, 'word': badge['word'],
+                                   'colour': badge['colour'], 'events': [], 'hooks': [],
+                                   '_first': (row, event, outcome)}
+                    order.append(key)
+                entry = by_key[key]
+                if event not in entry['events']:
+                    entry['events'].append(event)
+                if {'package': row['package'], 'name': row['name']} not in entry['hooks']:
+                    entry['hooks'].append({'package': row['package'], 'name': row['name']})
+    from clacoto.hook_.hook_widget import hook_widget_common  # noqa: PLC0415
+    from clacoto.widget_.widget_terminal import widget_terminal  # noqa: PLC0415
+    out = []
+    for key in order:
+        entry = by_key[key]
+        row, event, outcome = entry.pop('_first')
+        answer = _hook_event_sample_answer(event, outcome)
+        example = _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES.get(row.get('kind', ''), 'example')
+        entry['text'] = widget_terminal(hook_widget_common(
+            row['name'], row.get('kind', ''), row.get('does', ''), example,
+            event=event, answer=answer), color=True)
+        out.append(entry)
+    return out
+
+
+def _hook_event_sample_answer(event: str, outcome: str) -> dict:
+    """A representative answer that `hook_event_outcome` reads as the outcome."""
+    if outcome.startswith('permissionDecision: '):
+        return {'hookSpecificOutput': {'permissionDecision': outcome.split(': ', 1)[1]}}
+    if outcome.startswith('behavior: '):
+        return {'hookSpecificOutput': {'decision': {'behavior': outcome.split(': ', 1)[1]}}}
+    if outcome.startswith('action: '):
+        return {'hookSpecificOutput': {'action': outcome.split(': ', 1)[1]}}
+    if outcome == 'decision: block':
+        return {'decision': 'block'}
+    if outcome in ('updatedInput', 'updatedToolOutput', 'additionalContext',
+                   'displayContent', 'worktreePath'):
+        return {'hookSpecificOutput': {outcome: 'x'}}
+    if outcome == 'retry: true':
+        return {'hookSpecificOutput': {'retry': True}}
+    if outcome == 'hook failed':
+        return {'exit_code': 1}
+    return {}
 
 
 def _hook_event_outcome_for(record: HookEvent, answer: dict) -> str:
