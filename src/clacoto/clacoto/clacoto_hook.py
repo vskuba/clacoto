@@ -919,7 +919,8 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
             _widgets.clacoto_hook_widgets_record(
                 str(entry.get('module') or ''),
                 [{'field': 'reason', 'text': str(answer.get('reason') or '')}],
-                event=event, check=str(name))
+                event=event, check=str(name),
+                agent=_widgets.clacoto_hook_widgets_agent_fields(answer))
             return
         _clacoto_hook_widget_add(name, entry, event, answer)
         _clacoto_hook_widget_rebadge(name, entry, event, answer)
@@ -935,9 +936,13 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
             # message is not recorded as printed.
             answer.pop('systemMessage', None)
             texts = [one for one in texts if one.get('field') != 'systemMessage']
-        if texts:
+        # The agent's texts come last, from the answer as it stands after every change
+        # above — and ride even when the person sees nothing, so a hidden widget still
+        # records what the agent got. An answer with neither text writes nothing.
+        agent = _widgets.clacoto_hook_widgets_agent_fields(answer)
+        if texts or agent:
             _widgets.clacoto_hook_widgets_record(str(entry.get('module') or ''), texts,
-                                                 event=event, check=str(name))
+                                                 event=event, check=str(name), agent=agent)
     except Exception:                                       # noqa: BLE001 — the widget never breaks the event
         pass
 

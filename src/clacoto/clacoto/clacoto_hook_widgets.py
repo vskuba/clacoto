@@ -145,19 +145,54 @@ def clacoto_hook_widgets_human_texts(answer) -> list:
     return out
 
 
+def clacoto_hook_widgets_agent_fields(answer) -> list:
+    """The texts one check answer gives the agent, in emission order, colour-free.
+
+    `permissionDecisionReason` of a deny, `reason` of a block and `additionalContext`,
+    from the top level and from `hookSpecificOutput`, each non-empty. A block that also
+    carries `additionalContext` keeps only the context: it is the full text, the reason
+    is its short look for the person. The text is plain: no ANSI codes.
+
+    Search: agent text fields of a hook answer, what the hook tells the agent
+    """
+    if not isinstance(answer, dict):
+        return []
+    specific = answer.get('hookSpecificOutput')
+    specific = specific if isinstance(specific, dict) else {}
+    out = []
+    if answer.get('permissionDecision') == 'deny' or specific.get('permissionDecision') == 'deny':
+        reason = str(answer.get('permissionDecisionReason')
+                     or specific.get('permissionDecisionReason') or '')
+        if reason:
+            out.append({'field': 'permissionDecisionReason',
+                        'text': _clacoto_hook_widgets_plain_reason(reason)})
+    context = str(specific.get('additionalContext') or answer.get('additionalContext') or '')
+    if answer.get('decision') == 'block' and not context:
+        reason = str(answer.get('reason') or specific.get('reason') or '')
+        if reason:
+            out.append({'field': 'reason', 'text': _clacoto_hook_widgets_plain_reason(reason)})
+    if context:
+        out.append({'field': 'additionalContext',
+                    'text': _clacoto_hook_widgets_plain_reason(context)})
+    return out
+
+
 def clacoto_hook_widgets_record(module: str, texts: list, event: str = '',
-                                check: str = '', variant: str = '') -> None:
+                                check: str = '', variant: str = '', agent: list = None) -> None:
     """Append the human text of one check answer to the bounded local store; never raises.
 
-    `texts` is the list returned by `clacoto_hook_widgets_human_texts`; the staged renderer
-    input (when the hook staged one) rides the entry. One read, one atomic write of a small
-    JSON file; the last `CLACOTO_HOOK_WIDGETS_KEEP` entries are kept. Failure-soft by design:
-    a widget record must never slow, fail or change a hook's answer.
+    `texts` is the list returned by `clacoto_hook_widgets_human_texts` and `agent` the one
+    returned by `clacoto_hook_widgets_agent_fields`; an entry with only `agent` carries
+    `texts: []`. The staged renderer input (when the hook staged one) rides the entry. One
+    read, one atomic write of a small JSON file; the last `CLACOTO_HOOK_WIDGETS_KEEP` entries
+    with `texts` and the last `CLACOTO_HOOK_WIDGETS_KEEP` with `agent` are kept, so a run of
+    agent-only entries never pushes a printed one out. Failure-soft by design: a widget
+    record must never slow, fail or change a hook's answer.
 
     Search: record last real hook output, bounded local hook widget store
     """
     try:
-        if not module or not texts or not _clacoto_hook_widgets_enabled():
+        if not module or not (texts or agent) or not _clacoto_hook_widgets_enabled():
             return
         pending = _CLACOTO_HOOK_WIDGETS_PENDING.pop(str(module), {}) or {}
         entry = {
@@ -167,6 +202,8 @@ def clacoto_hook_widgets_record(module: str, texts: list, event: str = '',
             'variant': str(variant or pending.get('variant') or ''),
             'texts': [{'field': str(one.get('field') or ''), 'text': str(one.get('text') or '')}
                       for one in texts if isinstance(one, dict)],
+            'agent': [{'field': str(one.get('field') or ''), 'text': str(one.get('text') or '')}
+                      for one in agent or [] if isinstance(one, dict)],
         }
         for key in ('plugin_version', 'layer_version'):
             if pending.get(key):
@@ -179,7 +216,14 @@ def clacoto_hook_widgets_record(module: str, texts: list, event: str = '',
         path = _clacoto_hook_widgets_path(module)
         entries = _clacoto_hook_widgets_read(path)
         entries.append(entry)
-        entries = entries[-CLACOTO_HOOK_WIDGETS_KEEP:]
+        keep = set()
+        for want in ('texts', 'agent'):
+            found = 0
+            for index in range(len(entries) - 1, -1, -1):
+                if entries[index].get(want) and found < CLACOTO_HOOK_WIDGETS_KEEP:
+                    keep.add(index)
+                    found += 1
+        entries = [one for index, one in enumerate(entries) if index in keep]
         _clacoto_hook_widgets_write(path, {'module': str(module), 'entries': entries})
     except Exception:                                             # noqa: BLE001 — never break the hook
         pass
@@ -230,8 +274,8 @@ def clacoto_hook_widgets_shown() -> list:
             continue
         package = str(data['module']).split('.')[0].replace('_', '-')
         for entry in data['entries']:
-            if not isinstance(entry, dict) or not entry.get('check'):
-                continue
+            if not isinstance(entry, dict) or not entry.get('check') or not entry.get('texts'):
+                continue          # an agent-only entry prints nothing: the older printed one stands
             name = str(entry['check'])
             if (package, name) not in known:
                 continue
@@ -596,6 +640,20 @@ def _clacoto_hook_widgets_path(module: str) -> str:
     return os.path.join(clacoto_hook_widgets_store_dir(), safe + '.json')
 
 
+def _clacoto_hook_widgets_capped(items) -> list:
+    """The stored `{'field', 'text'}` items, each text capped at `CLACOTO_HOOK_WIDGETS_TEXT_MAX`."""
+    out = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get('text') or '')
+        if len(text.encode('utf-8')) > CLACOTO_HOOK_WIDGETS_TEXT_MAX:
+            text = text.encode('utf-8')[:CLACOTO_HOOK_WIDGETS_TEXT_MAX].decode(
+                'utf-8', errors='ignore') + '\n… (truncated)'
+        out.append({'field': str(item.get('field') or ''), 'text': text})
+    return out
+
+
 def _clacoto_hook_widgets_read(path: str) -> list:
     """The stored entries, [] on a missing or broken file; entries over the cap are trimmed."""
     try:
@@ -608,16 +666,8 @@ def _clacoto_hook_widgets_read(path: str) -> list:
     for one in entries if isinstance(entries, list) else []:
         if not isinstance(one, dict):
             continue
-        texts = []
-        for item in one.get('texts') or []:
-            if not isinstance(item, dict):
-                continue
-            text = str(item.get('text') or '')
-            if len(text.encode('utf-8')) > CLACOTO_HOOK_WIDGETS_TEXT_MAX:
-                text = text.encode('utf-8')[:CLACOTO_HOOK_WIDGETS_TEXT_MAX].decode(
-                    'utf-8', errors='ignore') + '\n… (truncated)'
-            texts.append({'field': str(item.get('field') or ''), 'text': text})
-        out.append({**one, 'texts': texts})
+        out.append({**one, 'texts': _clacoto_hook_widgets_capped(one.get('texts')),
+                    'agent': _clacoto_hook_widgets_capped(one.get('agent'))})
     return out
 
 
