@@ -14,6 +14,10 @@ from dataclasses import dataclass
 
 WIDGET_TONES = ('good', 'warn', 'bad', 'quiet', 'accent')
 
+# The closed list of badge colour names: a `Title` with a `colour` draws its
+# badge in black letters on that colour; `widget_terminal` owns the numbers.
+WIDGET_BADGE_COLOURS = ('pink', 'yellow', 'green', 'blue', 'violet', 'orange', 'gray')
+
 
 @dataclass(frozen=True)
 class Widget:
@@ -35,10 +39,13 @@ class Title:
     step: str = ''
     label: str = ''
     tone: str = ''
+    colour: str = ''
 
     def __post_init__(self):
         if self.tone and self.tone not in WIDGET_TONES:
             raise ValueError(f'unknown tone {self.tone!r}')
+        if self.colour and self.colour not in WIDGET_BADGE_COLOURS:
+            raise ValueError(f'unknown badge colour {self.colour!r}')
 
 
 @dataclass(frozen=True)
