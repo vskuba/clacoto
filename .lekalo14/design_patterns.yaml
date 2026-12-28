@@ -23,42 +23,42 @@ registry:
   description: What one package registers in the core, the core knows no package by name
   kind: registry
   patterns:
-    - registry_checks
-    - registry_data
-    - registry_settings?
-    - registry_services?
-    - registry_hooks?
-    - registry_jobs?
+    - registry_checks: Registry
+    - registry_data: Registry
+    - registry_settings?: Registry
+    - registry_services?: Registry
+    - registry_hooks?: Registry
+    - registry_jobs?: Registry
 
 pipeline:
   description: A release goes through a row of independent steps and leaves with one mark
   kind: pipes_and_filters
   patterns:
-    - pipeline_list+
-    - pipeline_step+
-    - pipeline_mark
+    - pipeline_list+: Pipe
+    - pipeline_step+: Filter
+    - pipeline_mark: DataSink
 
 precheck:
   description: A deploy is held by a row of independent checks, each in a file of its own
   kind: specification
   patterns:
     - precheck_rules
-    - precheck_rule+
+    - precheck_rule+: Specification
 
 widget:
   description: A hook says what to show as parts without a colour, one place decides how it looks
   kind: two_step_view
   patterns:
-    - widget_model
-    - widget_draw_terminal
-    - widget_draw_plain
+    - widget_model: TwoStepView
+    - widget_draw_terminal: TwoStepView
+    - widget_draw_plain: TwoStepView
     - widget_escape*
 
 release_rule:
   description: A release rule is one specification in one file, saying what does not satisfy it
   kind: specification
   patterns:
-    - release_rule_file+
+    - release_rule_file+: Specification
     - release_rule_table
     - release_rule_helper*
 
@@ -66,7 +66,7 @@ stats_sections:
   description: A report section is one plugin file; the base walks the list and names no section
   kind: plugin
   patterns:
-    - stats_section+
+    - stats_section+: Plugin
     - stats_section_order
     - stats_run
 
@@ -74,37 +74,37 @@ hooks:
   description: An event of Claude Code goes through a chain of hooks before and after the command
   kind: intercepting_filter
   patterns:
-    - hook_manager
-    - hook_chain
-    - hook_filter+
+    - hook_manager: FilterManager
+    - hook_chain: FilterChain
+    - hook_filter+: Filter
 
 stores:
   description: Every kind of record has one owner, all others ask it and never touch the file
   kind: repository
   patterns:
-    - store_decisions
-    - store_outcome
-    - store_recipe
-    - store_usage
-    - store_find
-    - store_token
-    - store_job
-    - store_event
-    - store_event_outbox
+    - store_decisions: Repository
+    - store_outcome: Repository
+    - store_recipe: Repository
+    - store_usage: Repository
+    - store_find: Repository
+    - store_token: Repository
+    - store_job: Repository
+    - store_event: Repository
+    - store_event_outbox: Repository
 
 api_registry:
   description: The API's one rights table and one route table; every protected route names a right from the table
   kind: registry
   patterns:
-    - api_rights_registry
-    - api_route_table
+    - api_rights_registry: Registry
+    - api_route_table: Registry
 
 token_filter:
   description: One token filter runs before every API route and refuses a missing, unknown or unentitled token
   kind: intercepting_filter
   patterns:
-    - api_request_dispatch
-    - api_request_filter
+    - api_request_dispatch: FilterManager
+    - api_request_filter: Filter
 
 jobs:
   description: Jobs are stored once, due ones wait until a slot is free, and one runner executes each
@@ -114,7 +114,7 @@ jobs:
     - job_record
     - job_schedule_parser
     - job_validate_definition
-    - job_scheduler_clock
+    - job_scheduler_clock: Scheduler
     - job_runner_execute
 
 event_outbox:
@@ -122,14 +122,14 @@ event_outbox:
   kind: transactional_outbox
   patterns:
     - store_event
-    - store_event_outbox
+    - store_event_outbox: TransactionalOutbox
     - api_outbox_drain
 
 creation_loop:
   description: A need goes from the first search to a new tool through states kept between sessions
   kind: process_manager
   patterns:
-    - loop_manager
+    - loop_manager: ProcessManager
     - loop_state
     - loop_worker
     - loop_answer
