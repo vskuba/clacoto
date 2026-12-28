@@ -214,7 +214,7 @@ def test_looks_common_sample_for_a_hook_without_looks(tmp_path, monkeypatch):
     rows = _hook_looks()
     assert len(rows) == 1 and rows[0]['state'] == 'common' and rows[0]['on'] is True
     plain = _widget_terminal_plain(rows[0]['text'])
-    assert '[STOPPED]' in plain.split('\n')[0] and '"holds the call"' in plain
+    assert '[DENY]' in plain.split('\n')[0] and '"holds the call"' in plain
     assert plain.split('\n')[1] == 'example: the call was stopped'
 
 
@@ -227,7 +227,7 @@ def test_looks_end_with_one_neutral_sample_per_role(tmp_path, monkeypatch):
         == [('', 'example', 'common')] * 3
     plain = [_widget_terminal_plain(row['text']).split('\n') for row in neutral]
     assert [badge in lines[0] for badge, lines in
-            zip(('[STOPPED]', '[TOLD AGENT]', '[SAVED]'), plain)] == [True] * 3
+            zip(('[STOPPED]', '[TOLD AGENT]', '[NO ANSWER]'), plain)] == [True] * 3
     assert all(lines[0].startswith('EXAMPLE HOOK') and lines[1] == 'what happened, one line'
                for lines in plain)
 

@@ -10,7 +10,7 @@ The three-line look is the shared `widget_message`; the badge comes from
 `hook_event_outcome` and `hook_event_badge`, not from the kind. Without an event
 and an answer (the approved neutral samples) the badge falls back to the
 kind: `gate` — `STOPPED` pink, `show` — `TOLD AGENT` yellow,
-`record` — `SAVED` green, exactly as before.
+`record` — `NO ANSWER` green.
 
 The widget modules are imported inside the function, not at the top, so a hook
 run by path without PYTHONPATH imports no more than before.
@@ -18,7 +18,7 @@ run by path without PYTHONPATH imports no more than before.
 _BADGES = {
     'gate': ('STOPPED', 'pink'),
     'show': ('TOLD AGENT', 'yellow'),
-    'record': ('SAVED', 'green'),
+    'record': ('NO ANSWER', 'green'),
 }
 
 

@@ -463,7 +463,7 @@ def test_common_widget_on_gate_adds_three_lines_and_keeps_context(fake, monkeypa
     assert answer['hookSpecificOutput']['additionalContext'] == 'agent only'
     plain = _plain(answer['systemMessage'])
     lines = plain.split('\n')
-    assert 'GATE ONE' in lines[0] and '[STOPPED]' in lines[0] and '"holds the call"' in lines[0]
+    assert 'GATE ONE' in lines[0] and '[DENY]' in lines[0] and '"holds the call"' in lines[0]
     assert lines[1] == 'the call is held.'
 
 
@@ -552,7 +552,7 @@ def test_common_widget_record_uses_the_staged_line(fake, monkeypatch):
     outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
 
     plain = _plain(outcome['answer']['systemMessage'])
-    assert '[SAVED]' in plain.split('\n')[0] and '"notes how a search ended"' in plain
+    assert '[NO ANSWER]' in plain.split('\n')[0] and '"notes how a search ended"' in plain
     assert plain.split('\n')[1] == '2 searches noted'
 
 

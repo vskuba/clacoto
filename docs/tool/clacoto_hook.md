@@ -62,7 +62,7 @@ speaking `.ans` after an approved change; the real output record lives under
 A hook without its own approved look gets the one common widget, filled from its
 record: `hook_widget_common` in `clacoto/hook_/hook_widget.py` draws the hook's name
 in capitals with the badge of its role (`gate` — `STOPPED`, `show` — `TOLD AGENT`,
-`record` — `SAVED`), what the hook does, and one line of what happened now. The
+`record` — `NO ANSWER`), what the hook does, and one line of what happened now. The
 dispatcher adds it just before the message is recorded, only when the widget is on,
 the check answered without a `systemMessage`, and there is a line of what happened:
 a show's first agent sentence, a gate's first reason sentence, or a line a record
@@ -110,9 +110,9 @@ list; their `package` is empty and they are no hook. The statistics model carrie
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          05d34e49
+page          b93f3ab1
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
 clacoto_hook_widgets 784462ea
-hook_widget   c72f003c  unverified
+hook_widget   d051b473  unverified
 -->

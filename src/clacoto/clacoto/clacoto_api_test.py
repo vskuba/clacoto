@@ -98,7 +98,7 @@ def test_hook_events_api_gives_events_badges_hooks_and_own():
         'permissionDecision: deny', 'permissionDecision: ask',
         'permissionDecision: allow', 'permissionDecision: defer',
         'updatedInput', 'additionalContext', 'no answer']
-    assert pre_tool['outcomes'][0]['badge'] == {'word': 'STOPPED', 'colour': 'pink'}
+    assert pre_tool['outcomes'][0]['badge'] == {'word': 'DENY', 'colour': 'pink'}
     assert pre_tool['outcomes'][0]['own'] is False
     assert {'package': 'clacoto', 'name': 'find_first'} in pre_tool['hooks']
     own = {(row['name'], row['id']) for row in data['own']}
@@ -132,7 +132,7 @@ def test_hook_events_give_badges_per_hook_and_default_samples():
     assert [row['outcome'] for row in deploy] == [
         'permissionDecision: deny', 'permissionDecision: allow']
     assert deploy[0] == {'event': 'PreToolUse', 'outcome': 'permissionDecision: deny',
-                          'word': 'STOPPED', 'colour': 'pink', 'on': True, 'own_badge': False}
+                          'word': 'DENY', 'colour': 'pink', 'on': True, 'own_badge': False}
     own = by_name['recipe_show']['badges']
     assert [(row['outcome'], row['own_badge']) for row in own] == [
         ('confident', True), ('weak', True), ('none', True)]
@@ -142,5 +142,5 @@ def test_hook_events_give_badges_per_hook_and_default_samples():
     for sample in samples:
         assert set(sample) == {'outcome', 'word', 'colour', 'events', 'hooks', 'text'}
         assert sample['text'] and '[' + sample['word'] + ']' in sample['text']
-    assert any(sample['outcome'] == 'no answer' and sample['word'] == 'SAVED'
+    assert any(sample['outcome'] == 'no answer' and sample['word'] == 'NO ANSWER'
                for sample in samples)

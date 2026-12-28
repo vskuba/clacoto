@@ -111,15 +111,13 @@ where it blocks and a top-level `decision: block` on `PreToolUse` or
 `PreModelSwitch` count as `permissionDecision: deny`.
 
 `hook_event_badge(event, outcome)` gives the badge in force: a word and a colour
-name. The start set is by outcome — deny, block, decline and `hook failed`
-show `STOPPED` pink (except `decision: block` on `PostToolUse` /
-`PostToolUseFailure`, which tells the agent: `TOLD AGENT` yellow), `ask`
-shows `ASKED YOU` violet, allow and accept show `ALLOWED` green, defer
-shows `DEFERRED` gray, cancel shows `CANCELLED` gray, `updatedInput`,
-`updatedToolOutput`, `displayContent` and `worktreePath` show `CHANGED`
-blue, `additionalContext` and `retry` show `TOLD AGENT` yellow, and
-`no answer` shows `SAVED` green. Colours are a closed list — pink, yellow,
-green, blue, violet, orange, gray — and letters are always black on them.
+name. The start word is the outcome itself: `DENY`, `BLOCK`, `DECLINE` and
+`HOOK FAILED` pink, `ASK` violet, `ALLOW`, `ACCEPT` and `NO ANSWER` green, `DEFER`
+and `CANCEL` gray, `RETRY` yellow. Two families share a word: `updatedInput`,
+`updatedToolOutput`, `displayContent` and `worktreePath` show `CHANGED` blue,
+`additionalContext` shows `TOLD AGENT` yellow. `BLOCK` is yellow on `PostToolUse`
+and `PostToolUseFailure`, where it only tells the agent. Colours are a closed list —
+pink, yellow, green, blue, violet, orange, gray — and letters are always black on them.
 The setting `hooks.badges` overrides word and colour per event and outcome,
 for example `{"Stop": {"decision: block": {"word": "HELD", "colour":
 "orange"}}}`; a broken entry is ignored and the start badge shows.
@@ -159,7 +157,7 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b3c211fc
+page          ec9c44a9
 hook_event    328253c0  unverified
 widget        edebaf2e  unverified
 widget_message 91868167  unverified

@@ -18,11 +18,11 @@ def test_common_widget_samples_are_proven():
 
 
 def test_common_widget_badges_by_role():
-    """Badge and tone come from the kind: gate STOPPED, show TOLD AGENT, record SAVED."""
+    """Badge and tone come from the kind: gate STOPPED, show TOLD AGENT, record NO ANSWER."""
     from clacoto.widget_.widget_terminal import _widget_terminal_plain
     cases = [('find_first', 'gate', '[STOPPED]'),
              ('recipe_show', 'show', '[TOLD AGENT]'),
-             ('outcome_draft', 'record', '[SAVED]')]
+             ('outcome_draft', 'record', '[NO ANSWER]')]
     for name, kind, badge in cases:
         plain = _widget_terminal_plain(
             __import__('clacoto.widget_.widget_terminal', fromlist=['widget_terminal'])
@@ -38,23 +38,23 @@ def test_common_widget_badge_comes_from_the_outcome():
     plain = _widget_terminal_plain(widget_terminal(hook_widget_common(
         'find_first', 'gate', 'does it', 'it happened',
         event='PreToolUse', answer=deny)))
-    assert '[STOPPED]' in plain.split('\n')[0]
+    assert '[DENY]' in plain.split('\n')[0]
     allowed = {'hookSpecificOutput': {'permissionDecision': 'allow'}}
     plain = _widget_terminal_plain(widget_terminal(hook_widget_common(
         'find_first', 'gate', 'does it', 'it happened',
         event='PreToolUse', answer=allowed)))
-    assert '[ALLOWED]' in plain.split('\n')[0]
+    assert '[ALLOW]' in plain.split('\n')[0]
     plain = _widget_terminal_plain(widget_terminal(hook_widget_common(
         'outcome_draft', 'record', 'does it', 'it happened',
         event='UserPromptSubmit', answer={})))
-    assert '[SAVED]' in plain.split('\n')[0]
+    assert '[NO ANSWER]' in plain.split('\n')[0]
 
 
 def test_common_widget_unknown_kind_falls_back_to_record():
     """An unknown kind shows the record badge, never an exception."""
     from clacoto.widget_.widget_terminal import _widget_terminal_plain, widget_terminal
     widget = hook_widget_common('some_hook', 'weird', 'does it', 'it happened')
-    assert '[SAVED]' in _widget_terminal_plain(widget_terminal(widget)).split('\n')[0]
+    assert '[NO ANSWER]' in _widget_terminal_plain(widget_terminal(widget)).split('\n')[0]
     assert widget.state == ''
 
 

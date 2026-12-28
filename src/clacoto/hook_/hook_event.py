@@ -746,28 +746,35 @@ def _hook_event_failed(answer: dict) -> bool:
     return code is not None and code != 0
 
 
+# The start badge of an outcome: its own word, so that the table of the page and the
+# terminal say the same. Two families share a word: what changes something, what only tells.
+_START_BADGES = {
+    'permissionDecision: deny': ('DENY', 'pink'),
+    'permissionDecision: ask': ('ASK', 'violet'),
+    'permissionDecision: allow': ('ALLOW', 'green'),
+    'permissionDecision: defer': ('DEFER', 'gray'),
+    'behavior: deny': ('DENY', 'pink'),
+    'behavior: allow': ('ALLOW', 'green'),
+    'decision: block': ('BLOCK', 'pink'),
+    'action: accept': ('ACCEPT', 'green'),
+    'action: decline': ('DECLINE', 'pink'),
+    'action: cancel': ('CANCEL', 'gray'),
+    'hook failed': ('HOOK FAILED', 'pink'),
+    'retry: true': ('RETRY', 'yellow'),
+    'updatedInput': ('CHANGED', 'blue'),
+    'updatedToolOutput': ('CHANGED', 'blue'),
+    'displayContent': ('CHANGED', 'blue'),
+    'worktreePath': ('CHANGED', 'blue'),
+    'additionalContext': ('TOLD AGENT', 'yellow'),
+}
+
+
 def _hook_event_start_badge(event: str, outcome: str) -> tuple:
     """The start (word, colour) of an outcome; the `no answer` badge when unknown."""
-    if outcome in ('permissionDecision: deny', 'behavior: deny', 'action: decline',
-                   'hook failed'):
-        return 'STOPPED', 'pink'
-    if outcome == 'decision: block':
-        if event in ('PostToolUse', 'PostToolUseFailure'):
-            return 'TOLD AGENT', 'yellow'
-        return 'STOPPED', 'pink'
-    if outcome == 'permissionDecision: ask':
-        return 'ASKED YOU', 'violet'
-    if outcome in ('permissionDecision: allow', 'behavior: allow', 'action: accept'):
-        return 'ALLOWED', 'green'
-    if outcome == 'permissionDecision: defer':
-        return 'DEFERRED', 'gray'
-    if outcome == 'action: cancel':
-        return 'CANCELLED', 'gray'
-    if outcome in ('updatedInput', 'updatedToolOutput', 'displayContent', 'worktreePath'):
-        return 'CHANGED', 'blue'
-    if outcome in ('additionalContext', 'retry: true'):
-        return 'TOLD AGENT', 'yellow'
-    return 'SAVED', 'green'
+    if outcome == 'decision: block' and event in ('PostToolUse', 'PostToolUseFailure'):
+        # after the tool ran a block stops nothing, the agent is told: the colour says so
+        return 'BLOCK', 'yellow'
+    return _START_BADGES.get(outcome, ('NO ANSWER', 'green'))
 
 
 def _hook_event_badges_setting() -> dict:
@@ -821,10 +828,10 @@ def _hook_event_kind_fallback(event: str, kind: str) -> str:
 
 
 def _hook_event_stopped_like(event: str) -> str:
-    """The first outcome of the event whose start badge is STOPPED, else its first."""
+    """The first outcome of the event that stops something, by its pink start badge, else its first."""
     outcomes = hook_event_outcomes(event)
     for outcome in outcomes:
-        if _hook_event_start_badge(event, outcome)[0] == 'STOPPED':
+        if _hook_event_start_badge(event, outcome)[1] == 'pink':
             return outcome
     return outcomes[0] if outcomes else 'no answer'
 
