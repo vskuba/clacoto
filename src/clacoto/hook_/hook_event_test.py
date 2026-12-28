@@ -271,6 +271,17 @@ def test_own_badges_defaults_and_override(monkeypatch):
     assert hook_event_own_badge('Stop', 'question') == ('QUESTION', 'yellow')
 
 
+def test_the_table_of_events_shows_the_own_badge_in_force(monkeypatch):
+    """A word the owner typed for a badge of `recipe_show` stands in the row, not the declared one."""
+    from clacoto.hook_.hook_event import clacoto_hook_events
+    import clacoto.hook_.hook_event as events_module
+    monkeypatch.setattr(events_module, 'hook_event_own_badge',
+                        lambda event, badge_id: ('GOT IT', 'blue') if badge_id == 'confident' else ('OTHER', 'gray'))
+    words = {(row['name'], row['id']): row['badge'] for row in clacoto_hook_events()['own']}
+    assert words['recipe_show', 'confident'] == {'word': 'GOT IT', 'colour': 'blue'}
+    assert words['recipe_show', 'none'] == {'word': 'OTHER', 'colour': 'gray'}
+
+
 def test_loop_badge_rewords_and_switches_off(monkeypatch):
     """hooks.badges rewords CREATE; hooks.outcomes_off silences the nudge."""
     from clacoto.tool_.tool_loop_creation import tool_loop_creation_widget

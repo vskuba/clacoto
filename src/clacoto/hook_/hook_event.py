@@ -412,7 +412,8 @@ def clacoto_hook_events() -> dict:
             for badge in row['badges']:
                 if not (isinstance(badge, (list, tuple)) and len(badge) == 3):
                     continue
-                badge_id, word, colour = (str(badge[0]), str(badge[1]), str(badge[2]))
+                badge_id = str(badge[0])
+                word, colour = hook_event_own_badge(event, badge_id)
                 override = badges_setting.get(event, {})
                 own.append({
                     'package': row['package'], 'name': row['name'], 'event': event,
