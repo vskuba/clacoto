@@ -51,7 +51,8 @@ record, which always leaves one). `every:<Event>` is what `hooks/hooks.json` sta
 fits, then the tables of every switched-on add-on with a `hooks/registry.json`, each under its
 own time limit, and joins the answers; all stop reasons are shown together. The core's own
 approved looks are declared by file name beside its widgets: `<hook id>_<state>.json` with
-the exact `<hook id>_<state>.ans`, and one `<hook id>_silent.json` with an empty `.ans`;
+the exact `<hook id>_<state>.ans`, and one `<hook id>_silent.json` with an empty `.ans`; the key
+`about` of a speaking `.json` names the example in plain words, as the dashboard shows it;
 `widget_proof(folder, widgets)` proves those samples. An add-on declares its looks the same
 way, by file name in the package that owns the hook, and proves them with `widget_proof` in
 its own tests; there is no `hook_widgets.json` declaration and no runtime comparison of
@@ -118,9 +119,9 @@ the statistics model carries it as the hooks section's `hook_agent_texts` item.
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          89d9ec1a
+page          64f24338
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 714fc446
+clacoto_hook_widgets d1380af0
 hook_widget   d051b473  unverified
 -->

@@ -1,4 +1,5 @@
 {
+  "about": "The agent was told",
   "name": "recipe_show",
   "kind": "show",
   "does": "shows the found command chains",

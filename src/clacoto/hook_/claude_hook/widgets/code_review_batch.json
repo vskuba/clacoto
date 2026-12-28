@@ -1,4 +1,5 @@
 {
+  "about": "One edit touched several code files",
   "block": true,
   "found": [
     "src/acme/code_.acme_a.py",

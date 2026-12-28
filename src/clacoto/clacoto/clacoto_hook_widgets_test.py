@@ -197,6 +197,7 @@ def test_looks_on_this_machine_returns_core_samples_with_no_silent_or_failure():
     assert any(row['name'] == 'retro_out' and row['state'] == 'appended' for row in rows)
     assert any(row['name'] == 'outcome' and row['state'] == 'draft' for row in rows)
     assert all('off_text' in row for row in rows)
+    assert [row for row in rows if row['state'] != 'common' and not row['about']] == []
     retro = next(row for row in rows if row['name'] == 'retro_out' and row['state'] == 'appended')
     assert retro['off_text'] == ''
     loop = next(row for row in rows if row['name'] == 'loop')
@@ -344,7 +345,7 @@ def test_agent_texts_every_row_is_plain():
     rows = widgets.clacoto_hook_widgets_agent_texts()
     assert rows, 'the real registry must give agent texts'
     for row in rows:
-        assert set(row) == {'package', 'name', 'state', 'event', 'field', 'text', 'at'}
+        assert set(row) == {'package', 'name', 'state', 'about', 'event', 'field', 'text', 'at'}
         assert '\x1b' not in row['text'] and row['text'].strip()
 
 
@@ -352,7 +353,7 @@ def test_agent_texts_real_rows_first_newest_first(tmp_path, monkeypatch):
     """Real rows come before the examples, newest first; the newest entry per variant stands."""
     _agent_texts_package(tmp_path, monkeypatch, ['wait'],
                          {'wait_block.ans': 'WAIT BLOCK',
-                          'wait_block.json': '{"text": "example text"}'},
+                          'wait_block.json': '{"about": "A call was stopped", "text": "example text"}'},
                          store={'fakepkg.hook_.claude_fake.check.json': {
                              'module': 'fakepkg.hook_.claude_fake.check',
                              'entries': [
@@ -360,10 +361,10 @@ def test_agent_texts_real_rows_first_newest_first(tmp_path, monkeypatch):
                                  _agent_entry(150.0, 'wait', 'plain', agent='plain real'),
                                  _agent_entry(200.0, 'wait', 'block', agent='new block')]}})
     rows = widgets.clacoto_hook_widgets_agent_texts()
-    assert [(row['state'], row['at'], row['text']) for row in rows] == [
-        ('block', 200.0, 'new block'),
-        ('plain', 150.0, 'plain real'),
-        ('block', 0, 'example text')]
+    assert [(row['state'], row['about'], row['at'], row['text']) for row in rows] == [
+        ('block', 'A call was stopped', 200.0, 'new block'),
+        ('plain', '', 150.0, 'plain real'),
+        ('block', 'A call was stopped', 0, 'example text')]
 
 
 def test_agent_texts_examples_skip_broken_coloured_and_formatless(tmp_path, monkeypatch):
@@ -384,7 +385,7 @@ def test_agent_texts_examples_skip_broken_coloured_and_formatless(tmp_path, monk
                          extra_modules={'plain.py': 'def plain(data):\n    return {}\n'},
                          runs={'plain_hook': 'fakepkg.hook_.claude_fake.plain:plain'})
     rows = widgets.clacoto_hook_widgets_agent_texts()
-    assert rows == [{'package': 'fakepkg', 'name': 'wait', 'state': 'block',
+    assert rows == [{'package': 'fakepkg', 'name': 'wait', 'state': 'block', 'about': '',
                      'event': 'PreToolUse', 'field': 'permissionDecisionReason',
                      'text': 'the agent text', 'at': 0}]
 

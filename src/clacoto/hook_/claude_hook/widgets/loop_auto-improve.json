@@ -1,4 +1,5 @@
 {
+  "about": "The agent improves the tool without asking",
   "decision": {
     "id": "dec-0002",
     "key": "browser_capture_shot",

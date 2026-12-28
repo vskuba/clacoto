@@ -304,7 +304,8 @@ def clacoto_hook_widgets_looks() -> list:
     files of the `widgets` folders under the package of the hook's `run` module, installed
     or from a checkout — core never names an add-on. A file `<hook id>_<state>.ans` maps
     to the longest registered name of the package that prefixes it; the state is the rest.
-    Empty looks, `silent` and `failure` are left out. Each row also carries `on` — whether
+    Empty looks, `silent` and `failure` are left out. `about` is the state in plain words, from the
+    `about` key of the sample's `.json` ('' without one). Each row also carries `on` — whether
     the hook's widget is on (`hooks.widgets_off`) — and `off_text`: what the person sees
     when it is off ('' for a hidden message, the short reason line for a supported block,
     the look itself where the event cannot deliver the full reason to the agent). Order:
@@ -374,14 +375,15 @@ def clacoto_hook_widgets_looks() -> list:
                 continue
             if not text.strip():
                 continue
-            rows.append({'package': package, 'name': name, 'state': state, 'text': text,
+            rows.append({'package': package, 'name': name, 'state': state,
+                         'about': _clacoto_hook_widgets_about(path), 'text': text,
                          'on': clacoto_hook_widget_on(package, name,
                                                       meta[(package, name)]['widget_on']),
                          'off_text': _clacoto_hook_widgets_off_text(meta[(package, name)], text)})
         if not rows:
             sample = _clacoto_hook_widgets_common_sample(name, meta[(package, name)])
             if sample:
-                rows.append({'package': package, 'name': name, 'state': 'common',
+                rows.append({'package': package, 'name': name, 'state': 'common', 'about': '',
                              'text': sample,
                              'on': clacoto_hook_widget_on(package, name,
                                                           meta[(package, name)]['widget_on']),
@@ -405,7 +407,7 @@ def clacoto_hook_widgets_agent_texts() -> list:
     search as `clacoto_hook_widgets_looks`; `silent` and `failure` left out), `at` == 0.
     An example result with ANSI codes is the person's look, not the agent's text, and is
     skipped; a broken sample or module gives no row. A row carries `package`, `name`,
-    `state`, `event`, `field`, `text` and `at`; text is plain, no ANSI codes. Order:
+    `state`, `about` (the state in plain words), `event`, `field`, `text` and `at`; text is plain, no ANSI codes. Order:
     registry order, real before examples, newest first inside the real rows.
 
     Search: what the hook told the agent, agent texts of hooks, dashboard hook agent texts
@@ -424,15 +426,18 @@ def clacoto_hook_widgets_agent_texts() -> list:
     files_by_package = {}
     out = []
     for hook in hooks:
+        if hook['package'] not in files_by_package:
+            files_by_package[hook['package']] = _clacoto_hook_widgets_sample_files_for(
+                hook['package'], tuples)
+        abouts = {_clacoto_hook_widgets_state(path.stem, names_by_package[hook['package']]): path
+                  for path in files_by_package[hook['package']]}
         for variant, one in sorted(by_hook.get((hook['package'], hook['name']), []),
                                    key=lambda pair: -pair[1]['at']):
             for item in one['agent']:
                 out.append({'package': hook['package'], 'name': hook['name'],
                             'state': variant, 'event': one['event'],
+                            'about': _clacoto_hook_widgets_about(abouts.get((hook['name'], variant))),
                             'field': item['field'], 'text': item['text'], 'at': one['at']})
-        if hook['package'] not in files_by_package:
-            files_by_package[hook['package']] = _clacoto_hook_widgets_sample_files_for(
-                hook['package'], tuples)
         out.extend(_clacoto_hook_widgets_agent_examples(
             hook, files_by_package[hook['package']], names_by_package))
     return out
@@ -688,6 +693,7 @@ def _clacoto_hook_widgets_agent_examples(hook: dict, paths: list, names_by_packa
         if not text.strip() or '\x1b' in text:
             continue          # no text, or the person's look, not the agent's
         rows.append({'package': hook['package'], 'name': hook['name'], 'state': state,
+                     'about': str(payload.get('about') or ''),
                      'event': hook['events'][0] if hook['events'] else '',
                      'field': field, 'text': text, 'at': 0})
     return sorted(rows, key=lambda row: row['state'])
@@ -715,6 +721,14 @@ def _clacoto_hook_widgets_package_root(run: str):
         if parent.name == top:
             return parent
     return None
+
+
+def _clacoto_hook_widgets_about(path) -> str:
+    """The plain words of the sample whose `.ans` is `path`; '' without a readable `.json` or its `about`."""
+    try:
+        return str(json.loads(path.with_suffix('.json').read_text(encoding='utf-8')).get('about') or '')
+    except (AttributeError, OSError, ValueError):
+        return ''
 
 
 def _clacoto_hook_widgets_state(stem: str, names) -> tuple:

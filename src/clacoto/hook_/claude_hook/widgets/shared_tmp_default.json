@@ -1,4 +1,5 @@
 {
+  "about": "A foreign folder in /tmp is being deleted",
   "block": true,
   "why": "a delete of shared temp dirs of other sessions",
   "paths": [

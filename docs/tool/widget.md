@@ -57,6 +57,7 @@ widget's `state` records the approved speaking state or `silent`; the draw decid
 
 `widget_proof(folder, widgets)` declares samples by file name: `<hook id>_<state>.json`
 beside `<hook id>_<state>.ans`, and one `<hook id>_silent.json` with an empty `.ans`. It checks
+that every speaking `.json` has `about`, the plain words for the example,
 the widget state matches the file name, the drawn text matches `.ans` byte for byte, every
 `.json` has its `.ans` and every `.ans` its `.json`, every file belongs to a hook of the map,
 and every hook has at least one speaking sample and exactly one silent sample without parts.
@@ -99,6 +100,10 @@ colour-free, moves first into `hookSpecificOutput.additionalContext`. A `UserPro
 not deliver that context with the rejected prompt, so its answer stays as it is.
 
 ## 5. Hook events: outcomes and badges
+
+`clacoto/hook_/hook_event_guide.py` describes every event of the catalogue below in own words —
+when it runs, what the matcher filters, what it receives, what it can answer; `hook_event_guide(name)`
+gives the four texts and `clacoto_hook_events()` hands them over as `guide`.
 
 `clacoto/hook_/hook_event.py` holds the catalogue of all 35 Claude Code hook
 events: each event's name, one short line of when it fires, and its outcome
@@ -166,12 +171,13 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1bac4155
+page          0a6f0898
 hook_event    328253c0  unverified
+hook_event_guide 9be34dd1  unverified
 hook_title    99525091  unverified
 widget        edebaf2e  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
-widget_proof  8ef4143a  unverified
+widget_proof  58cc4306  unverified
 widget_terminal 245fc92a  unverified
 -->

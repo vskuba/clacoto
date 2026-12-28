@@ -1,4 +1,5 @@
 {
+  "about": "The commit check found an error",
   "stopped": 1,
   "why": "deploy mark: make deploy (repository /tmp/acme)",
   "root": "/tmp/acme",

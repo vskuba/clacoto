@@ -97,7 +97,8 @@ recipes only, up to `RECIPE_SHOW_MAX_RECIPES` (8), in blocks of up to
 `MESSAGE_MAX_LINES` (15) lines. The human
 message is a `systemMessage`, built as a widget (`claude_hook_recipe_show_widget`) and drawn
 by the common `widget_terminal`, so the hint carries no escape sequences of its own. It is
-`TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"`
+`TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"` (a step marked `agent:` was not
+searched: no badge, and the gray line `the agent does this step itself` under it)
 with ten-brick bars and per-candidate percent; `[FOUND]` is green, `[NOT SURE]` yellow,
 `[NOT FOUND]` red/orange. `CLAUDE_RECIPE_SHOW_COLOR=0` or a non-empty `NO_COLOR` removes
 ANSI. When a search showed numbered choices, the agent gets the same choices as
@@ -119,9 +120,9 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5663cbab
+page          1641582e
 claude_hook_outcome_draft 182e3a52
-claude_hook_recipe_show 06de77d1
+claude_hook_recipe_show 6bc195a3
 claude_hook_retro_in 6d56748b
 claude_hook_stats_refresh 61cf7841
 claude_hook_tool_stats b5a2d850

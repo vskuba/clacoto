@@ -1,4 +1,5 @@
 {
+  "about": "The agent creates the tool without asking",
   "decision": {
     "id": "dec-0004",
     "key": "browser_shot",

@@ -4,6 +4,8 @@ Search: widget proof, hook widget sample proof, approved look byte for byte, sil
 Documentation: widget
 
 A sample is `<hook id>_<state>.json` beside its expected draw `<hook id>_<state>.ans`.
+The `about` key of the `.json` says in plain words when the message appears: the dashboard shows it
+as the name of the example.
 The silent sample is `<hook id>_silent.json` with an empty `.ans`; its widget has no parts.
 `widget_proof(folder, widgets)` returns the list of problems, empty when every sample is proven.
 """
@@ -65,6 +67,8 @@ def widget_proof(folder, widgets) -> list:
         except (OSError, ValueError) as bad:
             problems.append(f'{hook}/{state}: sample input is not JSON: {bad}')
             continue
+        if state not in ('silent', 'failure') and not (isinstance(payload, dict) and payload.get('about')):
+            problems.append(f'{hook}/{state}: sample has no `about`, the plain words for this example')
         try:
             widget = widgets[hook](payload)
         except Exception as bad:                              # noqa: BLE001 — reported as a problem

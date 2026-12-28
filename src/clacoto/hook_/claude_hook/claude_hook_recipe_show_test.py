@@ -169,6 +169,20 @@ def test_step_without_any_choice_is_not_found_without_rows(tmp_path):
         '  db_query']
 
 
+def test_a_step_the_agent_does_itself_has_no_badge(tmp_path):
+    """A step marked `agent:` was never searched: a gray line says so, NOT FOUND is not printed."""
+    _add(_journal(tmp_path), 'edit the report, then send it', when=NOW + 1.0,
+         steps=[{**_step('edit the report'), 'verdict': 'agent', 'agent': True},
+                _step('send it', lexical='slack_send')])
+
+    assert _text({'session_id': SESSION}).splitlines() == [
+        'TOOL SEARCH  step 1/2  "edit the report"',
+        'the agent does this step itself',
+        '',
+        'TOOL SEARCH  step 2/2  [FOUND]  "send it"',
+        '  slack_send']
+
+
 def test_weak_step_gets_the_not_sure_label_and_its_percent(tmp_path, monkeypatch):
     """A weak output — the honest miss: NOT SURE, a yellow bar and the row's own percent."""
     monkeypatch.setenv('CLACOTO_SEARCH_WEAK_MIN_PERCENT', '5.0')

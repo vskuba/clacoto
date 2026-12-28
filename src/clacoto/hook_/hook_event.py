@@ -18,6 +18,7 @@ switch off through `hooks.outcomes_off` the same way.
 import re
 from dataclasses import dataclass
 
+from clacoto.hook_.hook_event_guide import hook_event_guide
 from clacoto.widget_.widget import WIDGET_BADGE_COLOURS
 
 
@@ -402,6 +403,7 @@ def clacoto_hook_events() -> dict:
         events.append({
             'name': one.name,
             'when': one.when,
+            'guide': hook_event_guide(one.name),
             'outcomes': outcome_rows,
             'hooks': [{'package': row['package'], 'name': row['name']}
                       for row in rows if one.name in row['events']],

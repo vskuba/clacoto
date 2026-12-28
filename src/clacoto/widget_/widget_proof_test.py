@@ -104,6 +104,14 @@ def test_bless_rewrites_the_ans_file(tmp_path, monkeypatch):
     assert (folder / 'demo_plain.ans').read_text(encoding='utf-8') == 'hello'
 
 
+def test_a_speaking_sample_says_in_words_when_it_appears(tmp_path):
+    """A speaking sample without `about` is a problem; the silent one needs none."""
+    folder = _folder(tmp_path)
+    _write(folder, 'demo_plain', {'state': 'plain', 'text': 'hello', 'about': ''}, 'hello')
+    _write_silent(folder, 'demo')
+    assert widget_proof(folder, {'demo': _widget}) == ['demo/plain: sample has no `about`, the plain words for this example']
+
+
 def _widgets():
     """The map of two invented hook ids to the same payload-driven widget."""
     return {'demo': _widget, 'other': _widget}
@@ -126,7 +134,7 @@ def _folder(path):
 
 def _write(folder, stem, payload, expected):
     """Write one speaking sample pair beside `folder`."""
-    (folder / f'{stem}.json').write_text(json.dumps(payload), encoding='utf-8')
+    (folder / f'{stem}.json').write_text(json.dumps({'about': 'An example', **payload}), encoding='utf-8')
     (folder / f'{stem}.ans').write_text(expected, encoding='utf-8')
 
 

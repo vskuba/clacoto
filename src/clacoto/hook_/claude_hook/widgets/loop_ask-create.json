@@ -1,4 +1,5 @@
 {
+  "about": "Asks the person to create a tool",
   "decision": {
     "id": "dec-0001",
     "key": "browser_shot",

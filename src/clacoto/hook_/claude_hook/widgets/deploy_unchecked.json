@@ -1,4 +1,5 @@
 {
+  "about": "A push of a commit nobody checked",
   "stopped": 1,
   "why": "deploy mark: git push (repository /tmp/acme)",
   "root": "/tmp/acme",

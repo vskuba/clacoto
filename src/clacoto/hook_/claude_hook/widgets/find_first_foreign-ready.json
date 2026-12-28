@@ -1,4 +1,5 @@
 {
+  "about": "Another machine, a ready tool exists",
   "block": true,
   "why": "a foreign machine",
   "instead": "cct project_db \"SELECT \u2026\" --env <env>",

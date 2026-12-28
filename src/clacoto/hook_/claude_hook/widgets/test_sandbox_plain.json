@@ -1,4 +1,5 @@
 {
+  "about": "Tests run outside the sandbox",
   "block": true,
   "why": "a pytest run outside the sandbox",
   "color": true
