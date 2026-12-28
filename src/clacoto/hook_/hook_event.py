@@ -679,9 +679,10 @@ def _hook_event_look_outcome(event: str, kind: str, look: dict) -> str:
         if kind == 'show':
             return _hook_event_told_like(event)
         return 'no answer' if 'no answer' in outcomes else outcomes[-1]
-    if state in ('batch', 'file', 'renderer-hint', 'text') or \
-            look.get('name') == 'recipe_show':
+    if state == 'batch' or look.get('name') == 'recipe_show':
         return 'additionalContext' if 'additionalContext' in outcomes else outcomes[0]
+    if state in ('file', 'renderer-hint', 'text'):
+        return 'decision: block' if 'decision: block' in outcomes else outcomes[0]
     if state == 'appended':
         return 'updatedInput' if 'updatedInput' in outcomes else outcomes[0]
     if state.startswith('ask') or state in ('auto-create', 'auto-improve',

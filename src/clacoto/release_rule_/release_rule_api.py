@@ -236,6 +236,14 @@ _LINT_API_LEVELS = {
         'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_looks',
         'clacoto.hook_.hook_widget:hook_widget_common',
     ),
+    34: (
+        'clacoto.hook_.hook_event:HookEvent',
+        'clacoto.hook_.hook_event:HOOK_EVENTS',
+        'clacoto.hook_.hook_event:hook_event_outcome',
+        'clacoto.hook_.hook_event:hook_badge',
+        'clacoto.hook_.hook_event:clacoto_hook_events',
+        'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_events',
+    ),
 }
 
 def _lint_imported_frozen_names(root):

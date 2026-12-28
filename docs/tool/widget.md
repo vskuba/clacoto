@@ -98,7 +98,48 @@ reason shortened on a word boundary to 100 characters — while the full origina
 colour-free, moves first into `hookSpecificOutput.additionalContext`. A `UserPromptSubmit` block does
 not deliver that context with the rejected prompt, so its answer stays as it is.
 
-## 5. Known problems
+## 5. Hook events: outcomes and badges
+
+`clacoto/hook_/hook_event.py` holds the catalogue of all 35 Claude Code hook
+events: each event's name, one short line of when it fires, and its outcome
+ids in a fixed order. `hook_event_outcome(event, answer)` reads an answer —
+flat or under `hookSpecificOutput`, with an exit code when the dispatcher
+knows it — and gives the first outcome of the event's list that the answer
+holds; nothing holds gives `no answer` (except `WorktreeCreate`, whose
+missing path is `hook failed`). Equal spellings are one outcome: exit code 2
+where it blocks and a top-level `decision: block` on `PreToolUse` or
+`PreModelSwitch` count as `permissionDecision: deny`.
+
+`hook_badge(event, outcome)` gives the badge in force: a word and a colour
+name. The start set is by outcome — deny, block, decline and `hook failed`
+show `STOPPED` pink (except `decision: block` on `PostToolUse` /
+`PostToolUseFailure`, which tells the agent: `TOLD AGENT` yellow), `ask`
+shows `ASKED YOU` violet, allow and accept show `ALLOWED` green, defer
+shows `DEFERRED` gray, cancel shows `CANCELLED` gray, `updatedInput`,
+`updatedToolOutput`, `displayContent` and `worktreePath` show `CHANGED`
+blue, `additionalContext` and `retry` show `TOLD AGENT` yellow, and
+`no answer` shows `SAVED` green. Colours are a closed list — pink, yellow,
+green, blue, violet, orange, gray — and letters are always black on them.
+The setting `hooks.badges` overrides word and colour per event and outcome,
+for example `{"Stop": {"decision: block": {"word": "HELD", "colour":
+"orange"}}}`; a broken entry is ignored and the start badge shows.
+
+`hooks.outcomes_off` lists objects `{"hook": "package/name", "event": "Stop",
+"outcome": "decision: block"}`; a listed outcome prints nothing. The
+whole-hook rule (`hooks.widgets_off`) stays above it.
+
+A hook without a look of its own takes its common widget's badge from the
+outcome, not from its kind. Two hooks keep badges of their own —
+`recipe_show` (`FOUND`, `NOT SURE`, `NOT FOUND`) and `loop` (`CREATE`,
+`IMPROVE`, `QUESTION`) — declared with `badges=` in the hook registry;
+their word and colour change in `hooks.badges` under the badge id and each
+switches off in `hooks.outcomes_off` the same way. `clacoto_hook_events()`
+(frozen at API level 34) gives every event with its `when`, its outcomes
+with the badge in force for each, the registered hooks answering it, the
+outcomes seen in each hook's approved looks, and the own badges in a
+separate `own` list.
+
+## 6. Known problems
 
 * Parts as few as the existing widgets really need; a part only one hook needs is a sign
   to think again and try the common ones first.
@@ -110,9 +151,10 @@ not deliver that context with the rejected prompt, so its answer stays as it is.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c64209bb
+page          45002bdd
+hook_event    af7549b7  unverified
 widget        edebaf2e  unverified
-widget_message 941b4864  unverified
+widget_message 91868167  unverified
 widget_plain  246fec95  unverified
 widget_proof  8ef4143a  unverified
 widget_terminal 5934abfd  unverified

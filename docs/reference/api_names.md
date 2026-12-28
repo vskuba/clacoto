@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **33**.
+API level: **34**.
 
 | Name | Address |
 |---|---|
@@ -118,6 +118,12 @@ API level: **33**.
 | `clacoto_hook_widget_on` | `clacoto.clacoto.clacoto_hook_widgets` |
 | `clacoto_hook_widget_stage` | `clacoto.clacoto.clacoto_hook_widgets` |
 | `hook_widget_common` | `clacoto.hook_.hook_widget` |
+| `HookEvent` | `clacoto.hook_.hook_event` |
+| `HOOK_EVENTS` | `clacoto.hook_.hook_event` |
+| `hook_event_outcome` | `clacoto.hook_.hook_event` |
+| `hook_badge` | `clacoto.hook_.hook_event` |
+| `clacoto_hook_events` | `clacoto.hook_.hook_event` |
+| `clacoto_hook_events` | `clacoto.clacoto.clacoto_hook_widgets` |
 | `clacoto_journal_append` | `clacoto.clacoto.clacoto_journal` |
 | `clacoto_journal_register` | `clacoto.clacoto.clacoto_journal` |
 | `commit_pr_retry` | `clacoto.commit_.commit_pr` |

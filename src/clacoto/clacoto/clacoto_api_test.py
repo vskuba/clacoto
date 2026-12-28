@@ -88,6 +88,33 @@ def test_cli_prints_the_level_and_names(capsys):
         assert one in out
 
 
+def test_hook_events_api_gives_events_badges_hooks_and_own():
+    """clacoto_hook_events: 35 events, outcome badges, registered hooks, own badges."""
+    from clacoto.hook_.hook_event import clacoto_hook_events
+    data = clacoto_hook_events()
+    assert len(data['events']) == 35
+    pre_tool = next(row for row in data['events'] if row['name'] == 'PreToolUse')
+    assert [one['id'] for one in pre_tool['outcomes']] == [
+        'permissionDecision: deny', 'permissionDecision: ask',
+        'permissionDecision: allow', 'permissionDecision: defer',
+        'updatedInput', 'additionalContext', 'no answer']
+    assert pre_tool['outcomes'][0]['badge'] == {'word': 'STOPPED', 'colour': 'pink'}
+    assert pre_tool['outcomes'][0]['own'] is False
+    assert {'package': 'clacoto', 'name': 'find_first'} in pre_tool['hooks']
+    own = {(row['name'], row['id']) for row in data['own']}
+    assert ('recipe_show', 'confident') in own and ('loop', 'create') in own
+    hooks = {(row['package'], row['name']): row for row in data['hooks']}
+    assert hooks[('clacoto', 'find_first')]['events']['PreToolUse'] \
+        == ['permissionDecision: deny']
+    assert hooks[('clacoto', 'recipe_show')]['events']['PostToolUse'] \
+        == ['additionalContext']
+    assert hooks[('clacoto', 'tool_stats')]['events']['UserPromptSubmit'] \
+        == ['decision: block']
+    for row in data['events']:
+        for outcome in row['outcomes']:
+            assert outcome['badge']['word'] and outcome['badge']['colour']
+
+
 def test_every_frozen_name_has_its_level():
     """The lint table knows the level of every frozen name: without it an add-on may ask too old a core."""
     from clacoto.release_rule_.release_rule_api import _LINT_API_LEVELS
