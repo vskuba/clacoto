@@ -915,6 +915,7 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
     try:
         from clacoto.clacoto import clacoto_hook_widgets as _widgets
         if _clacoto_hook_widget_short_block(name, entry, event, answer, allowed):
+            _clacoto_hook_widget_retitle(name, entry, answer)
             _widgets.clacoto_hook_widgets_record(
                 str(entry.get('module') or ''),
                 [{'field': 'reason', 'text': str(answer.get('reason') or '')}],
@@ -922,6 +923,7 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
             return
         _clacoto_hook_widget_add(name, entry, event, answer)
         _clacoto_hook_widget_rebadge(name, entry, event, answer)
+        _clacoto_hook_widget_retitle(name, entry, answer)
         texts = _widgets.clacoto_hook_widgets_human_texts(answer)
         if not allowed:
             texts = [one for one in texts if one.get('field') == 'systemMessage']
@@ -1072,12 +1074,12 @@ def _clacoto_hook_widget_rebadge(name: str, entry: dict, event: str, answer) -> 
     and `permissionDecisionReason` move with it only when they hold that very
     text; any other field is byte for byte.
     """
-    if not isinstance(answer, dict) or not event or not answer.get('systemMessage'):
+    if not isinstance(answer, dict) or not event or entry.get('badges'):
         return
-    if entry.get('badges'):
-        return
-    message = str(answer['systemMessage'])
-    if '[BROKEN]' in message:
+    if event == 'UserPromptSubmit' and not answer.get('systemMessage'):
+        return          # a block of the prompt is how a hook answers a command of the person: its own word stays
+    message = _clacoto_hook_widget_message(answer)
+    if not message:
         return
     try:
         from clacoto.hook_.hook_event import hook_event_badge, hook_event_outcome  # noqa: PLC0415
@@ -1091,13 +1093,54 @@ def _clacoto_hook_widget_rebadge(name: str, entry: dict, event: str, answer) -> 
     new = widget_terminal_rebadge(message, badge['word'], badge['colour'])
     if new == message:
         return
-    answer['systemMessage'] = new
-    for field in ('reason', 'permissionDecisionReason'):
-        if answer.get(field) == message:
-            answer[field] = new
-        specific = answer.get('hookSpecificOutput')
-        if isinstance(specific, dict) and specific.get(field) == message:
-            specific[field] = new
+    _clacoto_hook_widget_message_put(answer, message, new)
+
+
+def _clacoto_hook_widget_message(answer: dict) -> str:
+    """The drawn message the person reads; '' when there is none or it says `BROKEN`.
+
+    `systemMessage`, or — a Stop block has no other channel — a `reason` drawn in the look
+    of a hook message. A plain reason is the agent's text and is never taken for one.
+    """
+    from clacoto.clacoto import clacoto_hook_widgets as _widgets
+    message = str(answer.get('systemMessage') or '')
+    if not message:
+        reason = str(answer.get('reason') or '')
+        first = _widgets._clacoto_hook_widgets_plain_reason(reason.split('\n', 1)[0])
+        message = reason if _widgets._CLACOTO_HOOK_WIDGETS_LOOK_HEADER.match(first) else ''
+    return '' if '[BROKEN]' in message else message
+
+
+def _clacoto_hook_widget_message_put(answer: dict, message: str, new: str) -> None:
+    """Put the changed message into every field that holds the very same text."""
+    specific = answer.get('hookSpecificOutput')
+    for holder in (answer, specific if isinstance(specific, dict) else {}):
+        for field in ('systemMessage', 'reason', 'permissionDecisionReason'):
+            if holder.get(field) == message:
+                holder[field] = new
+
+
+def _clacoto_hook_widget_retitle(name: str, entry: dict, answer) -> None:
+    """Put the name the owner chose (`hooks.titles`) on the message the person reads.
+
+    That is `systemMessage`, or the block `reason` when there is none; a field that holds
+    the very same text moves with it. A `BROKEN` message keeps the real name of the hook.
+    """
+    if not isinstance(answer, dict):
+        return
+    message = _clacoto_hook_widget_message(answer)
+    if not message:
+        return
+    try:
+        from clacoto.hook_.hook_title import hook_title                   # noqa: PLC0415
+        from clacoto.widget_.widget_terminal import widget_terminal_retitle  # noqa: PLC0415
+        package = str(entry.get('module') or '').split('.')[0].replace('_', '-')
+        title = hook_title(package + '/' + str(name or ''))
+        new = widget_terminal_retitle(message, title) if title else message
+    except Exception:                                       # noqa: BLE001 — the settings never break a hook
+        return
+    if new != message:
+        _clacoto_hook_widget_message_put(answer, message, new)
 
 
 def _clacoto_hook_widget_outcome_off(name: str, entry: dict, event: str, answer) -> bool:

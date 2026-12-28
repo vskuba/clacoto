@@ -56,6 +56,10 @@ BAR_EMPTY = '◻'
 BAR_CELLS = 10
 COMMAND_INDENT = '    '
 
+# The NAME a message opens with: the bold orange segment, or capitals in plain text.
+_TITLE_COLOURED = re.compile('(?:' + re.escape(RESET) + ')?' + re.escape(BOLD_208) + r'([^\x1b\n]+)' + re.escape(RESET))
+_TITLE_PLAIN = re.compile(r'([A-Z0-9][A-Z0-9 _./:-]*?)(?=\s+\[[^\]\n]+\]|  )')
+
 
 def widget_terminal_rebadge(text: str, word: str, colour: str) -> str:
     """Drawn text with the badge of its first line replaced by a new word and colour.
@@ -86,6 +90,39 @@ def widget_terminal_rebadge(text: str, word: str, colour: str) -> str:
         return text
     first = re.sub(r'\[[^\]\n]+\]', '[' + word + ']', first, count=1)
     return first + sep + rest
+
+
+def widget_terminal_title(text: str) -> str:
+    """The NAME a drawn message opens with; '' when it opens with none.
+
+    Search: name of a drawn hook message, title of drawn text, widget_terminal_title.
+
+    The name is the bold orange segment of the first line that is not empty, or, in
+    plain text, the capitals before the badge or before the first double space.
+    """
+    first = str(text or '').lstrip('\n').partition('\n')[0]
+    found = _TITLE_COLOURED.match(first) or _TITLE_PLAIN.match(first)
+    return found.group(1) if found else ''
+
+
+def widget_terminal_retitle(text: str, title: str) -> str:
+    """Drawn text with its NAME replaced on every line that opens with it.
+
+    Search: rename drawn hook message, replace the name of a widget, widget_terminal_retitle.
+
+    A message of several blocks opens each one with the same name, so all of them
+    change together. Text without a name, or an empty title, comes back unchanged;
+    colours, badges and every other word stay byte for byte.
+    """
+    start = widget_terminal_title(text)
+    if not start or not title or title == start:
+        return text
+    lines = text.split('\n')
+    for index, line in enumerate(lines):
+        found = _TITLE_COLOURED.match(line) or _TITLE_PLAIN.match(line)
+        if found and found.group(1) == start:
+            lines[index] = line[:found.start(1)] + title + line[found.end(1):]
+    return '\n'.join(lines)
 
 
 def widget_terminal(widget: Widget, color: bool | None = None) -> str:

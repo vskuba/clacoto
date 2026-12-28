@@ -179,6 +179,15 @@ SETTINGS = (
                   tab='hooks', group='widgets', order=12,
                   check='clacoto.hook_.hook_event:hook_event_badges_error',
                   owner='hook_/hook_event.py'),
+    ConfigSetting(key='hooks.titles', label='Hook names in the terminal',
+                  kind='json', default={},
+                  help='The name a hook message opens with, per hook, written as '
+                       '{"clacoto/recipe_show": "TOOL SEARCH"}. The name is 1-24 capital '
+                       'letters, digits or spaces. A hook without an entry keeps its own '
+                       'name; a broken entry is ignored.',
+                  tab='hooks', group='widgets', order=14,
+                  check='clacoto.hook_.hook_title:hook_title_error',
+                  owner='hook_/hook_title.py'),
     ConfigSetting(key='hooks.outcomes_off', label='Outcomes that print nothing',
                   kind='json', default=[],
                   help='Outcomes whose message the person does not see, written as '

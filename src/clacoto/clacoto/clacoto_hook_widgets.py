@@ -346,6 +346,7 @@ def clacoto_hook_widgets_looks() -> list:
         for row in rows:
             row['text'] = _clacoto_hook_widgets_rebadge_look(
                 meta[(package, name)], row['text'])
+            _clacoto_hook_widgets_title_look(package + '/' + name, row)
         out.extend(sorted(rows, key=lambda row: row['state']))
     return out + _clacoto_hook_widgets_neutral_looks() if out else out
 
@@ -698,6 +699,22 @@ def _clacoto_hook_widgets_common_sample(name: str, meta: dict, happened: str = '
         return widget_terminal(widget)
     except Exception:                                                   # noqa: BLE001 — no sample, no row
         return ''
+
+
+def _clacoto_hook_widgets_title_look(hook: str, row: dict) -> None:
+    """Give a look the name in force; `title` is the shown one, `title_start` its own.
+
+    Both are '' for a text that opens with no name: there is nothing to rename in it.
+    """
+    from clacoto.hook_.hook_title import hook_title                       # noqa: PLC0415
+    from clacoto.widget_.widget_terminal import (                          # noqa: PLC0415
+        widget_terminal_retitle, widget_terminal_title)
+    start = widget_terminal_title(row['text'])
+    chosen = hook_title(hook) if start else ''
+    row['title_start'], row['title'] = start, chosen or start
+    if chosen:
+        row['text'] = widget_terminal_retitle(row['text'], chosen)
+        row['off_text'] = widget_terminal_retitle(row['off_text'], chosen)
 
 
 def _clacoto_hook_widgets_rebadge_look(meta: dict, text: str) -> str:

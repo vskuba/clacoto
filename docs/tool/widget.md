@@ -122,6 +122,13 @@ The setting `hooks.badges` overrides word and colour per event and outcome,
 for example `{"Stop": {"decision: block": {"word": "HELD", "colour":
 "orange"}}}`; a broken entry is ignored and the start badge shows.
 
+The setting `hooks.titles` changes the NAME a message opens with, per hook:
+`{"clacoto/recipe_show": "FIND A TOOL"}`, 1-24 capital letters, digits or spaces.
+`hook_title.py` reads and checks it; at dispatch `widget_terminal_retitle` puts the name
+on every line that opens with the old one. The samples stay as drawn, and
+`clacoto_hook_widgets_looks` gives the page both names, `title` and `title_start`.
+A `BROKEN` message keeps the real name of the hook.
+
 `hooks.outcomes_off` lists objects `{"hook": "package/name", "event": "Stop",
 "outcome": "decision: block"}`; a listed outcome prints nothing. The
 whole-hook rule (`hooks.widgets_off`) stays above it.
@@ -157,11 +164,12 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ec9c44a9
+page          9d5fa87e
 hook_event    328253c0  unverified
+hook_title    67a38afc  unverified
 widget        edebaf2e  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
 widget_proof  8ef4143a  unverified
-widget_terminal ca67dc81  unverified
+widget_terminal b448c7a1  unverified
 -->
