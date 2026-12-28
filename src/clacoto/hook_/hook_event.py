@@ -430,6 +430,7 @@ def _hook_event_hooks_with_badges(rows: list) -> list:
 
     `badges` follows the order of the hook's events and their declared
     outcomes; `on` is false when `hooks.outcomes_off` holds the outcome.
+    `no answer` is a badge of a `record` only: other kinds print nothing then.
     Hooks with own badges (`badges=` on the record) give their badge ids
     with `own_badge` true instead of the catalogue outcomes.
     """
@@ -461,6 +462,8 @@ def _hook_event_hooks_with_badges(rows: list) -> list:
                 declared = [fallback] if fallback else []
             seen[event] = declared
             for outcome in declared:
+                if outcome == 'no answer' and row.get('kind') != 'record':
+                    continue                        # a gate that lets through and a silent show print nothing
                 in_force = hook_event_badge(event, outcome)
                 badges.append({
                     'event': event, 'outcome': outcome,

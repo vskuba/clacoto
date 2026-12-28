@@ -373,6 +373,21 @@ def test_default_widget_chosen_word_shows(monkeypatch):
     assert '[HELD]' in drawn and '\x1b[48;5;208m' in drawn
 
 
+def test_a_hook_that_prints_nothing_without_an_answer_has_no_badge_for_it():
+    """A gate that lets the call through is silent, so only a record keeps the badge of `no answer`."""
+    from clacoto.hook_.hook_event import clacoto_hook_events
+    from clacoto.hook_.hook import HOOKS
+    kinds = {(one.name, event): one.kind for one in HOOKS for event in one.events}
+    rows = [row for row in clacoto_hook_events()['hooks'] if row['package'] == 'clacoto']
+    silent = [(row['name'], badge['event']) for row in rows for badge in row['badges']
+              if badge['outcome'] == 'no answer']
+    assert ('tool_usage', 'PostToolUse') in silent
+    assert {kinds[one] for one in silent} == {'record'}
+    deploy = next(row for row in rows if row['name'] == 'deploy')
+    assert 'no answer' in deploy['events']['PreToolUse'], 'the outcome itself stays declared'
+
+
+
 def _outcomes(name):
     return list(hook_event(name).outcomes)
 

@@ -130,7 +130,7 @@ def test_hook_events_give_badges_per_hook_and_default_samples():
     by_name = {row['name']: row for row in data['hooks']}
     deploy = by_name['deploy']['badges']
     assert [row['outcome'] for row in deploy] == [
-        'permissionDecision: deny', 'permissionDecision: allow', 'no answer']
+        'permissionDecision: deny', 'permissionDecision: allow']
     assert deploy[0] == {'event': 'PreToolUse', 'outcome': 'permissionDecision: deny',
                           'word': 'STOPPED', 'colour': 'pink', 'on': True, 'own_badge': False}
     own = by_name['recipe_show']['badges']
