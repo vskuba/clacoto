@@ -139,6 +139,14 @@ with the badge in force for each, the registered hooks answering it, the
 outcomes seen in each hook's approved looks, and the own badges in a
 separate `own` list.
 
+`widget_terminal_rebadge(text, word, colour)` replaces the one badge
+segment of a drawn message's first line with a new word on a new colour —
+the dispatcher uses it so a word chosen on the `Claude hooks` tab reaches
+hooks with their own look too. It works on coloured and on plain text; a
+first line without a badge, or with more than one, comes back unchanged.
+The approved `.ans` samples keep the hook's own drawing; the page and the
+printed message show the badge in force.
+
 ## 6. Known problems
 
 * Parts as few as the existing widgets really need; a part only one hook needs is a sign
@@ -151,11 +159,11 @@ separate `own` list.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ca79d1bb
+page          b3c211fc
 hook_event    328253c0  unverified
 widget        edebaf2e  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
 widget_proof  8ef4143a  unverified
-widget_terminal 5934abfd  unverified
+widget_terminal ca67dc81  unverified
 -->

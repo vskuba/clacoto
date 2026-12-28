@@ -7,6 +7,7 @@ from clacoto.widget_.widget_terminal import (
     _widget_terminal_cut,
     _widget_terminal_plain,
     widget_terminal,
+    widget_terminal_rebadge,
 )
 
 
@@ -228,3 +229,39 @@ def test_cut_counts_visible_characters_and_keeps_colours():
     cut = _widget_terminal_cut(drawn, width=5)
     assert cut == '\x1b[1mHELLO\x1b[0m\x1b[0m'
     assert _widget_terminal_plain(cut) == 'HELLO'
+
+
+def test_rebadge_colour_replaces_word_and_colour_only():
+    """A coloured badge segment takes the new word on the new colour; the rest stays."""
+    widget = Widget(state='code', parts=[
+        Title(text='SEARCH FIRST', label='STOPPED', tone='bad'),
+        Topic(text='report_build.py'),
+    ])
+    drawn = widget_terminal(widget, color=True)
+    new = widget_terminal_rebadge(drawn, 'HELD', 'orange')
+    assert new != drawn
+    assert '\x1b[0m\x1b[1m\x1b[38;5;16m\x1b[48;5;208m[HELD]\x1b[0m' in new
+    assert '[STOPPED]' not in new
+    assert 'report_build.py' in new
+    assert widget_terminal_rebadge(drawn, 'HELD', 'chartreuse') == drawn
+
+
+def test_rebadge_plain_stays_plain():
+    """Plain text keeps its shape: only the bracketed word changes."""
+    widget = Widget(state='code', parts=[
+        Title(text='SEARCH FIRST', label='STOPPED', tone='bad'),
+        Topic(text='report_build.py'),
+    ])
+    plain = widget_terminal(widget, color=False)
+    assert widget_terminal_rebadge(plain, 'HELD', 'orange') == (
+        'SEARCH FIRST  [HELD]  "report_build.py"')
+
+
+def test_rebadge_without_one_badge_comes_back_byte_for_byte():
+    """No badge, or more than one, or a badge only on a later line: unchanged."""
+    no_badge = 'DEPLOY  "x"\nnext line'
+    assert widget_terminal_rebadge(no_badge, 'HELD', 'orange') == no_badge
+    two = 'DEPLOY  [ONE]  [TWO]'
+    assert widget_terminal_rebadge(two, 'HELD', 'orange') == two
+    later = 'DEPLOY  "x"\nbody  [STOPPED]'
+    assert widget_terminal_rebadge(later, 'HELD', 'orange') == later

@@ -288,7 +288,8 @@ def clacoto_hook_widgets_looks() -> list:
         if (package, name) not in seen:
             seen.add((package, name))
             hooks.append((package, name, str(_clacoto_hook_widgets_record_value(record, 'run') or '')))
-            meta[(package, name)] = {'events': set(), 'kinds': {}, 'widget_on': False, 'does': ''}
+            meta[(package, name)] = {'events': set(), 'kinds': {}, 'widget_on': False, 'does': '',
+                                     'badges': False, 'outcomes': ()}
         events = _clacoto_hook_widgets_record_value(record, 'events') or ()
         if isinstance(events, str):
             events = (events,)
@@ -299,6 +300,11 @@ def clacoto_hook_widgets_looks() -> list:
             meta[(package, name)]['kinds'].setdefault(event, kind)
         meta[(package, name)]['widget_on'] = meta[(package, name)]['widget_on'] \
             or bool(_clacoto_hook_widgets_record_value(record, 'widget_on'))
+        meta[(package, name)]['badges'] = meta[(package, name)]['badges'] \
+            or bool(_clacoto_hook_widgets_record_value(record, 'badges'))
+        if not meta[(package, name)]['outcomes']:
+            meta[(package, name)]['outcomes'] = tuple(
+                _clacoto_hook_widgets_record_value(record, 'outcomes') or ())
         if not meta[(package, name)]['does']:
             meta[(package, name)]['does'] = str(
                 _clacoto_hook_widgets_record_value(record, 'does') or '')
@@ -337,6 +343,9 @@ def clacoto_hook_widgets_looks() -> list:
                                                           meta[(package, name)]['widget_on']),
                              'off_text': _clacoto_hook_widgets_off_text(
                                  meta[(package, name)], sample)})
+        for row in rows:
+            row['text'] = _clacoto_hook_widgets_rebadge_look(
+                meta[(package, name)], row['text'])
         out.extend(sorted(rows, key=lambda row: row['state']))
     return out + _clacoto_hook_widgets_neutral_looks() if out else out
 
@@ -346,6 +355,36 @@ _CLACOTO_HOOK_WIDGETS_COMMON_EXAMPLES = {
     'show': 'example: the agent was told',
     'record': 'example: one entry was noted',
 }
+
+
+def _clacoto_hook_widgets_rebadge_look(meta: dict, text: str) -> str:
+    """A look's text with the badge in force for its hook's first outcome.
+
+    Hooks with their own badges keep their samples as drawn; the approved
+    `.ans` files themselves never change. The badge comes from the hook's
+    first event and its first declared outcome that is not `no answer`
+    (`no answer` when only that is declared); a record without a declaration
+    falls back to its kind the same way the page does.
+    """
+    if meta.get('badges') or not meta.get('events'):
+        return text
+    try:
+        from clacoto.hook_.hook_event import (  # noqa: PLC0415
+            hook_event_badge, hook_event_outcomes, _hook_event_kind_fallback)
+        from clacoto.widget_.widget_terminal import widget_terminal_rebadge  # noqa: PLC0415
+    except ImportError:                                               # noqa: PLC0415
+        return text
+    event = sorted(meta['events'])[0]
+    declared = [one for one in meta.get('outcomes') or ()
+                if one in hook_event_outcomes(event) and one != 'no answer']
+    outcome = declared[0] if declared else (
+        _hook_event_kind_fallback(event, next(iter(meta.get('kinds', {}).values()), ''))
+        or 'no answer')
+    try:
+        badge = hook_event_badge(event, outcome)
+    except Exception:                                       # noqa: BLE001 — a look stays as drawn
+        return text
+    return widget_terminal_rebadge(text, badge['word'], badge['colour'])
 
 
 def clacoto_hook_widgets_layer_version() -> str:

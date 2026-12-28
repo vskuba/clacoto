@@ -114,5 +114,5 @@ page          05d34e49
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
 clacoto_hook_widgets 784462ea
-hook_widget   369fdf19  unverified
+hook_widget   c72f003c  unverified
 -->

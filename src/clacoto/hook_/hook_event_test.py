@@ -364,3 +364,47 @@ def _representative_answer(event, payload):
     if payload.get('changed'):
         return {'hookSpecificOutput': {'updatedInput': {}}}
     return {}
+
+
+def test_chosen_word_rebadges_deploy_and_keeps_the_agent_field(monkeypatch):
+    """A word chosen on the tab reaches DEPLOY's message; the agent field is untouched."""
+    from clacoto.clacoto.clacoto_hook import _clacoto_hook_widget_rebadge
+    from clacoto.hook_.claude_hook.claude_hook_deploy import claude_hook_deploy_widget
+    _set(monkeypatch, {'PreToolUse': {'permissionDecision: deny': {'word': 'HELD', 'colour': 'orange'}}})
+    verdict = {'deploy': True, 'stopped': 1, 'why': 'checks failed',
+               'report': 'lint: 1', 'checked': True, 'root': '/tmp/x', 'valve': '', 'report': ''}
+    from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
+    from clacoto.hook_.claude_hook.claude_hook_deploy import claude_hook_deploy_format
+    answer = claude_hook_answer('PreToolUse', claude_hook_deploy_widget(verdict),
+                                claude_hook_deploy_format(verdict))
+    before = answer.get('permissionDecisionReason')
+    _clacoto_hook_widget_rebadge('deploy', {'badges': False}, 'PreToolUse', answer)
+    assert '[HELD]' in answer['systemMessage']
+    assert '\x1b[48;5;208m' in answer['systemMessage']
+    assert answer.get('permissionDecisionReason') == before
+    assert '[HELD]' not in str(answer.get('permissionDecisionReason'))
+
+
+def test_rebadge_skips_own_badges_and_broken(monkeypatch):
+    """recipe_show, loop and a BROKEN message keep their own word."""
+    from clacoto.clacoto.clacoto_hook import _clacoto_hook_widget_rebadge
+    _set(monkeypatch, {'PreToolUse': {'permissionDecision: deny': {'word': 'HELD', 'colour': 'orange'}}})
+    answer = {'hookSpecificOutput': {'permissionDecision': 'deny'},
+              'systemMessage': 'TOOL SEARCH  [FOUND]  "recipe"'}
+    _clacoto_hook_widget_rebadge('recipe_show', {'badges': True}, 'PreToolUse', answer)
+    assert '[FOUND]' in answer['systemMessage']
+    broken = {'decision': 'block', 'systemMessage': 'DEPLOY  [BROKEN]  "deploy"'}
+    _clacoto_hook_widget_rebadge('deploy', {'badges': False}, 'Stop', broken)
+    assert '[BROKEN]' in broken['systemMessage']
+
+
+def test_default_widget_chosen_word_shows(monkeypatch):
+    """The default widget draws with the badge in force for the outcome."""
+    from clacoto.hook_.hook_widget import hook_widget_common
+    from clacoto.widget_.widget_terminal import widget_terminal
+    _set(monkeypatch, {'PreToolUse': {'permissionDecision: deny': {'word': 'HELD', 'colour': 'orange'}}})
+    widget = hook_widget_common('demo', 'gate', 'does a thing', 'it happened',
+                                event='PreToolUse',
+                                answer={'hookSpecificOutput': {'permissionDecision': 'deny'}})
+    drawn = widget_terminal(widget, color=True)
+    assert '[HELD]' in drawn and '\x1b[48;5;208m' in drawn

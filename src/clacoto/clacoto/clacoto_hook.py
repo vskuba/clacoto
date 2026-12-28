@@ -555,6 +555,7 @@ def _clacoto_hook_checks_from_hooks(hooks: list) -> dict:
         entry['does'] = next((str(getattr(one, 'does', '') or '') for one in records
                               if getattr(one, 'does', '')), '')
         entry['widget_on'] = any(bool(getattr(one, 'widget_on', False)) for one in records)
+        entry['badges'] = any(bool(getattr(one, 'badges', ())) for one in records)
         out[name] = entry
     return out
 
@@ -920,6 +921,7 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
                 event=event, check=str(name))
             return
         _clacoto_hook_widget_add(name, entry, event, answer)
+        _clacoto_hook_widget_rebadge(name, entry, event, answer)
         texts = _widgets.clacoto_hook_widgets_human_texts(answer)
         if not allowed:
             texts = [one for one in texts if one.get('field') == 'systemMessage']
@@ -1059,6 +1061,43 @@ def _clacoto_hook_widget_add(name: str, entry: dict, event: str, answer) -> bool
         name, _clacoto_hook_kind(entry, event), str(entry.get('does') or ''), happened,
         event=event, answer=answer))
     return True
+
+
+def _clacoto_hook_widget_rebadge(name: str, entry: dict, event: str, answer) -> None:
+    """Put the badge in force on a hook's own drawn message; the agent's fields stay.
+
+    The word and colour come from `hook_event_badge` on the answer's outcome.
+    Hooks with their own badges (`badges=` on the record) and the `BROKEN`
+    message keep theirs. Only the drawn text itself is rebadged — `reason`
+    and `permissionDecisionReason` move with it only when they hold that very
+    text; any other field is byte for byte.
+    """
+    if not isinstance(answer, dict) or not event or not answer.get('systemMessage'):
+        return
+    if entry.get('badges'):
+        return
+    message = str(answer['systemMessage'])
+    if '[BROKEN]' in message:
+        return
+    try:
+        from clacoto.hook_.hook_event import hook_event_badge, hook_event_outcome  # noqa: PLC0415
+        from clacoto.widget_.widget_terminal import widget_terminal_rebadge  # noqa: PLC0415
+    except ImportError:                                               # noqa: PLC0415
+        return
+    try:
+        badge = hook_event_badge(event, hook_event_outcome(event, answer))
+    except Exception:                                       # noqa: BLE001 — the settings never break a hook
+        return
+    new = widget_terminal_rebadge(message, badge['word'], badge['colour'])
+    if new == message:
+        return
+    answer['systemMessage'] = new
+    for field in ('reason', 'permissionDecisionReason'):
+        if answer.get(field) == message:
+            answer[field] = new
+        specific = answer.get('hookSpecificOutput')
+        if isinstance(specific, dict) and specific.get(field) == message:
+            specific[field] = new
 
 
 def _clacoto_hook_widget_outcome_off(name: str, entry: dict, event: str, answer) -> bool:

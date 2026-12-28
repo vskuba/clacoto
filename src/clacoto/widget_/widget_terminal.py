@@ -57,6 +57,37 @@ BAR_CELLS = 10
 COMMAND_INDENT = '    '
 
 
+def widget_terminal_rebadge(text: str, word: str, colour: str) -> str:
+    """Drawn text with the badge of its first line replaced by a new word and colour.
+
+    Search: rebadge drawn text, replace badge in first line, widget_terminal_rebadge.
+
+    Only the first line is touched, and only when it holds exactly one badge
+    segment — a coloured ``[BADGE]`` or a plain one. Zero or more than one
+    badge leaves the whole text unchanged, byte for byte. Coloured text keeps
+    its colour codes on the new word; plain text stays plain. Nothing else
+    of the text changes.
+    """
+    first, sep, rest = text.partition('\n')
+    coloured = re.findall(
+        r'\x1b\[0m\x1b\[1m\x1b\[38;5;16m\x1b\[48;5;\d+m\[[^\]\n]+\]\x1b\[0m', first)
+    if len(coloured) == 1:
+        new_prefix = BADGE_NAME_COLOURS.get(colour)
+        if new_prefix is None:
+            return text
+        first = re.sub(
+            r'\x1b\[0m\x1b\[1m\x1b\[38;5;16m\x1b\[48;5;\d+m\[[^\]\n]+\]\x1b\[0m',
+            RESET + new_prefix + '[' + word + ']' + RESET, first, count=1)
+        return first + sep + rest
+    if len(coloured) > 1:
+        return text
+    plain = re.findall(r'\[[^\]\n]+\]', first)
+    if len(plain) != 1:
+        return text
+    first = re.sub(r'\[[^\]\n]+\]', '[' + word + ']', first, count=1)
+    return first + sep + rest
+
+
 def widget_terminal(widget: Widget, color: bool | None = None) -> str:
     """Draw a widget for a terminal: the words of its parts, coloured by tone.
 
