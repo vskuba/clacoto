@@ -39,7 +39,7 @@ The project should have no `.clacoto/` yet, or an existing one that you are read
 4. If the checklist's `Semantic search` line says `missing: …`, ask the human first: it
    gives search by meaning (the same request in other words) for about 720 MB, once per
    machine, everything locally. On a yes, run
-   `python -m clacoto.tool_.tool_semantic_install --apply`; on a no, go on — search by
+   `cct tool_.tool_semantic_deps --apply`; on a no, go on — search by
    words already works.
 
 `setup` creates the project tools scaffold under `.clacoto/tools/`, the machine file

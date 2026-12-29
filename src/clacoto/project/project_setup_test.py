@@ -398,17 +398,17 @@ def test_search_probe_finds_the_example(tmp_path):
 
 def test_setup_checklist_has_semantic_search_line(tmp_path, monkeypatch):
     """The setup checklist carries the `Semantic search` line: ➖ when a part is missing, ✅ when ready."""
-    import clacoto.tool_.tool_semantic_install as install
+    import clacoto.tool_.tool_semantic_deps as install
 
     root = _project(tmp_path)
     checks = project_setup_checks(str(root))
     semantic = [one for one in checks if one.name == 'Semantic search']
     assert len(semantic) == 1 and semantic[0].group == 'search'
     assert 'about 720 MB' in semantic[0].hint and '--apply' in semantic[0].hint
-    monkeypatch.setattr(install, 'tool_semantic_install_state',
+    monkeypatch.setattr(install, 'tool_semantic_deps_state',
                         lambda: {'libraries': True, 'model': False, 'ready': False})
     assert semantic[0].run() == (None, 'missing: model')
-    monkeypatch.setattr(install, 'tool_semantic_install_state',
+    monkeypatch.setattr(install, 'tool_semantic_deps_state',
                         lambda: {'libraries': True, 'model': True, 'ready': True})
     assert semantic[0].run() == (True, 'ready')
 

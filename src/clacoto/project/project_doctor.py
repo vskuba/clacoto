@@ -268,13 +268,13 @@ def project_doctor_semantic_search() -> DoctorCheck:
     `--apply` command with the download sizes. One factory for the setup checklist and
     the doctor: both places show the same line.
     """
-    from clacoto.tool_.tool_semantic_install import (TOOL_SEMANTIC_INSTALL_COMMAND,
-                                                      TOOL_SEMANTIC_INSTALL_LIBRARIES_MB,
-                                                      TOOL_SEMANTIC_INSTALL_MODEL_MB)
+    from clacoto.tool_.tool_semantic_deps import (TOOL_SEMANTIC_DEPS_COMMAND,
+                                                      TOOL_SEMANTIC_DEPS_LIBRARIES_MB,
+                                                      TOOL_SEMANTIC_DEPS_MODEL_MB)
 
     def run():
-        from clacoto.tool_.tool_semantic_install import tool_semantic_install_state
-        state = tool_semantic_install_state()
+        from clacoto.tool_.tool_semantic_deps import tool_semantic_deps_state
+        state = tool_semantic_deps_state()
         if state['ready']:
             return True, 'ready'
         missing = []
@@ -283,10 +283,10 @@ def project_doctor_semantic_search() -> DoctorCheck:
         if not state['model']:
             missing.append('model')
         return None, 'missing: ' + ', '.join(missing)
-    total = TOOL_SEMANTIC_INSTALL_LIBRARIES_MB + TOOL_SEMANTIC_INSTALL_MODEL_MB
-    hint = (f'{TOOL_SEMANTIC_INSTALL_COMMAND} — libraries about '
-            f'{TOOL_SEMANTIC_INSTALL_LIBRARIES_MB} MB, model about '
-            f'{TOOL_SEMANTIC_INSTALL_MODEL_MB} MB, about {total} MB once per machine')
+    total = TOOL_SEMANTIC_DEPS_LIBRARIES_MB + TOOL_SEMANTIC_DEPS_MODEL_MB
+    hint = (f'{TOOL_SEMANTIC_DEPS_COMMAND} — libraries about '
+            f'{TOOL_SEMANTIC_DEPS_LIBRARIES_MB} MB, model about '
+            f'{TOOL_SEMANTIC_DEPS_MODEL_MB} MB, about {total} MB once per machine')
     return DoctorCheck(name='Semantic search', run=run, group='search', hint=hint)
 
 

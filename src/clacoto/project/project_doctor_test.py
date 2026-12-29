@@ -99,31 +99,31 @@ def test_generic_derives_from_registry():
 
 def test_semantic_search_check_states(monkeypatch):
     """The semantic line: ready is ✅, a missing part is ➖ (no return-code change), the hint has the sizes."""
-    import clacoto.tool_.tool_semantic_install as install
+    import clacoto.tool_.tool_semantic_deps as install
 
     got = project_doctor_semantic_search()
     assert (got.name, got.group) == ('Semantic search', 'search')
     assert '--apply' in got.hint and 'about 160 MB' in got.hint
     assert 'about 560 MB' in got.hint and 'about 720 MB' in got.hint
-    monkeypatch.setattr(install, 'tool_semantic_install_state',
+    monkeypatch.setattr(install, 'tool_semantic_deps_state',
                         lambda: {'libraries': True, 'model': True, 'ready': True})
     assert got.run() == (True, 'ready')
-    monkeypatch.setattr(install, 'tool_semantic_install_state',
+    monkeypatch.setattr(install, 'tool_semantic_deps_state',
                         lambda: {'libraries': False, 'model': False, 'ready': False})
     assert got.run() == (None, 'missing: libraries, model')
-    monkeypatch.setattr(install, 'tool_semantic_install_state',
+    monkeypatch.setattr(install, 'tool_semantic_deps_state',
                         lambda: {'libraries': False, 'model': True, 'ready': False})
     assert got.run() == (None, 'missing: libraries')
-    monkeypatch.setattr(install, 'tool_semantic_install_state',
+    monkeypatch.setattr(install, 'tool_semantic_deps_state',
                         lambda: {'libraries': True, 'model': False, 'ready': False})
     assert got.run() == (None, 'missing: model')
 
 
 def test_cli_only_semantic_is_optional(project, monkeypatch, capsys):
     """The doctor's `--only Semantic search` on a missing machine: ➖, exit 0 — words still work."""
-    import clacoto.tool_.tool_semantic_install as install
+    import clacoto.tool_.tool_semantic_deps as install
 
-    monkeypatch.setattr(install, 'tool_semantic_install_state',
+    monkeypatch.setattr(install, 'tool_semantic_deps_state',
                         lambda: {'libraries': False, 'model': False, 'ready': False})
     assert _main(['--root', str(project), '--only', 'Semantic search']) == 0
     assert '➖ Semantic search — missing: libraries, model' in capsys.readouterr().out

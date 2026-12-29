@@ -41,7 +41,7 @@ in the project: connect the layer here. The layer is a git submodule, so step 0 
    after a yes run:
 
    ```bash
-   python -m clacoto.tool_.tool_semantic_install --apply
+   cct tool_.tool_semantic_deps --apply
    ```
 
    On a no, go on: search by words works, and the line stays ➖ until the download happens.
