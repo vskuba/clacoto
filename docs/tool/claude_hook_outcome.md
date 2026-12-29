@@ -55,6 +55,9 @@ returns `{'decision': 'block', 'reason': reason}`.
 
 ## 4. Known problems
 
+- Both forms of `skip` leave a `memory.skipped` event: the command writes it with its query, and at
+  the next Stop the hook writes it for an answer that opens with the word. The dashboard counts a
+  stop as obeyed when a `memory.trusted` or `memory.skipped` of the session follows within ten minutes.
 - The hook blocks once per draft; a draft dismissed with `skip` is marked seen and is never
   shown again.
 - The draft reader is failure-soft, so a broken store looks like "nothing to confirm".
@@ -63,6 +66,6 @@ returns `{'decision': 'block', 'reason': reason}`.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3342400b
-claude_hook_outcome 880ce6f9
+page          1d6187cf
+claude_hook_outcome a90ac421
 -->

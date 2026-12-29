@@ -561,6 +561,7 @@ def _outcome_draft_skip(root, intent: str, query: str) -> tuple:
             outcome_store_local_save(root, intent, state)
     except OSError:
         return False, 'the local store could not be locked or written'
+    _outcome_draft_journal('memory.skipped', intent, query, {}, root)
     return True, f'Draft skipped (marked seen, not trusted): "{query}".'
 
 

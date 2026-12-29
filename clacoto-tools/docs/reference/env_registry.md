@@ -155,7 +155,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `TOOL_SEMANTIC_SERVICE` | the shared semantic encoder service: 0 — every consumer encodes in-process; unset — on, one service per machine spawned on first need (the base clacoto plugin owns the model) | `1` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_SEMANTIC_SERVICE_IDLE_MIN` | idle minutes before the encoder service exits | `15` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_SEMANTIC_SERVICE_SOCK` | the service unix socket path (tests, overrides) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
-| `TOOL_SEMANTIC_SERVICE_PY` | the interpreter the encoder service spawns from; empty — the first candidate with onnxruntime and tokenizers (the base plugin venv first) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
+| `TOOL_SEMANTIC_SERVICE_PY` | the interpreter the encoder service spawns from; empty — the first candidate with onnxruntime and tokenizers (the encoder own venv first) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_SEMANTIC_SERVICE_WAIT` | seconds a spawned encoder service gets to answer; empty — 2 (bounded wait, then lexical-only with a note) | `(empty)` | no | tool_/tool_semantic_encoder.py | no | — |
 | `TOOL_FIND_JOURNAL_FILE` | the search-journal file | `(empty)` | no | tool_/tool_find_journal.py | no | — |
 | `CLACOTO_PROJECTS_FILE` | the machine registry of installed projects | `(empty)` | no | project/project_registry.py | no | — |

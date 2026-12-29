@@ -719,6 +719,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
             # the merged stream skips exactly the keys collected in `journal_flag_keys` (model 18).
             pay = event.get('payload') or {}
             _tool_stats_bucket_flags(sb, *_tool_stats_flags_of(pay))
+    answers_by_session: dict = {}
+    for event in journal:
+        if event.get('kind') in ('memory.trusted', 'memory.skipped'):
+            answers_by_session.setdefault(str(event.get('session') or ''), []).append(float(event.get('t') or 0))
     runs_by_session: dict = {}
     for event in runs:
         session = str(event.get('session') or '')
@@ -798,10 +802,10 @@ def _tool_stats_journal_buckets(journal: list, data: dict, items: dict, recipes_
                 if rc == 0 and follow in name:
                     ran = True
                     break
-            if not ran and follow == 'tool_find' and search:
-                # The confirmation command the outcome hook hands out IS a `cct find --note`
-                # call; its show line answers the ask even when the run line is absent.
-                ran = True
+            if not ran and follow == 'tool_find':
+                # The outcome hook asks to confirm a draft or to answer `skip`: either answer is
+                # a memory event of the session, whatever command, or plain word, carried it.
+                ran = bool(search) or any(t < at <= t + window for at in answers_by_session.get(session, []))
             if ran:
                 hrow[7] += 1
                 bucket['followed'] = bucket.get('followed', 0) + 1

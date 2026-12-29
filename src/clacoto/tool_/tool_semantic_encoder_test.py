@@ -117,6 +117,7 @@ def test_default_service_wait_is_short(monkeypatch):
 def test_available_needs_socket_or_deps(monkeypatch, tmp_path):
     """The hint's precondition: a live socket or importable deps or the plugin venv — anything else is off."""
     monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_ENV, '0')   # the service is switched off
+    monkeypatch.setattr(svc, 'TOOL_SEMANTIC_OWN_PY', tmp_path / 'no-python')
     monkeypatch.setattr(svc, 'TOOL_SEMANTIC_PLUGIN_PY', tmp_path / 'no-python')
     monkeypatch.setattr(svc, '_deps_importable', lambda: False)
     assert svc.tool_semantic_encoder_available() is False
@@ -187,6 +188,17 @@ def test_service_python_takes_the_env_override(tmp_path, monkeypatch):
     fake_py.chmod(0o755)
     monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_PY_ENV, str(fake_py))
     assert svc._service_python() == str(fake_py)
+
+
+def test_service_python_prefers_the_encoders_own_environment(tmp_path, monkeypatch):
+    """Without an override the encoder's own environment serves, before the plugin's one."""
+    monkeypatch.delenv(svc.TOOL_SEMANTIC_SERVICE_PY_ENV, raising=False)
+    for name in ('own', 'plugin'):
+        (tmp_path / name).write_text('#!/bin/sh\nexit 0\n')
+        (tmp_path / name).chmod(0o755)
+    monkeypatch.setattr(svc, 'TOOL_SEMANTIC_OWN_PY', tmp_path / 'own')
+    monkeypatch.setattr(svc, 'TOOL_SEMANTIC_PLUGIN_PY', tmp_path / 'plugin')
+    assert svc._service_python() == str(tmp_path / 'own')
 
 
 @pytest.fixture(autouse=True)

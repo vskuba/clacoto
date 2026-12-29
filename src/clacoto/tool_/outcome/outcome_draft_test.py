@@ -587,9 +587,10 @@ def test_retro_naming_the_solving_tool_confirms_itself(repo):
     assert state['source'] == 'confirmed' and not state.get('signal')
 
 
-def test_skip_marks_seen_not_trusted(repo):
+def test_skip_marks_seen_not_trusted(repo, tmp_path, monkeypatch):
     """`skip` marks the draft shown without writing a trusted record; the hook is silent afterwards.
     (A retro statement is a signal draft since 21.12.2026 — never trusted by itself, stays a draft.)"""
+    journal = _journal(monkeypatch, tmp_path)
     outcome_from_retro(repo, {'searched_not_found': [
         {'query': 'skip task', 'what_i_did_instead': 'wrote a script by hand'}]})
     intent = outcome_intent_id('skip task')
@@ -598,6 +599,7 @@ def test_skip_marks_seen_not_trusted(repo):
     assert S.outcome_store_local_load(repo, intent)['shown'] is True
     assert S.outcome_store_trusted_one(repo, intent) is None      # skipped, not trusted
     assert D.outcome_draft_block(root=repo) == ''
+    assert 'memory.skipped' in _kinds(journal)                    # the answer is on record
 
 
 def test_skip_case_insensitive_and_no_draft_noop(repo):

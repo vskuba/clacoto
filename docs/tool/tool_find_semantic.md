@@ -28,10 +28,12 @@ lexical-only and why: the libraries are not installed, or the service did not an
 
 The model is the Hugging Face snapshot `gpahal/bge-m3-onnx-int8` (~560 MB), looked up at
 `~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`. Clacoto does not download it; install
-it once, together with `onnxruntime` and `tokenizers`:
+it once. The two libraries, about 160 MB, stand in an environment of their own, one for the machine:
 
 ```bash
 hf download gpahal/bge-m3-onnx-int8
+uv venv ~/.local/share/clacoto-encoder/venv
+uv pip install --python ~/.local/share/clacoto-encoder/venv/bin/python onnxruntime tokenizers
 ```
 
 Turn off: `TOOL_FIND_SEMANTIC=0`. The top-up can be called manually:
@@ -52,7 +54,7 @@ an absent service. The lexical search stands on its own either way.
 | Knob | Meaning |
 |------|---------|
 | `TOOL_SEMANTIC_SERVICE=0` | service off; everyone encodes in-process |
-| `TOOL_SEMANTIC_SERVICE_PY` | the interpreter it spawns from |
+| `TOOL_SEMANTIC_SERVICE_PY` | the interpreter it spawns from; empty — `~/.local/share/clacoto-encoder/venv`, then the base plugin's environment |
 | `TOOL_SEMANTIC_SERVICE_SOCK` | socket path override (tests) |
 | `TOOL_SEMANTIC_SERVICE_WAIT` | spawn wait bound, default 2 s |
 | `TOOL_SEMANTIC_SERVICE_IDLE_MIN` | idle exit, default 15 min |
@@ -105,7 +107,7 @@ The encoder is optional: without its dependencies or model, the search stays lex
 never reorders the lexical findings, and a disk fault in the cache is silent.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          643784d1
+page          d56c4364
 tool_find_semantic 4b1494e7
 tool_find_semantic_measure 838c2847
 tool_semantic_encoder 7e0a0260

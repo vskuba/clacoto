@@ -50,6 +50,9 @@ TOOL_SEMANTIC_SERVICE_WAIT_ENV = 'TOOL_SEMANTIC_SERVICE_WAIT'
 
 TOOL_SEMANTIC_SERVICE_DIR = Path.home() / '.cache' / 'clacoto-semantic'
 TOOL_SEMANTIC_MODEL_TAG = 'bge-m3-int8-onnx'
+# The encoder's own environment: only onnxruntime and tokenizers, one per machine, so no plugin
+# environment carries them. Made by hand once, see the documentation page.
+TOOL_SEMANTIC_OWN_PY = Path.home() / '.local/share/clacoto-encoder/venv/bin/python'
 TOOL_SEMANTIC_PLUGIN_PY = Path.home() / '.claude/plugins/data/clacoto-clacoto/venv/bin/python'
 
 TOOL_SEMANTIC_SERVICE_BATCH = 64
@@ -138,7 +141,7 @@ def tool_semantic_encoder_available() -> bool:
         return True
     if _deps_importable():
         return True
-    return TOOL_SEMANTIC_PLUGIN_PY.exists()
+    return TOOL_SEMANTIC_OWN_PY.exists() or TOOL_SEMANTIC_PLUGIN_PY.exists()
 
 
 def tool_semantic_encoder_service_start(wait: float | None = None) -> bool:
@@ -395,7 +398,7 @@ def _service_socket_path() -> Path:
 
 
 def _service_python() -> str | None:
-    """The interpreter that runs the daemon: the env override, the base plugin venv, then this one — the first with the deps."""
+    """The interpreter that runs the daemon: the env override, the encoder's own venv, the base plugin venv, then this one — the first with the deps."""
     global _SERVICE_PY
     if _SERVICE_PY is not None:
         return _SERVICE_PY or None
@@ -403,7 +406,7 @@ def _service_python() -> str | None:
     override = os.environ.get(TOOL_SEMANTIC_SERVICE_PY_ENV, '').strip()
     if override:
         candidates.append(override)
-    candidates += [str(TOOL_SEMANTIC_PLUGIN_PY), sys.executable]
+    candidates += [str(TOOL_SEMANTIC_OWN_PY), str(TOOL_SEMANTIC_PLUGIN_PY), sys.executable]
     for candidate in candidates:
         if not candidate or not Path(candidate).exists():
             continue

@@ -412,7 +412,7 @@ def test_kinds_returns_a_fresh_copy():
                           'hook.timing', 'hook.decision', 'loop.verdict',
                           'loop.answer', 'deploy.integrate', 'deploy.release', 'machine.disk',
                           'machine.oom', 'machine.service',
-                          'memory.draft', 'memory.trusted', 'memory.demoted', 'tests.run',
+                          'memory.draft', 'memory.trusted', 'memory.demoted', 'memory.skipped', 'tests.run',
                           'tests.home_write', 'tests.memory', 'tests.coverage', 'docs.unchanged',
                           'lint.debt', 'lekalo14.check', 'setting.set', 'tests.slots.set',
                           'event.note'}

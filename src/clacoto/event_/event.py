@@ -324,6 +324,15 @@ EVENTS = [
         ),
     ),
     EventRecord(
+        kind='memory.skipped',
+        meaning='The agent answered `skip` to a search-memory draft; the query is empty when it only said the word.',
+        version=1,
+        fields=(
+            EventField('intent', 'str'),
+            EventField('query', 'str'),
+        ),
+    ),
+    EventRecord(
         kind='tests.coverage',
         meaning='One day coverage snapshot: how many tool modules have a co-located test.',
         version=1,

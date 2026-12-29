@@ -193,6 +193,7 @@ CLACOTO_JOURNAL_KINDS = {
     'memory.draft': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
     'memory.trusted': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
     'memory.demoted': {'text_fields': ('query', 'outcome'), 'human_fields': ('query',)},
+    'memory.skipped': {'text_fields': ('query',), 'human_fields': ('query',)},
     # One pytest session's outcome: the suite's machine facts (counts, seconds, the slowest
     # and the failing test ids). No test output, no people's words — the ids are repo-relative node ids.
     'tests.run': {'text_fields': ('repo', 'suite', 'trigger', 'slowest.*.id', 'failing.*.id'),

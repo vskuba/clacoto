@@ -461,7 +461,7 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_SEMANTIC_SERVICE_SOCK', 'the service unix socket path (tests, overrides)',
                  owner='tool_/tool_semantic_encoder.py'),
     ConfigEnvVar('TOOL_SEMANTIC_SERVICE_PY', 'the interpreter the encoder service spawns from; '
-                 'empty — the first candidate with onnxruntime and tokenizers (the base plugin venv first)',
+                 'empty — the first candidate with onnxruntime and tokenizers (the encoder own venv first)',
                  owner='tool_/tool_semantic_encoder.py'),
     ConfigEnvVar('TOOL_SEMANTIC_SERVICE_WAIT', 'seconds a spawned encoder service gets to answer; '
                  'empty — 2 (bounded wait, then lexical-only with a note)',

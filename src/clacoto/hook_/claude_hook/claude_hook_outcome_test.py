@@ -54,6 +54,16 @@ def test_stop_hook_active_silent(project):
     assert hook.claude_hook_outcome(_event(project, stop_hook_active=True)) == {}
 
 
+@pytest.mark.parametrize('text, written', [('skip: no tool fits', 1), ('**Skip**', 1), ('I will not skip it', 0), ('', 0)])
+def test_the_word_skip_is_written_down(project, monkeypatch, text, written):
+    """An answer that opens with `skip` obeyed the ask: the statistics read it from the journal."""
+    seen = []
+    monkeypatch.setattr('clacoto.clacoto.clacoto_journal.clacoto_journal_append',
+                        lambda kind, payload, **more: seen.append((kind, more['session'])))
+    assert hook.claude_hook_outcome(_event(project, stop_hook_active=True, last_assistant_message=text)) == {}
+    assert seen == [('memory.skipped', 's1')] * written
+
+
 def test_toy_board_session_silent(project):
     """A DSH board card session (`continuous-`) is silent — the retro block already carries the outcome."""
     assert hook.claude_hook_outcome(_event(project, session_id='continuous-abc123')) == {}

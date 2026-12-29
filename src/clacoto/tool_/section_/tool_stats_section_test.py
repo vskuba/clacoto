@@ -15,6 +15,8 @@ import clacoto.tool_.tool_stats as stats
 
 NOW = tool_stable_test_clock_now()
 
+NOON = 1735732800.0    # one moment of one day: the events of the journal stand around it
+
 
 def test_is_hook_reads_the_kind_from_the_record_not_the_name():
     """A hook is known by its record, not by a `gate` in its address: the new stem counts,
@@ -81,6 +83,25 @@ def test_hour_pass_buckets_by_hour_key_only(tmp_path, monkeypatch):
         assert hour_key in run.data[sid], sid
     assert run.data['time'] == {}  # time is day-only: the hour pass writes nothing
     assert run.finishers == []
+
+
+def test_an_answer_to_a_memory_draft_obeys_the_outcome_hook():
+    """A confirmed or a skipped draft within ten minutes is the asked answer; silence and a late one are not."""
+    from collections import defaultdict
+
+    from clacoto.tool_.section_.tool_stats_section_rows import _tool_stats_journal_buckets
+    journal = []
+    for session, kind, delay in (('a', 'memory.skipped', 5), ('b', 'memory.trusted', 60),
+                                 ('c', 'memory.skipped', 700), ('d', '', 0)):
+        base = {'session': session, 'cwd': '/w/shop', 'project': 'shop'}
+        journal.append({**base, 'kind': 'hook.decision', 't': NOON,
+                        'payload': {'hook': 'outcome', 'verdict': 'deny', 'event': 'Stop', 'key': ''}})
+        if kind:
+            journal.append({**base, 'kind': kind, 't': NOON + delay, 'payload': {'intent': '', 'query': ''}})
+    data = defaultdict(dict)
+    _tool_stats_journal_buckets(journal, data, defaultdict(dict), '')
+    rows = [bucket['hooks']['outcome'] for day in data['hooks'].values() for bucket in day.values()]
+    assert (sum(row[0] for row in rows), sum(row[7] for row in rows)) == (4, 2)
 
 
 def _run_inputs(root):

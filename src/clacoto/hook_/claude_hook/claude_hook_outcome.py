@@ -12,7 +12,8 @@ with its exact `cct find --note "<query>" "<Field>: ..."` command, and the closi
 confirm or correct each in one line, or answer `skip` — then stop.
 
 Silent (the turn ends) when:
-* `stop_hook_active` — a Stop already in a hook loop, so the hook can never re-trigger itself;
+* `stop_hook_active` — a Stop already in a hook loop, so the hook can never re-trigger itself; an answer
+  that opens with the word `skip` is written to the journal as `memory.skipped`;
 * a DSH subagent/card session — the retro block already carries the outcome (detected the same way
   the journal marks DSH shells: `tool_usage`'s synthetic origin);
 * outside a `.clacoto/` project, or under `TOOL_USAGE_OFF=1` — `outcome_draft_block` returns '';
@@ -21,6 +22,8 @@ Silent (the turn ends) when:
 A draft is marked shown before the reason is returned, so each draft blocks once only. Failure-soft:
 any error returns `{}` — a hook that cannot read the store never holds the turn.
 """
+
+import re
 
 HOOK = {'event': 'Stop', 'matcher': '', 'kind': 'gate', 'budget_ms': 100,
         'valve': 'CLAUDE_HOOK_OUTCOME_PASS'}
@@ -41,6 +44,7 @@ def claude_hook_outcome(event: dict) -> dict:
 
     event = event or {}
     if event.get('stop_hook_active'):
+        _outcome_hook_skip_word(event)
         return {}
     if claude_hook_policy_off(CLAUDE_HOOK_OUTCOME_PASS):
         return {}
@@ -62,6 +66,18 @@ def claude_hook_outcome(event: dict) -> dict:
     clacoto_hook_widgets_stage(__name__, payload, outcome_draft_widget(payload).state)
     return claude_hook_answer('Stop', outcome_draft_widget(payload), reason,
                                    details='\n'.join(str(one) for one in lines))
+
+
+def _outcome_hook_skip_word(event: dict) -> None:
+    """Write down the plain-word answer: the ask offers `skip`, and an answer that opens with it obeyed.
+
+    The command form writes the same event itself; without this one the statistics called a word an ignored ask.
+    """
+    if not re.match(r'\W*skip\b', str(event.get('last_assistant_message') or ''), re.IGNORECASE):
+        return
+    from clacoto.clacoto.clacoto_journal import clacoto_journal_append      # the layer: at call time
+    clacoto_journal_append('memory.skipped', {'intent': '', 'query': ''},
+                           session=str(event.get('session_id') or ''), cwd=str(event.get('cwd') or ''))
 
 
 def _outcome_hook_dsh(session: str, cwd: str) -> bool:
