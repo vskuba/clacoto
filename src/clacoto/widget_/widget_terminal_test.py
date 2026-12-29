@@ -2,6 +2,7 @@
 
 import pytest
 
+import clacoto.widget_.widget_terminal as widget_terminal_module
 from clacoto.widget_.widget import Bar, Break, Command, Gap, Note, Span, Text, Title, Topic, Widget
 from clacoto.widget_.widget_terminal import (
     _widget_terminal_cut,
@@ -189,6 +190,20 @@ def test_every_tone_part_draws_without_a_crash(tone, color):
     assert isinstance(drawn, str)
     if not color:
         assert '\x1b' not in drawn
+
+
+def test_a_group_stands_after_the_name_in_its_own_colour():
+    """`name [group]`: the notes stay in one column, and the group keeps its colour."""
+    widget = Widget(state='found', parts=(Bar(name='ab', note='one', group='project', group_colour='blue'),
+                                          Bar(name='abc', note='two')))
+    assert widget_terminal(widget, color=False).split('\n') == ['  ab [project]  one', '  abc           two']
+    drawn = widget_terminal(widget, color=True)
+    assert '\x1b[38;5;75m[project]' in drawn
+    again = widget_terminal_module.widget_terminal_regroup(drawn, {'project': 'pink'})
+    assert again == drawn.replace('\x1b[38;5;75m[project]', '\x1b[38;5;211m[project]')
+    assert widget_terminal_module.widget_terminal_regroup(drawn, {'plugin': 'pink'}) == drawn
+    with pytest.raises(ValueError):
+        Bar(group='project', group_colour='red')
 
 
 def test_bar_without_a_tone_draws_in_the_good_colour():

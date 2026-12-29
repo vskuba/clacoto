@@ -507,8 +507,32 @@ def _choice_of(record: dict) -> dict:
     choice = {'name': name, 'label': label, 'tool': module or name,
               'where': where, 'summary': summary,
               'run': _choice_run_line(record, module)}
+    origin = _choice_origin(record, module)
+    if origin:
+        choice['origin'] = origin
     choice.update(_choice_evidence(record))
     return choice
+
+
+def _choice_origin(record: dict, module: str) -> str:
+    """Whose the found tool is: `layer`, `extension`, `package` or `project`; '' when the finding has no root.
+
+    The words are the ones of the statistics (`_tool_stats_origin_resolver`). The search labels a
+    root by its last two folders, so an extension is known by the same label.
+    """
+    root = str(record.get('root') or '')
+    if not root:
+        return ''
+    if record.get('layer') or module.startswith(('clacoto.', 'clacoto_tools.')):
+        return 'layer'
+    if re.match(r'lekalo14(_\w+)?(\.|$)', module):
+        return 'package'
+    try:
+        from clacoto.tool_.tool_find_roots import tool_find_roots_extension_rows_cached
+        extensions = {'/'.join(Path(one).parts[-2:]) for one, _name in tool_find_roots_extension_rows_cached()}
+    except Exception:                                      # noqa: BLE001 — a label must not stall the search
+        extensions = set()
+    return 'extension' if root in extensions else 'project'
 
 
 def _choice_evidence(record: dict) -> dict:

@@ -451,6 +451,8 @@ def _choices_of(value) -> list:
                 'where': str(choice.get('where') or ''),
                 'summary': str(choice.get('summary') or ''),
                 'run': str(choice.get('run') or '')}
+        if choice.get('origin'):
+            item['origin'] = str(choice['origin'])
         for field in ('weight', 'confidence', 'perfect_weight'):
             try:
                 item[field] = round(float(choice.get(field)), 3)

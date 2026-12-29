@@ -390,6 +390,18 @@ def test_agent_texts_examples_skip_broken_coloured_and_formatless(tmp_path, monk
                      'text': 'the agent text', 'at': 0}]
 
 
+def test_a_look_with_tool_groups_shows_the_colours_in_force(monkeypatch):
+    """The groups of a look come with their colours for the page; a look without groups has none."""
+    monkeypatch.setattr('clacoto.hook_.hook_tool_group.hook_tool_group_colours',
+                        lambda: {'project': 'pink', 'universal': 'violet', 'plugin': 'orange', 'package': 'yellow'})
+    row, bare = {'text': 'x \x1b[38;5;75m[project]\x1b[0m'}, {'text': 'no groups'}
+    widgets._clacoto_hook_widgets_group_look(row)
+    widgets._clacoto_hook_widgets_group_look(bare)
+    assert row['text'] == 'x \x1b[38;5;211m[project]\x1b[0m' and bare == {'text': 'no groups'}
+    assert row['groups'][0] == {'name': 'project', 'colour': 'pink', 'start': 'blue'}
+    assert [one['name'] for one in row['groups']] == ['project', 'universal', 'plugin', 'package']
+
+
 def _hook_looks():
     """The looks of real hooks: the list without its closing neutral samples."""
     rows = widgets.clacoto_hook_widgets_looks()

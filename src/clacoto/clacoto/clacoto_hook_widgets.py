@@ -958,6 +958,19 @@ def _clacoto_hook_widgets_title_look(hook: str, row: dict) -> None:
     row['title_colour'] = (colour or 'orange') if start else ''
     row['text'] = widget_terminal_retitle(row['text'], chosen, colour)
     row['off_text'] = widget_terminal_retitle(row['off_text'], chosen, colour)
+    _clacoto_hook_widgets_group_look(row)
+
+
+def _clacoto_hook_widgets_group_look(row: dict) -> None:
+    """Paint the tool groups of a look in the colours in force; `groups` lists them for the page's choice."""
+    from clacoto.hook_.hook_tool_group import HOOK_TOOL_GROUPS, hook_tool_group_colours    # noqa: PLC0415
+    from clacoto.widget_.widget_terminal import widget_terminal_regroup                      # noqa: PLC0415
+    words = dict(HOOK_TOOL_GROUPS.values())
+    if not any(f'[{word}]' in row['text'] for word in words):
+        return
+    colours = hook_tool_group_colours()
+    row['text'] = widget_terminal_regroup(row['text'], colours)
+    row['groups'] = [{'name': word, 'colour': colours[word], 'start': start} for word, start in words.items()]
 
 
 def _clacoto_hook_widgets_rebadge_look(meta: dict, text: str) -> str:

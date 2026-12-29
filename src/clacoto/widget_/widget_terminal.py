@@ -133,6 +133,17 @@ def widget_terminal_retitle(text: str, title: str, colour: str = '') -> str:
     return '\n'.join(lines)
 
 
+def widget_terminal_regroup(text: str, colours: dict) -> str:
+    """Drawn text with the `[group]` of its tools in other colours; `colours` is word to colour name.
+
+    Search: recolour tool groups in drawn text, group colour in force, widget_terminal_regroup.
+    """
+    def paint(found):
+        number = BADGE_COLOUR_NUMBERS.get(colours.get(found.group(2)))
+        return found.group(0) if number is None else f'\x1b[38;5;{number}m[{found.group(2)}]'
+    return re.sub(r'\x1b\[38;5;(\d+)m\[([a-z]+)\]', paint, text)
+
+
 def widget_terminal(widget: Widget, color: bool | None = None) -> str:
     """Draw a widget for a terminal: the words of its parts, coloured by tone.
 
@@ -315,9 +326,10 @@ def _render_bars(bars: list[Bar], color: bool) -> list[str]:
     percent_texts = [f'{bar.percent:.0f}%' if bar.percent is not None else '' for bar in bars]
     has_any_percent = any(bar.percent is not None for bar in bars)
     percent_width = max((len(text) for text in percent_texts), default=0) if has_any_percent else 0
-    name_width = max((len(bar.name) for bar in bars), default=0)
+    tails = [f' [{bar.group}]' if bar.group else '' for bar in bars]
+    name_width = max((len(bar.name + tail) for bar, tail in zip(bars, tails)), default=0)
     lines = []
-    for bar, percent_text in zip(bars, percent_texts):
+    for bar, percent_text, tail in zip(bars, percent_texts, tails):
         pieces = ['  ']
         if has_any_percent:
             if bar.percent is not None:
@@ -333,7 +345,12 @@ def _render_bars(bars: list[Bar], color: bool) -> list[str]:
                 pieces.append('  ')
         if bar.name:
             pieces.append(_seg(TONE_COLOURS['good'], bar.name) if color else bar.name)
-        pieces.append(' ' * max(0, name_width - len(bar.name)))
+        if tail and color:
+            number = BADGE_COLOUR_NUMBERS.get(bar.group_colour, BADGE_COLOUR_NUMBERS['gray'])
+            pieces.append(' ' + _seg(f'\x1b[38;5;{number}m', tail.strip()))
+        else:
+            pieces.append(tail)
+        pieces.append(' ' * max(0, name_width - len(bar.name + tail)))
         if bar.note:
             pieces.append('  ' + (_seg(GRAY, bar.note) if color else bar.note))
         lines.append(''.join(pieces))

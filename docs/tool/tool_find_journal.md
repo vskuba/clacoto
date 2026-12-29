@@ -88,7 +88,7 @@ reads it.
 Fields: `t` (unix time), `session`, `cwd`, `kind` (`chain`|`flat`), `query`, `search_id`, `choices`,
 `ambiguous`, `verdict`, `steps`. A step carries `text`, `lexical` with raw weight `lexical_score`
 and normalized `confidence` percent, `choices`, `shown` (the human hint's candidate rows with their
-own `weight`, `confidence` and `perfect_weight`), `ambiguous`, `affinity_moved`, `weak`, `verdict`
+own `weight`, `confidence`, `perfect_weight` and `origin`, whose the tool is), `ambiguous`, `affinity_moved`, `weak`, `verdict`
 (`confident`|`weak`|`none`|`agent` for an agent-work step), and `saved_recipe` (`title` + `similarity`, or `null`). The record is
 assembled from what the search already counted: no external reranker is called and the inventory is
 not rebuilt. `TOOL_USAGE_OFF=1` stops the writing; a write failure is silent.
@@ -183,7 +183,7 @@ Known problems: a broken journal line is skipped; a cursor write failure repeats
 registry understates synonyms and can lack context in long sessions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d05ecc52
+page          9794f52d
 tool_find_choices 6714d34c
 tool_find_journal 95e4bdb3
 tool_instead  79a9e703

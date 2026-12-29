@@ -16,7 +16,8 @@
               "summary": "Take a screenshot of a page.",
               "weight": 1.0,
               "confidence": 92,
-              "perfect_weight": 1.0
+              "perfect_weight": 1.0,
+              "origin": "layer"
             }
           ]
         },
@@ -31,7 +32,8 @@
               "summary": "Query the stage database.",
               "weight": 1.0,
               "confidence": 84,
-              "perfect_weight": 1.0
+              "perfect_weight": 1.0,
+              "origin": "project"
             }
           ]
         },

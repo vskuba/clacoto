@@ -371,15 +371,19 @@ def _widget_bar_units(rows: list, verdict: str, width: int) -> list:
     and the note column share the line, so the widget cuts each name and note to its column
     and the terminal draw only aligns what is left.
     """
+    from clacoto.hook_.hook_tool_group import hook_tool_group, hook_tool_group_colours
     from clacoto.widget_.widget import Bar
 
+    groups = [hook_tool_group(row) for row in rows]
+    colours = hook_tool_group_colours() if any(groups) else {}
+    tails = [len(group) + 3 if group else 0 for group in groups]        # ` [group]`
     names = [_candidate_name(row) for row in rows]
     summaries = [_candidate_summary(row) for row in rows]
     percents = [_candidate_percent(row) for row in rows]
     percent_texts = [f'{percent:.0f}%' if percent is not None else '' for percent in percents]
     has_any_percent = any(percent is not None for percent in percents)
     percent_width = max((len(text) for text in percent_texts), default=0) if has_any_percent else 0
-    name_width = max((len(name) for name in names), default=0)
+    name_width = max((len(name) + tail for name, tail in zip(names, tails)), default=0)
     base_width = len(SEARCH_HINT_INDENT)
     if has_any_percent:
         base_width += SEARCH_HINT_BAR_CELLS + 2 + percent_width + 2
@@ -390,13 +394,11 @@ def _widget_bar_units(rows: list, verdict: str, width: int) -> list:
     desc_width = max(0, width - base_width - name_width) if any_summary else 0
     tone = 'good' if verdict == 'confident' else 'warn'
     units = []
-    for name, summary, percent in zip(names, summaries, percents):
-        if name_width:
-            name = _short(name, name_width)
-        else:
-            name = ''
+    for name, summary, percent, group, tail in zip(names, summaries, percents, groups, tails):
+        name = _short(name, name_width - tail) if name_width > tail else ''
         desc = _short(summary, desc_width) if summary and desc_width > 0 else ''
-        units.append(Bar(percent=percent, name=name, note=desc, tone=tone))
+        units.append(Bar(percent=percent, name=name, note=desc, tone=tone,
+                         group=group if name else '', group_colour=colours.get(group, '')))
     return units
 
 

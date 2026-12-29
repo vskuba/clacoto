@@ -47,7 +47,8 @@ from clacoto.widget_.widget_terminal import widget_terminal
 widget = Widget(state='found', parts=[
     Title(text='TOOL SEARCH', label='FOUND', tone='good'),
     Topic(text='find tools'),
-    Bar(percent=92.0, name='web_shot', note='Take a screenshot of a page.', tone='good'),
+    Bar(percent=92.0, name='web_shot', note='Take a screenshot of a page.', tone='good',
+        group='universal', group_colour='violet'),
 ])
 print(widget_terminal(widget))  # the coloured search hint, byte for byte
 ```
@@ -136,6 +137,11 @@ The setting `hooks.title_colours` paints that NAME, per hook: `{"clacoto/recipe_
 one of the badge colours; a hook without an entry keeps orange.
 A `BROKEN` message keeps the real name of the hook.
 
+A search names whose a found tool is, `web_shot [universal]`: `project`, `universal`, `plugin` or
+`package`. The search writes the owner into its record (`origin`), so the hook looks nothing up;
+a tool nobody owns has no group. The setting `hooks.group_colours` paints each group,
+`{"project": "blue"}`, one of the badge colours; `hook_tool_group.py` reads and checks it.
+
 `hooks.outcomes_off` lists objects `{"hook": "package/name", "event": "Stop",
 "outcome": "decision: block"}`; a listed outcome prints nothing. The
 whole-hook rule (`hooks.widgets_off`) stays above it.
@@ -171,13 +177,14 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0a6f0898
+page          8d6d6bc5
 hook_event    328253c0  unverified
 hook_event_guide 9be34dd1  unverified
 hook_title    99525091  unverified
-widget        edebaf2e  unverified
+hook_tool_group a9003b9c  unverified
+widget        8989f9e1  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
 widget_proof  58cc4306  unverified
-widget_terminal 245fc92a  unverified
+widget_terminal c5a804d2  unverified
 -->

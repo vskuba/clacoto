@@ -111,6 +111,19 @@ def test_plan_keeps_the_human_top_row_and_each_rows_own_evidence():
     assert none['choices'] == [] and none['shown'] == []
 
 
+@pytest.mark.parametrize('module, root, origin', [
+    ('db_.db_query', 'shop/.clacoto/tools', 'project'), ('clacoto_tools.web_.web_shot', 'x/y', 'layer'),
+    ('board_.board', 'site-packages/board', 'extension'), ('lekalo14.engine', 'x/y', 'package'), ('db_.db_query', '', '')])
+def test_a_choice_says_whose_the_tool_is(monkeypatch, module, root, origin):
+    """The root of the finding names its owner, and the journal keeps the word."""
+    from clacoto.tool_.tool_find_journal import _choices_of
+    monkeypatch.setattr('clacoto.tool_.tool_find_roots.tool_find_roots_extension_rows_cached',
+                        lambda: [(Path('/env/site-packages/board'), 'board')])
+    choice = choices._choice_of({'name': 'one', 'module': module, 'where': module.replace('.', '/') + '.py', 'root': root})
+    assert choice.get('origin', '') == origin
+    assert _choices_of([choice])[0].get('origin', '') == origin
+
+
 def test_agent_choice_lines_ignore_the_human_evidence_fields():
     """Weight and percent ride along for the human hint but never change the agent's text."""
     bare = {'name': 'demo_do', 'label': 'demo_do', 'tool': 'demo_.demo_do',

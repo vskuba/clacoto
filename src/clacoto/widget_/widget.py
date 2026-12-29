@@ -81,17 +81,22 @@ class Bar:
 
     `percent` is `None` when the candidate has no weight: the row then draws no bar and
     no percent, but the alignment of the block is kept. Consecutive `Bar` parts draw as
-    one block, aligned the way the rows of one search block are.
+    one block, aligned the way the rows of one search block are. `group` is one word in
+    brackets after the name, whose the candidate is, in its own `group_colour`.
     """
 
     percent: float | None = None
     name: str = ''
     note: str = ''
     tone: str = ''
+    group: str = ''
+    group_colour: str = ''
 
     def __post_init__(self):
         if self.tone and self.tone not in WIDGET_TONES:
             raise ValueError(f'unknown tone {self.tone!r}')
+        if self.group_colour and self.group_colour not in WIDGET_BADGE_COLOURS:
+            raise ValueError(f'unknown group colour {self.group_colour!r}')
 
 
 @dataclass(frozen=True)
