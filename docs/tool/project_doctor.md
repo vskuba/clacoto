@@ -43,7 +43,10 @@ only key names, hosts, and failure reasons. `project_doctor_text` groups the lin
 at `ok is False`.
 
 The shared checks resolve hosts from the environment registry and require the MySQL key names when
-the registry declares databases. The machine-file check looks at `.clacoto/.env`: it must exist, be
+the registry declares databases. They also carry `Semantic search` (`project_doctor_semantic_search`,
+shared with the setup checklist): ✅ `ready` when the encoder's libraries and model are on the
+machine, ➖ `missing: …` when a part is not — search by words still works, so it never fails the
+run. The machine-file check looks at `.clacoto/.env`: it must exist, be
 closed to group and others (the template is `0600`), and not be tracked by git. It reports which keys are set, never their values.
 
 ## 4. Worked example
@@ -86,6 +89,6 @@ def clacoto_doctor_checks(env=''):
 | Optional line is `➖` | The check returned `None`; it is not a failure and does not change the exit code. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c6746f23
-project_doctor 430cfaa4
+page          9ab88706
+project_doctor 2c9724cd
 -->
