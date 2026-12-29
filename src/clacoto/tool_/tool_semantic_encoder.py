@@ -144,6 +144,34 @@ def tool_semantic_encoder_available() -> bool:
     return TOOL_SEMANTIC_OWN_PY.exists() or TOOL_SEMANTIC_PLUGIN_PY.exists()
 
 
+def tool_semantic_encoder_python() -> str | None:
+    """The interpreter with the encoder's libraries, freshly probed — the installer's choice.
+
+    Search: which interpreter has onnxruntime and tokenizers, encoder python fresh probe, semantic libraries interpreter without cache
+
+    The candidates and the probe are `_service_python`'s own (the env override, the encoder's
+    own environment, the base plugin's environment, then this interpreter); this entry skips
+    that function's cache, so an environment installed since the last probe is seen at once.
+    Nothing is spawned and no model is loaded.
+    """
+    return _service_python_probe()
+
+
+def tool_semantic_encoder_model_snapshot() -> Path | None:
+    """The bge-m3 snapshot the encoder would load, or `None` when the cache has none usable.
+
+    Search: find the bge-m3 model snapshot, semantic model snapshot in the huggingface cache, is the semantic model downloaded
+
+    The same lookup `_semantic_encoder` makes: the newest snapshot under the HF cache holding
+    both `model_quantized.onnx` and `tokenizer.json`. A stat at most — no model is loaded.
+    """
+    home = Path.home() / '.cache' / 'huggingface' / 'hub' / TOOL_FIND_SEMANTIC_MODEL / 'snapshots'
+    matches = sorted(snapshot for snapshot in home.glob('*/')
+                     if (snapshot / 'model_quantized.onnx').exists()
+                     and (snapshot / 'tokenizer.json').exists())
+    return matches[-1] if matches else None
+
+
 def tool_semantic_encoder_service_start(wait: float | None = None) -> bool:
     """Make the service reachable: ping it, spawn it when absent; `True` when the socket answers.
 
@@ -281,13 +309,10 @@ def _semantic_encoder(threads: int = TOOL_FIND_SEMANTIC_THREADS):
     import onnxruntime as ort
     from tokenizers import Tokenizer
 
-    home = Path.home() / '.cache' / 'huggingface' / 'hub' / TOOL_FIND_SEMANTIC_MODEL / 'snapshots'
-    matches = sorted(snapshot for snapshot in home.glob('*/')
-                     if (snapshot / 'model_quantized.onnx').exists()
-                     and (snapshot / 'tokenizer.json').exists())
-    if not matches:
+    root = tool_semantic_encoder_model_snapshot()
+    if root is None:
+        home = Path.home() / '.cache' / 'huggingface' / 'hub' / TOOL_FIND_SEMANTIC_MODEL / 'snapshots'
         raise FileNotFoundError(f'model {TOOL_FIND_SEMANTIC_MODEL} not found in {home}')
-    root = matches[-1]
 
     options = ort.SessionOptions()
     options.intra_op_num_threads = min(threads, os.cpu_count() or threads)
@@ -402,6 +427,13 @@ def _service_python() -> str | None:
     global _SERVICE_PY
     if _SERVICE_PY is not None:
         return _SERVICE_PY or None
+    found = _service_python_probe()
+    _SERVICE_PY = found or ''  # checked, none found — this process does not try again
+    return found
+
+
+def _service_python_probe() -> str | None:
+    """One fresh pass over the daemon interpreter candidates: the first whose import probe passes."""
     candidates = []
     override = os.environ.get(TOOL_SEMANTIC_SERVICE_PY_ENV, '').strip()
     if override:
@@ -416,9 +448,7 @@ def _service_python() -> str | None:
         except (OSError, subprocess.SubprocessError):
             continue
         if probe.returncode == 0:
-            _SERVICE_PY = candidate
             return candidate
-    _SERVICE_PY = ''  # checked, none found — this process does not try again
     return None
 
 

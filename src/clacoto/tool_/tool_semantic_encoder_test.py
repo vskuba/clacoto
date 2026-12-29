@@ -201,6 +201,37 @@ def test_service_python_prefers_the_encoders_own_environment(tmp_path, monkeypat
     assert svc._service_python() == str(tmp_path / 'own')
 
 
+def test_model_snapshot_finds_only_a_complete_snapshot(tmp_path, monkeypatch):
+    """The snapshot helper: a snapshot with both files wins; an incomplete one is not a model."""
+    layout = tmp_path / '.cache' / 'huggingface' / 'hub' / svc.TOOL_FIND_SEMANTIC_MODEL / 'snapshots'
+    incomplete = layout / 'aaa-incomplete'
+    incomplete.mkdir(parents=True)
+    (incomplete / 'model_quantized.onnx').write_text('', encoding='utf-8')  # no tokenizer.json
+    complete = layout / 'zzz-complete'
+    complete.mkdir(parents=True)
+    (complete / 'model_quantized.onnx').write_text('', encoding='utf-8')
+    (complete / 'tokenizer.json').write_text('', encoding='utf-8')
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: tmp_path))
+    assert svc.tool_semantic_encoder_model_snapshot() == complete
+
+
+def test_model_snapshot_is_none_when_the_cache_is_empty(tmp_path, monkeypatch):
+    """No snapshot directory at all: `None`, no error — the installer just says `missing`."""
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: tmp_path))
+    assert svc.tool_semantic_encoder_model_snapshot() is None
+
+
+def test_encoder_python_probe_ignores_the_cached_choice(tmp_path, monkeypatch):
+    """The fresh probe re-asks the candidates even when the cached `_service_python` already answered."""
+    fake_py = tmp_path / 'fake-python'
+    fake_py.write_text('#!/bin/sh\nexit 0\n')
+    fake_py.chmod(0o755)
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_PY_ENV, str(fake_py))
+    monkeypatch.setattr(svc, '_SERVICE_PY', '')  # the cached answer: none found earlier
+    assert svc.tool_semantic_encoder_python() == str(fake_py)
+    assert svc._SERVICE_PY == ''  # the probe does not write the cache
+
+
 @pytest.fixture(autouse=True)
 def _guard_on(monkeypatch):
     """The no-real-model guard is on for this module; the service module state starts clean."""
