@@ -34,7 +34,19 @@ in the project: connect the layer here. The layer is a git submodule, so step 0 
    `.env.local`, permissions), each with a fix command. Repeat `cct_setup` until the ❌ run
    out.
 
-4. Check: `cct find "page screenshot"` should return candidates.
+4. The `Semantic search` line (➖ `missing: …`) is a suggestion, not a failure: search by
+   words already works. When it says missing, tell the human what it gives — search by
+   meaning, recognising the same request in other words — and what it costs: about
+   720 MB, once per machine, everything runs locally. **Ask for permission**, and only
+   after a yes run:
+
+   ```bash
+   python -m clacoto.tool_.tool_semantic_install --apply
+   ```
+
+   On a no, go on: search by words works, and the line stays ➖ until the download happens.
+
+5. Check: `cct find "page screenshot"` should return candidates.
 
 Details — `docs/guide/getting_started.md` and `docs/guide/plugin.md` of the layer (the link in the plugin cache:
 `${CLAUDE_PLUGIN_ROOT}/docs/`).
