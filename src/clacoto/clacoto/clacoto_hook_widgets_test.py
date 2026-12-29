@@ -380,6 +380,21 @@ def test_agent_texts_carry_the_sample_prompt_for_examples_and_real_runs(tmp_path
         ('block', 0, 'Hold: <name>\n<more_lines>')]
 
 
+def test_agent_texts_find_the_state_of_a_run_that_named_none(tmp_path, monkeypatch):
+    """A run without a variant joins the sample whose prompt it follows; the most constant words win, a foreign text none."""
+    samples = {f'wait_{state}.json': json.dumps({'about': state, 'text': 'example', 'prompt': prompt})
+               for state, prompt in {'any': ['<text>'], 'held': ['Hold: <name>'], 'other': ['Go: <name>']}.items()}
+    for state in ('any', 'held', 'other'):
+        samples[f'wait_{state}.ans'] = ''
+    for said, state in (('Hold: the door', 'held'), ('nothing of the kind', 'any')):
+        _agent_texts_package(tmp_path / state, monkeypatch, ['wait'], samples,
+                             store={'fakepkg.hook_.claude_fake.check.json': {
+                                 'module': 'fakepkg.hook_.claude_fake.check',
+                                 'entries': [_agent_entry(100.0, 'wait', '', agent=said)]}})
+        real = [row for row in widgets.clacoto_hook_widgets_agent_texts() if row['at']]
+        assert [(row['state'], row['about'], row['text']) for row in real] == [(state, state, said)]
+
+
 def test_agent_texts_real_rows_first_newest_first(tmp_path, monkeypatch):
     """Real rows come before the examples, newest first; the newest entry per variant stands."""
     _agent_texts_package(tmp_path, monkeypatch, ['wait'],

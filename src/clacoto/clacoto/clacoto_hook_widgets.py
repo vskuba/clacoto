@@ -412,7 +412,8 @@ def clacoto_hook_widgets_agent_texts() -> list:
     `prompt` — the constant text of the hook for this state: the sample's `prompt` lines
     joined with `\\n`, the run-time places standing as `<snake_case>` gaps. Both the
     example row and the real rows of a state carry the same `prompt`, looked up by
-    `(package, name, state)`; a hook without a sample of its own, or a sample without a
+    `(package, name, state)`; a run which named no state gets the state of the sample whose
+    `prompt` its text follows; a hook without a sample of its own, or a sample without a
     `prompt`, gets ''. Text is plain, no ANSI codes. Order:
     registry order, real before examples, newest first inside the real rows.
 
@@ -440,9 +441,12 @@ def clacoto_hook_widgets_agent_texts() -> list:
         for variant, one in sorted(by_hook.get((hook['package'], hook['name']), []),
                                    key=lambda pair: -pair[1]['at']):
             sample = abouts.get((hook['name'], variant))
+            state = variant
+            if sample is None and not variant:
+                state, sample = _clacoto_hook_widgets_agent_state(hook['name'], one['agent'], abouts)
             for item in one['agent']:
                 out.append({'package': hook['package'], 'name': hook['name'],
-                            'state': variant, 'event': one['event'],
+                            'state': state, 'event': one['event'],
                             'about': _clacoto_hook_widgets_about(sample),
                             'field': item['field'], 'text': item['text'], 'at': one['at'],
                             'prompt': _clacoto_hook_widgets_prompt(sample)})
@@ -739,6 +743,22 @@ def _clacoto_hook_widgets_about(path) -> str:
         return str(json.loads(path.with_suffix('.json').read_text(encoding='utf-8')).get('about') or '')
     except (AttributeError, OSError, ValueError):
         return ''
+
+
+def _clacoto_hook_widgets_agent_state(name: str, said: list, samples: dict) -> tuple:
+    """`(state, sample path)` whose `prompt` the really sent text follows; `('', None)` when none does.
+
+    Search: state of a recorded run without a variant, which prompt a sent text follows
+    """
+    from clacoto.widget_ import widget_proof
+    best, found = -1, ('', None)
+    for (hook, state), path in sorted(samples.items()):
+        prompt = _clacoto_hook_widgets_prompt(path) if hook == name else ''
+        words = len(re.sub(r'<[a-z][a-z0-9_]*>', '', prompt).strip())  # the most constant words win
+        if prompt and words > best and any(
+                widget_proof.widget_proof_prompt_matches(prompt.split('\n'), item['text'])[0] for item in said):
+            best, found = words, (state, path)
+    return found
 
 
 def _clacoto_hook_widgets_prompt(path) -> str:
