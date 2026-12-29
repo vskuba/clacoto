@@ -7,9 +7,11 @@ A sample is `<hook id>_<state>.json` beside its expected draw `<hook id>_<state>
 The `about` key of the `.json` says in plain words when the message appears: the dashboard shows it
 as the name of the example.
 The silent sample is `<hook id>_silent.json` with an empty `.ans`; its widget has no parts.
-A speaking sample may carry `prompt`: the constant text the hook gives the agent, a list of lines
-whose run-time places stand as `<snake_case>` gaps; `widget_proof_prompt_matches` answers whether
-such a prompt skeletons a text.
+A speaking sample may carry `prompt`: the constant text the hook gives the agent as a list of lines
+whose run-time places stand as `<snake_case>` gaps. The proof checks it with
+`widget_proof_prompt_matches` against the agent text the hook builds for that very sample — the
+`<function>_format` of the widget's module, drawn colour-free; a hook whose module offers no such
+format is left unchecked, and a blessing run never writes or changes `prompt`.
 `widget_proof(folder, widgets)` returns the list of problems, empty when every sample is proven.
 """
 
@@ -17,6 +19,7 @@ import json
 import os
 import re
 from pathlib import Path
+import sys
 
 WIDGET_PROOF_BLESS_ENV = 'CLACOTO_HOOK_WIDGETS_BLESS'
 # One run-time place of a `prompt` line: `<snake_case>` stands for any text of at least one
@@ -60,6 +63,11 @@ def widget_proof(folder, widgets) -> list:
     """Return every problem of the samples in `folder`, empty when they are proven.
 
     Search: prove hook widget samples, check sample names and golden files
+
+    A sample that declares `prompt` is checked against the agent text the hook builds for
+    that same payload — the `<function>_format` of the widget's own module, colour-free;
+    a sample without `prompt` or without a reachable format is left as it was always proven.
+    A blessing run (`CLACOTO_HOOK_WIDGETS_BLESS=1`) rewrites only the `.ans` files.
 
     Args:
         folder: the folder with the `<hook id>_<state>.json` and `.ans` sample files.
@@ -108,6 +116,9 @@ def widget_proof(folder, widgets) -> list:
             continue
         if state not in ('silent', 'failure') and not (isinstance(payload, dict) and payload.get('about')):
             problems.append(f'{hook}/{state}: sample has no `about`, the plain words for this example')
+        prompt = payload.get('prompt') if isinstance(payload, dict) else None
+        if prompt is not None:
+            problems.extend(_widget_proof_prompt(hook, state, widgets[hook], payload, prompt))
         try:
             widget = widgets[hook](payload)
         except Exception as bad:                              # noqa: BLE001 — reported as a problem
@@ -145,6 +156,49 @@ def _widget_proof_hook(stem: str, widgets) -> str:
     """The hook id that starts `stem`, longest first; None when no hook of the map owns it."""
     matches = [hook for hook in widgets if stem.startswith(f'{hook}_')]
     return max(matches, key=len) if matches else None
+
+
+def _widget_proof_prompt(hook: str, state: str, widget_func, payload, prompt) -> list:
+    """The prompt problems of one sample: its `prompt` against the agent text of the same payload.
+
+    The agent text is the `<function>_format` of the widget's own module (`<name>_widget` swapped
+    for `<name>_format`), drawn colour-free; a module without that format builds no sample text,
+    and the prompt is left unchecked — the same absence the page reads as an unknown prompt.
+    """
+    if not isinstance(prompt, list) or not all(isinstance(one, str) for one in prompt) or not prompt:
+        return [f'{hook}/{state}: sample `prompt` is not a list of lines']
+    agent = _widget_proof_format_text(widget_func, payload)
+    if agent is None:
+        return []
+    matched, bad = widget_proof_prompt_matches(prompt, agent)
+    if matched:
+        return []
+    if bad:
+        return [f'{hook}/{state}: sample `prompt` does not match the agent text: line {bad!r}']
+    return [f'{hook}/{state}: sample `prompt` ends before the agent text runs out']
+
+
+def _widget_proof_format_text(widget_func, payload):
+    """The agent text the widget's module builds for `payload`; None when the module has none.
+
+    The hook's own `<name>_format` of the same module as its `<name>_widget`, the text drawn
+    plain; a broken format or a non-text answer is no text to check against.
+    """
+    name = str(getattr(widget_func, '__name__', '') or '')
+    module = sys.modules.get(getattr(widget_func, '__module__', '') or '')
+    if not name.endswith('_widget') or module is None:
+        return None
+    format_func = getattr(module, name[:-len('_widget')] + '_format', None)
+    if not callable(format_func):
+        return None
+    try:
+        out = format_func(payload)
+    except Exception:                                             # noqa: BLE001 — unchecked, like a silent row
+        return None
+    if not isinstance(out, str):
+        return None
+    from clacoto.widget_.widget_terminal import _widget_terminal_plain
+    return _widget_terminal_plain(out)
 
 
 def _widget_proof_prompt_tokens(pattern: str) -> list:

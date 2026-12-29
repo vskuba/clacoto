@@ -166,6 +166,67 @@ def test_a_speaking_sample_says_in_words_when_it_appears(tmp_path):
     assert widget_proof(folder, {'demo': _widget}) == ['demo/plain: sample has no `about`, the plain words for this example']
 
 
+def test_a_sample_prompt_is_proven_against_the_hook_format(tmp_path):
+    """A matching `prompt` passes; a line the agent text does not hold is a problem."""
+    folder = _folder(tmp_path)
+    _write_note(folder, 'plain', ['The note names <count> items', 'Run: <command>'],
+                'The note names 3 items\nRun: cct find')
+    _write_silent_note(folder)
+    assert widget_proof(folder, {'note': _note_widget}) == []
+    _write_note(folder, 'plain', ['The note names <count> items', 'Run: another command'],
+                'The note names 3 items\nRun: cct find')
+    problems = widget_proof(folder, {'note': _note_widget})
+    assert problems == ["note/plain: sample `prompt` does not match the agent text: line "
+                        "'Run: another command'"]
+
+
+def test_an_old_sample_and_a_gap_to_the_end_stay_unchecked_or_pass(tmp_path):
+    """No `prompt` key — the proof never complains; a prompt gap may run to the text end."""
+    folder = _folder(tmp_path)
+    _write_silent_note(folder)
+    (folder / 'note_plain.json').write_text(json.dumps({'about': 'A note', 'agent': 'anything'}),
+                                            encoding='utf-8')
+    (folder / 'note_plain.ans').write_text('anything', encoding='utf-8')
+    assert widget_proof(folder, {'note': _note_widget}) == []
+    _write_note(folder, 'plain', ['The note names <count> items <tail>'],
+                'The note names 3 items here')
+    assert widget_proof(folder, {'note': _note_widget}) == []
+
+
+def test_a_prompt_of_a_format_less_hook_is_left_unchecked(tmp_path):
+    """A hook module without `<name>_format`, and a non-list `prompt`: unchecked, then a problem."""
+    folder = _folder(tmp_path)
+    _write_silent_note(folder)
+    widgets = {'note': lambda payload: (Widget(state='silent', parts=())
+                                        if payload.get('silent')
+                                        else Widget(state='plain', parts=[Text(text='x')]))}
+    _write_note(folder, 'plain', ['Whatever the hook never built'], 'x')
+    assert widget_proof(folder, widgets) == []
+    _write_note(folder, 'plain', 'not a list', 'x')
+    assert any('`prompt` is not a list of lines' in one
+               for one in widget_proof(folder, widgets))
+
+
+def test_the_prompt_check_never_writes_the_sample(tmp_path, monkeypatch):
+    """A blessing run rewrites the `.ans` but leaves the `prompt` of the `.json` byte for byte."""
+    folder = _folder(tmp_path)
+    _write_note(folder, 'plain', ['The note names <count> items', 'Run: <command>'],
+                'The note names 3 items\nRun: cct find')
+    _write_silent_note(folder)
+    raw = (folder / 'note_plain.json').read_text(encoding='utf-8')
+    monkeypatch.setenv(WIDGET_PROOF_BLESS_ENV, '1')
+    assert widget_proof(folder, {'note': _note_widget}) == []
+    assert (folder / 'note_plain.json').read_text(encoding='utf-8') == raw
+
+
+def test_a_prompt_matches_the_format_text_after_the_colours_are_stripped(tmp_path):
+    """The agent text of a coloured format is compared colour-free, line for line."""
+    folder = _folder(tmp_path)
+    _write_note(folder, 'plain', ['red'], '\x1b[31mred\x1b[0m')
+    _write_silent_note(folder)
+    assert widget_proof(folder, {'note': _note_widget}) == []
+
+
 def _widgets():
     """The map of two invented hook ids to the same payload-driven widget."""
     return {'demo': _widget, 'other': _widget}
@@ -196,4 +257,29 @@ def _write_silent(folder, hook):
     """Write the single silent sample of `hook`, with its empty .ans file."""
     (folder / f'{hook}_silent.json').write_text(json.dumps({'silent': True}), encoding='utf-8')
     (folder / f'{hook}_silent.ans').write_text('', encoding='utf-8')
+
+
+def _note_widget(payload):
+    """The invented note hook's widget: silent, or the agent text as one `plain` line."""
+    if payload.get('silent'):
+        return Widget(state='silent', parts=())
+    return Widget(state='plain', parts=[Text(text=str(payload.get('agent') or ''))])
+
+
+def _note_format(payload):
+    """The invented note hook's agent text: the stored `agent` word for word, colours kept."""
+    return str(payload.get('agent') or '')
+
+
+def _write_note(folder, state, prompt, agent):
+    """One speaking sample of the invented note hook: its payload, prompt lines and `.ans`."""
+    (folder / f'note_{state}.json').write_text(json.dumps(
+        {'about': 'A note', 'agent': agent, 'prompt': prompt}), encoding='utf-8')
+    (folder / f'note_{state}.ans').write_text(agent, encoding='utf-8')
+
+
+def _write_silent_note(folder):
+    """The silent pair of the invented note hook: a silent payload, an empty `.ans`."""
+    (folder / 'note_silent.json').write_text(json.dumps({'silent': True}), encoding='utf-8')
+    (folder / 'note_silent.ans').write_text('', encoding='utf-8')
 

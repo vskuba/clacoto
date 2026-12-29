@@ -67,7 +67,10 @@ hook decision, not a look. A speaking `.json` may also carry `prompt`: the const
 hook gives the agent, a list of lines whose run-time places stand as `<snake_case>` gaps;
 `widget_proof_prompt_matches(prompt, text)` answers whether such a prompt skeletons a text —
 literal words exact and in order, a gap any text of at least one character over any number of
-lines, a mismatch naming its first line not found.
+lines, a mismatch naming its first line not found. The proof runs it against the agent text the
+hook builds for that very sample — the `<function>_format` of the widget's module, colour-free.
+A sample without `prompt` never fails the proof (an add-on's older samples keep passing), and a
+blessing run never writes or changes `prompt` — it stays the hand-approved word.
 
 ## 4. One look for the hook messages
 
@@ -181,7 +184,7 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9e30c71f
+page          a9cb33cb
 hook_event    328253c0  unverified
 hook_event_guide 9be34dd1  unverified
 hook_title    99525091  unverified
@@ -189,6 +192,6 @@ hook_tool_group a9003b9c  unverified
 widget        8989f9e1  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
-widget_proof  fa9f0e04  unverified
+widget_proof  be24b1e4  unverified
 widget_terminal c5a804d2  unverified
 -->
