@@ -229,8 +229,14 @@ def _widget_proof_prompt_scan(tokens, text: str, whole: bool) -> bool:
     """
     index, token, star_at, star_from = 0, 0, -1, 0
     size = len(text)
-    while token < len(tokens):
-        kind, value = tokens[token]
+    while True:
+        if token == len(tokens):
+            if not whole or index == size or star_at == token - 1 >= 0:
+                return True
+            # Every token is placed but the text goes on: the last words met too early, the star takes more.
+            kind, value = '', ''
+        else:
+            kind, value = tokens[token]
         if kind == 'lit' and text.startswith(value, index):
             index += len(value)
             token += 1
@@ -247,6 +253,3 @@ def _widget_proof_prompt_scan(tokens, text: str, whole: bool) -> bool:
             return False
         star_from += 1
         index, token = star_from, star_at + 1
-    if whole and index != size and not (0 <= star_at == len(tokens) - 1):
-        return False
-    return True

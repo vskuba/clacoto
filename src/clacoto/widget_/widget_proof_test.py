@@ -43,6 +43,13 @@ def test_prompt_words_that_look_like_gaps_still_match():
     assert ok
 
 
+def test_prompt_words_met_before_the_end_do_not_stop_the_gap():
+    """The closing words stand inside the gap's own text too: the gap goes on to the last ones."""
+    assert widget_proof_prompt_matches(['a<g>b'], 'azbXb') == (True, '')
+    assert widget_proof_prompt_matches(['x <g>', 'end'], 'x 1\nend\nend') == (True, '')
+    assert widget_proof_prompt_matches(['a<g>b'], 'azbX') == (False, '')
+
+
 def test_prompt_mismatch_names_the_first_line_not_found():
     """The answer points at the first prompt line whose words cannot be placed in order."""
     matched, bad = widget_proof_prompt_matches(['one', 'two <x>', 'three'], 'one\ntwo zz\nfour')
