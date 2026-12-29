@@ -72,19 +72,5 @@
       }
     ]
   },
-  "suffix": "\nReport saved: /tmp/acme/.clacoto/report/tool-stats-20261220-120000.html",
-  "prompt": [
-    "# Tools — <project> — over <days> d.",
-    "Root: `<root>`",
-    "",
-    "## Statistics",
-    "- Catalog: <catalog> functions, launched <launched> (<launched_pct>%)",
-    "- Searches: <searches>; empty <empty>, weak <weak>, ended in a launch <followed> (<followed_pct>%)",
-    "- Runs: <runs>; sessions: <sessions>",
-    "- Search cards shown: <shown>; recipe runs: <recipe_runs>",
-    "- Miss registry: <miss_events> events, <miss_groups> distinct queries",
-    "",
-    "<report_body>",
-    "Report saved: <path>"
-  ]
+  "suffix": "\nReport saved: /tmp/acme/.clacoto/report/tool-stats-20261220-120000.html"
 }

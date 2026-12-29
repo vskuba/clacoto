@@ -60,19 +60,26 @@ def test_the_twelve_core_hook_samples_are_proven():
 
 
 def test_every_speaking_core_sample_declares_its_prompt():
-    """A core sample of a state whose hook speaks to the agent must carry a non-empty `prompt`."""
+    """A core sample carries a `prompt` when, and only when, the agent reads something in that state."""
     from clacoto.clacoto.clacoto_hook_widgets import _clacoto_hook_widgets_agent_example_field
     from clacoto.hook_.hook import HOOKS
+    from clacoto.widget_.widget_proof import _widget_proof_format_text
 
+    # A refused prompt of the person never reaches the agent: a `UserPromptSubmit` hook that only blocks tells it nothing.
     speaking = {one.name for one in HOOKS
-                if _clacoto_hook_widgets_agent_example_field(one.outcomes)}
+                if _clacoto_hook_widgets_agent_example_field(one.outcomes)
+                and (tuple(one.events) != ('UserPromptSubmit',) or 'additionalContext' in one.outcomes)}
     missing, wrong = [], []
     for path in sorted((HERE / 'widgets').glob('*.json')):
         hook, state = _sample_owner(path.stem)
         if hook not in speaking or state in ('silent', 'failure'):
             continue
-        prompt = json.loads(path.read_text(encoding='utf-8')).get('prompt')
-        if prompt is None:
+        payload = json.loads(path.read_text(encoding='utf-8'))
+        prompt = payload.get('prompt')
+        if _widget_proof_format_text(WIDGETS[hook], payload) == '':
+            if prompt is not None:
+                wrong.append(f'{hook}/{state}')
+        elif prompt is None:
             missing.append(f'{hook}/{state}')
         elif not (isinstance(prompt, list) and prompt
                   and all(isinstance(one, str) for one in prompt)

@@ -27,8 +27,7 @@
   "color": false,
   "width": 100,
   "prompt": [
-    "",
-    "TOOL SEARCH  [FOUND]  \"<query>\"",
-    "  <candidates>"
+    "1. <candidates>",
+    "pick one of these and run it, or reply that none fits"
   ]
 }

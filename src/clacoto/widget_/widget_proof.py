@@ -65,7 +65,7 @@ def widget_proof(folder, widgets) -> list:
     Search: prove hook widget samples, check sample names and golden files
 
     A sample that declares `prompt` is checked against the agent text the hook builds for
-    that same payload — the `<function>_format` of the widget's own module, colour-free;
+    that same payload — the `<function>_agent` or `<function>_format` of the widget's own module, colour-free;
     a sample without `prompt` or without a reachable format is left as it was always proven.
     A blessing run (`CLACOTO_HOOK_WIDGETS_BLESS=1`) rewrites only the `.ans` files.
 
@@ -161,8 +161,8 @@ def _widget_proof_hook(stem: str, widgets) -> str:
 def _widget_proof_prompt(hook: str, state: str, widget_func, payload, prompt) -> list:
     """The prompt problems of one sample: its `prompt` against the agent text of the same payload.
 
-    The agent text is the `<function>_format` of the widget's own module (`<name>_widget` swapped
-    for `<name>_format`), drawn colour-free; a module without that format builds no sample text,
+    The agent text is the `<function>_agent` of the widget's own module, else its `<function>_format`
+    (`<name>_widget` swapped), drawn colour-free; a module without either builds no sample text,
     and the prompt is left unchecked — the same absence the page reads as an unknown prompt.
     """
     if not isinstance(prompt, list) or not all(isinstance(one, str) for one in prompt) or not prompt:
@@ -170,6 +170,8 @@ def _widget_proof_prompt(hook: str, state: str, widget_func, payload, prompt) ->
     agent = _widget_proof_format_text(widget_func, payload)
     if agent is None:
         return []
+    if not agent.strip():
+        return [f'{hook}/{state}: sample has a `prompt`, but the hook says nothing to the agent here']
     matched, bad = widget_proof_prompt_matches(prompt, agent)
     if matched:
         return []
@@ -181,14 +183,16 @@ def _widget_proof_prompt(hook: str, state: str, widget_func, payload, prompt) ->
 def _widget_proof_format_text(widget_func, payload):
     """The agent text the widget's module builds for `payload`; None when the module has none.
 
-    The hook's own `<name>_format` of the same module as its `<name>_widget`, the text drawn
+    The hook's own `<name>_agent` (when the agent reads other words than the person) or `<name>_format`
+    of the same module as its `<name>_widget`, the text drawn
     plain; a broken format or a non-text answer is no text to check against.
     """
     name = str(getattr(widget_func, '__name__', '') or '')
     module = sys.modules.get(getattr(widget_func, '__module__', '') or '')
     if not name.endswith('_widget') or module is None:
         return None
-    format_func = getattr(module, name[:-len('_widget')] + '_format', None)
+    stem = name[:-len('_widget')]
+    format_func = getattr(module, stem + '_agent', None) or getattr(module, stem + '_format', None)
     if not callable(format_func):
         return None
     try:

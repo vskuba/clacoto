@@ -17,10 +17,5 @@
   ],
   "total": 1,
   "color": true,
-  "width": 100,
-  "prompt": [
-    "",
-    "TOOL SEARCH  \"<query>\"",
-    "the agent does this step itself"
-  ]
+  "width": 100
 }

@@ -52,9 +52,7 @@
   "color": true,
   "width": 100,
   "prompt": [
-    "",
-    "TOOL SEARCH  step <step>  [<badge>]  \"<query>\"",
-    "  <candidates>",
-    "<more_blocks>"
+    "1. <candidates>",
+    "pick one of these and run it, or reply that none fits"
   ]
 }

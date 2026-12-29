@@ -244,6 +244,14 @@ def claude_hook_recipe_show_format(payload: dict) -> str:
     return widget_terminal(claude_hook_recipe_show_widget(payload), color=color)
 
 
+def claude_hook_recipe_show_agent(payload: dict) -> str:
+    """What the agent reads of the same payload: the numbered choices of every record; '' when there is nothing to pick.
+
+    Search: recipe show agent text, tool choices the agent gets, additional context of the search hook
+    """
+    return '\n\n'.join(one for one in map(_record_context, (payload or {}).get('shown') or []) if one)
+
+
 def _widget_recipe_state(payload: dict, shown: list, parts: list) -> str:
     """The state the old resolver decided from the same decision fields."""
     from clacoto.widget_.widget import Text
@@ -578,8 +586,7 @@ def _pending_and_context(session: str, shown: list) -> list:
     contexts = []
     for index, record in enumerate(shown):
         try:
-            from clacoto.tool_.tool_find_choices import (tool_find_choices_context,
-                                                         tool_find_choices_pending_save)
+            from clacoto.tool_.tool_find_choices import tool_find_choices_pending_save
             choices = _record_choices(record)
             # The newest shown record is the session's next find even when it has no choices:
             # saving/closing it ends the previous search's pending choice and link window.
@@ -591,10 +598,17 @@ def _pending_and_context(session: str, shown: list) -> list:
                         session, {**record, 'choices': [], 'steps': []})
             if not choices:
                 continue
-            contexts.append(tool_find_choices_context(choices))
+            contexts.append(_record_context(record))
         except Exception:                                   # noqa: BLE001 — a broken layer must not break the show
             continue
     return contexts
+
+
+def _record_context(record: dict) -> str:
+    """The agent's block of one search record; '' without a choice."""
+    from clacoto.tool_.tool_find_choices import tool_find_choices_context            # the layer: at call time
+    choices = _record_choices(record)
+    return tool_find_choices_context(choices) if choices else ''
 
 
 def _saved_line(record: dict) -> str:

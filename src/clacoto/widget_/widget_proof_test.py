@@ -4,6 +4,7 @@ Search: widget proof tests, invented hook samples, sample proof failures
 """
 
 import json
+import sys
 from pathlib import Path
 
 from clacoto.widget_.widget import Text, Widget
@@ -212,6 +213,19 @@ def test_a_prompt_of_a_format_less_hook_is_left_unchecked(tmp_path):
     _write_note(folder, 'plain', 'not a list', 'x')
     assert any('`prompt` is not a list of lines' in one
                for one in widget_proof(folder, widgets))
+
+
+def test_the_agent_words_of_a_hook_win_over_the_look_of_the_person(tmp_path, monkeypatch):
+    """`<name>_agent` is the text the prompt must match; a state with no word for the agent may hold no prompt."""
+    folder = _folder(tmp_path)
+    _write_silent_note(folder)
+    _write_note(folder, 'plain', ['pick <one>'], 'the look')
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, '_note_agent', lambda payload: 'pick any', raising=False)
+    assert widget_proof(folder, {'note': _note_widget}) == []
+    monkeypatch.setattr(module, '_note_agent', lambda payload: '')
+    assert widget_proof(folder, {'note': _note_widget}) == [
+        'note/plain: sample has a `prompt`, but the hook says nothing to the agent here']
 
 
 def test_the_prompt_check_never_writes_the_sample(tmp_path, monkeypatch):

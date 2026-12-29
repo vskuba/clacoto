@@ -920,7 +920,7 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
                 str(entry.get('module') or ''),
                 [{'field': 'reason', 'text': str(answer.get('reason') or '')}],
                 event=event, check=str(name),
-                agent=_widgets.clacoto_hook_widgets_agent_fields(answer))
+                agent=_widgets.clacoto_hook_widgets_agent_fields(answer, event))
             return
         _clacoto_hook_widget_add(name, entry, event, answer)
         _clacoto_hook_widget_rebadge(name, entry, event, answer)
@@ -939,7 +939,7 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
         # The agent's texts come last, from the answer as it stands after every change
         # above — and ride even when the person sees nothing, so a hidden widget still
         # records what the agent got. An answer with neither text writes nothing.
-        agent = _widgets.clacoto_hook_widgets_agent_fields(answer)
+        agent = _widgets.clacoto_hook_widgets_agent_fields(answer, event)
         if texts or agent:
             _widgets.clacoto_hook_widgets_record(str(entry.get('module') or ''), texts,
                                                  event=event, check=str(name), agent=agent)
@@ -952,7 +952,8 @@ def _clacoto_hook_widget_short_block(name: str, entry: dict, event: str, answer,
     """Shorten one supported block reason in place; True when the answer was shortened.
 
     Only `Stop`, `SubagentStop` and `PostToolUse` deliver `additionalContext` to the agent
-    together with the block. The full reason, colour-free, goes first in that context;
+    together with the block. The agent's own full text, or the full reason colour-free when
+    the answer brings none, goes first in that context;
     `reason` keeps the look's header or the plain first sentence, at most 100 characters.
     A failure, a hook outside the off list, or a block the merge drops stays byte for byte.
     """
@@ -964,7 +965,8 @@ def _clacoto_hook_widget_short_block(name: str, entry: dict, event: str, answer,
         return False
     from clacoto.clacoto import clacoto_hook_widgets as _widgets
     reason = str(answer.get('reason') or '')
-    full = _widgets._clacoto_hook_widgets_plain_reason(reason)
+    # The common answer brings the agent's whole text beside the look: then the look is not repeated to the agent.
+    full = _widgets._clacoto_hook_widgets_plain_reason(str(answer.pop('additionalContext', '') or '') or reason)
     short = _widgets._clacoto_hook_widgets_short_reason(reason)
     specific = answer.get('hookSpecificOutput')
     if not isinstance(specific, dict):

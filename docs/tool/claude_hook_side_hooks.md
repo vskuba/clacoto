@@ -95,7 +95,8 @@ cursor `~/.cache/claude_recipe_show/cursor-<sanitized session>`, one hour back a
 (`RECIPE_SHOW_BACK_S`), so its work does not grow with the journal. It shows new
 recipes only, up to `RECIPE_SHOW_MAX_RECIPES` (8), in blocks of up to
 `MESSAGE_MAX_LINES` (15) lines. The human
-message is a `systemMessage`, built as a widget (`claude_hook_recipe_show_widget`) and drawn
+message is a `systemMessage` (the agent reads the numbered choices instead, `claude_hook_recipe_show_agent`),
+built as a widget (`claude_hook_recipe_show_widget`) and drawn
 by the common `widget_terminal`, so the hint carries no escape sequences of its own. It is
 `TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"` (a step marked `agent:` was not
 searched: no badge, and the gray line `the agent does this step itself` under it)
@@ -120,9 +121,9 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1641582e
+page          397262be
 claude_hook_outcome_draft 182e3a52
-claude_hook_recipe_show 6bc195a3
+claude_hook_recipe_show f9f22b34
 claude_hook_retro_in 6d56748b
 claude_hook_stats_refresh 61cf7841
 claude_hook_tool_stats b5a2d850

@@ -72,19 +72,5 @@
       }
     ]
   },
-  "suffix": "\nThe HTML report is rendered by a stats renderer extension (entry-point group `clacoto.stats_renderer`), which is not installed here. Install any renderer registered in that group, then rerun with `--html OUT`. The terminal summary above and `cct stats --json` work without it.",
-  "prompt": [
-    "# Tools — <project> — over <days> d.",
-    "Root: `<root>`",
-    "",
-    "## Statistics",
-    "- Catalog: <catalog> functions, launched <launched> (<launched_pct>%)",
-    "- Searches: <searches>; empty <empty>, weak <weak>, ended in a launch <followed> (<followed_pct>%)",
-    "- Runs: <runs>; sessions: <sessions>",
-    "- Search cards shown: <shown>; recipe runs: <recipe_runs>",
-    "- Miss registry: <miss_events> events, <miss_groups> distinct queries",
-    "",
-    "<report_body>",
-    "The HTML report is rendered by a stats renderer extension (entry-point group `clacoto.stats_renderer`), which is not installed here. Install any renderer registered in that group, then rerun with `--html OUT`. The terminal summary above and `cct stats --json` work without it."
-  ]
+  "suffix": "\nThe HTML report is rendered by a stats renderer extension (entry-point group `clacoto.stats_renderer`), which is not installed here. Install any renderer registered in that group, then rerun with `--html OUT`. The terminal summary above and `cct stats --json` work without it."
 }

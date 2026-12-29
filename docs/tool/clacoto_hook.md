@@ -75,7 +75,8 @@ of such an answer; `decision`, `permissionDecisionReason`, `additionalContext` a
 `updatedInput` stay. A `decision: block` with a `reason` on `Stop`, `SubagentStop` or
 `PostToolUse` becomes one short line for the person — the look's first line, colours
 kept, at most 100 visible characters, or the first sentence of a plain reason cut at a
-word to 100 — and the full original reason, without colour codes, goes first into
+word to 100 — and the agent's own full text (`additionalContext` of the common answer), or the full
+original reason when the answer brings none, goes without colour codes first into
 `hookSpecificOutput.additionalContext` of that event. Those three events deliver
 `additionalContext` to the agent together with the block; a `UserPromptSubmit` block
 does not, so its answer stays as it is. A failure message always stays, a hidden
@@ -91,11 +92,11 @@ list; their `package` is empty and they are no hook. The statistics model carrie
 `hook_widgets` and `hook_looks` items.
 
 The agent's side has its own row. The dispatcher records `clacoto_hook_widgets_agent_fields` —
-`permissionDecisionReason` of a deny, `reason` of a block and `additionalContext`, plain and colour-free —
+`permissionDecisionReason` of a deny, `reason` of a block and `additionalContext`, plain and colour-free, nothing for a refused prompt —
 beside the person's text, even when the person sees nothing; the store keeps the last three entries with
 `texts` and the last three with `agent`, so a run of agent-only entries never pushes a printed one out.
 `clacoto_hook_widgets_agent_texts()` returns, per registered hook, the newest recorded entry per variant
-(`at` > 0) and then the examples drawn by the hook's own `<function>_format` from its samples (`at` == 0);
+(`at` > 0) and then the examples drawn by the hook's own `<function>_agent`, else `<function>_format`, from its samples (`at` == 0);
 the statistics model carries it as the hooks section's `hook_agent_texts` item. Each row also carries
 `prompt` — the constant text of this state from the sample's `prompt` key (the hook's own words, the
 run-time places written as `<snake_case>` gaps, lines joined with `\n`); the example row and the real
@@ -123,9 +124,9 @@ the prompt beside the last text really sent, and no longer shows the made-up exa
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          dffc82a5
+page          448a555a
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets 5df46bb2
+clacoto_hook_widgets ef64eccc
 hook_widget   d051b473  unverified
 -->

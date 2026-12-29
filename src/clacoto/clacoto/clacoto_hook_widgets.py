@@ -145,17 +145,18 @@ def clacoto_hook_widgets_human_texts(answer) -> list:
     return out
 
 
-def clacoto_hook_widgets_agent_fields(answer) -> list:
+def clacoto_hook_widgets_agent_fields(answer, event: str = '') -> list:
     """The texts one check answer gives the agent, in emission order, colour-free.
 
     `permissionDecisionReason` of a deny, `reason` of a block and `additionalContext`,
     from the top level and from `hookSpecificOutput`, each non-empty. A block that also
     carries `additionalContext` keeps only the context: it is the full text, the reason
-    is its short look for the person. The text is plain: no ANSI codes.
+    is its short look for the person. A refused prompt (`UserPromptSubmit` with a block)
+    never reaches the agent, so it gives nothing. The text is plain: no ANSI codes.
 
     Search: agent text fields of a hook answer, what the hook tells the agent
     """
-    if not isinstance(answer, dict):
+    if not isinstance(answer, dict) or (event == 'UserPromptSubmit' and answer.get('decision') == 'block'):
         return []
     specific = answer.get('hookSpecificOutput')
     specific = specific if isinstance(specific, dict) else {}
@@ -402,7 +403,7 @@ def clacoto_hook_widgets_agent_texts() -> list:
 
     For every registered hook, in registry order, first the newest recorded entry with
     `agent` texts per `(package, name, state=variant)` — one row per agent field of that
-    entry, `at` > 0 the real run's time — then the examples: the `<function>_format` of
+    entry, `at` > 0 the real run's time — then the examples: the `<function>_agent`, else `<function>_format` of
     the hook's module applied to each `<hook id>_<state>.json` beside its `.ans` (the same
     search as `clacoto_hook_widgets_looks`; `silent` and `failure` left out), `at` == 0.
     An example result with ANSI codes is the person's look, not the agent's text, and is
@@ -662,12 +663,13 @@ def _clacoto_hook_widgets_agent_example_field(outcomes) -> str:
 
 
 def _clacoto_hook_widgets_agent_format(run: str, payload) -> str:
-    """The agent text of one sample: `<function>_format(payload)` of the hook's module, or ''."""
+    """The agent text of one sample: `<function>_agent(payload)` of the hook's module, else its `_format`, or ''."""
     module, _, func = str(run or '').partition(':')
     if not module or not func:
         return ''
     try:
-        format_func = getattr(importlib.import_module(module), func + '_format', None)
+        found = importlib.import_module(module)
+        format_func = getattr(found, func + '_agent', None) or getattr(found, func + '_format', None)
         if format_func is None:
             return ''
         result = format_func(payload)
@@ -679,8 +681,8 @@ def _clacoto_hook_widgets_agent_format(run: str, payload) -> str:
 def _clacoto_hook_widgets_agent_examples(hook: dict, paths: list, names_by_package: dict) -> list:
     """The example agent texts of one hook, from its own package's samples; state-sorted."""
     field = _clacoto_hook_widgets_agent_example_field(hook['outcomes'])
-    if not field:
-        return []
+    if not field or (field == 'reason' and hook['events'][:1] == ['UserPromptSubmit']):
+        return []                 # a refused prompt shows its reason to the person, the agent never sees it
     rows = []
     for path in paths:
         matched = _clacoto_hook_widgets_state(path.stem, names_by_package[hook['package']])

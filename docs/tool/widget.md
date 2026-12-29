@@ -68,7 +68,8 @@ hook gives the agent, a list of lines whose run-time places stand as `<snake_cas
 `widget_proof_prompt_matches(prompt, text)` answers whether such a prompt skeletons a text —
 literal words exact and in order, a gap any text of at least one character over any number of
 lines, a mismatch naming its first line not found. The proof runs it against the agent text the
-hook builds for that very sample — the `<function>_format` of the widget's module, colour-free.
+hook builds for that very sample — the `<function>_agent` of the widget's module when the agent reads other
+words than the person, else its `<function>_format`, colour-free. A state that tells the agent nothing holds no `prompt`.
 A sample without `prompt` never fails the proof (an add-on's older samples keep passing), and a
 blessing run never writes or changes `prompt` — it stays the hand-approved word.
 
@@ -103,8 +104,8 @@ may switch a hook's message to the person off (`hooks.widgets_off`): a person-on
 `systemMessage` goes out of the answer, the fields the agent needs stay, and a failure
 message always shows. A block with a `reason` on `Stop`, `SubagentStop` or `PostToolUse`
 keeps the person to one short line — the look header, or the first sentence of a plain
-reason shortened on a word boundary to 100 characters — while the full original reason,
-colour-free, moves first into `hookSpecificOutput.additionalContext`. A `UserPromptSubmit` block does
+reason shortened on a word boundary to 100 characters — while the agent's full text, or
+the full original reason when the answer brings none, moves colour-free first into `hookSpecificOutput.additionalContext`. A `UserPromptSubmit` block does
 not deliver that context with the rejected prompt, so its answer stays as it is.
 
 ## 5. Hook events: outcomes and badges
@@ -184,7 +185,7 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a9cb33cb
+page          c312ef95
 hook_event    328253c0  unverified
 hook_event_guide 9be34dd1  unverified
 hook_title    99525091  unverified
@@ -192,6 +193,6 @@ hook_tool_group a9003b9c  unverified
 widget        8989f9e1  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
-widget_proof  be24b1e4  unverified
+widget_proof  e7165e34  unverified
 widget_terminal c5a804d2  unverified
 -->

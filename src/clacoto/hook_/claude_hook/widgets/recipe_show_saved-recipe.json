@@ -31,9 +31,7 @@
   "color": true,
   "width": 100,
   "prompt": [
-    "",
-    "TOOL SEARCH  step <step>  [FOUND]  \"<query>\"",
-    "  <candidates>",
-    "📒 saved recipe found: <recipe>"
+    "1. <candidates>",
+    "pick one of these and run it, or reply that none fits"
   ]
 }

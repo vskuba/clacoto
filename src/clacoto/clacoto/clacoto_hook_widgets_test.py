@@ -261,6 +261,15 @@ def test_looks_every_registered_hook_has_a_look():
     assert {record.name for record in HOOKS} <= present
 
 
+def test_a_refused_prompt_gives_the_agent_nothing():
+    """The reason of a refused prompt is shown to the person only; beside an accepted one the context is the agent's."""
+    refused = {'decision': 'block', 'reason': 'No goal', 'additionalContext': 'No goal'}
+    assert widgets.clacoto_hook_widgets_agent_fields(refused, 'UserPromptSubmit') == []
+    assert [one['text'] for one in widgets.clacoto_hook_widgets_agent_fields(refused, 'Stop')] == ['No goal']
+    assert [one['text'] for one in widgets.clacoto_hook_widgets_agent_fields(
+        {'additionalContext': 'mode is on'}, 'UserPromptSubmit')] == ['mode is on']
+
+
 def test_agent_fields_per_outcome():
     """Deny, block and context give their fields; allow, empty and non-dicts give none."""
     assert widgets.clacoto_hook_widgets_agent_fields(
