@@ -36,25 +36,25 @@ def test_run_on_ready_machine_does_nothing(monkeypatch, tmp_path):
     assert calls == []
 
 
-def test_run_with_uv_creates_installs_and_downloads_via_hf(monkeypatch, tmp_path):
-    """Missing both, `uv` and `hf` present: uv venv, uv pip install, hf download — in that order."""
+def test_run_with_uv_creates_installs_and_downloads(monkeypatch, tmp_path):
+    """Missing both, `uv` present: uv venv, uv pip install, the environment downloads — in that order."""
     own_py = tmp_path / 'venv' / 'bin' / 'python'
     _stub_encoder(monkeypatch, python=None, snapshot=None)
     monkeypatch.setattr(install, 'TOOL_SEMANTIC_OWN_PY', own_py)
     monkeypatch.setattr(install.shutil, 'which',
-                        lambda name: f'/{name}' if name in ('uv', 'hf') else None)
+                        lambda name: f'/{name}' if name in ('uv', 'hf') else None)       # an `hf` is not used
     calls = _stub_subprocess(monkeypatch, [0, 0, 0])
     steps = install.tool_semantic_deps_run()
     assert [step['name'] for step in steps] == ['libraries: create environment', 'libraries', 'model']
     assert all(step['ok'] for step in steps)
     assert calls[0] == ['uv', 'venv', str(tmp_path / 'venv')]
     assert calls[1] == ['uv', 'pip', 'install', '--python', str(own_py),
-                        'onnxruntime>=1.20', 'tokenizers']
-    assert calls[2] == ['hf', 'download', 'gpahal/bge-m3-onnx-int8']
+                        'onnxruntime>=1.20', 'tokenizers', 'huggingface_hub']
+    assert calls[2][0] == str(own_py) and 'snapshot_download' in calls[2][2]
 
 
 def test_run_without_uv_uses_python_venv_pip_and_hub(monkeypatch, tmp_path):
-    """No `uv`, no `hf`: `python -m venv`, the environment's own pip, and its `huggingface_hub`."""
+    """No `uv`: `python -m venv`, the environment's own pip, and its `huggingface_hub`."""
     import sys
 
     own_py = tmp_path / 'venv' / 'bin' / 'python'
@@ -66,9 +66,22 @@ def test_run_without_uv_uses_python_venv_pip_and_hub(monkeypatch, tmp_path):
     assert [step['name'] for step in steps] == ['libraries: create environment', 'libraries', 'model']
     assert all(step['ok'] for step in steps)
     assert calls[0] == [sys.executable, '-m', 'venv', str(tmp_path / 'venv')]
-    assert calls[1] == [str(own_py), '-m', 'pip', 'install', 'onnxruntime>=1.20', 'tokenizers']
+    assert calls[1] == [str(own_py), '-m', 'pip', 'install', 'onnxruntime>=1.20', 'tokenizers', 'huggingface_hub']
     assert calls[2][0] == str(own_py) and 'snapshot_download' in calls[2][2]
     assert 'gpahal/bge-m3-onnx-int8' in calls[2][2]
+
+
+def test_run_makes_the_environment_when_the_libraries_stand_where_nothing_can_download(monkeypatch, tmp_path):
+    """The libraries of another interpreter are enough to search, not to download: the own environment is made too."""
+    own_py = tmp_path / 'venv' / 'bin' / 'python'
+    _stub_encoder(monkeypatch, python='/usr/bin/python', snapshot=None)
+    monkeypatch.setattr(install, 'TOOL_SEMANTIC_OWN_PY', own_py)
+    monkeypatch.setattr(install.shutil, 'which', lambda name: '/uv' if name == 'uv' else None)
+    calls = _stub_subprocess(monkeypatch, [0, 0, 0])
+    steps = install.tool_semantic_deps_run()
+    assert [step['name'] for step in steps] == ['libraries: create environment', 'libraries', 'model']
+    assert all(step['ok'] for step in steps)
+    assert calls[-1][0] == str(own_py) and 'snapshot_download' in calls[-1][2]
 
 
 def test_run_skips_venv_creation_when_the_interpreter_exists(monkeypatch, tmp_path):
@@ -78,11 +91,11 @@ def test_run_skips_venv_creation_when_the_interpreter_exists(monkeypatch, tmp_pa
     own_py.write_text('', encoding='utf-8')
     _stub_encoder(monkeypatch, python=None, snapshot=None)
     monkeypatch.setattr(install, 'TOOL_SEMANTIC_OWN_PY', own_py)
-    monkeypatch.setattr(install.shutil, 'which', lambda name: '/hf' if name == 'hf' else None)
+    monkeypatch.setattr(install.shutil, 'which', lambda name: None)
     calls = _stub_subprocess(monkeypatch, [0, 0])
     steps = install.tool_semantic_deps_run()
     assert [step['name'] for step in steps] == ['libraries', 'model']
-    assert calls[0] == [str(own_py), '-m', 'pip', 'install', 'onnxruntime>=1.20', 'tokenizers']
+    assert calls[0] == [str(own_py), '-m', 'pip', 'install', 'onnxruntime>=1.20', 'tokenizers', 'huggingface_hub']
 
 
 def test_run_stops_at_failed_step_with_its_last_error_line(monkeypatch, tmp_path):
@@ -111,13 +124,14 @@ def test_run_libraries_only_when_the_model_is_present(monkeypatch, tmp_path):
 
 
 def test_run_model_only_when_the_libraries_are_present(monkeypatch, tmp_path):
-    """The libraries are there: only the model is downloaded, the venv is untouched."""
-    _stub_encoder(monkeypatch, python='/usr/bin/python', snapshot=None)
-    monkeypatch.setattr(install.shutil, 'which', lambda name: '/hf' if name == 'hf' else None)
-    calls = _stub_subprocess(monkeypatch, [0])
-    steps = install.tool_semantic_deps_run()
-    assert steps == [{'name': 'model', 'ok': True, 'reason': 'downloaded'}]
-    assert calls == [['hf', 'download', 'gpahal/bge-m3-onnx-int8']]
+    """The own environment can download already: only the model is fetched, the environment is untouched."""
+    own_py = tmp_path / 'python'
+    own_py.write_text('', encoding='utf-8')
+    _stub_encoder(monkeypatch, python=str(own_py), snapshot=None)
+    monkeypatch.setattr(install, 'TOOL_SEMANTIC_OWN_PY', own_py)
+    calls = _stub_subprocess(monkeypatch, [0, 0])
+    assert install.tool_semantic_deps_run() == [{'name': 'model', 'ok': True, 'reason': 'downloaded'}]
+    assert calls[0] == [str(own_py), '-c', 'import huggingface_hub'] and 'snapshot_download' in calls[1][2]
 
 
 def test_plan_names_only_the_missing_parts(monkeypatch):

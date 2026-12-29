@@ -37,13 +37,8 @@ cct tool_.tool_semantic_deps            # state only
 cct tool_.tool_semantic_deps --apply    # download what is missing
 ```
 
-By hand, as an alternative:
-
-```bash
-hf download gpahal/bge-m3-onnx-int8
-uv venv ~/.local/share/clacoto-encoder/venv
-uv pip install --python ~/.local/share/clacoto-encoder/venv/bin/python onnxruntime tokenizers
-```
+The encoder's own environment also holds `huggingface_hub`, which downloads the model, so no
+`hf` program of the machine is needed.
 
 Turn off: `TOOL_FIND_SEMANTIC=0`. The top-up can be called manually:
 `python3 -m clacoto.tool_.tool_find_semantic "grab a picture from the phone"`.
@@ -118,9 +113,9 @@ The encoder is optional: without its dependencies or model, the search stays lex
 never reorders the lexical findings, and a disk fault in the cache is silent.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          71ebdc72
+page          32ae6707
 tool_find_semantic 4b1494e7
 tool_find_semantic_measure 838c2847
-tool_semantic_deps ed595174
+tool_semantic_deps ee2b5a35
 tool_semantic_encoder 28525b59
 -->

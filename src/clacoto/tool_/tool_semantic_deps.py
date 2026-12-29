@@ -31,8 +31,8 @@ TOOL_SEMANTIC_DEPS_LIBRARIES_MB = 160
 TOOL_SEMANTIC_DEPS_MODEL_MB = 560
 # The command that does the installation (the `--apply` form; the plain form only reports).
 TOOL_SEMANTIC_DEPS_COMMAND = 'cct tool_.tool_semantic_deps --apply'
-# The libraries, in install order: the encoder needs exactly these two, nothing else.
-TOOL_SEMANTIC_DEPS_PACKAGES = ('onnxruntime>=1.20', 'tokenizers')
+# The libraries: the encoder needs the first two, the third downloads the model.
+TOOL_SEMANTIC_DEPS_PACKAGES = ('onnxruntime>=1.20', 'tokenizers', 'huggingface_hub')
 
 
 def tool_semantic_deps_state() -> dict:
@@ -60,7 +60,7 @@ def tool_semantic_deps_run() -> list[dict]:
 
     Libraries go into the encoder's own environment (`uv venv` when `uv` is present,
     otherwise `python -m venv`), then `onnxruntime>=1.20` and `tokenizers`; the model
-    comes with the `hf` program or the `huggingface_hub` of that same environment.
+    comes with the `huggingface_hub` of that same environment.
     A second run on a ready machine does nothing.
 
     Returns:
@@ -72,7 +72,8 @@ def tool_semantic_deps_run() -> list[dict]:
     if state['ready']:
         return []
     steps = []
-    if not state['libraries']:
+    # The libraries may stand in an interpreter that cannot download: then the encoder's own environment is made too.
+    if not state['libraries'] or not _tool_semantic_deps_can_download():
         steps += _tool_semantic_deps_libraries()
         if not all(step['ok'] for step in steps):
             return steps
@@ -161,15 +162,16 @@ def _tool_semantic_deps_libraries() -> list[dict]:
 
 
 def _tool_semantic_deps_model() -> dict:
-    """The model snapshot: the `hf` program when there is one, else `huggingface_hub` of the encoder's environment."""
-    if shutil.which('hf'):
-        argv = ['hf', 'download', TOOL_SEMANTIC_DEPS_MODEL_REPO]
-    else:
-        python = encoder.tool_semantic_encoder_python() or str(TOOL_SEMANTIC_OWN_PY)
-        argv = [python, '-c',
-                'from huggingface_hub import snapshot_download; '
-                f"snapshot_download('{TOOL_SEMANTIC_DEPS_MODEL_REPO}')"]
-    return _tool_semantic_deps_step('model', argv, 'downloaded')
+    """The model snapshot, downloaded by the encoder's own environment."""
+    return _tool_semantic_deps_step('model', [
+        str(TOOL_SEMANTIC_OWN_PY), '-c', 'from huggingface_hub import snapshot_download; '
+                                         f"snapshot_download('{TOOL_SEMANTIC_DEPS_MODEL_REPO}')"], 'downloaded')
+
+
+def _tool_semantic_deps_can_download() -> bool:
+    """Whether the encoder's own environment has the library that downloads; no `hf` of the machine is trusted."""
+    return Path(TOOL_SEMANTIC_OWN_PY).exists() and _tool_semantic_deps_run(
+        [str(TOOL_SEMANTIC_OWN_PY), '-c', 'import huggingface_hub'])[0]
 
 
 def _tool_semantic_deps_venv_dir() -> Path:
