@@ -116,6 +116,25 @@ def test_session_does_not_offer_inside_a_subagent_payload(tmp_path, monkeypatch)
         assert 'Connect Clacoto to this project?' not in say
 
 
+def test_session_does_not_offer_inside_a_card_of_the_board(tmp_path, monkeypatch):
+    """A card works alone: by its session id or its shell it is known, and it never asks the person."""
+    from clacoto.project import project_registry as reg
+    root = _git_repo(tmp_path / 'plain')
+    monkeypatch.setenv(reg.PROJECT_REGISTRY_FILE_ENV, str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(claude_plugin_session, '_ensure_venv', lambda: '')
+    from clacoto.clacoto import clacoto_journal as journal
+    monkeypatch.delenv(journal.TOOL_USAGE_DSH_SHELL_ENV, raising=False)
+    for name in (*journal.TOOL_USAGE_SESSION_ENV, journal.TOOL_USAGE_SYNTHETIC_ENV, journal.TOOL_USAGE_PROBE_ENV):
+        monkeypatch.delenv(name, raising=False)
+    question = 'Connect Clacoto to this project?'
+    live = {'cwd': str(root), 'session_id': '7d4a9659-2250-4cd3-b67a-98aabe4a1acd'}
+    assert question in claude_plugin_session.claude_plugin_session_say(str(root), live)
+    card = {'cwd': str(root), 'session_id': 'continuous-7d4a9659-2250-4cd3-b67a-98aabe4a1acd'}
+    assert question not in claude_plugin_session.claude_plugin_session_say(str(root), card)
+    monkeypatch.setenv(journal.TOOL_USAGE_DSH_SHELL_ENV, '1')
+    assert question not in claude_plugin_session.claude_plugin_session_say(str(root), {'cwd': str(root)})
+
+
 def test_session_does_not_offer_layer_plugin_or_old_core_checkouts(tmp_path, monkeypatch):
     """The layer, a plugin and an old `.clacoto/core` checkout are not asked."""
     from clacoto.project import project_registry as reg

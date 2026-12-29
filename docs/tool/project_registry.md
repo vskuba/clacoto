@@ -83,7 +83,7 @@ git it prints `not a git checkout: <folder>` and exits `2`.
   checkouts (`.claude-plugin/plugin.json` and `PROJECT_CLACOTO_LAYER_MARKS`); a checkout
   with only the old `.clacoto/core`; a folder outside git; a linked worktree of a
   declined repository; and a session whose hook payload carries `agent_id` or
-  `agent_type` (subagent or teammate). The SessionStart payload has no headless field,
+  `agent_type` (subagent or teammate); a card of the task board. The SessionStart payload has no headless field,
   so headless is not distinguished.
 - Speed: the common case — a registered or declined main checkout — is one read of the
   file and no git call; the hook shares that read between registration and the offer check.
@@ -103,6 +103,6 @@ registry without an installed project means there are no projects.
 | A headless session still gets the offer | The SessionStart input has no headless field; only `agent_id`/`agent_type` mark a subagent, so headless is not filtered. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2e5c10f6
+page          5bbeb842
 project_registry e6a5f22a  unverified
 -->

@@ -195,17 +195,20 @@ def _offer_text(cwd, payload, registry_data) -> str:
 
 
 def _session_is_subagent(payload) -> bool:
-    """Whether the hook payload says the session runs inside a subagent or teammate.
+    """Whether the session is a subagent, a teammate or a card of the task board: nobody to ask there.
 
     Search: subagent session hook, agent_id payload, skip offer in subagent.
 
-    The common input fields `agent_id` and `agent_type` identify a subagent; there is
-    no headless field in the SessionStart payload.
+    The common input fields `agent_id` and `agent_type` identify a subagent; a card is known by
+    the marks the journal knows it by (its session id, its worktree, its shell).
     """
-    if not isinstance(payload, dict):
-        return False
-    return bool(str(payload.get('agent_id') or '').strip()
-                or str(payload.get('agent_type') or '').strip())
+    payload = payload if isinstance(payload, dict) else {}
+    if str(payload.get('agent_id') or '').strip() or str(payload.get('agent_type') or '').strip():
+        return True
+    from clacoto.clacoto.clacoto_journal import (_clacoto_journal_synthetic_origin_env,
+                                                 clacoto_journal_synthetic_origin)
+    known = clacoto_journal_synthetic_origin(str(payload.get('session_id') or ''), str(payload.get('cwd') or ''))
+    return known.startswith('dsh') or _clacoto_journal_synthetic_origin_env() == 'dsh-subagent'
 
 
 def _register_project(cwd, data=None) -> None:
