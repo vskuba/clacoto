@@ -240,6 +240,7 @@ def test_name_key_normalizes_the_journal_forms():
     short_map = tool_usage_short_map(INV)
     assert short_map == {'a_x': 'a_.a_x', 'b_y': 'b_.b_y', 'c_z': 'c_.c_z', 'd_w': 'd_.d_w'}
     assert tool_usage_name_key('clacoto.a_.a_x') == 'a_.a_x'      # the pip-install form
+    assert tool_usage_name_key('clacoto_tools.a_.a_x') == 'a_.a_x'  # the universal package is the same tool
     assert tool_usage_name_key('a_.a_x', short_map) == 'a_.a_x'   # the full form, unchanged
     assert tool_usage_name_key('a_x', short_map) == 'a_.a_x'      # the short stem expands
     assert tool_usage_name_key('a_x') == 'a_x'                    # no inventory — the name is the key

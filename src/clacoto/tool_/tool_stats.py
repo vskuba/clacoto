@@ -2021,8 +2021,8 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
 
 # cwd → project resolution cache: many records share a cwd; git is asked once per folder.
 # A search shows its tools at once: three rows in the terminal, written within the same minute.
-TOOL_STATS_OFFERED_ROWS = 3
-TOOL_STATS_OFFERED_WINDOW_S = 60
+_TOOL_STATS_OFFERED_ROWS = 3
+_TOOL_STATS_OFFERED_WINDOW_S = 60
 # The packages of the ecosystem that are neither the layer nor a plugin: their own tab `Package`.
 _TOOL_STATS_PACKAGE_RE = re.compile(r'lekalo14(_\w+)?(\.|$)')
 
@@ -2185,7 +2185,7 @@ def _tool_stats_offered_fill(events: list, journal: list) -> None:
     Search: percents of offered tools per search, join shown choices to a search, search confidence rows.
 
     The percents live in the show record (`find.show`), one list per step; a search finds its own by
-    the words of the step and the nearest moment within `TOOL_STATS_OFFERED_WINDOW_S`.
+    the words of the step and the nearest moment within `_TOOL_STATS_OFFERED_WINDOW_S`.
     """
     shown: dict = {}
     for record in journal:
@@ -2198,14 +2198,14 @@ def _tool_stats_offered_fill(events: list, journal: list) -> None:
                     for one in step.get('choices') or [] if one.get('confidence') is not None]
             if rows:
                 shown.setdefault(_tool_stats_norm(step.get('text') or payload.get('query')), []).append(
-                    (float(record.get('t') or 0), rows[:TOOL_STATS_OFFERED_ROWS]))
+                    (float(record.get('t') or 0), rows[:_TOOL_STATS_OFFERED_ROWS]))
     for event in events:
         if event.get('kind') != 'find':
             continue
         moment = float(event.get('t') or 0)
         near = min(shown.get(_tool_stats_norm(event.get('query')), ()),
                    key=lambda one: abs(one[0] - moment), default=None)
-        if near and abs(near[0] - moment) <= TOOL_STATS_OFFERED_WINDOW_S:
+        if near and abs(near[0] - moment) <= _TOOL_STATS_OFFERED_WINDOW_S:
             event['offered'] = near[1]
 
 

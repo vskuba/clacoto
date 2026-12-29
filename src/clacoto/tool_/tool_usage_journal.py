@@ -36,6 +36,7 @@ TOOL_USAGE_FILE = Path.home() / '.cache' / 'tool_usage' / 'usage.jsonl'
 # dispatcher writes the bare module (`mysql_.mysql_remote`). One journal key per tool: both forms
 # count as the same tool.
 TOOL_USAGE_LAYER_PREFIX = 'clacoto.'
+TOOL_USAGE_TOOLS_PREFIX = 'clacoto_tools.'     # the same tool runs as `web_.web_shot` and with its package
 
 
 def tool_usage_journal_path(path: str = '') -> Path:
@@ -89,7 +90,7 @@ def tool_usage_journal_short_map(inventory) -> dict:
 
 
 def tool_usage_journal_name_key(name, short_map: dict | None = None) -> str:
-    """One journal key per tool: strip the `clacoto.` layer prefix and expand a short key.
+    """One journal key per tool: strip the package (`clacoto.`, `clacoto_tools.`) and expand a short key.
 
     Search: one journal key per tool, strip layer prefix and expand short key, normalize a tool key
 
@@ -99,8 +100,10 @@ def tool_usage_journal_name_key(name, short_map: dict | None = None) -> str:
     nothing better to resolve it to.
     """
     name = str(name or '').strip()
-    if name.startswith(TOOL_USAGE_LAYER_PREFIX):
-        name = name[len(TOOL_USAGE_LAYER_PREFIX):]
+    for prefix in (TOOL_USAGE_TOOLS_PREFIX, TOOL_USAGE_LAYER_PREFIX):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+            break
     folder = f'.{name}'.partition('.hook_.')[2]
     if '.' in folder:
         name = folder                                  # `<package>.hook_.claude_hook.x` → `claude_hook.x`

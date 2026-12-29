@@ -1252,7 +1252,7 @@ def test_model_ranking_miss_carries_its_day(tmp_path):
     assert len(rows) == 1
     meta = next(iter(rows.values()))
     assert meta['day'] == day and meta['last_day'] == day
-    assert meta['found'] == 'clacoto.tool_.alpha' and meta['used'] == 'tool_.beta'
+    assert meta['found'] == 'tool_.alpha' and meta['used'] == 'tool_.beta'
 
 
 def test_model_deploy_run_carries_commits_and_first_failure(tmp_path):

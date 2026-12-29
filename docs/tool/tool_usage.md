@@ -212,7 +212,7 @@ tool_usage    6e7784bf
 tool_usage_bash 4716a746
 tool_usage_decisions 2eec4407
 tool_usage_decisions_store fcb524be  unverified
-tool_usage_journal fe468ce3
+tool_usage_journal 78a323a4
 tool_usage_memory 27d81072
 tool_usage_sections 4ab0ce24
 tool_usage_session 47f46cf5

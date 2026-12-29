@@ -344,7 +344,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 qkey = proj + '|' + (norm_q if show_queries else _tool_stats_anon_key(norm_q))
                 shown_names = event.get('shown') or []
                 hits_list = event.get('hits') or []
-                tool = str(shown_names[0] if shown_names else (hits_list[0] if hits_list else ''))
+                tool = tool_usage_name_key(
+                    str(shown_names[0] if shown_names else (hits_list[0] if hits_list else '')))
                 label = (str(event.get('query') or '')[:120] if show_queries
                          else _tool_stats_top_words(event.get('query')))
                 # Item 7 (model 34): a repeated query takes the LATEST occurrence's metadata.
@@ -378,8 +379,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 # An inferred ranking miss: the query found X but a different tool Y ran soon and in
                 # the same namespace. One row per (query, found, used); 'unclear' runs are NOT misses.
                 if okind == 'other':
-                    found = outcome['found'] or tool
-                    used = outcome['used']
+                    found = tool_usage_name_key(outcome['found'] or tool)
+                    used = tool_usage_name_key(outcome['used'])
                     rkey = qkey + '|' + found + '|' + used
                     # The miss keeps its day(s): `day` is the first occurrence, `last_day`
                     # the newest — a ranking row without a day cannot be dated at all.

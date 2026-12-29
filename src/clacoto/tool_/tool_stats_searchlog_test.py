@@ -132,7 +132,7 @@ def test_searchlog_outcome_column_and_ranking(tmp_path):
     assert len(ranking) == 1
     miss = next(iter(ranking.values()))
     assert miss['query'] == 'wrong tool ranked'
-    assert miss['found'] == 'clacoto.tool_.tool_stats' and miss['used'] == 'tool_.tool_usage'
+    assert miss['found'] == 'tool_.tool_stats' and miss['used'] == 'tool_.tool_usage'
     # model 30: the ranking misses ride the needs table as a group, not a raw table widget
     needs = next(w for w in sea['widgets'] if w['type'] == 'needs')
     assert any(g.get('items') == 'ranking' for g in needs['groups'])
