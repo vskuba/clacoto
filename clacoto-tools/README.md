@@ -12,15 +12,17 @@ The repository has two halves in the wider Clacoto project:
   `clacoto_tools/` (web, browser, AI, databases, messaging, documents, testing and the rest),
   plus the root-discovery module [`clacoto_tools/path.py`](clacoto_tools/path.py).
 
-This is a library, not a Claude Code plugin: installing it registers no plugin, hooks or
-marketplace entries. It only puts the `clacoto_tools` package and the frozen tools face on the
-Python import path; the `pytest11` entry point is the session-isolation plugin used by the suites.
+This is a library, not a Claude Code plugin: installing it registers no plugin, hooks, pytest
+entry point or marketplace entries. It puts the `clacoto_tools` package and the frozen tools face on
+the Python import path and nothing else — a suite reaches the session-isolation plugin only by
+naming it in its own conftest.
 
 ## Install
 
 ```bash
 pip install clacoto-tools                  # runtime floor: Pillow, numpy, cryptography, pycryptodome
-pip install "clacoto-tools[tools]"         # agent tool stack, databases, HTTP, documents, tests
+pip install "clacoto-tools[tools]"         # every topic at once: the whole agent tool stack
+pip install "clacoto-tools[http]"          # one topic: see the table under "Use it in your own project"
 pip install "clacoto-tools[doc]"           # PDF and font documents
 pip install "clacoto-tools[vision]"        # heavy vision stack (insightface, onnxruntime)
 pip install "clacoto-tools[rerank]"        # optional search refiners
@@ -31,8 +33,61 @@ pip install -e ".[tools]"                  # editable development install
 Landing, versions and releases: [`docs/tool/deploy_integrate.md`](../docs/tool/deploy_integrate.md)
 and [`docs/guide/deploy_ship.md`](../docs/guide/deploy_ship.md) of the core.
 
-All dependencies are declared inline in `pyproject.toml`; the extras are `tools`, `doc`, `vision`
-and `rerank`.
+All dependencies are declared inline in `pyproject.toml`; `[tools]` is the union of the topics, and
+`doc`, `vision`, `rerank`, `dev` keep the sets they always had.
+
+## Use it in your own project
+
+The package needs no `clacoto` core: it is an ordinary library, importable in a service that has
+never heard of Clacoto. Install it from the repository, pointing pip at the member folder:
+
+```bash
+uv pip install "clacoto-tools[http,mysql] @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
+#  or: pip install "clacoto-tools[http,mysql] @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
+```
+
+Then import what you need — no core, no settings file, no bootstrap:
+
+```python
+from clacoto_tools.http_.http_rest import http_rest_get
+from clacoto_tools.mysql_.mysql_query import mysql_query_rows
+```
+
+Pick only the topics your service uses. Each one carries the libraries its folders ask for, plus the
+floor (`httpx`, `python-dotenv`, `python-json-logger`) that `logging_` and `config_` stand under, so
+installing a topic alone is enough to import it. `[tools]` is all of them together — nothing that
+installs it notices the split.
+
+| topic | what it is for |
+|---|---|
+| `http` | out of the box: httpx and requests, HTML and Markdown parsing, sockets, translation |
+| `api` | a service of your own: FastAPI, Starlette, uvicorn, websockets, password hashing |
+| `ai` | models and vectors: pydantic-ai agents, MCP servers, the qdrant store, YAML configs |
+| `mysql` | MySQL: sync and async drivers, yoyo migrations, SQL parsing |
+| `redis` | Redis and rq task queues |
+| `browser` | Playwright browsers, the container pool, the process watch |
+| `pdf` | PDF and font documents: pypdf, pypdfium2, fontTools |
+| `media` | images, frames and audio: OpenCV, speech recognition |
+| `telegram` | the Telegram account library (Telethon) |
+| `code` | source analysis: tree-sitter and its language pack |
+| `config` | the floor on its own: settings, env files, structured JSON logging |
+| `tests` | the pytest plugins this package ships: isolation, sandbox, lints, parallel workers |
+
+A library that is missing says which extra carries it: a deferred import that cannot answer raises
+`ModuleNotFoundError` with the line to run, e.g. `qdrant_client is not installed — it is optional in
+clacoto-tools: pip install "clacoto-tools[ai]"`. The map the topics are cut along is not a hand-kept
+list: `clacoto_tools/tests_/tests_deps_test.py` reads the package with `ast` on every test run and
+holds the four laws of the split.
+
+The suite of a service reaches the shared pytest isolation only by declaring it — installing this
+package switches nothing on. Put the line in the project's root `conftest.py`:
+
+```python
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation']   # module level, unconditional
+```
+
+Without it your tests run against the machine's real home; `deploy_precheck`'s `isolation` line
+stops a repo that never declared it.
 
 ## Layout
 
@@ -66,10 +121,10 @@ pip install -e ".[tools]"     # editable development install; no core needed
 pytest -q                     # plain pytest from the repository root
 ```
 
-The suite runs without the `clacoto` core installed: session isolation, the temporary home and
-the no-real-model guard come from `clacoto_tools.tests_.tests_isolation`, registered as a
-`pytest11` entry point. Heavy optional stacks are imported lazily; `vision` tests skip when the
-stack is absent. Do not run the suite in a venv where a non-editable wheel of this distribution is
+The suite runs without the `clacoto` core installed: session isolation, the temporary home and the
+no-real-model guard come from `clacoto_tools.tests_.tests_isolation`, declared in this member's root
+`conftest.py` — the package ships no `pytest11` entry point, so nothing loads without being asked.
+Heavy optional stacks are imported lazily; `vision` tests skip when the stack is absent. Do not run the suite in a venv where a non-editable wheel of this distribution is
 installed next to the checkout — its `site-packages` copy would shadow the checkout.
 
 ## Migration from `clacoto.<pkg>`

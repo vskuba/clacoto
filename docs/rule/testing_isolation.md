@@ -92,10 +92,12 @@ adoption point is one line in the suite's root conftest — **mandatory, and unc
 pytest_plugins = ['clacoto_tools.tests_.tests_isolation']   # module level, not inside try:/if:
 ```
 
-An installed layer also brings the `pytest11` entry point, which loads the plugin by
-itself; pytest dedupes the two load ways by the module name, so where the plugin is already
-loaded the conftest line costs nothing — but it must stand: it is the place where adoption
-is visible. The `isolation` line of `deploy_precheck` (`tests_isolation_adopt`) reads
+The layer declares no `pytest11` entry point, so installing it loads nothing anywhere — an
+installed dependency is not a choice, and a suite must not inherit an isolation it never asked
+for. The channels a project may use instead are its OWN words: the manifest entry it ships itself,
+or the pytest `-p` name it puts in its ini. `tests_isolation_adopt` counts both, pytest dedupes the
+load ways by module name, and a repo that writes the plugin twice pays for one load. Whichever
+channel a repo picks, the conftest line is where adoption is visible to a reader. The `isolation` line of `deploy_precheck` (`tests_isolation_adopt`) reads
 exactly it: a suite whose conftest does not declare the plugin, or declares it inside a
 `try:`/`if:` branch, is a `stop` — a branched line is skipped on the machine where the base
 is not installed, which is precisely the machine that needs the isolation. And with the

@@ -46,16 +46,39 @@ def test_translate(monkeypatch):
 Reading the attribute for the patch imports and caches the real name. The patch replaces the
 cached global, and `ensure` does not overwrite a name that is already present.
 
-## 4. Known problems
+## 4. A missing library names the line that installs it
+
+`clacoto-tools` splits its optional dependencies into topics (`[http]`, `[mysql]`, `[browser]`,
+…), so "install the package" is not an answer a person can act on. When a lazy name cannot be
+imported, the helper raises `ModuleNotFoundError` — the type a caller already catches — with the
+extra that carries it:
+
+```
+qdrant_client is not installed — it is optional in clacoto-tools:
+pip install "clacoto-tools[ai]"
+```
+
+`function_lazy_importer_extras(module_path)` answers the extra names for a module, reading the
+requirements of the distribution that is actually installed: a library of the unconditional floor
+answers `('base',)`, one named by four or more topics answers the whole-bag line, and a library no
+extra declares — `osmium`, `fastembed`, `x402` — is named as the person's own dependency. An
+interpreter with no readable metadata for the package (a bare checkout on `PYTHONPATH`) answers an
+empty tuple rather than inventing an install line.
+
+## 5. Known problems
 
 - The attribute is imported on first access. A module that never touches the name never pays
   for the import, but a test that patches it does pay once.
 - The table is the single list of lazy names. A name used without `_lazy` and not present in the
   globals raises `NameError`.
 - A failed import is not cached as a valid value. The next access tries again.
-- The helper must stay stdlib-only. Do not import the heavy library in the module that calls it.
+- The helper must stay stdlib-only at import. Do not import the heavy library in the module that
+  calls it; reading the install answer needs `importlib.metadata`, which is stdlib too.
+- The install hint describes THIS interpreter's install. A stale copy of the distribution (built
+  while the manifest spelled its extras differently) answers from its own metadata, not from the
+  checkout the code is being read from.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3dfb98e1
-function_lazy_importer d3a9f6c0
+page          4fa17cbc
+function_lazy_importer ab1dc91d
 -->

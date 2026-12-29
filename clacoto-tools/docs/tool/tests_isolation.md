@@ -18,7 +18,9 @@ provides reusable plugin-suite helpers.
 
 ## 2. How to call
 
-A suite adopts the plugin at module level in its root `conftest.py`:
+Nothing adopts the suite: the package ships no `pytest11` entry point, so installing it loads no
+plugin anywhere. A suite adopts the plugin by naming it itself — at module level in its root
+`conftest.py`:
 
 ```python
 pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
@@ -32,9 +34,13 @@ from clacoto_tools.tests_.tests_isolation_adopt import tests_isolation_adopt_dri
 findings = tests_isolation_adopt_drift('/srv/repo')
 ```
 
-The plugin is automatic when the package is installed and the `pytest11` entry point is
-registered. The conftest line must remain unconditional. A plain `pytest` run is also re-exec'd
-into the OS sandbox by the plugin's cmdline hook; the in-process isolation is the second line.
+Two other channels are the project's own words, not an install: a `pytest11` entry in its own
+`pyproject.toml`, or `-p clacoto_tools.tests_.tests_isolation` in its pytest ini. Both count as
+adoption, and `tests_isolation_adopt` reads them; an installed dependency alone is not one.
+
+The conftest line must remain unconditional. A plain `pytest` run is also re-exec'd into the OS
+sandbox by the plugin's cmdline hook; the in-process isolation is the second line, and the wrapper
+holds without the plugin — see `tests_sandbox.md`.
 
 ## 3. Worked example
 
@@ -74,10 +80,10 @@ tests as a `tests.memory` event.
   the isolation itself still works.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a29a9056
+page          f1d12bdd
 tests_install_guard e464fd86  unverified
-tests_isolation 5d7ce834
-tests_isolation_adopt 4973b4aa
+tests_isolation 40661edf
+tests_isolation_adopt f09ec84d
 tests_live_home_guard 9011a7e2
 tests_model_guard ef87e0e1
 tests_plugin_seams 6ebe2c76

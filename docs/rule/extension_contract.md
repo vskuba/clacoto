@@ -38,9 +38,11 @@ clacoto_example = "clacoto_example.extension:extension"
 
 The resolved value is a **registration object** (a dict, or a callable returning one)
 with a fixed, versioned schema. The base already uses entry points itself — `[project.scripts]
-cct`, `[project.entry-points.pytest11]` in the tools distribution, and its own
-`clacoto.tests_seam` / `clacoto.settings` groups — so this is the native path: no registry file,
-no env var, and no extension name in the base. A registration looks like this:
+cct` and its own `clacoto.tests_seam` / `clacoto.settings` groups — so this is the native path: no
+registry file, no env var, and no extension name in the base. What the tools distribution
+deliberately does NOT declare is a `pytest11` entry: a library that is installed must not switch a
+test plugin on in every project of the interpreter, so the isolation is adopted by a project's own
+declaration (`docs/rule/testing_isolation.md` § 3). A registration looks like this:
 
 ```python
 # clacoto_example/extension.py

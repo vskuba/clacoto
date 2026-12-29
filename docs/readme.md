@@ -227,6 +227,11 @@ The universal tools and their runtime floor (Pillow, numpy, cryptography, pycryp
 the `clacoto-tools` distribution; the base requirements add `httpx>=0.28` for core. The extras
 are `clacoto-tools` extras, not separate base packages.
 
+`clacoto-tools[tools]` is the whole bag; a service that lives without the core picks topics instead —
+`[http]`, `[api]`, `[ai]`, `[mysql]`, `[redis]`, `[browser]`, `[pdf]`, `[media]`, `[telegram]`,
+`[code]`, `[config]`, `[tests]` — and the table is in
+[`clacoto-tools/README.md`](../clacoto-tools/README.md).
+
 The project installs nothing by hand: `.clacoto/core/src/clacoto/project/bin/cct_setup` sets up
 the project's `.venv` and puts `requirements-tools.txt` into it itself
 ([guide/getting_started.md](guide/getting_started.md)). The project's application requirements

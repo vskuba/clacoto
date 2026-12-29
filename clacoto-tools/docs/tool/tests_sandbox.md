@@ -15,9 +15,18 @@ the environment, the plugin was not active, and the real `~/.claude/settings.jso
 a venv console script and a systemd user unit were overwritten. The sandbox closes that gap at the
 OS level — a write into the real home is refused by the kernel, not by a convention in the test code.
 
-The automatic route (the re-exec below) needs the plugin loaded — which is why the adoption itself
-is enforced: the `isolation` line of `deploy_precheck` (`tests_isolation_adopt`) stops a repo whose
-conftest dropped the plugin or wrapped it into a `try:`/`if:` branch.
+The automatic route (the re-exec below) needs the plugin loaded — and the plugin loads only where the
+suite declared it: this package ships no `pytest11` entry point, so an install switches nothing on.
+That is why the adoption itself is enforced: the `isolation` line of `deploy_precheck`
+(`tests_isolation_adopt`) stops a repo whose conftest dropped the plugin, wrapped it into a
+`try:`/`if:` branch, or never wrote it at all.
+
+A suite that declares nothing still lands inside this wrapper when it is run through it: the fresh
+`HOME` and the read-only real home come from the OS, not from the plugin. Proven by
+`test_the_wrapper_isolates_a_suite_that_declares_nothing` — a temporary project with no conftest, our
+plugin blocked with `-p no:`, writes into `HOME` while the launched home stays byte for byte as it
+was. The wrapper is therefore the line that does not depend on anybody's declaration; the plugin is
+the one that makes a bare `pytest` reach for the wrapper in the first place.
 
 ## 2. Commands
 
@@ -209,7 +218,7 @@ The test step of a landing — [`tool/deploy_integrate.md`](../../../docs/tool/d
   through unchanged.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8f652f05
+page          385a9da7
 tests_budget  a56e59ca
 tests_sandbox 795045a9
 -->
