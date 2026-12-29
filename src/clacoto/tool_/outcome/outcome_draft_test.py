@@ -101,7 +101,8 @@ def test_an_unclear_search_is_asked_about_once_and_is_no_answer_by_itself(repo):
     assert S.outcome_store_local_load(repo, intent)['record'] == {} and S.outcome_store_trusted_load(repo) == {}
     assert D.outcome_draft_show(root=repo, session='other') == []
     line, = D.outcome_draft_show(root=repo, session='s1')
-    assert '"demo stats" → what did it? Ran: whatsapp_.send.' in line and "cct find --note 'demo stats'" in line
+    assert line == ('Which tool solved "demo stats"? Ran after the search: whatsapp_.send. Name it:\n'
+                    '  cct find --note \'demo stats\' "Kind: tool" "Do: cct <tool>"')
     assert D.outcome_draft_show(root=repo, session='s1') == []
     again = [_find('demo stats', NOW - 1000, repo, hits=[]), _run('clacoto.whatsapp_.send', NOW - 990)]
     D.outcome_draft_refresh(root=repo, now=NOW, events=again)
@@ -109,6 +110,16 @@ def test_an_unclear_search_is_asked_about_once_and_is_no_answer_by_itself(repo):
     ok, text = D.outcome_draft_note('demo stats', 'Outcome: count by hand\nKind: shell\nDo: count the rows', root=repo)
     assert ok, text
     assert S.outcome_store_trusted_load(repo)[intent]
+
+
+@pytest.mark.parametrize('fields', [('Kind: tool', 'Do: cct demo_.demo_tool'), ('Kind: own-code', 'Do: scripts/count.py')])
+def test_the_answers_the_question_offers_are_accepted(repo, fields):
+    """Every form the question prints makes a trusted record as it stands, without an Outcome field."""
+    ok, text = D.outcome_draft_note('demo stats', '\n'.join(fields), root=repo)
+    assert ok, text
+    record = S.outcome_store_trusted_load(repo)[outcome_intent_id('demo stats')]
+    record = record.to_dict() if hasattr(record, 'to_dict') else record.get('record', record)
+    assert record['kind'] == fields[0].split(': ')[1] and record['do'] == [fields[1].split(': ')[1]]
 
 
 def test_refresh_nothing_skips(repo):
@@ -546,7 +557,7 @@ def test_block_reason_and_once_only(repo):
         session='continuous-card1')
     reason = D.outcome_draft_block(root=repo, session='continuous-card1')
     assert 'block task' in reason and 'cct find --note' in reason
-    assert 'skip' in reason and 'then stop' in reason
+    assert 'skip' in reason and 'Never solved' in reason
     assert D.outcome_draft_block(root=repo, session='continuous-card1') == ''
     assert D.outcome_draft_block(root=repo, session='orchestrator-uuid') == ''   # never the orchestrator's
 

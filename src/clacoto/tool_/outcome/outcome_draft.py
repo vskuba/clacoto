@@ -242,14 +242,14 @@ def outcome_draft_show(root=None, session='') -> list:
 
 
 def outcome_draft_block(root=None, session='') -> str:
-    """The Stop hook's block reason: the unconfirmed-draft lines plus the confirm/skip instruction.
+    """The Stop hook's block reason: the unconfirmed-draft lines plus the answers without a tool.
 
     Search: outcome draft block reason, the Stop gate confirm prompt, note or skip instruction.
 
     A Stop hook's `systemMessage` reaches the human only; the agent needs a `decision: block` reason
     to close the confirmation loop (design §8.3). This builds that reason from `outcome_draft_show`
     (which marks the drafts shown — once per draft): at most three lines, each with its exact
-    `--note` command, then the instruction to confirm or correct each in one line, or answer `skip`.
+    `--note` command, then one line with the answers for a need solved without a tool or never solved (`skip`).
     Empty — nothing to confirm, the hook releases the turn.
 
     Args:
@@ -281,16 +281,14 @@ def outcome_draft_block_format(lines) -> str:
     if not lines:
         return ''
     return '\n'.join([
-        'Search memory: unconfirmed outcome draft(s) — the search did not settle what solved it.',
         *lines,
-        '',
-        'Confirm or correct each in one line with its command above, or answer `skip` — then stop.',
-        'To dismiss a draft without trusting it: cct find --note "<query>" skip',
+        'No tool: "Kind: own-code" (or shell, web, subagent) "Do: <file or command>". '
+        'Never solved: `skip` in place of the fields.',
     ])
 
 
 def outcome_draft_widget(payload: dict) -> 'Widget':
-    """The Stop hook's draft block as the three-line message: `SEARCH MEMORY [CONFIRM] "<query>"`.
+    """The Stop hook's draft block as the three-line message: `SEARCH MEMORY [WHICH TOOL?] "<query>"`.
 
     Search: outcome draft widget, three-line message, draft block look
 
@@ -308,11 +306,11 @@ def outcome_draft_widget(payload: dict) -> 'Widget':
     lines = [str(one) for one in (payload.get('lines') or [])]
     if payload.get('silent') or not lines:
         return Widget(state='silent', parts=())
-    found = re.match(r'^Memory draft \(unconfirmed\): "([^"]+)"', lines[0])
+    found = re.match(r'^(?:Which tool solved|Memory draft \(unconfirmed\):) "([^"]+)"', lines[0])  # and the older records
     subject = found.group(1) if found else lines[0]
-    return widget_message('SEARCH MEMORY', 'CONFIRM', 'warn', subject,
-                          'it is not clear what solved this search',
-                          'cct find --note "…" "Outcome: …"', state='draft')
+    return widget_message('SEARCH MEMORY', 'WHICH TOOL?', 'warn', subject,
+                          'Which tool solved it? Name the tool, or "own code" if you wrote it yourself.',
+                          'cct find --note "…" "Kind: tool" "Do: cct …"', state='draft')
 
 
 def outcome_draft_block_payload_format(payload: dict) -> str:
@@ -577,13 +575,15 @@ def _outcome_draft_show_line(state: dict) -> str:
     shown = query if len(query) <= 60 else query[:59] + '…'
     note = f'Outcome: {phrase}' if phrase else 'Outcome: ...'
     command = f'cct find --note {shlex.quote(query)} {shlex.quote(note)}'
-    return f'Memory draft (unconfirmed): "{shown}" → {kind}. Confirm: {command}'
+    did = str((record.get('do') or [''])[0]) or phrase
+    return (f'Which tool solved "{shown}"? Probably: {did} ({kind}). If so:\n  {command}\n'
+            'Another tool: "Kind: tool" "Do: cct <tool>" in place of the last field.')
 
 
 def _outcome_draft_ask_line(query: str, ran: list) -> str:
     """The question about a search whose tool is not known: what ran, and the command that answers."""
     import shlex
     shown = query if len(query) <= 60 else query[:59] + '…'
-    command = (f'cct find --note {shlex.quote(query)} "Outcome: <what did it>" "Kind: tool | other-tool | '
-               'own-code | shell | web | subagent" "Do: <the command>"')
-    return f'Memory draft (unconfirmed): "{shown}" → what did it? Ran: {", ".join(ran) or "—"}. Answer: {command}'
+    after = f' Ran after the search: {", ".join(ran)}.' if ran else ''
+    return (f'Which tool solved "{shown}"?{after} Name it:\n'
+            f'  cct find --note {shlex.quote(query)} "Kind: tool" "Do: cct <tool>"')

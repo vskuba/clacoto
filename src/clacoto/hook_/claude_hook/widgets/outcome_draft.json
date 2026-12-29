@@ -1,14 +1,12 @@
 {
-  "about": "The outcome of a search waits for a confirmation",
+  "about": "A search ended and nobody said which tool solved the need",
   "lines": [
-    "Memory draft (unconfirmed): \"take a page screenshot\" \u2192 create. Confirm: cct find --note 'take a page screenshot' 'Outcome: capture a page screenshot'"
+    "Which tool solved \"take a page screenshot\"? Ran after the search: browser_.web_shot. Name it:\n  cct find --note 'take a page screenshot' \"Kind: tool\" \"Do: cct <tool>\""
   ],
   "color": true,
   "prompt": [
-    "Search memory: unconfirmed outcome draft(s) \u2014 the search did not settle what solved it.",
-    "Memory draft (unconfirmed): <drafts>",
-    "",
-    "Confirm or correct each in one line with its command above, or answer `skip` \u2014 then stop.",
-    "To dismiss a draft without trusting it: cct find --note \"<query>\" skip"
+    "Which tool solved \"<query>\"? Ran after the search: <tools>. Name it:",
+    "  cct find --note <query> \"Kind: tool\" \"Do: cct <tool>\"",
+    "No tool: \"Kind: own-code\" (or shell, web, subagent) \"Do: <file or command>\". Never solved: `skip` in place of the fields."
   ]
 }

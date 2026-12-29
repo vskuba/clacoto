@@ -232,7 +232,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome
 page          d7a946b1
 outcome       fb37dc95
 outcome_base  940ccb80
-outcome_draft 7c6d8596
+outcome_draft 71519874
 outcome_match 9b2bfcb6
 outcome_store f7683933
 tool_find_memory 009a4e5c

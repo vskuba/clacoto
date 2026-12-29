@@ -7,9 +7,9 @@ Documentation: claude_hook_outcome
 A Stop hook's `systemMessage` reaches the HUMAN only — the agent never sees it, so a show cannot
 close the confirmation loop (design §8.3, "asked to the agent"). This is a GATE: with new
 unconfirmed drafts it answers `{'decision': 'block', 'reason': ...}` — Claude Code hands the reason
-to the agent as an instruction of what to finish. The reason carries at most three draft lines, each
-with its exact `cct find --note "<query>" "<Field>: ..."` command, and the closing instruction:
-confirm or correct each in one line, or answer `skip` — then stop.
+to the agent as an instruction of what to finish. It asks one direct question, which tool solved the
+need, at most three needs at once, each with its exact `cct find --note` command; `skip` is offered
+only for a need nobody solved.
 
 Silent (the turn ends) when:
 * `stop_hook_active` — a Stop already in a hook loop, so the hook can never re-trigger itself; an answer
@@ -64,8 +64,7 @@ def claude_hook_outcome(event: dict) -> dict:
     from clacoto.hook_.claude_hook.claude_hook_answer import claude_hook_answer
     payload = {'lines': lines}
     clacoto_hook_widgets_stage(__name__, payload, outcome_draft_widget(payload).state)
-    return claude_hook_answer('Stop', outcome_draft_widget(payload), reason,
-                                   details='\n'.join(str(one) for one in lines))
+    return claude_hook_answer('Stop', outcome_draft_widget(payload), reason)
 
 
 def _outcome_hook_skip_word(event: dict) -> None:

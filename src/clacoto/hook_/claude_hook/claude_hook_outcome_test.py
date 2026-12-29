@@ -44,7 +44,8 @@ def test_block_shape_then_once_only(project):
     assert answer['decision'] == 'block'
     assert 'SEARCH MEMORY' in answer['reason'] and QUERY in answer['reason']
     assert 'cct find --note' in answer['additionalContext']
-    assert 'skip' in answer['additionalContext'] and 'then stop' in answer['additionalContext']
+    assert '[WHICH TOOL?]' in answer['reason'] and len(answer['reason'].splitlines()) == 3
+    assert 'Which tool solved' in answer['additionalContext'] and '`skip`' in answer['additionalContext']
     assert 'systemMessage' not in answer                     # the agent must see it, not the human only
     assert hook.claude_hook_outcome(_event(project)) == {}
 

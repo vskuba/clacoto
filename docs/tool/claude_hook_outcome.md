@@ -38,16 +38,16 @@ returns `{}`: a hook that cannot read never holds the turn.
 
 ### 3.2 What the refusal prints
 
-The reason starts:
+It asks at most three questions (`OUTCOME_DRAFT_SHOW_MAX`), each with the exact command that answers it:
 
-`Search memory: unconfirmed outcome draft(s) — the search did not settle what solved it.`
+```
+Which tool solved "<query>"? Ran after the search: <tools>. Name it:
+  cct find --note '<query>' "Kind: tool" "Do: cct <tool>"
+No tool: "Kind: own-code" (or shell, web, subagent) "Do: <file or command>". Never solved: `skip` in place of the fields.
+```
 
-It then prints at most three draft lines (`OUTCOME_DRAFT_SHOW_MAX`). Each line carries the
-exact command shape `cct find --note "<query>" "<Field>: ..."`. The reason ends:
-
-`Confirm or correct each in one line with its command above, or answer \`skip\` — then stop.`
-
-`To dismiss a draft without trusting it: cct find --note "<query>" skip`
+When the draft already holds a guess, the question names it (`Probably: <command> (<kind>). If so:`) and the
+command only confirms it.
 
 A trusted intent, a `tool` draft, a draft already shown, and a session-less legacy retro
 draft are not offered. The hook stages the `draft` widget state for the recorded input and
@@ -66,6 +66,6 @@ returns `{'decision': 'block', 'reason': reason}`.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1d6187cf
-claude_hook_outcome a90ac421
+page          f389893c
+claude_hook_outcome 7a772aac
 -->
