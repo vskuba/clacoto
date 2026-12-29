@@ -117,7 +117,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 54  # 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_MODEL_VERSION = 55  # 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -687,6 +687,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     events = [e for e in events
               if e.get('kind') != 'find'
               or not _tool_stats_find_noise(e, recipes_path, root, aliases, real_projects)]
+    _tool_stats_offered_fill(events, journal)
     # The outcome of each surviving find (read-only): what solved the task next in the session.
     outcome_map = tool_find_outcome_collect(events, since=since_ts, cache_path=outcome_cache_path)
     # The merged show stream (model 18): the flag-carrying `find.show` keys the journal pass will
@@ -2019,6 +2020,9 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
 
 
 # cwd → project resolution cache: many records share a cwd; git is asked once per folder.
+# A search shows its tools at once: three rows in the terminal, written within the same minute.
+TOOL_STATS_OFFERED_ROWS = 3
+TOOL_STATS_OFFERED_WINDOW_S = 60
 # The packages of the ecosystem that are neither the layer nor a plugin: their own tab `Package`.
 _TOOL_STATS_PACKAGE_RE = re.compile(r'lekalo14(_\w+)?(\.|$)')
 
@@ -2173,6 +2177,36 @@ def _tool_stats_exit_contracts(catalog: list, root: str = '') -> dict:
     except Exception:  # noqa: BLE001 — a project without a floor keeps the default contract
         pass
     return contracts
+
+
+def _tool_stats_offered_fill(events: list, journal: list) -> None:
+    """Give every search the tools the agent was shown for it: `offered` = [{name, tool, percent}].
+
+    Search: percents of offered tools per search, join shown choices to a search, search confidence rows.
+
+    The percents live in the show record (`find.show`), one list per step; a search finds its own by
+    the words of the step and the nearest moment within `TOOL_STATS_OFFERED_WINDOW_S`.
+    """
+    shown: dict = {}
+    for record in journal:
+        if record.get('kind') != 'find.show':
+            continue
+        payload = record.get('payload') or {}
+        for step in payload.get('steps') or [payload]:
+            rows = [{'name': str(one.get('name') or ''), 'tool': str(one.get('tool') or ''),
+                     'percent': round(float(one['confidence']), 1)}
+                    for one in step.get('choices') or [] if one.get('confidence') is not None]
+            if rows:
+                shown.setdefault(_tool_stats_norm(step.get('text') or payload.get('query')), []).append(
+                    (float(record.get('t') or 0), rows[:TOOL_STATS_OFFERED_ROWS]))
+    for event in events:
+        if event.get('kind') != 'find':
+            continue
+        moment = float(event.get('t') or 0)
+        near = min(shown.get(_tool_stats_norm(event.get('query')), ()),
+                   key=lambda one: abs(one[0] - moment), default=None)
+        if near and abs(near[0] - moment) <= TOOL_STATS_OFFERED_WINDOW_S:
+            event['offered'] = near[1]
 
 
 def _tool_stats_project_tools() -> dict | None:

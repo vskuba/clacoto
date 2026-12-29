@@ -2383,6 +2383,26 @@ def test_a_project_tool_lies_in_a_project():
                      'lekalo14.kinds': 'package', 'lekalo14_analyzer.scan_py': 'package'}
 
 
+def test_a_search_carries_the_tools_it_offered_with_their_percents(tmp_path):
+    """The percents of the show record join the search of the same words and the same minute."""
+    def step(words, percent):
+        return {'text': words, 'choices': [{'name': 'web_shot', 'tool': 'clacoto_tools.web_.web_shot',
+                                            'confidence': percent, 'weight': 9}] * 4}
+
+    def show(t, *steps):
+        return {'v': 1, 't': t, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+                'cwd': str(tmp_path / 'proj'), 'payload': {'query': 'both steps', 'steps': list(steps)}}
+
+    journal = _write(tmp_path, 'shows.jsonl', [
+        show(NOW - 3600, step('Tool statistics', 64.66), step('another step', 12)),
+        show(NOW - 600, step('tool statistics', 99))])
+    items = next(s for s in _model(tmp_path, journal_path=journal)['sections'] if s['id'] == 'search')['items']
+    offered = {key.split('|')[1]: row.get('offered') for key, row in items['searchlog'].items()}
+    assert offered['tool statistics'] == [
+        {'name': 'web_shot', 'tool': 'clacoto_tools.web_.web_shot', 'percent': 64.7}] * 3
+    assert not offered['no such module xyz']
+
+
 def test_a_project_tool_names_its_repository_without_the_folder_of_the_run(tmp_path):
     """An old run says nothing about its folder: the repository comes from where the tool lies."""
     shop = tmp_path / 'shop'

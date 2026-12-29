@@ -55,6 +55,10 @@ after search, solved without a tool, memory answered, search volume, the outcome
 share, unmet needs, the memory store facts, memory events per day, the learned-outcome list and
 the raw search log.
 
+A search row carries `offered`: up to three tools the agent was shown, each with its percent. The
+percents come from the show record (`find.show`) of the same words within one minute; an older search
+without such a record keeps an empty list.
+
 The learned-outcome rows come from `tool_stats_memory`: it lists trusted records machine-wide,
 read-only, with reads, the exact/similar/draft split and the `redundant` and `relearn` marks.
 The `Fix` and `Forget` controls write to the record's project store. The event counts come from
@@ -292,7 +296,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2fb95774
+page          c2f453af
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d

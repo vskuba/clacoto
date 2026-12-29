@@ -362,7 +362,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 meta.update({'query': label, 'tool': tool,
                              'intent': _intent_of(event.get('query')),
                              'verdict': verdict, 'confidence': confidence,
-                             'project': proj, '_t': t})
+                             'project': proj, '_t': t,
+                             'offered': (event.get('offered') or []) if show_queries else []})
                 if okind == 'used':
                     meta['used_tool'] = outcome['used']
                 elif okind == 'other':
@@ -388,6 +389,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                     day_key = tool_stats_base_day_key(t)
                     if day_key > str(meta.get('last_day') or ''):
                         meta['last_day'] = day_key
+                    if show_queries and event.get('offered'):
+                        meta['offered'] = event['offered']
                     sb['ranking_misses'] = sb.get('ranking_misses', 0) + 1
                     rrow = sb.setdefault('ranking', {}).setdefault(rkey, [0])
                     rrow[0] += 1
