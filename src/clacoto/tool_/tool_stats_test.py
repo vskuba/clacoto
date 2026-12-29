@@ -667,9 +667,9 @@ def test_overview_activity_chart_splits_runs_into_work_kinds():
     chart = next(w for w in next(s for s in _tool_stats_sections()
                                  if s['id'] == 'overview')['widgets'] if w['id'] == 'activity')
     assert [s['label'] for s in chart['series']] == ['Project tools', 'Universal tools',
-                                                     'Plugin tools']
+                                                     'Plugin tools', 'Package tools']
     assert [s['metric'] for s in chart['series']] == ['project_runs', 'layer_runs',
-                                                      'extension_runs']
+                                                      'extension_runs', 'package_runs']
     kinds = [s['kind'] for s in chart['series']]
     assert len(set(kinds)) == len(kinds), kinds      # three lines — three distinct palette steps
     assert chart.get('compare') is True and chart.get('style') == 'stack'
@@ -725,7 +725,7 @@ def test_overview_activity_series_read_per_day_buckets(tmp_path):
     chart = next(w for w in next(s for s in model['sections'] if s['id'] == 'overview')['widgets']
                  if w['id'] == 'activity')
     assert {s['metric'] for s in chart['series']} == {'project_runs', 'layer_runs',
-                                                      'extension_runs'}
+                                                      'extension_runs', 'package_runs'}
     assert metrics['project_runs'] == 1 and metrics['layer_runs'] == 2
     assert metrics.get('extension_runs', 0) == 0
 
@@ -802,7 +802,7 @@ def test_model_tools_table_declares_origin_tabs():
     table = next(w for w in _tool_stats_sections()[1]['widgets'] if w['id'] == 'tools_table')
     tabs = table['tabs']
     assert tabs['key'] == 'origin' and tabs['all'] == 'All tools'
-    assert tabs['order'] == ['layer', 'project', 'extension']
+    assert tabs['order'] == ['layer', 'project', 'extension', 'package']
     assert tabs['labels'] == TOOL_STATS_ORIGIN_LABELS
     # the tab key names a real column of the table (the renderer reads the cell it shows)
     assert any(c.get('key') == tabs['key'] for c in table['columns'])
@@ -816,19 +816,20 @@ def test_tool_origin_reads_from_one_display_map(tmp_path):
     while the STORED value stays `layer`: the item meta, the tab `key`/`order` and the bucket metric
     are journal and model addresses, not prose."""
     assert TOOL_STATS_ORIGIN_LABELS == {'layer': 'Universal', 'project': 'Project',
-                                        'extension': 'Extension'}
+                                        'extension': 'Extension', 'package': 'Package'}
     secs = {s['id']: s for w in () for s in ()} or {s['id']: s for s in _tool_stats_sections()}
     widgets = {w['id']: w for w in secs['tools']['widgets']}
     chart = {s['metric']: s['label'] for s in widgets['runs_day']['series']}
     assert chart['layer_runs'] == TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools'
     table = widgets['tools_table']
     assert table['tabs']['labels'] == TOOL_STATS_ORIGIN_LABELS
-    assert table['tabs']['order'] == ['layer', 'project', 'extension']   # the order is by value
+    assert table['tabs']['order'] == ['layer', 'project', 'extension', 'package']   # the order is by value
     column = next(c for c in table['columns'] if c.get('key') == 'origin')
     assert column['labels'] == TOOL_STATS_ORIGIN_LABELS
     activity = next(w for w in secs['overview']['widgets'] if w['id'] == 'activity')
     assert ([s['label'] for s in activity['series']]
-            == ['Project tools', TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools', 'Plugin tools'])
+            == ['Project tools', TOOL_STATS_ORIGIN_LABELS['layer'] + ' tools', 'Plugin tools',
+                'Package tools'])
     # no widget spec spells the origin word for itself any more
     assert 'Layer' not in json.dumps(_tool_stats_sections())
     # and the data half still carries the stored value
@@ -2244,7 +2245,7 @@ def test_overview_spec_carries_the_redesign_data(tmp_path):
     chart = widgets['activity']
     assert chart.get('compare') and chart.get('style') == 'stack' and chart.get('cap') == 60
     assert {s['metric'] for s in chart['series']} == {'project_runs', 'layer_runs',
-                                                      'extension_runs'}
+                                                      'extension_runs', 'package_runs'}
     table = widgets['proj_table']
     cols = {c['label']: c for c in table['columns']}
     assert cols['Project'].get('status') and cols['Runs per day'].get('spark') == 'runs'
@@ -2369,6 +2370,25 @@ def test_a_universal_tool_is_universal_in_every_environment():
     classify = _tool_stats_origin_resolver(set())
     assert classify('clacoto_tools.web_.web_shot', 'clacoto_tools.web_.web_shot') == 'layer'
     assert classify('acme_.acme_report', 'acme_.acme_report') == 'project'
+
+
+def test_a_project_tool_lies_in_a_project():
+    """With the tools of the projects known, only they are project tools; a foreign module is nobody's."""
+    classify = _tool_stats_origin_resolver(set(), {'acme_.acme_report', 'acme_.deep.acme_map'})
+    found = {name: classify(name, name) for name in (
+        'acme_.acme_report', 'acme_', 'acme_.deep', 'acme_.acme_gone', 'web_.web_shot', 'pytest.main',
+        'lekalo14.kinds', 'lekalo14_analyzer.scan_py')}
+    assert found == {'acme_.acme_report': 'project', 'acme_': 'project', 'acme_.deep': 'project',
+                     'acme_.acme_gone': '', 'web_.web_shot': 'layer', 'pytest.main': '',
+                     'lekalo14.kinds': 'package', 'lekalo14_analyzer.scan_py': 'package'}
+
+
+def test_a_run_of_a_foreign_module_is_not_in_the_report(tmp_path):
+    """The model leaves out a run no project, layer or extension owns; the counts follow."""
+    kept = _model(tmp_path, project_tools={'other_.thing'})
+    left = _model(tmp_path, project_tools={'acme_.acme_report'})
+    counts = [_tool_stats_aggregate(one, 'tools', one['days'])['metrics'] for one in (kept, left)]
+    assert [(one['runs'], one.get('project_runs', 0)) for one in counts] == [(2, 1), (1, 0)]
 
 
 def test_old_and_new_journal_words_give_an_equal_model(tmp_path):

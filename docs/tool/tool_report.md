@@ -8,6 +8,8 @@
 The base reads `usage.jsonl` (searches and launches), `recipes.jsonl` (the find show journal; the
 file name is historical), `missing.jsonl`, the unified event journal (`tool.run`, `tool.find`,
 `find.show`, hooks, deploy) and the real `.recipe/*.jsonl` stores of known project roots, read-only.
+A run is counted only when somebody owns the tool: a registered project, the layer, a plugin or a
+package of the ecosystem (`project_tools` of `tool_stats_model` names the projects' tools).
 The usage stream is deduped by `tool_usage_load`; the show journal and the unified `find.show` are
 merged for the search counts. The machine-wide refresh (`--refresh`, `record_coverage`) also syncs the machine facts
 (OOM kills, disk trouble, service failures) from the system journal into the unified journal
@@ -228,9 +230,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e0b19a17
+page          f1a493f3
 tool_stable_test_clock 48b296a7
-tool_stats    12c7c92a
+tool_stats    683ef379
 tool_stats_changes bec162a6
 tool_stats_tokens 02af7c97
 -->

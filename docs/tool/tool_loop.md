@@ -44,9 +44,10 @@ so the loop carries no escape sequences of its own.
 `tool_loop_drill` proves the whole chain in a throwaway project: `run` makes a fresh git project
 with the layer laid out, runs `--sessions` headless sessions of the same need and prints a step
 table; `split` exercises a need with explicit atomic steps and agent-work steps. `--keep` leaves
-the project, `--json` prints the report, `--claude` uses a stub for a dry run. The drill marker is
+the project (nobody sits there to press Yes, so its sessions get the search, file edits and `python`
+allowed by name), `--json` prints the report, `--claude` uses a stub for a dry run. The drill marker is
 `.clacoto/drill.json` and `CLACOTO_DRILL=1`; the drill project carries its own settings file, so
-the machine's settings are not edited.
+the machine's settings are not edited, and its own project registry, so no page ever lists it.
 
 `tool_loop_worker` is the detached worker entry. It builds the project's verdict, stores it
 atomically with its timestamp and releases the project lock; a build failure stores an error
@@ -106,10 +107,10 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_loop_drill_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          0bbc2152
+page          9591a6d0
 tool_loop_answer 99c72976
 tool_loop_creation 21c48856
-tool_loop_drill 1fb04f8a
+tool_loop_drill 9e0cf5d8
 tool_loop_universal fa1542a7
 tool_loop_verdict 23b94bbf
 tool_loop_worker bc595342

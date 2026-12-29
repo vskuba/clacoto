@@ -24,7 +24,7 @@ would take every place of a single shared list. The model is multilingual (XLM-R
 languages including Russian), so a Russian query is encoded directly; the semantic path needs no
 ru→en dictionary. The top-up is optional: no dependencies or model, or a load failure, skips the
 block after the encoder's bounded wait, with one stderr line per process saying the answer is
-lexical-only.
+lexical-only and why: the libraries are not installed, or the service did not answer in time.
 
 The model is the Hugging Face snapshot `gpahal/bge-m3-onnx-int8` (~560 MB), looked up at
 `~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`. Clacoto does not download it; install
@@ -105,7 +105,7 @@ The encoder is optional: without its dependencies or model, the search stays lex
 never reorders the lexical findings, and a disk fault in the cache is silent.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          3779c57b
+page          643784d1
 tool_find_semantic 4b1494e7
 tool_find_semantic_measure 838c2847
 tool_semantic_encoder 7e0a0260

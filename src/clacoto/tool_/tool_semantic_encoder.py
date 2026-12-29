@@ -455,8 +455,10 @@ def _encode_service(texts: list) -> list | None:
         if clacoto_model_guard_active():
             return None  # a test never spawns the service — the fake socket or the fallback answers
         if not tool_semantic_encoder_service_start():
-            _ENCODER_MISS_NOTE = (f'encoder service did not answer within {_service_wait():g} s — '
-                                  'showing lexical results only')
+            why = (f'encoder service did not answer within {_service_wait():g} s'
+                   if _service_python() else
+                   'the libraries onnxruntime and tokenizers are not installed in the plugin environment')
+            _ENCODER_MISS_NOTE = f'{why} — showing lexical results only'
             return None
     vectors = []
     for start in range(0, len(texts), TOOL_SEMANTIC_SERVICE_BATCH):

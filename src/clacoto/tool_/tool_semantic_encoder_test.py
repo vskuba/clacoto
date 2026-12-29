@@ -97,6 +97,17 @@ def test_missing_service_gives_up_within_the_bounded_wait_and_says_so(monkeypatc
     assert 'did not answer' in note and 'lexical' in note
 
 
+def test_missing_libraries_are_named_not_the_wait(monkeypatch, tmp_path):
+    """No interpreter has the model libraries: the note names them, not a service that was slow."""
+    monkeypatch.setenv(svc.TOOL_SEMANTIC_SERVICE_SOCK_ENV, str(tmp_path / 'absent.sock'))
+    monkeypatch.setattr(guard, 'clacoto_model_guard_active', lambda: False)
+    monkeypatch.setattr(svc, '_service_python', lambda: None)
+    monkeypatch.setattr(svc, '_deps_importable', lambda: False)
+    assert svc.tool_semantic_encoder_encode(['a query']) is None
+    note = svc.tool_semantic_encoder_miss_note()
+    assert 'onnxruntime' in note and 'did not answer' not in note and 'lexical' in note
+
+
 def test_default_service_wait_is_short(monkeypatch):
     """The default wait stays a short bound: an absent service cannot stall a find for half a minute."""
     monkeypatch.delenv(svc.TOOL_SEMANTIC_SERVICE_WAIT_ENV, raising=False)

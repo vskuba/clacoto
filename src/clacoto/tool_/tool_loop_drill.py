@@ -101,7 +101,7 @@ TOOL_LOOP_DRILL_LABEL_PREFIX = 'drill-'
 TOOL_LOOP_DRILL_STORE_ENV = ('TOOL_USAGE_FILE', 'CLACOTO_JOURNAL_FILE', 'CLACOTO_JOURNAL_DIR',
                              'TOOL_MISSING_FILE', 'TOOL_FIND_JOURNAL_FILE',
                              'TOOL_USAGE_DECISIONS_STATE', 'TOOL_USAGE_DECISIONS_PENDING',
-                             'CLACOTO_SETTINGS_FILE')
+                             'CLACOTO_SETTINGS_FILE', 'CLACOTO_PROJECTS_FILE')
 # The extra redirect the harness uses for ITSELF only: the nudge's throttle state
 # (`~/.cache/clacoto/usage/loop-asks.json`) has no knob of its own and resolves through HOME, so
 # the in-process verdict probe runs under a private home. A child session never gets it — Claude
@@ -133,7 +133,8 @@ TOOL_LOOP_DRILL_MACHINE_STORES = (
     ('CLACOTO_JOURNAL_FILE', '.cache/clacoto/journal/events.jsonl'),
     ('TOOL_USAGE_FILE', '.cache/tool_usage/usage.jsonl'),
     ('TOOL_MISSING_FILE', '.cache/tool_usage/missing.jsonl'),
-    ('TOOL_FIND_JOURNAL_FILE', '.cache/claude_recipe_show/recipes.jsonl'))
+    ('TOOL_FIND_JOURNAL_FILE', '.cache/claude_recipe_show/recipes.jsonl'),
+    ('CLACOTO_PROJECTS_FILE', '.cache/claude_recipe_show/projects.json'))
 # The creation thresholds the drill asks for: three misses, two sessions, and no spread in days
 # demanded. `loop.create_min_days` cannot be stored below 1 (the row's bounds are 1..1000, and an
 # out-of-bounds stored value falls back to the default 2), so the drill stores the floor 1 — a
@@ -147,6 +148,12 @@ TOOL_LOOP_DRILL_ASK_EVERY = 1
 TOOL_LOOP_DRILL_DAILY_MAX = 20
 # How many sessions the drill runs by default (the audit's maturity floor is 3 occurrences).
 TOOL_LOOP_DRILL_SESSIONS_DEFAULT = 3
+# Nobody sits at a headless session to press Yes: what a drill session does (search, write the tool,
+# run its test) is allowed by name, or the first refused `cct find` breaks the chain on its own.
+TOOL_LOOP_DRILL_ALLOW = ('--permission-mode', 'acceptEdits', '--allowedTools',
+                         ','.join(['Read', 'Write', 'Edit', 'Skill'] + [
+                             f'Bash({word}:*)' for word in (
+                                 'cct', 'cd', 'python', 'python3', 'pytest', 'ls', 'cat', 'mkdir')]))
 # Seconds one headless session is allowed before the harness calls it dead.
 TOOL_LOOP_DRILL_SESSION_TIMEOUT = 900
 # The scaffold files `init` lays out: none of them is a tool the loop created.
@@ -201,7 +208,7 @@ def tool_loop_drill_paths(root) -> dict:
 
     Returns:
         dict: `{'root', 'journal', 'usage', 'missing', 'find', 'state', 'pending', 'settings',
-        'home', 'marker', 'report'}` — paths as strings; `home` is the private home the harness
+        'projects', 'home', 'marker', 'report'}` — paths as strings; `home` is the private home the harness
         uses for its own verdict probe (the nudge's throttle state has no path knob).
     """
     root = Path(root)
@@ -218,6 +225,7 @@ def tool_loop_drill_paths(root) -> dict:
             'pending': str(usage_dir / 'pending.json'),
             'signals': str(usage_dir / 'retro-signals.jsonl'),
             'settings': str(root / '.clacoto' / 'settings.json'),
+            'projects': str(journal_dir / 'projects.json'),
             'marker': str(root / TOOL_LOOP_DRILL_MARKER),
             'report': str(root / '.clacoto' / 'drill-report.json'),
             'home': str(home)}
@@ -254,6 +262,7 @@ def tool_loop_drill_env(root, name: str = '', login_auth: bool = False) -> dict:
         'TOOL_USAGE_DECISIONS_STATE': paths['state'],
         'TOOL_USAGE_DECISIONS_PENDING': paths['pending'],
         'CLACOTO_SETTINGS_FILE': paths['settings'],
+        'CLACOTO_PROJECTS_FILE': paths['projects'],     # a drill is no project of the machine
         # The drill must not be read as a probe. `DSH_SHELL=1` in the environment of whoever starts
         # the drill (a card shell, a CI job) would mark every record of the drill synthetic — and
         # the Stop hook releases silently on a synthetic session, which is the very link under test.
@@ -430,13 +439,12 @@ def tool_loop_drill_runner(claude: str = 'claude', timeout: int = TOOL_LOOP_DRIL
         merged = {key: value for key, value in {**os.environ, **env}.items()
                   if value is not None}
         merged['CLAUDE_CODE_SESSION_ID'] = session_id
+        head = [*argv_head, '-p', prompt, '--output-format', 'json', *TOOL_LOOP_DRILL_ALLOW]
         if resume:
-            attempts = [*argv_head, '-p', prompt, '--output-format', 'json',
-                        '--resume', session_id]
+            attempts = [*head, '--resume', session_id]
         else:
-            attempts = [*argv_head, '-p', prompt, '--output-format', 'json',
-                        '--session-id', session_id]
-        fallback = [*argv_head, '-p', prompt, '--output-format', 'json']
+            attempts = [*head, '--session-id', session_id]
+        fallback = head
         last = {'rc': 127, 'session_id': session_id, 'stdout': '', 'error': 'claude not started'}
         for argv in (attempts, fallback):
             try:

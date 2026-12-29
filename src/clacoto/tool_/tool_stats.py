@@ -38,6 +38,7 @@ Documentation: tool_report
 import argparse
 import contextlib
 import bisect
+import importlib.util
 import json
 import math
 import os
@@ -116,7 +117,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 53  # 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_MODEL_VERSION = 54  # 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -535,7 +536,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      show_queries: bool = True, journal_path: str = '',
                      tokens_cache_path: str = '', outcome_cache_path: str = '',
                      time_cache_path: str = '', record_coverage: bool = False,
-                     roster: list | None = None) -> dict:
+                     roster: list | None = None, project_tools: set | None = None) -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -575,6 +576,9 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             system journal into the unified journal; default False — the model is a pure read.
             Only the machine-wide refresh (`cct stats --refresh`, the hourly self-refresh) turns
             it on; a filtered read never writes.
+        project_tools: the names of the tools that lie in the registered projects; a run of
+            nobody's tool (a module of some installed package) is then left out. None on the
+            machine reads the registry; None in a test keeps every run.
         roster: [(key, absolute file, origin)] — the tool files the born/changed roster pass
             trims by the git window (data bug 3: born-but-never-run tools join the Tools item map
             with 0 runs). Empty — no roster; a test passes its own pairs. Default None — built
@@ -666,7 +670,12 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     items = {s['id']: {} for s in sections}
     tokens_data: dict = {}      # the transcript-token feed: no page, the terminal line reads it
     tokens_items: dict = {}
-    origin = _tool_stats_origin_resolver(modules)
+    if project_tools is None and machine_catalog:
+        project_tools = _tool_stats_project_tools()
+    origin = _tool_stats_origin_resolver(modules, project_tools)
+    # A run no floor owns (`python -m <a module of an installed package>`) is no tool at all.
+    events = [e for e in events if e.get('kind') != 'run'
+              or origin(str(e.get('name') or ''), tool_usage_name_key(str(e.get('name') or '')))]
     exit_crash_codes = _tool_stats_exit_contracts(catalog, root)
     aliases = _tool_stats_session_aliases(events, recipes, journal, root)
     # Synthetic searches: the search machinery's own bench/probe records carry a module label
@@ -2007,8 +2016,12 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
 
 
 # cwd → project resolution cache: many records share a cwd; git is asked once per folder.
-def _tool_stats_origin_resolver(modules: set):
-    """A run-name classifier: 'layer' | 'project' | 'extension' — built once per model.
+# The packages of the ecosystem that are neither the layer nor a plugin: their own tab `Package`.
+_TOOL_STATS_PACKAGE_RE = re.compile(r'lekalo14(_\w+)?(\.|$)')
+
+
+def _tool_stats_origin_resolver(modules: set, project_tools: set | None = None):
+    """A run-name classifier: 'layer' | 'project' | 'extension' | 'package', '' for nobody's — built once per model.
 
     Search: tool origin layer project extension, classify run origin, extension tool namespaces.
 
@@ -2026,8 +2039,10 @@ def _tool_stats_origin_resolver(modules: set):
     extension point (`console_scripts`, `clacoto_extensions_cli_names` — the plugin's entry
     often lives outside every venv and registry bin listing, the stats gap of 20.12), or an
     executable shim in an installed extension plugin's `bin/` (or the base checkout's `bin/`).
-    Everything else is a project tool. The
-    base names no extension: the namespaces come from the discovered registrations only.
+    With `project_tools` a project tool is one of these names (or their folder, `logs_`); a bare
+    name of the universal package is a layer tool, a module of the pattern package `lekalo14` is a
+    package tool, and what nobody owns answers ''. Without the
+    set everything else is a project tool. The base names no extension: the namespaces come from the discovered registrations only.
     Failure-soft: a discovery problem degrades to the layer/project split.
     """
     layer_modules = set()
@@ -2065,6 +2080,12 @@ def _tool_stats_origin_resolver(modules: set):
     except Exception:  # noqa: BLE001 — a wheel has no checkout bin; the split still works
         pass
 
+    project_names, universal_modules = set(project_tools or ()), set()
+    project_names.update(name.rsplit('.', depth)[0] for name in project_tools or ()
+                         for depth in range(1, name.count('.') + 1))
+    if project_tools is not None:
+        universal_modules = _tool_stats_universal_modules()
+
     def classify(raw: str, key: str) -> str:
         if raw.startswith((TOOL_USAGE_LAYER_PREFIX, _TOOL_STATS_UNIVERSAL_PREFIX)):
             return 'layer'
@@ -2080,7 +2101,11 @@ def _tool_stats_origin_resolver(modules: set):
                 return 'extension'
             if key in base_bins:
                 return 'layer'
-        return 'project'
+        if project_tools is None or key in project_names:
+            return 'project'
+        if key in universal_modules:
+            return 'layer'
+        return 'package' if _TOOL_STATS_PACKAGE_RE.match(key) else ''
 
     return classify
 
@@ -2145,6 +2170,34 @@ def _tool_stats_exit_contracts(catalog: list, root: str = '') -> dict:
     except Exception:  # noqa: BLE001 — a project without a floor keeps the default contract
         pass
     return contracts
+
+
+def _tool_stats_project_tools() -> set | None:
+    """The names of the tools that lie in the registered projects; None when no project is known.
+
+    Search: project tool names from registry, which runs are project tools, tools of registered projects.
+    """
+    names = set()
+    for row in _tool_stats_project_roots():
+        try:
+            names.update(tool_usage_name_key(tool_catalog_module_name(str(one['where'])))
+                         for one in tool_catalog(os.path.join(row['root'], '.clacoto', 'tools')) or []
+                         if one.get('where'))
+        except Exception:  # noqa: BLE001 — one unreadable project must not drop the report
+            pass
+    return names or None
+
+
+def _tool_stats_universal_modules() -> set:
+    """The bare module names of the installed universal tools package (`web_.web_shot`).
+
+    Search: universal tools module names, bare run name of a universal tool.
+    """
+    try:
+        root = Path(importlib.util.find_spec('clacoto_tools').origin).parent
+        return {'.'.join(path.relative_to(root).with_suffix('').parts) for path in root.rglob('*.py')}
+    except Exception:  # noqa: BLE001 — origin is a label; a missing package must not drop the report
+        return set()
 
 
 def _tool_stats_roster_files(catalog: list) -> list:

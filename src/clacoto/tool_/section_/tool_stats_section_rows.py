@@ -296,7 +296,8 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 bucket['runs'] = bucket.get('runs', 0) + 1
                 bucket['failures'] = bucket.get('failures', 0) + fail
                 bucket['nonzero_exits'] = bucket.get('nonzero_exits', 0) + nonzero
-                metric = {'layer': 'layer_runs', 'extension': 'extension_runs'}.get(side, 'project_runs')
+                metric = {'layer': 'layer_runs', 'extension': 'extension_runs',
+                          'package': 'package_runs'}.get(side, 'project_runs')
                 bucket[metric] = bucket.get(metric, 0) + 1
             row = tb.setdefault('tools', {}).setdefault(key, [0, 0, 0])
             row[0] += 1

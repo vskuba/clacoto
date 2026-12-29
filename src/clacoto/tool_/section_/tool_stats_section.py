@@ -15,7 +15,8 @@ _TILE_PLACE = {'fit': True}
 # display word changes, and it comes from this one map: the Tools origin bar legend, the All-tools
 # table tabs (`tabs.labels`), the table's Origin column (a column's `labels` map, drawn by the
 # renderer) and the Overview activity series.
-TOOL_STATS_ORIGIN_LABELS = {'layer': 'Universal', 'project': 'Project', 'extension': 'Extension'}
+TOOL_STATS_ORIGIN_LABELS = {'layer': 'Universal', 'project': 'Project', 'extension': 'Extension',
+                            'package': 'Package'}
 
 # The ONE failing-tool rule (the Tools redesign §3a, owner 20.12): the page's Red/Amber/Watch
 # groups, this page's verdict, the sidebar dot and the Overview "Failing tool" flag all read the

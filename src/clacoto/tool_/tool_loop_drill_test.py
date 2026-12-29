@@ -103,12 +103,14 @@ def test_drill_records_stay_out_of_the_machine_stores(tmp_path, monkeypatch):
     journal = machine / 'events.jsonl'
     monkeypatch.setenv('TOOL_USAGE_FILE', str(usage))
     monkeypatch.setenv('CLACOTO_JOURNAL_FILE', str(journal))
+    projects = machine / 'projects.json'
+    monkeypatch.setenv('CLACOTO_PROJECTS_FILE', str(projects))
     report = _run(tmp_path, _chain_sessions(create_tool=True, journal_verdict=True,
                                            final_finds_tool=True), keep=True)
     assert report['passed'] is True
     isolation = next(one for one in report['steps'] if one['id'] == 'isolation')
     assert isolation['status'] == 'pass', isolation['detail']
-    assert not usage.exists() and not journal.exists()
+    assert not usage.exists() and not journal.exists() and not projects.exists()
     root = Path(report['root'])
     drill_journal = root / '.clacoto' / 'journal' / 'events.jsonl'
     rows = [json.loads(line) for line in drill_journal.read_text(encoding='utf-8').splitlines()]
@@ -192,6 +194,9 @@ def test_default_runner_starts_the_executable_once_per_session(tmp_path):
         assert '-p' in call['argv'] and '--output-format' in call['argv']
         assert call['argv'][call['argv'].index('--output-format') + 1] == 'json'
         assert '--session-id' in call['argv']
+        allowed = call['argv'][call['argv'].index('--allowedTools') + 1].split(',')
+        assert {'Bash(cct:*)', 'Bash(python:*)', 'Write', 'Edit'} <= set(allowed)
+        assert call['argv'][call['argv'].index('--permission-mode') + 1] == 'acceptEdits'
         assert call['env']['CLACOTO_DRILL'] == '1'
         assert Path(call['env']['TOOL_USAGE_FILE']).is_relative_to(Path(report['root']))
         assert call['env']['CLAUDE_CODE_SESSION_ID']

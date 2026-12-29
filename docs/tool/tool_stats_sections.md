@@ -36,6 +36,11 @@ share of the session span, reading only the four `message.usage` numbers per ass
 `~/.cache/clacoto/stats-tokens.json`, keyed by device/inode/mtime/size; the outcome classifier
 caches at `~/.cache/clacoto/stats-outcomes.json` with the same key.
 
+Every tool has one origin. `Project`: the file lies in `.clacoto/tools` of a registered project.
+`Universal`: the layer and `clacoto-tools`. `Plugin`: an installed plugin. `Package`: a package of
+the ecosystem that is neither, today `lekalo14` and its analyzer. A run nobody owns (a module of any
+other installed package, a tool that no longer exists) is not a tool and is left out of the counts.
+
 The failing-tool rule is one shared table (`TOOL_STATS_TOOL_FAIL_RULES`): a tool with fewer than
 20 runs never turns red however loud its rate; Watch starts at 20 runs, 3 fails or 40% fails; red
 starts at 20 runs, 20% fails or a 2× failure rise against the previous window. The origin labels
@@ -287,7 +292,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          317c61b2
+page          2fb95774
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
