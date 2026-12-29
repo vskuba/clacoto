@@ -10,5 +10,11 @@
   "name": "browser_capture_shot",
   "ask": false,
   "warnings": [],
-  "color": true
+  "color": true,
+  "prompt": [
+    "<count> project <improvements> ready — improve <name> directly, without asking",
+    "Improve the existing project tool directly — do not ask the user first, and do not create a separate tool for this intent. Extend its tests and Search line, run the probe, commit in the project checkout and report after. Project mode does not improve universal (layer) tools; they follow their own setting. Use this task:",
+    "",
+    "Task: <task>"
+  ]
 }

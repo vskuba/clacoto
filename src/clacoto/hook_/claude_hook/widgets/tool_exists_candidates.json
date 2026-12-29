@@ -16,5 +16,20 @@
   ],
   "find_cmd": "cct find",
   "exec_cmd": "python -m acme.tool_.tool_find_steps",
-  "color": true
+  "color": true,
+  "prompt": [
+    "The write is cancelled by the checkpoint of the common layer — one time only.",
+    "",
+    "Looks like this is already done:",
+    "",
+    "  <marks>",
+    "",
+    "⚠ These are candidates, not a verdict: whether one fits is up to you.",
+    "",
+    "What to do: read the docstring of a fitting candidate in full (half of the",
+    "\"wrong ones\" turn out to be the right ones) and either take it or repeat the write — the second",
+    "attempt passes. Nothing fitting — ask in words:",
+    "    <find_cmd> \"<what you are doing>\"",
+    "    <exec_cmd> \"<step>, then <step>; otherwise <step>\""
+  ]
 }

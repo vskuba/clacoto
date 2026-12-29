@@ -7,5 +7,8 @@
     "/tmp/pytest-of-acme"
   ],
   "scratch": [],
-  "color": true
+  "color": true,
+  "prompt": [
+    "<why>: <paths>. The shared temp roots are one directory for every session on the machine, and their top level holds the live run roots of test sandboxes (`clacoto-tests-sandbox-*`, `pytest-of-*`); sweeping them deletes runs that are not yours — the incident of 19.12: `rm -rf /tmp/clacoto-tests-sandbox-*` killed three concurrent cards. Instead, give the run its own scratch first (`TMPDIR=$(mktemp -d)`), write temp files there, and clean only there. To run the command once anyway, prefix it with CLAUDE_HOOK_SHARED_TMP_PASS=1."
+  ]
 }

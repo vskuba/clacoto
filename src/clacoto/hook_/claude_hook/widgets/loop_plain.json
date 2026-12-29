@@ -18,5 +18,12 @@
   "name": "browser_shot",
   "ask": true,
   "warnings": [],
-  "color": false
+  "color": false,
+  "prompt": [
+    "<count> project <candidates> ready — create a project tool for <name>? yes / later / never",
+    "Ask the user first. On yes, follow the tool-new skill (tool + test + lint + found-check, commit only with the user's consent) and use this task:",
+    "Record the owner's answer: <answer_command>",
+    "",
+    "Task: <task>"
+  ]
 }

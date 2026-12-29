@@ -5,5 +5,16 @@
   "root": "/tmp/acme",
   "report": "\u2717 smoke \u2014 1 findings, of them stop 1\n    stop   tests/test_demo.py: entry point returns None",
   "checked": true,
-  "color": true
+  "color": true,
+  "prompt": [
+    "Deploy held by the hook: stop findings \u2014 <count>.",
+    "(<why>)",
+    "",
+    "<report>",
+    "",
+    "Fix the findings, commit, and check the commit again:",
+    "  cct deploy_.deploy_precheck <root>",
+    "",
+    "If the deploy is urgent and the check must wait \u2014 prefix the deploy command itself with CLAUDE_HOOK_DEPLOY_PASS=1 (on the same segment as the deploy) and tell the human: the hook reads the valve from the command text, a prefix never reaches its environment. Set in the session environment, the variable works too."
+  ]
 }

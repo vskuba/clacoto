@@ -6,5 +6,18 @@
   "find_cmd": "cct find",
   "variant": "foreign",
   "subject": "another machine",
-  "color": true
+  "color": true,
+  "prompt": [
+    "Cancelled by the \"search first\" hook: the move touches <why>, and in the last hour",
+    "the session did not ask the tool search (the CLAUDE.md rule, \"0 searches\").",
+    "",
+    "Ask in words what you do, — and repeat the call:",
+    "    <find_cmd> \"…\"                     # the project and the common layer at once",
+    "    <find_cmd> \"first action\" \"agent: edit the report generator\" \"second action\"",
+    "",
+    "Before searching, split the need into atomic actions yourself — one action per step; mark your own work (editing code, reasoning) as agent work; send the steps in one cct find call.",
+    "",
+    "Found — take the ready one (the docstring whole); not found — write your own, the hook will pass.",
+    "The valve for an extreme case: CLAUDE_HOOK_FIND_FIRST_PASS=1 — in the session environment, or prefixed on the Bash command itself (a Write/Edit call has no command to prefix)."
+  ]
 }

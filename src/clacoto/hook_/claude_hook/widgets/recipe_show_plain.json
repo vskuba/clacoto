@@ -25,5 +25,10 @@
   ],
   "total": 1,
   "color": false,
-  "width": 100
+  "width": 100,
+  "prompt": [
+    "",
+    "TOOL SEARCH  [FOUND]  \"<query>\"",
+    "  <candidates>"
+  ]
 }

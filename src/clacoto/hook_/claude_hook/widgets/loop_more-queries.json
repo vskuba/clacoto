@@ -77,5 +77,11 @@
   "name": "browser_shot",
   "ask": false,
   "warnings": [],
-  "color": true
+  "color": true,
+  "prompt": [
+    "<count> project <candidates> ready — create a project tool for <name> directly, without asking",
+    "Create the project tool directly — do not ask the user first. Follow the tool-new skill (the same tool pattern: tool + test + lint + probe, commit in the project checkout) and report after. Project mode does not create universal (layer) tools; they follow their own setting. Use this task:",
+    "",
+    "Task: <task>"
+  ]
 }

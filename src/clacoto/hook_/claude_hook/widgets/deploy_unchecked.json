@@ -5,5 +5,14 @@
   "root": "/tmp/acme",
   "report": "",
   "checked": false,
-  "color": true
+  "color": true,
+  "prompt": [
+    "Deploy held by the hook: nobody checked this commit.",
+    "(<why>)",
+    "",
+    "Commit all changes and check the commit; the outcome is kept, and the deploy goes through:",
+    "  cct deploy_.deploy_precheck <root>",
+    "",
+    "If the deploy is urgent and the check must wait — prefix the deploy command itself with CLAUDE_HOOK_DEPLOY_PASS=1 (on the same segment as the deploy) and tell the human: the hook reads the valve from the command text, a prefix never reaches its environment. Set in the session environment, the variable works too."
+  ]
 }

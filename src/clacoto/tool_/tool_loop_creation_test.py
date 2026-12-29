@@ -516,6 +516,59 @@ def test_retro_signals_mature_into_a_project_candidate(monkeypatch, tmp_path):
 # ── fix 3: every verdict journaled as `loop.verdict`, plus the checked-and-empty stamp ──
 
 
+def test_every_loop_sample_prompt_matches_the_fired_nudge_text(monkeypatch):
+    """Each loop sample's `prompt` skeletons the agent text of a real nudge of that shape."""
+    from clacoto.tool_ import tool_usage_decisions as D
+    from clacoto.widget_.widget_proof import widget_proof_prompt_matches
+
+    folder = Path(__file__).resolve().parents[1] / 'hook_/claude_hook/widgets'
+    prompts = {stem: json.loads((folder / f'{stem}.json').read_text(encoding='utf-8'))['prompt']
+               for stem in ('loop_ask-create', 'loop_ask-improve', 'loop_auto-create',
+                            'loop_auto-improve', 'loop_more-queries', 'loop_plain',
+                            'loop_with-warning')}
+    assert config_setting_set({'loop.enabled': True, 'loop.quiet_hours': '',
+                               'loop.create_min_occurrences': 3})['ok']
+
+    def _fire(decision, mode, session):
+        _wire(monkeypatch, [decision])
+        monkeypatch.setattr(L, 'tool_usage_decisions_task', D.tool_usage_decisions_task)
+        _create_mode_setting(monkeypatch, mode)
+        answer = L.tool_loop_creation_nudge(_event(session_id=session))
+        assert answer['decision'] == 'block'
+        return answer['additionalContext']
+
+    create = _decision(id='dec-0001', key='browser_shot', title='capture a page screenshot',
+                       occurrences=4, sessions=2, days=2,
+                       suggest={'name': 'browser_shot', 'scope': 'project'})
+    improve = _decision(id='dec-0003', kind='improve_description', key='browser_capture_shot',
+                        title='browser_capture_shot: capture a page screenshot',
+                        improve_from_create=True, improve_tool='browser_capture_shot',
+                        occurrences=4, sessions=2, days=2, suggest={})
+    matched, bad = widget_proof_prompt_matches(prompts['loop_ask-create'],
+                                               _fire(create, 'ask', 's-prompt-ask'))
+    assert matched, bad
+    matched, bad = widget_proof_prompt_matches(prompts['loop_auto-create'],
+                                               _fire(create, 'auto', 's-prompt-auto'))
+    assert matched, bad
+    matched, bad = widget_proof_prompt_matches(prompts['loop_ask-improve'],
+                                               _fire(improve, 'ask', 's-prompt-ask-imp'))
+    assert matched, bad
+    matched, bad = widget_proof_prompt_matches(prompts['loop_auto-improve'],
+                                               _fire(improve, 'auto', 's-prompt-auto-imp'))
+    assert matched, bad
+    assert prompts['loop_plain'] == prompts['loop_ask-create']
+    assert prompts['loop_more-queries'] == prompts['loop_auto-create']
+
+    assert config_setting_set({'loop.create_min_occurrences': 2})['ok']
+    warning = _decision(id='dec-0005', key='browser_shot', title='capture a page screenshot',
+                        occurrences=3, sessions=2, days=2,
+                        suggest={'name': 'browser_shot', 'scope': 'project'})
+    matched, bad = widget_proof_prompt_matches(prompts['loop_with-warning'],
+                                               _fire(warning, 'ask', 's-prompt-warn'))
+    assert matched, bad
+    assert config_setting_set({'loop.create_min_occurrences': 3})['ok']
+
+
 def test_every_silent_path_journals_its_verdict_reason(tmp_path, monkeypatch):
     """Synthetic, quiet hours, disabled, stop-active, none-matured, error: each writes its line.
 
