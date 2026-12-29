@@ -42,9 +42,11 @@ The package needs no `clacoto` core: it is an ordinary library, importable in a 
 never heard of Clacoto. Install it from the repository, pointing pip at the member folder:
 
 ```bash
-uv pip install "clacoto-tools[http,mysql] @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
-#  or: pip install "clacoto-tools[http,mysql] @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
+uv pip install "clacoto-tools[tools] @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
+#  or: pip install "clacoto-tools[tools] @ git+https://github.com/vskuba/clacoto@<sha>#subdirectory=clacoto-tools"
 ```
+
+`[tools]` brings everything at once: the tool a project needs next month is already there.
 
 Then import what you need — no core, no settings file, no bootstrap:
 
@@ -53,10 +55,10 @@ from clacoto_tools.http_.http_rest import http_rest_get
 from clacoto_tools.mysql_.mysql_query import mysql_query_rows
 ```
 
-Pick only the topics your service uses. Each one carries the libraries its folders ask for, plus the
-floor (`httpx`, `python-dotenv`, `python-json-logger`) that `logging_` and `config_` stand under, so
-installing a topic alone is enough to import it. `[tools]` is all of them together — nothing that
-installs it notices the split.
+A small image can take only the topics its service uses, `clacoto-tools[http,mysql]`. Each one
+carries the libraries its folders ask for, plus the floor (`httpx`, `python-dotenv`,
+`python-json-logger`) that `logging_` and `config_` stand under, so a topic alone is enough to
+import it. `[tools]` is all of them together.
 
 | topic | what it is for |
 |---|---|
