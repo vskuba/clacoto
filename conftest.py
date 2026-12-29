@@ -7,8 +7,10 @@ names (`tool_.tool_find`). Running from another directory works too: the anchor 
 file, not the current directory.
 
 Session isolation AND the suite's memory discipline live in the shared plugin
-`clacoto_tools.tests_.tests_isolation` — loaded below through `pytest_plugins`; the same module is also
-a `pytest11` entry point, so a project that pip-installs the layer gets it without a conftest line.
+`clacoto_tools.tests_.tests_isolation` — loaded below through `pytest_plugins`, which is the way any
+suite adopts it: by naming it. Installing the layer switches nothing on (the tools distribution
+ships no `pytest11` entry point), so this line is load-bearing — remove it and the suite runs
+against the real home, which is what `tests_isolation_adopt` stops a deploy for.
 The plugin carries the temporary home, the clean console environment, the end-of-session report,
 the ecosystem-wide per-test cache reset + malloc trim, and the per-worker memory watch (each
 worker's peak RSS and the top RSS-growth tests, in the terminal summary and a `tests.memory`

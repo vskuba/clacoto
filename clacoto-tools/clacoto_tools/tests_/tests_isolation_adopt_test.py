@@ -176,3 +176,22 @@ def _write_test(base: Path) -> Path:
     target = tests / 'a_test.py'
     target.write_text(_TEST_FILE, encoding='utf-8')
     return target
+
+
+def test_adopt_stop_on_an_installed_package_without_a_declaration(tmp_path):
+    """Having the plugin importable is not adoption: only what the repo itself declares counts.
+
+    Search: installed package is not adoption, dependency on clacoto-tools without the plugin line
+
+    The package used to declare a `pytest11` entry point, so an install switched the isolation on in
+    every project of the interpreter and a repo could be green while nobody had chosen it. The entry
+    point is gone; the check must read a declaration, never an install — otherwise a project that
+    merely depends on the layer passes the rule it never adopted.
+    """
+    import clacoto_tools.tests_.tests_isolation            # noqa: F401 — reachable in this interpreter
+    (tmp_path / 'pyproject.toml').write_text(
+        '[project]\nname = "notes-app"\ndependencies = ["clacoto-tools>=1.0"]\n', encoding='utf-8')
+    _write_test(tmp_path)
+    found = adopt.tests_isolation_adopt_drift(tmp_path)
+    assert [one['level'] for one in found] == [adopt.TESTS_ISOLATION_ADOPT_STOP]
+    assert adopt.TESTS_ISOLATION_ADOPT_PLUGIN in found[0]['what']

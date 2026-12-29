@@ -233,7 +233,7 @@ def code_deps_tests_select(root='.', base='', changed=None,
             add_reason(f'{rel}: dependency list — every import may turn', scope)
         elif name == 'tests_isolation.py' and 'tests_' in parts:
             add_reason(f'{rel}: the test isolation plugin — every test runs under it',
-                       'both' if has_member else 'core')     # loaded by pytest11 in both suites
+                       'both' if has_member else 'core')     # named by the conftest of both suites
         elif name in CODE_DEPS_TESTS_ENTRIES and (
                 len(parts) == 1
                 or (len(parts) == 2 and parts[0] == CODE_DEPS_TESTS_TOOLS_DIR)):

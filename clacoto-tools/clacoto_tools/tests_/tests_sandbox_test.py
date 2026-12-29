@@ -20,6 +20,9 @@ import pytest
 import clacoto_tools.tests_.tests_sandbox as sandbox
 from clacoto_tools.config_.config_root import config_root_layer_checkout
 
+# The member root: a child run imports the layer the way a checkout's suite does.
+SRC = Path(__file__).resolve().parents[2]
+
 # The tiny test the proof run collects: it writes into the real home and answers on the result.
 TESTS_SANDBOX_PROOF_TEST = '''"""The proof file: a plain pytest run must keep the real home read-only."""
 import os
@@ -955,3 +958,53 @@ def _dead_tree(root, name, age_hours, files=1, pid='dead', lock=False):
     stamp = time.time() - age_hours * 3600
     os.utime(tree, (stamp, stamp))
     return tree
+
+
+# ── the wrapper isolates a suite that declares nothing ──
+
+TESTS_SANDBOX_SILENT_CHILD = '''"""A suite of a project that adopted nothing: no conftest, no `-p`, no entry point."""
+import os
+from pathlib import Path
+
+
+def test_the_run_home_is_a_fresh_dir_of_its_own():
+    fresh = Path(os.environ['HOME'])
+    real = Path(os.environ['CLACOTO_TESTS_SANDBOX_REAL_HOME'])
+    assert fresh != real and not fresh.is_relative_to(real), (str(fresh), str(real))
+    (fresh / 'written-by-a-silent-suite').write_text('landed in the run home')
+'''
+
+
+def test_the_wrapper_isolates_a_suite_that_declares_nothing(tmp_path):
+    """The OS line holds on its own: a foreign project with no conftest, no declaration, and our
+    plugin blocked, still runs in a fresh home and leaves the home it was launched from alone.
+
+    Search: sandbox isolates a suite without a conftest, wrapper holds without the plugin, real home
+    untouched by a silent suite
+
+    This is the half the plugin used to cover silently: a suite that never adopted the isolation got
+    a temporary home because the entry point loaded the plugin. With the entry point gone the
+    protection must not go with it — it does not, because it was never the plugin's: the wrapper
+    points `HOME` at the run's own tree and keeps the launched home out of reach of the child.
+    """
+    if not sandbox.tests_sandbox_available():
+        pytest.skip('bubblewrap is not available here — the sandbox shape cannot be proven')
+    real = tmp_path / 'launched-home'
+    (real / '.cache').mkdir(parents=True)
+    (real / '.cache' / 'settings.json').write_text('{"keep": true}\n', encoding='utf-8')
+    before = {one.name: one.stat().st_mtime_ns for one in real.rglob('*')}
+    project = tmp_path / 'silent-service'        # no conftest.py anywhere in it
+    project.mkdir()
+    (project / 'test_silent.py').write_text(TESTS_SANDBOX_SILENT_CHILD, encoding='utf-8')
+    env = {key: value for key, value in os.environ.items() if key in ('PATH', 'HOME')}
+    env.update(HOME=str(real), PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE='1')
+    code = sandbox.tests_sandbox_run(
+        [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+         '-p', 'no:clacoto_tools.tests_.tests_isolation', str(project / 'test_silent.py')],
+        home=real, cwd=str(project), env=env)
+    assert code == 0, f'the silent suite did not run: exit {code}'
+    assert not (real / 'written-by-a-silent-suite').exists(), 'the write landed in the launched home'
+    assert not (real / '.cache' / 'written-by-a-silent-suite').exists()
+    assert (real / '.cache' / 'settings.json').read_text(encoding='utf-8') == '{"keep": true}\n'
+    after = {one.name: one.stat().st_mtime_ns for one in real.rglob('*')}
+    assert after == before, 'the launched home changed under a suite that declares nothing'

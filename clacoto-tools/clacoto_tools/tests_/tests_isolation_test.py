@@ -775,3 +775,99 @@ def test_home_write_emit_is_silent_for_a_clean_run(monkeypatch):
                                   'rootpath': Path(__file__).resolve().parents[2]})()
     tests_isolation._clacoto_tests_home_write_emit(type('Session', (), {'config': config})())
     assert seen == []
+
+
+# ── the plugin switches itself on nowhere: the project declares it, or it is absent ──
+
+def test_the_distribution_ships_no_pytest11_entry_point():
+    """The manifest declares no `pytest11` entry: installing the package loads no plugin anywhere.
+
+    Search: no pytest11 entry point in the manifest, isolation loads only by declaration
+
+    The entry point used to make this distribution a pytest plugin of every project on the machine —
+    a side effect no one asked for, and the dangerous kind: a suite that quietly loses the isolation
+    starts writing into the real home. The law here is mechanical: the manifest section is gone, and
+    with it the only channel that could load the plugin without the project saying so.
+    """
+    if sys.version_info < (3, 11):
+        pytest.skip('reading pyproject.toml needs tomllib (python 3.11+)')
+    import tomllib
+    data = tomllib.loads((SRC / 'pyproject.toml').read_text(encoding='utf-8'))
+    points = data['project'].get('entry-points', {})
+    assert 'pytest11' not in points, f'the manifest ships a pytest11 plugin: {points["pytest11"]}'
+    assert all('tests_isolation' not in str(value) for value in points.values()), points
+
+
+def _installed_ships_the_entry_point() -> bool:
+    """Whether the clacoto-tools installed for THIS interpreter still declares the plugin.
+
+    A venv built before the entry point was dropped keeps declaring it in its metadata; only the
+    source of truth — the manifest above — changed. The live proof below is honest about that: it
+    runs where the installed copy matches the source, and says so where the environment is older.
+    """
+    import importlib.metadata as md
+    return any(one.group == 'pytest11'
+               for dist in md.distributions()
+               if (dist.metadata['Name'] or '').lower() == 'clacoto-tools'
+               for one in dist.entry_points)
+
+
+_SILENT_CHILD_TEST = '''
+import os
+from pathlib import Path
+
+
+def test_the_plain_test_runs(tmp_path):
+    assert Path.home() == Path(os.environ['HOME'])
+'''
+
+
+def test_an_installed_copy_switches_nothing_on(tmp_path):
+    """A foreign project that only INSTALLS the package sees none of our plugins in `--trace-config`.
+
+    Search: foreign project sees no clacoto plugin, pytest trace-config plugin absence, install is
+    not adoption
+
+    The project has no conftest, no `-p`, nothing of ours in its own manifest — and it must not
+    inherit our session isolation from the interpreter alone. The child runs over the same checkout
+    (`PYTHONPATH`), which is how a person's service has the package: importable and installed.
+    """
+    if _installed_ships_the_entry_point():
+        pytest.skip('this interpreter still carries clacoto-tools metadata built while the package '
+                    'shipped a pytest11 entry point — the live absence holds from the next install on')
+    project = tmp_path / 'service'
+    project.mkdir()
+    (project / 'test_plain.py').write_text(_SILENT_CHILD_TEST, encoding='utf-8')
+    env = {key: os.environ[key] for key in ('PATH',) if key in os.environ}
+    env.update(HOME=str(tmp_path / 'home'), PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE='1',
+               CLACOTO_TESTS_SANDBOX_OFF='1')
+    done = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                           '--trace-config', str(project / 'test_plain.py')],
+                          cwd=str(project), env=env, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+    assert '1 passed' in done.stdout
+    ours = [line for line in done.stdout.splitlines()
+            if 'PLUGIN registered' in line and 'clacoto_tools.tests_' in line]
+    assert not ours, f'the install switched our plugin on: {ours}'
+
+
+def test_the_own_declaration_switches_it_on(tmp_path):
+    """The other half: the project that NAMES the plugin gets it — that is the only switch.
+
+    Search: conftest declaration loads the plugin, pytest trace-config plugin presence
+    """
+    project = tmp_path / 'service'
+    project.mkdir()
+    (project / 'conftest.py').write_text(
+        "pytest_plugins = ['clacoto_tools.tests_.tests_isolation']\n", encoding='utf-8')
+    (project / 'test_plain.py').write_text(_SILENT_CHILD_TEST, encoding='utf-8')
+    env = {key: os.environ[key] for key in ('PATH',) if key in os.environ}
+    env.update(HOME=str(tmp_path / 'home'), PYTHONPATH=str(SRC), PYTHONDONTWRITEBYTECODE='1',
+               CLACOTO_TESTS_SANDBOX_OFF='1')
+    done = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                           '--trace-config', str(project / 'test_plain.py')],
+                          cwd=str(project), env=env, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+    assert any('clacoto_tools.tests_.tests_isolation' in line
+               for line in done.stdout.splitlines() if 'PLUGIN registered' in line), \
+        'a project that declares the plugin did not get it'

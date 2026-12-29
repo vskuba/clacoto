@@ -267,9 +267,9 @@ def _matrix_repo(tmp_path, dep, seen=None) -> Path:
     # The launcher starts every test with pytest, so the probe suite is a pytest test
     # recording the imported version into the seen file baked in by the fixture. The land
     # venv bridges only the fallback interpreter's site-packages: the editable install's
-    # finder is not re-processed there, so `clacoto_tools` (the pytest11 entry point) is
-    # missing and pytest dies before any test runs. The probe needs pytest alone, so
-    # plugin autoload is off — the isolation plugin never mattered to it.
+    # finder is not re-processed there, so `clacoto_tools` is missing for anything that
+    # imports it. The probe needs pytest alone, so plugin autoload stays off: it neither
+    # wants the layer's plugins nor tolerates failing on a missing one.
     seen_line = f"SEEN = {str(seen)!r}\n" if seen else "SEEN = ''\n"
     (repo / 'test_check.py').write_text(
         'from pathlib import Path\nimport fakedep\n'

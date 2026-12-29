@@ -6,16 +6,22 @@ it), the session-id environment variables the usage journal reads are dropped, a
 marked a verification probe — a test's searches never land in the human's journals. A test that
 needs the real environment opts out with the `clacoto_real_env` marker.
 
-Two ways reach it, and a suite must name it anyway:
+Two ways reach it, and a suite must name it itself:
 
 * the suite's root conftest — `pytest_plugins = ['clacoto_tools.tests_.tests_isolation']`, at the
   module level, unconditional — the adoption point of every suite of the ecosystem, read by the
   `isolation` line of `deploy_precheck` (`tests_isolation_adopt`): a declaration hidden inside
   `try:`/`if:` is skipped exactly on the machine where the base is not installed, and the suite
   then runs on the real home, so a branch around the line is a stop finding;
-* the `pytest11` entry point — automatic when `clacoto` is pip-installed; pytest dedupes the
-  two load ways by the module name, so where the entry point already loaded the plugin, the
-  conftest line costs nothing — but it must stand.
+* the project's OWN declaration — a `pytest11` entry in its own `pyproject.toml`, or
+  `-p clacoto_tools.tests_.tests_isolation` in its pytest ini. Both are the project saying it.
+
+Installing this distribution switches nothing on, and never did any good: the package used to ship a
+`pytest11` entry point, which loaded the plugin into every project of the interpreter — a side
+effect nobody asked for, and the dangerous direction, because a suite could lose the isolation
+without anyone noticing and then write into the real home. A suite that declares nothing gets no
+isolation from us; what still covers it is the OS-level line, `tests_sandbox`, which runs a suite in
+a fresh home whatever the suite says.
 
 With the line present and the plugin not importable, pytest fails while loading the conftest:
 a suite without the isolation refuses to start.

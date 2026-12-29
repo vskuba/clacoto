@@ -206,8 +206,12 @@ clacoto-tools = "clacoto_tools.data_.data:DATA"
 [project.entry-points."clacoto.settings"]
 clacoto-tools = "clacoto_tools.settings_.settings:settings_registration"
 
-[project.entry-points.pytest11]
-"clacoto_tools.tests_.tests_isolation" = "clacoto_tools.tests_.tests_isolation"
+# No `pytest11` entry point, on purpose. The session-isolation plugin used to load itself in every
+# project of a machine where this package happened to be installed — a side effect no one asked for,
+# and the isolation is a discipline a suite owns. A project switches it on by naming the plugin in
+# its own root conftest (`pytest_plugins = ['clacoto_tools.tests_.tests_isolation']`), or in its own
+# pyproject `pytest11` entry, or with pytest `-p`; `tests_isolation_adopt` reads those declarations
+# and stops a deploy where none stands. Installing this distribution alone is not a declaration.
 
 [tool.setuptools]
 include-package-data = true
@@ -236,9 +240,17 @@ clacoto_tools = [
 
 [tool.pytest.ini_options]
 consider_namespace_packages = true
-# pytest 9 rewrites every module of a distribution package that ships a pytest11 plugin;
-# runpy.run_module() then sees AssertionRewritingHook, which has no get_code(). The suite does
-# not depend on assertion rewriting, so plain assertions keep the CLI tests intact.
+# Why plain assertions stand here: pytest marks EVERY module of a distribution package that ships a
+# `pytest11` plugin for assertion rewriting, and `runpy.run_module()` then meets an
+# AssertionRewritingHook, which has no `get_code()` — the CLI tests (`runpy` over `docker_`, `html_`,
+# `css_`, `gpu`) go red. A declaration in a conftest is not that: it marks the plugin module itself,
+# never the whole package. This distribution ships no `pytest11` entry any more, but an installed
+# copy that still does marks the package all the same — the rewriting reads the interpreter's
+# distribution metadata, not this file — so every venv built before the entry point was dropped, this
+# checkout's own `.venv` among them, keeps rewriting `clacoto_tools`. Measured, with the flag off: 3
+# CLI tests fail in a venv whose installed metadata still declares the plugin, 11 pass in a venv
+# installed from this manifest. The flag leaves with the last stale install; the suite never depended
+# on rewritten assertions.
 addopts = "--assert=plain -p no:logfire -p no:pytest_logfire"
 markers = [
     "e2e: heavy end-to-end packaging checks",

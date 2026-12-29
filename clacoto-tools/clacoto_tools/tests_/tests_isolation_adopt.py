@@ -1,7 +1,7 @@
 """The adoption of the shared isolation by a test suite: the static check behind the `isolation` line.
 
-One isolation for the whole ecosystem lives in `tests_isolation`, and a suite reaches it one of
-three ways:
+One isolation for the whole ecosystem lives in `tests_isolation`, and a suite reaches it only by
+SAYING SO — one of three declarations, every one of them written by the project itself:
 
     pytest_plugins = ['clacoto_tools.tests_.tests_isolation']        # root conftest.py
 
@@ -10,12 +10,17 @@ three ways:
 
     addopts = -p clacoto_tools.tests_.tests_isolation                # pytest ini / pyproject addopts
 
+The second channel is a project's OWN manifest: a repo that ships the plugin as its own `pytest11`
+entry has declared it, and that counts — it is read from the repo's `pyproject.toml`, never from an
+installed package. `clacoto-tools` itself declares no `pytest11` entry, so having the distribution
+in the interpreter switches nothing on: an install is not a choice, and a suite that never chose the
+isolation runs against the real home.
+
 The conftest line must stand at the module level, unconditional. Hidden inside `try:`/`if:` —
 the old "is the base installed?" probes — it is skipped exactly on the machine where the base is
-not installed: the suite then runs against the **real home** and the report stays green. The
-entry point and the ini `-p` are loaded by pytest itself once the package is installed, so they
-adopt the isolation without a conftest line; both `clacoto.` and `clacoto_tools.` spellings of
-the plugin module are accepted (the core is moving to `clacoto_tools` imports).
+not installed: the suite then runs against the **real home** and the report stays green. Both
+`clacoto.` and `clacoto_tools.` spellings of the plugin module are accepted (the core is moving to
+`clacoto_tools` imports).
 
 What the check says about a repo:
 
@@ -52,8 +57,8 @@ TESTS_ISOLATION_ADOPT_CHECK = 'isolation'
 TESTS_ISOLATION_ADOPT_STOP = 'stop'
 
 # The canonical registration name of the shared isolation plugin — one copy for the conftest
-# lines, the `pytest11` entry point and this check; pytest dedupes the two load ways by name,
-# so where the entry point already loaded the plugin, the conftest line costs nothing.
+# lines, a project's own `pytest11` entry and this check; pytest dedupes the load ways by name, so
+# where a project declares the plugin twice, the second declaration costs nothing.
 TESTS_ISOLATION_ADOPT_PLUGIN = 'clacoto_tools.tests_.tests_isolation'
 
 # The module tail every spelling of the plugin shares: `clacoto.tests_.tests_isolation`,
