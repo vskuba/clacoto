@@ -357,9 +357,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 meta = log_meta.get(qkey)
                 if meta is None:
                     meta = log_meta[qkey] = {}
-                meta.pop('used_tool', None)
-                meta.pop('other_tool', None)
-                meta.pop('unclear_tool', None)
+                # The name of the tool stays with the counts: a later repeat nobody followed does not erase it.
                 meta.update({'query': label, 'tool': tool,
                              'intent': _intent_of(event.get('query')),
                              'verdict': verdict, 'confidence': confidence,
@@ -369,8 +367,6 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                     meta['used_tool'] = outcome['used']
                 elif okind == 'other':
                     meta['other_tool'] = outcome['used']
-                elif okind == 'unclear':
-                    meta['unclear_tool'] = outcome['used']
                 row = sb.setdefault('searchlog', {}).setdefault(
                     qkey, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
                 row[0] += 1
@@ -433,9 +429,10 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             if meta is None or t >= float(meta.get('_t') or 0):
                 if meta is None:
                     meta = log_meta[key] = {}
+                named = {one: meta[one] for one in ('used_tool', 'other_tool') if meta.get(one)}
                 meta.clear()
                 meta.update({'query': label, 'tool': '', 'verdict': 'none',
-                             'confidence': None, 'project': proj, '_t': t})
+                             'confidence': None, 'project': proj, '_t': t, **named})
             srow = sb.setdefault('searchlog', {}).setdefault(
                 key, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
             srow[0] += 1

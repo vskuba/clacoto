@@ -440,7 +440,7 @@ class ToolFindProject(ABC):
             # The confirmation route: no search — the query names the intent, the rest is the note.
             from clacoto.tool_.outcome.outcome_draft import outcome_draft_note
             query = ns.query[0] if ns.query else ''
-            ok, text = outcome_draft_note(query, ' '.join(ns.query[1:]))
+            ok, text = outcome_draft_note(query, '\n'.join(ns.query[1:]))
             print(text)
             raise SystemExit(0 if ok else 1)
 

@@ -92,9 +92,28 @@ def test_refresh_other_draft_avoid(repo):
     assert 'demo_.demo_tool' in state['record']['avoid']
 
 
-def test_refresh_nothing_and_unclear_skip(repo):
-    """nothing/unclear outcomes draft nothing; the watermark still advances past them."""
+def test_an_unclear_search_is_asked_about_once_and_is_no_answer_by_itself(repo):
+    """The tool is not known → one question naming what ran; only the agent's note makes a record."""
     events = [_find('demo stats', NOW - 2000, repo, hits=[]), _run('clacoto.whatsapp_.send', NOW - 1990)]
+    assert D.outcome_draft_refresh(root=repo, now=NOW - 1980, events=events) == 0    # the window is still open
+    assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 1
+    intent = outcome_intent_id('demo stats')
+    assert S.outcome_store_local_load(repo, intent)['record'] == {} and S.outcome_store_trusted_load(repo) == {}
+    assert D.outcome_draft_show(root=repo, session='other') == []
+    line, = D.outcome_draft_show(root=repo, session='s1')
+    assert '"demo stats" → what did it? Ran: whatsapp_.send.' in line and "cct find --note 'demo stats'" in line
+    assert D.outcome_draft_show(root=repo, session='s1') == []
+    again = [_find('demo stats', NOW - 1000, repo, hits=[]), _run('clacoto.whatsapp_.send', NOW - 990)]
+    D.outcome_draft_refresh(root=repo, now=NOW, events=again)
+    assert D.outcome_draft_show(root=repo, session='s1') == []                       # asked once, not every time
+    ok, text = D.outcome_draft_note('demo stats', 'Outcome: count by hand\nKind: shell\nDo: count the rows', root=repo)
+    assert ok, text
+    assert S.outcome_store_trusted_load(repo)[intent]
+
+
+def test_refresh_nothing_skips(repo):
+    """A search nothing followed drafts nothing; the watermark still advances past it."""
+    events = [_find('demo stats', NOW - 2000, repo, hits=[])]
     assert D.outcome_draft_refresh(root=repo, now=NOW, events=events) == 0
     assert S.outcome_store_local_list(repo) == {}
 
@@ -492,7 +511,7 @@ def test_cli_note_layer_entry(repo, capsys):
     """`python -m tool_.tool_find --note` writes the trusted record and exits 0; a STOP exits 1."""
     from clacoto.tool_.tool_find import tool_find_main
     with pytest.raises(SystemExit) as exc:
-        tool_find_main(['--note', 'cli task', 'Outcome: Do the cli task\nKind: answer-only'])
+        tool_find_main(['--note', 'cli task', 'Outcome: Do the cli task', 'Kind: answer-only'])
     assert exc.value.code == 0
     assert 'Trusted record written' in capsys.readouterr().out
     assert S.outcome_store_trusted_one(repo, outcome_intent_id('cli task')) is not None
@@ -512,7 +531,7 @@ def test_cli_note_project_entry(repo, capsys):
             return [Path(repo) / '.clacoto']
 
     with pytest.raises(SystemExit) as exc:
-        tool_find_project_main(DemoFind, ['--note', 'project task', 'Outcome: Do the project task\nKind: answer-only'])
+        tool_find_project_main(DemoFind, ['--note', 'project task', 'Outcome: Do the project task', 'Kind: answer-only'])
     assert exc.value.code == 0
     assert S.outcome_store_trusted_one(repo, outcome_intent_id('project task')) is not None
 

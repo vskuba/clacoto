@@ -59,7 +59,22 @@ def test_different_namespace_is_unclear(tmp_path):
     find = _find('send callback', ['clacoto.provider_.provider_callback'], NOW - 3600)
     res = _one([find, _run('clacoto.whatsapp_.whatsapp_send', NOW - 3500)], tmp_path)
     assert res[id(find)] == {'kind': 'unclear', 'found': 'clacoto.provider_.provider_callback',
-                             'used': 'whatsapp_.whatsapp_send'}
+                             'used': ''}
+
+
+def test_a_run_of_a_neighbour_step_is_not_the_outcome_of_this_one(tmp_path):
+    """Steps of one call: a run offered to one step is not laid at the door of another; nor do they cut a window."""
+    call = {'chain_id': 'c1'}
+    pdf = {**_find('build a pdf report', ['pdf_.pdf_report'], 100.0), **call}
+    jira = {**_find('comment a task', ['jira_.jira_api'], 100.0002), **call}
+    run = _run('clacoto_tools.jira_.jira_api', 103.0)
+    res = _one([pdf, jira, run], tmp_path)
+    assert res[id(pdf)] == {'kind': 'unclear', 'found': 'pdf_.pdf_report', 'used': ''}
+    assert res[id(jira)]['kind'] == 'used' and res[id(jira)]['used'] == 'jira_.jira_api'
+    guess = _run('pdf_.pdf_other', 110.0)      # after a neighbour's run the next one is only a guess
+    assert _one([pdf, jira, run, guess], tmp_path)[id(pdf)] == {'kind': 'unclear', 'found': 'pdf_.pdf_report', 'used': ''}
+    late = _run('pdf_.pdf_report', 130.0)
+    assert _one([pdf, jira, run, late], tmp_path)[id(pdf)]['used'] == 'pdf_.pdf_report'
 
 
 def test_late_different_tool_is_unclear(tmp_path):
@@ -262,7 +277,7 @@ def test_zero_hit_find_unclear(tmp_path):
     """A zero-result search has no found tool and no hits → no affinity → a tool run is unclear, not a miss."""
     find = _find('nothing here', [], NOW - 3600)
     res = _one([find, _run('clacoto.tool_.tool_usage', NOW - 3500)], tmp_path)
-    assert res[id(find)] == {'kind': 'unclear', 'found': '', 'used': 'tool_.tool_usage'}
+    assert res[id(find)] == {'kind': 'unclear', 'found': '', 'used': ''}
 
 
 def test_actions_window_and_inputs(transcripts, tmp_path):

@@ -210,7 +210,7 @@ def test_synthetic_search_rows_dropped(tmp_path):
 
 
 def test_repeated_query_latest_metadata_not_the_first_occurrence(tmp_path):
-    """Item 7: the last occurrence's verdict/tool wins; an old used_tool does not stick."""
+    """Item 7: the last occurrence's verdict/tool wins; the tool that ran stays named, as its count stays."""
     events = [
         {'kind': 'find', 't': NOW - 1000, 'cwd': '/home/x/proj', 'session': 's1',
          'query': 'repeat the need', 'hits': ['first.tool'], 'verdict': 'confident'},
@@ -224,7 +224,7 @@ def test_repeated_query_latest_metadata_not_the_first_occurrence(tmp_path):
     row = next(m for m in sea['items']['searchlog'].values()
                if m['query'] == 'repeat the need')
     assert row['tool'] == 'second.tool' and row['verdict'] == 'weak'
-    assert 'used_tool' not in row
+    assert row['used_tool'] == 'first.tool'
 
 
 def test_miss_metadata_latest_wins_and_searchlog_marks_are_labelled(tmp_path):
@@ -239,11 +239,12 @@ def test_miss_metadata_latest_wins_and_searchlog_marks_are_labelled(tmp_path):
         {'kind': 'find', 't': NOW - 1000, 'cwd': '/home/x/proj', 'session': 's1',
          'query': 'need no answer', 'hits': ['offered.tool'], 'verdict': 'confident'},
     ]
+    events.append({'kind': 'run', 't': NOW - 990, 'cwd': '/home/x/proj', 'session': 's1', 'name': 'offered.tool', 'rc': 0})
     model = _model(tmp_path, events, miss_rows=rows)
     sea = next(s for s in model['sections'] if s['id'] == 'search')
     row = next(m for m in sea['items']['searchlog'].values()
                if m['query'] == 'need no answer')
-    assert row['verdict'] == 'none' and row['tool'] == ''
+    assert row['verdict'] == 'none' and row['tool'] == '' and row['used_tool'] == 'offered.tool'
     log = next(w for w in sea['widgets'] if w['type'] == 'searchlog')
     assert log['label_tool'] == 'Offered top hit'
     assert log['label_used'] == 'Other tool used'

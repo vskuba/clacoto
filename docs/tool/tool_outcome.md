@@ -155,7 +155,9 @@ path; one need asked in different words becomes one decision wherever Jaccard mi
 `tool_find_outcome` is read-only and classifies what solved the task after a find. A found tool
 that ran is `used` (verified). A different tool that ran within `TOOL_FIND_OUTCOME_OTHER_MIN`
 (5 minutes) and shares a namespace with the found tool or the top-3 hits is `other` (inferred,
-grey, never green). A different tool outside that test is `unclear`. No tool is classified from
+grey, never green). A different tool outside that test is `unclear`
+and is not named: the first run after a search is only a guess. Steps asked in one call do not cut each
+other's window, and a run of a tool offered to a neighbour step is not counted for this one. No tool is classified from
 the transcript: `own_code`, `shell`, `web`, `subagent`, `answer` or `nothing`.
 
 | Classifier kind | Record kind | Verified? |
@@ -163,7 +165,8 @@ the transcript: `own_code`, `shell`, `web`, `subagent`, `answer` or `nothing`.
 | `used` | `tool` | yes — the run is journaled |
 | `other` | `other-tool` | inferred — never a green check |
 | `own_code` / `shell` / `web` / `subagent` / `answer` | the matching words kind | from the transcript |
-| `unclear` / `nothing` | — | no draft |
+| `unclear` | — | the agent is asked: a draft with no record, only the tools that ran |
+| `nothing` | — | no draft |
 
 Only `used` is a verified outcome. The module writes one transcript parse cache keyed by
 device, inode, mtime and size; it stores categories, tool names, timestamps and line offsets,
@@ -226,12 +229,12 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ede16420
+page          d7a946b1
 outcome       fb37dc95
 outcome_base  940ccb80
 outcome_draft 7c6d8596
 outcome_match 9b2bfcb6
 outcome_store f7683933
 tool_find_memory 009a4e5c
-tool_find_outcome b71acc51
+tool_find_outcome 89285153
 -->

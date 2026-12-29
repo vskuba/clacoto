@@ -136,6 +136,12 @@ def outcome_draft_refresh(root=None, session='', prompt=False, now=None, events=
         moment = float(find.get('t') or 0)
         info = outcomes.get(id(find)) or {}
         kind = info.get('kind', 'nothing')
+        if kind == 'unclear':
+            # a tool ran and nobody can say which one did it: only the agent knows, so it is asked
+            end, _actions = tool_find_outcome_actions(find, events)
+            if end > now and not (prompt and sid == session):
+                continue
+            touched += _outcome_draft_ask(root, find, events, end, now)
         if kind in ('nothing', 'unclear'):
             marks[sid] = max(float(marks.get(sid, 0) or 0), moment)
             continue
@@ -392,6 +398,33 @@ def outcome_draft_note(query: str, note: str, root=None) -> tuple:
     return True, outcome_render(record) + f'\nTrusted record written: {path}'
 
 
+def _outcome_draft_ask(root, find: dict, events: list, end: float, now: float) -> int:
+    """Leave a question for the Stop hook: a draft with no record, only the tools that ran; 1 — left.
+
+    It never settles into an answer by itself: there is nothing in it to repeat or to promote.
+    """
+    query, sid = str(find.get('query') or ''), str(find.get('session') or '')
+    moment, intent = float(find.get('t') or 0), outcome_intent_id(query)
+    if not sid or outcome_store_trusted_one(root, intent):
+        return 0
+    ran = list(dict.fromkeys(
+        tool_usage_name_key(str(one.get('name') or '')) for one in events
+        if str(one.get('kind') or '') == 'run' and str(one.get('session') or '') == sid
+        and moment < float(one.get('t') or 0) <= end))
+    try:
+        with outcome_store_lock(root, intent):
+            state = outcome_store_local_load(root, intent) or {}
+            if state.get('record') or state.get('forget') or state.get('shown'):
+                return 0
+            state.update({'intent': intent, 'query': query, 'find_t': moment, 'session': sid, 'record': {},
+                          'ran': [one for one in ran if one][:OUTCOME_DRAFT_SHOW_MAX], 'final': True,
+                          'shown': False, 'source': 'asked', 'queries': [query], 't': now})
+            outcome_store_local_save(root, intent, state)
+    except OSError:
+        return 0
+    return 1
+
+
 def _outcome_draft_record(find: dict, info: dict, actions: list, events: list,
                           end: float, root) -> tuple:
     """One find's draft record from the classifier kind and the window actions; (record, worked)."""
@@ -536,9 +569,20 @@ def _outcome_draft_show_line(state: dict) -> str:
     import shlex
     query = str(state.get('query') or '')
     record = state.get('record') or {}
+    if not record:
+        return _outcome_draft_ask_line(query, state.get('ran') or [])
     kind = record.get('kind') or '?'
     phrase = str(record.get('outcome') or '')[:80]
     shown = query if len(query) <= 60 else query[:59] + '…'
     note = f'Outcome: {phrase}' if phrase else 'Outcome: ...'
     command = f'cct find --note {shlex.quote(query)} {shlex.quote(note)}'
     return f'Memory draft (unconfirmed): "{shown}" → {kind}. Confirm: {command}'
+
+
+def _outcome_draft_ask_line(query: str, ran: list) -> str:
+    """The question about a search whose tool is not known: what ran, and the command that answers."""
+    import shlex
+    shown = query if len(query) <= 60 else query[:59] + '…'
+    command = (f'cct find --note {shlex.quote(query)} "Outcome: <what did it>" "Kind: tool | other-tool | '
+               'own-code | shell | web | subagent" "Do: <the command>"')
+    return f'Memory draft (unconfirmed): "{shown}" → what did it? Ran: {", ".join(ran) or "—"}. Answer: {command}'

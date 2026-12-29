@@ -96,8 +96,8 @@ def tool_find_outcome_collect(events: list, since: float = 0.0, cache_path: str 
     Read-only over the journal and the transcripts. The key is the find event object's identity, so
     the caller (the stats buckets pass) looks up the outcome of the very event it iterates — the
     events list is held alive for the whole collection. `found` is the top shown/hit tool label (the
-    left column's tool); `used` is the tool that actually ran for ``used``/``other`` (empty for the
-    transcript categories and ``nothing``).
+    left column's tool); `used` is the tool that actually ran for ``used``/``other`` (empty for ``unclear``,
+    the transcript categories and ``nothing``).
 
     Args:
         events: the live usage events (finds and runs; the same merged source the Tools section uses).
@@ -131,7 +131,9 @@ def tool_find_outcome_collect(events: list, since: float = 0.0, cache_path: str 
     for rows in finds_by.values():
         rows.sort()
     gap = TOOL_FIND_OUTCOME_GAP_MIN * 60
-    return {id(event): _outcome_classify(event, runs_by, finds_by, actions, gap) for event in finds}
+    chains = _outcome_chains(finds)
+    return {id(event): _outcome_classify(event, runs_by, finds_by, actions, gap,
+                                         chains.get(_outcome_chain_key(event), [])) for event in finds}
 
 
 def tool_find_outcome_actions(find: dict, events: list, cache_path: str = '') -> tuple:
@@ -165,7 +167,9 @@ def tool_find_outcome_actions(find: dict, events: list, cache_path: str = '') ->
             finds_by.setdefault(str(event['session']), []).append(float(event.get('t') or 0))
     for rows in finds_by.values():
         rows.sort()
-    end = _outcome_end(moment, finds_by, session, gap)
+    chain = _outcome_chains([e for e in events if str(e.get('kind') or '') == 'find']).get(
+        _outcome_chain_key(find), [])
+    end = _outcome_end(moment, finds_by, session, gap, chain)
     path = claude_session_transcript_path(session, str(find.get('cwd') or ''))
     if not path:
         path = claude_session_transcript_index().get(session, '')
@@ -215,15 +219,36 @@ def _outcome_actions_from_offsets(path: str, rows: list, moment: float, end: flo
     return actions[-TOOL_FIND_OUTCOME_ACTIONS_CAP:]
 
 
-def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict, gap: float) -> dict:
-    """One find → its outcome: a found tool run is verified; a different tool is inferred or unclear."""
+def _outcome_chain_key(event: dict) -> tuple:
+    """The call a find belongs to: its session and chain id; empty for a search of one step."""
+    chain = str(event.get('chain_id') or '')
+    return (str(event.get('session') or ''), chain) if chain else ()
+
+
+def _outcome_chains(finds: list) -> dict:
+    """The finds of every call that asked several steps at once, by `_outcome_chain_key`."""
+    chains: dict = {}
+    for event in finds:
+        key = _outcome_chain_key(event)
+        if key:
+            chains.setdefault(key, []).append(event)
+    return chains
+
+
+def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict, gap: float,
+                      chain: list) -> dict:
+    """One find → its outcome: a found tool run is verified; a different tool is inferred or unclear.
+
+    `chain` — the finds asked in the same call. A run of a tool that was offered to a neighbour step
+    belongs to that step and says nothing about this one.
+    """
     moment = float(event.get('t') or 0)
     session = str(event.get('session') or '')
     raw_hits = event.get('hits') or []
     hitset = {tool_usage_name_key(str(h)) for h in raw_hits if h}
     shown = event.get('shown') or []
     found = str(shown[0] if shown else (raw_hits[0] if raw_hits else ''))
-    end = _outcome_end(moment, finds_by, session, gap)
+    end = _outcome_end(moment, finds_by, session, gap, chain)
     window = [(t, name) for t, name in runs_by.get(session, []) if moment < t <= end]
     for _t, name in window:
         if name in hitset:
@@ -232,12 +257,15 @@ def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict,
         # A different tool ran. It is an inferred ranking miss ('other') only if it ran soon
         # (within OTHER_MIN) AND shares a namespace with the found tool or the top-3 hits; the run
         # may be unrelated orchestrator work, so otherwise the outcome is 'unclear' (grey, no miss).
+        # An unclear run is not named: the first run after a search is a guess, not its tool.
+        neighbours = {tool_usage_name_key(str(h)) for one in chain if one is not event
+                      for h in one.get('hits') or [] if h}
         first_t, first_name = window[0]
         affinity = _outcome_affinity_namespaces(found, raw_hits)
         soon = first_t <= moment + TOOL_FIND_OUTCOME_OTHER_MIN * 60
-        if soon and _outcome_namespace(first_name) in affinity:
+        if soon and first_name not in neighbours and _outcome_namespace(first_name) in affinity:
             return {'kind': 'other', 'found': found, 'used': first_name}
-        return {'kind': 'unclear', 'found': found, 'used': first_name}
+        return {'kind': 'unclear', 'found': found, 'used': ''}
     cats = {cat for t, cat in actions.get(session, []) if moment < t <= end}
     for cat, kind in (('code', 'own_code'), ('bash', 'shell'), ('web', 'web'),
                       ('agent', 'subagent'), ('text', 'answer')):
@@ -246,9 +274,13 @@ def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict,
     return {'kind': 'nothing', 'found': found, 'used': ''}
 
 
-def _outcome_end(moment: float, finds_by: dict, session: str, gap: float) -> float:
-    """The window end of a find: the next find of its session, or the gap — whichever first."""
-    next_find = min((t for t in finds_by.get(session, []) if t > moment), default=None)
+def _outcome_end(moment: float, finds_by: dict, session: str, gap: float, chain: list) -> float:
+    """The window end of a find: the next find of its session, or the gap — whichever first.
+
+    The steps of one call are written one after another; they do not cut each other's window.
+    """
+    asked = max([moment, *(float(one.get('t') or 0) for one in chain)])
+    next_find = min((t for t in finds_by.get(session, []) if t > asked), default=None)
     end = moment + gap
     if next_find is not None:
         end = min(end, next_find)
