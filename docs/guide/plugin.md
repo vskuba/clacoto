@@ -14,6 +14,9 @@ Search: install clacoto claude code plugin, plugin marketplace clacoto, plugin a
 * The repository is public: `vskuba/clacoto`. A local checkout works too.
 * A project that needs its own `.clacoto/tools/` and `.env` still needs the submodule; the
   plugin alone searches the layer and other installed extensions, not the project's tools.
+* Python >= 3.10 and git; `uv` is optional. Search by meaning adds about 160 MB of libraries
+  and a 560 MB model, once per machine — `/clacoto:setup` asks for it
+  ([../tool/tool_find_semantic.md](../tool/tool_find_semantic.md)).
 
 ## 2. Install the plugin
 
@@ -159,5 +162,5 @@ manifests (`"license": "MIT"` in `.claude-plugin/plugin.json` and in the marketp
 so that the Claude Code showcase shows the license without reading the repository.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4bb25d11
+page          2996ba7c
 -->

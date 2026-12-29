@@ -36,6 +36,11 @@ The project should have no `.clacoto/` yet, or an existing one that you are read
    cct find "one-off database query"
    cct find "say hello"
    ```
+4. If the checklist's `Semantic search` line says `missing: …`, ask the human first: it
+   gives search by meaning (the same request in other words) for about 720 MB, once per
+   machine, everything locally. On a yes, run
+   `python -m clacoto.tool_.tool_semantic_install --apply`; on a no, go on — search by
+   words already works.
 
 `setup` creates the project tools scaffold under `.clacoto/tools/`, the machine file
 `.clacoto/.env`, `conftest.py`, the layer key example, and the project `.venv`; it installs the
@@ -119,3 +124,7 @@ container may still mount the layer at `/app/clacoto`.
 - [`project_hooks.md`](project_hooks.md) — the search hook and how to turn it off or check it.
 - [`project_usage.md`](project_usage.md) — the journal, weak queries, and tool decisions.
 - [`../tool/project_setup.md`](../tool/project_setup.md) — the setup command in detail.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          1c78a84a
+-->

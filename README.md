@@ -23,6 +23,13 @@ ready-to-run command line across both packages; the member's
 [`clacoto-tools/README.md`](clacoto-tools/README.md) is the reference for the tools package
 layout and the compatibility contract.
 
+## Requirements
+
+- Python >= 3.10 and git.
+- `uv` — optional: it makes the encoder environment faster, but the install falls back to `python -m venv`.
+- Search by meaning, for the full work: the two libraries (about 160 MB) and the model
+  (about 560 MB), once per machine, everything runs locally. `/clacoto:setup` asks for it.
+
 ## Installing the Claude Code plugin — once per machine
 
 ```

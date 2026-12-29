@@ -27,8 +27,17 @@ block after the encoder's bounded wait, with one stderr line per process saying 
 lexical-only and why: the libraries are not installed, or the service did not answer in time.
 
 The model is the Hugging Face snapshot `gpahal/bge-m3-onnx-int8` (~560 MB), looked up at
-`~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`. Clacoto does not download it; install
-it once. The two libraries, about 160 MB, stand in an environment of their own, one for the machine:
+`~/.cache/huggingface/hub/models--gpahal--bge-m3-onnx-int8`. The two libraries, about 160 MB,
+stand in an environment of their own, one for the machine. Install both with one command —
+the plain form only reports the state and downloads nothing, `--apply` does the download
+(about 720 MB in total, once per machine, everything runs locally):
+
+```bash
+python -m clacoto.tool_.tool_semantic_install            # state only
+python -m clacoto.tool_.tool_semantic_install --apply    # download what is missing
+```
+
+By hand, as an alternative:
 
 ```bash
 hf download gpahal/bge-m3-onnx-int8
@@ -95,10 +104,12 @@ output do not change — the block is appended from below, so the benchmarks sta
 ## 4. Check
 
 ```bash
+PYTHONPATH=. python3 -m clacoto.tool_.tool_semantic_install
 PYTHONPATH=. python3 -m clacoto.tool_.tool_find_semantic "grab a picture from the phone"
 PYTHONPATH=. python3 -m clacoto.tool_.tool_find_semantic_measure --project clacoto --top 3
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_find_semantic_test.py -q
 PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_semantic_encoder_test.py -q
+PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_semantic_install_test.py -q
 ```
 
 ## 5. Known problems
@@ -107,8 +118,9 @@ The encoder is optional: without its dependencies or model, the search stays lex
 never reorders the lexical findings, and a disk fault in the cache is silent.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d56c4364
+page          1336a518
 tool_find_semantic 4b1494e7
 tool_find_semantic_measure 838c2847
-tool_semantic_encoder 7e0a0260
+tool_semantic_encoder 28525b59
+tool_semantic_install 06870dc2
 -->
