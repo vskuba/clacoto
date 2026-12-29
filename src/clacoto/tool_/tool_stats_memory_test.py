@@ -154,7 +154,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 55
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 56
     sections = [section['id'] for section in model['sections']]
     assert 'search_memory' not in sections
     section = next(one for one in model['sections'] if one['id'] == 'search')
@@ -165,7 +165,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
 
 
 def test_hooks_items_carry_the_shown_prints_and_the_approved_looks(tmp_path):
-    """Model 53: the hooks section items carry `hook_widgets`, `hook_looks` and `hook_agent_texts`."""
+    """Model 53 (rows since 56 carry `prompt`): the hooks items hold the prints, looks, agent texts."""
     proj = tmp_path / 'proj'
     proj.mkdir()
     model = tool_stats_model(days=7, root=str(proj), catalog=[],
@@ -180,7 +180,7 @@ def test_hooks_items_carry_the_shown_prints_and_the_approved_looks(tmp_path):
     assert looks and all(set(('package', 'name', 'state', 'text', 'on', 'off_text')) <= set(row) for row in looks)
     assert any(row['name'] == 'retro_out' and row['state'] == 'appended' for row in looks)
     agent_texts = section['items']['hook_agent_texts']
-    assert agent_texts and all(set(('package', 'name', 'state', 'event', 'field', 'text', 'at'))
+    assert agent_texts and all(set(('package', 'name', 'state', 'event', 'field', 'text', 'at', 'prompt'))
                                <= set(row) for row in agent_texts)
 
 

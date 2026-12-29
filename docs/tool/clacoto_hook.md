@@ -96,7 +96,11 @@ beside the person's text, even when the person sees nothing; the store keeps the
 `texts` and the last three with `agent`, so a run of agent-only entries never pushes a printed one out.
 `clacoto_hook_widgets_agent_texts()` returns, per registered hook, the newest recorded entry per variant
 (`at` > 0) and then the examples drawn by the hook's own `<function>_format` from its samples (`at` == 0);
-the statistics model carries it as the hooks section's `hook_agent_texts` item.
+the statistics model carries it as the hooks section's `hook_agent_texts` item. Each row also carries
+`prompt` — the constant text of this state from the sample's `prompt` key (the hook's own words, the
+run-time places written as `<snake_case>` gaps, lines joined with `\n`); the example row and the real
+rows of a state carry the same prompt, and a hook without a sample of its own gets `''`. The page shows
+the prompt beside the last text really sent, and no longer shows the made-up examples.
 
 ## 4. Known problems
 
@@ -119,9 +123,9 @@ the statistics model carries it as the hooks section's `hook_agent_texts` item.
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          64f24338
+page          dffc82a5
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets d1380af0
+clacoto_hook_widgets 5df46bb2
 hook_widget   d051b473  unverified
 -->

@@ -407,7 +407,12 @@ def clacoto_hook_widgets_agent_texts() -> list:
     search as `clacoto_hook_widgets_looks`; `silent` and `failure` left out), `at` == 0.
     An example result with ANSI codes is the person's look, not the agent's text, and is
     skipped; a broken sample or module gives no row. A row carries `package`, `name`,
-    `state`, `about` (the state in plain words), `event`, `field`, `text` and `at`; text is plain, no ANSI codes. Order:
+    `state`, `about` (the state in plain words), `event`, `field`, `text`, `at` and
+    `prompt` — the constant text of the hook for this state: the sample's `prompt` lines
+    joined with `\\n`, the run-time places standing as `<snake_case>` gaps. Both the
+    example row and the real rows of a state carry the same `prompt`, looked up by
+    `(package, name, state)`; a hook without a sample of its own, or a sample without a
+    `prompt`, gets ''. Text is plain, no ANSI codes. Order:
     registry order, real before examples, newest first inside the real rows.
 
     Search: what the hook told the agent, agent texts of hooks, dashboard hook agent texts
@@ -433,11 +438,13 @@ def clacoto_hook_widgets_agent_texts() -> list:
                   for path in files_by_package[hook['package']]}
         for variant, one in sorted(by_hook.get((hook['package'], hook['name']), []),
                                    key=lambda pair: -pair[1]['at']):
+            sample = abouts.get((hook['name'], variant))
             for item in one['agent']:
                 out.append({'package': hook['package'], 'name': hook['name'],
                             'state': variant, 'event': one['event'],
-                            'about': _clacoto_hook_widgets_about(abouts.get((hook['name'], variant))),
-                            'field': item['field'], 'text': item['text'], 'at': one['at']})
+                            'about': _clacoto_hook_widgets_about(sample),
+                            'field': item['field'], 'text': item['text'], 'at': one['at'],
+                            'prompt': _clacoto_hook_widgets_prompt(sample)})
         out.extend(_clacoto_hook_widgets_agent_examples(
             hook, files_by_package[hook['package']], names_by_package))
     return out
@@ -695,7 +702,8 @@ def _clacoto_hook_widgets_agent_examples(hook: dict, paths: list, names_by_packa
         rows.append({'package': hook['package'], 'name': hook['name'], 'state': state,
                      'about': str(payload.get('about') or ''),
                      'event': hook['events'][0] if hook['events'] else '',
-                     'field': field, 'text': text, 'at': 0})
+                     'field': field, 'text': text, 'at': 0,
+                     'prompt': _clacoto_hook_widgets_prompt_lines(payload.get('prompt'))})
     return sorted(rows, key=lambda row: row['state'])
 
 
@@ -729,6 +737,22 @@ def _clacoto_hook_widgets_about(path) -> str:
         return str(json.loads(path.with_suffix('.json').read_text(encoding='utf-8')).get('about') or '')
     except (AttributeError, OSError, ValueError):
         return ''
+
+
+def _clacoto_hook_widgets_prompt(path) -> str:
+    """The `prompt` of the sample whose `.ans` is `path`; '' without a readable one."""
+    try:
+        return _clacoto_hook_widgets_prompt_lines(
+            json.loads(path.with_suffix('.json').read_text(encoding='utf-8')).get('prompt'))
+    except (AttributeError, OSError, ValueError):
+        return ''
+
+
+def _clacoto_hook_widgets_prompt_lines(prompt) -> str:
+    """The sample's `prompt` lines joined with `\\n`; '' when it is not a list of lines."""
+    if not isinstance(prompt, list) or not prompt or not all(isinstance(one, str) for one in prompt):
+        return ''
+    return '\n'.join(prompt)
 
 
 def _clacoto_hook_widgets_state(stem: str, names) -> tuple:

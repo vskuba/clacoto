@@ -330,7 +330,7 @@ def test_shown_keeps_the_printed_entry_past_newer_agent_only_ones(tmp_path, monk
 
 
 def test_agent_texts_examples_of_find_first_carry_the_search_note():
-    """The real registry: find_first's examples are its own agent note, `at` 0."""
+    """The real registry: find_first's examples are its own agent note, `at` 0, with the prompt."""
     rows = [row for row in widgets.clacoto_hook_widgets_agent_texts()
             if row['name'] == 'find_first']
     assert rows, 'the find_first examples must be found'
@@ -338,6 +338,8 @@ def test_agent_texts_examples_of_find_first_carry_the_search_note():
                and row['event'] == 'PreToolUse'
                and row['field'] == 'permissionDecisionReason' for row in rows)
     assert any('Cancelled by the "search first" hook' in row['text'] for row in rows)
+    assert all(row['prompt'].startswith('Cancelled by the "search first" hook: the move '
+                                        'touches <why>,') for row in rows)
 
 
 def test_agent_texts_every_row_is_plain():
@@ -345,8 +347,28 @@ def test_agent_texts_every_row_is_plain():
     rows = widgets.clacoto_hook_widgets_agent_texts()
     assert rows, 'the real registry must give agent texts'
     for row in rows:
-        assert set(row) == {'package', 'name', 'state', 'about', 'event', 'field', 'text', 'at'}
+        assert set(row) == {'package', 'name', 'state', 'about', 'event', 'field', 'text', 'at',
+                            'prompt'}
         assert '\x1b' not in row['text'] and row['text'].strip()
+
+
+def test_agent_texts_carry_the_sample_prompt_for_examples_and_real_runs(tmp_path, monkeypatch):
+    """The example row and the real rows of a state carry the same sample `prompt`; no sample — ''."""
+    _agent_texts_package(tmp_path, monkeypatch, ['wait'],
+                         {'wait_block.ans': 'WAIT BLOCK',
+                          'wait_block.json': json.dumps(
+                              {'about': 'A call was stopped', 'text': 'example text',
+                               'prompt': ['Hold: <name>', '<more_lines>']})},
+                         store={'fakepkg.hook_.claude_fake.check.json': {
+                             'module': 'fakepkg.hook_.claude_fake.check',
+                             'entries': [
+                                 _agent_entry(100.0, 'wait', 'block', agent='real block text'),
+                                 _agent_entry(200.0, 'wait', 'other', agent='no sample here')]}})
+    rows = widgets.clacoto_hook_widgets_agent_texts()
+    assert [(row['state'], row['at'], row['prompt']) for row in rows] == [
+        ('other', 200.0, ''),
+        ('block', 100.0, 'Hold: <name>\n<more_lines>'),
+        ('block', 0, 'Hold: <name>\n<more_lines>')]
 
 
 def test_agent_texts_real_rows_first_newest_first(tmp_path, monkeypatch):
@@ -387,7 +409,7 @@ def test_agent_texts_examples_skip_broken_coloured_and_formatless(tmp_path, monk
     rows = widgets.clacoto_hook_widgets_agent_texts()
     assert rows == [{'package': 'fakepkg', 'name': 'wait', 'state': 'block', 'about': '',
                      'event': 'PreToolUse', 'field': 'permissionDecisionReason',
-                     'text': 'the agent text', 'at': 0}]
+                     'text': 'the agent text', 'at': 0, 'prompt': ''}]
 
 
 def test_a_look_with_tool_groups_shows_the_colours_in_force(monkeypatch):
