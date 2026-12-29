@@ -46,6 +46,7 @@ from pathlib import Path
 
 from clacoto.project.project_doctor import (DoctorCheck, project_doctor_local_env,
                                      project_doctor_rc, project_doctor_run,
+                                     project_doctor_semantic_search,
                                      project_doctor_text)
 from clacoto_tools.config_.config_root import config_root_layer_checkout
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_ENTRY,                       # noqa: E402
@@ -253,6 +254,7 @@ def project_setup_checks(root='.', with_rerank=False) -> list:
         run=lambda: _project_setup_search(root),
         hint=f'the roots are set in {PROJECT_TOOLS_FIND_FILE}; by hand: '
              f'{PROJECT_SETUP_CCT_NAME} find "greet"'))
+    checks.append(project_doctor_semantic_search())
     checks.append(DoctorCheck(
         name='environment keys', group='keys',
         run=lambda: _project_setup_keys(root),

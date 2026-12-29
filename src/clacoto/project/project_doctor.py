@@ -257,6 +257,39 @@ def project_doctor_file(name: str = '', path: str = '') -> DoctorCheck:
                        hint='check the mount and the path in the check declaration')
 
 
+def project_doctor_semantic_search() -> DoctorCheck:
+    """
+    Search by meaning: the encoder's libraries and model on this machine.
+
+    Search: semantic search readiness check, is search by meaning installed, doctor check for the semantic encoder
+
+    Ready is a ✅ with detail `ready`; a missing part is the third state (➖, `ok=None`)
+    — search by words still works, so the return code does not change. The hint is the
+    `--apply` command with the download sizes. One factory for the setup checklist and
+    the doctor: both places show the same line.
+    """
+    from clacoto.tool_.tool_semantic_install import (TOOL_SEMANTIC_INSTALL_COMMAND,
+                                                      TOOL_SEMANTIC_INSTALL_LIBRARIES_MB,
+                                                      TOOL_SEMANTIC_INSTALL_MODEL_MB)
+
+    def run():
+        from clacoto.tool_.tool_semantic_install import tool_semantic_install_state
+        state = tool_semantic_install_state()
+        if state['ready']:
+            return True, 'ready'
+        missing = []
+        if not state['libraries']:
+            missing.append('libraries')
+        if not state['model']:
+            missing.append('model')
+        return None, 'missing: ' + ', '.join(missing)
+    total = TOOL_SEMANTIC_INSTALL_LIBRARIES_MB + TOOL_SEMANTIC_INSTALL_MODEL_MB
+    hint = (f'{TOOL_SEMANTIC_INSTALL_COMMAND} — libraries about '
+            f'{TOOL_SEMANTIC_INSTALL_LIBRARIES_MB} MB, model about '
+            f'{TOOL_SEMANTIC_INSTALL_MODEL_MB} MB, about {total} MB once per machine')
+    return DoctorCheck(name='Semantic search', run=run, group='search', hint=hint)
+
+
 # Lines of the shadowing report that fit into one doctor line.
 PROJECT_DOCTOR_SHADOW_LINES = 8
 
@@ -333,6 +366,7 @@ def project_doctor_generic(env_reg=None, env: str = '', root: str = '.') -> list
         if env_reg.databases:
             for fld in PROJECT_DOCTOR_MYSQL_FIELDS:
                 checks.append(project_doctor_key(env_reg, one, fld))
+    checks.append(project_doctor_semantic_search())
     return checks
 
 
@@ -446,6 +480,7 @@ def _main(argv=None) -> int:
     if notice:
         print(notice, file=sys.stderr)
     checks = project_doctor_load(root, env=ns.env)
+    declared = checks is not None
     if checks is None:
         checks = project_doctor_generic(env=ns.env, root=ns.root)
         if not checks:
@@ -454,7 +489,10 @@ def _main(argv=None) -> int:
             return 2
     # The layout check belongs to every project, declared or not: a hidden tool file is a silent
     # loss whether or not the project declared its keys. The `--only` filter can still drop it.
+    # The generic checks already carry the semantic line; a declared project gets it here.
     checks = [*checks, project_doctor_shadowing(root), project_doctor_local_env(root)]
+    if declared:
+        checks.append(project_doctor_semantic_search())
     results = project_doctor_run(checks, only=ns.only)
     print(project_doctor_text(results))
     return project_doctor_rc(results)
