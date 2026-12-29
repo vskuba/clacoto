@@ -2383,10 +2383,26 @@ def test_a_project_tool_lies_in_a_project():
                      'lekalo14.kinds': 'package', 'lekalo14_analyzer.scan_py': 'package'}
 
 
+def test_a_project_tool_names_its_repository_without_the_folder_of_the_run(tmp_path):
+    """An old run says nothing about its folder: the repository comes from where the tool lies."""
+    shop = tmp_path / 'shop'
+    tool = shop / '.clacoto' / 'tools' / 'acme_' / 'acme_report.py'
+    tool.parent.mkdir(parents=True)
+    tool.write_text('"""Report."""\n', encoding='utf-8')
+    for args in (['init', '-q'], ['add', '-A'],
+                 ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'tool']):
+        subprocess.run(['git', '-C', str(shop), *args], check=True, capture_output=True)
+    usage = _write(tmp_path, 'old.jsonl', [
+        {'t': NOW - 3600, 'kind': 'run', 'project': 'shop', 'name': 'acme_.acme_report', 'rc': 0, 'sec': 1}])
+    model = _model(tmp_path, usage_path=usage, project_tools={'acme_.acme_report': str(shop)})
+    meta = next(s for s in model['sections'] if s['id'] == 'tools')['items']['tools']
+    assert meta['acme_.acme_report']['repo'] == 'shop'
+
+
 def test_a_run_of_a_foreign_module_is_not_in_the_report(tmp_path):
     """The model leaves out a run no project, layer or extension owns; the counts follow."""
-    kept = _model(tmp_path, project_tools={'other_.thing'})
-    left = _model(tmp_path, project_tools={'acme_.acme_report'})
+    kept = _model(tmp_path, project_tools={'other_.thing': str(tmp_path)})
+    left = _model(tmp_path, project_tools={'acme_.acme_report': str(tmp_path)})
     counts = [_tool_stats_aggregate(one, 'tools', one['days'])['metrics'] for one in (kept, left)]
     assert [(one['runs'], one.get('project_runs', 0)) for one in counts] == [(2, 1), (1, 0)]
 

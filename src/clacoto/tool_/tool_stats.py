@@ -536,7 +536,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
                      show_queries: bool = True, journal_path: str = '',
                      tokens_cache_path: str = '', outcome_cache_path: str = '',
                      time_cache_path: str = '', record_coverage: bool = False,
-                     roster: list | None = None, project_tools: set | None = None) -> dict:
+                     roster: list | None = None, project_tools: dict | None = None) -> dict:
     """
     The report model: one collection over the window into per-day buckets per section.
 
@@ -576,7 +576,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             system journal into the unified journal; default False — the model is a pure read.
             Only the machine-wide refresh (`cct stats --refresh`, the hourly self-refresh) turns
             it on; a filtered read never writes.
-        project_tools: the names of the tools that lie in the registered projects; a run of
+        project_tools: {tool name: project root} of the registered projects' tools; a run of
             nobody's tool (a module of some installed package) is then left out. None on the
             machine reads the registry; None in a test keeps every run.
         roster: [(key, absolute file, origin)] — the tool files the born/changed roster pass
@@ -710,6 +710,9 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             k = tool_usage_name_key(str(e.get('name') or ''))
             if k and k not in run_cwds and e.get('cwd'):
                 run_cwds[k] = str(e['cwd'])
+    # A project tool is looked up where it lies: an old run record does not say where it ran.
+    for name, home in (project_tools or {}).items():
+        run_cwds.update({name.rsplit('.', depth)[0]: home for depth in range(name.count('.') + 1)})
     if roster is None:
         # The born/changed roster reads the git roots the stats knows — a machine-mode act (the
         # catalog the caller injected may be a stand-in); a test passes [] or its own pairs.
@@ -2020,7 +2023,7 @@ def _tool_stats_sections(show_queries: bool = True) -> list:
 _TOOL_STATS_PACKAGE_RE = re.compile(r'lekalo14(_\w+)?(\.|$)')
 
 
-def _tool_stats_origin_resolver(modules: set, project_tools: set | None = None):
+def _tool_stats_origin_resolver(modules: set, project_tools: dict | set | None = None):
     """A run-name classifier: 'layer' | 'project' | 'extension' | 'package', '' for nobody's — built once per model.
 
     Search: tool origin layer project extension, classify run origin, extension tool namespaces.
@@ -2172,15 +2175,15 @@ def _tool_stats_exit_contracts(catalog: list, root: str = '') -> dict:
     return contracts
 
 
-def _tool_stats_project_tools() -> set | None:
-    """The names of the tools that lie in the registered projects; None when no project is known.
+def _tool_stats_project_tools() -> dict | None:
+    """{tool name: project root} of the registered projects' tools; None when no project is known.
 
     Search: project tool names from registry, which runs are project tools, tools of registered projects.
     """
-    names = set()
+    names = {}
     for row in _tool_stats_project_roots():
         try:
-            names.update(tool_usage_name_key(tool_catalog_module_name(str(one['where'])))
+            names.update((tool_usage_name_key(tool_catalog_module_name(str(one['where']))), row['root'])
                          for one in tool_catalog(os.path.join(row['root'], '.clacoto', 'tools')) or []
                          if one.get('where'))
         except Exception:  # noqa: BLE001 — one unreadable project must not drop the report
