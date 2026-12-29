@@ -308,7 +308,7 @@ def clacoto_hook_widgets_looks() -> list:
     Empty looks, `silent` and `failure` are left out. `about` is the state in plain words, from the
     `about` key of the sample's `.json` ('' without one). Each row also carries `on` — whether
     the hook's widget is on (`hooks.widgets_off`) — and `off_text`: what the person sees
-    when it is off ('' for a hidden message, the short reason line for a supported block,
+    of the hook when it is off ('' for a hidden message or a quiet block,
     the look itself where the event cannot deliver the full reason to the agent). Order:
     registry order, then state by name, then one neutral sample of the common widget per
     role with an empty `package` (`example`, `common`). A missing or unreadable folder gives no rows,
@@ -527,16 +527,13 @@ def _clacoto_hook_widgets_short_reason(text: str) -> str:
 def _clacoto_hook_widgets_off_text(meta: dict, text: str) -> str:
     """What the person sees when the hook is off, from its events and kinds.
 
-    A hidden `systemMessage` goes out: ''. A `Stop`/`SubagentStop` gate or record blocks
-    with a reason and its answer is shortened to the one line. A `UserPromptSubmit` gate
+    A hidden `systemMessage` goes out: ''. So does the look of a `Stop`/`SubagentStop` block:
+    Claude Code itself prints the text of the agent there. A `UserPromptSubmit` gate
     or record blocks without delivering the context to the agent, so its answer stays as
     it is and the look is shown whole.
     """
     events = meta.get('events') or set()
     kinds = meta.get('kinds') or {}
-    if any(event in events and kinds.get(event) in ('gate', 'record')
-           for event in ('Stop', 'SubagentStop')):
-        return _clacoto_hook_widgets_short_reason(text)
     if 'UserPromptSubmit' in events and kinds.get('UserPromptSubmit') in ('gate', 'record'):
         return text
     return ''

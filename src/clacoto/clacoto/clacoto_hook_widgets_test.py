@@ -144,7 +144,7 @@ def test_on_flag_marks_the_off_hook_in_shown_and_looks(tmp_path, monkeypatch):
     assert [(row['name'], row['on']) for row in rows] == [('loop', True)]
 
 
-def test_looks_rows_carry_off_text_for_hidden_short_and_unchanged(tmp_path, monkeypatch):
+def test_looks_rows_carry_off_text_for_hidden_and_unchanged(tmp_path, monkeypatch):
     """Off hides a message, shortens a supported block reason, and leaves an unsupported one."""
     _looks_package(tmp_path, monkeypatch,
                    {'hidden': ['shown'], 'blocker': ['block'], 'prompter': ['block']},
@@ -156,17 +156,8 @@ def test_looks_rows_carry_off_text_for_hidden_short_and_unchanged(tmp_path, monk
                             'prompter': {'events': ('UserPromptSubmit',), 'kind': 'gate'}})
     rows = {row['name']: row for row in _hook_looks()}
     assert rows['hidden']['off_text'] == ''
-    assert rows['blocker']['off_text'] == 'BLOCK  [BADGE]  "subject"'
+    assert rows['blocker']['off_text'] == ''
     assert rows['prompter']['off_text'] == 'PROMPT  [BADGE]  "subject"\nwhy\n→ command'
-
-
-def test_looks_off_text_for_a_plain_reason_uses_the_first_sentence(tmp_path, monkeypatch):
-    """A plain block reason has no look header: off_text is its first sentence."""
-    _looks_package(tmp_path, monkeypatch, {'blocker': ['block']},
-                   {'blocker_block.ans': 'First sentence. Second sentence.'},
-                   records={'blocker': {'events': ('Stop',), 'kind': 'record'}})
-    row = _hook_looks()[0]
-    assert row['off_text'] == 'First sentence.'
 
 
 def test_looks_off_text_hides_a_stop_show_message(tmp_path, monkeypatch):
@@ -201,7 +192,7 @@ def test_looks_on_this_machine_returns_core_samples_with_no_silent_or_failure():
     retro = next(row for row in rows if row['name'] == 'retro_out' and row['state'] == 'appended')
     assert retro['off_text'] == ''
     loop = next(row for row in rows if row['name'] == 'loop')
-    assert loop['off_text'] == loop['text'].split('\n', 1)[0]
+    assert loop['off_text'] == ''
     stats = next(row for row in rows if row['name'] == 'tool_stats')
     assert stats['off_text'] == stats['text']
 

@@ -248,6 +248,19 @@ def test_a_prompt_matches_the_format_text_after_the_colours_are_stripped(tmp_pat
     assert widget_proof(folder, {'note': _note_widget}) == []
 
 
+def test_two_hooks_with_one_shown_name_are_a_problem_of_their_package_only(monkeypatch):
+    """The name is read from the look, colours aside; a pair of foreign packages is not this folder's problem."""
+    from clacoto.clacoto import clacoto_hook_widgets as store
+    from clacoto.widget_ import widget_proof as proof
+    looks = [{'package': package, 'name': name, 'text': text} for package, name, text in (
+        ('mine', 'wait', '\x1b[1mCARDS\x1b[0m  [1 WORKING]  "a"\nwhy'), ('mine', 'wait', 'CARDS [LATE]'),
+        ('other', 'late', 'CARDS'), ('other', 'a', 'SAME  [X]'), ('third', 'b', 'SAME  [Y]'), ('', 'example', 'CARDS'))]
+    monkeypatch.setattr(store, 'clacoto_hook_widgets_looks', lambda: looks)
+    assert proof._widget_proof_same_names({'mine'}) == [
+        'the name CARDS is shown by several hooks: mine/wait, other/late']
+    assert proof._widget_proof_same_names({'elsewhere'}) == []
+
+
 def _widgets():
     """The map of two invented hook ids to the same payload-driven widget."""
     return {'demo': _widget, 'other': _widget}
@@ -303,4 +316,3 @@ def _write_silent_note(folder):
     """The silent pair of the invented note hook: a silent payload, an empty `.ans`."""
     (folder / 'note_silent.json').write_text(json.dumps({'silent': True}), encoding='utf-8')
     (folder / 'note_silent.ans').write_text('', encoding='utf-8')
-

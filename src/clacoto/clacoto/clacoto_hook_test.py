@@ -253,8 +253,8 @@ def test_widgets_silent_answer_writes_nothing(tmp_path, monkeypatch):
     assert list(tmp_path.glob('*.json')) == []
 
 
-def test_widgets_off_stop_reason_becomes_one_line_and_agent_keeps_the_full_text(fake, monkeypatch):
-    """A Stop block in the off list shows the look header; the agent gets its own full text once, without the look."""
+def test_widgets_off_stop_is_one_quiet_message_with_the_agents_own_text(fake, monkeypatch):
+    """A Stop block in the off list has no `decision` and no `reason`: the context alone continues the turn, once."""
     _widgets_off(monkeypatch, ['clacoto/stopper'])
     reason = 'STOP  [BLOCK]  "subject"\nwhy line\n→ command\n\ndetails line'
     fake.add('stopper', module='clacoto.fake_stopper',
@@ -265,15 +265,12 @@ def test_widgets_off_stop_reason_becomes_one_line_and_agent_keeps_the_full_text(
     outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
 
     assert outcome['answer'] == {
-        'decision': 'block',
-        'reason': 'STOP  [BLOCK]  "subject"',
         'hookSpecificOutput': {'hookEventName': 'Stop',
                                'additionalContext': 'agent context'}}
 
 
-def test_widgets_off_stop_reason_keeps_colours_in_the_line_and_strips_them_from_the_context(
-        fake, monkeypatch):
-    """The one line keeps the look's colours; the full reason for the agent is colour-free."""
+def test_widgets_off_stop_strips_the_colours_from_the_context(fake, monkeypatch):
+    """A block which brings no text for the agent gives its full reason, colour-free."""
     from clacoto.widget_.widget_message import widget_message
     from clacoto.widget_.widget_terminal import widget_terminal
     _widgets_off(monkeypatch, ['clacoto/stopper'])
@@ -285,36 +282,33 @@ def test_widgets_off_stop_reason_keeps_colours_in_the_line_and_strips_them_from_
 
     outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
 
-    short = outcome['answer']['reason']
     full = outcome['answer']['hookSpecificOutput']['additionalContext']
-    assert short == reason.split('\n', 1)[0]
-    assert chr(27) in short and chr(27) not in full
+    assert 'reason' not in outcome['answer'] and chr(27) in reason and chr(27) not in full
     assert full == widget_terminal(widget, color=False) + '\n\ndetails line'
 
 
-def test_widgets_off_stop_plain_reason_keeps_the_first_sentence(fake, monkeypatch):
-    """A plain-text reason becomes its first sentence, not the three-line look header."""
+def test_widgets_off_stop_drops_a_sibling_block_all_the_same(fake, monkeypatch):
+    """The event stays stopped for the hooks after a hidden block, though its `decision` is gone from the answer."""
     _widgets_off(monkeypatch, ['clacoto/stopper'])
-    reason = 'First sentence. Second sentence.'
-    fake.add('stopper', module='clacoto.fake_stopper',
-             answers={'decision': 'block', 'reason': reason}) \
-        .event('Stop', '', 'stopper')
+    fake.add('stopper', module='clacoto.fake_stopper', answers={'decision': 'block', 'reason': 'first'}) \
+        .add('later', module='clacoto.fake_later', answers={'decision': 'block', 'reason': 'second'}) \
+        .event('Stop', '', 'stopper', 'later')
 
     outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
 
-    assert outcome['answer']['reason'] == 'First sentence.'
-    assert outcome['answer']['hookSpecificOutput']['additionalContext'] == reason
+    assert outcome['answer'] == {'hookSpecificOutput': {'hookEventName': 'Stop', 'additionalContext': 'first'}}
+    assert 'later' in outcome['skipped']
 
 
-def test_widgets_off_stop_plain_reason_is_cut_at_a_word_to_100(fake, monkeypatch):
+def test_widgets_off_post_tool_use_plain_reason_is_cut_at_a_word_to_100(fake, monkeypatch):
     """A plain first sentence over 100 characters ends at a word with an ellipsis."""
-    _widgets_off(monkeypatch, ['clacoto/stopper'])
-    reason = 'word ' * 30 + 'last.'
-    fake.add('stopper', module='clacoto.fake_stopper',
-             answers={'decision': 'block', 'reason': reason}) \
-        .event('Stop', '', 'stopper')
+    _widgets_off(monkeypatch, ['clacoto/checker'])
+    fake.add('checker', module='clacoto.fake_checker',
+             answers={'decision': 'block', 'reason': 'word ' * 30 + 'last.'}) \
+        .event('PostToolUse', 'Write', 'checker')
 
-    outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
+    outcome = ch.clacoto_hook_run('PostToolUse', 'Write',
+                                  {'hook_event_name': 'PostToolUse', 'tool_name': 'Write'})
 
     short = outcome['answer']['reason']
     assert len(short) <= 100 and short.endswith('…')
@@ -339,8 +333,8 @@ def test_widgets_off_post_tool_use_block_gets_the_short_line(fake, monkeypatch):
                                'additionalContext': reason + '\nexisting'}}
 
 
-def test_widgets_off_subagent_stop_block_gets_the_short_line(fake, monkeypatch):
-    """SubagentStop shares the Stop shape: the header stays, the full reason goes to context."""
+def test_widgets_off_subagent_stop_is_quiet_as_a_stop(fake, monkeypatch):
+    """SubagentStop shares the Stop shape: only the context, with the full reason."""
     _widgets_off(monkeypatch, ['clacoto/sub'])
     reason = 'WAIT  [BLOCK]  "subject"\nwhy line'
     fake.add('sub', module='clacoto.fake_sub',
@@ -350,7 +344,6 @@ def test_widgets_off_subagent_stop_block_gets_the_short_line(fake, monkeypatch):
     outcome = ch.clacoto_hook_run('SubagentStop', '', {'hook_event_name': 'SubagentStop'})
 
     assert outcome['answer'] == {
-        'decision': 'block', 'reason': 'WAIT  [BLOCK]  "subject"',
         'hookSpecificOutput': {'hookEventName': 'SubagentStop',
                                'additionalContext': reason}}
 
@@ -419,9 +412,8 @@ def test_widgets_off_staged_failure_block_reason_stays(fake, monkeypatch):
     assert outcome['answer'] == {'decision': 'block', 'reason': reason}
 
 
-def test_widgets_off_stop_block_hides_the_system_message_and_shows_only_the_short_line(
-        fake, monkeypatch):
-    """The person sees one short line: an extra systemMessage goes out with the hook off."""
+def test_widgets_off_stop_block_hides_the_system_message(fake, monkeypatch):
+    """An extra systemMessage goes out with the hook off."""
     _widgets_off(monkeypatch, ['clacoto/stopper'])
     reason = 'STOP  [BLOCK]  "subject"\nwhy line'
     fake.add('stopper', module='clacoto.fake_stopper',
@@ -433,12 +425,11 @@ def test_widgets_off_stop_block_hides_the_system_message_and_shows_only_the_shor
     outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
 
     assert 'systemMessage' not in outcome['answer']
-    assert outcome['answer']['reason'] == 'STOP  [BLOCK]  "subject"'
     assert outcome['answer']['hookSpecificOutput']['additionalContext'] == 'agent context'
 
 
-def test_widgets_off_block_records_the_short_line_not_the_full_reason(tmp_path, monkeypatch):
-    """The store keeps what the person saw: the short line, never the full reason."""
+def test_widgets_off_stop_records_the_agents_text_and_no_look(tmp_path, monkeypatch):
+    """The store keeps what was really sent: no look for the person, the text of the agent."""
     from clacoto.clacoto import clacoto_hook_widgets as widgets
     monkeypatch.setenv(widgets.CLACOTO_HOOK_WIDGETS_DIR_ENV, str(tmp_path))
     _widgets_off(monkeypatch, ['clacoto/stopper'])
@@ -451,8 +442,8 @@ def test_widgets_off_block_records_the_short_line_not_the_full_reason(tmp_path, 
 
     rows = widgets._clacoto_hook_widgets_read(
         widgets._clacoto_hook_widgets_path('clacoto.fake_stopper'))
-    assert [row['texts'] for row in rows] == [
-        [{'field': 'reason', 'text': 'STOP  [BLOCK]  "subject"'}]]
+    assert [(row.get('texts') or [], row['agent']) for row in rows] == [
+        ([], [{'field': 'additionalContext', 'text': reason}])]
 
 
 def test_common_widget_off_is_byte_for_byte_for_gate_show_and_record(fake, monkeypatch):
@@ -645,10 +636,8 @@ def test_hook_answer_speaks_and_record_silent(fake):
 
     outcome = ch.clacoto_hook_run('Stop', '', {'hook_event_name': 'Stop'})
 
-    # A turned-off gate keeps today's behaviour: the short line in `reason`, the
-    # full reason first in `additionalContext` (spec 7).
-    assert outcome['answer'] == {'decision': 'block', 'reason': 'stop here',
-                                 'hookSpecificOutput': {'hookEventName': 'Stop',
+    # A turned-off gate is quiet: the full reason in `additionalContext` alone continues the turn.
+    assert outcome['answer'] == {'hookSpecificOutput': {'hookEventName': 'Stop',
                                                         'additionalContext': 'stop here'}}
     assert fake.calls == ['journal', 'stopper']
 
@@ -693,10 +682,7 @@ def test_stop_runs_loop_before_a_slow_sibling(monkeypatch):
 
     assert calls == ['loop', 'slow']                       # the table order is the run order
     assert armed == [0.02, 0.0]                            # armed for 20 ms, cleared after the cut
-    # A turned-off gate keeps today's behaviour: the short line in `reason`, the
-    # full reason first in `additionalContext`.
-    assert outcome['answer'] == {'decision': 'block', 'reason': 'loop spoke',
-                                 'hookSpecificOutput': {'hookEventName': 'Stop',
+    assert outcome['answer'] == {'hookSpecificOutput': {'hookEventName': 'Stop',
                                                         'additionalContext': 'loop spoke'}}
     assert 'ceiling' in outcome['skipped']['slow']         # the slow sibling was cut, the loop kept
 

@@ -102,11 +102,10 @@ carried word for word. A new hook must use the shared answer function — the
 `.lekalo14/widget.yaml` pattern `hook_answer_shared` says so. The dispatcher
 may switch a hook's message to the person off (`hooks.widgets_off`): a person-only
 `systemMessage` goes out of the answer, the fields the agent needs stay, and a failure
-message always shows. A block with a `reason` on `Stop`, `SubagentStop` or `PostToolUse`
-keeps the person to one short line — the look header, or the first sentence of a plain
-reason shortened on a word boundary to 100 characters — while the agent's full text, or
-the full original reason when the answer brings none, moves colour-free first into `hookSpecificOutput.additionalContext`. A `UserPromptSubmit` block does
-not deliver that context with the rejected prompt, so its answer stays as it is.
+message always shows. A block of a hidden hook turns quiet: on `Stop` and
+`SubagentStop` only the agent's text stays, on `PostToolUse` one short line stays beside it
+([details](clacoto_hook.md)). Two hooks never share the shown name: `widget_proof` compares the name
+with every registered hook, the core's and the plugins'.
 
 ## 5. Hook events: outcomes and badges
 
@@ -185,7 +184,7 @@ printed message show the badge in force.
   core `hook_widgets.json` or separate states file, and the draw must not change.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c312ef95
+page          a6ca0fcc
 hook_event    328253c0  unverified
 hook_event_guide 9be34dd1  unverified
 hook_title    99525091  unverified
@@ -193,6 +192,6 @@ hook_tool_group a9003b9c  unverified
 widget        8989f9e1  unverified
 widget_message 91868167  unverified
 widget_plain  246fec95  unverified
-widget_proof  e7165e34  unverified
+widget_proof  638eb99c  unverified
 widget_terminal c5a804d2  unverified
 -->

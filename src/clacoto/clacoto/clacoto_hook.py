@@ -332,9 +332,9 @@ def clacoto_hook_run(event: str, matcher: str, data: dict,
                 continue
         answers.append(answer)
         ran.append(name)
+        stopped = answer.get('permissionDecision') == 'deny' or answer.get('decision') == 'block'
         _clacoto_hook_widget_record(name, entry, event, answer, allowed=not denied)
-        if not denied and (answer.get('permissionDecision') == 'deny'
-                           or answer.get('decision') == 'block'):
+        if stopped and not denied:            # asked before the record: a hidden block of a Stop loses its `decision`
             denied = 'the event is already stopped'
 
     budget_spent = (time.monotonic() - began) * 1000 > budget_ms
@@ -918,7 +918,7 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
             _clacoto_hook_widget_retitle(name, entry, answer)
             _widgets.clacoto_hook_widgets_record(
                 str(entry.get('module') or ''),
-                [{'field': 'reason', 'text': str(answer.get('reason') or '')}],
+                [{'field': 'reason', 'text': str(answer['reason'])}] if answer.get('reason') else [],
                 event=event, check=str(name),
                 agent=_widgets.clacoto_hook_widgets_agent_fields(answer, event))
             return
@@ -949,12 +949,14 @@ def _clacoto_hook_widget_record(name: str, entry: dict, event: str, answer, allo
 
 def _clacoto_hook_widget_short_block(name: str, entry: dict, event: str, answer,
                                      allowed: bool) -> bool:
-    """Shorten one supported block reason in place; True when the answer was shortened.
+    """Give one supported block of a hidden widget its quiet form in place; True when it was changed.
 
     Only `Stop`, `SubagentStop` and `PostToolUse` deliver `additionalContext` to the agent
-    together with the block. The agent's own full text, or the full reason colour-free when
-    the answer brings none, goes first in that context;
-    `reason` keeps the look's header or the plain first sentence, at most 100 characters.
+    together with the block. That context keeps the agent's own full text once, or the full
+    reason colour-free when the answer brings none.
+    `Stop` and `SubagentStop`: the context alone continues the turn, and Claude Code prints it as one
+    gray message, so `decision` and `reason` go away — with them it prints a second, yellow one.
+    `PostToolUse`: `reason` keeps the look's header or the plain first sentence, at most 100 characters.
     A failure, a hook outside the off list, or a block the merge drops stays byte for byte.
     """
     if not allowed or event not in ('Stop', 'SubagentStop', 'PostToolUse') \
@@ -965,20 +967,22 @@ def _clacoto_hook_widget_short_block(name: str, entry: dict, event: str, answer,
         return False
     from clacoto.clacoto import clacoto_hook_widgets as _widgets
     reason = str(answer.get('reason') or '')
-    # The common answer brings the agent's whole text beside the look: then the look is not repeated to the agent.
-    full = _widgets._clacoto_hook_widgets_plain_reason(str(answer.pop('additionalContext', '') or '') or reason)
-    short = _widgets._clacoto_hook_widgets_short_reason(reason)
     specific = answer.get('hookSpecificOutput')
     if not isinstance(specific, dict):
         specific = {}
         answer['hookSpecificOutput'] = specific
-    specific['hookEventName'] = event
+    # The common answer brings the agent's whole text beside the look: then the look is not repeated to the agent.
+    full = _widgets._clacoto_hook_widgets_plain_reason(str(answer.pop('additionalContext', '') or '') or reason)
     existing = str(specific.get('additionalContext') or '')
-    specific['additionalContext'] = full + ('\n' + existing if existing else '')
-    answer['reason'] = short
+    specific['hookEventName'] = event
+    specific['additionalContext'] = full + ('\n' + existing if existing and existing != full else '')
     answer.pop('systemMessage', None)
+    if event == 'PostToolUse':
+        answer['reason'] = _widgets._clacoto_hook_widgets_short_reason(reason)
+    else:
+        answer.pop('reason')
+        answer.pop('decision')
     return True
-
 
 def _clacoto_hook_widget_is_on(name: str, entry: dict) -> bool:
     """Whether the hook's message is shown — the one rule, through `clacoto_hook_widget_on`."""

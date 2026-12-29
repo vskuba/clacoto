@@ -73,14 +73,15 @@ hook staged with `clacoto_hook_widget_stage` when it really wrote something. Onl
 then the record's `widget_on` (default off, empty lists by default). A person-only `systemMessage` goes out
 of such an answer; `decision`, `permissionDecisionReason`, `additionalContext` and
 `updatedInput` stay. A `decision: block` with a `reason` on `Stop`, `SubagentStop` or
-`PostToolUse` becomes one short line for the person — the look's first line, colours
-kept, at most 100 visible characters, or the first sentence of a plain reason cut at a
-word to 100 — and the agent's own full text (`additionalContext` of the common answer), or the full
-original reason when the answer brings none, goes without colour codes first into
-`hookSpecificOutput.additionalContext` of that event. Those three events deliver
-`additionalContext` to the agent together with the block; a `UserPromptSubmit` block
-does not, so its answer stays as it is. A failure message always stays, a hidden
-message is not recorded as printed, and the short block line is what gets recorded.
+`PostToolUse` turns quiet: the agent's own full text (`additionalContext` of the common answer), or the
+full original reason when the answer brings none, goes without colour codes into
+`hookSpecificOutput.additionalContext` of that event. On `Stop` and `SubagentStop` this context alone
+continues the turn, so `decision` and `reason` go away: Claude Code prints the context as one gray message
+("Stop hook says: …"), which no answer can hide, and would print a second, yellow one for the reason. That is
+why the text of a `Stop` hook for the agent must be short. On `PostToolUse` the `reason` stays as one short
+line — the look's first line, or the first sentence of a plain reason cut at a word to 100. A
+`UserPromptSubmit` block does not deliver the context, so its answer stays as it is. A failure message always
+stays, and a hidden message is not recorded as printed.
 The hook still works for the agent. `clacoto_hook_widgets_shown()` returns the newest
 printed text of every registered hook and `clacoto_hook_widgets_looks()` the approved
 looks from the package's own `widgets` folders (longest registered name first,
@@ -125,9 +126,9 @@ the prompt beside the last text really sent, and no longer shows the made-up exa
    missing. Approve the new look and bless it, or fix the widget.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2b09b59b
+page          c03f251b
 clacoto_hook  af02dca7
 clacoto_hook_event 6af93b9e  unverified
-clacoto_hook_widgets de8ee08e
+clacoto_hook_widgets f2ca73b0
 hook_widget   d051b473  unverified
 -->

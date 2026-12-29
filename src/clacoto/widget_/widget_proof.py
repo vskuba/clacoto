@@ -68,6 +68,8 @@ def widget_proof(folder, widgets) -> list:
     that same payload — the `<function>_agent` or `<function>_format` of the widget's own module, colour-free;
     a sample without `prompt` or without a reachable format is left as it was always proven.
     A blessing run (`CLACOTO_HOOK_WIDGETS_BLESS=1`) rewrites only the `.ans` files.
+    A hook of these packages must not carry the shown name of another registered hook, of any
+    package: by the name the person tells which hook spoke.
 
     Args:
         folder: the folder with the `<hook id>_<state>.json` and `.ans` sample files.
@@ -77,9 +79,10 @@ def widget_proof(folder, widgets) -> list:
         list: the problems found, empty when every rule is met.
     """
     root = Path(folder)
-    problems = []
     if not root.is_dir():
         return [f'{root}: sample folder is missing']
+    problems = _widget_proof_same_names(
+        {str(getattr(one, '__module__', '')).split('.')[0].replace('_', '-') for one in widgets.values()})
     rows = {}
     for path in sorted(one for one in root.iterdir() if one.is_file()):
         if path.suffix not in ('.json', '.ans'):
@@ -257,3 +260,17 @@ def _widget_proof_prompt_scan(tokens, text: str, whole: bool) -> bool:
             return False
         star_from += 1
         index, token = star_from, star_at + 1
+
+
+def _widget_proof_same_names(packages: set) -> list:
+    """One problem per shown name which a hook of `packages` shares with another registered hook."""
+    from clacoto.clacoto.clacoto_hook_widgets import clacoto_hook_widgets_looks
+    owners = {}
+    for look in clacoto_hook_widgets_looks():
+        first = re.sub(r'\x1b\[[0-9;]*m', '', str(look.get('text') or '')).lstrip().split('\n', 1)[0]
+        name = re.split(r'\s{2,}|\s*\[', first, maxsplit=1)[0].strip()
+        if name and look.get('package'):
+            owners.setdefault(name, set()).add((str(look['package']), str(look['name'])))
+    return [f'the name {name} is shown by several hooks: ' + ', '.join('/'.join(one) for one in sorted(hooks))
+            for name, hooks in sorted(owners.items())
+            if len(hooks) > 1 and any(package in packages for package, _ in hooks)]

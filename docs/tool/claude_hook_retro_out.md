@@ -64,5 +64,5 @@ returns `{}`. A missing tool name or a non-dict `tool_input` also passes.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          48c77018
-claude_hook_retro_out c5259ea2
+claude_hook_retro_out a3ed9580
 -->

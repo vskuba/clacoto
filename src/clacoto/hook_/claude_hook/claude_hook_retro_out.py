@@ -74,7 +74,7 @@ def claude_hook_retro_out(event: dict) -> dict:
 
 
 def claude_hook_retro_out_widget(payload) -> 'Widget':
-    """The appended contract as the three-line message: `RETRO [APPENDED] "<tool>"`.
+    """The appended contract as the three-line message: `RETRO OUT [APPENDED] "<tool>"`.
 
     Search: retro out widget, three-line message, appended contract look
 
@@ -90,7 +90,7 @@ def claude_hook_retro_out_widget(payload) -> 'Widget':
         return claude_hook_answer_failure_widget(payload)
     if not payload.get('changed'):
         return Widget(state='silent', parts=())
-    return widget_message('RETRO', 'APPENDED', 'good', str(payload.get('tool') or 'a channel'),
+    return widget_message('RETRO OUT', 'APPENDED', 'good', str(payload.get('tool') or 'a channel'),
                           'the retro contract is appended to the subagent task', state='appended')
 
 
