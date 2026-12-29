@@ -753,7 +753,7 @@ wheels = [
 
 [[package]]
 name = "clacoto"
-version = "0.1.192"
+version = "0.1.194"
 source = { editable = "." }
 dependencies = [
     { name = "clacoto-tools" },
@@ -797,7 +797,7 @@ provides-extras = ["tools", "doc", "vision", "rerank", "dev"]
 
 [[package]]
 name = "clacoto-tools"
-version = "1.0.12"
+version = "1.0.13"
 source = { editable = "clacoto-tools" }
 dependencies = [
     { name = "cryptography" },
@@ -810,6 +810,52 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+ai = [
+    { name = "httpx" },
+    { name = "mcp" },
+    { name = "pydantic" },
+    { name = "pydantic-ai", version = "2.54.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pydantic-ai", version = "2.82.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+    { name = "pyyaml" },
+    { name = "qdrant-client" },
+]
+api = [
+    { name = "bcrypt" },
+    { name = "fastapi", version = "0.162.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "fastapi", version = "0.168.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "httpx" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+    { name = "starlette", version = "1.7.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "starlette", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "uvicorn", version = "0.54.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "uvicorn", version = "0.58.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "websockets", version = "16.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "websockets", version = "17.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
+browser = [
+    { name = "fastapi", version = "0.162.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "fastapi", version = "0.168.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "httpx" },
+    { name = "playwright" },
+    { name = "psutil" },
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+]
+code = [
+    { name = "tree-sitter", version = "0.26.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "tree-sitter", version = "0.27.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "tree-sitter-language-pack", version = "1.23.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "tree-sitter-language-pack", version = "2.2.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
+config = [
+    { name = "httpx" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+]
 dev = [
     { name = "pytest" },
     { name = "pytest-xdist" },
@@ -820,9 +866,65 @@ doc = [
     { name = "pypdf" },
     { name = "pypdfium2" },
 ]
+http = [
+    { name = "beautifulsoup4" },
+    { name = "deep-translator" },
+    { name = "httpx" },
+    { name = "markdown", version = "3.10.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "markdown", version = "3.11.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+    { name = "requests" },
+    { name = "websockets", version = "16.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "websockets", version = "17.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+]
+media = [
+    { name = "httpx" },
+    { name = "opencv-python-headless" },
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+    { name = "speechrecognition" },
+]
+mysql = [
+    { name = "aiomysql" },
+    { name = "httpx" },
+    { name = "pymysql" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+    { name = "sqlparse" },
+    { name = "yoyo-migrations" },
+]
+pdf = [
+    { name = "fonttools", version = "4.65.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "fonttools", version = "4.69.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pypdf" },
+    { name = "pypdfium2" },
+]
+redis = [
+    { name = "httpx" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+    { name = "redis", version = "8.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "redis", version = "8.2.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "rq" },
+]
 rerank = [
     { name = "httpx" },
     { name = "python-dotenv" },
+]
+telegram = [
+    { name = "httpx" },
+    { name = "python-dotenv" },
+    { name = "telethon" },
+]
+tests = [
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-xdist" },
+    { name = "python-dotenv" },
+    { name = "python-json-logger" },
+    { name = "pyyaml" },
 ]
 tools = [
     { name = "aiomysql" },
@@ -882,58 +984,124 @@ vision = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiomysql", marker = "extra == 'mysql'", specifier = ">=0.2" },
     { name = "aiomysql", marker = "extra == 'tools'", specifier = ">=0.2" },
+    { name = "bcrypt", marker = "extra == 'api'", specifier = ">=4.2" },
     { name = "bcrypt", marker = "extra == 'tools'", specifier = ">=4.2" },
+    { name = "beautifulsoup4", marker = "extra == 'http'", specifier = ">=4.13" },
     { name = "beautifulsoup4", marker = "extra == 'tools'", specifier = ">=4.13" },
     { name = "cryptography", specifier = ">=44" },
+    { name = "deep-translator", marker = "extra == 'http'", specifier = ">=1.11" },
     { name = "deep-translator", marker = "extra == 'tools'", specifier = ">=1.11" },
+    { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
+    { name = "fastapi", marker = "extra == 'browser'", specifier = ">=0.115" },
     { name = "fastapi", marker = "extra == 'tools'", specifier = ">=0.115" },
     { name = "fonttools", marker = "extra == 'doc'", specifier = ">=4.64" },
+    { name = "fonttools", marker = "extra == 'pdf'", specifier = ">=4.64" },
     { name = "fonttools", marker = "extra == 'tools'", specifier = ">=4.64" },
+    { name = "httpx", marker = "extra == 'ai'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'api'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'browser'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'config'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'http'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'media'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'mysql'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'redis'", specifier = ">=0.28" },
     { name = "httpx", marker = "extra == 'rerank'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'telegram'", specifier = ">=0.28" },
+    { name = "httpx", marker = "extra == 'tests'", specifier = ">=0.28" },
     { name = "httpx", marker = "extra == 'tools'", specifier = ">=0.28" },
     { name = "insightface", marker = "extra == 'vision'", specifier = ">=1.0" },
+    { name = "markdown", marker = "extra == 'http'", specifier = ">=3.10" },
     { name = "markdown", marker = "extra == 'tools'", specifier = ">=3.10" },
+    { name = "mcp", marker = "extra == 'ai'", specifier = ">=1.0" },
     { name = "mcp", marker = "extra == 'tools'", specifier = ">=1.0" },
     { name = "numpy", specifier = ">=2.1" },
     { name = "onnxruntime", marker = "extra == 'vision'", specifier = ">=1.20" },
+    { name = "opencv-python-headless", marker = "extra == 'media'", specifier = ">=4.10" },
     { name = "opencv-python-headless", marker = "extra == 'tools'", specifier = ">=4.10" },
     { name = "opencv-python-headless", marker = "extra == 'vision'", specifier = ">=4.10" },
     { name = "pillow", specifier = ">=11" },
+    { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.49" },
     { name = "playwright", marker = "extra == 'tools'", specifier = ">=1.49" },
+    { name = "psutil", marker = "extra == 'browser'", specifier = ">=6.0" },
     { name = "psutil", marker = "extra == 'tools'", specifier = ">=6.0" },
     { name = "pycryptodome", specifier = ">=3.21" },
+    { name = "pydantic", marker = "extra == 'ai'", specifier = ">=2.10" },
+    { name = "pydantic", marker = "extra == 'browser'", specifier = ">=2.10" },
+    { name = "pydantic", marker = "extra == 'http'", specifier = ">=2.10" },
+    { name = "pydantic", marker = "extra == 'media'", specifier = ">=2.10" },
     { name = "pydantic", marker = "extra == 'tools'", specifier = ">=2.10" },
+    { name = "pydantic-ai", marker = "extra == 'ai'", specifier = ">=1.80" },
     { name = "pydantic-ai", marker = "extra == 'tools'", specifier = ">=1.80" },
     { name = "pydantic-ai", marker = "extra == 'vision'", specifier = ">=1.80" },
+    { name = "pymysql", marker = "extra == 'mysql'", specifier = ">=1.1" },
     { name = "pymysql", marker = "extra == 'tools'", specifier = ">=1.1" },
     { name = "pypdf", marker = "extra == 'doc'", specifier = ">=6.17" },
+    { name = "pypdf", marker = "extra == 'pdf'", specifier = ">=6.17" },
     { name = "pypdf", marker = "extra == 'tools'", specifier = ">=6.17" },
     { name = "pypdfium2", marker = "extra == 'doc'", specifier = ">=5.13" },
+    { name = "pypdfium2", marker = "extra == 'pdf'", specifier = ">=5.13" },
     { name = "pypdfium2", marker = "extra == 'tools'", specifier = ">=5.13" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
+    { name = "pytest", marker = "extra == 'tests'", specifier = ">=8.3" },
     { name = "pytest", marker = "extra == 'tools'", specifier = ">=8.3" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6" },
+    { name = "pytest-xdist", marker = "extra == 'tests'", specifier = ">=3.6" },
     { name = "pytest-xdist", marker = "extra == 'tools'", specifier = ">=3.6" },
+    { name = "python-dotenv", marker = "extra == 'ai'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'api'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'browser'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'config'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'http'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'media'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'mysql'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'redis'", specifier = ">=1.0" },
     { name = "python-dotenv", marker = "extra == 'rerank'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'telegram'", specifier = ">=1.0" },
+    { name = "python-dotenv", marker = "extra == 'tests'", specifier = ">=1.0" },
     { name = "python-dotenv", marker = "extra == 'tools'", specifier = ">=1.0" },
+    { name = "python-json-logger", marker = "extra == 'ai'", specifier = ">=3.0" },
+    { name = "python-json-logger", marker = "extra == 'api'", specifier = ">=3.0" },
+    { name = "python-json-logger", marker = "extra == 'browser'", specifier = ">=3.0" },
+    { name = "python-json-logger", marker = "extra == 'config'", specifier = ">=3.0" },
+    { name = "python-json-logger", marker = "extra == 'http'", specifier = ">=3.0" },
+    { name = "python-json-logger", marker = "extra == 'mysql'", specifier = ">=3.0" },
+    { name = "python-json-logger", marker = "extra == 'redis'", specifier = ">=3.0" },
+    { name = "python-json-logger", marker = "extra == 'tests'", specifier = ">=3.0" },
     { name = "python-json-logger", marker = "extra == 'tools'", specifier = ">=3.0" },
+    { name = "pyyaml", marker = "extra == 'ai'", specifier = ">=6.0" },
+    { name = "pyyaml", marker = "extra == 'tests'", specifier = ">=6.0" },
     { name = "pyyaml", marker = "extra == 'tools'", specifier = ">=6.0" },
+    { name = "qdrant-client", marker = "extra == 'ai'", specifier = ">=1.12" },
     { name = "qdrant-client", marker = "extra == 'tools'", specifier = ">=1.12" },
+    { name = "redis", marker = "extra == 'redis'", specifier = ">=5.0" },
     { name = "redis", marker = "extra == 'tools'", specifier = ">=5.0" },
+    { name = "requests", marker = "extra == 'http'", specifier = ">=2.32" },
     { name = "requests", marker = "extra == 'tools'", specifier = ">=2.32" },
+    { name = "rq", marker = "extra == 'redis'", specifier = ">=2.0" },
     { name = "rq", marker = "extra == 'tools'", specifier = ">=2.0" },
+    { name = "speechrecognition", marker = "extra == 'media'", specifier = ">=3.10" },
     { name = "speechrecognition", marker = "extra == 'tools'", specifier = ">=3.10" },
+    { name = "sqlparse", marker = "extra == 'mysql'", specifier = ">=0.5" },
     { name = "sqlparse", marker = "extra == 'tools'", specifier = ">=0.5" },
+    { name = "starlette", marker = "extra == 'api'", specifier = ">=0.40" },
     { name = "starlette", marker = "extra == 'tools'", specifier = ">=0.40" },
+    { name = "telethon", marker = "extra == 'telegram'", specifier = ">=1.38" },
     { name = "telethon", marker = "extra == 'tools'", specifier = ">=1.38" },
+    { name = "tree-sitter", marker = "extra == 'code'", specifier = ">=0.25" },
     { name = "tree-sitter", marker = "extra == 'tools'", specifier = ">=0.25" },
+    { name = "tree-sitter-language-pack", marker = "extra == 'code'", specifier = ">=1.0" },
     { name = "tree-sitter-language-pack", marker = "extra == 'tools'", specifier = ">=1.0" },
+    { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'tools'", specifier = ">=0.30" },
+    { name = "websockets", marker = "extra == 'api'", specifier = ">=14" },
+    { name = "websockets", marker = "extra == 'http'", specifier = ">=14" },
     { name = "websockets", marker = "extra == 'tools'", specifier = ">=14" },
+    { name = "yoyo-migrations", marker = "extra == 'mysql'", specifier = ">=9.0" },
     { name = "yoyo-migrations", marker = "extra == 'tools'", specifier = ">=9.0" },
 ]
-provides-extras = ["tools", "dev", "doc", "vision", "rerank"]
+provides-extras = ["tools", "http", "api", "ai", "mysql", "redis", "browser", "pdf", "media", "telegram", "code", "config", "tests", "dev", "doc", "vision", "rerank"]
 
 [[package]]
 name = "click"

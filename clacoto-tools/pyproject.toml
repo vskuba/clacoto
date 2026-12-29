@@ -16,7 +16,25 @@ dependencies = [
     "pycryptodome>=3.21",
 ]
 
+# Topics: one bag per thing a service actually does, derived from the code. `tests_deps_test` reads
+# every module of `clacoto_tools/` with `ast` — the imports that run when a module is imported, and
+# the ones that run later (a function body, a `function_lazy_importer` table, an
+# `importlib.import_module("name")` call) — and holds four laws: every third-party import of the
+# package stands in the base floor or in a topic; every library of a topic is asked for by the code
+# of that topic; a topic alone is enough to IMPORT its folders; `[tools]` is exactly their union.
+#
+# `httpx`, `python-dotenv` and `python-json-logger` repeat inside most topics on purpose:
+# `config_/config_.py` loads the env file and `logging_/logging_.py` imports httpx and the JSON
+# formatter at module level, and almost every folder imports one of the two. A topic without them
+# installs modules that raise `ModuleNotFoundError` on the first import; the repeat costs nothing
+# (the same pin, one install) and buys the rule that `[<topic>]` alone works. `pdf` and `code` need
+# neither: their folders import nothing third-party at module level at all.
 [project.optional-dependencies]
+# Everything at once: exactly the union of the topics below, so nobody who installs `[tools]`
+# notices the split. A self-reference (`tools = ["clacoto-tools[http,...]"]`) was tried and is
+# dead: uv and pip both resolve the name to the distribution already being collected, install the
+# base floor of four libraries and say nothing about the extras they skipped. The list stands here
+# in full, and `test_tools_extra_is_the_union_of_the_topics` holds the two equal.
 tools = [
     "pypdf>=6.17",
     "pypdfium2>=5.13",
@@ -53,6 +71,108 @@ tools = [
     "pytest-xdist>=3.6",
     "tree-sitter>=0.25",
     "tree-sitter-language-pack>=1.0",
+]
+# http: out of the box: the HTTP clients, HTML and Markdown parsing, sockets, translation.
+http = [
+    "httpx>=0.28",
+    "requests>=2.32",
+    "beautifulsoup4>=4.13",
+    "markdown>=3.10",
+    "websockets>=14",
+    "deep-translator>=1.11",
+    "pydantic>=2.10",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
+]
+# api: a service of your own: FastAPI, Starlette, uvicorn, sockets, password hashing.
+api = [
+    "fastapi>=0.115",
+    "starlette>=0.40",
+    "uvicorn>=0.30",
+    "websockets>=14",
+    "bcrypt>=4.2",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
+]
+# ai: models and vectors: pydantic-ai agents, MCP servers, the qdrant store, YAML configs.
+ai = [
+    "pydantic>=2.10",
+    "pydantic-ai>=1.80",
+    "mcp>=1.0",
+    "qdrant-client>=1.12",
+    "PyYAML>=6.0",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
+]
+# mysql: MySQL: the sync and async drivers, the migrations, SQL parsing.
+mysql = [
+    "PyMySQL>=1.1",
+    "aiomysql>=0.2",
+    "yoyo-migrations>=9.0",
+    "sqlparse>=0.5",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
+]
+# redis: Redis and the rq task queues.
+redis = [
+    "redis>=5.0",
+    "rq>=2.0",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
+]
+# browser: Playwright browsers, the container pool, the process watch.
+browser = [
+    "playwright>=1.49",
+    "psutil>=6.0",
+    "fastapi>=0.115",
+    "pydantic>=2.10",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
+]
+# pdf: PDF and font documents: pypdf, pypdfium2, fontTools.
+pdf = [
+    "pypdf>=6.17",
+    "pypdfium2>=5.13",
+    "fonttools>=4.64",
+]
+# media: images, frames and audio: OpenCV, speech recognition.
+media = [
+    "opencv-python-headless>=4.10",
+    "SpeechRecognition>=3.10",
+    "pydantic>=2.10",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+]
+# telegram: the Telegram account library.
+telegram = [
+    "Telethon>=1.38",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+]
+# code: source analysis: tree-sitter and its language pack.
+code = [
+    "tree-sitter>=0.25",
+    "tree-sitter-language-pack>=1.0",
+]
+# config: the floor nearly every folder reaches: settings, env files, structured logging.
+config = [
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
+]
+# tests: the pytest plugins this package ships: isolation, sandbox, lints, parallel workers.
+tests = [
+    "pytest>=8.3",
+    "pytest-xdist>=3.6",
+    "PyYAML>=6.0",
+    "httpx>=0.28",
+    "python-dotenv>=1.0",
+    "python-json-logger>=3.0",
 ]
 dev = [
     "pytest>=8.3",
