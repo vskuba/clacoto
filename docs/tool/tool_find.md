@@ -25,6 +25,8 @@ cct find --docs "how to write a page"
 `--docs` searches the documentation pages instead of the tools: the project's own pages, then those
 of Clacoto and its installed extensions. It prints the page and its best matching section.
 
+An extension installed both as a package and as a plugin is one search root: the copy of the plugin is read.
+
 A normal call prints a card with the top findings, each with its confidence percent and run line.
 The head line carries the verdict: a confident hit, numbered weak choices, or `not found ⚠`.
 `--all` shows the full list. `--verbose` adds the raw weight. `--json` is the machine answer
@@ -213,11 +215,11 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          21b6f668
+page          67e562cc
 tool_catalog  586264af
 tool_collections 178485f6
 tool_find     27fb298e
 tool_find_docs 5a75f4a7
 tool_find_project e33949dc
-tool_find_roots 21118696
+tool_find_roots add6272c
 -->

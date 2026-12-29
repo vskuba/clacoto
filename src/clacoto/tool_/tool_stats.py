@@ -606,7 +606,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         _tool_stats_mark_bench(_one)
     events = [e for e in usage_events if tool_usage_event_live(e)]
     recipes = tool_find_journal_load(recipes_path, since=since_ts)
-    miss_rows = tool_missing_load(days=days, path=missing_path)
+    miss_rows = _tool_stats_misses_live(tool_missing_load(days=days, path=missing_path), usage_events)
     if project:
         events = [e for e in events
                   if _tool_stats_in_scope(e, root, short, _tool_stats_session_cwds(e, recipes_path))]
@@ -1823,6 +1823,22 @@ def _tool_stats_miss_groups(rows: list) -> list:
                     'last': datetime.fromtimestamp(group['last_t']).strftime('%Y-%m-%d'),
                     'context': str(last.get('context') or '')})
     return sorted(out, key=lambda r: (-r['count'], -r['last_t']))[:TOOL_STATS_TOP]
+
+
+def _tool_stats_misses_live(miss_rows: list, usage_events: list) -> list:
+    """The misses without those a check of the search left: the last search of the same words was no live one."""
+    finds: dict = {}
+    for event in usage_events:
+        if event.get('kind') == 'find':
+            words = (str(event.get('session') or ''), _tool_stats_norm(event.get('query')))
+            finds.setdefault(words, []).append((float(event.get('t') or 0), tool_usage_event_live(event)))
+    out = []
+    for row in miss_rows:
+        words = (str(row.get('session') or ''), _tool_stats_norm(row.get('step')))
+        before = [one for one in finds.get(words, []) if one[0] <= float(row.get('t') or 0)]
+        if not before or max(before)[1]:
+            out.append(row)
+    return out
 
 
 def _tool_stats_daily(events: list, miss_rows: list, now: float, days: int) -> list:

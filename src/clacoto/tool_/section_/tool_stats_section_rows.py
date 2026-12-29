@@ -393,6 +393,11 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                     rrow[0] += 1
         elif kind == 'recipe':
             ov['recipes_run'] = ov.get('recipes_run', 0) + 1
+    searched_at: dict = {}      # (session, words) → when the same words were first searched
+    for event in events:
+        if event.get('kind') == 'find':
+            words = (str(event.get('session') or ''), _tool_stats_norm(event.get('query')))
+            searched_at[words] = min(float(event.get('t') or 0), searched_at.get(words, float('inf')))
     miss_seen = set()
     for rec in sorted(miss_rows, key=lambda r: float(r.get('t') or 0)):
         t = float(rec.get('t') or 0)
@@ -423,7 +428,9 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         # no tool ran for it, so its outcome is 'nothing' (the right column shows —). It shares
         # the latest-occurrence rule with a find line: only a newer miss occurrence overwrites
         # the query's metadata, an older one never clobbers a later find.
-        if norm:
+        # A miss written after a search of the same words in the same session is that search's
+        # own end, not one more search: it neither counts again nor wipes what was offered.
+        if norm and searched_at.get((str(rec.get('session') or ''), norm), float('inf')) > t:
             log_meta = items['search'].setdefault('searchlog', {})
             meta = log_meta.get(key)
             if meta is None or t >= float(meta.get('_t') or 0):

@@ -305,6 +305,19 @@ def test_extension_rows_are_one_resolver_both_modes(tmp_path, monkeypatch):
         (str(pip_root), 'pip-ext'), (str(plugin_root), 'plug-ext')]
 
 
+def test_an_extension_installed_twice_is_one_floor(tmp_path, monkeypatch):
+    """The pip copy and the plugin copy of one package offered every tool twice; the plugin's copy stays."""
+    from clacoto.clacoto import clacoto_extensions as ce
+    from clacoto.clacoto import clacoto_stats_sections as cs
+    copies = [tmp_path / place / 'demo_board' for place in ('site-packages', 'plugin/src')]
+    for copy in copies:
+        copy.mkdir(parents=True)
+        (copy / '__init__.py').write_text('')
+    monkeypatch.setattr(ce, 'clacoto_extensions', lambda: [{'name': 'board', 'tool_roots': [copies[0]]}])
+    monkeypatch.setattr(cs, 'clacoto_stats_plugin_tool_root_rows', lambda: [(copies[1], 'demo-board')])
+    assert roots_module.tool_find_roots_extension_rows() == [(copies[1], 'demo-board')]
+
+
 def test_extension_discovery_failure_is_silent(tmp_path, layer, monkeypatch):
     """A broken discovery never knocks the search down: each source of the resolver is wrapped
     on its own — the one that raises contributes nothing, the other still lands its floor."""

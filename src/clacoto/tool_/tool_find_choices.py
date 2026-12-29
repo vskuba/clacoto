@@ -222,8 +222,9 @@ def tool_find_choices_pending_save(session: str, record: dict) -> bool:
     An older pending search of the same session is closed as `none_fit` before the new state is
     written: a new search is a new decision, and the old candidates were not used. A new find
     also ends the previous search's link window, even when the new search shows no choices.
+    A check of the search itself (`--probe`) waits for no tool, so it is never remembered.
     """
-    choices = tool_find_choices_record_choices(record)
+    choices = [] if record.get('synthetic') else tool_find_choices_record_choices(record)
     old = tool_find_choices_pending_load(session)
     tool_find_choices_link_clear(session)
     if not choices:

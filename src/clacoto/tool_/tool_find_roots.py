@@ -219,7 +219,8 @@ Search: extension tool root rows, entry points union plugin sidecars, which exte
     record per plugin). The roots keep their declaring extension's name so the Retro chip can
     say `plugin: <name>` for a tool that lives on a sidecar floor. De-duplicated by real path,
     entry points first; each source is failure-soft on its own — a broken discovery contributes
-    nothing, never a crash.
+    nothing, never a crash. An extension that stands on the machine twice, as an installed
+    package and as a plugin, is one floor: the plugin's copy is kept, because `cct` runs it.
 
     Returns:
         list[tuple[Path, str]]: existing root directories with the extension name, in order.
@@ -237,8 +238,15 @@ Search: extension tool root rows, entry points union plugin sidecars, which exte
         rows.extend(clacoto_stats_plugin_tool_root_rows())
     except Exception:  # noqa: BLE001 — a broken registry adds no floor
         pass
-    out, seen = [], set()
+    floors: dict[tuple, tuple] = {}
     for root, name in rows:
+        real = os.path.realpath(str(root))
+        # A package keeps its folder name wherever it stands; a later row is the plugin's copy.
+        package = os.path.basename(real) if os.path.isfile(os.path.join(real, '__init__.py')) else ''
+        if package or real not in floors:
+            floors[package or real] = (root, name)
+    out, seen = [], set()
+    for root, name in floors.values():
         key = os.path.realpath(str(root))
         if key not in seen:
             seen.add(key)

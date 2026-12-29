@@ -67,6 +67,21 @@ def test_searchlog_collapse_and_verdicts(tmp_path):
     assert bucket[cap_key][0] == 2                     # the two identical searches collapsed
 
 
+def test_a_miss_after_a_search_is_not_one_more_search(tmp_path):
+    """The agent took none of the offered tools: one search, its offer stays; a probe's miss is dropped."""
+    events = [_find('capture a page', ['web_.shot.cap'], best=0.95, shown=['cap'], t=NOW - 100, verdict='confident'),
+              {**_find('only a check', ['web_.shot.cap'], best=0.95, shown=['cap'], t=NOW - 90, verdict='weak'),
+               'synthetic': True}]
+    misses = [{'t': NOW - 80 + i, 'session': 's1', 'cwd': '/home/x/proj', 'project': 'proj', 'query': words, 'step': words}
+              for i, words in enumerate(('capture a page', 'only a check', 'never searched'))]
+    model = _model(tmp_path, events, miss_rows=misses)
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    rows = {key.split('|')[1]: row[0] for day in sea['data'][TODAY].values() for key, row in day.get('searchlog', {}).items()}
+    assert rows == {'capture a page': 1, 'never searched': 1}
+    assert next(m for m in sea['items']['searchlog'].values() if m['query'] == 'capture a page')['tool'] == 'cap'
+    assert {m['step'] for m in sea['items']['misses'].values()} == {'capture a page', 'never searched'}
+
+
 def test_searchlog_default_shows_full_query(tmp_path):
     """By default the search log carries the full query text (the report is local)."""
     model = _model(tmp_path, [_find('a very specific query', ['x.y.z'], best=0.9)])
@@ -228,7 +243,7 @@ def test_repeated_query_latest_metadata_not_the_first_occurrence(tmp_path):
 
 
 def test_miss_metadata_latest_wins_and_searchlog_marks_are_labelled(tmp_path):
-    """A newer find/miss wins the shared row; the client labels offered vs used separately."""
+    """The miss that ends a search keeps what was offered; the client labels offered vs used separately."""
     rows = [
         {'t': NOW - 900, 'cwd': '/home/x/proj', 'session': 's1', 'project': 'proj',
          'step': 'need no answer'},
@@ -244,7 +259,7 @@ def test_miss_metadata_latest_wins_and_searchlog_marks_are_labelled(tmp_path):
     sea = next(s for s in model['sections'] if s['id'] == 'search')
     row = next(m for m in sea['items']['searchlog'].values()
                if m['query'] == 'need no answer')
-    assert row['verdict'] == 'none' and row['tool'] == '' and row['used_tool'] == 'offered.tool'
+    assert row['verdict'] == 'confident' and row['tool'] == row['used_tool'] == 'offered.tool'
     log = next(w for w in sea['widgets'] if w['type'] == 'searchlog')
     assert log['label_tool'] == 'Offered top hit'
     assert log['label_used'] == 'Other tool used'

@@ -49,6 +49,8 @@ UserPromptSubmit close any still-open pending choice as `none_fit` when no liste
 The miss registry also gets the searched steps of a chain that ended in `none_fit`, each with its
 chain id and index; a flat search keeps its one query step.
 
+A `--probe` search leaves no pending choice, so no miss follows it.
+
 After `none_fit` the search stays open for linking in the same session, until the next find,
 `search.choice_link_minutes` minutes, or `search.choice_link_calls` observed tool calls. A later
 `tool.run` of one of the offered candidates, or of a tool whose module matches one, writes another
@@ -183,8 +185,8 @@ Known problems: a broken journal line is skipped; a cursor write failure repeats
 registry understates synonyms and can lack context in long sessions.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9794f52d
-tool_find_choices 6714d34c
+page          10703553
+tool_find_choices f9e0f101
 tool_find_journal 95e4bdb3
 tool_instead  79a9e703
 tool_missing  030406d0

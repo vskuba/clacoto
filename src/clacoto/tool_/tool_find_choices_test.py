@@ -179,6 +179,14 @@ def test_pending_closes_as_none_fit_when_no_listed_tool_runs(env):
     assert Path(os.environ['TOOL_MISSING_FILE']).exists()
 
 
+def test_a_probe_waits_for_no_tool(env):
+    """A check of the search itself is not a need: it leaves no pending choice, so no miss follows."""
+    record = {'search_id': 'probe-1', 'query': 'demo', 'choices': [{'name': 'demo_do', 'tool': 'demo_.demo_do'}]}
+    assert tool_find_choices_pending_save('s-1', {**record, 'synthetic': True}) is False
+    assert tool_find_choices_pending_load('s-1') is None
+    assert tool_find_choices_pending_save('s-1', record) is True
+
+
 def test_chain_none_fit_records_one_miss_per_searched_step(env, monkeypatch):
     """A chain that ends none_fit records each searched step with its chain id and index.
 
