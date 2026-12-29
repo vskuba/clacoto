@@ -7,14 +7,53 @@ A sample is `<hook id>_<state>.json` beside its expected draw `<hook id>_<state>
 The `about` key of the `.json` says in plain words when the message appears: the dashboard shows it
 as the name of the example.
 The silent sample is `<hook id>_silent.json` with an empty `.ans`; its widget has no parts.
+A speaking sample may carry `prompt`: the constant text the hook gives the agent, a list of lines
+whose run-time places stand as `<snake_case>` gaps; `widget_proof_prompt_matches` answers whether
+such a prompt skeletons a text.
 `widget_proof(folder, widgets)` returns the list of problems, empty when every sample is proven.
 """
 
 import json
 import os
+import re
 from pathlib import Path
 
 WIDGET_PROOF_BLESS_ENV = 'CLACOTO_HOOK_WIDGETS_BLESS'
+# One run-time place of a `prompt` line: `<snake_case>` stands for any text of at least one
+# character, over any number of lines; every other character of a prompt is literal.
+WIDGET_PROOF_GAP = re.compile(r'<[a-z][a-z0-9_]*>')
+
+
+def widget_proof_prompt_matches(prompt, text) -> tuple:
+    """Whether the `prompt` lines skeleton `text`; on a mismatch, the first line not found.
+
+    Search: prompt matches agent text, snake_case gap skeleton, constant lines of a note
+
+    The prompt lines are joined with `\\n` and read against the text anchored at both ends:
+    the literal parts must appear word for word and in order, and each `<snake_case>` gap
+    stands for any text of at least one character, over any number of lines. The scan is
+    linear — one backtrack pointer, no regular expression over the whole text — so a long
+    note never runs away. A text that itself holds a word like `<query>` still matches:
+    a gap swallows it, and a literal one compares as it stands.
+
+    Args:
+        prompt: the list of the prompt lines.
+        text: the agent text to check against the prompt.
+
+    Returns:
+        tuple: `(True, '')` when the prompt skeletons the whole text; `(False, line)`
+        otherwise — `line` is the first prompt line whose words cannot be placed in the
+        text in order, and '' when every line was found but the text runs past the end
+        of the prompt (a missing gap for the computed tail).
+    """
+    lines = [str(one) for one in (prompt or [])]
+    if _widget_proof_prompt_scan(_widget_proof_prompt_tokens('\n'.join(lines)), text, True):
+        return True, ''
+    for index in range(len(lines)):
+        tokens = _widget_proof_prompt_tokens('\n'.join(lines[:index + 1]))
+        if not _widget_proof_prompt_scan(tokens, text, False):
+            return False, lines[index]
+    return False, ''
 
 
 def widget_proof(folder, widgets) -> list:
@@ -106,3 +145,54 @@ def _widget_proof_hook(stem: str, widgets) -> str:
     """The hook id that starts `stem`, longest first; None when no hook of the map owns it."""
     matches = [hook for hook in widgets if stem.startswith(f'{hook}_')]
     return max(matches, key=len) if matches else None
+
+
+def _widget_proof_prompt_tokens(pattern: str) -> list:
+    """The joined prompt pattern as `(kind, value)` tokens: `lit`, `one`, `star`.
+
+    Each gap becomes `one` + `star`: the gap must consume at least one character, the
+    star takes the rest of the free span. Empty literal runs vanish.
+    """
+    tokens, pos = [], 0
+    for gap in WIDGET_PROOF_GAP.finditer(pattern):
+        if gap.start() > pos:
+            tokens.append(('lit', pattern[pos:gap.start()]))
+        tokens.append(('one', ''))
+        tokens.append(('star', ''))
+        pos = gap.end()
+    if pos < len(pattern):
+        tokens.append(('lit', pattern[pos:]))
+    return tokens
+
+
+def _widget_proof_prompt_scan(tokens, text: str, whole: bool) -> bool:
+    """Whether the prompt tokens run off the head of `text`; `whole` — to its last character.
+
+    The classic one-star-pointer glob scan: literals compare in place, `one` takes any single
+    character, `star` takes what is left of the text until the following token misses, then the
+    star grows by one character and the tail retries. A star that closes the token run is the
+    free tail: it takes everything left. Linear in the text, whatever the prompt.
+    """
+    index, token, star_at, star_from = 0, 0, -1, 0
+    size = len(text)
+    while token < len(tokens):
+        kind, value = tokens[token]
+        if kind == 'lit' and text.startswith(value, index):
+            index += len(value)
+            token += 1
+            continue
+        if kind == 'one' and index < size:
+            index += 1
+            token += 1
+            continue
+        if kind == 'star':
+            star_at, star_from = token, index
+            token += 1
+            continue
+        if star_at < 0 or star_from >= size:
+            return False
+        star_from += 1
+        index, token = star_from, star_at + 1
+    if whole and index != size and not (0 <= star_at == len(tokens) - 1):
+        return False
+    return True

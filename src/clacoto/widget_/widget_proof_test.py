@@ -7,7 +7,61 @@ import json
 from pathlib import Path
 
 from clacoto.widget_.widget import Text, Widget
-from clacoto.widget_.widget_proof import WIDGET_PROOF_BLESS_ENV, widget_proof
+from clacoto.widget_.widget_proof import (WIDGET_PROOF_BLESS_ENV, widget_proof,
+                                          widget_proof_prompt_matches)
+
+
+def test_prompt_of_constant_lines_matches_the_same_text():
+    """A prompt without gaps matches its own lines and nothing else."""
+    assert widget_proof_prompt_matches(
+        ['first line', 'second line'], 'first line\nsecond line') == (True, '')
+    assert widget_proof_prompt_matches(['second line'], 'first line\nsecond line')[0] is False
+
+
+def test_prompt_gap_stands_for_any_text_over_lines():
+    """A `<snake_case>` gap takes any text: a word inside a line or whole extra lines."""
+    ok, _bad = widget_proof_prompt_matches(
+        ['the move touches <why>, and in the last hour'], 'the move touches code, and in the last hour')
+    assert ok
+    ok, _bad = widget_proof_prompt_matches(['A', '<more_lines>', 'B'], 'A\nx\n\ny\nB')
+    assert ok
+
+
+def test_prompt_gap_needs_at_least_one_character():
+    """A gap never matches empty: the words around it must still be separated."""
+    assert widget_proof_prompt_matches(['a<g>b'], 'azb') == (True, '')
+    assert widget_proof_prompt_matches(['a<g>b'], 'ab')[0] is False
+    assert widget_proof_prompt_matches(['a', '<g>', 'b'], 'a\nb')[0] is False
+
+
+def test_prompt_words_that_look_like_gaps_still_match():
+    """A text holding a literal `<query>` is matched: a gap swallows it, a literal keeps it."""
+    ok, _bad = widget_proof_prompt_matches(
+        ['ask: cct find "<query>" now'], 'ask: cct find "take a screenshot" now')
+    assert ok
+    ok, _bad = widget_proof_prompt_matches(['ask: cct find <query> now'], 'ask: cct find "<query>" now')
+    assert ok
+
+
+def test_prompt_mismatch_names_the_first_line_not_found():
+    """The answer points at the first prompt line whose words cannot be placed in order."""
+    matched, bad = widget_proof_prompt_matches(['one', 'two <x>', 'three'], 'one\ntwo zz\nfour')
+    assert not matched and bad == 'three'
+    matched, bad = widget_proof_prompt_matches(['head', '<body>', 'tail'], 'head\nbody only')
+    assert not matched and bad == 'tail'
+
+
+def test_prompt_end_before_the_text_names_no_line():
+    """Every line found but the text runs past the end: a mismatch with an empty line."""
+    assert widget_proof_prompt_matches(['one'], 'one\ntwo') == (False, '')
+
+
+def test_prompt_scan_stays_fast_on_a_long_text():
+    """A long note with repeated letters scans linearly, without a runaway backtrack."""
+    prompt = ['start', '<a>', '<b>', '<c>', 'end']
+    long_text = 'start\n' + 'ab' * 50000 + '\nx\ny\nend'
+    assert widget_proof_prompt_matches(prompt, long_text)[0] is True
+    assert widget_proof_prompt_matches(prompt, long_text.replace('\nend', '\nnope'))[0] is False
 
 
 def test_the_invented_hooks_are_proven(tmp_path):
