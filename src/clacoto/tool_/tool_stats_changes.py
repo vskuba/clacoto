@@ -77,6 +77,9 @@ TOOL_STATS_CHANGES_LEDGER = '~/.cache/clacoto/stats-tool-dates.json'
 TOOL_STATS_CHANGES_LEDGER_ENV = 'TOOL_STATS_CHANGES_LEDGER'
 # How many versions of one file the history scan compares; born still names the real first commit.
 TOOL_STATS_CHANGES_HISTORY_VERSIONS = 60
+# How many code-change commits a tool's `notes` carry, newest first; the creating commit
+# fills the list when fewer code changes are found in the capped history.
+TOOL_STATS_CHANGES_NOTES = 5
 # A change within one day of birth still reads as `new` (the tool was being born, not matured).
 TOOL_STATS_CHANGES_NEW_DAY = 86400
 # A row with both dates null is retried at most this often, so history found later can fill it.
@@ -423,7 +426,8 @@ def _changes_history_dates(need: dict, resolved: dict, hashes: dict, ctx: dict) 
             score = (depth, -(born if born is not None else 10 ** 18))
             if best_score is None or score > best_score:
                 best_score = score
-                best = {'born': born, 'changed': dates.get('changed')}
+                best = {'born': born, 'changed': dates.get('changed'),
+                        'notes': dates.get('notes') or []}
                 best_place = place
         if best is not None:
             out[key] = best
@@ -919,7 +923,13 @@ def _changes_package_file(key: str, cwd: str):
 
 
 def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
-    """{(rel, is_folder): {born, changed}} for all targets in one repo from one git log pass."""
+    """{(rel, is_folder): {born, changed, notes, depth}} for all targets in one repo.
+
+    `born` and `changed` are exactly the first fingerprint difference (newest first) as before;
+    `notes` carries up to `TOOL_STATS_CHANGES_NOTES` code-change commits, newest first, plus the
+    creating commit when fewer code changes are found. Commit messages are fetched with one
+    git call for the whole repository.
+    """
     from clacoto_tools.git_.git_command import git_command_ask  # noqa: PLC0415 — the git seam, lazily
     out = git_command_ask(repo, 'log', '--no-merges', '-M',
                           '--format=COMMIT%x09%H%x09%at', '--name-status')
@@ -940,7 +950,7 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
         for commit, at, path_at_commit in rows:
             spec = f'{commit}:{path_at_commit}'
             add_spec(spec)
-            file_rows[rel].append((at, spec))
+            file_rows[rel].append((at, spec, commit))
     folder_rows = {}
     for rel in sorted(detail['folders']):
         rows = []
@@ -958,48 +968,130 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
                 spec = f'{commit}:{path}'
                 add_spec(spec)
                 file_specs.append((sub, spec))
-            rows.append((at, file_specs))
+            rows.append((at, commit, file_specs))
         folder_rows[rel] = rows
     blobs = _changes_git_blobs(repo, specs)
     out_dates: dict = {}
-    # Versions are newest-first: fingerprint lazily and stop at the first difference, so a
-    # file that changed often costs two hashes, not the whole capped history.
+    # Versions are newest-first: collect every fingerprint difference (newest first) up to the
+    # notes cap — the first difference is `changed`, exactly as before, but the walk goes on
+    # for the notes behind it. A history shorter than the cap also names the creating commit,
+    # so a one-commit tool still has a note.
+    def note_pairs(diffs, seen, birth_commit, birth_at):
+        pairs = list(diffs)
+        if seen and len(pairs) < TOOL_STATS_CHANGES_NOTES and birth_commit \
+                and all(one != birth_commit for one, _at in pairs):
+            pairs.append((birth_commit, birth_at))
+        return pairs
+
     for rel, rows in file_rows.items():
-        changed = None
+        diffs = []
         prev_fp = None
         prev_at = None
-        for at, spec in rows:
+        prev_commit = ''
+        seen = False
+        for at, spec, commit in rows:
             content = blobs.get(spec)
             if content is None:
                 continue
+            seen = True
             if Path(rel).suffix == '.py':
                 fp = _changes_python_hash_bytes(content)
             else:
                 fp = hashlib.sha256(content).hexdigest()
             if prev_fp is not None and prev_fp != fp:
-                changed = prev_at
-                break
-            prev_fp, prev_at = fp, at
-        out_dates[(rel, False)] = {'born': detail['oldest_files'].get(rel), 'changed': changed,
-                                    'depth': len(rows)}
+                diffs.append((prev_commit, prev_at))
+                if len(diffs) >= TOOL_STATS_CHANGES_NOTES:
+                    break
+            prev_fp, prev_at, prev_commit = fp, at, commit
+        born = detail['oldest_files'].get(rel)
+        out_dates[(rel, False)] = {
+            'born': born,
+            'changed': diffs[0][1] if diffs else None,
+            'depth': len(rows),
+            'commits': note_pairs(diffs, seen, detail['oldest_file_commits'].get(rel), born),
+        }
     for rel, rows in folder_rows.items():
-        changed = None
+        diffs = []
         prev_fp = None
         prev_at = None
-        for at, file_specs in rows:
+        prev_commit = ''
+        seen = False
+        for at, commit, file_specs in rows:
             parts = []
             for sub, spec in file_specs:
                 content = blobs.get(spec)
                 digest = _changes_python_hash_bytes(content) if content is not None else ''
                 parts.append(f'{sub}\0{digest}')
             fp = hashlib.sha256('\n'.join(parts).encode('utf-8')).hexdigest()
+            seen = True
             if prev_fp is not None and prev_fp != fp:
-                changed = prev_at
-                break
-            prev_fp, prev_at = fp, at
-        out_dates[(rel, True)] = {'born': detail['oldest_folders'].get(rel), 'changed': changed,
-                                   'depth': len(rows)}
+                diffs.append((prev_commit, prev_at))
+                if len(diffs) >= TOOL_STATS_CHANGES_NOTES:
+                    break
+            prev_fp, prev_at, prev_commit = fp, at, commit
+        born = detail['oldest_folders'].get(rel)
+        out_dates[(rel, True)] = {
+            'born': born,
+            'changed': diffs[0][1] if diffs else None,
+            'depth': len(rows),
+            'commits': note_pairs(diffs, seen, detail['oldest_folder_commits'].get(rel),
+                                  born),
+        }
+    wanted_ids = list(dict.fromkeys(commit for entry in out_dates.values()
+                                    for commit, _at in entry['commits']))
+    messages = _changes_commit_messages(repo, wanted_ids)
+    for entry in out_dates.values():
+        notes = []
+        for commit, at in entry.pop('commits'):
+            subject, body = _changes_message_parts(messages.get(commit, ''))
+            notes.append({'at': int(at), 'commit': commit[:9], 'subject': subject,
+                          'body': body})
+        entry['notes'] = notes
     return out_dates
+
+
+# Trailer lines a commit message carries that are not body prose.
+_CHANGES_TRAILERS = ('Co-Authored-By:', 'Signed-off-by:', 'Removes test:')
+
+
+def _changes_commit_messages(repo: Path, commit_ids: list) -> dict:
+    """{commit: raw message} for all ids in ONE `git log --no-walk` call (NUL/FS separators)."""
+    if not commit_ids:
+        return {}
+    from clacoto_tools.git_.git_command import git_command_ask  # noqa: PLC0415 — the git seam
+    out = git_command_ask(repo, 'log', '--no-walk', '--format=%H%x00%B%x1e', *commit_ids)
+    found = {}
+    for chunk in out.split('\x1e'):
+        if '\x00' not in chunk:
+            continue
+        cid, message = chunk.split('\x00', 1)
+        cid = cid.strip()
+        if cid:
+            found[cid] = message
+    return found
+
+
+def _changes_message_parts(message: str):
+    """(subject, body) from a raw commit message: first line, capped, trailers dropped.
+
+    Subject at most 200 characters, body at most 1000; blank edges stripped; `body` is `''`
+    when there is none.
+    """
+    lines = message.splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines:
+        return '', ''
+    subject = lines[0].strip()[:200]
+    body_lines = [line for line in lines[1:]
+                  if not line.startswith(_CHANGES_TRAILERS)]
+    while body_lines and not body_lines[0].strip():
+        body_lines.pop(0)
+    while body_lines and not body_lines[-1].strip():
+        body_lines.pop()
+    return subject, '\n'.join(body_lines)[:1000]
 
 
 def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
@@ -1008,6 +1100,8 @@ def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
     folder_versions = {rel: [] for rel in folders}
     oldest_files = {rel: None for rel in files}
     oldest_folders = {rel: None for rel in folders}
+    oldest_file_commits = {rel: '' for rel in files}
+    oldest_folder_commits = {rel: '' for rel in folders}
     ids_by_path = {rel: {rel} for rel in files}
     stamp = None
     commit = ''
@@ -1026,6 +1120,7 @@ def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
                         if len(file_versions[tid]) < TOOL_STATS_CHANGES_HISTORY_VERSIONS:
                             file_versions[tid].append((commit, stamp, new))
                         oldest_files[tid] = stamp
+                        oldest_file_commits[tid] = commit
                     ids_by_path.setdefault(old, set()).update(moved)
             elif status in ('A', 'M'):
                 ids = ids_by_path.get(new)
@@ -1034,6 +1129,7 @@ def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
                         if len(file_versions[tid]) < TOOL_STATS_CHANGES_HISTORY_VERSIONS:
                             file_versions[tid].append((commit, stamp, new))
                         oldest_files[tid] = stamp
+                        oldest_file_commits[tid] = commit
         clean = [one for one in touched_paths if one]
         for rel in folders:
             prefix = rel.rstrip('/') + '/'
@@ -1041,6 +1137,7 @@ def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
                 if len(folder_versions[rel]) < TOOL_STATS_CHANGES_HISTORY_VERSIONS:
                     folder_versions[rel].append((commit, stamp))
                 oldest_folders[rel] = stamp
+                oldest_folder_commits[rel] = commit
 
     for line in out.splitlines():
         if not line.strip():
@@ -1064,7 +1161,9 @@ def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
             touched.append((status[:1], parts[1], parts[1]))
     finish()
     return {'files': file_versions, 'folders': folder_versions,
-            'oldest_files': oldest_files, 'oldest_folders': oldest_folders}
+            'oldest_files': oldest_files, 'oldest_folders': oldest_folders,
+            'oldest_file_commits': oldest_file_commits,
+            'oldest_folder_commits': oldest_folder_commits}
 
 
 def _changes_git_blobs(repo: Path, specs: list) -> dict:
