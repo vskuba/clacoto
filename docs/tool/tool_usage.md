@@ -178,6 +178,10 @@ are marked `reconstructed`; every field is scrubbed before it leaves the module.
 through as is; an unhandled exception prints the traceback and exits `TOOL_RUN_CRASH` (70);
 a missing dependency prints one line with the module and the fix command; Ctrl-C is 130. The
 stats journal counts a refusal as a working answer and a crash as a defect.
+A crash run (`rc` 70) also writes one `error` field into the journal — `{'type', 'text', 'where'}`
+from `tool_crash`: the exception class, its message masked of secrets and cut to 300 characters,
+and the last frame in the tool's own code or the layer. Only the `cct` path knows the exception,
+so a Bash-hook run (no return code) and any other code write no `error`.
 
 ## 9. Known problems
 
@@ -204,11 +208,12 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          805cd5a4
+page          fd77eb04
+tool_crash    08e7c2d2  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
-tool_run      28f624de
-tool_usage    6e7784bf
+tool_run      475785b5
+tool_usage    bc47ebaf
 tool_usage_bash 4716a746
 tool_usage_decisions 2eec4407
 tool_usage_decisions_store fcb524be  unverified

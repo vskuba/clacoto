@@ -97,6 +97,11 @@ any other non-zero code is a working answer and rides the separate "Non-zero exi
 denies that a search and then a pass converted. "Tokens in/out" is uncached input plus
 cache-creation over output.
 
+A tool's item meta also carries `crashes` — the newest 50 failure runs in the model window,
+newest first, each `{'at', 'sec', 'project', 'error'}`, exactly the runs the buckets count as
+`failures` for that tool (exit 70, a signal, or a declared crash code); `error` is the journal's
+crash text, or `null` for events written before it existed. A tool without crashes has no key.
+
 Synthetic searches are dropped: a find whose project label resolves through neither a cwd (its
 own or the session map's, to the git main repo) nor the learned session alias, and whose bare
 label is no real project name in the window (`_tool_stats_real_projects`), is the search
@@ -261,7 +266,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9beddefa
+page          4ee5d8ed
 tool_stable_test_clock 48b296a7
 tool_stats    2c106636
 tool_stats_changes 54528a82
