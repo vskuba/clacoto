@@ -41,6 +41,13 @@ def test_a_check_never_reaches_the_persons_tmux_server(tmp_path, monkeypatch):
     assert out['error'] == ''
 
 
+def test_a_check_starts_no_background_statistics(tmp_path, monkeypatch):
+    """The detached refresh would outlive the check and create its removed home again."""
+    monkeypatch.setenv('CLACOTO_STATS_REFRESH', '1')
+    env = checks_module._check_env(tmp_path / 'bin' / 'python', tmp_path / 'home')
+    assert env['CLACOTO_STATS_REFRESH'] == '0'
+
+
 def test_hanging_check_times_out_and_is_killed(tmp_path, monkeypatch):
     """A check over its limit times out through the limit passed to communicate and is killed."""
     new_python, _ = _env(tmp_path, 'new', {'hang': 'sleep 30\n'})

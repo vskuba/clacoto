@@ -360,6 +360,8 @@ def _check_env(python_path, home: Path) -> dict:
         'TEMP': str(home / 'tmp'),
         # tmux finds its server by this folder: a check never talks to the person's own one.
         'TMUX_TMPDIR': str(home / 'tmp'),
+        # The background statistics outlive the command and would write into the removed home again.
+        'CLACOTO_STATS_REFRESH': '0',
     })
     return env
 
