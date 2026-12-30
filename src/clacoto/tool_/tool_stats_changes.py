@@ -479,13 +479,15 @@ def _changes_history_places(key: str, path: Path, ctx: dict) -> list:
 
 
 def _changes_window_place(key: str, path: Path, ctx: dict, digest: str = '',
-                          skip_direct: bool = False):
+                          skip_direct: bool = False, allow_full_checkout: bool = True):
     """The full checkout that supplies a tool's window fields, or None.
 
     A tool whose own file has usable git history reads it directly. An installed copy
     (site-packages, a plugin cache) or a shallow clone falls to the same matched full checkout
     the lifetime dates come from: the checkout selected by the history pass when it ran, else
-    the first candidate whose code fingerprint matches the installed file.
+    the first candidate whose code fingerprint matches the installed file. With
+    `allow_full_checkout` off, only the file's own checkout (or a marketplace-clone mapping)
+    answers — a roster row that only a matched checkout would date does not join the list.
     """
     folder = bool(str(key).endswith('_'))
     target = path if path.is_dir() or not folder else path.parent
@@ -499,6 +501,8 @@ def _changes_window_place(key: str, path: Path, ctx: dict, digest: str = '',
             repo, rel = mapped
             if _changes_history_usable(Path(repo), ctx):
                 return (str(repo), rel, folder)
+    if not allow_full_checkout:
+        return None
     chosen = (ctx.get('sources') or {}).get(key)
     if chosen is not None:
         return chosen
@@ -1107,8 +1111,10 @@ def _changes_fill_window(meta_map: dict, resolved: dict, since: float, until: fl
     """
     by_repo: dict = {}
 
-    def add_target(key: str, path: Path, digest: str, side=None) -> None:
-        place = _changes_window_place(key, path, ctx, digest)
+    def add_target(key: str, path: Path, digest: str, side=None,
+                   allow_full_checkout: bool = True) -> None:
+        place = _changes_window_place(key, path, ctx, digest,
+                                      allow_full_checkout=allow_full_checkout)
         if place is None:
             return
         repo, rel, _folder = place
@@ -1120,7 +1126,11 @@ def _changes_fill_window(meta_map: dict, resolved: dict, since: float, until: fl
             add_target(key, found, hashes.get(key, ''))
     for key, file, side in roster_entries:
         if key not in meta_map:
-            add_target(key, Path(str(file)), hashes.get(key, ''), side)
+            # A roster-only row joins the list only on its own git (or a marketplace-clone
+            # mapping): a matched full checkout supplies window fields to run rows, but a
+            # date never adds a row on its own.
+            add_target(key, Path(str(file)), hashes.get(key, ''), side,
+                       allow_full_checkout=False)
 
     def apply(groups: dict, allow_fallback: bool) -> None:
         fallback: dict = {}
@@ -1132,7 +1142,8 @@ def _changes_fill_window(meta_map: dict, resolved: dict, since: float, until: fl
             ctx.setdefault('shallow', {})[str(Path(repo))] = not shallow
             if shallow and allow_fallback:
                 for key, rel, side, path, digest in pairs:
-                    alt = _changes_window_place(key, path, ctx, digest, skip_direct=True)
+                    alt = _changes_window_place(key, path, ctx, digest, skip_direct=True,
+                                                allow_full_checkout=side is None)
                     if alt is None:
                         fallback.setdefault(repo, []).append((key, rel, side, path, digest))
                         continue
