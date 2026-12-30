@@ -6,6 +6,8 @@ import os
 import subprocess
 from datetime import datetime, timezone
 
+import pytest
+
 from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
@@ -97,7 +99,7 @@ def test_shared_layer_weak_hit_does_not_turn_a_missing_need_into_improve():
     assert len(creates) == 1
     assert creates[0]['title'] == need
     assert creates[0]['suggest']['scope'] == 'project'
-    assert creates[0]['suggest']['name'] == 'file_heading_level'
+    assert creates[0]['suggest']['name'] == 'markdown_heading_level'
     assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
 
 
@@ -528,6 +530,68 @@ def test_nearest_match_without_the_tool_name_keeps_create():
     assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
 
 
+def test_a_need_the_search_answers_today_leaves_the_list():
+    """Confident and about the need: nothing is left to do. Confident about something else: still a create."""
+    events = [_find(NOW - 3 * DAY, 'sign an url with an expiry', session='s1'),
+              _find(NOW - 2 * DAY, 'sign an url with an expiry', session='s2')]
+    report = _report(events, search=_offer(('acme.auth_.auth_signed', 'sign an url, expiry checked', 100.0)), light=False)
+    assert report['decisions'] == [] and report['counts']['found'] == 1
+    for offer in (('acme.fax_.fax_send', 'send a fax', 100.0), ('acme.auth_.auth_signed', 'sign an url', 60.0)):
+        report = _report(events, search=_offer(offer), light=False)
+        assert [row['kind'] for row in report['decisions']] == [TOOL_USAGE_DECISION_CREATE]
+        assert report['counts']['found'] == 0
+
+
+def test_the_tool_run_right_after_the_search_is_the_one_to_improve():
+    """The offered tool the agent ran first is named, in any layer; a later, foreign or unrelated run is not."""
+    query = 'sync documentation fingerprints'
+    offer = _offer(('acme.text_.text_diff', 'compare documentation texts', 50.0),
+                   ('acme.docs_.docs_lint', 'documentation lint and fingerprints', 47.0),
+                   ('acme.board_.acme_board', 'cards of agents', 40.0))
+    finds = [_find(NOW - 3 * DAY, query, session='s1'), _find(NOW - 2 * DAY, query, session='s2')]
+
+    def rows(*runs):
+        return [(row['kind'], row.get('improve_tool', '')) for row in _report([*finds, *runs], search=offer, light=False)['decisions']
+                if row['kind'] != TOOL_USAGE_DECISION_FIX]
+
+    create = [(TOOL_USAGE_DECISION_CREATE, '')]
+    assert rows(_run(NOW - 3 * DAY + 60, 'acme.docs_.docs_lint', 0, session='s1')) == [
+        (TOOL_USAGE_DECISION_IMPROVE, 'acme.docs_.docs_lint')]
+    assert rows(_run(NOW - 3 * DAY + 3600, 'acme.docs_.docs_lint', 0, session='s1')) == create
+    assert rows(_run(NOW - 3 * DAY + 60, 'acme.docs_.docs_lint', 0, session='other')) == create
+    assert rows(_run(NOW - 3 * DAY + 60, 'acme-board', 0, session='s1')) == create
+    assert rows(_run(NOW - 3 * DAY + 30, 'acme.git_.git_commit', 0, session='s1'),
+                _run(NOW - 3 * DAY + 60, 'acme.docs_.docs_lint', 0, session='s1')) == create
+
+
+def test_the_nearest_tools_are_searched_past_the_learned_answers():
+    """Learned records take places of the answer, so more answers are asked for than are kept."""
+    asked = []
+
+    def search(query, limit):
+        asked.append(limit)
+        return _offer(*[(f'acme.fax_.fax_{number}', 'x', 1.0) for number in range(limit)])(query, limit)
+
+    create = _by_kind(_report(_weak_pair(), search=search, light=False), TOOL_USAGE_DECISION_CREATE)[0]
+    assert asked and min(asked) > 3 and len(create['nearest']) == 3
+
+
+@pytest.mark.parametrize(('query', 'name'), [
+    ('move files to the trash bin instead of deleting', 'file_trash_bin'),
+    ('resolve merge conflict markers in git', 'git_conflict_marker'),
+    ('copy tracked repositories', 'tracked_repository'),
+    ('run the sandbox test', 'tests_sandbox'),
+    ('kubernetes pod logs', 'kubernetes_pod_log'),
+    ('grommet saddle tally test', 'grommet_saddle_tally'),
+])
+def test_a_suggested_name_keeps_whole_words_in_their_order(query, name):
+    """Words are not cut to stems nor sorted; a word that is a folder of the tools comes first."""
+    from clacoto.tool_ import tool_usage_decisions
+    suggest = tool_usage_decisions._suggest_name_place(query, 1, frozenset({'git', 'tests'}))
+    assert suggest['name'] == name
+    assert suggest['place'] == f".clacoto/tools/{name.split('_')[0]}_/{name}.py"
+
+
 def test_light_skips_nearest_and_suggest():
     report = _report(_weak_pair(), light=True)
     create = _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]
@@ -856,6 +920,12 @@ def _report(events, inventory=None, signals=None, state=None, **kw):
     kw.setdefault('now', NOW)
     kw.setdefault('days', 0)
     return tool_usage_decisions(events, inventory, signals, state, **kw)
+
+
+def _offer(*rows):
+    """A search that answers with these (module, summary, confidence) rows."""
+    return lambda query, limit: [{'module': module, 'name': module.rsplit('.', 1)[-1], 'summary': summary,
+                                  'weight': 1.0, 'confidence': confidence} for module, summary, confidence in rows]
 
 
 def _by_kind(report, kind):

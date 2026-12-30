@@ -138,6 +138,26 @@ def test_update_without_a_repository_reads_the_installed_plugin_rows(tmp_path):
     assert payload['packages'][0]['commit'] == 'b' * 40
     assert old != 'b' * 40
 
+def test_a_plugin_of_a_shared_repository_is_installed_from_its_folder(tmp_path):
+    """The installed copy holds the package alone: its marketplace names the folder in the repository."""
+    claude, clone = tmp_path / 'claude', tmp_path / 'clone'
+    listed = [{'name': 'acme-one', 'source': './acme-one'}, {'name': 'acme-two', 'source': './packs/acme-two'}]
+    (clone / '.claude-plugin').mkdir(parents=True)
+    (clone / '.claude-plugin' / 'marketplace.json').write_text(json.dumps({'plugins': listed}), encoding='utf-8')
+    plugins = {}
+    for name in ('acme-one', 'acme-two', 'acme-three'):
+        copy = claude / 'plugins' / 'cache' / 'acme' / name / '0.1.0'
+        copy.mkdir(parents=True)
+        (copy / 'pyproject.toml').write_text(f'[project]\nname = "{name}"\nversion = "0.1.0"\n', encoding='utf-8')
+        plugins[f'{name}@acme'] = [{'installPath': str(copy), 'version': '0.1.0', 'gitCommitSha': 'a' * 40}]
+    (claude / 'plugins' / 'installed_plugins.json').write_text(json.dumps({'plugins': plugins}), encoding='utf-8')
+    (claude / 'plugins' / 'known_marketplaces.json').write_text(json.dumps({'acme': {
+        'source': {'source': 'github', 'repo': 'acme/plugins'}, 'installLocation': str(clone)}}), encoding='utf-8')
+    rows = {row['name']: (row['source'], row.get('subdirectory', '')) for row in dl._ship_installed_rows(claude)}
+    source = 'https://github.com/acme/plugins'
+    assert rows == {'acme-one': (source, 'acme-one'), 'acme-two': (source, 'packs/acme-two'), 'acme-three': (source, '')}
+
+
 def test_release_reads_its_base_after_taking_the_lock(tmp_path, monkeypatch):
     """A release that finishes before our lock must be in our base, not silently reverted."""
     repo, _remote = _make_repo(tmp_path, name='core')

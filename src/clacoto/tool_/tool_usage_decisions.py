@@ -20,7 +20,10 @@ Four kinds, each a different remedy:
   found threshold, and the target is the SAME project's own tool that covers the need, the CREATE
   is reclassified as IMPROVE of that tool (same id, `improve_from_create`, `improve_tool`,
   `missing`, `intent_key`) so a missing option or behaviour extends the existing tool instead of
-  creating another. A shared-layer or foreign hit never turns the need into their IMPROVE;
+  creating another. A shared-layer or foreign hit never turns the need into their IMPROVE by its
+  words alone. Two facts do more: a need the search answers confidently today with a tool that covers
+  it is settled and leaves the list (`counts.found`), and a need after which the agent RAN one of the
+  offered tools first is an IMPROVE of that tool, whoever owns it — it exists, its words fail;
 * `improve_description` — a weak cluster of class "described with other words" whose best hit is
   this project's own tool and whose namespace or summary shares a concept token with the query
   (the target is named in `improve_tool`), a tool the search offers first but nobody runs, a search-memory
@@ -126,6 +129,8 @@ TOOL_USAGE_DECISIONS_PENDING_KINDS = (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DEC
                                       TOOL_USAGE_DECISION_FIX)
 # How many nearest tools to attach, and how many decisions the default short list shows.
 TOOL_USAGE_DECISIONS_NEAREST = 3
+# How many answers to ask the search for: learned records take places of the answer and are not tools.
+TOOL_USAGE_DECISIONS_NEAREST_SEARCH = 12
 TOOL_USAGE_DECISIONS_TOP = 5
 # The weak-cluster grouping threshold used when the caller gives none (matches tool_usage_weak).
 TOOL_USAGE_DECISIONS_JACCARD = 0.6
@@ -172,6 +177,18 @@ TOOL_USAGE_DECISIONS_ACTION_WORDS = frozenset(
      'move', 'read', 'find', 'show', 'compare', 'convert', 'generate', 'update', 'merge',
      'push', 'pull', 'tag', 'release', 'deploy', 'wait', 'clean', 'purge', 'scan', 'watch',
      'trace', 'mask', 'record', 'query', 'align', 'fix', 'rollout', 'count', 'capture'})
+# Words that name no object, on top of the actions above: every one was met in a real request of the
+# journal where it became a part of a suggested name.
+TOOL_USAGE_DECISIONS_NAME_SKIP_WORDS = frozenset(
+    {'sync', 'land', 'acquire', 'follow', 'resolve', 'take', 'keep', 'skip', 'raise', 'edit', 'split',
+     'measure', 'parse', 'rename', 'change', 'search', 'collect', 'retry', 'remember', 'refused', 'list',
+     'launch', 'design', 'pay', 'match', 'mix', 'anonymize', 'rewrites', 'click', 'ask', 'names', 'counts',
+     'replace', 'whether', 'who', 'what', 'which', 'how', 'why', 'our', 'own', 'its', 'one', 'both', 'several',
+     'many', 'much', 'bump', 'look', 'bring', 'let', 'new', 'old', 'last', 'first', 'recent', 'recently', 'ready', 'single', 'alive',
+     'after', 'before', 'between', 'across', 'over', 'through', 'instead', 'per', 'via', 'without', 'with',
+     'into', 'from', 'them', 'all', 'the', 'and', 'for', 'answers', 'wrote', 'chosen', 'stored', 'no', 'not',
+     'tool', 'python', 'python3', 'clacoto', 'agent', 'signed', 'expiring', 'filtered', 'pinned', 'installed',
+     'landed', 'failed', 'imported', 'missing', 'deleting', 'keeping', 'optional', 'self', 'contained'})
 
 
 def tool_usage_decisions_signals() -> list:
@@ -433,6 +450,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             decision['archived_t'] = int(now)
             decision['archived'] = _day(now)
     if not light:
+        namespaces = _inventory_namespaces(inventory)
         for decision in decisions:
             if decision['status'] != 'new':
                 continue                         # settled rows need no expensive lookup
@@ -440,9 +458,13 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                 decision['nearest'] = _nearest_tools(decision.get('query', ''), search)
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
                 _reclassify_create(decision, inventory)
+            if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
+                _create_with_ready_tool(decision, events, short_map)
+            if decision['status'] != 'new':
+                continue
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest'):
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
-                                                          decision['projects'])
+                                                          decision['projects'], namespaces)
     for decision in decisions:
         decision['project_names'] = _decision_project_names(decision)
     def _rank_stamp(decision: dict) -> float:
@@ -460,6 +482,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     counts['done'] = sum(1 for d in settled if d['status'] == 'done')
     counts['settled'] = len(settled)
     counts['archived'] = len(archived)
+    counts['found'] = sum(1 for d in decisions if d['status'] == 'found')
     # Per active decision, which evidence families it carries (the Retro page's reach rule and
     # the card-signal reach share read this without re-walking every row on the client).
     counts['by_source'] = {
@@ -1622,6 +1645,74 @@ def _reclassify_create(decision: dict, inventory: list | None = None) -> None:
                                                             'confidence': confidence}]
 
 
+def _create_with_ready_tool(decision: dict, events: list, short_map: dict) -> None:
+    """Take a CREATE off the list, or turn it into an IMPROVE, when the tool already exists.
+
+    Two facts are read, never a guess by similar words alone. The search answers the need
+    confidently TODAY with a tool that covers it: nothing is left to do, the row leaves with status
+    `found`. The search is not confident, but the agent ran one of the offered tools right after it:
+    that tool exists and its description is what fails, so the row names it. A need that names
+    the tool literally asks for something the tool lacks and stays where it is.
+    """
+    query = str(decision.get('query') or decision.get('title') or '')
+    nearest = decision.get('nearest') or []
+    if not nearest:
+        return
+    top = nearest[0]
+    if (float(top.get('confidence') or 0.0) >= _improve_confidence_floor()
+            and not _query_names_tool(query, str(top.get('key') or ''))
+            and _tool_covers_need(query, {'module': top.get('key'), 'summary': top.get('summary')})):
+        decision['status'] = 'found'
+        decision['found_tool'] = str(top.get('key') or '')
+        return
+    ran = _tool_ran_after(decision, nearest, events, short_map)
+    if ran:
+        decision['kind'] = TOOL_USAGE_DECISION_IMPROVE
+        decision['improve_tool'] = ran
+        decision['improve_from_create'] = True
+        decision['intent_key'] = decision.get('intent_key') or decision.get('key')
+        decision['suggest'] = {}
+
+
+def _tool_ran_after(decision: dict, nearest: list, events: list, short_map: dict) -> str:
+    """The offered tool most often run FIRST after the searches behind a decision, '' — none was."""
+    queries = {str(row.get('query') or '') for one in (decision.get('evidence') or {}).get('search_journal') or []
+               for row in one.get('search_queries') or []}
+    if not queries:
+        return ''
+    offered = {}
+    text = str(decision.get('query') or decision.get('title') or '')
+    for one in nearest:
+        # A session runs some tools after everything it does: only one about this need counts.
+        if not _tool_covers_need(text, {'module': one.get('key'), 'summary': one.get('summary')}):
+            continue
+        offered.setdefault(_ran_stem(tool_usage_name_key(str(one.get('key') or ''), short_map)), str(one.get('key') or ''))
+    runs: dict[str, list] = {}
+    for event in events:
+        if event.get('kind') == 'run' and event.get('session'):
+            runs.setdefault(str(event['session']), []).append((float(event.get('t') or 0), str(event.get('name') or '')))
+    counts: Counter = Counter()
+    for event in events:
+        if event.get('kind') != 'find' or ' '.join(str(event.get('query') or '').split()) not in queries:
+            continue
+        since = float(event.get('t') or 0)
+        after = [run for run in runs.get(str(event.get('session') or ''), ())
+                 if 0 <= run[0] - since <= TOOL_USAGE_WINDOW_MIN * 60]
+        if after:
+            stem = _ran_stem(tool_usage_name_key(min(after)[1], short_map))
+            if stem in offered:
+                counts[stem] += 1
+    if not counts:
+        return ''
+    order = list(offered)
+    return offered[min(counts, key=lambda stem: (-counts[stem], order.index(stem)))]
+
+
+def _ran_stem(name: str) -> str:
+    """The last word of a tool's address with a command's hyphens folded: `acme-board` is `acme_board`."""
+    return str(name or '').rsplit('.', 1)[-1].replace('-', '_')
+
+
 _NEAREST_TOOLS_CACHE: dict[tuple, list] = {}
 # More than the different intents of one report: every scope walks them in the same order, and a
 # smaller cache would drop each answer right before it is asked again.
@@ -1647,9 +1738,9 @@ def _nearest_tools(query: str, search) -> list:
     try:
         if search is None:
             from clacoto.tool_.tool_find import tool_find
-            hits = tool_find(query, limit=TOOL_USAGE_DECISIONS_NEAREST)
+            hits = tool_find(query, limit=TOOL_USAGE_DECISIONS_NEAREST_SEARCH)
         else:
-            hits = search(query, TOOL_USAGE_DECISIONS_NEAREST)
+            hits = search(query, TOOL_USAGE_DECISIONS_NEAREST_SEARCH)
         from clacoto.tool_.tool_usage import tool_usage_key
         out = []
         for hit in list(hits)[:TOOL_USAGE_DECISIONS_NEAREST]:
@@ -1674,25 +1765,35 @@ def _nearest_tools(query: str, search) -> list:
             os.environ['TOOL_USAGE_OFF'] = was
 
 
-def _suggest_name_place(query: str, projects: int) -> dict:
+def _suggest_name_place(query: str, projects: int, namespaces=frozenset()) -> dict:
     """A suggested name and place for a new tool, or {} when no valid name can be formed.
 
     The name follows docs/rule/code.md §2.1 / docs/rule/naming.md: a file carries only
     objects (`object[_object…]`), starts with its folder (namespace) word, and never an
-    action verb — actions live in function names. Action words are dropped from the concept
-    tokens; the surviving object chain (up to three words) is the name, its first word the
-    namespace folder. No object word remains — the suggestion is omitted rather than invented
-    (no `task_task` / `count_error_issu` nonsense).
+    action verb — actions live in function names. The objects are whole words in the order the
+    request says them, the first three; one of them that already is a namespace of the project's or the
+    shared tools comes first, so a git need lands in `git_/`. No object word remains — the
+    suggestion is omitted rather than invented (no `task_task` nonsense).
     """
     from clacoto.tool_.tool_loop_universal import tool_loop_universal_active
     from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
 
-    objects = [t for t in sorted(tool_usage_weak_tokens(query))
-               if re.fullmatch(r'[a-z0-9]+', t) and t not in TOOL_USAGE_DECISIONS_ACTION_WORDS]
+    objects = []
+    for word in re.findall(r'[^\W_]+', str(query or '').lower()):
+        tokens = [one for one in sorted(tool_usage_weak_tokens(word)) if re.fullmatch(r'[a-z0-9]+', one)]
+        if not tokens or word.isdigit():
+            continue
+        name = _name_singular(word) if re.fullmatch(r'[a-z0-9]+', word) else tokens[0]
+        if {word, name, *tokens} & (TOOL_USAGE_DECISIONS_ACTION_WORDS | TOOL_USAGE_DECISIONS_NAME_SKIP_WORDS):
+            continue
+        name = next((one for one in (name, name + 's') if one in namespaces), name)
+        if len(name) > 2 and name not in objects:
+            objects.append(name)
     if not objects:
         return {}
-    namespace = objects[0]
-    name = '_'.join(objects[:3])
+    objects = objects[:3]
+    namespace = next((one for one in objects if one in namespaces), objects[0])
+    name = '_'.join([namespace, *(one for one in objects if one != namespace)])
     # A need that spans projects is universal only in maintainer mode; for a public user the
     # scope collapses to a project tool (the mode check lives in one place, tool_loop_universal).
     universal = projects >= 2 and tool_loop_universal_active()
@@ -1700,6 +1801,29 @@ def _suggest_name_place(query: str, projects: int) -> dict:
              else f'.clacoto/tools/{namespace}_/{name}.py')
     return {'name': name, 'place': place, 'scope': 'universal' if universal else 'project',
             'rule': 'docs/rule/naming.md'}
+
+
+def _name_singular(word: str) -> str:
+    """A plain English plural as one object: `files` is `file`, `repositories` is `repository`."""
+    if word == 'kubernetes':
+        return word
+    if len(word) > 4 and word.endswith('ies'):
+        return word[:-3] + 'y'
+    if len(word) > 4 and word.endswith(('ches', 'shes', 'sses', 'xes')):
+        return word[:-2]
+    if len(word) > 3 and word.endswith('s') and not word.endswith(('ss', 'us', 'is')):
+        return word[:-1]
+    return word
+
+
+def _inventory_namespaces(inventory: list | None) -> frozenset:
+    """The folder words tools already live in: `git_.git_commit` gives `git`."""
+    words = set()
+    for tool in inventory or []:
+        parts = [one for one in str(tool.get('module') or '').split('.') if one.endswith('_')]
+        if parts:
+            words.add(parts[0].rstrip('_'))
+    return frozenset(words)
 
 
 def _inventory_tool(inventory: list | None, key: str) -> dict | None:

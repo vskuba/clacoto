@@ -306,7 +306,7 @@ def test_suggested_name_is_object_only_and_starts_with_folder_word():
               _find(NOW - DAY, 'fax to email', session='s2')]
     create = _by_kind(_report(events, light=False), TOOL_USAGE_DECISION_CREATE)[0]
     suggest = create['suggest']
-    assert suggest['name'] == 'email_fax'                       # the action 'send' is dropped
+    assert suggest['name'] == 'fax_email'                       # the action 'send' is dropped
     assert 'send' not in suggest['name']
     namespace = suggest['place'].split('/')[-2].rstrip('_')
     assert suggest['name'].split('_')[0] == namespace           # file starts with the folder word
@@ -315,14 +315,14 @@ def test_suggested_name_is_object_only_and_starts_with_folder_word():
 def test_suggested_name_omitted_when_only_actions():
     events = [_find(NOW - DAY, 'run check', session='s1'),
               _find(NOW - DAY, 'run check', session='s2')]
-    create = _by_kind(_report(events, light=False), TOOL_USAGE_DECISION_CREATE)[0]
+    create = _by_kind(_report(events, search=lambda query, limit: [], light=False), TOOL_USAGE_DECISION_CREATE)[0]
     assert create['suggest'] == {}
 
 
 def test_no_nonsense_doubled_name():
     events = [_find(NOW - DAY, 'count error issue', session='s1'),
               _find(NOW - DAY, 'count error issue', session='s2')]
-    create = _by_kind(_report(events, light=False), TOOL_USAGE_DECISION_CREATE)[0]
+    create = _by_kind(_report(events, search=lambda query, limit: [], light=False), TOOL_USAGE_DECISION_CREATE)[0]
     name = create['suggest'].get('name', '')
     assert name == 'error_issue'                                # full object words, action dropped
     assert name != 'task_task' and 'count' not in name          # no fallback, no truncated stem

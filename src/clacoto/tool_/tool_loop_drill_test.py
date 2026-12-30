@@ -274,7 +274,7 @@ def test_default_runner_resume_continues_the_same_session(tmp_path):
 def test_auto_mode_resumes_the_last_miss_session_with_the_create_reason(tmp_path):
     """A weak shared-layer hit stays a CREATE; the auto reason resumes the same session, it creates."""
     need = 'count markdown headings per level in a file'
-    module = 'file_.file_heading_level'
+    module = 'markdown_.markdown_heading_level'
     calls = []
     state = {'created': False}
 
@@ -289,7 +289,7 @@ def test_auto_mode_resumes_the_last_miss_session_with_the_create_reason(tmp_path
             if state['created']:
                 _journal_append(env, cwd, session_id, 'find.show',
                                 {'query': need, 'kind': 'flat', 'verdict': 'confident',
-                                 'choices': [{'tool': module, 'label': 'file_heading_level'}]})
+                                 'choices': [{'tool': module, 'label': 'markdown_heading_level'}]})
             else:
                 _journal_append(env, cwd, session_id, 'find.miss',
                                 {'query': need, 'step': 'find a tool', 'verdict': 'none'})
@@ -318,7 +318,7 @@ def test_auto_mode_resumes_the_last_miss_session_with_the_create_reason(tmp_path
     assert len(auto_calls) == 1
     assert auto_calls[0]['session_id'] == miss_calls[-1]['session_id']
     assert 'Create the project tool directly' in auto_calls[0]['prompt']
-    assert 'file_heading_level' in auto_calls[0]['prompt']
+    assert 'markdown_heading_level' in auto_calls[0]['prompt']
     candidate = next(one for one in report['steps'] if one['id'] == 'candidate')
     assert candidate['status'] == 'pass' and 'count file heading level markdown per' in candidate['detail']
 

@@ -226,13 +226,14 @@ def _ship_release_prepare(data_dir, main, head, claude_home, update):
                    if main else installed_rows if update else [])
     # A plugin row survives only while the registry names it: a removed plugin leaves
     # the list (a disabled plugin keeps its registry entry and stays). Repo and library
-    # rows (`plugin_copy` false, or a subdirectory member) stay: their discovery comes
-    # from the repositories, not the registry.
+    # rows (`plugin_copy` false, or a subdirectory member that is no plugin) stay: their
+    # discovery comes from the repositories, not the registry.
     registry_names = {deploy_meta_normalize_name(one.get('name'))
                       for one in installed_rows if isinstance(one, dict) and one.get('name')}
     dropped = [str(one.get('name')) for one in base.get('packages') or []
                if isinstance(one, dict) and one.get('name')
-               and not one.get('subdirectory') and one.get('plugin_copy') is not False
+               and (one.get('plugin_copy') is True if one.get('subdirectory')
+                    else one.get('plugin_copy') is not False)
                and deploy_meta_normalize_name(one.get('name')) not in registry_names]
     dropped_names = {deploy_meta_normalize_name(one) for one in dropped}
     base_rows = [one for one in base.get('packages') or []
@@ -619,6 +620,9 @@ def _ship_registry_entries(claude_home=None, known_names=()):
             install_root = Path(install) if install else None
             root, row_subdirectory, project, tool_project = _ship_installed_package(
                 install_root, key, known)
+            # An installed copy holds the package alone: where it stands in its repository is known
+            # only to the marketplace it came from. Without it the package is looked for at the root.
+            row_subdirectory = row_subdirectory or _ship_marketplace_subdirectory(key, marketplaces)
             name = str(project.get('name') or '').strip()
             version = str(project.get('version') or '').strip()
             if not name and root is not None:
@@ -708,6 +712,14 @@ def _ship_installed_subdirectory(root, plugin_name):
         if source and source not in ('.', '') and '://' not in source:
             return source
     return ''
+
+
+def _ship_marketplace_subdirectory(key, marketplaces):
+    """The folder of an installed plugin in the repository of its marketplace, '' at the root."""
+    plugin_name, _, marketplace = str(key).partition('@')
+    one = marketplaces.get(marketplace) if isinstance(marketplaces, dict) else None
+    location = str(one.get('installLocation') or '').strip() if isinstance(one, dict) else ''
+    return _ship_installed_subdirectory(Path(location).expanduser(), plugin_name) if location else ''
 
 
 def _ship_marketplaces(home):

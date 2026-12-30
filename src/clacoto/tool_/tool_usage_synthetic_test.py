@@ -158,7 +158,8 @@ def test_usage_cli_excludes_synthetic_and_with_synthetic_shows(tmp_path, monkeyp
     assert _main(['--file', str(journal), '--json', '--with-synthetic']) == 0
     report = json.loads(capsys.readouterr().out)
     assert report['finds']['total'] == 2
-    assert len(report['decisions']) == 2
+    # The probe's need has a ready tool the search is sure about: it is counted, not proposed.
+    assert len(report['decisions']) + report['counts']['found'] == 2
     # The default summary (stats + weak table) excludes the probe query too.
     assert _main(['--file', str(journal), '--all-projects']) == 0
     out = capsys.readouterr().out
