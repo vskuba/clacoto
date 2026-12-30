@@ -164,9 +164,14 @@ def _tool_crash_relative(filename: str) -> str:
             return '/'.join(parts[index + 1:])
         if part in ('clacoto', 'clacoto_tools'):
             return '/'.join(parts[index:])
-    for index, part in enumerate(parts):
-        if part.endswith('_'):  # a package folder (`db_/`, `zz_/`) — relative to the package
-            return '/'.join(parts[index:])
+    # A package folder (`db_/`, `zz_/`): the one nearest to the file, with the package folders
+    # right above it. A folder far above may end with `_` by chance.
+    packages = [index for index, part in enumerate(parts[:-1]) if part.endswith('_')]
+    if packages:
+        start = packages[-1]
+        while start - 1 in packages:
+            start -= 1
+        return '/'.join(parts[start:])
     if len(parts) >= 2:
         return '/'.join(parts[-2:])
     return Path(filename).name

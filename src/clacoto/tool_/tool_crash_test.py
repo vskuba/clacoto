@@ -100,6 +100,23 @@ def test_error_where_picks_the_last_own_frame(tmp_path, monkeypatch):
     assert str(tmp_path) not in error['where']
 
 
+def test_error_where_starts_at_the_package_nearest_to_the_file(tmp_path):
+    """A folder far above whose name ends with `_` by chance is not the package of the file."""
+    import importlib.util
+    for folder, expected in (('run_/base/zz_', 'zz_/zz_far.py:2'),
+                             ('run_/base/yy_/zz_', 'yy_/zz_/zz_far.py:2')):
+        file = tmp_path / folder / 'zz_far.py'
+        file.parent.mkdir(parents=True)
+        file.write_text('def boom():\n    raise ValueError("far boom")\n')
+        spec = importlib.util.spec_from_file_location('zz_far', file)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        try:
+            module.boom()
+        except ValueError as exc:
+            assert tool_crash_error(exc)['where'] == expected
+
+
 def test_error_where_for_a_layer_frame(tmp_path):
     """A frame inside the layer's own package is own code, relativized to the package."""
     pkg = tmp_path / 'src' / 'clacoto' / 'demo_'
