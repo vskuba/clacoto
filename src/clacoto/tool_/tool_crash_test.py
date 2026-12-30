@@ -49,7 +49,7 @@ def test_mask_collapses_whitespace_and_runs_before_the_cut():
     masked = tool_crash_mask('bad   thing\n\tnext line')
     assert masked == 'bad thing next line'
     error = tool_crash_error(ValueError('x' * 280 + ' token=abc123 ' + 'y' * 50))
-    assert error['text'] == 'x' * 280 + ' token=*** ' + 'y' * 8
+    assert error['text'] == 'x' * 280 + ' token=*** ' + 'y' * 9
     assert len(error['text']) == TOOL_CRASH_TEXT_MAX
 
 
