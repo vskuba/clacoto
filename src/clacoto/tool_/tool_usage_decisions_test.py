@@ -911,7 +911,7 @@ def test_ranking_reason_and_instead_when_another_tool_ran_twice():
     """Another tool run twice after the searches makes the row a ranking one with instead."""
     inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page screenshot',
                   'same_project': True},
-                 {'module': 'pdf_.pdf_rotate', 'summary': 'rotate a pdf page',
+                 {'module': 'pdf_.pdf_rotate', 'summary': 'capture the pixels of a pdf page',
                   'same_project': True}]
     events = [
         _find(NOW - 3 * DAY, 'capture page pixels', hits=['web_.web_shot', 'pdf_.pdf_rotate'],
@@ -924,6 +924,22 @@ def test_ranking_reason_and_instead_when_another_tool_ran_twice():
     report = _report(events, inventory, search=lambda query, limit: [])
     row = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)[0]
     assert row['reason'] == 'ranking' and row['instead'] == 'pdf_.pdf_rotate'
+
+
+def test_a_tool_of_another_topic_run_after_the_searches_is_not_ranking():
+    """A session opens its database after every search: that says nothing about the page tools."""
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page screenshot',
+                  'same_project': True},
+                 {'module': 'mysql_.mysql_remote', 'summary': 'run a query on a remote database',
+                  'same_project': True}]
+    hits = ['web_.web_shot', 'mysql_.mysql_remote']
+    events = [_find(NOW - 3 * DAY, 'capture page pixels', hits=hits, best=0.42, session='s1'),
+              _find(NOW - 2 * DAY, 'capture page pixels', hits=hits, best=0.40, session='s2'),
+              _run(NOW - 3 * DAY + 60, 'mysql_.mysql_remote', 0, session='s1'),
+              _run(NOW - 2 * DAY + 60, 'mysql_.mysql_remote', 0, session='s2')]
+    row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
+                   TOOL_USAGE_DECISION_IMPROVE)[0]
+    assert row['reason'] == 'unused' and 'instead' not in row
 
 
 def test_short_run_name_is_not_unused_and_one_search_is_not_ranking():
@@ -1007,7 +1023,7 @@ def test_search_looks_offer_percent_names_and_outcome_from_find_row():
 
 def test_counts_and_terminal_report_carry_all_three_improve_reasons():
     """The report counts and prints all three reasons, and the task names the right remedy."""
-    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page screenshot',
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the screenshot of a pdf page',
                   'same_project': True},
                  {'module': 'pdf_.pdf_rotate', 'summary': 'rotate a pdf page',
                   'same_project': True},

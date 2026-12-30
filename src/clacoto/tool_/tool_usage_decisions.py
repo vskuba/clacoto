@@ -469,7 +469,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                                                           decision['projects'], namespaces)
     _attach_search_looks(decisions, events, short_map)
     _join_improves(decisions, inventory, short_map, now, weights)
-    _improve_reasons(decisions, events, short_map)
+    _improve_reasons(decisions, events, short_map, inventory)
     for decision in decisions:
         decision['project_names'] = _decision_project_names(decision)
     def _rank_stamp(decision: dict) -> float:
@@ -1359,12 +1359,14 @@ def _attach_search_looks(decisions: list, events: list, short_map: dict | None) 
                                                event, short_map)
 
 
-def _improve_reasons(decisions: list, events: list, short_map: dict | None) -> None:
+def _improve_reasons(decisions: list, events: list, short_map: dict | None,
+                     inventory: list | None = None) -> None:
     """Set `reason` (and `instead` for ranking) on every improve decision, one pass for all rows.
 
     Rules, in this order: ranking when the first tool run after a search whose first hit is the
     target is another tool, seen in at least two such searches and more often than the target
-    itself (`instead` — that most frequent tool); unused when the target has no run at all in
+    itself (`instead` — that most frequent tool). A session runs some tools after everything it
+    does, so the other tool counts only when it covers the need of the search; unused when the target has no run at all in
     the journal under any of its name forms; otherwise misdescription.
     """
     targets: dict[str, list] = {}
@@ -1430,7 +1432,8 @@ def _improve_reasons(decisions: list, events: list, short_map: dict | None) -> N
         for target in first_targets:
             if target in ran_targets:
                 self_count[target] += 1
-            else:
+            elif _tool_covers_need(str(event.get('query') or ''),
+                                   _inventory_tool(inventory, instead) or {'module': instead}):
                 other_counts.setdefault(target, Counter())[instead] += 1
                 first_seen.setdefault(target, {}).setdefault(instead, order)
     for target, rows in targets.items():
