@@ -628,9 +628,8 @@ def test_null_ledger_row_is_refilled_only_after_a_day(tmp_path, monkeypatch):
 def _isolate_sibling_core(tmp_path, monkeypatch):
     core = tmp_path / 'core'
     core.mkdir()
-    monkeypatch.setattr('clacoto_tools.path.clacoto_path_root', lambda: core)
     monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_main_root',
-                        lambda root: core)
+                        lambda root=None: core)
     monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
                         lambda *args, **kwargs: '')
     monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots',

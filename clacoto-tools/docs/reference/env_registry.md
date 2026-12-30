@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 214 exact variables and 14 open families.
+The layer declares 215 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.

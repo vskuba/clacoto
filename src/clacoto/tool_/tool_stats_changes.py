@@ -525,12 +525,12 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
                 add(home / 'plugins' / 'marketplaces' / str(market))
         core_root = None
         try:
-            from clacoto_tools.path import clacoto_path_root  # noqa: PLC0415 — layer root seam
             from clacoto_tools.config_.config_root import (  # noqa: PLC0415 — worktree -> main
                 config_root_main_root)
-            core_root = Path(config_root_main_root(
-                Path(universal_value).expanduser() if universal_value
-                and Path(universal_value).expanduser().is_dir() else Path(clacoto_path_root())))
+            if universal_value and Path(universal_value).expanduser().is_dir():
+                core_root = Path(config_root_main_root(Path(universal_value).expanduser()))
+            else:
+                core_root = Path(config_root_main_root())
         except Exception:  # noqa: BLE001 — the sibling scan is a best-effort extra
             core_root = None
         if core_root is not None and core_root.is_dir() \

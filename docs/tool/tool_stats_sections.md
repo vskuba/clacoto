@@ -33,10 +33,8 @@ lifetime dates. A JSON ledger (`~/.cache/clacoto/stats-tool-dates.json`, `TOOL_S
 keeps `{hash, born, changed}` by address: the code AST ignores docstrings/comments/positions, a
 folder tool hashes its non-test `.py` files, and a moved address inherits its vanished row. Meta
 carries `changed: {kind, at}`; unknown dates stay null on the first run, later new addresses fall
-back to now, and history (a full checkout matched by `pyproject.toml` package name — siblings of
-the core checkout included — never shallow) fills first meetings and changed hashes; a both-null
-row is retried at most once a day, without git the first run is the fallback. `tool_stats_tokens` counts transcript tokens per day, session and project and the hook overhead
-share of the session span, reading only the four `message.usage` numbers per assistant row
+back to now, and history (a full checkout matched by `pyproject.toml` package name, core checkout's siblings included, never shallow)
+fills first meetings and changed hashes; a both-null row is retried at most once a day, without git the first run is the fallback. `tool_stats_tokens` counts transcript tokens per day, session and project and the hook overhead, reading only the four `message.usage` numbers per assistant row
 (deduplicated by `message.id`), never prompt or answer text. Its cache is
 `~/.cache/clacoto/stats-tokens.json`, keyed by device/inode/mtime/size; the outcome classifier
 caches at `~/.cache/clacoto/stats-outcomes.json` with the same key.
@@ -301,7 +299,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          794714ef
+page          09bf6865
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
