@@ -22,22 +22,30 @@ The lifetime record (`changed`):
   them, else `now` after the first run; a changed hash records the last code-change commit when
   history knows it, else `now`; an unchanged hash writes nothing. A tool moved to another address
   with the same code hash inherits the vanished address's row and is not new. Disappeared tools
-  stay in the ledger.
+  stay in the ledger. A row whose dates are null remembers the core release and is retried once a
+  day, or immediately when that release differs after an update.
 * History is only a helper for the first meeting and for a changed hash, and NEVER comes from a
   shallow repository (`git rev-parse --is-shallow-repository` true). Plugins and universal tools
   use a full checkout of the same package when the machine has one: the loop universal checkout
   setting, dependent-test roots, marketplace sources and the project registry are matched by the
-  package name in `pyproject.toml` and the path inside the package. `born` is the file's first
-  commit (renames followed); `changed` is the last commit whose code fingerprint differs from its
-  predecessor (a comments/docstrings-only commit does not count); history is read at most 60
-  versions deep with one git log pass per repository plus a batched blob reader.
+  package name in `pyproject.toml` and the path inside the package. The full checkouts the core
+  knows as working checkouts — the universal setting, the core's own checkout when run from
+  sources, and every marketplace whose source is a directory — seed a bounded sibling scan: their
+  siblings and direct children, and the known checkout's own direct children. Cache copies,
+  marketplace clones and registered user projects stay package-matching roots, never scan origins.
+  `born` is the file's first commit (renames followed); `changed` is the last commit whose code
+  fingerprint differs from its predecessor (a comments/docstrings-only commit does not count);
+  history is read at most 60 versions deep with one git log pass per repository plus a batched
+  blob reader.
 * Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>}` (absent when nothing is known):
   `new` when `changed` is absent or not later than `born + 1 day`, else `improved`; `at` is
   `changed` or `born`.
 
 The window record (`added`/`commits`/`last`/`git`/`cids`) keeps its old names and meaning: one
 cached `git log --since --until --name-status` pass over the window per repository and `git ls-files`
-for the tracked set. A shallow repository never contributes `added`: its boundary commit is not a
+for the tracked set. An installed copy without usable git (site-packages, a plugin cache, a shallow
+clone) takes those fields, and `repo`, from the matched full checkout — the same place its lifetime
+dates come from. A shallow repository never contributes `added`: its boundary commit is not a
 birth. The roster half still adds a never-run tool touched inside the window with `never_run` and
 its origin; the ledger records its dates on every run whether or not it ran.
 

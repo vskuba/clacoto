@@ -636,9 +636,9 @@ def test_installed_layout_finds_core_universal_and_plugin_from_full_checkouts(tm
     sub = core / 'clacoto-tools'
     (sub / 'clacoto_tools' / 'config_').mkdir(parents=True)
     _write_pyproject(sub, 'clacoto-tools')
-    market = root / 'dashboard-repo'
-    (market / 'src' / 'clacoto_dashboard').mkdir(parents=True)
-    _write_pyproject(market, 'clacoto-dashboard')
+    market = root / 'addon-repo'
+    (market / 'src' / 'demo_dashboard').mkdir(parents=True)
+    _write_pyproject(market, 'demo-dashboard')
     subprocess.run(['git', 'init', '-q'], cwd=str(core), check=True)
     _commit(core, 'add core', [('w', 'src/clacoto/tool_/tool_stats.py',
                                 'def a():\n    pass\n')], NOW - 30 * 86400)
@@ -649,14 +649,14 @@ def test_installed_layout_finds_core_universal_and_plugin_from_full_checkouts(tm
         ('w', 'clacoto-tools/clacoto_tools/config_/config_root.py',
          'def b():\n    return 1\n')], NOW - 2 * 86400)
     subprocess.run(['git', 'init', '-q'], cwd=str(market), check=True)
-    _commit(market, 'add dashboard', [('w', 'src/clacoto_dashboard/dash.py',
+    _commit(market, 'add dashboard', [('w', 'src/demo_dashboard/dash.py',
                                         'def c():\n    pass\n')], NOW - 4 * 86400)
-    _commit(market, 'improve dashboard', [('w', 'src/clacoto_dashboard/dash.py',
+    _commit(market, 'improve dashboard', [('w', 'src/demo_dashboard/dash.py',
                                            'def c():\n    return 1\n')], NOW - 2 * 86400)
     site = root / 'venv' / 'lib' / 'python3.11' / 'site-packages'
     core_installed = site / 'clacoto' / 'tool_' / 'tool_stats.py'
     universal_installed = site / 'clacoto_tools' / 'config_' / 'config_root.py'
-    plugin_installed = site / 'clacoto_dashboard' / 'dash.py'
+    plugin_installed = site / 'demo_dashboard' / 'dash.py'
     for file in (core_installed, universal_installed, plugin_installed):
         file.parent.mkdir(parents=True, exist_ok=True)
     core_installed.write_text('def a():\n    return 1\n', encoding='utf-8')
@@ -665,7 +665,7 @@ def test_installed_layout_finds_core_universal_and_plugin_from_full_checkouts(tm
     claude = root / 'claude'
     (claude / 'plugins').mkdir(parents=True)
     (claude / 'plugins' / 'known_marketplaces.json').write_text(json.dumps({
-        'dashboard': {'source': {'source': 'directory', 'path': str(market)},
+        'addon': {'source': {'source': 'directory', 'path': str(market)},
                       'installLocation': str(market)}}), encoding='utf-8')
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
     monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
@@ -676,14 +676,14 @@ def test_installed_layout_finds_core_universal_and_plugin_from_full_checkouts(tm
                         lambda path=None: None)
     _fake_paths({'clacoto.tool_.tool_stats': core_installed,
                  'clacoto_tools.config_.config_root': universal_installed,
-                 'clacoto_dashboard.dash': plugin_installed}, monkeypatch)
+                 'demo_dashboard.dash': plugin_installed}, monkeypatch)
     store = {'clacoto.tool_.tool_stats': {'origin': 'layer'},
              'clacoto_tools.config_.config_root': {'origin': 'layer'},
-             'clacoto_dashboard.dash': {'origin': 'extension'}}
+             'demo_dashboard.dash': {'origin': 'extension'}}
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
     core_meta = store['clacoto.tool_.tool_stats']
     universal_meta = store['clacoto_tools.config_.config_root']
-    plugin_meta = store['clacoto_dashboard.dash']
+    plugin_meta = store['demo_dashboard.dash']
     assert core_meta['git'] is True and core_meta['repo'] == core.name
     assert 'added' not in core_meta and core_meta['commits'] == [int(NOW - 2 * 86400)]
     assert core_meta['last'] == int(NOW - 2 * 86400) and core_meta['cids']
@@ -713,7 +713,7 @@ def test_shallow_clone_installed_copy_uses_the_matching_full_checkout(tmp_path, 
     shallow = root / 'shallow-repo'
     subprocess.run(['git', 'clone', '-q', '--depth', '1', f'file://{core}', str(shallow)],
                    check=True)
-    market = root / 'dashboard-repo'
+    market = root / 'addon-repo'
     market.mkdir()
     subprocess.run(['git', 'init', '-q'], cwd=str(market), check=True)
     (market / 'marker.txt').write_text('x\n', encoding='utf-8')
@@ -721,7 +721,7 @@ def test_shallow_clone_installed_copy_uses_the_matching_full_checkout(tmp_path, 
     claude = root / 'claude'
     (claude / 'plugins').mkdir(parents=True)
     (claude / 'plugins' / 'known_marketplaces.json').write_text(json.dumps({
-        'dashboard': {'source': {'source': 'directory', 'path': str(market)}}}), encoding='utf-8')
+        'addon': {'source': {'source': 'directory', 'path': str(market)}}}), encoding='utf-8')
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
     monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
                         lambda *args, **kwargs: '')
