@@ -40,6 +40,23 @@ def test_mask_email_and_home_path():
     assert str(Path.home()) not in masked and '~/data/x.py' in masked
 
 
+def test_mask_whole_headers_and_card_numbers():
+    """A header value goes whole, a card number goes in any grouping, a short number stays."""
+    assert tool_crash_mask('Authorization: Basic cm9vdDpodW50') == 'Authorization: ***'
+    assert tool_crash_mask('Cookie: a=abc123; b=xyz') == 'Cookie: ***'
+    assert tool_crash_mask('card 4111111111111111 refused') == 'card *** refused'
+    assert tool_crash_mask('card 4111 1111 1111 1111 refused') == 'card *** refused'
+    assert tool_crash_mask('order 123456789012 refused') == 'order 123456789012 refused'
+
+
+def test_mask_that_fails_keeps_no_text(monkeypatch):
+    """A message that could not be masked is dropped, never written as it is."""
+    def _broken():
+        raise RuntimeError('no home')
+    monkeypatch.setattr(Path, 'home', _broken)
+    assert tool_crash_mask('password=hunter2') == ''
+
+
 def test_mask_long_token_runs_only_with_letters_and_digits():
     """A 24+ run masks only when it has both letters and digits; a pure letter run stays."""
     assert tool_crash_mask('long abcdef1234567890ABCDEF123456 end') == 'long *** end'

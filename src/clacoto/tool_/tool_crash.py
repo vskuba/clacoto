@@ -13,7 +13,7 @@ it is cut to length — and the home folder never leaves as a path.
 The ready maskers do not fit a bare message: `browser_scenario_mask` needs the known secret
 values as a dict, and `data_mask_text` keeps a prefix and a tail of a value and knows only
 PAN/CVV and known token shapes. Here the message is masked by its own shape instead: values
-after key-like words, `Bearer ...`, credentials and whole query strings in URLs, e-mail
+after key-like words, whole `Authorization` and `Cookie` headers, card numbers, `Bearer ...`, credentials and whole query strings in URLs, e-mail
 addresses, and long runs that look like a token.
 """
 import re
@@ -41,6 +41,12 @@ _TOOL_CRASH_KEY_QUOTED_RX = re.compile(
     r'(?P<head>' + _TOOL_CRASH_KEY + r'''\s+['"])'''
     r'''(?P<value>[^'"]+)''', re.IGNORECASE)
 _TOOL_CRASH_BEARER_RX = re.compile(r'(?P<head>\bBearer\s+)\S+', re.IGNORECASE)
+# A whole header value: `Authorization: Basic abc` and `Cookie: a=1; b=2` hold more than one word.
+_TOOL_CRASH_HEADER_RX = re.compile(
+    r'''(?P<head>\b(?:Proxy-)?Authorization['"]?\s*[:=]\s*['"]?|\b(?:Set-)?Cookie['"]?\s*:\s*['"]?)[^'"]+''',
+    re.IGNORECASE)
+# A card number: 13 to 19 digits, plain or in groups split by a space or a dash.
+_TOOL_CRASH_CARD_RX = re.compile(r'(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)')
 _TOOL_CRASH_EMAIL_RX = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 _TOOL_CRASH_URL_CRED_RX = re.compile(r'(?P<head>://)(?:[^:\s/@]+(?::[^@\s/]+)?)@')
 _TOOL_CRASH_QUERY_RX = re.compile(r'(?P<head>\?)[^\s\'"]+')
@@ -62,8 +68,10 @@ def tool_crash_mask(text: str) -> str:
             masked = masked.replace(home + '/', '~/').replace(home, '~')
         masked = _TOOL_CRASH_QUERY_RX.sub(r'\g<head>***', masked)
         masked = _TOOL_CRASH_URL_CRED_RX.sub(r'\g<head>***@', masked)
+        masked = _TOOL_CRASH_HEADER_RX.sub(r'\g<head>***', masked)
         masked = _TOOL_CRASH_BEARER_RX.sub(r'\g<head>***', masked)
         masked = _TOOL_CRASH_EMAIL_RX.sub('***', masked)
+        masked = _TOOL_CRASH_CARD_RX.sub('***', masked)
         masked = _TOOL_CRASH_KEY_VALUE_RX.sub(r'\g<head>***', masked)
         masked = _TOOL_CRASH_KEY_QUOTED_RX.sub(r'\g<head>***', masked)
 
@@ -72,8 +80,8 @@ def tool_crash_mask(text: str) -> str:
             return '***' if any(c.isalpha() for c in value) and any(c.isdigit() for c in value) else value
 
         return _TOOL_CRASH_LONG_RX.sub(_long, masked)
-    except Exception:  # noqa: BLE001 — a mask failure keeps the plain collapsed text
-        return ' '.join(str(text or '').split())
+    except Exception:  # noqa: BLE001 — a text that could not be masked is not kept at all
+        return ''
 
 
 def tool_crash_error(exc: BaseException) -> dict | None:
