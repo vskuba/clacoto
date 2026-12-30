@@ -195,6 +195,21 @@ def test_format_groups_rows_by_repo():
     assert config_channel.config_channel_format([]) == 'No channels declared.'
 
 
+def test_the_walk_up_stops_at_the_plugin_package_boundary(tmp_path):
+    """A parent repository declaration is not read for a plugin package below it."""
+    repo = tmp_path / 'repo'
+    _chan_boundary(repo)
+    _chan_write(repo / '.clacoto' / 'env.json', json.dumps({
+        'vars': [{'name': 'CLACOTO_FOO_PORT', 'purpose': 'the port', 'default': '8123',
+                  'owner': 'foo/foo_.py'}]}))
+    plugin = repo / 'alpha'
+    (plugin / 'src').mkdir(parents=True)
+    (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    _chan_reset()
+
+    assert config_channel.config_channel_repo(plugin / 'src') == ()
+
+
 def _chan_reset():
     """Fresh caches: the discovery reads the real registry when a test does not aim it."""
     config_channel.config_channel_reset()

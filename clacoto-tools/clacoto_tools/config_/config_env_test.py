@@ -265,6 +265,16 @@ def test_the_repo_file_is_read_once_per_root(tmp_path):
     assert not config_env_known('DEMO_BEFORE', str(repo))
 
 
+def test_the_walk_up_stops_at_the_plugin_package_boundary(tmp_path):
+    """A declaration at the parent repository root does not leak into a plugin package."""
+    repo = _repo(tmp_path, '.clacoto/env.json', [{'name': 'DEMO_OUTER', 'purpose': 'p'}])
+    plugin = repo / 'alpha'
+    (plugin / 'src').mkdir(parents=True)
+    (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+
+    assert not config_env_known('DEMO_OUTER', str(plugin / 'src'))
+
+
 class _Point:
     """A fake installed entry point: `load` hands out whatever an extension declared.
 

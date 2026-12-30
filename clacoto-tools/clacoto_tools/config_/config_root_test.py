@@ -67,6 +67,50 @@ def test_main_root_ignores_common_dir_not_named_git(tmp_path, monkeypatch):
     assert cr.config_root_main_root(root=tmp_path) == tmp_path
 
 
+def test_package_root_keeps_plugin_subfolder_and_empty_root(tmp_path, monkeypatch):
+    """A plugin package in a multi-plugin repository is its own root; a root package is `''`."""
+    repo = tmp_path / 'plugins'
+    alpha = repo / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    _git_answer(monkeypatch, str(repo))
+    place = cr.config_root_package(alpha / 'src')
+    assert place['git_root'] == repo.resolve()
+    assert place['package_root'] == alpha.resolve()
+    assert place['subdir'] == 'alpha'
+    (repo / 'pyproject.toml').write_text('[project]\nname = "plugins"\n', encoding='utf-8')
+    assert cr.config_root_package(repo)['subdir'] == ''
+
+
+def test_package_root_main_keeps_the_plugin_subfolder(tmp_path, monkeypatch):
+    """A plugin worktree maps to the plugin package in the main checkout, not the repo root."""
+    worktree = tmp_path / 'worktree'
+    main = tmp_path / 'main'
+    (worktree / 'alpha' / 'src').mkdir(parents=True)
+    (worktree / 'alpha' / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    _git_answer(monkeypatch, str(worktree))
+    monkeypatch.setattr(cr, 'config_root_main_root', lambda git_root: main)
+    assert cr.config_root_package_main(worktree / 'alpha' / 'src') == (main / 'alpha').resolve()
+
+
+def test_package_root_keeps_clacoto_tools_as_member_or_folds_it_into_core(tmp_path, monkeypatch):
+    """Release placement keeps `clacoto-tools`; checking tools fold it into the core root."""
+    core = tmp_path / 'clacoto'
+    (core / 'docs').mkdir(parents=True)
+    (core / 'clacoto-tools' / 'clacoto_tools').mkdir(parents=True)
+    (core / 'pyproject.toml').write_text('[project]\nname = "clacoto"\n', encoding='utf-8')
+    (core / 'clacoto-tools' / 'pyproject.toml').write_text(
+        '[project]\nname = "clacoto-tools"\n', encoding='utf-8')
+    _git_answer(monkeypatch, str(core))
+    member = cr.config_root_package(core / 'clacoto-tools' / 'clacoto_tools')
+    assert member['package_root'] == (core / 'clacoto-tools').resolve()
+    assert member['subdir'] == 'clacoto-tools'
+    folded = cr.config_root_package(core / 'clacoto-tools' / 'clacoto_tools',
+                                    keep_clacoto_tools=False)
+    assert folded['package_root'] == core.resolve()
+    assert folded['subdir'] == ''
+
+
 def test_root_clacoto_project_root_override_wins(tmp_path, monkeypatch):
     """An absolute `CLACOTO_PROJECT_ROOT` beats every other rule, whatever the cwd."""
     forced = tmp_path / 'forced'

@@ -10,7 +10,9 @@ Search: read environment variable from project, env registry and generated docs,
 registry of every variable the layer reads: exact names and `*` families, purpose, default,
 secret flag, owner, and the generated docs page. `config_local` loads the gitignored
 `<project>/.clacoto/.env` and builds its template. `config_root` resolves the layer root, the
-project root, and the main checkout of a worktree.
+project root, and the main checkout of a worktree. `config_root_package`, `config_root_package_main` and `config_root_package_boundary` resolve
+a package root inside a multi-package repository (a plugin subfolder or a single package);
+checking callers fold `clacoto-tools` into the core root with `keep_clacoto_tools=False`.
 
 For `config_local_get`, precedence is the real environment, then the machine file
 `<project>/.clacoto/.env`, then the passed default, then the registry default. `config_get`
@@ -70,9 +72,9 @@ the generated table.
 - An extension's variable that is missing: `--extensions` and `--repo PATH` show what was discovered.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ed35b55d
+page          35ab7620
 config        b8127450
 config_env    b3ae8d57
 config_local  179ea72f
-config_root   12db21ce
+config_root   b54e501f
 -->

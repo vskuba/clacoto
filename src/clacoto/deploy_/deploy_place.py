@@ -13,8 +13,6 @@ import json
 import tomllib
 from pathlib import Path
 
-from clacoto_tools.config_.config_root import config_root_git
-
 DEPLOY_PLACE_PYPROJECT = 'pyproject.toml'
 DEPLOY_PLACE_PLUGIN = '.claude-plugin/plugin.json'
 DEPLOY_PLACE_MARKETPLACE = '.claude-plugin/marketplace.json'
@@ -38,10 +36,18 @@ def deploy_place(root) -> dict:
     Returns:
         dict: `{'git_root', 'package_root', 'subdir', 'name', 'tag_prefix'}`.
     """
-    path = Path(root).resolve()
-    git_root = _place_git_root(path)
-    package_root = _place_package_root(path, git_root)
-    subdir = _place_subdir(git_root, package_root)
+    try:
+        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
+        place = config_root_package(root)
+    except ImportError:                  # an older universal layer keeps the local placement rule
+        path = Path(root).resolve()
+        git_root = _place_git_root(path)
+        package_root = _place_package_root(path, git_root)
+        place = {'git_root': git_root, 'package_root': package_root,
+                 'subdir': _place_subdir(git_root, package_root)}
+    git_root = Path(place['git_root'])
+    package_root = Path(place['package_root'])
+    subdir = place['subdir']
     name = _place_name(package_root, subdir)
     return {
         'git_root': git_root,
@@ -125,8 +131,14 @@ def deploy_place_git_relative(place, path) -> str:
 
 def _place_git_root(path: Path) -> Path:
     """The git root around `path`, else `path` itself when git cannot answer."""
+    from clacoto_tools.config_.config_root import config_root_git  # noqa: PLC0415
     answer = config_root_git(str(path), 'rev-parse', '--show-toplevel')
     return Path(answer).resolve() if answer else path
+
+
+def _place_has_package(path: Path) -> bool:
+    """Whether `path` carries the packaging or plugin manifest marker."""
+    return (path / DEPLOY_PLACE_PYPROJECT).is_file() or (path / DEPLOY_PLACE_PLUGIN).is_file()
 
 
 def _place_package_root(path: Path, git_root: Path) -> Path:
@@ -141,11 +153,6 @@ def _place_package_root(path: Path, git_root: Path) -> Path:
     if _place_has_package(git_root):
         return git_root
     return path
-
-
-def _place_has_package(path: Path) -> bool:
-    """Whether `path` carries the packaging or plugin manifest marker."""
-    return (path / DEPLOY_PLACE_PYPROJECT).is_file() or (path / DEPLOY_PLACE_PLUGIN).is_file()
 
 
 def _place_subdir(git_root: Path, package_root: Path) -> str:

@@ -7,7 +7,7 @@ import pytest
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 from clacoto.docs_.docs_lint import (docs_lint, docs_lint_format, docs_lint_new,
                                      docs_lint_report, docs_lint_switch, docs_lint_sync,
-                                     _docs_lint_main)
+                                     _docs_lint_find_repo_root, _docs_lint_main)
 
 
 def test_clean_rule_page_has_no_findings(tmp_path):
@@ -540,6 +540,58 @@ def test_sync_folder_skips_a_page_with_a_syntax_error_and_exits_one(tmp_path, ca
     assert '<!-- docs_lint:synced' in (root / 'docs' / 'tool' / 'alpha_page.md').read_text(encoding='utf-8')
     assert '<!-- docs_lint:synced' not in (root / 'docs' / 'tool' / 'bad_page.md').read_text(encoding='utf-8')
 
+
+
+def test_plugin_package_docs_use_its_own_root_and_relative_siblings(tmp_path):
+    """A plugin in a multi-plugin repository owns its docs and resolves siblings from its package."""
+    repo = tmp_path / 'plugins'
+    _write(repo, 'README.md', '# plugins\n')
+    subprocess.run(['git', 'init', '-q', '-b', 'master'], cwd=str(repo), check=True)
+    base = tmp_path / 'clacoto'
+    _write(base, 'docs/rule/target.md', _rule('target'))
+    _write(repo, 'alpha/pyproject.toml',
+           '[project]\nname = "alpha"\nversion = "0.1.0"\n'
+           '[[tool.clacoto.docs.siblings]]\n'
+           'name = "clacoto"\n'
+           'path = "../../clacoto"\n'
+           'prefixes = ["clacoto", "clacoto-tools"]\n'
+           'url = "https://github.com/vskuba/clacoto"\n')
+    _write(repo, 'alpha/.claude-plugin/plugin.json',
+           '{"name": "alpha", "version": "0.1.0"}\n')
+    _write(repo, 'alpha/src/alpha.py', _command_tool('alpha'))
+    _write(repo, 'alpha/docs/readme.md',
+           '# Docs — index\n\n> Main point.\n\nSearch: docs index, find docs, page map\n')
+    _write(repo, 'alpha/docs/tool/alpha.md', _tool('alpha'))
+    source = _write(repo, 'alpha/docs/rule/source.md',
+                    _rule('source', extra='\nSee `clacoto/docs/rule/target.md § 2`.\n'))
+    docs_blocks_regenerate(repo / 'alpha')
+    docs_lint_sync(repo / 'alpha')
+    _write(repo, 'beta/pyproject.toml',
+           '[project]\nname = "beta"\nversion = "0.1.0"\n')
+    _write(repo, 'beta/.claude-plugin/plugin.json',
+           '{"name": "beta", "version": "0.1.0"}\n')
+    _write(repo, 'beta/docs/rule/broken.md',
+           _rule('broken').replace('# Broken — a rule page', '# Broken'))
+
+    assert _docs_lint_find_repo_root(repo / 'alpha') == (repo / 'alpha').resolve()
+    assert _docs_lint_find_repo_root(repo / 'alpha' / 'src' / 'alpha.py') == \
+        (repo / 'alpha').resolve()
+    assert docs_lint(repo / 'alpha') == []
+    assert not [one for one in docs_lint(source) if one['kind'].startswith('sibling_')]
+    assert docs_lint(repo / 'beta')
+
+
+def test_single_package_repository_root_and_docs_unchanged(tmp_path):
+    """A repository holding one package still resolves to its root and checks its docs."""
+    root = tmp_path / 'single'
+    _write(root, 'pyproject.toml', '[project]\nname = "single"\nversion = "0.1.0"\n')
+    _write(root, 'docs/readme.md',
+           '# Docs — index\n\n> Main point.\n\nSearch: docs index, find docs, page map\n')
+    _write(root, 'docs/rule/sample.md', _rule('sample'))
+    docs_blocks_regenerate(root)
+
+    assert _docs_lint_find_repo_root(root) == root.resolve()
+    assert docs_lint(root) == []
 
 
 def test_sibling_links_check_local_checkout_page_anchor_and_section(tmp_path):

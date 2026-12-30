@@ -352,13 +352,19 @@ def config_channel_reset() -> None:
 
 def _config_channel_repo_discover(start: Path) -> tuple:
     """The declaration file at or above the folder: derived variables plus explicit rows."""
+    from clacoto_tools.config_.config_root import config_root_package_boundary  # noqa: PLC0415
+    try:
+        stop = config_root_package_boundary(start, keep_clacoto_tools=False)
+    except Exception:                    # noqa: BLE001 — a failed root probe keeps the git boundary
+        stop = None
     folder = start
     while True:
         for rel in CONFIG_ENV_DECL_FILES:
             spot = folder / rel
             if spot.is_file():
                 return _config_channel_declare(spot)
-        if (folder / '.git').exists() or folder.parent == folder:
+        if ((stop is not None and folder == stop) or (folder / '.git').exists()
+                or folder.parent == folder):
             return ()
         folder = folder.parent
 
