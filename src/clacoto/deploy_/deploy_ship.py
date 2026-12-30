@@ -460,6 +460,13 @@ def _ship_target(repo, update, worktree_root):
     )
 
 
+def _ship_check_main(repo):
+    """The package main checkout that a release check reads for `--repo`."""
+    place = deploy_place(Path(repo).resolve())
+    main = Path(config_root_main_root(Path(place['git_root']).resolve()))
+    return (main / place['subdir']) if place['subdir'] else main
+
+
 def _ship_integrate_step(res, log, main, base, profile, update, resume, wanted, dry_run, checked=''):
     started = time.monotonic()
     if update:
@@ -888,7 +895,7 @@ def _main(argv=None) -> int:
         # The check stands on the modules of the release, so it is loaded by its own flag.
         from clacoto.pipeline_.pipeline_release import pipeline_release_check  # noqa: PLC0415
         home = ns.claude_home or None
-        res = pipeline_release_check(config_root_main_root(Path(ns.repo).resolve()), ns.refs,
+        res = pipeline_release_check(_ship_check_main(ns.repo), ns.refs,
                                      _ship_data_dir(ns.data_dir, home), home, ns.worktree_root)
         print(_ship_check_format(res))
         return 0 if res['ok'] else 1

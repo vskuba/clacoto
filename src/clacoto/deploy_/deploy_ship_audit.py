@@ -8,6 +8,7 @@ release rules are `deploy_lint --machine`.
 """
 from pathlib import Path
 
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.deploy_.deploy_plugin import (
     deploy_plugin_identity,
     deploy_plugin_installed_info,
@@ -51,8 +52,12 @@ def deploy_ship_audit_status(repo, claude_home=None, data_dir='') -> dict:
         'error': '',
     }
     try:
-        main = config_root_main_root(Path(repo).resolve())
-        if not config_root_git(main, 'rev-parse', '--git-dir'):
+        place = deploy_place(Path(repo).resolve())
+        git_root = Path(place['git_root'])
+        main = Path(config_root_main_root(git_root.resolve()))
+        if place['subdir']:
+            main = main / place['subdir']
+        if not config_root_git(git_root, 'rev-parse', '--git-dir'):
             raise RuntimeError(f'{main} is not a git repository')
         default = git_ref_default_branch(main)
         head = git_ref_rev_parse(main, default)
