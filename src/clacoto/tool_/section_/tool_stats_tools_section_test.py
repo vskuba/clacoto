@@ -8,36 +8,6 @@ from clacoto.tool_.tool_stats import tool_stats_model
 NOW = tool_stable_test_clock_now()
 
 
-def _model(tmp_path, rows, catalog=None):
-    cwd = str(tmp_path / 'proj')
-    Path(cwd).mkdir(parents=True, exist_ok=True)
-    usage = str(tmp_path / 'usage.jsonl')
-    Path(usage).write_text('\n'.join(json.dumps(row) for row in rows) + '\n')
-    for name in ('recipes', 'missing', 'journal'):
-        Path(f'{tmp_path}/{name}.jsonl').write_text('')
-    return tool_stats_model(
-        days=7, root=cwd, now=NOW, usage_path=usage,
-        recipes_path=str(tmp_path / 'recipes.jsonl'),
-        missing_path=str(tmp_path / 'missing.jsonl'),
-        journal_path=str(tmp_path / 'journal.jsonl'),
-        tokens_cache_path=str(tmp_path / 'tokens.json'),
-        catalog=catalog if catalog is not None else [])
-
-
-def _run(t, name='demo_.demo_tool', rc=70, sec=None, error=None, project='proj', cwd=None):
-    row = {'t': t, 'kind': 'run', 'project': project,
-           'cwd': cwd if cwd is not None else '', 'name': name, 'rc': rc}
-    if sec is not None:
-        row['sec'] = sec
-    if error is not None:
-        row['error'] = error
-    return row
-
-
-def _tools(model):
-    return next(s for s in model['sections'] if s['id'] == 'tools')
-
-
 def test_crashes_list_exactly_the_failure_runs_newest_first(tmp_path):
     """rc 70, a signal and a declared crash code land; rc 1, rc 0 and rc 2 do not."""
     cwd = str(tmp_path / 'proj')
@@ -117,3 +87,35 @@ def test_crashes_per_day_equal_the_failure_counter(tmp_path):
             listed = sum(1 for crash in meta['crashes']
                          if crash['project'] == project and day_key(crash['at']) == day)
             assert listed == row[1], (day, project, listed, row)
+
+
+def _model(tmp_path, rows, catalog=None):
+    cwd = str(tmp_path / 'proj')
+    Path(cwd).mkdir(parents=True, exist_ok=True)
+    usage = str(tmp_path / 'usage.jsonl')
+    Path(usage).write_text('\n'.join(json.dumps(row) for row in rows) + '\n')
+    for name in ('recipes', 'missing', 'journal'):
+        Path(f'{tmp_path}/{name}.jsonl').write_text('')
+    return tool_stats_model(
+        days=7, root=cwd, now=NOW, usage_path=usage,
+        recipes_path=str(tmp_path / 'recipes.jsonl'),
+        missing_path=str(tmp_path / 'missing.jsonl'),
+        journal_path=str(tmp_path / 'journal.jsonl'),
+        tokens_cache_path=str(tmp_path / 'tokens.json'),
+        catalog=catalog if catalog is not None else [])
+
+
+def _run(t, name='demo_.demo_tool', rc=70, sec=None, error=None, project='proj', cwd=None):
+    row = {'t': t, 'kind': 'run', 'project': project,
+           'cwd': cwd if cwd is not None else '', 'name': name, 'rc': rc}
+    if sec is not None:
+        row['sec'] = sec
+    if error is not None:
+        row['error'] = error
+    return row
+
+
+def _tools(model):
+    return next(s for s in model['sections'] if s['id'] == 'tools')
+
+

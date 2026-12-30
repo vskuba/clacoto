@@ -1,4 +1,4 @@
-import os
+"""The crash error text: masking of secrets, the place, and the 300-character cut."""
 from pathlib import Path
 
 from clacoto.tool_.tool_crash import (TOOL_CRASH_TEXT_MAX, tool_crash_error,
@@ -16,6 +16,7 @@ def test_mask_key_like_values():
 
 
 def test_mask_bearer_and_authorization():
+    """`Bearer` values go, with or without the Authorization key in front."""
     masked = tool_crash_mask('Authorization: Bearer abc123def456 failed')
     assert 'abc123def456' not in masked
     masked = tool_crash_mask('Bearer abc123def456 failed')
@@ -23,6 +24,7 @@ def test_mask_bearer_and_authorization():
 
 
 def test_mask_url_credentials_and_query_string():
+    """URL credentials and the whole query string go; the host and path stay."""
     masked = tool_crash_mask('GET https://user:pw123@example.com/path?token=abc&next=secret failed')
     assert 'pw123' not in masked and 'user' not in masked
     assert '?***' in masked and 'example.com/path' in masked
@@ -32,6 +34,7 @@ def test_mask_url_credentials_and_query_string():
 
 
 def test_mask_email_and_home_path():
+    """E-mail addresses mask and the home folder becomes `~`."""
     masked = tool_crash_mask(f'contact bob@example.com, file {Path.home()}/data/x.py failed')
     assert 'bob@example.com' not in masked
     assert str(Path.home()) not in masked and '~/data/x.py' in masked

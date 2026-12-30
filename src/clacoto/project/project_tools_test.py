@@ -1511,6 +1511,42 @@ def test_setup_cmd_missing_dependency_in_a_checkout_names_the_file(tmp_path, mon
     assert 'requirements-tools.txt' in capsys.readouterr().err
 
 
+def test_project_tools_run_crash_writes_the_error_into_the_journal(tmp_path, monkeypatch, capsys):
+    """A 70 run writes `error` with the exception's class, masked text and own frame."""
+    calls = _run_capture(monkeypatch)
+    name = _run_module(tmp_path, monkeypatch,
+                       'raise ValueError("bad token=abc123 thing")\n')
+    assert project_tools_run(name, [], 'demo') == 70
+    assert len(calls) == 1
+    kind, project, fields = calls[0]
+    assert (kind, project, fields['name'], fields['rc']) == ('run', 'demo', name, 70)
+    error = fields['error']
+    assert error['type'] == 'ValueError'
+    assert error['text'] == 'bad token=*** thing'
+    assert error['where'].endswith(f'{name.rsplit(".", 1)[-1]}.py:1')
+    assert str(tmp_path) not in error['where']
+    assert 'Traceback' in capsys.readouterr().err
+
+
+def test_project_tools_run_success_and_refusal_write_no_error(tmp_path, monkeypatch):
+    """A normal run and an ordinary non-zero exit get no `error` field at all."""
+    calls = _run_capture(monkeypatch)
+    assert project_tools_run(_run_module(tmp_path, monkeypatch, 'print("ok")\n'), [], 'demo') == 0
+    assert project_tools_run(
+        _run_module(tmp_path, monkeypatch, 'raise SystemExit(1)\n'), [], 'demo') == 1
+    assert len(calls) == 2
+    assert 'error' not in calls[0][2] and 'error' not in calls[1][2]
+
+
+def test_project_tools_run_crash_without_a_kept_error_still_logs(tmp_path, monkeypatch):
+    """If the runner kept no error, the run still logs — just without the field."""
+    import clacoto.tool_.tool_run as tr
+    monkeypatch.setattr(tr, 'tool_run_last_error', lambda: (_ for _ in ()).throw(RuntimeError('lost')))
+    calls = _run_capture(monkeypatch)
+    assert project_tools_run(_run_module(tmp_path, monkeypatch, 'raise KeyError("boom")\n'),
+                             [], 'demo') == 70
+    assert len(calls) == 1 and 'error' not in calls[0][2]
+
 @pytest.fixture(autouse=True)
 def _clean_project_name():
     """`project_tools_main` writes `CLACOTO_NAME` into the process environment directly.
@@ -1773,3 +1809,25 @@ def _claude_body() -> str:
     """The current text of the layer's section — as init lays it down, with no edit by the test."""
     from clacoto.project.project_tools import _project_tools_template
     return _project_tools_template('claude_section.md.tmpl').read_text(encoding='utf-8').rstrip('\n')
+
+
+def _run_module(tmp_path, monkeypatch, body):
+    """A file of its own for each case: bodies equal in size within one second share a .pyc."""
+    pkg = tmp_path / 'zz_'
+    pkg.mkdir(exist_ok=True)
+    name = f'zz_mod{len(list(pkg.glob("zz_mod*.py")))}'
+    (pkg / f'{name}.py').write_text(body)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    return f'zz_.{name}'
+
+
+def _run_capture(monkeypatch):
+    """The journal writer as a list of (kind, project, fields) — no real journal file."""
+    calls = []
+
+    def log(kind, project, path='', **fields):
+        calls.append((kind, project, fields))
+        return True
+
+    monkeypatch.setattr('clacoto.tool_.tool_usage.tool_usage_log', log)
+    return calls
