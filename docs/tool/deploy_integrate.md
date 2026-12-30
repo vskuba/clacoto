@@ -12,7 +12,6 @@ an integration branch, land several branches at once, why the land was refused, 
     cct deploy_.deploy_integrate <repo> --gc
 
 The shared command, git, timeout, log and profile-token mechanics live in this module.
-
 ## 1. Purpose and commands — the steps
 ```bash
     PYTHONPATH=src:. python3 -m clacoto.deploy_.deploy_integrate <repo> <ref> [ref…]   # land refs
@@ -34,7 +33,6 @@ A repository says in its own `pyproject.toml` what its suite needs, under `[tool
 and their limits the free memory; a small machine runs them one after another. The command itself
 knows no repository by name. The core has two suites, its own and the one of `clacoto-tools`; both
 run, and the table shows both counts.
-
 
 | Step | What happens | On failure |
 |------|--------------|------------|
@@ -64,7 +62,6 @@ shown. The default branch is found from `origin/HEAD`, else the first of `master
 
 The release (`deploy_ship`) hands over the tree its check passed: when the picked commits give exactly that
 tree, the checks are not repeated ([pipeline.md](pipeline.md)).
-
 ## 2. The per-repo profile
 
 `<repo>/.clacoto/dsh.json` — the same profile the DSH cards read. An extension commits it. The core
@@ -143,7 +140,6 @@ neighbouring checkouts; a fresh clone of the core therefore lands on the default
   `deploy_smoke_applies`): the precheck, the suite under the memory scope, the smoke.
   A repo that is neither a layer checkout nor carries a profile stops with a clear report:
   there is nothing to verify.
-
 ## 3. The fast test step — only the tests the change touches (the default)
 
 A single-branch land runs the test step **fast by default**: it runs the selection of
@@ -189,13 +185,10 @@ The step row always says what happened:
   `counters` step's golden diff (`tool/deploy_counters.md`).
 
 A batch always runs the full suite (`tool/deploy_batch.md`).
-
 ## 4. ⚠⚠ The integration branch is scratch — and a rerun recognises itself
-
 When a run stops (a failed check, a conflict), its cherry-picks stay on the integration
 branch. The next run compares every commit the branch has ahead of the default with the
 requested refs **by `git patch-id`** — the same change under another sha carries the same id:
-
 * a commit whose patch matches a requested ref is **kept**: the pick step says
   `already picked on <branch> (ahead of <default>) — skipped`, nothing is picked again,
   nothing conflicts with it;
@@ -205,40 +198,31 @@ requested refs **by `git patch-id`** — the same change under another sha carri
 * when the default moved meanwhile, the kept commits are **replayed** onto its new tip
   (`rebase --onto`); a replay that conflicts is not argued with: reset, and the picks are
   simply redone in order.
-
 A dirty integration worktree is never reset: that may be human work, the run stops and says
 so. A commit already in the default branch (or already applied under another sha — a rebased
 twin) is skipped with a note saying where it really is; re-running the same command after
 `--land` is a green no-op.
-
 When the default branch has **not** moved since a failed run, the kept picks simply stay
 where they are. The next run picks nothing new — but the header and the land row list those
 commits ahead of the default with their subjects, so what is landed is never invisible.
-
 ## 5. ⚠ The landing guards
-
 `--land` writes the default branch of the **main** checkout only when all three hold:
-
 1. the checkout has no **tracked** changes (`git status --porcelain --untracked-files=no`
    is empty). Untracked files — another session's notes, a stray `.claude/worktrees/` — do
    not block the landing: an ff-only merge does not touch them, and git itself refuses the
    merge when an untracked file would be overwritten;
 2. it stands on the default branch itself;
 3. the default branch did not move since the run started (the tip is recorded up front).
-
 Any refusal leaves everything as it was. The merge is `--ff-only` — no merge commits, no
 rewrites. Nothing is pushed; no ref other than the integration branch, (with `--land`)
 the default branch and the local release tag is ever written.
-
 ## 6. The failure report
-
 A failing check prints the tail of its output (20 lines) and saves the whole output to
 `/tmp/<user>/<repo>-integrate-<step>-<timestamp>.log` — the path is in the table and in the
 error text. A conflict is first tried by `git_.git_conflict` (the mechanical kinds: identical
 sides, one-sided changes, additive unions — registry tails, table rows, imports); a fully
 resolved pick is staged and continued with the original author and the profile committer
 identity, and the checks after it are the safety net.
-
 When the mechanical resolver cannot finish, the shared-counter rules get the conflicted files first
 (`tool/deploy_counters.md`). What still has markers goes to `deploy_.deploy_regen`: it asks
 whether EVERY conflicted hunk lies in generated content the layer can render again: a docs block of
@@ -252,9 +236,7 @@ row says `regenerated: <files>`. A conflict outside generated content, a hunk ou
 block, or a failed generator refuses the regeneration: the pick aborts as before. Anything
 unresolved names the files, their hunk counts and every unresolved hunk with its base/ours/theirs
 excerpts before the abort, so the report survives the cleanup.
-
 ## 7. `--gc` — the loop's own temp outputs
-
 The loop cleans after itself. A successful `--land` ends with a `gc` row: this repo's check
 logs beyond `tests.log_keep` (default 5, `CLACOTO_TESTS_LOG_KEEP`) under `/tmp/<user>` are dropped —
 only files named `<repo>-integrate-*.log`, never the worktree, never another repo's logs.
@@ -268,15 +250,12 @@ keeps the installed copy, the versions a process stands in, fresh versions, and 
 newest two others. The scratch that crashed runs left under any `*-land` tree of the temp root goes too,
 of the base directories in every such tree the newest 2 stay, and a tree untouched for three
 days goes whole: its worktree is gone.
-
 `cct deploy_.deploy_integrate <repo> --gc` does the same without integrating anything, and
 additionally runs `git worktree prune` when a registration of this repo's integration
 worktree went stale because its directory was removed by hand. A live worktree
 is never pruned, a live file is never dropped, no ref is ever touched. The report names what
 fell and which registrations were pruned.
-
 ## 8. Batch, counters, matrix, precheck
-
 * `tool/deploy_batch.md` — several branches as one cycle, the bisect of a red set.
 * `tool/deploy_counters.md` — the shared counters the picks resolve by rule.
 * `tool/deploy_matrix.md` — the dependency matrix, forward and downstream.
@@ -288,8 +267,13 @@ fell and which registrations were pruned.
   `deploy_.deploy_report` is the leaf the precheck, smoke and hooks render their finding rows from (not the integrate
   answer); `deploy_.deploy_command`, `deploy_.deploy_git`, `deploy_.deploy_meta` and `deploy_.deploy_remote` hold the shared
   commands, git questions, project metadata and remote state.
-## 9. Known problems
-
+## 9. Several plugins in one repository
+A package may live in a subfolder of a git repository that carries several plugins. The
+`deploy_.deploy_place` module tells the git root, the package root, the subdirectory, the
+package name and its tag prefix apart; its test helper `deploy_.deploy_place_test_helpers`
+builds the synthetic `alpha`/`beta` repository. A single plugin at the git root keeps the
+old plain `v` tag and the old behaviour.
+## 10. Known problems
 * The integration branch is scratch: nobody should base work on it (§ 4).
 * The run is only as good as the profile: a wrong interpreter in `<repo>/.clacoto/dsh.json`
   makes the test step green in the wrong environment (§ 2).
@@ -297,13 +281,15 @@ fell and which registrations were pruned.
   scratch branch; the second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          24c8675c
+page          38d90108
 deploy_baseland af9861e8
 deploy_command cc097635  unverified
 deploy_dependent 58a07ebc
 deploy_git    367c7737  unverified
 deploy_integrate 2ba7f45c
 deploy_meta   e714b03b  unverified
+deploy_place  bab70660  unverified
+deploy_place_test_helpers aebf9e35  unverified
 deploy_plugin_cache 59a71567
 deploy_profile 778ec281
 deploy_regen  d66ad1c7
