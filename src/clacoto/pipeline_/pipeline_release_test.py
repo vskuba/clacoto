@@ -185,20 +185,6 @@ def test_a_step_without_an_installation_says_why():
     assert build_step.pipeline_step_environment(Run) == 'pinned by a neighbour'
 
 
-def _red(_run):
-    raise pr.PipelineStop('no room')
-
-
-@pytest.fixture
-def _real_check(_release_mark_off):
-    """The real check: the other release tests run without it."""
-    _release_mark_off.undo()
-
-
-def _check(repo, tmp_path, refs=('feature',)):
-    return pr.pipeline_release_check(repo, refs, tmp_path / 'data', tmp_path / 'claude', tmp_path / 'base')
-
-
 def test_the_landing_report_prints_every_inner_step_seconds(monkeypatch):
     """The check report names the seconds of each inner landing step, not only the step."""
     import clacoto.pipeline_.pipeline_step_landing as landing_step
@@ -223,3 +209,17 @@ def test_the_landing_report_prints_every_inner_step_seconds(monkeypatch):
         'consent': '', 'ok': True, 'error': ''}
     text = ds._ship_check_format(res)
     assert 'worktree 1.25s' in text and 'pick 2.50s' in text
+
+
+def _red(_run):
+    raise pr.PipelineStop('no room')
+
+
+@pytest.fixture
+def _real_check(_release_mark_off):
+    """The real check: the other release tests run without it."""
+    _release_mark_off.undo()
+
+
+def _check(repo, tmp_path, refs=('feature',)):
+    return pr.pipeline_release_check(repo, refs, tmp_path / 'data', tmp_path / 'claude', tmp_path / 'base')

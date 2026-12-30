@@ -102,6 +102,13 @@ SETTINGS = (
                        'shown and the release goes on, for the time while the architecture still changes; '
                        'back on stop, everything lost meanwhile is asked about at once.',
                   tab='tests', group='release', order=200, owner='deploy_/deploy_lekalo14.py'),
+    ConfigSetting(key='release.joint_workers', label='Joint release check workers', kind='int',
+                  default=4,
+                  help='How many repositories of one joint release run their checks side by side. '
+                       'A lower number leaves room for the tests and the live machine.',
+                  bounds=(1, 16), step=1, tab='tests', group='release', order=210,
+                  env='CLACOTO_RELEASE_JOINT_WORKERS',
+                  owner='pipeline_/pipeline_joint.py'),
     ConfigSetting(key='search.collections_order', label='Tool collection search order',
                   kind='text', default='',
                   help='Comma-separated collection names, highest priority first; empty searches '

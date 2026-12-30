@@ -36,7 +36,7 @@ cleanup and rollback steps; `deploy_service`, `deploy_service_snapshot`, `deploy
 the service records, snapshots, live checks and unit application; `deploy_addon_tokens` gives the
 installed add-ons their API token files on the switch and rollback (a removed one loses its token and jobs); `deploy_addon_jobs` discovers the jobs packages declare in `clacoto.jobs` after the switch, registers them through the API with the new generation, and removes release-declared jobs no longer declared; `deploy_package_checks` runs the
 package-declared working checks and the old-reads-new data proof in temporary homes;
-`deploy_ship_pins` prepares consumer pins; `deploy_ship_joint` prepares the core and the plugin commits of one joint release and its prepared record; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
+`deploy_ship_pins` prepares consumer pins; `deploy_ship_joint` prepares the core and the plugin commits of one joint release and its prepared record; `deploy_ship_joint_release` pushes and releases that record; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
 `deploy_lint --machine`.
 The shared command, git, timeout,
 log and profile-token mechanics live once in `deploy_integrate`, the shared helper module used by the landing loop and
@@ -143,7 +143,38 @@ answers from the old version is reported `still old`, not red; a service without
 checked only for activity and PID. `after_release` text is printed as `next:` and never
 executed.
 
-## 4. Exit codes
+## 4. Several packages in one release
+
+A joint release carries the core and one or more plugins of a shared repository through one
+check, one switch and one restart. The command names the core, its branches and every plugin
+with an optional branch:
+
+```bash
+cct deploy_.deploy_ship <core> <branch> --with <plugin>[:<branch>] --with ... --check
+cct deploy_.deploy_ship <core> <branch> --with <plugin>[:<branch>] --with ... --push
+cct deploy_.deploy_ship <core> <branch> --with <plugin>[:<branch>] --with ... --resume
+```
+
+`deploy_ship_joint_prepare` prepares both commits: the core version commit from origin's
+default branch, then one shared-repository commit per named plugin with the new core pin,
+floor and lock. The prepared commits stay on local `refs/clacoto/release/<name>` refs and in
+a record under `joint/` of the runtime data directory; tags are created only at release.
+`pipeline_joint_prepare_check` runs the core checks (dependents skip the released plugins), each
+plugin's checks against the prepared core commit, and one installation environment carrying
+every package; the branches run side by side up to `release.joint_workers`. Both
+repositories get a check mark with the exact prepared commits.
+
+At release `deploy_ship_joint_release` accepts only the checked state: both origin default
+branches still at their bases, the prepared refs and worktrees still at the recorded commits,
+and the live version unchanged. It creates the release tags and pushes the core first and
+the shared repository second, each atomically with its tags; then it runs the ordinary
+switch pipeline once with the joint release list, one build, one check, one switch, one
+restart and one live check. Publish goes through every installed plugin copy in a loop
+(`pipeline_joint_publish`), naming the copies still old if one fails. `--resume` finishes
+only what is missing after any step, including a core pushed without the plugins or one
+plugin copy still old on resume. Without `--with` the single-release behaviour is unchanged.
+
+## 5. Exit codes
 
 | Code | Meaning |
 |---|---|
@@ -158,7 +189,7 @@ services restart, and the failed environment and its log stay; the release is ma
 stays `checked`, and `--resume` finishes the publish. After a green release the previous
 environment always stays, also one older than release lists; it is the way back.
 
-## 5. Known problems
+## 6. Known problems
 
 * **A new package is missing from the environment.** Check that the extension is installed in
   the plugin registry and has a `pyproject.toml`; official plugins without Python metadata are
@@ -190,7 +221,7 @@ environment always stays, also one older than release lists; it is the way back.
   library revision. The run is green and names the consumer and its pin; release the consumer so
   its own release takes the library revision it pins and brings the library live.
 
-## 6. Related
+## 7. Related
 
 * `guide/deploy_ship.md` — the release job, first installation, update and rollback; its § 3 is
   the one step table.
@@ -199,7 +230,7 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f6d7f48d
+page          79c4dd4c
 checks        02d169cd
 data          ab850fb4
 deploy_addon_jobs b89eff47  unverified
@@ -209,9 +240,10 @@ deploy_service a9224da6  unverified
 deploy_service_apply a7158e8f  unverified
 deploy_service_live de2e0589  unverified
 deploy_service_snapshot 5dd74920  unverified
-deploy_ship   18059f58
+deploy_ship   c5cda5b4
 deploy_ship_audit 21b5c1a8
-deploy_ship_joint 2612c6a1  unverified
+deploy_ship_joint 839ae587  unverified
+deploy_ship_joint_release 1245a60b  unverified
 deploy_ship_pins b1f9916d
 deploy_ship_release 5498fd7d
 deploy_ship_test_helpers e07a78c3

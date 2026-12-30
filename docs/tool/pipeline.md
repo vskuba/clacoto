@@ -56,6 +56,12 @@ settles a conflict, its result is another state than the plain picks, and the in
 again on that result. A library that an installed package pins, and a machine with nothing installed,
 have no installation of their own; the steps say so.
 
+A joint release (`pipeline_joint`, `pipeline_joint_check`) replaces the landing branch for its
+checked state: the core is checked at its prepared commit with dependents skipping the released
+plugins, and each plugin of the shared repository is checked in its prepared worktree against
+that core commit. The installation branch builds one environment carrying every prepared
+package; the branches run together, limited by `release.joint_workers`.
+
 ## 3. The mark
 
 `pipeline_mark` keeps one JSON per repository in `checked/` of the runtime data directory: the tree of
@@ -95,8 +101,9 @@ keeps the shape of the files.
   is part of what is installed.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          bc6b67f1
+page          d2f38667
 pipeline      4adf0aca  unverified
+pipeline_joint 88bc14f1  unverified
 pipeline_landing d849718a  unverified
 pipeline_mark 49c9afec  unverified
 pipeline_release 7d806cb8  unverified
@@ -126,6 +133,6 @@ pipeline_step_switch 3052faaa  unverified
 pipeline_step_verdict 5b8b5646  unverified
 pipeline_step_versions b7f1dbd8  unverified
 pipeline_step_worktree 66c16730  unverified
-pipeline_switch 39658390  unverified
+pipeline_switch 62da07ab  unverified
 pipeline_switch_time b5d79b1d  unverified
 -->

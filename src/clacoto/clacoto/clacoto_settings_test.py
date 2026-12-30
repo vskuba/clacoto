@@ -118,7 +118,8 @@ def test_the_state_narrows_by_tab_for_the_page(tmp_path, monkeypatch):
     """The page asks for one tab; the answer carries its rows and the etag for its save."""
     _scratch(tmp_path, monkeypatch)
     state = clacoto_settings_state(tab='tests', env={})
-    assert list(state['rows']) == ['release.lost_rules', 'tests.check_timeout_s', 'tests.dist', 'tests.fast',
+    assert list(state['rows']) == ['release.joint_workers', 'release.lost_rules',
+                                    'tests.check_timeout_s', 'tests.dist', 'tests.fast',
                                     'tests.log_keep', 'tests.memory_limit_mb',
                                     'tests.sandbox_keep_failed', 'tests.sandbox_keep_max_age_hours',
                                     'tests.slots', 'tests.workers']

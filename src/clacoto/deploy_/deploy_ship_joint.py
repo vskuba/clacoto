@@ -12,13 +12,11 @@ import contextlib
 import json
 import os
 import re
-import shutil
 import time
 import tomllib
 from pathlib import Path
 
 from clacoto.deploy_.deploy_command import DeployCommandLog
-from clacoto.deploy_.deploy_git import deploy_git_need
 from clacoto.deploy_.deploy_integrate import deploy_integrate_profile
 from clacoto.deploy_.deploy_lock import deploy_lock_regenerate
 from clacoto.deploy_.deploy_place import deploy_place
@@ -28,14 +26,32 @@ from clacoto.deploy_.deploy_remote import (
     deploy_remote_url,
 )
 from clacoto.deploy_.deploy_ship_pins import _ship_pin_replace_text, _ship_pin_revs
-from clacoto.deploy_.deploy_ship_release import _ship_data_dir
+from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
+from clacoto.deploy_.deploy_ship_release import (
+    DEPLOY_SHIP_RELEASE_DIR,
+    _ship_add_git_libraries,
+    _ship_core_version,
+    _ship_current_stamp,
+    _ship_data_dir,
+    _ship_installed_rows,
+    _ship_new_release,
+    _ship_read_release,
+    _ship_release_base,
+    _ship_release_locked,
+    _ship_release_merge,
+    _ship_release_stamp,
+    _ship_release_state,
+    _ship_repo_dependency_names,
+    _ship_repo_roots,
+    _ship_repo_rows,
+)
 from clacoto.deploy_.deploy_version import deploy_version_bump, deploy_version_commit
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
 from clacoto.docs_.docs_lint import docs_lint_report, docs_lint_sync
 from clacoto.project.project_setup import project_setup_python
 from clacoto_tools.config_.config_root import config_root_main_root
 from clacoto_tools.git_.git_command import git_command_ask, git_command_run
-from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_rev_parse
+from clacoto_tools.git_.git_ref import git_ref_default_branch
 from clacoto.pipeline_.pipeline_step_bump import _landed_packages
 from clacoto.pipeline_.pipeline_step_pick import _pick
 from clacoto.pipeline_.pipeline_step_refs import _expand_refs, _merge_commit_guard
@@ -46,17 +62,26 @@ JOINT_UNCHANGED = 'only the version of the core changed'
 
 
 def deploy_ship_joint_ref(name: str) -> str:
-    """The local ref that keeps the prepared commits of a joint release."""
+    """The local ref that keeps the prepared commits of a joint release.
+
+    Search: joint prepared ref, local ref of a joint release.
+    """
     return f'{JOINT_REF_PREFIX}{name}'
 
 
 def deploy_ship_joint_record_path(data_dir, name: str) -> Path:
-    """The file holding the prepared record of one joint release."""
+    """The file holding the prepared record of one joint release.
+
+    Search: joint prepared record path, prepared release record file.
+    """
     return Path(data_dir) / JOINT_RECORD_DIR / f'{name}.json'
 
 
 def deploy_ship_joint_record_read(data_dir, name: str) -> dict:
-    """The prepared record, `{}` when there is none or it cannot be read."""
+    """The prepared record, `{}` when there is none or it cannot be read.
+
+    Search: read joint prepared record, prepared joint release state.
+    """
     try:
         got = json.loads(deploy_ship_joint_record_path(data_dir, name).read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -65,7 +90,10 @@ def deploy_ship_joint_record_read(data_dir, name: str) -> dict:
 
 
 def deploy_ship_joint_record_write(data_dir, record: dict) -> Path:
-    """Write one prepared record atomically; return its path."""
+    """Write one prepared record atomically; return its path.
+
+    Search: write joint prepared record, save prepared joint release state.
+    """
     path = deploy_ship_joint_record_path(data_dir, record['name'])
     path.parent.mkdir(parents=True, exist_ok=True)
     draft = path.with_name(f'{path.name}.{os.getpid()}')
@@ -74,8 +102,11 @@ def deploy_ship_joint_record_write(data_dir, record: dict) -> Path:
     return path
 
 
-def parse_joint_plugin_specs(specs) -> list:
-    """Parse `--with` values: `folder[:branch]` into `(folder, branch)` pairs."""
+def deploy_ship_joint_parse_specs(specs) -> list:
+    """Parse `--with` values: `folder[:branch]` into `(folder, branch)` pairs.
+
+    Search: parse joint plugin specs, plugin folder and branch flags.
+    """
     out = []
     for raw in specs or []:
         text = str(raw or '').strip()
@@ -88,6 +119,172 @@ def parse_joint_plugin_specs(specs) -> list:
                 folder, branch = left, right
         out.append((Path(folder).expanduser(), branch))
     return out
+
+
+def deploy_ship_joint_prepare(core_repo, refs, with_specs, worktree_root='', data_dir='',
+                              claude_home=None) -> dict:
+    """Prepare the core and every named plugin commit of one joint release.
+
+    Search: prepare several packages, prepare core and shared plugin commits, joint check base.
+
+    Args:
+        core_repo: the core repository (a checkout or a worktree).
+        refs: the core branches or commits to pick onto the origin default branch.
+        with_specs: `--with` values: `folder[:branch]` naming a plugin of one shared repository.
+        worktree_root: where the prepared worktrees live; empty — the usual root.
+        data_dir: runtime data directory holding the joint record.
+        claude_home: the Claude home; unused here, kept for the command signature.
+
+    Returns:
+        dict: the prepared record (`ok`, `name`, `ref`, `core`, `shared`); the worktrees and
+        local refs stay after return for the check and the release.
+    """
+    core_main = _joint_main(core_repo)
+    core_default = git_ref_default_branch(core_main)
+    core_base = _remote_base(core_main, core_default)
+    specs = deploy_ship_joint_parse_specs(with_specs)
+    if not specs:
+        raise RuntimeError('a joint release names at least one plugin with --with')
+    shared_main, shared_default, shared_base, plugins = _joint_shared_targets(specs)
+    root = deploy_workdirs_root(worktree_root)
+    root.mkdir(parents=True, exist_ok=True)
+    core_wt = _fresh_worktree(core_main, root / f'{core_main.name}-joint', core_base)
+    shared_wt = _fresh_worktree(shared_main, root / f'{shared_main.name}-joint', shared_base)
+    name = core_main.name
+    ref = deploy_ship_joint_ref(name)
+    core_profile = deploy_integrate_profile(core_main)
+    python = project_setup_python(str(core_main))
+    uv_cache = root / f'{name}-joint-uv-cache'
+    mappings = _joint_url_mappings([(core_main, core_wt), (shared_main, shared_wt)])
+    core_urls = deploy_remote_repo_urls(core_main)
+    core_remote = deploy_remote_url(core_main, 'origin')
+    shared_remote = deploy_remote_url(shared_main, 'origin')
+    with _joint_env(mappings, str(uv_cache)):
+        core = _prepare_core(core_main, core_wt, core_default, core_base, refs,
+                             core_profile, python, core_remote)
+        core['ref'] = ref
+        shared = _prepare_shared(shared_main, shared_wt, shared_default, shared_base,
+                                 plugins, core_urls, core, python, shared_remote)
+        shared['ref'] = ref
+        git_command_run(core_main, 'update-ref', ref, core['sha'])
+        git_command_run(shared_main, 'update-ref', ref, shared['sha'])
+    data = _ship_data_dir(data_dir, claude_home)
+    record = {
+        'schema': 1,
+        'name': name,
+        'created': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+        'ref': ref,
+        'core': core,
+        'shared': shared,
+    }
+    deploy_ship_joint_record_write(data, record)
+    return record
+
+
+def deploy_ship_joint_release_prepare(data_dir, record: dict, claude_home=None,
+                                      folder=None) -> dict:
+    """Build the one release list of a joint release from its prepared worktrees.
+
+    Search: joint release list, release list with core and plugins, build joint environment.
+
+    The rows are read from the prepared worktrees (their versions and sources), so the
+    list is the same for the check and for the release. `folder` is the temporary check
+    folder when no release list is written to the runtime data directory.
+    """
+    core = record.get('core') or {}
+    shared = record.get('shared') or {}
+    core_wt = Path(str(core.get('worktree') or ''))
+    shared_wt = Path(str(shared.get('worktree') or ''))
+    if not core_wt.is_dir() or not shared_wt.is_dir():
+        raise RuntimeError('the prepared worktrees of the joint release are missing')
+    base = _ship_release_base(data_dir)
+    base_rows = base.get('packages') if isinstance(base.get('packages'), list) else []
+    pairs = []
+    repo_roots = {}
+    plugin_dirs = []
+    for row in _ship_repo_rows(core_wt, str(core.get('sha') or '')):
+        pairs.append((row, core_wt))
+    repo_roots.update(_ship_repo_roots(core_wt))
+    for plugin in shared.get('plugins') or []:
+        folder_name = str(plugin.get('folder') or '')
+        plugin_dir = (shared_wt / folder_name) if folder_name else shared_wt
+        plugin_dirs.append(plugin_dir)
+        for row in _ship_repo_rows(plugin_dir, str(shared.get('sha') or '')):
+            pairs.append((row, shared_wt))
+        repo_roots.update(_ship_repo_roots(plugin_dir))
+    known = {deploy_meta_normalize_name(one.get('name')) for one in base_rows
+             if isinstance(one, dict) and one.get('name')}
+    known |= {deploy_meta_normalize_name(row.get('name')) for row, _git in pairs
+              if row.get('name')}
+    for root in (core_wt, shared_wt):
+        known |= _ship_repo_dependency_names(root)
+    installed_rows, installed_roots = _ship_installed_rows(
+        claude_home, known_names=known, with_roots=True)
+    if not base_rows and installed_rows:
+        base = {'packages': installed_rows, 'locked': base.get('locked') or {}}
+        base_rows = installed_rows
+    plugin_names = {deploy_meta_normalize_name(one.get('name'))
+                    for one in installed_rows if one.get('plugin_copy')}
+    repo_rows = []
+    for row, git_root in pairs:
+        name = deploy_meta_normalize_name(row.get('name'))
+        if not row.get('subdirectory'):
+            row['plugin_copy'] = name in plugin_names
+        else:
+            manifest = Path(git_root) / str(row['subdirectory']) / '.claude-plugin' / 'plugin.json'
+            row['plugin_copy'] = name in plugin_names and manifest.is_file()
+        repo_rows.append(row)
+    registry_names = {deploy_meta_normalize_name(one.get('name'))
+                      for one in installed_rows if isinstance(one, dict) and one.get('name')}
+    dropped = [str(one.get('name')) for one in base_rows
+               if isinstance(one, dict) and one.get('name')
+               and (one.get('plugin_copy') is True if one.get('subdirectory')
+                    else one.get('plugin_copy') is not False)
+               and deploy_meta_normalize_name(one.get('name')) not in registry_names]
+    dropped_names = {deploy_meta_normalize_name(one) for one in dropped}
+    base_rows = [one for one in base_rows
+                 if not (isinstance(one, dict) and one.get('name')
+                         and deploy_meta_normalize_name(one['name']) in dropped_names)]
+    base = {**base, 'packages': base_rows}
+    repo_names = {deploy_meta_normalize_name(row.get('name')) for row in repo_rows
+                  if row.get('name')}
+    released = {deploy_meta_normalize_name(one.get('name')) for one in installed_rows
+                if one.get('plugin_copy') or one.get('subdirectory')}
+    roots = dict(installed_roots)
+    roots.update(repo_roots)
+    libraries = [one for one in _ship_add_git_libraries(repo_rows, roots)
+                 if deploy_meta_normalize_name(one['name']) not in released | repo_names]
+    target_rows = _ship_release_merge(installed_rows, [*libraries, *repo_rows])
+    target_rows = _ship_add_git_libraries(target_rows, roots)
+    merged = _ship_release_merge(base_rows, target_rows)
+    if not merged:
+        return {'merged': [], 'payload': None}
+    locked, conflicts, any_root = _ship_release_locked(merged, roots)
+    if not any_root:
+        locked = base.get('locked') if isinstance(base.get('locked'), dict) else {}
+    locked_error = ('incompatible third-party demands: ' + ' | '.join(conflicts)
+                    if conflicts else '')
+    core_version = _ship_core_version(merged)
+    stamp = _ship_release_stamp(merged, locked, core_version)
+    release_dir = (Path(folder) if folder is not None else Path(data_dir)) / DEPLOY_SHIP_RELEASE_DIR
+    release_path = release_dir / f'{stamp}.json'
+    existing = _ship_read_release(release_path)
+    try:
+        present = release_path.exists()
+    except OSError as bad:
+        raise RuntimeError(f'cannot inspect release list {release_path}: {bad}') from bad
+    if present and existing is None:
+        raise RuntimeError(f'release list {release_path} is unreadable; refusing to overwrite it')
+    previous_stamp = _ship_current_stamp(data_dir)
+    if existing and existing.get('stamp') == stamp:
+        payload, state = existing, _ship_release_state(existing, previous_stamp, stamp)
+    else:
+        payload, state = _ship_new_release(stamp, merged, locked, release_path), 'from_start'
+    return {'base': base, 'target_rows': target_rows, 'merged': merged, 'locked': locked,
+            'locked_error': locked_error, 'core_version': core_version, 'stamp': stamp,
+            'release_path': release_path, 'existing': existing, 'roots': roots,
+            'previous_stamp': previous_stamp, 'payload': payload, 'state': state,
+            'dropped': dropped, 'range_roots': [core_wt, *plugin_dirs]}
 
 
 def _joint_main(repo) -> Path:
@@ -135,9 +332,19 @@ def _profile_identity(profile: dict) -> dict:
 
 
 def _url_variants(url: str) -> list:
+    """The spellings a pin may use for one remote: URL variants or local paths."""
     text = str(url or '').strip().rstrip('/')
-    if not text or not (text.startswith(('http://', 'https://', 'ssh://', 'git@'))):
+    if not text:
         return []
+    if text.startswith('file://'):
+        path = text[len('file://'):]
+        return [text, path]
+    if not text.startswith(('http://', 'https://', 'ssh://', 'git@')):
+        try:
+            uri = Path(text).expanduser().resolve().as_uri()
+        except OSError:
+            uri = 'file://' + text
+        return [text, uri]
     out = [text]
     if text.endswith('.git'):
         out.append(text[:-4])
@@ -300,64 +507,6 @@ def _release_core_version(res: dict) -> str:
     return str(res.get('new') or '')
 
 
-def deploy_ship_joint_prepare(core_repo, refs, with_specs, worktree_root='', data_dir='',
-                              claude_home=None) -> dict:
-    """Prepare the core and every named plugin commit of one joint release.
-
-    Search: prepare several packages, prepare core and shared plugin commits, joint check base.
-
-    Args:
-        core_repo: the core repository (a checkout or a worktree).
-        refs: the core branches or commits to pick onto the origin default branch.
-        with_specs: `--with` values: `folder[:branch]` naming a plugin of one shared repository.
-        worktree_root: where the prepared worktrees live; empty — the usual root.
-        data_dir: runtime data directory holding the joint record.
-        claude_home: the Claude home; unused here, kept for the command signature.
-
-    Returns:
-        dict: the prepared record (`ok`, `name`, `ref`, `core`, `shared`); the worktrees and
-        local refs stay after return for the check and the release.
-    """
-    core_main = _joint_main(core_repo)
-    core_default = git_ref_default_branch(core_main)
-    core_base = _remote_base(core_main, core_default)
-    specs = parse_joint_plugin_specs(with_specs)
-    if not specs:
-        raise RuntimeError('a joint release names at least one plugin with --with')
-    shared_main, shared_default, shared_base, plugins = _joint_shared_targets(specs)
-    root = deploy_workdirs_root(worktree_root)
-    root.mkdir(parents=True, exist_ok=True)
-    core_wt = _fresh_worktree(core_main, root / f'{core_main.name}-joint', core_base)
-    shared_wt = _fresh_worktree(shared_main, root / f'{shared_main.name}-joint', shared_base)
-    name = core_main.name
-    ref = deploy_ship_joint_ref(name)
-    core_profile = deploy_integrate_profile(core_main)
-    python = project_setup_python(str(core_main))
-    uv_cache = root / f'{name}-joint-uv-cache'
-    mappings = _joint_url_mappings([(core_main, core_wt), (shared_main, shared_wt)])
-    core_urls = deploy_remote_repo_urls(core_main)
-    core_remote = deploy_remote_url(core_main, 'origin')
-    shared_remote = deploy_remote_url(shared_main, 'origin')
-    with _joint_env(mappings, str(uv_cache)):
-        core = _prepare_core(core_main, core_wt, core_default, core_base, refs,
-                             core_profile, python, core_remote)
-        shared = _prepare_shared(shared_main, shared_wt, shared_default, shared_base,
-                                 plugins, core_urls, core, python, shared_remote)
-        git_command_run(core_main, 'update-ref', ref, core['sha'])
-        git_command_run(shared_main, 'update-ref', ref, shared['sha'])
-    data = _ship_data_dir(data_dir, claude_home)
-    record = {
-        'schema': 1,
-        'name': name,
-        'created': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
-        'ref': ref,
-        'core': core,
-        'shared': shared,
-    }
-    deploy_ship_joint_record_write(data, record)
-    return record
-
-
 def _joint_shared_targets(specs) -> tuple:
     """Resolve every `--with` folder into its shared main checkout and plugin records."""
     shared_main = None
@@ -433,6 +582,7 @@ def _prepare_core(core_main: Path, core_wt: Path, default: str, base: str, refs,
         'tree': git_command_ask(core_wt, 'rev-parse', 'HEAD^{tree}'),
         'worktree': str(core_wt),
         'ref': '',
+        'refs': [str(one) for one in refs or () if str(one or '').strip()],
         'version': _release_core_version(got),
         'tools_version': _tools_version(core_wt),
         'old': got.get('old') or '',

@@ -83,10 +83,11 @@ class PipelineSwitch:
     cleanup_bad: object = None
     list_row_detail: str = ''
     addon_tokens: dict = field(default_factory=dict)
+    joint_record: dict = field(default_factory=dict)
 
 
 def pipeline_switch_run(res, log, main, head, profile, data_dir, claude_home, update,
-                        dry_run) -> bool:
+                        dry_run, joint_record=None) -> bool:
     """Run the release switch pipeline under the release lock; return whether it ended green.
 
     Search: release switch pipeline, resume after switch, rollback after switch, release lock.
@@ -98,7 +99,7 @@ def pipeline_switch_run(res, log, main, head, profile, data_dir, claude_home, up
             run = PipelineSwitch(
                 res=res, log=log, main=main, head=head, profile=profile or {},
                 data_dir=data_dir, claude_home=claude_home, update=update, dry_run=True,
-                roots=list(roots or []))
+                roots=list(roots or []), joint_record=dict(joint_record or {}))
             return _pipeline_switch_execute(run, started)
         lock_handle, lock_path = _ship_release_lock_acquire(data_dir, main, res)
         if lock_handle is None:
@@ -112,7 +113,8 @@ def pipeline_switch_run(res, log, main, head, profile, data_dir, claude_home, up
         run = PipelineSwitch(
             res=res, log=log, main=main, head=head, profile=profile or {},
             data_dir=data_dir, claude_home=claude_home, update=update, dry_run=False,
-            roots=list(roots or []), lock_handle=lock_handle, lock_path=str(lock_path))
+            roots=list(roots or []), lock_handle=lock_handle, lock_path=str(lock_path),
+            joint_record=dict(joint_record or {}))
         try:
             return _pipeline_switch_execute(run, started)
         finally:
@@ -244,8 +246,12 @@ def _pipeline_switch_failed(run, row):
     message = row.get('error') or row.get('detail') or ''
     if step == 'publish':
         run.res['error'] = message
-        run.res['next'] = (f'cct deploy_.deploy_ship {run.main} --resume' if run.main
-                           else 'cct deploy_.deploy_ship <repo> --resume')
+        if joint_record := getattr(run, 'joint_record', None):
+            from clacoto.pipeline_.pipeline_joint import pipeline_joint_next_command  # noqa: PLC0415
+            run.res['next'] = pipeline_joint_next_command(joint_record, run.main)
+        else:
+            run.res['next'] = (f'cct deploy_.deploy_ship {run.main} --resume' if run.main
+                               else 'cct deploy_.deploy_ship <repo> --resume')
         run.res['release'].update(result='checked')
         if run.switched:
             _ship_release_event(

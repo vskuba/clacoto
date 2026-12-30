@@ -76,8 +76,14 @@ def _integrate_json_findings(out: str):
                 return None
     return None
 
-def _integrate_core_root(wt: Path, main: Path, profile: dict):
+def _integrate_core_root(wt: Path, main: Path, profile: dict, base_repo=None):
     """The core checkout whose dev environment runs the integration checks, or None."""
+    if base_repo:
+        candidate = Path(base_repo)
+        if ((candidate / 'src' / 'clacoto' / 'deploy_').is_dir()
+                or (candidate / 'hooks' / 'clacoto' / 'deploy_').is_dir()) and (
+                candidate / 'pyproject.toml').is_file():
+            return candidate.resolve()
     for candidate in (wt, main):
         try:
             if ((candidate / 'src' / 'clacoto' / 'deploy_').is_dir()
@@ -99,11 +105,17 @@ def _integrate_core_root(wt: Path, main: Path, profile: dict):
         return Path(checkout).resolve()
     return None
 
-def _integrate_checks_launch(core_root: Path, checks_land: Path) -> dict:
+def _integrate_checks_launch(core_root: Path, checks_land: Path,
+                             base_repo=None, base_sha=None) -> dict:
     """The environment of the core checks: a clean copy of the core with its own packages."""
+    extra = {}
+    if base_repo is not None:
+        extra['base_repo'] = base_repo
+    if base_sha is not None:
+        extra['base_sha'] = base_sha
     return deploy_baseland_launch(
         core_root, kind='precheck', land_root=checks_land,
-        fallback_python=sys.executable, skip=('deploy_lint', 'smoke'))
+        fallback_python=sys.executable, skip=('deploy_lint', 'smoke'), **extra)
 
 def _integrate_check_program(kind: str, skip=()) -> str:
     """The `-c` program for one core check (precheck or smoke)."""
@@ -122,7 +134,7 @@ def _integrate_work_dir(res: dict) -> Path:
 
 
 def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
-            fast: bool = False) -> None:
+            fast: bool = False, base_repo=None, base_sha=None) -> None:
     """Run the profile's checks in the integration worktree; the first failure stops the run.
 
     The environment is sanitized (`deploy_profile_env`): inherited `PYTHONPATH`, `PYTHONHOME`,
@@ -150,13 +162,18 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     # (the isolation plugin reads this marker; a bare `pytest` reads 'manual'). Set after the
     # sanitization so it reaches the test step — it is a launcher marker, not a project setting.
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
-    core_root = _integrate_core_root(work, main, profile)
+    core_root = _integrate_core_root(work, main, profile, base_repo=base_repo)
     checks_launch = {}
     checks_error = ''
     checks_land = Path(wt).parent / f'{res["repo"]}-checks-land'
     if core_root is not None:
         try:
-            checks_launch = _integrate_checks_launch(core_root, checks_land)
+            launch_args = {}
+            if base_repo is not None:
+                launch_args['base_repo'] = base_repo
+            if base_sha is not None:
+                launch_args['base_sha'] = base_sha
+            checks_launch = _integrate_checks_launch(core_root, checks_land, **launch_args)
         except (RuntimeError, OSError) as err:
             checks_error = f'core checks environment failed: {err}'
     else:
@@ -219,9 +236,14 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
                        and core_root == work.resolve()
                        else Path(wt).parent / f'{res["repo"]}-land')
         try:
+            extra = {}
+            if base_repo is not None:
+                extra['base_repo'] = base_repo
+            if base_sha is not None:
+                extra['base_sha'] = base_sha
             launch = deploy_baseland_launch(
                 work, selection=selection, full=full_run, kind=name, scope=scope,
-                land_root=target_land, profile=profile)
+                land_root=target_land, profile=profile, **extra)
         except (RuntimeError, OSError) as err:
             message = str(err)
             deploy_command_step_row(res, name, started, 'fail', message, reason='launcher',

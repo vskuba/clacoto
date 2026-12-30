@@ -42,6 +42,9 @@ def _ship_publish_stop(run, message, reason, error=None, tail=''):
 
 def _ship_publish_step(run):
     """Update one installed plugin repo; return the detail line or stop with its reason."""
+    if getattr(run, 'joint_record', None):
+        from clacoto.pipeline_.pipeline_joint import pipeline_joint_publish  # noqa: PLC0415
+        return pipeline_joint_publish(run)
     if run.skip_steps.get('publish'):
         reason, detail = run.skip_steps['publish']
         raise PipelineSkip(reason, detail)

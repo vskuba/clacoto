@@ -40,7 +40,7 @@ def pipeline_step_dependent(run) -> str:
     return ''
 
 
-def _dependent(res: dict, main: Path, base: Path) -> None:
+def _dependent(res: dict, main: Path, base: Path, skip_roots=None) -> None:
     """Run the dependent tests the discovered extensions declare, against the integrated worktree.
 
     Search: integration dependent tests step, run extension dependent tests against the worktree,
@@ -60,7 +60,10 @@ def _dependent(res: dict, main: Path, base: Path) -> None:
     from clacoto.deploy_.deploy_tests import (  # noqa: PLC0415
         deploy_tests_config, deploy_tests_roots)
     roots = deploy_tests_roots(main)[1:]
-    declared = [(root, deploy_tests_config(root).get('files') or []) for root in roots]
+    skip = {str(Path(one).resolve()) for one in skip_roots or ()}
+    skip_names = {Path(one).name for one in skip_roots or ()}
+    declared = [(root, deploy_tests_config(root).get('files') or []) for root in roots
+                if str(root.resolve()) not in skip and root.name not in skip_names]
     declared = [(root, files) for root, files in declared if files]
     if not declared:
         deploy_command_step_row(res, 'dependent', time.monotonic(), 'skip',

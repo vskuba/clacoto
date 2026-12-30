@@ -28,8 +28,17 @@ def pipeline_step_manifest(run) -> str:
 def _ship_list_step(run):
     """Prepare the release; return the list line or raise the decision of this state."""
     started = pipeline_switch_time.pipeline_switch_time_monotonic()
-    prepared = deploy_ship_release._ship_release_prepare(
-        run.data_dir, run.main, run.head or run.res.get('head', ''), run.claude_home, run.update)
+    if getattr(run, 'joint_record', None):
+        from clacoto.deploy_.deploy_ship_joint import (  # noqa: PLC0415
+            deploy_ship_joint_release_prepare)
+        prepared = deploy_ship_joint_release_prepare(
+            run.data_dir, run.joint_record, run.claude_home)
+        if prepared.get('merged'):
+            run.roots = list(prepared.get('range_roots') or [])
+    else:
+        prepared = deploy_ship_release._ship_release_prepare(
+            run.data_dir, run.main, run.head or run.res.get('head', ''), run.claude_home,
+            run.update)
     if not prepared['merged']:
         message = 'no packages in the release list and no repository to update'
         run.res['error'] = message

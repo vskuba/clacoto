@@ -871,6 +871,8 @@ def _main(argv=None) -> int:
                     help='§ 6.5 update mode: no landing and no push, release steps only')
     ap.add_argument('--pins', action='store_true',
                     help='prepare pin-bump worktree branches in consumer repos')
+    ap.add_argument('--with', dest='with_specs', action='append', default=[], metavar='PLUGIN[:BRANCH]',
+                    help='a plugin of the shared repository in one joint release; repeat per plugin')
     ap.add_argument('--status', action='store_true',
                     help='report landed/pushed/installed/running/pinned and exit')
     ap.add_argument('--worktree-root', default='',
@@ -892,13 +894,33 @@ def _main(argv=None) -> int:
     if ns.check:
         if not ns.repo or ns.push or ns.resume or ns.update or ns.dry_run:
             ap.error('--check takes a repository and branches, nothing else')
+        home = ns.claude_home or None
+        if ns.with_specs:
+            from clacoto.pipeline_.pipeline_joint import (  # noqa: PLC0415
+                pipeline_joint_prepare_check, pipeline_joint_format)
+            res = pipeline_joint_prepare_check(
+                _ship_check_main(ns.repo), ns.refs, ns.with_specs,
+                worktree_root=ns.worktree_root, data_dir=ns.data_dir,
+                claude_home=home)
+            print(pipeline_joint_format(res))
+            return 0 if res.get('ok') else 1
         # The check stands on the modules of the release, so it is loaded by its own flag.
         from clacoto.pipeline_.pipeline_release import pipeline_release_check  # noqa: PLC0415
-        home = ns.claude_home or None
         res = pipeline_release_check(_ship_check_main(ns.repo), ns.refs,
                                      _ship_data_dir(ns.data_dir, home), home, ns.worktree_root)
         print(_ship_check_format(res))
         return 0 if res['ok'] else 1
+    if ns.with_specs:
+        if ns.update or ns.pins or ns.dry_run or not (ns.push or ns.resume):
+            ap.error('--with is used with --check, --push or --resume')
+        from clacoto.deploy_.deploy_ship_joint_release import (  # noqa: PLC0415
+            deploy_ship_joint_release_run)
+        res = deploy_ship_joint_release_run(
+            _ship_check_main(ns.repo), ns.refs, ns.with_specs, push=ns.push,
+            resume=ns.resume, worktree_root=ns.worktree_root, data_dir=ns.data_dir,
+            claude_home=ns.claude_home or None)
+        print(deploy_ship_format(res))
+        return 0 if res.get('ok') else 1
     if ns.resume and ns.refs:
         ap.error('--resume runs the remaining steps of an already landed branch and takes no refs')
     if ns.update and ns.refs:
