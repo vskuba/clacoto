@@ -328,7 +328,8 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     Args:
         kind: `find` (search: `query`, `hits`, `n`, `best` — best coverage of the query words,
             `weak` — not a confident answer, `verdict` — the one confidence verdict and
-            `top_weight` — the top hit's weight), `run` (run: `name`, `rc`, `sec`) or `recipe`
+            `top_weight` — the top hit's weight), `run` (run: `name`, `rc`, `sec`; a crash,
+            `rc` 70, also carries `error` — `{'type', 'text', 'where'}`, masked and cut) or `recipe`
             (a recipe shown to the session: `recipe`, `root`; one record per recipe — the "℞"
             column counts them, they do not enter run or find statistics). `find` and `run` events
             also get a `cwd` field — the working directory the record was written from: by it the stats

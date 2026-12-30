@@ -301,6 +301,10 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
     A crash differs from a refusal (`tool_run`: an unhandled exception — 70), and the
     journal takes both; arguments are never written — they can hold keys. The entry
     stays silent on a failure and with `TOOL_USAGE_OFF=1` — the journal must not break a run.
+    A crash (70) also carries the runner's one-line `error` (`tool_run_last_error` — the
+    exception's class, masked message and place); any other code writes no `error`. Runs
+    seen only by the Bash hook have no return code and no error — only this same-process
+    path knows the exception.
 
     Args:
         module: the dot-name (`hello_.hello_world`).
@@ -310,12 +314,21 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
     Returns:
         int: the module's return code; the same is the entry point's return code.
     """
-    from clacoto.tool_.tool_run import tool_run
+    from clacoto.tool_.tool_run import TOOL_RUN_CRASH, tool_run, tool_run_last_error
     from clacoto.tool_.tool_usage import tool_usage_log
 
     started = time.monotonic()
     rc = tool_run(module, list(argv))
-    tool_usage_log('run', project, name=module, rc=rc, sec=round(time.monotonic() - started, 2))
+    extra = {}
+    if rc == TOOL_RUN_CRASH:
+        try:
+            error = tool_run_last_error()
+        except Exception:  # noqa: BLE001 — a lost error text never changes the run answer
+            error = None
+        if error:
+            extra['error'] = error
+    tool_usage_log('run', project, name=module, rc=rc,
+                   sec=round(time.monotonic() - started, 2), **extra)
     return rc
 
 
