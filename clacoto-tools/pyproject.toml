@@ -53,7 +53,8 @@ tools = [
     "qdrant-client>=1.12",
     "pydantic>=2.10",
     "pydantic-ai>=1.80",
-    "mcp>=1.0",
+    "mcp>=2.4.1; python_version >= '3.11'",
+    "mcp>=1.0; python_version < '3.11'",
     "fastapi>=0.115",
     "starlette>=0.40",
     "uvicorn>=0.30",
@@ -71,6 +72,9 @@ tools = [
     "pytest-xdist>=3.6",
     "tree-sitter>=0.25",
     "tree-sitter-language-pack>=1.0",
+    "anyio>=4.9",
+    "jsonschema>=4.20",
+    "mcp-types>=2.3.0",
 ]
 # http: out of the box: the HTTP clients, HTML and Markdown parsing, sockets, translation.
 http = [
@@ -95,16 +99,22 @@ api = [
     "python-dotenv>=1.0",
     "python-json-logger>=3.0",
 ]
-# ai: models and vectors: pydantic-ai agents, MCP servers, the qdrant store, YAML configs.
+# ai: models and vectors: pydantic-ai agents, MCP servers with OAuth, the qdrant store, YAML configs.
 ai = [
     "pydantic>=2.10",
     "pydantic-ai>=1.80",
-    "mcp>=1.0",
+    "mcp>=2.4.1; python_version >= '3.11'",
+    "mcp>=1.0; python_version < '3.11'",
     "qdrant-client>=1.12",
     "PyYAML>=6.0",
     "httpx>=0.28",
     "python-dotenv>=1.0",
     "python-json-logger>=3.0",
+    "anyio>=4.9",
+    "jsonschema>=4.20",
+    "mcp-types>=2.3.0",
+    "starlette>=0.40",
+    "bcrypt>=4.2",
 ]
 # mysql: MySQL: the sync and async drivers, the migrations, SQL parsing.
 mysql = [

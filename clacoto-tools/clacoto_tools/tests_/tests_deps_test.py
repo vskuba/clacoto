@@ -11,8 +11,8 @@ name only while four laws hold:
   another extra (`insightface` in `vision`) or one the code asks for inside a function and refuses
   for in words when it is absent (`osmium`, `fastembed`, `x402`);
 * **law 2, nothing imaginary** — every library of a topic is asked for by a folder OF THAT TOPIC,
-  at import time or at call time. A name rides along in no topic unseen; the three it does ride
-  along with (`requests`, `mcp`, `pytest-xdist`) stand in one short list with the reason;
+  at import time or at call time. A name rides along in no topic unseen; the two it does ride
+  along with (`requests`, `pytest-xdist`) stand in one short list with the reason;
 * **law 3, enough to import** — with the base floor and one topic only, every module of the folders
   of that topic imports: the module-level closure of a topic's folders fits inside the topic. This
   is why `httpx`, `python-dotenv` and `python-json-logger` repeat across topics — `logging_` and
@@ -68,8 +68,6 @@ UNDECLARED_IMPORTS = {
 UNIMPORTED_LIBRARIES = {
     "requests": "the HTTP floor deep-translator sits on, and what a person's own glue code calls; "
                 "the package itself asks for httpx",
-    "mcp": "the SDK pydantic-ai mounts to reach an MCP server; the layer's own client "
-           "(mcp_/mcp_client.py) speaks JSON-RPC over httpx and imports no library",
     "pytest-xdist": "a pytest plugin: pytest loads it by the entry-point name when a run says `-n`, "
                     "no module imports it",
 }
@@ -82,7 +80,7 @@ TOPIC_FOLDERS = {
              "email_", "geo_", "opensearch_", "jira_"],
     "api": ["api", "uvicorn_", "socketio_", "x402_", "auth_", "event_", "async_", "thread_",
             "crypto_", "evm_"],
-    "ai": ["ai_", "mcp_", "qdrant", "comfyui_"],
+    "ai": ["ai_", "mcp_", "oauth_", "qdrant", "comfyui_"],
     "mysql": ["mysql_", "sql_", "journal_", "state_", "datetime_", "sqlite3_"],
     "redis": ["redis_", "queue_", "worker_", "round_", "rabbitmq_"],
     "browser": ["browser", "cloudflare_", "media_", "whatsapp", "tiktok", "slack_"],

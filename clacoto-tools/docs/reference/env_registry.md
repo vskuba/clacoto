@@ -8,7 +8,7 @@ Search: environment variable registry, which env names the layer declares, env d
 
 ## 1. What this page is
 
-The layer declares 213 exact variables and 14 open families.
+The layer declares 214 exact variables and 14 open families.
 A `*` in a name is a family: an open set derived at run time, matched with `fnmatch`.
 `In .clacoto/.env` marks the keys the per-project machine file carries; secrets keep an
 empty default and are never printed. Defaults are the generic fallbacks, never a real value.
@@ -59,6 +59,7 @@ extension installed (`docs/rule/ecosystem.md`).
 | `LOG_DIR` | the log subdirectory under DATA_DIR (config_get log_dir) | `(empty)` | no | logging_/logging_.py | no | — |
 | `LLM` | the default model name of the ai framework (config_get llm) | `(empty)` | no | ai_/framework.py | no | — |
 | `MCP_DIR` | the mcp config subdirectory under DATA_DIR (config_get mcp_dir) | `(empty)` | no | mcp_/mcp_.py | no | — |
+| `DEMO_MCP_KEY` | the api key the mcp demo server accepts when set; unset — the demo runs anonymous | `(empty)` | yes | mcp_/mcp_demo.py | no | — |
 | `SQLITE3_DIR` | the sqlite subdirectory under DATA_DIR (config_get sqlite3_dir) | `(empty)` | no | ai_/ai_memory_short.py | no | — |
 | `SQLLITE3_DIR` | legacy name of SQLITE3_DIR, still read as a fallback | `(empty)` | no | ai_/ai_memory_short.py | no | `SQLITE3_DIR` |
 | `BASE_PATH` | the base path the uvicorn panel mounts under | `(empty)` | no | uvicorn_/uvicorn_base.py | no | — |

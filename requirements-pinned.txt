@@ -17,6 +17,7 @@ anthropic==2.22.0
 anyio==4.16.0
     # via
     #   anthropic
+    #   clacoto-tools
     #   fastapi
     #   google-genai
     #   httpx
@@ -211,7 +212,9 @@ joserfc==1.7.7 ; python_full_version < '3.11'
 joserfc==1.8.0 ; python_full_version >= '3.11'
     # via authlib
 jsonschema==4.26.0
-    # via mcp
+    # via
+    #   clacoto-tools
+    #   mcp
 jsonschema-specifications==2025.9.1
     # via jsonschema
 lazy-importer==0.1.0 ; python_full_version >= '3.11' and python_full_version < '3.15'
@@ -242,12 +245,22 @@ markdown==3.11.4 ; python_full_version >= '3.11'
     # via clacoto-tools
 markdown-it-py==4.4.0
     # via rich
-mcp==2.3.0
+mcp==2.3.0 ; python_full_version < '3.11'
     # via
     #   clacoto-tools
     #   fastmcp-slim
-mcp-types==2.3.0
+mcp==2.4.1 ; python_full_version >= '3.11'
     # via
+    #   clacoto-tools
+    #   fastmcp-slim
+mcp-types==2.3.0 ; python_full_version < '3.11'
+    # via
+    #   clacoto-tools
+    #   fastmcp-slim
+    #   mcp
+mcp-types==2.4.1 ; python_full_version >= '3.11'
+    # via
+    #   clacoto-tools
     #   fastmcp-slim
     #   mcp
 mdurl==0.1.2

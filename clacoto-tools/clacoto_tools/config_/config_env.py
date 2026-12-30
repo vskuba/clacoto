@@ -195,6 +195,8 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('LOG_DIR', 'the log subdirectory under DATA_DIR (config_get log_dir)', owner='logging_/logging_.py'),
     ConfigEnvVar('LLM', 'the default model name of the ai framework (config_get llm)', owner='ai_/framework.py'),
     ConfigEnvVar('MCP_DIR', 'the mcp config subdirectory under DATA_DIR (config_get mcp_dir)', owner='mcp_/mcp_.py'),
+    ConfigEnvVar('DEMO_MCP_KEY', 'the api key the mcp demo server accepts when set; unset — the demo runs anonymous',
+                 secret=True, owner='mcp_/mcp_demo.py'),
     ConfigEnvVar('SQLITE3_DIR', 'the sqlite subdirectory under DATA_DIR (config_get sqlite3_dir)',
                  owner='ai_/ai_memory_short.py'),
     ConfigEnvVar('SQLLITE3_DIR', 'legacy name of SQLITE3_DIR, still read as a fallback',

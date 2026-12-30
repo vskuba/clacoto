@@ -10,6 +10,7 @@ other:
     - "clacoto-tools/clacoto_tools/opensearch_/logwatch_known.example.txt"
     - "clacoto-tools/clacoto_tools/tests_/tests_face_baseline.txt"
     - "clacoto-tools/clacoto_tools/config_/layout.json"
+    - "clacoto-tools/clacoto_tools/mcp_/mcp_publish_server_schema.json"
     - "clacoto-tools/clacoto_tools/translate_/translate_falsefriend_ru_uk.json"
     - "clacoto-tools/clacoto_tools/whatsapp/bridge/bridge.mjs"
     - "clacoto-tools/clacoto_tools/whatsapp/bridge/core.mjs"
