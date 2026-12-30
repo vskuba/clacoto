@@ -516,6 +516,9 @@ CONFIG_ENV_VARS = (
     ConfigEnvVar('TOOL_RECIPE_DIR', 'override the legacy .recipe folder read (tests); saved recipes '
                  'live in the project outcome store', owner='tool_/recipe.py'),
     ConfigEnvVar('TOOL_STATS_REPORTS_DIR', 'where tool-stats reports are written', owner='tool_/tool_stats.py'),
+    ConfigEnvVar('TOOL_STATS_CHANGES_LEDGER', 'the tool lifetime dates ledger file (hash, born, '
+                 'changed by module address); empty — ~/.cache/clacoto/stats-tool-dates.json',
+                 owner='tool_/tool_stats_changes.py'),
 
     # --- the cached stats report's self-refresh (clacoto/clacoto_stats_cache.py) ---
     ConfigEnvVar('CLACOTO_STATS_REFRESH', 'the stats report self-refresh spawn: 0 — off '
@@ -714,7 +717,7 @@ CONFIG_ENV_MACHINE_CARRIED = (
     'TOOL_FIND_MEASURE_DEV', 'TOOL_FIND_MEASURE_ROOT', 'TOOL_FIND_CACHE_DIR', 'TOOL_FIND_MEMORY',
     'CLACOTO_MEMORY_SIMILARITY', 'CLACOTO_MEMORY_POOL_DIR',
     'TOOL_MISSING_FILE', 'TOOL_RECIPE', 'TOOL_RECIPE_DIR',
-    'TOOL_STATS_REPORTS_DIR')
+    'TOOL_STATS_REPORTS_DIR', 'TOOL_STATS_CHANGES_LEDGER')
 
 # The entry-point group through which an extension declares its own environment variables
 # (docs/rule/ecosystem.md): an entry point resolves to a sequence of ConfigEnvVar records, or to

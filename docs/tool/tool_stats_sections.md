@@ -28,9 +28,13 @@ previous window to compare.
 
 What runs, what fails, what is new or changed. Widgets: tool runs per day, failing tools, failed
 runs by tool, new and updated tools, use bands, the all-tools table and core hooks.
-`tool_stats_changes` supplies the git provenance: the first commit of the file in the
-window, the commits that touched it, and the tracked flag. Where git has nothing, the tool's
-first run is the fallback. `tool_stats_tokens` counts transcript tokens per day, session and project and the hook overhead
+`tool_stats_changes` supplies window provenance (`added`, `commits`, `last`, `git`, `cids`) and
+lifetime dates. A JSON ledger (`~/.cache/clacoto/stats-tool-dates.json`, `TOOL_STATS_CHANGES_LEDGER`)
+keeps `{hash, born, changed}` by address: the code AST ignores docstrings/comments/positions, a
+folder tool hashes its non-test `.py` files, and a moved address inherits its vanished row. Meta
+carries `changed: {kind, at}`; unknown dates stay null on the first run, later new addresses fall
+back to now, and history (a full checkout matched by `pyproject.toml`, never shallow) fills first
+meetings and changed hashes; without git, the first run is the fallback. `tool_stats_tokens` counts transcript tokens per day, session and project and the hook overhead
 share of the session span, reading only the four `message.usage` numbers per assistant row
 (deduplicated by `message.id`), never prompt or answer text. Its cache is
 `~/.cache/clacoto/stats-tokens.json`, keyed by device/inode/mtime/size; the outcome classifier
@@ -296,7 +300,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c2f453af
+page          f1e0c4ed
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d

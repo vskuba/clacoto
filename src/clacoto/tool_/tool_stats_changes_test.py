@@ -8,6 +8,7 @@ The repos are real (temporary) git histories dated to the tests' fixed clock —
 the old Development section's tests kept. The module-address resolution is faked (a run key would
 otherwise resolve through the machine's real checkout); the git seam itself runs for real except
 in the cache test, which stands in `git_command_ask` to count calls."""
+import json
 import os
 import subprocess
 
@@ -76,6 +77,8 @@ def test_git_is_read_once_per_head(tmp_path, monkeypatch):
     def fake_ask(cwd, *args):
         calls.append(tuple(args[:1]))
         if args[0] == 'rev-parse':
+            if '--is-shallow-repository' in args:
+                return 'false'
             return 'a' * 40
         if args[0] == 'log':
             return ('f' * 40 + '\t' + str(int(NOW - 2 * 86400)) + '\n'
@@ -90,10 +93,10 @@ def test_git_is_read_once_per_head(tmp_path, monkeypatch):
     _fake_paths({'pkg.tool_a': repo / 'src/pkg/tool_a.py'}, monkeypatch)
     store = {'pkg.tool_a': {'origin': 'layer', 'run_first': NOW - 2 * 86400}}
     tool_stats_changes_collect(store, SINCE, NOW)
-    assert calls == [('rev-parse',), ('log',), ('ls-files',)]
+    assert calls == [('rev-parse',), ('rev-parse',), ('log',), ('ls-files',)]
     tool_stats_changes_collect(store, SINCE, NOW)
     # the cheap HEAD read runs again; the expensive log pass and the listing are cache hits
-    assert calls == [('rev-parse',), ('log',), ('ls-files',), ('rev-parse',)]
+    assert calls == [('rev-parse',), ('rev-parse',), ('log',), ('ls-files',), ('rev-parse',)]
     assert store['pkg.tool_a']['added'] == int(NOW - 2 * 86400)
     # a different window is a different slot — the log runs again
     tool_stats_changes_collect(store, SINCE - 86400, NOW - 86400)
@@ -236,6 +239,221 @@ def test_repo_column_ignores_nested_pyproject_and_names_plugins(tmp_path, monkey
     tool_stats_changes_collect(store, SINCE, NOW)
     assert store['alpha.tool']['repo'] == 'alpha'
     assert store['beta.tool']['repo'] == 'beta'
+
+
+def test_created_and_improved_dates_and_ledger(tmp_path, monkeypatch):
+    """History seeds the first meeting: born is the first commit, changed the last code commit."""
+    repo = _repo(tmp_path)
+    path = 'src/pkg/tool_a.py'
+    born = NOW - 10 * 86400
+    improved = NOW - 5 * 86400
+    _commit(repo, 'add', [('w', path, 'def a():\n    pass\n')], born)
+    _commit(repo, 'improve', [('w', path, 'def a():\n    return 1\n')], improved)
+    _fake_paths({'pkg.tool_a': repo / path}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    store = {'pkg.tool_a': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert store['pkg.tool_a']['changed'] == {'kind': 'improved', 'at': int(improved)}
+    import json
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.tool_a']
+    assert row['born'] == int(born) and row['changed'] == int(improved)
+    assert len(row['hash']) == 64
+
+
+def test_created_within_a_day_is_new_at_change(tmp_path, monkeypatch):
+    """A change not later than born + 1 day still reads `new`, dated at the change."""
+    repo = _repo(tmp_path)
+    path = 'src/pkg/tool_a.py'
+    born = NOW - 5 * 86400
+    changed = born + 3600
+    _commit(repo, 'add', [('w', path, 'def a():\n    pass\n')], born)
+    _commit(repo, 'improve', [('w', path, 'def a():\n    return 1\n')], changed)
+    _fake_paths({'pkg.tool_a': repo / path}, monkeypatch)
+    store = {'pkg.tool_a': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['pkg.tool_a']['changed'] == {'kind': 'new', 'at': int(changed)}
+
+
+def test_created_only_is_new_at_birth(tmp_path, monkeypatch):
+    """A file with one commit has no code change: new at its first commit."""
+    repo = _repo(tmp_path)
+    path = 'src/pkg/tool_a.py'
+    born = NOW - 3 * 86400
+    _commit(repo, 'add', [('w', path, 'def a():\n    pass\n')], born)
+    _fake_paths({'pkg.tool_a': repo / path}, monkeypatch)
+    store = {'pkg.tool_a': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['pkg.tool_a']['changed'] == {'kind': 'new', 'at': int(born)}
+
+
+def test_docstring_or_comment_only_change_is_not_an_improvement(tmp_path, monkeypatch):
+    """A commit touching only a docstring/comment leaves the code fingerprint unchanged."""
+    repo = _repo(tmp_path)
+    path = 'src/pkg/tool_a.py'
+    born = NOW - 10 * 86400
+    _commit(repo, 'add', [('w', path, 'def a():\n    pass\n')], born)
+    _commit(repo, 'docs', [('w', path, '# a comment\ndef a():\n    """Doc."""\n    pass\n')],
+            NOW - 5 * 86400)
+    _fake_paths({'pkg.tool_a': repo / path}, monkeypatch)
+    store = {'pkg.tool_a': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['pkg.tool_a']['changed'] == {'kind': 'new', 'at': int(born)}
+
+
+def test_shallow_repo_never_claims_a_birth_or_seeds_history(tmp_path, monkeypatch):
+    """A shallow clone's boundary commit is not `added`, and it never seeds the ledger."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'seed', [('w', 'src/pkg/other.py', 'x = 1\n')], NOW - 10 * 86400)
+    _commit(repo, 'add', [('w', 'src/pkg/tool_a.py', 'def a():\n    pass\n')], NOW - 2 * 86400)
+    shallow = tmp_path / 'shallow'
+    subprocess.run(['git', 'clone', '-q', '--depth', '1', f'file://{repo}', str(shallow)],
+                   check=True)
+    _fake_paths({'pkg.tool_a': shallow / 'src/pkg/tool_a.py'}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    store = {'pkg.tool_a': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    meta = store['pkg.tool_a']
+    assert meta['git'] is True and 'added' not in meta
+    assert 'changed' not in meta
+    import json
+    assert json.loads(ledger.read_text(encoding='utf-8'))['pkg.tool_a']['born'] is None
+
+
+def test_no_git_first_run_unknown_and_second_run_writes_nothing(tmp_path, monkeypatch):
+    """No history -> null dates, no `changed`; an unchanged second run does not rewrite."""
+    file = tmp_path / 'plain' / 'pkg' / 'tool.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('def a():\n    pass\n', encoding='utf-8')
+    _fake_paths({'pkg.plain': file}, monkeypatch)
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    ledger = tmp_path / 'dates.json'
+    store = {'pkg.plain': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert 'changed' not in store['pkg.plain']
+    import json
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.plain']
+    assert row['born'] is None and row['changed'] is None
+    calls = []
+    real = changes_mod.file_write_atomic
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(changes_mod, 'file_write_atomic', spy)
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert calls == []
+    file.write_text('def a():\n    return 1\n', encoding='utf-8')
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert store['pkg.plain']['changed'] == {'kind': 'improved', 'at': int(NOW)}
+    assert len(calls) == 1
+
+
+def test_folder_tool_hashes_code_only_and_ignores_tests(tmp_path, monkeypatch):
+    """A folder tool hashes all non-test `.py` files; test-only changes are not improvements."""
+    repo = _repo(tmp_path)
+    folder = 'src/pkg_'
+    born = NOW - 10 * 86400
+    changed = NOW - 2 * 86400
+    _commit(repo, 'add', [('w', f'{folder}/pkg_.py', 'def tool():\n    pass\n'),
+                          ('w', f'{folder}/helper.py', 'def helper():\n    pass\n'),
+                          ('w', f'{folder}/helper_test.py', 'def test_x():\n    pass\n')], born)
+    _commit(repo, 'docs', [('w', f'{folder}/helper.py',
+                            '# note\ndef helper():\n    """Doc."""\n    pass\n')],
+            NOW - 6 * 86400)
+    _commit(repo, 'test only', [('w', f'{folder}/helper_test.py',
+                                 'def test_x():\n    return 1\n')], NOW - 4 * 86400)
+    _commit(repo, 'improve', [('w', f'{folder}/helper.py',
+                               'def helper():\n    return 2\n')], changed)
+    _fake_paths({'pkg_.pkg_': repo / folder / 'pkg_.py'}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    store = {'pkg_.pkg_': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert store['pkg_.pkg_']['changed'] == {'kind': 'improved', 'at': int(changed)}
+    import json
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg_.pkg_']
+    assert row['born'] == int(born) and row['changed'] == int(changed)
+
+
+def test_renamed_history_file_keeps_its_birth(tmp_path, monkeypatch):
+    """Following a git rename gives the original birth, not the new path's commit."""
+    repo = _repo(tmp_path)
+    born = NOW - 10 * 86400
+    _commit(repo, 'add', [('w', 'src/pkg/old.py', 'def a():\n    pass\n')], born)
+    _commit(repo, 'rename', [('mv', 'src/pkg/old.py', 'src/pkg/new.py')], NOW - 3 * 86400)
+    _fake_paths({'pkg.new': repo / 'src/pkg/new.py'}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    store = {'pkg.new': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert store['pkg.new']['changed'] == {'kind': 'new', 'at': int(born)}
+    import json
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.new']
+    assert row['born'] == int(born) and row['changed'] is None
+
+
+def test_moved_address_with_same_hash_inherits_the_vanished_row(tmp_path, monkeypatch):
+    """A tool moved to another address is not new; the vanished row stays in the ledger."""
+    repo = _repo(tmp_path)
+    old_file = 'src/pkg/old.py'
+    new_file = 'src/pkg/new.py'
+    born = NOW - 10 * 86400
+    changed = NOW - 5 * 86400
+    code = 'def a():\n    pass\n'
+    _commit(repo, 'add', [('w', old_file, code)], born)
+    _commit(repo, 'improve', [('w', old_file, 'def a():\n    return 1\n')], changed)
+    paths = {'pkg.old': repo / old_file}
+    _fake_paths(paths, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    first = {'pkg.old': {'origin': 'layer'}}
+    tool_stats_changes_collect(first, SINCE, NOW, ledger_path=ledger)
+    _commit(repo, 'move', [('w', new_file, 'def a():\n    return 1\n')], NOW - 2 * 86400)
+    paths.clear()
+    paths['pkg.new'] = repo / new_file
+    second = {'pkg.new': {'origin': 'layer'}}
+    tool_stats_changes_collect(second, SINCE, NOW, ledger_path=ledger)
+    assert second['pkg.new']['changed'] == {'kind': 'improved', 'at': int(changed)}
+    import json
+    data = json.loads(ledger.read_text(encoding='utf-8'))
+    assert data['pkg.old']['born'] == int(born)
+    assert data['pkg.new']['born'] == int(born) and data['pkg.new']['changed'] == int(changed)
+
+
+def test_history_seeds_from_a_full_checkout_for_an_installed_copy(tmp_path, monkeypatch):
+    """A plugin/package copy without git matches a full checkout by pyproject name and package path."""
+    full = tmp_path / 'full'
+    (full / 'src' / 'demo_tool').mkdir(parents=True)
+    (full / 'pyproject.toml').write_text(
+        '[project]\nname = "demo-tool"\nversion = "0.1.0"\n', encoding='utf-8')
+    subprocess.run(['git', 'init', '-q'], cwd=str(full), check=True)
+    path = 'src/demo_tool/tool.py'
+    born = NOW - 10 * 86400
+    improved = NOW - 4 * 86400
+    _commit(full, 'add', [('w', path, 'def a():\n    pass\n')], born)
+    _commit(full, 'improve', [('w', path, 'def a():\n    return 1\n')], improved)
+    installed = tmp_path / 'installed'
+    (installed / 'src' / 'demo_tool').mkdir(parents=True)
+    (installed / 'pyproject.toml').write_text(
+        '[project]\nname = "demo-tool"\nversion = "0.1.0"\n', encoding='utf-8')
+    (installed / path).write_text('def a():\n    return 1\n', encoding='utf-8')
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots',
+                        lambda: [full])
+    _fake_paths({'demo_tool.tool': installed / path}, monkeypatch)
+    store = {'demo_tool.tool': {'origin': 'package'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['demo_tool.tool']['changed'] == {'kind': 'improved', 'at': int(improved)}
+
+
+def test_ledger_path_can_be_overridden_from_the_environment(tmp_path, monkeypatch):
+    """The state file is overridable for tests and previews without patching the module."""
+    file = tmp_path / 'plain' / 'pkg' / 'tool.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('def a():\n    pass\n', encoding='utf-8')
+    _fake_paths({'pkg.plain': file}, monkeypatch)
+    ledger = tmp_path / 'custom-dates.json'
+    monkeypatch.setenv('TOOL_STATS_CHANGES_LEDGER', str(ledger))
+    store = {'pkg.plain': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW)
+    assert ledger.is_file()
 
 
 def _repo(tmp_path):
