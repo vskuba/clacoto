@@ -7,6 +7,7 @@ that a secret keeps an empty default, and that the docs page is generated from t
 """
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from clacoto_tools.config_.config_env import (CONFIG_ENV_BY_NAME, CONFIG_ENV_FAM
                                         config_env_page, config_env_page_drift,
                                         config_env_repo_vars, config_env_table)
 from clacoto_tools.config_.config_local import CONFIG_LOCAL_KEYS
+from clacoto_tools.git_.git_test_helpers import _commit, _git, _real_repo
 
 _ISO_DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
@@ -270,9 +272,58 @@ def test_the_walk_up_stops_at_the_plugin_package_boundary(tmp_path):
     repo = _repo(tmp_path, '.clacoto/env.json', [{'name': 'DEMO_OUTER', 'purpose': 'p'}])
     plugin = repo / 'alpha'
     (plugin / 'src').mkdir(parents=True)
+    (plugin / '.clacoto').mkdir()
+    (plugin / '.clacoto' / 'env.json').write_text('[]', encoding='utf-8')
     (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    _git(repo, 'init', '-q')
+    _commit(repo)
 
     assert not config_env_known('DEMO_OUTER', str(plugin / 'src'))
+
+
+def test_ordinary_project_worktree_and_plugins_use_project_ownership(tmp_path):
+    """A nested pyproject is not a boundary; .clacoto and plugin manifests are; worktrees keep both."""
+    repo = _real_repo(tmp_path, 'repo')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text(
+        json.dumps([{'name': 'DEMO_OUTER', 'purpose': 'p'}]), encoding='utf-8')
+    (repo / 'backend').mkdir()
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _commit(repo)
+
+    assert config_env_known('DEMO_OUTER', str(repo / 'backend'))
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    assert config_env_known('DEMO_OUTER', str(worktree / 'backend'))
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    (plugins / '.clacoto').mkdir()
+    (plugins / '.clacoto' / 'env.json').write_text(
+        json.dumps([{'name': 'DEMO_ROOT', 'purpose': 'p'}]), encoding='utf-8')
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.clacoto').mkdir()
+    (alpha / '.clacoto' / 'env.json').write_text(
+        json.dumps([{'name': 'DEMO_ALPHA', 'purpose': 'p'}]), encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.claude-plugin').mkdir()
+    (beta / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _commit(plugins)
+
+    ce._config_env_repo_reset()
+    assert config_env_known('DEMO_ALPHA', str(alpha / 'src'))
+    assert not config_env_known('DEMO_ROOT', str(alpha / 'src'))
+    assert not config_env_known('DEMO_ROOT', str(beta / 'src'))
+
+
+
+
+
+
 
 
 class _Point:

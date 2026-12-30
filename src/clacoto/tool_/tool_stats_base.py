@@ -345,16 +345,16 @@ def _tool_stats_cwd_synthetic(cwd: str) -> bool:
 
 
 def _tool_stats_main_root(cwd: str) -> str:
-    """One folder → the ABSOLUTE path of its package's MAIN checkout; '' for a gone folder.
+    """One folder → the ABSOLUTE path of its project's MAIN checkout; '' for a gone folder.
 
-    Search: main checkout of a cwd, worktree to its repo, git common dir of a folder, plugin package root.
+    Search: main checkout of a cwd, worktree to its repo, git common dir of a folder, plugin project root.
 
     A linked worktree (`.claude/worktrees/*`, an integrate checkout) answers with the MAIN
-    checkout package, the same climb `_tool_stats_project_for_cwd` documents; a subfolder answers
-    with the package that holds it (a plugin in a multi-plugin repository keeps its own package
+    checkout project, the same climb `_tool_stats_project_for_cwd` documents; a subfolder answers
+    with the project that holds it (a plugin in a multi-plugin repository keeps its own package
     root). Nothing is invented for a gone folder: the caller decides whether the path is
     machinery by its place, and everything else is no project. A standing folder outside git
-    answers with itself, as before its git-less fallback did.
+    answers `''` — the contract this helper keeps for the caller.
     The answer is cached per cwd beside the project-name cache.
     """
     cwd = str(cwd or '')
@@ -366,9 +366,10 @@ def _tool_stats_main_root(cwd: str) -> str:
     main = ''
     if os.path.isdir(cwd):
         try:
-            from clacoto_tools.config_.config_root import config_root_package_main  # noqa: PLC0415
-            main = os.path.realpath(str(config_root_package_main(cwd, keep_clacoto_tools=False)))
-        except (OSError, ValueError):
+            from clacoto_tools.config_.config_root import config_root_project_main  # noqa: PLC0415
+            root = config_root_project_main(cwd)
+            main = os.path.realpath(str(root)) if root is not None else ''
+        except Exception:                # noqa: BLE001 — a repo fact must not break the report
             main = ''
     _tool_stats_cwd_project_cache[key] = main
     return main
@@ -1232,10 +1233,20 @@ def _tool_stats_root(root: str = '', project: str = '') -> str:
             return os.path.realpath(configured)
     cwd = os.getcwd()
     try:
-        from clacoto_tools.config_.config_root import config_root_package_main  # noqa: PLC0415
-        package = config_root_package_main(cwd, keep_clacoto_tools=False)
-        if package.is_dir():
-            cwd = str(package)
+        from clacoto_tools.config_.config_root import (  # noqa: PLC0415
+            config_root_project, config_root_project_main)
+        place = config_root_project(cwd)
+        if place['project_root'] is not None:
+            project = Path(place['project_root'])
+            parts = project.parts
+            if '.claude' in parts and 'worktrees' in parts:
+                main = config_root_project_main(cwd)
+                if main is not None and main.is_dir():
+                    cwd = str(main)
+                elif project.is_dir():
+                    cwd = str(project)
+            elif project.is_dir():
+                cwd = str(project)
     except (OSError, ValueError):
         pass
     parts = cwd.split(os.sep)  # worktree: …/<project>/.claude/worktrees/<name> → …/<project>

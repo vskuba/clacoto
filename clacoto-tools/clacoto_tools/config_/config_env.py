@@ -1004,12 +1004,13 @@ def _config_env_extension_reset() -> None:
 def _config_env_repo_discover(start: Path) -> tuple:
     """The repo file at or above the starting folder; the first candidate found declares.
 
-    The walk stops at a folder holding `.git` — the boundary of the repository the linted
-    tree belongs to — so a stray file in a parent of the checkout never declares this repo.
+    The walk stops at the project root — the nearest `.clacoto/` or plugin manifest up to
+    the git root, else the git root — so a stray file in a parent of the checkout never
+    declares this repo and a plugin package keeps its own declarations.
     """
-    from clacoto_tools.config_.config_root import config_root_package_boundary  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import config_root_project  # noqa: PLC0415
     try:
-        stop = config_root_package_boundary(start, keep_clacoto_tools=False)
+        stop = config_root_project(start)['project_root']
     except Exception:                    # noqa: BLE001 — a failed root probe keeps the git boundary
         stop = None
     folder = start

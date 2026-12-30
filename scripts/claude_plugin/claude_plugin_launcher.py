@@ -275,13 +275,14 @@ def claude_plugin_launcher_plugin_enabled(cwd) -> bool:
 # ------------------------------------------------------------------ internals
 
 def _launcher_bases(here: Path) -> list:
-    """Candidate directories for "this is a Clacoto project": the cwd and its package root."""
+    """Candidate directories for "this is a Clacoto project": the cwd and its project root."""
     bases = [here]
     try:
-        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
-        package = Path(config_root_package(here, keep_clacoto_tools=False)['package_root'])
-        if package != here:
-            bases.append(package)
+        from clacoto_tools.config_.config_root import config_root_project  # noqa: PLC0415
+        place = config_root_project(here)
+        project = Path(place['project_root']) if place['project_root'] is not None else None
+        if project is not None and project != here:
+            bases.append(project)
     except Exception:                    # noqa: BLE001 — the launcher must not break on a missing layer
         try:
             top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=str(here),

@@ -7,8 +7,10 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
+from clacoto.clacoto.clacoto_git_test_helpers import _commit, _git, _real_repo
 
 from clacoto.hook_.hook_cli import (clacoto_hook_everywhere, clacoto_hook_project,
                                     hook_cli_main)
@@ -128,6 +130,53 @@ def test_project_finds_a_plugin_package_inside_a_shared_repository(tmp_path):
     deep.mkdir(parents=True)
 
     assert clacoto_hook_project(str(deep)) == plugin
+
+
+def test_project_answers_nested_pyproject_worktree_and_plugins(tmp_path):
+    """Real git: nested pyproject never wins; a worktree answers its own project; plugins answer themselves."""
+    repo = _real_repo(tmp_path, 'repo')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (repo / 'backend' / 'src').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _commit(repo)
+
+    assert clacoto_hook_project(str(repo / 'backend' / 'src')) == repo.resolve()
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    (worktree / 'backend' / 'src').mkdir(parents=True)
+    assert clacoto_hook_project(str(worktree / 'backend' / 'src')) == worktree.resolve()
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.clacoto').mkdir()
+    (alpha / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.claude-plugin').mkdir()
+    (beta / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _commit(plugins)
+
+    assert clacoto_hook_project(str(alpha / 'src')) == alpha.resolve()
+    assert clacoto_hook_project(str(beta / 'src')) == beta.resolve()
+    plugins_worktree = tmp_path / 'plugins-worktree'
+    _git(plugins, 'worktree', 'add', '-q', '--detach', str(plugins_worktree))
+    (plugins_worktree / 'alpha' / 'src').mkdir(parents=True)
+    (plugins_worktree / 'beta' / 'src').mkdir(parents=True)
+    assert clacoto_hook_project(str(plugins_worktree / 'alpha' / 'src')) == \
+        (plugins_worktree / 'alpha').resolve()
+    assert clacoto_hook_project(str(plugins_worktree / 'beta' / 'src')) == \
+        (plugins_worktree / 'beta').resolve()
+
+
+
+
+
+
 
 
 def _stdin(payload) -> io.TextIOWrapper:

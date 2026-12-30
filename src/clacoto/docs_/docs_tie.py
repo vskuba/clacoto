@@ -356,8 +356,11 @@ def _docs_tie_sync_root(target: Path) -> Path:
     for ancestor in (target, *target.parents):
         if (ancestor / 'docs').is_dir() or (ancestor / 'clacoto-tools' / 'docs').is_dir():
             return ancestor
-    from clacoto_tools.config_.config_root import config_root_package       # the layer: at call time
-    return Path(config_root_package(target)['package_root']).resolve()
+    from clacoto_tools.config_.config_root import config_root_project       # the layer: at call time
+    place = config_root_project(target)
+    if place['git_root'] is not None:
+        return Path(place['project_root']).resolve()
+    return target
 
 
 def _docs_tie_row(file, line, kind, level, what, hint, related_page=None):

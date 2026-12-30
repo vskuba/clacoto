@@ -24,6 +24,8 @@ from pathlib import Path
 
 # Marks of a Clacoto project: the current layout, the former one, and both submodule names.
 CLACOTO_HOOK_MARKS = ('.clacoto', 'project_ai', 'clacoto', 'py_modules')
+# The manifest that makes a plugin package a project of its own.
+CLACOTO_HOOK_PLUGIN_MANIFEST = '.claude-plugin/plugin.json'
 
 # The userConfig option `everywhere` and the former env it replaces: truthful values
 # of a boolean option (Claude Code exports them as strings — "1", "true", "yes", "on").
@@ -54,6 +56,8 @@ def clacoto_hook_project(cwd=None) -> Path:
     here = Path(cwd or Path.cwd())
     for base in _clacoto_hook_bases(here):
         if any((base / mark).is_dir() for mark in CLACOTO_HOOK_MARKS):
+            return base
+        if (base / CLACOTO_HOOK_PLUGIN_MANIFEST).is_file():
             return base
     return None
 
@@ -146,13 +150,14 @@ def _hook_cli_record_row(record) -> dict:
 
 
 def _clacoto_hook_bases(here: Path) -> list:
-    """Candidate directories for "this is a Clacoto project": the cwd and its package root."""
+    """Candidate directories for "this is a Clacoto project": the cwd and its project root."""
     bases = [here]
     try:
-        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
-        package = Path(config_root_package(here, keep_clacoto_tools=False)['package_root'])
-        if package != here:
-            bases.append(package)
+        from clacoto_tools.config_.config_root import config_root_project  # noqa: PLC0415
+        place = config_root_project(here)
+        project = Path(place['project_root']) if place['project_root'] is not None else None
+        if project is not None and project != here:
+            bases.append(project)
     except Exception:                    # noqa: BLE001 — the hook must not break on a missing layer
         try:
             top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=str(here),

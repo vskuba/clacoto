@@ -97,7 +97,7 @@ if __package__ in (None, ''):
             sys.path.insert(0, _spot)
     import clacoto_tools.path  # noqa: F401,E402 — the tools bootstrap; the floors are explicit
 
-from clacoto_tools.config_.config_root import config_root_package
+from clacoto_tools.config_.config_root import config_root_project
 from clacoto_tools.file_.file_walk import file_walk
 from clacoto_tools.tests_.tests_guard import tests_guard_code, tests_guard_text
 from clacoto.code_.code_impact import CODE_IMPACT_SUFFIXES
@@ -439,18 +439,21 @@ def _skipped(path, base: Path, keep: tuple = ()) -> bool:
 
 
 def _repo_of(path: Path) -> Path:
-    """The package root holding the path, within its git repository.
+    """The project root holding the path, within its git repository.
 
-    The shared `config_root_package` resolver finds the nearest packaging or plugin
-    marker (a plugin package in a multi-plugin repository stays its own search scope),
-    falling back to the repository root for a plain single-package repository.
+    The shared `config_root_project` resolver finds the nearest `.clacoto/` or plugin
+    manifest marker (a plugin package in a multi-plugin repository stays its own search
+    scope), falling back to the repository root for an ordinary project. A
+    `pyproject.toml` alone never makes a project.
 
     ⚠ The git walk still keeps submodules apart: a submodule's `.git` is a file, and
     going above it would judge the library together with the parent project.
 
     ⚠ Not found — the path itself stays: the tool must work outside a repository too.
     """
-    return Path(config_root_package(path, keep_clacoto_tools=False)['package_root']).resolve()
+    place = config_root_project(path)
+    root = place['project_root']
+    return Path(root if root is not None else path).resolve()
 
 
 def _slash(where) -> str:

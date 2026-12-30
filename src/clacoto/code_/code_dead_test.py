@@ -1,10 +1,13 @@
 """Checks for `code_dead`: verdicts by layer, blindness to comments, live marks."""
+import subprocess
 import textwrap
+from pathlib import Path
 
 import pytest
+from clacoto.clacoto.clacoto_git_test_helpers import _commit, _git, _real_repo
 
 from clacoto.code_.code_dead import (CODE_DEAD_DOC_ONLY, CODE_DEAD_GONE, CODE_DEAD_TESTS_ONLY,
-                             code_dead, code_dead_format)
+                             _repo_of, code_dead, code_dead_format)
 
 
 def test_unused_names_get_a_verdict(tmp_path):
@@ -36,6 +39,7 @@ def test_search_stays_inside_a_plugin_package(tmp_path):
     alpha = plugins / 'alpha'
     beta = plugins / 'beta'
     _file(plugins, '.git', 'gitdir: test\n')
+    _file(alpha, '.clacoto/env.json', '{"vars": []}\n')
     _file(alpha, 'pyproject.toml', '[project]\nname = "alpha"\n')
     _file(alpha, 'src/mod.py', 'def _only_here():\n    return 1\n')
     _file(beta, 'use.py', 'from mod import _only_here\n')
@@ -187,6 +191,37 @@ def test_format_sums_up_candidates():
     assert 'Candidates: 1.' in report
     assert '9' in report and '_gone' in report
     assert '⚠ These are candidates' in report
+
+
+def test_repo_of_answers_nested_pyproject_worktree_and_plugins(tmp_path):
+    """Real git: nested pyproject never wins; worktree and both plugin markers own their folders."""
+    repo = _real_repo(tmp_path, 'repo')
+    _file(repo, '.clacoto/env.json', '{"vars": []}\n')
+    _file(repo, 'backend/pyproject.toml', '[project]\nname = "backend"\n')
+    _commit(repo)
+
+    assert _repo_of(repo / 'backend') == repo.resolve()
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    assert _repo_of(worktree / 'backend') == worktree.resolve()
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    alpha = plugins / 'alpha'
+    _file(alpha, '.clacoto/env.json', '{"vars": []}\n')
+    _file(alpha, 'pyproject.toml', '[project]\nname = "alpha"\n')
+    beta = plugins / 'beta'
+    _file(beta, '.claude-plugin/plugin.json', '{"name": "beta", "version": "0.1.0"}\n')
+    _file(beta, 'pyproject.toml', '[project]\nname = "beta"\n')
+    _commit(plugins)
+
+    assert _repo_of(alpha / 'src') == alpha.resolve()
+    assert _repo_of(beta / 'src') == beta.resolve()
+
+
+
+
+
+
 
 
 # ── implementation details ──

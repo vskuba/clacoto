@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from clacoto.clacoto.clacoto_git_test_helpers import _commit, _git, _real_repo
 
 from clacoto.docs_.docs_blocks import docs_blocks_regenerate
 from clacoto.docs_.docs_lint import (docs_lint, docs_lint_format, docs_lint_new,
@@ -541,7 +542,6 @@ def test_sync_folder_skips_a_page_with_a_syntax_error_and_exits_one(tmp_path, ca
     assert '<!-- docs_lint:synced' not in (root / 'docs' / 'tool' / 'bad_page.md').read_text(encoding='utf-8')
 
 
-
 def test_plugin_package_docs_use_its_own_root_and_relative_siblings(tmp_path):
     """A plugin in a multi-plugin repository owns its docs and resolves siblings from its package."""
     repo = tmp_path / 'plugins'
@@ -592,6 +592,34 @@ def test_single_package_repository_root_and_docs_unchanged(tmp_path):
 
     assert _docs_lint_find_repo_root(root) == root.resolve()
     assert docs_lint(root) == []
+
+
+def test_repo_root_answers_nested_pyproject_worktree_and_plugins(tmp_path):
+    """Real git: nested pyproject never wins; worktree and both plugin marker shapes own their root."""
+    repo = _real_repo(tmp_path, 'repo')
+    _write(repo, '.clacoto/env.json', '{"vars": []}\n')
+    _write(repo, 'backend/pyproject.toml', '[project]\nname = "backend"\n')
+    _write(repo, 'backend/src/mod.py', 'x = 1\n')
+    _commit(repo)
+
+    assert _docs_lint_find_repo_root(repo / 'backend') == repo.resolve()
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    assert _docs_lint_find_repo_root(worktree / 'backend') == worktree.resolve()
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    alpha = plugins / 'alpha'
+    _write(alpha, '.claude-plugin/plugin.json', '{"name": "alpha", "version": "0.1.0"}\n')
+    _write(alpha, 'pyproject.toml', '[project]\nname = "alpha"\n')
+    _write(alpha, 'src/mod.py', 'x = 1\n')
+    beta = plugins / 'beta'
+    _write(beta, '.clacoto/env.json', '{"vars": []}\n')
+    _write(beta, 'pyproject.toml', '[project]\nname = "beta"\n')
+    _write(beta, 'src/mod.py', 'x = 1\n')
+    _commit(plugins)
+
+    assert _docs_lint_find_repo_root(alpha / 'src') == alpha.resolve()
+    assert _docs_lint_find_repo_root(beta / 'src') == beta.resolve()
 
 
 def test_sibling_links_check_local_checkout_page_anchor_and_section(tmp_path):
@@ -692,6 +720,12 @@ See `docs/rule/gone.md`.
     assert len(rows) == 1
     assert rows[0]['level'] == 'look'
     assert 'neither local' in rows[0]['what']
+
+
+
+
+
+
 
 
 def _pattern_rule(name: str) -> str:

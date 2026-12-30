@@ -12,11 +12,12 @@ dir is not a project, scratch folder is other.
 import os
 import subprocess
 
+from clacoto.clacoto.clacoto_git_test_helpers import _commit, _git, _real_repo
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STATS_LEGACY_BUCKET,
                                           TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
                                           _tool_stats_bucket_for_label,
                                           _tool_stats_cwd_bucket, _tool_stats_event_project,
-                                          _tool_stats_not_a_project_name,
+                                          _tool_stats_main_root, _tool_stats_not_a_project_name,
                                           _tool_stats_project_index, _tool_stats_projects_offered,
                                           _tool_stats_repo_name, _tool_stats_root,
                                           tool_stats_base_project_key)
@@ -282,6 +283,68 @@ def test_home_folder_label_is_not_a_project(tmp_path, monkeypatch):
         base._tool_stats_cwd_project_cache.clear()
         base._tool_stats_index_cache.clear()
 
+
+
+def test_main_root_is_empty_outside_git(tmp_path, monkeypatch):
+    """A standing folder git does not know has no main checkout: the contract stays `''`."""
+    import clacoto_tools.config_.config_root as cr
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    monkeypatch.setattr(cr, 'config_root_git', lambda cwd, *args: '')
+    assert not (tmp_path / '.git').exists()
+    assert _tool_stats_main_root(str(outside)) == ''
+
+
+def test_main_root_and_root_follow_project_ownership_on_real_checkouts(tmp_path, monkeypatch):
+    """Real git: nested pyproject never wins; project root and main checkout answer the project."""
+    import clacoto.tool_.tool_stats_base as base
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    repo = _real_repo(tmp_path, 'repo')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (repo / 'backend' / 'src').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _commit(repo)
+
+    base._tool_stats_cwd_project_cache.clear()
+    assert _tool_stats_main_root(str(repo / 'backend' / 'src')) == str(repo.resolve())
+    monkeypatch.chdir(repo / 'backend' / 'src')
+    assert _tool_stats_root() == str(repo.resolve())
+
+    worktree = repo / '.claude' / 'worktrees' / 'card'
+    (repo / '.claude' / 'worktrees').mkdir(parents=True)
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    (worktree / 'backend' / 'src').mkdir(parents=True)
+    base._tool_stats_cwd_project_cache.clear()
+    assert _tool_stats_main_root(str(worktree / 'backend' / 'src')) == str(repo.resolve())
+    monkeypatch.chdir(worktree / 'backend' / 'src')
+    assert _tool_stats_root() == str(repo.resolve())
+
+    plain_worktree = tmp_path / 'plain-worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(plain_worktree))
+    (plain_worktree / 'backend' / 'src').mkdir(parents=True)
+    monkeypatch.chdir(plain_worktree / 'backend' / 'src')
+    assert _tool_stats_root() == str(plain_worktree.resolve())
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.clacoto').mkdir()
+    (alpha / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.claude-plugin').mkdir()
+    (beta / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _commit(plugins)
+
+    for plugin in (alpha, beta):
+        base._tool_stats_cwd_project_cache.clear()
+        assert _tool_stats_main_root(str(plugin / 'src')) == str(plugin.resolve())
+        monkeypatch.chdir(plugin / 'src')
+        assert _tool_stats_root() == str(plugin.resolve())
 
 
 def test_configured_project_root_wins_over_the_working_directory(tmp_path, monkeypatch):

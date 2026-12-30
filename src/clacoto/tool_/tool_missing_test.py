@@ -12,10 +12,12 @@ do not touch the home cache.
 import datetime
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 
 import pytest
+from clacoto.clacoto.clacoto_git_test_helpers import _commit, _git, _real_repo
 
 import clacoto.tool_.tool_find_journal as journal
 import clacoto.tool_.tool_missing as missing
@@ -305,11 +307,47 @@ def test_load_keeps_a_single_step_chain_miss(tmp_path, monkeypatch):
 
 def test_project_of_uses_the_plugin_package_root(tmp_path):
     """A run inside a plugin package is filed under the plugin, not its parent repository."""
-    plugin = tmp_path / 'plugins' / 'alpha' / 'src'
+    plugins = tmp_path / 'plugins'
+    plugin = plugins / 'alpha' / 'src'
     plugin.mkdir(parents=True)
+    (plugin.parent / '.clacoto').mkdir()
     (plugin.parent / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    _git(plugins, 'init', '-q')
 
     assert missing._project_of(str(plugin)) == 'alpha'
+
+
+def test_project_of_answers_nested_pyproject_worktree_and_plugins(tmp_path):
+    """Real git: nested pyproject is not a project; worktree and plugin packages answer their own name."""
+    repo = _real_repo(tmp_path, 'repo')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (repo / 'backend' / 'src').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _commit(repo)
+
+    assert missing._project_of(str(repo / 'backend' / 'src')) == 'repo'
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    (worktree / 'backend' / 'src').mkdir(parents=True)
+    assert missing._project_of(str(worktree / 'backend' / 'src')) == worktree.name
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.clacoto').mkdir()
+    (alpha / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.claude-plugin').mkdir()
+    (beta / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _commit(plugins)
+
+    assert missing._project_of(str(alpha / 'src')) == 'alpha'
+    assert missing._project_of(str(beta / 'src')) == 'beta'
 
 
 def _iso(stamp: float) -> str:

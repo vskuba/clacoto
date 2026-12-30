@@ -30,6 +30,8 @@ PYTHONPATH=src:. python3 -m clacoto.code_.code_dead . --keys           # dict ke
 The exit code is the number of names with the `dead` verdict. In a project the layer is
 at `.clacoto/core`, so `PYTHONPATH` is `.clacoto/core`.
 
+Real-git fixtures for these ownership checks are in `clacoto_git_test_helpers.py`.
+
 ## 3. How it works
 
 Judge a subdirectory, search the whole repository it lies in. The root is found by `.git`
@@ -81,6 +83,7 @@ Three verdicts:
   run.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7ccaa650
+page          e26743c6
+clacoto_git_test_helpers 01572024  unverified
 code_dead     9e9bf2b7
 -->

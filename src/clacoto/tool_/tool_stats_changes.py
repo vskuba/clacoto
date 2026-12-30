@@ -180,9 +180,8 @@ def _changes_module_file(key: str, cwd: str = ''):
         top = _changes_repo_root(Path(cwd))
         if top is not None:
             try:
-                from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
-                package = Path(config_root_package(
-                    cwd, git_root=top, keep_clacoto_tools=False)['package_root'])
+                from clacoto_tools.config_.config_root import config_root_project  # noqa: PLC0415
+                package = Path(config_root_project(cwd, git_root=top)['project_root'])
             except Exception:                # noqa: BLE001 — project resolution is failure-soft
                 package = top
             try:
@@ -209,7 +208,7 @@ def _changes_repo_root(folder: Path):
     Search: file to its git repo, nearest checkout directory.
 
     The git root stays the log and path-consistency scope: `git log --name-status`
-    reports repository-relative paths. The package root is resolved separately for
+    reports repository-relative paths. The project root is resolved separately for
     project-tool lookup and the `repo` column (`_changes_package_name`).
     """
     folder = Path(folder)
@@ -220,11 +219,11 @@ def _changes_repo_root(folder: Path):
 
 
 def _changes_package_name(path: Path, repo) -> str:
-    """The package root's folder name for the `repo` column, else the git repository name."""
+    """The project root's folder name for the `repo` column, else the git repository name."""
     try:
-        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
-        place = config_root_package(path, git_root=repo, keep_clacoto_tools=False)
-        return Path(place['package_root']).name
+        from clacoto_tools.config_.config_root import config_root_project  # noqa: PLC0415
+        place = config_root_project(path, git_root=repo)
+        return Path(place['project_root']).name
     except Exception:                    # noqa: BLE001 — label fallback stays safe
         return Path(repo).name
 

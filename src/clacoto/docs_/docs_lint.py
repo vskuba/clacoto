@@ -491,8 +491,14 @@ def _docs_lint_find_repo_root(path: Path) -> Path:
         if (ancestor.name == 'clacoto-tools' and (ancestor / 'docs').is_dir()
                 and (ancestor.parent / 'docs').is_dir()):
             return ancestor.parent
-    from clacoto_tools.config_.config_root import config_root_package       # the layer: at call time
-    return Path(config_root_package(start)['package_root']).resolve()
+    from clacoto_tools.config_.config_root import config_root_project       # the layer: at call time
+    place = config_root_project(start)
+    if place['git_root'] is not None:
+        return Path(place['project_root']).resolve()
+    for ancestor in (start, *start.parents):
+        if (ancestor / 'docs').is_dir():
+            return ancestor
+    return start if start.is_dir() else start.parent
 
 
 def _docs_lint_docs_roots(root: Path) -> list:

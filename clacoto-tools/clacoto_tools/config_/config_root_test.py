@@ -10,27 +10,14 @@ foreign `.env` files here: git is called only locally and only for reference
 import json
 import re
 import site
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
 import clacoto_tools.config_.config_root as cr
-
-
-@pytest.fixture(autouse=True)
-def _root_env_isolated(monkeypatch):
-    """No launcher root env leaks into a resolution: both overrides start absent.
-
-    Search: config root env isolation, CLACOTO_PATH_ROOT leak, CLACOTO_PROJECT_ROOT leak.
-
-    The root conftest sets `CLACOTO_PATH_ROOT` at session start whenever a `src/` file
-    joins the run, so a test that assumes the by-place answer must drop both overrides
-    itself — otherwise the same test answers by place alone and by env with a neighbour.
-    A test that names an override sets it inside its own body, on top of this clean start.
-    """
-    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
-    monkeypatch.delenv('CLACOTO_PATH_ROOT', raising=False)
+from clacoto_tools.git_.git_test_helpers import _git
 
 
 # ————— root —————
@@ -82,21 +69,24 @@ def test_package_root_keeps_plugin_subfolder_and_empty_root(tmp_path, monkeypatc
     assert cr.config_root_package(repo)['subdir'] == ''
 
 
-def test_package_root_main_keeps_the_plugin_subfolder(tmp_path, monkeypatch):
+def test_project_root_main_keeps_the_plugin_subfolder(tmp_path, monkeypatch):
     """A plugin worktree maps to the plugin package in the main checkout, not the repo root."""
     worktree = tmp_path / 'worktree'
     main = tmp_path / 'main'
     (worktree / 'alpha' / 'src').mkdir(parents=True)
-    (worktree / 'alpha' / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    (worktree / 'alpha' / '.clacoto').mkdir()
+    (worktree / '.clacoto').mkdir()
+    (worktree / 'backend').mkdir()
     _git_answer(monkeypatch, str(worktree))
     monkeypatch.setattr(cr, 'config_root_main_root', lambda git_root: main)
-    assert cr.config_root_package_main(worktree / 'alpha' / 'src') == (main / 'alpha').resolve()
+    assert cr.config_root_project_main(worktree / 'alpha' / 'src') == (main / 'alpha').resolve()
+    assert cr.config_root_project_main(worktree / 'backend') == main.resolve()
 
 
-def test_package_root_keeps_clacoto_tools_as_member_or_folds_it_into_core(tmp_path, monkeypatch):
-    """Release placement keeps `clacoto-tools`; checking tools fold it into the core root."""
+def test_package_root_keeps_clacoto_tools_as_member_but_it_is_not_a_project(tmp_path, monkeypatch):
+    """Release placement keeps `clacoto-tools`; checking tools answer the core project root."""
     core = tmp_path / 'clacoto'
-    (core / 'docs').mkdir(parents=True)
+    (core / '.clacoto').mkdir(parents=True)
     (core / 'clacoto-tools' / 'clacoto_tools').mkdir(parents=True)
     (core / 'pyproject.toml').write_text('[project]\nname = "clacoto"\n', encoding='utf-8')
     (core / 'clacoto-tools' / 'pyproject.toml').write_text(
@@ -105,10 +95,79 @@ def test_package_root_keeps_clacoto_tools_as_member_or_folds_it_into_core(tmp_pa
     member = cr.config_root_package(core / 'clacoto-tools' / 'clacoto_tools')
     assert member['package_root'] == (core / 'clacoto-tools').resolve()
     assert member['subdir'] == 'clacoto-tools'
-    folded = cr.config_root_package(core / 'clacoto-tools' / 'clacoto_tools',
-                                    keep_clacoto_tools=False)
-    assert folded['package_root'] == core.resolve()
-    assert folded['subdir'] == ''
+    project = cr.config_root_project(core / 'clacoto-tools' / 'clacoto_tools')
+    assert project['project_root'] == core.resolve()
+    assert project['subdir'] == ''
+
+
+def test_project_root_ignores_nested_pyproject_and_maps_a_worktree_to_main(tmp_path):
+    """A real git project: nested `backend/pyproject.toml` does not steal ownership; a worktree answers main."""
+    repo = _git_repo(tmp_path, 'repo')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (repo / 'backend' / 'src').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _git_commit(repo)
+
+    main = cr.config_root_project(repo / 'backend' / 'src')
+    assert main['git_root'] == repo.resolve()
+    assert main['project_root'] == repo.resolve()
+    assert main['subdir'] == ''
+
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    (worktree / 'backend' / 'src').mkdir(parents=True)
+    from_worktree = cr.config_root_project(worktree / 'backend' / 'src')
+    assert from_worktree['git_root'] == worktree.resolve()
+    assert from_worktree['project_root'] == worktree.resolve()
+    assert cr.config_root_project_main(worktree / 'backend') == repo.resolve()
+
+
+def test_project_root_accepts_both_plugin_and_clacoto_markers(tmp_path):
+    """Alpha and beta plugin packages are their own projects; the shared repository is only the git root."""
+    plugins = _git_repo(tmp_path, 'plugins')
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.claude-plugin').mkdir()
+    (alpha / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "alpha", "version": "0.1.0"}\n', encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.clacoto').mkdir()
+    (beta / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _git_commit(plugins)
+
+    assert cr.config_root_project(alpha / 'src')['project_root'] == alpha.resolve()
+    assert cr.config_root_project(beta / 'src')['project_root'] == beta.resolve()
+    assert cr.config_root_project(plugins / 'README.md')['project_root'] == plugins.resolve()
+    assert cr.config_root_project_main(alpha / 'src') == alpha.resolve()
+
+
+def test_project_root_never_counts_clacoto_above_the_git_root(tmp_path):
+    """A home folder's `.clacoto/` above the repository never owns a folder inside the repository."""
+    home = tmp_path / 'home'
+    (home / '.clacoto').mkdir(parents=True)
+    repo = home / 'repo'
+    (repo / 'backend').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _git(repo, 'init', '-q')
+    _git_commit(repo)
+    place = cr.config_root_project(repo / 'backend')
+    assert place['git_root'] == repo.resolve()
+    assert place['project_root'] == repo.resolve()
+
+
+def test_project_root_is_none_outside_git(tmp_path, monkeypatch):
+    """Outside git no project is claimed: callers restore their own git-less answer."""
+    outside = tmp_path / 'outside'
+    (outside / '.clacoto').mkdir(parents=True)
+    monkeypatch.setattr(cr, 'config_root_git', lambda cwd, *args: '')
+    place = cr.config_root_project(outside)
+    assert place['git_root'] is None
+    assert place['project_root'] is None
+    assert cr.config_root_project_main(outside) is None
 
 
 def test_root_clacoto_project_root_override_wins(tmp_path, monkeypatch):
@@ -429,6 +488,22 @@ def test_no_direct_url_is_not_pip(monkeypatch):
 
 # ————— helpers —————
 
+
+
+def _git_repo(tmp_path, name: str) -> Path:
+    """A fresh real git repository under `tmp_path`."""
+    repo = tmp_path / name
+    repo.mkdir()
+    _git(repo, 'init', '-q')
+    return repo
+
+
+def _git_commit(repo) -> None:
+    """Track everything in `repo` and commit it."""
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'base')
+
+
 def _git_answer(monkeypatch, answer: str):
     monkeypatch.setattr(cr, 'config_root_git', lambda cwd, *args: answer)
 
@@ -508,3 +583,18 @@ def _patch_editable(monkeypatch, url):
     import importlib.metadata as metadata
     monkeypatch.setattr(cr, 'config_root_in_install', lambda path: False)
     monkeypatch.setattr(metadata, 'distribution', lambda name: _Dist(url))
+
+
+@pytest.fixture(autouse=True)
+def _root_env_isolated(monkeypatch):
+    """No launcher root env leaks into a resolution: both overrides start absent.
+
+    Search: config root env isolation, CLACOTO_PATH_ROOT leak, CLACOTO_PROJECT_ROOT leak.
+
+    The root conftest sets `CLACOTO_PATH_ROOT` at session start whenever a `src/` file
+    joins the run, so a test that assumes the by-place answer must drop both overrides
+    itself — otherwise the same test answers by place alone and by env with a neighbour.
+    A test that names an override sets it inside its own body, on top of this clean start.
+    """
+    monkeypatch.delenv('CLACOTO_PROJECT_ROOT', raising=False)
+    monkeypatch.delenv('CLACOTO_PATH_ROOT', raising=False)

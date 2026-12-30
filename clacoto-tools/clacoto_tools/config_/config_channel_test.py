@@ -7,6 +7,7 @@ repository boundary, and the machine's plugin registry is pointed into `tmp_path
 `CLAUDE_CONFIG_DIR` — no test reads the real `~/.claude`.
 """
 import json
+import subprocess
 from pathlib import Path
 
 from clacoto_tools.config_ import config_channel
@@ -14,6 +15,7 @@ from clacoto_tools.config_.config_channel import (CONFIG_CHANNEL_PATH, CONFIG_CH
                                             CONFIG_ZONE_CORE, CONFIG_ZONE_PLUGIN,
                                             CONFIG_ZONE_TOOL, ConfigChannel)
 from clacoto_tools.config_.config_env import ConfigEnvVar
+from clacoto_tools.git_.git_test_helpers import _commit, _git, _real_repo
 
 
 def test_derive_port_from_a_port_named_record(tmp_path):
@@ -204,10 +206,59 @@ def test_the_walk_up_stops_at_the_plugin_package_boundary(tmp_path):
                   'owner': 'foo/foo_.py'}]}))
     plugin = repo / 'alpha'
     (plugin / 'src').mkdir(parents=True)
+    (plugin / '.clacoto').mkdir()
     (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
     _chan_reset()
 
     assert config_channel.config_channel_repo(plugin / 'src') == ()
+
+
+def test_ordinary_project_worktree_and_plugins_use_project_ownership(tmp_path):
+    """Nested pyproject is not a boundary; .clacoto and plugin manifests are; worktrees keep both."""
+    repo = _real_repo(tmp_path, 'repo')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text(json.dumps(
+        [{'name': 'CLACOTO_OUTER_PORT', 'purpose': 'the port', 'default': '8123',
+          'owner': 'foo/foo_.py'}]), encoding='utf-8')
+    (repo / 'backend').mkdir()
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _commit(repo)
+
+    assert [one.name for one in config_channel.config_channel_repo(repo / 'backend')] == ['8123']
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    _chan_reset()
+    assert [one.name for one in config_channel.config_channel_repo(worktree / 'backend')] == ['8123']
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    (plugins / '.clacoto').mkdir()
+    (plugins / '.clacoto' / 'env.json').write_text(json.dumps(
+        [{'name': 'CLACOTO_ROOT_PORT', 'purpose': 'the root port', 'default': '8201',
+          'owner': 'foo/foo_.py'}]), encoding='utf-8')
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.clacoto').mkdir()
+    (alpha / '.clacoto' / 'env.json').write_text(json.dumps(
+        [{'name': 'CLACOTO_ALPHA_PORT', 'purpose': 'the alpha port', 'default': '8301',
+          'owner': 'alpha/alpha_.py'}]), encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.claude-plugin').mkdir()
+    (beta / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _commit(plugins)
+
+    _chan_reset()
+    assert [one.name for one in config_channel.config_channel_repo(alpha / 'src')] == ['8301']
+    assert config_channel.config_channel_repo(beta / 'src') == ()
+
+
+
+
+
+
 
 
 def _chan_reset():

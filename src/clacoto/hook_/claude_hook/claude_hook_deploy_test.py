@@ -14,6 +14,7 @@ at all, uncommitted changes, a repository outside the ecosystem. The hook itself
 """
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -490,6 +491,7 @@ def test_root_uses_the_plugin_package_inside_the_git_top(tmp_path, monkeypatch):
     plugins = tmp_path / 'plugins'
     plugin = plugins / 'alpha'
     (plugin / 'src').mkdir(parents=True)
+    (plugin / '.clacoto').mkdir()
     (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
 
     class Done:
@@ -499,6 +501,46 @@ def test_root_uses_the_plugin_package_inside_the_git_top(tmp_path, monkeypatch):
 
     monkeypatch.setattr(hook.subprocess, 'run', lambda *a, **kw: Done())
     assert hook._root_of('git push origin HEAD', str(plugin / 'src')) == str(plugin)
+
+
+def test_root_answers_nested_pyproject_worktree_and_plugins(tmp_path, monkeypatch):
+    """Real git: nested pyproject is not a project boundary; worktree and plugins answer their own root."""
+    monkeypatch.undo()                    # the autouse fixture substitutes git; this test runs it for real
+    repo = tmp_path / 'repo'
+    (repo / '.clacoto').mkdir(parents=True)
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (repo / 'backend' / 'src').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    (repo / 'a.txt').write_text('one\n', encoding='utf-8')
+    _git(repo, 'init', '-q')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-qm', 'base')
+
+    assert hook._root_of('git push origin HEAD', str(repo / 'backend' / 'src')) == str(repo.resolve())
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    (worktree / 'backend' / 'src').mkdir(parents=True)
+    assert hook._root_of('git push origin HEAD', str(worktree / 'backend' / 'src')) == \
+        str(worktree.resolve())
+
+    plugins = tmp_path / 'plugins'
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.clacoto').mkdir()
+    (alpha / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.claude-plugin').mkdir()
+    (beta / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _git(plugins, 'init', '-q')
+    _git(plugins, 'add', '-A')
+    _git(plugins, 'commit', '-qm', 'base')
+
+    assert hook._root_of('git push origin HEAD', str(alpha / 'src')) == str(alpha.resolve())
+    assert hook._root_of('git push origin HEAD', str(beta / 'src')) == str(beta.resolve())
 
 
 def _git(repo, *args):

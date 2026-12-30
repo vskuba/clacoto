@@ -351,10 +351,14 @@ def config_channel_reset() -> None:
 
 
 def _config_channel_repo_discover(start: Path) -> tuple:
-    """The declaration file at or above the folder: derived variables plus explicit rows."""
-    from clacoto_tools.config_.config_root import config_root_package_boundary  # noqa: PLC0415
+    """The declaration file from the folder up to its project root: derived variables plus explicit rows.
+
+    The project root is the nearest `.clacoto/` or plugin manifest up to the git root, else
+    the git root; a stray declaration above this repository never declares the tree.
+    """
+    from clacoto_tools.config_.config_root import config_root_project  # noqa: PLC0415
     try:
-        stop = config_root_package_boundary(start, keep_clacoto_tools=False)
+        stop = config_root_project(start)['project_root']
     except Exception:                    # noqa: BLE001 — a failed root probe keeps the git boundary
         stop = None
     folder = start

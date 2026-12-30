@@ -997,13 +997,14 @@ def _clacoto_tests_synthetic_home(home) -> bool:
 
 
 def _clacoto_tests_main_root(cwd) -> Path:
-    """The package root in the git MAIN checkout of the launch directory — the stats subject.
+    """The project root in the git MAIN checkout of the launch directory — the stats subject.
 
-    Search: tests run repo main root, suite run worktree to main repo, plugin package main root.
+    Search: tests run repo main root, suite run worktree to main repo, plugin project main root.
     """
-    from clacoto_tools.config_.config_root import config_root_package_main  # noqa: PLC0415
+    from clacoto_tools.config_.config_root import config_root_project_main  # noqa: PLC0415
     try:
-        return config_root_package_main(cwd, keep_clacoto_tools=False)
+        root = config_root_project_main(cwd)
+        return root if root is not None else Path(cwd)
     except Exception:                    # noqa: BLE001 — a repo fact must not break the report
         return Path(cwd)
 

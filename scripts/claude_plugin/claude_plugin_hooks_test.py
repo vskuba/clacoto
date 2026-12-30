@@ -11,11 +11,13 @@ The home directory is replaced, `subprocess.run` is replaced: the tests install 
 run gits and do not touch the real `~/.claude`.
 """
 import json
+import subprocess
 import sys
 from pathlib import Path
 import pytest
 
 from claude_plugin import claude_plugin_hooks, claude_plugin_launcher
+from clacoto.clacoto.clacoto_git_test_helpers import _commit, _git, _real_repo
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -122,13 +124,45 @@ def test_python_order_option_wins(monkeypatch, tmp_path):
     assert claude_plugin_launcher.claude_plugin_launcher_python(tmp_path) == sys.executable
 
 
-def _fake_venv(path: Path) -> Path:
-    """An executable `python` under `path/bin`, standing for a venv."""
-    (path / 'bin').mkdir(parents=True)
-    one = path / 'bin' / 'python'
-    one.write_text('#!/bin/sh\n', encoding='utf-8')
-    one.chmod(0o755)
-    return one
+def test_launcher_bases_and_project_follow_project_ownership_on_real_checkouts(tmp_path):
+    """Nested pyproject does not steal the launcher's project; worktree and plugins answer their own root."""
+    repo = _real_repo(tmp_path, 'repo')
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (repo / 'backend' / 'src').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    venv_python = _fake_venv(repo / '.venv')
+    _commit(repo)
+
+    backend = repo / 'backend'
+    assert claude_plugin_launcher._launcher_bases(backend) == [backend, repo.resolve()]
+    assert claude_plugin_launcher.claude_plugin_launcher_project(str(backend)) == repo.resolve()
+    assert claude_plugin_launcher.claude_plugin_launcher_python(backend) == str(venv_python)
+
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    (worktree / 'backend' / 'src').mkdir(parents=True)
+    assert claude_plugin_launcher._launcher_bases(worktree / 'backend') == \
+        [worktree / 'backend', worktree.resolve()]
+    assert claude_plugin_launcher.claude_plugin_launcher_project(str(worktree / 'backend')) == \
+        worktree.resolve()
+
+    plugins = _real_repo(tmp_path, 'plugins')
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.clacoto').mkdir()
+    (alpha / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.claude-plugin').mkdir()
+    (beta / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    _commit(plugins)
+
+    assert claude_plugin_launcher._launcher_bases(alpha / 'src') ==         [alpha / 'src', alpha.resolve()]
+    assert claude_plugin_launcher.claude_plugin_launcher_project(str(alpha / 'src')) ==         alpha.resolve()
+    assert claude_plugin_launcher.claude_plugin_launcher_project(str(beta / 'src')) ==         beta.resolve()
 
 
 def test_whole_event_takes_the_plugin_environment_before_the_project_venv(monkeypatch, tmp_path):
@@ -172,6 +206,21 @@ def test_plugin_enabled_reads_enabled_plugins(tmp_path):
     (settings / 'settings.json').write_text(json.dumps(
         {'enabledPlugins': {'clacoto@clacoto@x': True}}), encoding='utf-8')
     assert claude_plugin_launcher.claude_plugin_launcher_plugin_enabled(tmp_path)
+
+
+
+
+
+
+
+
+def _fake_venv(path: Path) -> Path:
+    """An executable `python` under `path/bin`, standing for a venv."""
+    (path / 'bin').mkdir(parents=True)
+    one = path / 'bin' / 'python'
+    one.write_text('#!/bin/sh\n', encoding='utf-8')
+    one.chmod(0o755)
+    return one
 
 
 @pytest.fixture(autouse=True)

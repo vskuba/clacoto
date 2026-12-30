@@ -46,6 +46,8 @@ def note_book_load() -> int:
     assert grown[0]['level'] == DEPLOY_PRECHECK_STOP
     assert 'search_line debt grew 1 → 2' in grown[0]['what']
     assert 'note_book_load' in grown[0]['what']
+
+
 def test_debt_paid_down_passes(tmp_path, monkeypatch):
     """The ratchet is one-way: the change removes the offending function, the count
     shrinks — no finding; paying debt down is never held."""
@@ -63,6 +65,8 @@ def note_book_load() -> int:
 
     assert deploy_precheck_stopped(found) == 0
     assert [one for one in found if one['check'] == 'debt' and one['level']] == []
+
+
 def test_debt_moves_with_its_file(tmp_path, monkeypatch):
     """A file that came into the code dir brings its old debt: the move is no growth, a new fault is."""
     _debt_repo(tmp_path)
@@ -84,6 +88,8 @@ def test_debt_moves_with_its_file(tmp_path, monkeypatch):
                     + '\n\ndef note_book_load() -> int:\n    """Loads the book back."""\n    return 2\n',
                     encoding='utf-8')
     assert grown() == ['search_line debt grew 1 → 2: new src/note_book.py::note_book_load']
+
+
 def test_debt_without_a_visible_base_is_silent(tmp_path, monkeypatch):
     """No base ref (fresh clone, renamed branch) — a note, not a finding: the ratchet
     must never hold a deploy it cannot honestly measure."""
@@ -95,6 +101,47 @@ def test_debt_without_a_visible_base_is_silent(tmp_path, monkeypatch):
     assert deploy_precheck_stopped(found) == 0
     assert [one for one in found if one['check'] == 'debt'][0]['level'] == ''
     assert 'silent' in found[0]['what']
+
+
+def test_debt_repo_answers_nested_pyproject_worktree_and_plugins(tmp_path):
+    """The debt record's subject follows project ownership: repo, main checkout, plugin folder."""
+    repo = tmp_path / 'repo'
+    (repo / '.clacoto').mkdir(parents=True)
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (repo / 'backend' / 'src').mkdir(parents=True)
+    (repo / 'backend' / 'pyproject.toml').write_text('[project]\nname = "backend"\n', encoding='utf-8')
+    _git(repo, 'init', '-q')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'base')
+
+    assert debt_mod._debt_repo(repo / 'backend') == repo.resolve()
+    worktree = tmp_path / 'worktree'
+    _git(repo, 'worktree', 'add', '-q', '--detach', str(worktree))
+    assert debt_mod._debt_repo(worktree / 'backend') == repo.resolve()
+
+    plugins = tmp_path / 'plugins'
+    alpha = plugins / 'alpha'
+    (alpha / 'src').mkdir(parents=True)
+    (alpha / '.claude-plugin').mkdir()
+    (alpha / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "alpha", "version": "0.1.0"}\n', encoding='utf-8')
+    (alpha / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    beta = plugins / 'beta'
+    (beta / 'src').mkdir(parents=True)
+    (beta / '.clacoto').mkdir()
+    (beta / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (beta / 'pyproject.toml').write_text('[project]\nname = "beta"\n', encoding='utf-8')
+    _git(plugins, 'init', '-q')
+    _git(plugins, 'add', '-A')
+    _git(plugins, 'commit', '-q', '-m', 'base')
+
+    assert debt_mod._debt_repo(alpha / 'src') == alpha.resolve()
+    assert debt_mod._debt_repo(beta / 'src') == beta.resolve()
+    plugins_worktree = tmp_path / 'plugins-worktree'
+    _git(plugins, 'worktree', 'add', '-q', '--detach', str(plugins_worktree))
+    assert debt_mod._debt_repo(plugins_worktree / 'alpha' / 'src') == alpha.resolve()
+
+
 def _debt_repo(tmp_path, *, two_debts=False):
     """A git repo whose module carries one `search_line` debt in the base (two with the flag)."""
     (tmp_path / 'src').mkdir()
@@ -108,6 +155,8 @@ def _debt_repo(tmp_path, *, two_debts=False):
     _git(tmp_path, 'init', '-q')
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, 'commit', '-q', '-m', 'base')
+
+
 def _debt_knobs(monkeypatch, tmp_path, *, base: str) -> None:
     """Point the ratchet at the local branch and keep its cache inside the test tree."""
     monkeypatch.setattr(precheck_base, 'DEPLOY_PRECHECK_BASE', base)

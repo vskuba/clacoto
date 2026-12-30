@@ -10,9 +10,13 @@ Search: read environment variable from project, env registry and generated docs,
 registry of every variable the layer reads: exact names and `*` families, purpose, default,
 secret flag, owner, and the generated docs page. `config_local` loads the gitignored
 `<project>/.clacoto/.env` and builds its template. `config_root` resolves the layer root, the
-project root, and the main checkout of a worktree. `config_root_package`, `config_root_package_main` and `config_root_package_boundary` resolve
-a package root inside a multi-package repository (a plugin subfolder or a single package);
-checking callers fold `clacoto-tools` into the core root with `keep_clacoto_tools=False`.
+project root, and the main checkout of a worktree. `config_root_package` resolves the package
+root for release placement (a plugin subfolder or a single package) and keeps `clacoto-tools` as
+its own package member. `config_root_project` and `config_root_project_main` resolve the project
+folder for checking tools: the nearest ancestor carrying `.clacoto/` or
+`.claude-plugin/plugin.json` up to the git root, falling back to that git root; a
+`pyproject.toml` alone never makes a project. `config_root_project_main` maps a worktree to the
+main checkout while keeping a plugin subfolder.
 
 For `config_local_get`, precedence is the real environment, then the machine file
 `<project>/.clacoto/.env`, then the passed default, then the registry default. `config_get`
@@ -32,6 +36,8 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.config_.config_env --check clac
 
 `--docs` prints the generated registry page; `--check PATH` exits non-zero on drift. The
 registry is also checked by the precheck and read by `config_local` for its template.
+
+Synthetic repositories for these checks come from `git_test_helpers.py`.
 
 ## 3. How it works
 
@@ -72,9 +78,10 @@ the generated table.
 - An extension's variable that is missing: `--extensions` and `--repo PATH` show what was discovered.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          35ab7620
+page          3ae001b0
 config        b8127450
 config_env    b3ae8d57
 config_local  179ea72f
-config_root   b54e501f
+config_root   44f40214
+git_test_helpers 01572024  unverified
 -->

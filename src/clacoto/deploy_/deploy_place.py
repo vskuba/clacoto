@@ -13,8 +13,10 @@ import json
 import tomllib
 from pathlib import Path
 
-DEPLOY_PLACE_PYPROJECT = 'pyproject.toml'
-DEPLOY_PLACE_PLUGIN = '.claude-plugin/plugin.json'
+from clacoto_tools.config_.config_root import (CONFIG_ROOT_PACKAGE_PLUGIN,
+                                                CONFIG_ROOT_PACKAGE_PYPROJECT,
+                                                config_root_package)
+
 DEPLOY_PLACE_MARKETPLACE = '.claude-plugin/marketplace.json'
 
 
@@ -36,15 +38,7 @@ def deploy_place(root) -> dict:
     Returns:
         dict: `{'git_root', 'package_root', 'subdir', 'name', 'tag_prefix'}`.
     """
-    try:
-        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
-        place = config_root_package(root)
-    except ImportError:                  # an older universal layer keeps the local placement rule
-        path = Path(root).resolve()
-        git_root = _place_git_root(path)
-        package_root = _place_package_root(path, git_root)
-        place = {'git_root': git_root, 'package_root': package_root,
-                 'subdir': _place_subdir(git_root, package_root)}
+    place = config_root_package(root)
     git_root = Path(place['git_root'])
     package_root = Path(place['package_root'])
     subdir = place['subdir']
@@ -129,55 +123,19 @@ def deploy_place_git_relative(place, path) -> str:
     return f"{place['subdir']}/{text}"
 
 
-def _place_git_root(path: Path) -> Path:
-    """The git root around `path`, else `path` itself when git cannot answer."""
-    from clacoto_tools.config_.config_root import config_root_git  # noqa: PLC0415
-    answer = config_root_git(str(path), 'rev-parse', '--show-toplevel')
-    return Path(answer).resolve() if answer else path
-
-
-def _place_has_package(path: Path) -> bool:
-    """Whether `path` carries the packaging or plugin manifest marker."""
-    return (path / DEPLOY_PLACE_PYPROJECT).is_file() or (path / DEPLOY_PLACE_PLUGIN).is_file()
-
-
-def _place_package_root(path: Path, git_root: Path) -> Path:
-    """The nearest package root between `path` and the git root, else `path`."""
-    if _place_has_package(path):
-        return path
-    candidate = path
-    while candidate != git_root and candidate.parent != candidate:
-        candidate = candidate.parent
-        if _place_has_package(candidate):
-            return candidate
-    if _place_has_package(git_root):
-        return git_root
-    return path
-
-
-def _place_subdir(git_root: Path, package_root: Path) -> str:
-    """The package root relative to the git root, '' when they are the same folder."""
-    try:
-        relative = package_root.relative_to(git_root)
-    except ValueError:
-        return ''
-    text = relative.as_posix()
-    return '' if text == '.' else text
-
-
 def _place_name(package_root: Path, subdir: str) -> str:
     """The package name: folder at the git root; project, plugin, folder in a subfolder."""
     if not subdir:
         return package_root.name
     try:
-        data = tomllib.loads((package_root / DEPLOY_PLACE_PYPROJECT).read_text(encoding='utf-8'))
+        data = tomllib.loads((package_root / CONFIG_ROOT_PACKAGE_PYPROJECT).read_text(encoding='utf-8'))
         name = str((data.get('project') or {}).get('name') or '').strip()
         if name:
             return name
     except (OSError, ValueError):
         pass
     try:
-        data = json.loads((package_root / DEPLOY_PLACE_PLUGIN).read_text(encoding='utf-8'))
+        data = json.loads((package_root / CONFIG_ROOT_PACKAGE_PLUGIN).read_text(encoding='utf-8'))
         name = str((data if isinstance(data, dict) else {}).get('name') or '').strip()
         if name:
             return name

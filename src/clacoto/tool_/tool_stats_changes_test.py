@@ -181,6 +181,8 @@ def test_repo_column_uses_the_plugin_package_name(tmp_path, monkeypatch):
     plugin = repo / 'alpha'
     file = plugin / 'src/pkg/tool.py'
     file.parent.mkdir(parents=True)
+    (plugin / '.clacoto').mkdir()
+    (plugin / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
     (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
     _commit(repo, 'add plugin tool', [('w', 'alpha/src/pkg/tool.py', 'def tool():\n    pass\n')],
             NOW - 2 * 86400)
@@ -190,6 +192,50 @@ def test_repo_column_uses_the_plugin_package_name(tmp_path, monkeypatch):
     tool_stats_changes_collect(store, SINCE, NOW)
 
     assert store['alpha.tool']['repo'] == 'alpha'
+
+
+def test_repo_column_ignores_nested_pyproject_and_names_plugins(tmp_path, monkeypatch):
+    """Nested pyproject never wins; the ordinary project and both plugin marker shapes get their names."""
+    repo = _repo(tmp_path)
+    (repo / '.clacoto').mkdir()
+    (repo / '.clacoto' / 'env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    file = repo / 'backend/src/pkg/tool.py'
+    _commit(repo, 'add backend tool',
+            [('w', 'backend/src/pkg/tool.py', 'def tool():\n    pass\n')], NOW - 2 * 86400)
+    _fake_paths({'backend.tool': file}, monkeypatch)
+    store = {'backend.tool': {'origin': 'plugin', 'run_first': NOW - 2 * 86400}}
+    tool_stats_changes_collect(store, SINCE, NOW)
+    assert store['backend.tool']['repo'] == 'repo'
+
+    worktree = tmp_path / 'worktree'
+    subprocess.run(['git', '-C', str(repo), 'worktree', 'add', '-q', '--detach', str(worktree)],
+                   check=True)
+    worktree_file = worktree / 'backend/src/pkg/tool.py'
+    _fake_paths({'backend_wt.tool': worktree_file}, monkeypatch)
+    store = {'backend_wt.tool': {'origin': 'plugin', 'run_first': NOW - 2 * 86400}}
+    tool_stats_changes_collect(store, SINCE, NOW)
+    assert store['backend_wt.tool']['repo'] == worktree.name
+
+    plugins = tmp_path / 'plugins'
+    (plugins / 'alpha/src/pkg').mkdir(parents=True)
+    (plugins / 'alpha/.clacoto').mkdir()
+    (plugins / 'alpha/.clacoto/env.json').write_text('{"vars": []}\n', encoding='utf-8')
+    (plugins / 'beta/src/pkg').mkdir(parents=True)
+    (plugins / 'beta/.claude-plugin').mkdir()
+    (plugins / 'beta/.claude-plugin/plugin.json').write_text(
+        '{"name": "beta", "version": "0.1.0"}\n', encoding='utf-8')
+    subprocess.run(['git', 'init', '-q'], cwd=str(plugins), check=True)
+    _commit(plugins, 'add plugins', [
+        ('w', 'alpha/src/pkg/tool.py', 'def tool():\n    pass\n'),
+        ('w', 'beta/src/pkg/tool.py', 'def tool():\n    pass\n'),
+    ], NOW - 2 * 86400)
+    _fake_paths({'alpha.tool': plugins / 'alpha/src/pkg/tool.py',
+                 'beta.tool': plugins / 'beta/src/pkg/tool.py'}, monkeypatch)
+    store = {'alpha.tool': {'origin': 'plugin', 'run_first': NOW - 2 * 86400},
+             'beta.tool': {'origin': 'plugin', 'run_first': NOW - 2 * 86400}}
+    tool_stats_changes_collect(store, SINCE, NOW)
+    assert store['alpha.tool']['repo'] == 'alpha'
+    assert store['beta.tool']['repo'] == 'beta'
 
 
 def _repo(tmp_path):

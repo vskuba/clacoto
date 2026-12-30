@@ -435,8 +435,8 @@ def _root_of(text: str, cwd) -> str:
     if not top:
         return top
     try:
-        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
-        return str(Path(config_root_package(here, git_root=top, keep_clacoto_tools=False)['package_root']))
+        from clacoto_tools.config_.config_root import config_root_project  # noqa: PLC0415
+        return str(Path(config_root_project(here, git_root=top)['project_root']))
     except Exception:                    # noqa: BLE001 — the hook must not break on a missing layer
         return top
 

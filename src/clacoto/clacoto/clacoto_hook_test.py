@@ -1758,7 +1758,10 @@ def _live(tmp_path, target, payload, env=None):
     dist.mkdir(parents=True, exist_ok=True)
     (dist / 'entry_points.txt').write_text(
         '[clacoto.hooks]\nclacoto = clacoto.hook_.hook:HOOKS\n', encoding='utf-8')
-    full = {'HOME': str(home), 'PATH': '/usr/bin:/bin', 'PYTHONPATH': str(tmp_path / 'dist'),
+    # The checkout's universal layer comes before the installed one: this is the layer
+    # under test, while the dist stub only adds the missing hook entry point.
+    full = {'HOME': str(home), 'PATH': '/usr/bin:/bin',
+            'PYTHONPATH': os.pathsep.join((str(ROOT / 'clacoto-tools'), str(tmp_path / 'dist'))),
             'CLAUDE_PLUGIN_OPTION_PYTHON': sys.executable, 'TMPDIR': str(tmp_path),
             # a test route, not a person's prompt: the stats self-refresh must not spawn a detached
             # child here (the env is cleared of the pytest/probe marks the tick otherwise reads).

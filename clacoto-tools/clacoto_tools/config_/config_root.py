@@ -291,14 +291,15 @@ def config_root_main_root(root=None) -> Path:
     return path.parent if path.name == '.git' else base
 
 
-# The files that mark one package root inside a git repository: a Python package or a plugin.
+# The files that mark one package root inside a git repository for release placement:
+# a Python package or a plugin.
 CONFIG_ROOT_PACKAGE_PYPROJECT = 'pyproject.toml'
 CONFIG_ROOT_PACKAGE_PLUGIN = '.claude-plugin/plugin.json'
 CONFIG_ROOT_PACKAGE_MARKERS = (CONFIG_ROOT_PACKAGE_PYPROJECT, CONFIG_ROOT_PACKAGE_PLUGIN)
 
 
-def config_root_package(path, git_root=None, *, keep_clacoto_tools=True) -> dict:
-    """The git root, package root and package subdirectory holding `path`.
+def config_root_package(path, git_root=None) -> dict:
+    """The git root, package root and package subdirectory holding `path` for release placement.
 
     Search: package root in repository, plugin subfolder root, git root and package root,
     nearest package marker, multi-plugin repository.
@@ -308,14 +309,12 @@ def config_root_package(path, git_root=None, *, keep_clacoto_tools=True) -> dict
     to it when no marker stands between the path and that root. `git_root` may be
     supplied by a caller that already asked git, saving the repeated call. Outside
     git the nearest package marker is the root; with no marker the directory is its
-    own root. A file is judged by its parent folder.
+    own root. A file is judged by its parent folder. This is release placement: the
+    `clacoto-tools` member keeps its own package root for its tag prefix.
 
     Args:
         path: a directory or file inside the package, or the package root itself.
         git_root: an already resolved git root; empty — ask git through the path.
-        keep_clacoto_tools: false folds `clacoto-tools` into its core repository
-            root (the checking tools' historical scope); true lets the universal
-            member keep its own package root (release placement).
 
     Returns:
         dict: `{'git_root', 'package_root', 'subdir'}` with resolved paths and the
@@ -324,7 +323,9 @@ def config_root_package(path, git_root=None, *, keep_clacoto_tools=True) -> dict
     path = Path(path).resolve()
     if path.is_file():
         path = path.parent
-    if git_root is None:
+    if git_root:
+        base = Path(git_root).resolve()
+    else:
         answer = config_root_git(str(path), 'rev-parse', '--show-toplevel')
         if answer:
             base = Path(answer).resolve()
@@ -337,18 +338,12 @@ def config_root_package(path, git_root=None, *, keep_clacoto_tools=True) -> dict
             else:
                 marker_root = None
                 for one in (path, *path.parents):
-                    candidate = one
-                    if (not keep_clacoto_tools and candidate.name == 'clacoto-tools'
-                            and (candidate.parent / CONFIG_ROOT_PACKAGE_PYPROJECT).is_file()):
-                        candidate = candidate.parent
-                    if any((candidate / marker).is_file() for marker in CONFIG_ROOT_PACKAGE_MARKERS):
-                        marker_root = candidate
+                    if any((one / marker).is_file() for marker in CONFIG_ROOT_PACKAGE_MARKERS):
+                        marker_root = one
                         break
                 if marker_root is not None:
                     base = marker_root
-    else:
-        base = Path(git_root).resolve()
-    package = _config_root_package_root(path, base, keep_clacoto_tools)
+    package = _config_root_package_root(path, base)
     try:
         relative = package.relative_to(base).as_posix()
     except ValueError:
@@ -357,35 +352,71 @@ def config_root_package(path, git_root=None, *, keep_clacoto_tools=True) -> dict
             'subdir': '' if relative == '.' else relative}
 
 
-def config_root_package_boundary(path, *, keep_clacoto_tools=True):
-    """The package-root stop for a declaration walk; None when no package marker exists.
+def config_root_project(path, git_root=None) -> dict:
+    """The git root and the project root whose folder `path` belongs to.
 
-    Search: declaration walk boundary, package root stop, plugin folder boundary.
+    Search: project root inside repository, project folder boundary, plugin package root,
+    nearest .clacoto marker, git root fallback.
 
-    A walk from `path` upward may stop at this package root when a package owns its
-    own declarations; a plain git checkout without a packaging marker keeps the old
-    `.git` boundary and answers None here.
+    A project root is the nearest ancestor carrying `.claude-plugin/plugin.json` or its
+    own `.clacoto/` folder; the search stops at the git root and falls back to it when no
+    marker stands between the path and that root. A `pyproject.toml` alone never makes a
+    project. `git_root` may be supplied by a caller that already asked git, saving the
+    repeated call. Outside git no project is claimed: `git_root` and `project_root` are
+    `None` and callers keep their git-less fallback. A `.clacoto/` in the home directory
+    or above the git root is never considered.
+
+    Args:
+        path: a directory or file inside the project, or the project root itself.
+        git_root: an already resolved git root; empty — ask git through the path.
+
+    Returns:
+        dict: `{'git_root', 'project_root', 'subdir'}` with resolved paths and the
+        project-relative directory as a POSIX string (`''` at the git root), or both
+        roots `None` outside git.
     """
-    place = config_root_package(path, keep_clacoto_tools=keep_clacoto_tools)
-    package = Path(place['package_root'])
-    if any((package / marker).is_file() for marker in CONFIG_ROOT_PACKAGE_MARKERS):
-        return package
-    return None
+    path = Path(path).resolve()
+    if path.is_file():
+        path = path.parent
+    base = None
+    if git_root:
+        base = Path(git_root).resolve()
+    else:
+        answer = config_root_git(str(path), 'rev-parse', '--show-toplevel')
+        if answer:
+            base = Path(answer).resolve()
+        else:
+            for one in (path, *path.parents):
+                if (one / '.git').exists():
+                    base = one
+                    break
+    if base is None:
+        return {'git_root': None, 'project_root': None, 'subdir': ''}
+    project = _config_root_project_root(path, base)
+    try:
+        relative = project.relative_to(base).as_posix()
+    except ValueError:
+        relative = ''
+    return {'git_root': base, 'project_root': project,
+            'subdir': '' if relative == '.' else relative}
 
 
-def config_root_package_main(path, *, keep_clacoto_tools=True) -> Path:
-    """The package root in the MAIN checkout for `path` — a worktree keeps its package subdirectory.
+def config_root_project_main(path) -> Path | None:
+    """The project root in the MAIN checkout for `path` — a worktree keeps its project subdirectory.
 
-    Search: main checkout package root, plugin package in a worktree, git main package folder.
+    Search: main checkout project root, plugin package in a worktree, project folder in main checkout.
 
-    The package root is resolved in the current checkout, then the git root is moved
-    to its main checkout (`config_root_main_root`) and the package subdirectory is
-    applied there. A package at the git root resolves to the main checkout root; a
-    plugin package in a multi-plugin repository keeps its own folder under the main
-    repository. Outside git the package root itself answers.
+    The project root is resolved in the current checkout, then the git root is moved to its
+    main checkout (`config_root_main_root`) and the project subdirectory is applied there.
+    A project at the git root resolves to the main checkout root; a plugin package in a
+    multi-plugin repository keeps its own folder under the main repository. Outside git
+    no project is claimed — `None`, so callers keep their git-less answer.
     """
-    place = config_root_package(path, keep_clacoto_tools=keep_clacoto_tools)
-    git_root = Path(place['git_root'])
+    place = config_root_project(path)
+    git_root = place['git_root']
+    if git_root is None:
+        return None
+    git_root = Path(git_root)
     try:
         main_root = config_root_main_root(git_root)
     except Exception:                    # noqa: BLE001 — a repo fact must not break callers
@@ -639,21 +670,27 @@ def _project_root_by_place() -> Path:
     return config_root_of_checkout(checkout)
 
 
-def _config_root_package_root(path: Path, git_root: Path,
-                              keep_clacoto_tools: bool = True) -> Path:
+def _config_root_package_root(path: Path, git_root: Path) -> Path:
     """The nearest package marker from `path` up to `git_root`, else the git root."""
     if not (path == git_root or git_root in path.parents):
         return git_root
     candidate = path
     while True:
-        # The checking tools fold clacoto-tools into the core repository root
-        # (its docs, stats and hooks belong to the core checkout); release placement
-        # keeps it as a package member with its own tag prefix.
-        if (not keep_clacoto_tools and candidate.name == 'clacoto-tools'
-                and (candidate.parent / CONFIG_ROOT_PACKAGE_PYPROJECT).is_file()):
-            candidate = candidate.parent
-            continue
         if any((candidate / one).is_file() for one in CONFIG_ROOT_PACKAGE_MARKERS):
+            return candidate
+        if candidate == git_root or candidate.parent == candidate:
+            return git_root
+        candidate = candidate.parent
+
+
+def _config_root_project_root(path: Path, git_root: Path) -> Path:
+    """The nearest project marker from `path` up to `git_root`, else the git root."""
+    if not (path == git_root or git_root in path.parents):
+        return git_root
+    candidate = path
+    while True:
+        if ((candidate / CONFIG_ROOT_PACKAGE_PLUGIN).is_file()
+                or (candidate / CLACOTO_DIR).is_dir()):
             return candidate
         if candidate == git_root or candidate.parent == candidate:
             return git_root
