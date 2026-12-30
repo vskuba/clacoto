@@ -1,4 +1,7 @@
-"""Step 3 tests: plugin identity, marketplace source, staleness and release tag discovery."""
+"""Step 3 tests: plugin identity, marketplace source, staleness and release tag discovery.
+Search: place plugin tests, marketplace source subdirectory, installed plugin staleness.
+Documentation: deploy_place
+"""
 
 import json
 import os

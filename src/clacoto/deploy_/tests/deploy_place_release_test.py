@@ -1,4 +1,7 @@
-"""Step 2 tests: metadata, versions and tags of a plugin in a repository subfolder."""
+"""Step 2 tests: metadata, versions and tags of a plugin in a repository subfolder.
+Search: place release tests, package version bump, prefixed plugin tag.
+Documentation: deploy_place
+"""
 
 import json
 import re

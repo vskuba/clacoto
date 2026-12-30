@@ -1,4 +1,7 @@
-"""Step 4 tests: release rows, stamp, installed plugin rows and pin addresses."""
+"""Step 4 tests: release rows, stamp, installed plugin rows and pin addresses.
+Search: place ship tests, release row subdirectory, install URL subdirectory.
+Documentation: deploy_place
+"""
 
 import json
 

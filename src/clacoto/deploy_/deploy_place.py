@@ -7,7 +7,7 @@ A single plugin repository keeps the package at the git root: its subdirectory i
 its tag prefix is empty and every rule sees the old shape. A repository carrying several
 plugins has one package root per plugin, and every deploy rule must tell the two roots
 apart without computing the subdirectory on its own.
-Documentation: deploy_integrate
+Documentation: deploy_place
 """
 import json
 import tomllib
@@ -31,8 +31,9 @@ def deploy_place(root) -> dict:
     git root holding such a marker is tried through the ancestors. A plain directory
     without git is its own root. `tag_prefix` is empty for a package at the git root,
     preserving the plain `v` tag and the core/clacoto-tools rules, and `<name>-` for a
-    package in a subdirectory. The name is the pyproject project name, then the plugin
-    manifest name, then the folder name.
+    package in a subdirectory. At the git root the name is the checkout folder name, so
+    branch, worktree and log names stay as before; in a subdirectory the name is the
+    pyproject project name, then the plugin manifest name, then the folder name.
 
     Returns:
         dict: `{'git_root', 'package_root', 'subdir', 'name', 'tag_prefix'}`.

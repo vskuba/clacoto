@@ -1,7 +1,7 @@
 """Shared synthetic multi-plugin git repositories for the deploy_place test family.
 
 Search: multi plugin synthetic repository, alpha beta plugins fixture, package subfolder repo.
-Documentation: deploy_integrate
+Documentation: deploy_place
 """
 import json
 import subprocess

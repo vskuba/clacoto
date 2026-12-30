@@ -1,4 +1,7 @@
-"""Step 6 rehearsal: one synthetic multi-plugin repository lands a single plugin end to end."""
+"""Step 6 rehearsal: one synthetic multi-plugin repository lands a single plugin end to end.
+Search: place rehearsal test, single plugin landing, alpha beta repository.
+Documentation: deploy_place
+"""
 
 import json
 import os

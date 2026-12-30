@@ -1,4 +1,7 @@
-"""Step 7 tests: ship status and release check resolve a plugin package root."""
+"""Step 7 tests: ship status and release check resolve a plugin package root.
+Search: place audit tests, ship status package root, release check package root.
+Documentation: deploy_place
+"""
 
 import json
 

@@ -1,4 +1,7 @@
-"""Tests for landing, checking and baseland work when a plugin lives in a repository subfolder."""
+"""Tests for landing, checking and baseland work when a plugin lives in a repository subfolder.
+Search: place landing tests, subfolder clean copy, foreign plugin refusal.
+Documentation: deploy_place
+"""
 
 import os
 import subprocess

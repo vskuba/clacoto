@@ -1,4 +1,7 @@
-"""Tests for telling the git root and a package root apart in a multi-plugin repository."""
+"""Tests for telling the git root and a package root apart in a multi-plugin repository.
+Search: package place tests, root folder name test, synthetic alpha beta checkout.
+Documentation: deploy_place
+"""
 from pathlib import Path
 
 import pytest
