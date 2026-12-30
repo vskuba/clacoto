@@ -41,6 +41,7 @@ from clacoto.deploy_.deploy_integrate import (
     deploy_integrate_profile,
 )
 from clacoto.deploy_.deploy_plugin import deploy_plugin_installed_info
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.deploy_.deploy_precheck import deploy_precheck
 from clacoto.deploy_.deploy_lekalo14 import (deploy_lekalo14_command, deploy_lekalo14_lock,
                                               deploy_lekalo14_lock_keep)
@@ -529,10 +530,20 @@ def _ship_push_fail(res, started, message, reason, tail=''):
 
 
 def _ship_local_release_tags(main, head):
-    """The local release tags on `head`, sorted; empty when git names none."""
+    """The local release tags on `head`, sorted; empty when git names none.
+
+    A package in a git subdirectory only picks its own `<package>-vX.Y.Z` tags; the root
+    package keeps the plain `v` and `clacoto-v`/`clacoto-tools-v` shapes.
+    """
     text = git_command_ask(main, 'tag', '--points-at', head)
-    return sorted(one for one in str(text or '').splitlines()
-                  if DEPLOY_SHIP_RELEASE_TAG.fullmatch(one))
+    place = deploy_place(main)
+    tags = [one for one in str(text or '').splitlines()]
+    if place['subdir']:
+        prefix = place['tag_prefix']
+        return sorted(one for one in tags
+                      if one.startswith(prefix)
+                      and DEPLOY_SHIP_RELEASE_TAG.fullmatch(one[len(prefix):]))
+    return sorted(one for one in tags if DEPLOY_SHIP_RELEASE_TAG.fullmatch(one))
 
 
 def _ship_remote_tag_targets(main, remote_name, log):

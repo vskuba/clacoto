@@ -6,7 +6,11 @@ Documentation: pipeline
 import os
 import shlex
 from clacoto.deploy_ import deploy_ship_release
-from clacoto.deploy_.deploy_plugin import deploy_plugin_identity, deploy_plugin_installed_info
+from clacoto.deploy_.deploy_plugin import (
+    _deploy_plugin_git_head,
+    deploy_plugin_identity,
+    deploy_plugin_installed_info,
+)
 from clacoto.deploy_.deploy_plugin_cache import deploy_plugin_cache_sweep
 from clacoto.deploy_.deploy_command import (
     deploy_command_run,
@@ -57,8 +61,10 @@ def _ship_publish_step(run):
             run, 'not_installed',
             info['error'] or f'{key} is not installed under {info["home"]}')
     target = info['commit']
-    if target and target == run.head:
-        _ship_publish_skip(run, 'already_installed', f'{key} installed at {run.head[:12]}')
+    current = _ship_publish_current(main, run.head)
+    if target and target in current:
+        at = target if target == run.head else _ship_publish_package_head(main, run.head)
+        _ship_publish_skip(run, 'already_installed', f'{key} installed at {at[:12]}')
     if not target and info['version'] and info['version'] == identity['version']:
         _ship_publish_skip(
             run, 'already_installed', f'{key} installed at version {info["version"]}')
@@ -90,7 +96,7 @@ def _ship_publish_step(run):
         _ship_publish_stop(
             run, f'{key} is not installed after the update', 'plugin_verify_failed')
     if after['commit']:
-        if after['commit'] != run.head:
+        if after['commit'] not in current:
             _ship_publish_stop(
                 run, f'{key} installed commit {after["commit"][:12]} != local default '
                 f'{run.head[:12]} after update', 'plugin_stale')
@@ -111,3 +117,21 @@ def _ship_publish_step(run):
                    'move them to the trash by hand: cct deploy_.deploy_plugin_cache --apply')
     deploy_ship_release._ship_after_mark(run.data_dir, run.payload, 'publish')
     return detail
+
+
+def _ship_publish_current(main, head):
+    """The commits that make this package current: the landed default and its last package change."""
+    current = {head} if head else set()
+    package_head = _ship_publish_package_head(main, head)
+    if package_head:
+        current.add(package_head)
+    return current
+
+
+def _ship_publish_package_head(main, fallback=''):
+    """The last commit touching the package subfolder or root marketplace, else `fallback`."""
+    try:
+        found = _deploy_plugin_git_head(main)
+    except Exception:  # noqa: BLE001 — a git answer failure falls back to the landed commit
+        found = None
+    return found or fallback

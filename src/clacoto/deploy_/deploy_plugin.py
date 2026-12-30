@@ -27,6 +27,11 @@ import tomllib
 from pathlib import Path
 
 from clacoto.code_.code_lint import code_lint_hook_command_tokens
+from clacoto.deploy_.deploy_place import (
+    deploy_place,
+    deploy_place_changed,
+    deploy_place_marketplace,
+)
 
 DEPLOY_PLUGIN_CHECK = 'plugin'
 DEPLOY_PLUGIN_STOP = 'stop'
@@ -109,16 +114,14 @@ def deploy_plugin_installed_stale(base, claude_home=None):
     if not isinstance(entries, list):
         return [_deploy_plugin_look(key, 'installed entries are not a list — check the registry by hand')]
 
-    head = _deploy_plugin_git(base, 'rev-parse', 'HEAD')
-    head = head.strip() if head else None
+    head = _deploy_plugin_git_head(base)
     if head is None:
         return [_deploy_plugin_note(f'{base.name} has no git HEAD — installed-copy staleness not checked')]
 
     upstream = None
     for ref in DEPLOY_PLUGIN_UPSTREAM_REFS:
-        upstream = _deploy_plugin_git(base, 'rev-parse', '--verify', ref)
+        upstream = _deploy_plugin_git_upstream_head(base, ref)
         if upstream:
-            upstream = upstream.strip()
             break
 
     findings = []
@@ -278,7 +281,19 @@ def _deploy_plugin_marketplace_check(base, name):
     root_served = any(isinstance(entry, dict) and _deploy_plugin_is_root_source(entry.get('source'))
                       for entry in plugins)
     if name in names:
-        return []
+        place = deploy_place(base)
+        if not place['subdir']:
+            return []
+        found = [entry for entry in plugins if isinstance(entry, dict)
+                 and str(entry.get('name') or '') == name]
+        if any(_deploy_plugin_source_matches(entry.get('source'), place['subdir'])
+               for entry in found):
+            return []
+        sources = sorted({str(one.get('source')) for one in found})
+        return [_deploy_plugin_stop(
+            _deploy_plugin_rel(base, marketplace_json),
+            f'marketplace entry `{name}` points at {sources or "nothing"}, not at '
+            f'./{place["subdir"]}')]
     if root_served:
         return [_deploy_plugin_stop(_deploy_plugin_rel(base, marketplace_json),
                                     f'marketplace serves the plugin root but never under the name `{name}` '
@@ -432,6 +447,7 @@ def _deploy_plugin_version_check(base, version, changed, upstream_version):
         changed = _deploy_plugin_git_changed(base)
     if changed is None:
         return []                            # no git — the bump cannot be compared, stay quiet
+    changed = deploy_place_changed(base, changed)
     if upstream_version is None:
         upstream_version = _deploy_plugin_git_upstream_version(base)
     if upstream_version is None:
@@ -503,6 +519,12 @@ def _deploy_plugin_is_root_source(source):
     return source in (None, '', '.', './')
 
 
+def _deploy_plugin_source_matches(source, subdir):
+    """Whether a marketplace source points at the package subdirectory `subdir`."""
+    text = str(source or '').strip().replace('\\', '/').rstrip('/')
+    return text in (subdir, f'./{subdir}')
+
+
 def _deploy_plugin_marketplace_name(base):
     """The marketplace name this repo declares, or `None` when no marketplace manifest exists."""
     marketplace_json = _deploy_plugin_marketplace_file(base)
@@ -514,11 +536,8 @@ def _deploy_plugin_marketplace_name(base):
 
 
 def _deploy_plugin_marketplace_file(base):
-    """The marketplace manifest: `.claude-plugin/marketplace.json` first, the repo root second."""
-    for candidate in (base / '.claude-plugin' / 'marketplace.json', base / 'marketplace.json'):
-        if candidate.is_file():
-            return candidate
-    return None
+    """The marketplace manifest: the package's, then the git root's, then the legacy root file."""
+    return deploy_place_marketplace(base)
 
 
 def _deploy_plugin_git(base, *args):
@@ -536,10 +555,53 @@ def _deploy_plugin_is_ancestor(base, candidate, other):
     return answer is not None
 
 
+def _deploy_plugin_git_head(base):
+    """The latest commit that changed the package (or the root marketplace), else HEAD."""
+    place = deploy_place(base)
+    if not place['subdir']:
+        out = _deploy_plugin_git(base, 'rev-parse', 'HEAD')
+        return out.strip() if out else None
+    paths = _deploy_plugin_place_paths(place)
+    out = _deploy_plugin_git(place['git_root'], 'log', '-1', '--format=%H', '--', *paths)
+    if out and out.strip():
+        return out.strip()
+    out = _deploy_plugin_git(base, 'rev-parse', 'HEAD')
+    return out.strip() if out else None
+
+
+def _deploy_plugin_git_upstream_head(base, ref):
+    """The latest commit touching the package on `ref`, else the ref's own commit."""
+    place = deploy_place(base)
+    paths = _deploy_plugin_place_paths(place)
+    if place['subdir']:
+        out = _deploy_plugin_git(place['git_root'], 'log', '-1', '--format=%H', ref, '--', *paths)
+        if out and out.strip():
+            return out.strip()
+    out = _deploy_plugin_git(base, 'rev-parse', '--verify', ref)
+    return out.strip() if out and out.strip() else None
+
+
+def _deploy_plugin_place_paths(place):
+    """The pathspecs whose commits count for a package: its subdir and root marketplace."""
+    paths = [place['subdir']] if place['subdir'] else []
+    marketplace = deploy_place_marketplace(place)
+    if marketplace is not None:
+        root = Path(place['git_root'])
+        package = Path(place['package_root'])
+        try:
+            relative = marketplace.resolve().relative_to(root.resolve())
+            if place['subdir'] and not marketplace.resolve().is_relative_to(package.resolve()):
+                paths.append(relative.as_posix())
+        except (ValueError, OSError):
+            pass
+    return paths
+
+
 def _deploy_plugin_git_changed(base):
     """Every file changed since upstream plus the working tree; `None` when git cannot answer at all."""
     changed = set()
     answered = False
+    place = deploy_place(base)
     for upstream in DEPLOY_PLUGIN_UPSTREAM_REFS:
         out = _deploy_plugin_git(base, 'diff', '--name-only', f'{upstream}...HEAD')
         if out is not None:
@@ -551,13 +613,15 @@ def _deploy_plugin_git_changed(base):
         if out is not None:
             answered = True
             changed.update(line for line in out.splitlines() if line.strip())
-    return changed if answered else None
+    return deploy_place_changed(place, changed) if answered else None
 
 
 def _deploy_plugin_git_upstream_version(base):
     """The `version` the upstream manifest declares; `None` when upstream has no manifest or no version."""
+    place = deploy_place(base)
+    manifest = (f"{place['subdir']}/" if place['subdir'] else '') + '.claude-plugin/plugin.json'
     for ref in DEPLOY_PLUGIN_UPSTREAM_REFS:
-        out = _deploy_plugin_git(base, 'show', f'{ref}:.claude-plugin/plugin.json')
+        out = _deploy_plugin_git(base, 'show', f'{ref}:{manifest}')
         if out is None:
             continue
         try:
@@ -572,11 +636,19 @@ def _deploy_plugin_git_upstream_version(base):
 
 
 def _deploy_plugin_rel(base, path):
-    """The repo-relative path of a file, for the `where` of a finding."""
+    """The package-relative path of a file (git-relative outside it) for a finding."""
+    place = deploy_place(base)
     try:
-        return str(Path(path).resolve().relative_to(Path(base).resolve()))
+        resolved = Path(path).resolve()
+        package = Path(place['package_root']).resolve()
+        if resolved.is_relative_to(package):
+            return str(resolved.relative_to(package))
+        root = Path(place['git_root']).resolve()
+        if resolved.is_relative_to(root):
+            return str(resolved.relative_to(root))
     except (ValueError, OSError):
-        return str(path)
+        pass
+    return str(path)
 
 
 def _deploy_plugin_read_json(path):
