@@ -700,6 +700,44 @@ def test_installed_layout_finds_core_universal_and_plugin_from_full_checkouts(tm
     assert plugin_meta['changed'] == {'kind': 'improved', 'at': int(NOW - 2 * 86400)}
 
 
+def test_roster_only_installed_copy_needs_its_own_git_to_join_the_list(tmp_path, monkeypatch):
+    """A never-run module in a git-less install copy does not join the item map just because a
+    matched full checkout has window events for it: window fields enrich listed (run) rows only,
+    a date never adds a row. The full checkout is still found by package name for run rows."""
+    root = tmp_path / 'layout'
+    core = root / 'core-repo'
+    (core / 'src' / 'clacoto' / 'tool_').mkdir(parents=True)
+    _write_pyproject(core, 'clacoto')
+    subprocess.run(['git', 'init', '-q'], cwd=str(core), check=True)
+    _commit(core, 'add unused', [('w', 'src/clacoto/tool_/unused.py',
+                                  'def a():\n    pass\n')], NOW - 2 * 86400)
+    market = root / 'addon-repo'
+    market.mkdir()
+    subprocess.run(['git', 'init', '-q'], cwd=str(market), check=True)
+    (market / 'marker.txt').write_text('x\n', encoding='utf-8')
+    _commit(market, 'init market', [('w', 'marker.txt', 'x\n')], NOW - 10 * 86400)
+    site = root / 'venv' / 'lib' / 'python3.11' / 'site-packages'
+    installed = site / 'clacoto' / 'tool_' / 'unused.py'
+    installed.parent.mkdir(parents=True)
+    installed.write_text('def a():\n    pass\n', encoding='utf-8')
+    claude = root / 'claude'
+    (claude / 'plugins').mkdir(parents=True)
+    (claude / 'plugins' / 'known_marketplaces.json').write_text(json.dumps({
+        'addon': {'source': {'source': 'directory', 'path': str(market)}}}), encoding='utf-8')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        lambda *args, **kwargs: '')
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots', lambda: [])
+    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list', lambda: [])
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout',
+                        lambda path=None: None)
+    store = {}
+    tool_stats_changes_collect(store, SINCE, NOW,
+                               roster=[('clacoto.tool_.unused', installed, 'layer')],
+                               ledger_path=tmp_path / 'dates.json')
+    assert 'clacoto.tool_.unused' not in store
+
+
 def test_shallow_clone_installed_copy_uses_the_matching_full_checkout(tmp_path, monkeypatch):
     """A tool file inside a shallow clone takes history and window fields from the full sibling."""
     root = tmp_path / 'layout'
