@@ -932,55 +932,6 @@ def test_universal_setting_children_are_candidate_roots(tmp_path, monkeypatch):
         and meta['changed']['at'] == int(NOW - 1 * 86400)
 
 
-def _isolate_sibling_core(tmp_path, monkeypatch):
-    core = tmp_path / 'core'
-    core.mkdir()
-    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_main_root',
-                        lambda root=None: core)
-    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
-                        lambda *args, **kwargs: '')
-    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots',
-                        lambda: [])
-    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list',
-                        lambda: [])
-    return core
-
-
-def _write_pyproject(folder, name):
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / 'pyproject.toml').write_text(
-        f'[project]\nname = "{name}"\nversion = "0.1.0"\n', encoding='utf-8')
-
-
-def _repo(tmp_path):
-    repo = tmp_path / 'repo'
-    (repo / 'src').mkdir(parents=True)
-    subprocess.run(['git', 'init', '-q'], cwd=str(repo), check=True)
-    return repo
-
-
-def _commit(repo, message, changes, when):
-    """Write/rename files and commit with BOTH dates set to `when` (epoch seconds)."""
-    env = {**os.environ, 'GIT_AUTHOR_DATE': f'@{int(when)}', 'GIT_COMMITTER_DATE': f'@{int(when)}'}
-    for action in changes:
-        if action[0] == 'w':
-            target = repo / action[1]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(action[2], encoding='utf-8')
-            subprocess.run(['git', 'add', action[1]], cwd=str(repo), env=env, check=True)
-        else:                                   # ('mv', old, new)
-            subprocess.run(['git', 'mv', action[1], action[2]], cwd=str(repo), env=env, check=True)
-    subprocess.run(['git', *_GIT_ID, 'commit', '-q', '-m', message], cwd=str(repo), env=env,
-                   check=True)
-
-
-def _fake_paths(mapping, monkeypatch):
-    """A module resolver that answers from a fixed {address: file} map (nothing real is imported)."""
-    def fake(module, core=None):
-        return mapping.get(module)
-    monkeypatch.setattr('clacoto_tools.path.clacoto_path_module_path', fake)
-
-
 def test_notes_name_the_code_changes_newest_first(tmp_path, monkeypatch):
     """A creation, a code change and a docstring-only commit give two notes, newest first,
     with the subject and body of each; the docstring commit is not a note."""
@@ -1108,3 +1059,52 @@ def test_notes_cap_at_five_newest_code_changes(tmp_path, monkeypatch):
         ['improve 6', 'improve 5', 'improve 4', 'improve 3', 'improve 2']
     assert notes[0]['at'] == int(NOW - 24 * 86400)
     assert store['pkg.tool_a']['changed']['at'] == int(NOW - 24 * 86400)
+
+
+def _isolate_sibling_core(tmp_path, monkeypatch):
+    core = tmp_path / 'core'
+    core.mkdir()
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_main_root',
+                        lambda root=None: core)
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        lambda *args, **kwargs: '')
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots',
+                        lambda: [])
+    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list',
+                        lambda: [])
+    return core
+
+
+def _write_pyproject(folder, name):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'pyproject.toml').write_text(
+        f'[project]\nname = "{name}"\nversion = "0.1.0"\n', encoding='utf-8')
+
+
+def _repo(tmp_path):
+    repo = tmp_path / 'repo'
+    (repo / 'src').mkdir(parents=True)
+    subprocess.run(['git', 'init', '-q'], cwd=str(repo), check=True)
+    return repo
+
+
+def _commit(repo, message, changes, when):
+    """Write/rename files and commit with BOTH dates set to `when` (epoch seconds)."""
+    env = {**os.environ, 'GIT_AUTHOR_DATE': f'@{int(when)}', 'GIT_COMMITTER_DATE': f'@{int(when)}'}
+    for action in changes:
+        if action[0] == 'w':
+            target = repo / action[1]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(action[2], encoding='utf-8')
+            subprocess.run(['git', 'add', action[1]], cwd=str(repo), env=env, check=True)
+        else:                                   # ('mv', old, new)
+            subprocess.run(['git', 'mv', action[1], action[2]], cwd=str(repo), env=env, check=True)
+    subprocess.run(['git', *_GIT_ID, 'commit', '-q', '-m', message], cwd=str(repo), env=env,
+                   check=True)
+
+
+def _fake_paths(mapping, monkeypatch):
+    """A module resolver that answers from a fixed {address: file} map (nothing real is imported)."""
+    def fake(module, core=None):
+        return mapping.get(module)
+    monkeypatch.setattr('clacoto_tools.path.clacoto_path_module_path', fake)
