@@ -32,8 +32,8 @@ def ssh_x(target: str, script, *, container: str = '', args: dict = None,
           timeout: float = SSH_X_TIMEOUT) -> dict:
     """Execute a script on a remote host (or in a container of its stack).
 
-    Search: ssh to production; ssh into prod; run a script on a remote host;
-    remote command over ssh; execute script in remote container; ssh stdin script;
+    Search: ssh to production; ssh into prod; run a command on a server over ssh;
+    check prod server state over ssh; run a script on a remote host; remote command over ssh; execute script in remote container; ssh stdin script;
     prod server state, containers and files on the prod server; prod server state: containers and files.
 
     The script goes as is, via stdin: no quotes are eaten on the way, values

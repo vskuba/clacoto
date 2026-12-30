@@ -32,8 +32,8 @@ def ssh_fleet_run(hosts, script, *, container: str = '', args: dict = None,
                   timeout: float = SSH_FLEET_TIMEOUT) -> dict:
     """Execute one script on several hosts in parallel — the answer keyed by aliases.
 
-    Search: ssh to production; ssh into several prod hosts; one script on a host
-    fleet; parallel ssh command; batch script over ssh; run command on multiple hosts.
+    Search: ssh into several prod hosts; one script on a host fleet; parallel ssh command
+    of several hosts; run one script on multiple hosts; check two hosts at once.
 
     Args:
         hosts: where to go — an iterable of targets in `ssh_x` format (`user@example.net`,
