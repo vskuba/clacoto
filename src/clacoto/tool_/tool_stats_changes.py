@@ -468,23 +468,48 @@ def _changes_candidate_dir(path: Path) -> bool:
 
 def _changes_candidate_roots(path: Path, ctx: dict) -> list:
     """Full-checkout roots the core knows: universal setting, dependents, marketplaces, projects,
-    plus the core checkout's siblings and their direct children, bounded to those two levels."""
+    plus siblings and direct children of every known working checkout (universal, core's own
+    source checkout, and directory marketplaces), bounded to those two levels.
+
+    Working checkouts are the checkouts the core actually runs from or that a directory
+    marketplace points at. Cache copies, marketplace clones and registered user projects are
+    known for package matching, but are never origins of the sibling scan.
+    """
     if ctx['checkouts'] is None:
         roots = []
         seen = set()
+        working = []
+        working_seen = set()
 
-        def add(value) -> None:
+        def usable(value) -> Path | None:
             if not value:
-                return
+                return None
             try:
                 root = Path(str(value)).expanduser()
-                key = str(root)
             except (OSError, TypeError, ValueError):
+                return None
+            if not root.is_dir() or root.is_symlink() or (root / '.git').is_file():
+                return None
+            return root
+
+        def add(value) -> None:
+            root = usable(value)
+            if root is None:
                 return
-            if (key not in seen and root.is_dir() and not root.is_symlink()
-                    and not (root / '.git').is_file()):
+            key = str(root)
+            if key not in seen:
                 seen.add(key)
                 roots.append(root)
+
+        def add_working(value) -> None:
+            root = usable(value)
+            if root is None:
+                return
+            key = str(root)
+            if key not in working_seen:
+                working_seen.add(key)
+                working.append(root)
+                add(root)
 
         universal_value = ''
         try:
@@ -492,7 +517,7 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
                 UNIVERSAL_CHECKOUT_SETTING)
             from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415
             universal_value = str(config_setting_get(UNIVERSAL_CHECKOUT_SETTING, default='') or '')
-            add(universal_value)
+            add_working(universal_value)
         except Exception:  # noqa: BLE001 — missing settings never cost history already known
             pass
         try:
@@ -520,33 +545,43 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
                     continue
                 source = data.get('source')
                 if isinstance(source, dict) and source.get('source') == 'directory':
-                    add(source.get('path'))
+                    add_working(source.get('path'))
                 add(data.get('installLocation'))
                 add(home / 'plugins' / 'marketplaces' / str(market))
-        core_root = None
         try:
             from clacoto_tools.config_.config_root import (  # noqa: PLC0415 — worktree -> main
-                config_root_main_root)
-            if universal_value and Path(universal_value).expanduser().is_dir():
-                core_root = Path(config_root_main_root(Path(universal_value).expanduser()))
-            else:
-                core_root = Path(config_root_main_root())
+                config_root_layer_checkout, config_root_main_root)
+            layer_checkout = config_root_layer_checkout()
+            if layer_checkout is not None:
+                layer_root = Path(layer_checkout).expanduser()
+                if layer_root.is_dir() and 'site-packages' not in layer_root.parts \
+                        and 'dist-packages' not in layer_root.parts:
+                    try:
+                        core_root = Path(config_root_main_root(layer_root))
+                    except Exception:  # noqa: BLE001 — a standalone checkout scans itself
+                        core_root = layer_root
+                    add_working(core_root)
         except Exception:  # noqa: BLE001 — the sibling scan is a best-effort extra
-            core_root = None
-        if core_root is not None and core_root.is_dir() \
-                and 'site-packages' not in core_root.parts \
-                and 'dist-packages' not in core_root.parts:
-            parent = core_root.parent
+            pass
+        for origin in working:
             try:
-                core_clean = core_root.resolve()
-                children = sorted(parent.iterdir())
+                origin_clean = origin.resolve()
+                children = sorted(origin.iterdir())
             except OSError:
-                children = []
+                continue
             for child in children:
+                if _changes_candidate_dir(child):
+                    add(child)
+            try:
+                parent = origin.parent
+                siblings = sorted(parent.iterdir())
+            except OSError:
+                siblings = []
+            for child in siblings:
                 if not _changes_candidate_dir(child):
                     continue
                 try:
-                    if child.resolve() == core_clean:
+                    if child.resolve() == origin_clean:
                         continue
                 except OSError:
                     continue
@@ -569,7 +604,6 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
             if clone.is_dir() and clone not in roots:
                 roots.append(clone)
     return roots
-
 
 def _changes_candidate_pyprojects(root: Path, ctx: dict) -> list:
     """[(package root, normalized pyproject name)] for one candidate root; each read once."""
