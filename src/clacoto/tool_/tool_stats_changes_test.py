@@ -69,6 +69,21 @@ def test_untracked_and_unresolvable_stay_bare(tmp_path, monkeypatch):
     assert store['pkg.gone'] == {'origin': 'project', 'run_first': NOW - 3600}   # untouched
 
 
+def test_a_package_installed_inside_a_project_is_not_the_projects_file(tmp_path, monkeypatch):
+    """The environment of a project stands inside its repository, and the packages in it belong to
+    other repositories: the project is never named as the home of their tools."""
+    repo = _repo(tmp_path)
+    _commit(repo, 'seed', [('w', 'src/pkg/one.py', 'x\n')], NOW - 86400)
+    installed = repo / '.venv/lib/python3.14/site-packages/other_package/scan.py'
+    installed.parent.mkdir(parents=True)
+    installed.write_text('def scan():\n    pass\n', encoding='utf-8')
+    _fake_paths({'other_package.scan': installed}, monkeypatch)
+    store = {'other_package.scan': {'origin': 'package', 'run_first': NOW - 3600}}
+    tool_stats_changes_collect(store, SINCE, NOW)
+    assert store['other_package.scan'].get('repo') != repo.name
+    assert not store['other_package.scan'].get('git')
+
+
 def test_git_is_read_once_per_head(tmp_path, monkeypatch):
     """The window log runs once per (repo, HEAD, window): a second collect re-reads
     only the cheap HEAD, never the log."""

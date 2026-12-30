@@ -1489,11 +1489,15 @@ def _changes_repo_root(folder: Path):
     The git root stays the log and path-consistency scope: `git log --name-status`
     reports repository-relative paths. The project root is resolved separately for
     project-tool lookup and the `repo` column (`_changes_package_name`).
+    A package installed into an environment that stands inside a project is not that project's
+    file: the walk ends at its `site-packages`.
     """
     folder = Path(folder)
     for base in [folder, *folder.parents]:
         if (base / '.git').exists():
             return base
+        if base.name in ('site-packages', 'dist-packages'):
+            return None
     return None
 
 
