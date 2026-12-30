@@ -575,8 +575,7 @@ def _ship_live_commit(data_dir, main, claude_home=None) -> str:
         Path(data_dir) / DEPLOY_SHIP_RELEASE_DIR / f'{stamp}.json') if stamp else None
     listed = (current or {}).get('packages') or []
     for row in listed or _ship_installed_rows(claude_home, known_names=[name]):
-        if (isinstance(row, dict) and not row.get('subdirectory')
-                and deploy_meta_normalize_name(row.get('name')) == name):
+        if isinstance(row, dict) and deploy_meta_normalize_name(row.get('name')) == name:
             return str(row.get('commit') or '')
     return ''
 

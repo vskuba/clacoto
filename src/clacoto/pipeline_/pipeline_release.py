@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from clacoto.deploy_.deploy_integrate import deploy_integrate_profile
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.deploy_.deploy_ship_release import _ship_current_stamp
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
 from clacoto.pipeline_.pipeline import PipelineStep, PipelineStop, pipeline_run
@@ -58,6 +59,11 @@ class PipelineRelease:
     release: dict = field(default_factory=dict)
     python: str = ''
     records: list = field(default_factory=list)
+
+    @property
+    def package(self) -> Path:
+        """The released package inside the copy: its own folder when the repository holds several."""
+        return self.copy / deploy_place(self.main)['subdir']
 
 
 def pipeline_release_check(repo_root, refs=(), data_dir='', claude_home=None, worktree_root='') -> dict:

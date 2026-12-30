@@ -5,10 +5,13 @@ import pytest
 
 import clacoto.deploy_.deploy_integrate as di
 import clacoto.deploy_.deploy_ship as ds
+import clacoto.deploy_.deploy_ship_release as dr
 import clacoto.pipeline_.pipeline_mark as pm
 import clacoto.pipeline_.pipeline_release as pr
 import clacoto.pipeline_.pipeline_step_environment as build_step
 import clacoto.pipeline_.pipeline_step_checks as checks_step
+import clacoto.pipeline_.pipeline_step_lock as lock_step
+from clacoto.deploy_.deploy_lekalo14 import DeployLekalo14Lock
 from clacoto.deploy_.deploy_ship_test_helpers import *  # noqa: F401,F403
 from clacoto.deploy_.deploy_ship_test_helpers import _commit, _feature, _git, _make_repo, _row
 from clacoto.pipeline_.pipeline_mark import pipeline_mark_fault, pipeline_mark_path, pipeline_mark_read
@@ -135,6 +138,43 @@ def test_a_checked_landing_is_not_checked_twice(tmp_path, monkeypatch):
     again = _check(repo, tmp_path)
     assert again['ok'] and 'landing' not in [one['step'] for one in again['steps']]
     assert pipeline_mark_read(tmp_path / 'data', repo.name)['tree'] == again['tree']
+
+
+def test_a_plugin_in_a_subfolder_is_checked_itself_and_not_the_empty_root(tmp_path, monkeypatch):
+    """The list holds the new state of the plugin, and the lock reads the rules of its folder."""
+    repo, _remote = _make_repo(tmp_path, name='several')
+    _git(repo, 'rm', '-q', 'pyproject.toml')
+    _commit(repo, 'one/pyproject.toml', '[project]\nname = "one"\nversion = "0.2.0"\ndependencies = []\n', 'plugin one')
+    _commit(repo, 'one/.lekalo14/patterns.yaml', 'patterns: []\n', 'the rules of one')
+    monkeypatch.setattr(lock_step, '_ship_live_commit', lambda *_a: 'f' * 40)
+    monkeypatch.setattr(lock_step, 'deploy_lekalo14_command', lambda: ['lekalo14'])
+    seen = {}
+
+    def lock(root, *_rest):
+        seen['rules'] = (root / '.lekalo14' / 'patterns.yaml').is_file()
+        return DeployLekalo14Lock(base='f' * 40)
+
+    def build(run):
+        seen['rows'] = [(one['name'], one['subdirectory'], one['source'] == run.copy.as_uri())
+                        for one in run.release['packages'] if one['commit'] == _git(run.copy, 'rev-parse', 'HEAD')]
+
+    monkeypatch.setattr(lock_step, 'deploy_lekalo14_lock', lock)
+    monkeypatch.setattr(pr, 'PIPELINE_RELEASE_STEPS', tuple(
+        pr.PipelineStep(one.name, one.branch, build if one.name == 'environment' else one.action)
+        for one in pr.PIPELINE_RELEASE_STEPS if one.name in ('lock', 'versions', 'environment')))
+    res = _check(repo / 'one', tmp_path, refs=())
+    assert res['ok'], res['error']
+    assert seen == {'rules': True, 'rows': [('one', 'one', True)]}
+
+
+def test_the_live_commit_of_a_plugin_in_a_subfolder_is_found(tmp_path, monkeypatch):
+    """A release list marks such a plugin with its folder; without the commit its lock would be skipped."""
+    repo, _remote = _make_repo(tmp_path, name='several')
+    _commit(repo, 'one/pyproject.toml', '[project]\nname = "one"\nversion = "0.2.0"\n', 'plugin one')
+    monkeypatch.setattr(dr, '_ship_current_list_stamp', lambda _data: 'live')
+    monkeypatch.setattr(dr, '_ship_read_release', lambda _path: {'packages': [
+        {'name': 'other', 'commit': 'a' * 40}, {'name': 'one', 'subdirectory': 'one', 'commit': 'b' * 40}]})
+    assert dr._ship_live_commit(tmp_path / 'data', repo / 'one') == 'b' * 40
 
 
 def test_a_step_without_an_installation_says_why():

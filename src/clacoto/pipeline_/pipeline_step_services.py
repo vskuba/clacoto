@@ -15,7 +15,7 @@ def pipeline_step_services(run) -> str:
     """
     if run.pinned:
         return run.pinned
-    fault, run.records = deploy_service_live._ship_check_environment(run.python, run.release, run.profile, run.copy, None)
+    fault, run.records = deploy_service_live._ship_check_environment(run.python, run.release, run.profile, run.package, None)
     fault = (fault or deploy_service_live._ship_installed_launcher_check(run.python, run.claude_home, run.profile, None)
              or _ship_dropin_check(run.records))
     if fault:

@@ -22,15 +22,15 @@ def pipeline_step_versions(run) -> str:
     Search: versions check step of a release.
     """
     head = git_ref_rev_parse(run.copy, 'HEAD')
-    ready = _ship_release_prepare(run.data_dir, run.copy, head, run.claude_home, False)
+    ready = _ship_release_prepare(run.data_dir, run.package, head, run.claude_home, False)
     rows = [dict(one) for one in ready['merged']]
     if not rows:
         run.pinned = 'nothing is installed on this machine'
         return run.pinned
-    if _ship_pinned_consumer_conflicts(run.copy, head, ready['roots'], rows):
+    if _ship_pinned_consumer_conflicts(run.package, head, ready['roots'], rows):
         run.pinned = 'an installed package pins another commit of this library, so it is not installed by itself'
         return run.pinned
-    fault = _ship_check_ranges(_ship_package_roots(run.copy), rows) or ready.get('locked_error')
+    fault = _ship_check_ranges(_ship_package_roots(run.package), rows) or ready.get('locked_error')
     if fault:
         raise PipelineStop(str(fault))
     for row in rows:
