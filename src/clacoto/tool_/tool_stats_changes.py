@@ -499,7 +499,9 @@ def _changes_window_place(key: str, path: Path, ctx: dict, digest: str = '',
         mapped = _changes_git_file(path)
         if mapped is not None:
             repo, rel = mapped
-            if _changes_history_usable(Path(repo), ctx):
+            # A roster-only row takes the marketplace-clone mapping even when shallow
+            # (the released rule); a run row prefers a full checkout over a shallow clone.
+            if not allow_full_checkout or _changes_history_usable(Path(repo), ctx):
                 return (str(repo), rel, folder)
     if not allow_full_checkout:
         return None
