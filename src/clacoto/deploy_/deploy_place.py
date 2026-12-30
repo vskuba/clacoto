@@ -42,7 +42,7 @@ def deploy_place(root) -> dict:
     git_root = _place_git_root(path)
     package_root = _place_package_root(path, git_root)
     subdir = _place_subdir(git_root, package_root)
-    name = _place_name(package_root)
+    name = _place_name(package_root, subdir)
     return {
         'git_root': git_root,
         'package_root': package_root,
@@ -158,8 +158,10 @@ def _place_subdir(git_root: Path, package_root: Path) -> str:
     return '' if text == '.' else text
 
 
-def _place_name(package_root: Path) -> str:
-    """The package name: pyproject project name, plugin name, then the folder name."""
+def _place_name(package_root: Path, subdir: str) -> str:
+    """The package name: folder at the git root; project, plugin, folder in a subfolder."""
+    if not subdir:
+        return package_root.name
     try:
         data = tomllib.loads((package_root / DEPLOY_PLACE_PYPROJECT).read_text(encoding='utf-8'))
         name = str((data.get('project') or {}).get('name') or '').strip()

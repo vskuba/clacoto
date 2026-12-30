@@ -29,6 +29,23 @@ def test_root_package_keeps_the_plain_tag_prefix(tmp_path):
     assert got['tag_prefix'] == ''
 
 
+def test_root_package_keeps_the_checkout_folder_name(tmp_path):
+    """A root package uses its git checkout folder, not the pyproject project name."""
+    root = tmp_path / 'checkout-folder'
+    root.mkdir()
+    (root / 'pyproject.toml').write_text(
+        '[project]\nname = "declared-project"\nversion = "1.0.0"\n', encoding='utf-8')
+    (root / '.claude-plugin').mkdir()
+    (root / '.claude-plugin' / 'plugin.json').write_text(
+        '{"name": "declared-plugin"}\n', encoding='utf-8')
+    got = place.deploy_place(root)
+    assert got['git_root'] == root.resolve()
+    assert got['package_root'] == root.resolve()
+    assert got['subdir'] == ''
+    assert got['name'] == 'checkout-folder'
+    assert got['tag_prefix'] == ''
+
+
 def test_multi_plugin_repository_places_each_package(plugins):
     """Each plugin of one repository resolves to its own package root and prefix."""
     alpha = place.deploy_place(plugins / 'alpha')
