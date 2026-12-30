@@ -25,6 +25,7 @@ from clacoto.deploy_.deploy_git import (
     deploy_git_need,
 )
 from clacoto.deploy_.deploy_meta import deploy_meta_fill
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.deploy_.deploy_remote import (
     deploy_remote_repo_urls,
     deploy_remote_url_matches,
@@ -69,14 +70,16 @@ def deploy_ship_pins(repo, worktree_root='', dry_run=False, claude_home=None) ->
         'error': '',
     }
     try:
-        main = config_root_main_root(Path(repo).resolve())
-        if not config_root_git(main, 'rev-parse', '--git-dir'):
-            raise RuntimeError(f'{main} is not a git repository')
-        head = git_ref_rev_parse(main, git_ref_default_branch(main))
+        place = deploy_place(Path(repo).resolve())
+        git_main = config_root_main_root(Path(place['git_root']).resolve())
+        main = git_main / place['subdir'] if place['subdir'] else git_main
+        if not config_root_git(git_main, 'rev-parse', '--git-dir'):
+            raise RuntimeError(f'{git_main} is not a git repository')
+        head = git_ref_rev_parse(git_main, git_ref_default_branch(git_main))
         base = deploy_workdirs_root(worktree_root)
         out.update(ok=True, repo=main.name, main=str(main), head=head)
         log = DeployCommandLog(None)
-        plans = _ship_pin_plans(main, head, base)
+        plans = _ship_pin_plans(main, head, base, git_root=git_main)
         out['consumers'] = [
             {'root': str(one['root']), 'revs': one['revs']} for one in plans
         ]
@@ -137,16 +140,19 @@ def _ship_pins_step(res, log, main, head, worktree_root, dry_run):
     return deploy_command_row(res, 'pins', started, 'ok', detail, reason='')
 
 
-def _ship_pin_plans(main, new_rev, base):
+def _ship_pin_plans(main, new_rev, base, git_root=None):
     urls = deploy_remote_repo_urls(main)
     plans = []
+    own_roots = {Path(main).resolve()}
+    if git_root is not None:
+        own_roots.add(Path(git_root).resolve())
     for root in deploy_dependent_roots():
         root = Path(root)
         try:
             consumer = config_root_main_root(root.resolve())
         except (RuntimeError, OSError):
             consumer = root
-        if not consumer.is_dir() or consumer.resolve() == main.resolve():
+        if not consumer.is_dir() or consumer.resolve() in own_roots:
             continue
         revs, old = _ship_pin_revs(consumer, urls)
         if not revs:
@@ -301,13 +307,15 @@ def _ship_pin_replace_text(text, urls, new_rev):
 
 def _ship_pin_scan(main, head):
     urls = deploy_remote_repo_urls(main)
+    place = deploy_place(main)
+    own_roots = {Path(main).resolve(), Path(place['git_root']).resolve()}
     out = []
     for root in deploy_dependent_roots():
         try:
             consumer = config_root_main_root(Path(root).resolve())
         except (RuntimeError, OSError):
             consumer = Path(root)
-        if not consumer.is_dir() or consumer.resolve() == Path(main).resolve():
+        if not consumer.is_dir() or consumer.resolve() in own_roots:
             continue
         revs, old = _ship_pin_revs(consumer, urls)
         if revs:

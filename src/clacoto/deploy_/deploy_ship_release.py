@@ -18,6 +18,7 @@ from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 from clacoto.deploy_.deploy_dependent import deploy_dependent_roots
 from clacoto.deploy_.deploy_plugin import (deploy_plugin_installed_info, deploy_plugin_registry_file)
+from clacoto.deploy_.deploy_place import deploy_place, deploy_place_marketplace
 from clacoto.deploy_.deploy_command import DEPLOY_COMMAND_TOOL_TIMEOUT
 from clacoto.deploy_.deploy_git import (
     deploy_git_head,
@@ -404,10 +405,17 @@ def _ship_package_rows(main, head, update=False, claude_home=None, known_names=(
     installed_rows, roots = _ship_installed_rows(claude_home, known_names=known, with_roots=True)
     plugin_names = {deploy_meta_normalize_name(one.get('name'))
                     for one in installed_rows if one.get('plugin_copy')}
+    package_place = deploy_place(main)
+    package_git = Path(package_place['git_root'])
     for one in repo_rows:
-        one['plugin_copy'] = bool(
-            not one.get('subdirectory')
-            and deploy_meta_normalize_name(one.get('name')) in plugin_names)
+        name = deploy_meta_normalize_name(one.get('name'))
+        subdirectory = one.get('subdirectory')
+        if not subdirectory:
+            plugin_copy = name in plugin_names
+        else:
+            plugin_manifest = package_git / subdirectory / '.claude-plugin' / 'plugin.json'
+            plugin_copy = name in plugin_names and plugin_manifest.is_file()
+        one['plugin_copy'] = bool(plugin_copy)
     # The installed copy of this repository still pins its OLD libraries: the released one decides.
     # A package that is a plugin or a tools member keeps the version of its own release.
     released = {deploy_meta_normalize_name(one.get('name')) for one in installed_rows
@@ -505,15 +513,18 @@ def _ship_pinned_library_line(main, head, conflicts):
 
 
 def _ship_repo_rows(main, head, update=False, claude_home=None):
+    """The package rows of the repository: each declared pyproject, its subdirectory marked."""
     rows = []
     if not main:
         return rows
     root = Path(main)
+    place = deploy_place(root)
+    git_root = Path(place['git_root'])
     try:
-        remote = git_command_ask(root, 'remote', 'get-url', 'origin') or ''
+        remote = git_command_ask(git_root, 'remote', 'get-url', 'origin') or ''
     except Exception:                                # noqa: BLE001 — source may be a local path
         remote = ''
-    for pyproject in (root / 'pyproject.toml', root / 'clacoto-tools' / 'pyproject.toml'):
+    for pyproject in deploy_meta_pyprojects(root):
         try:
             with open(pyproject, 'rb') as handle:
                 data = tomllib.load(handle)
@@ -529,24 +540,33 @@ def _ship_repo_rows(main, head, update=False, claude_home=None):
             continue
         commit = str(head or '').strip()
         if not commit and update:
+            package = pyproject.parent
             try:
-                commit = str(deploy_plugin_installed_info(root, claude_home).get('commit') or '')
+                commit = str(deploy_plugin_installed_info(package, claude_home).get('commit') or '')
             except Exception:                        # noqa: BLE001 — fall back to an empty commit
                 commit = ''
         row = {'name': name, 'version': str(project.get('version') or '').strip(),
-               'source': remote or str(root), 'commit': commit}
-        if pyproject.parent.name == 'clacoto-tools':
-            row['subdirectory'] = 'clacoto-tools'
+               'source': remote or str(git_root), 'commit': commit}
+        try:
+            relative = pyproject.parent.resolve().relative_to(git_root.resolve()).as_posix()
+        except (ValueError, OSError):
+            relative = '.'
+        if relative != '.':
+            row['subdirectory'] = relative
         rows.append(row)
     return rows
-
 
 def _ship_live_commit(data_dir, main, claude_home=None) -> str:
     """The commit of this repository the machine runs now, '' when it runs none.
 
     The live release list answers; a machine from before the lists answers by its plugin registry.
     """
-    own = [one for one in _ship_repo_rows(main, '') if not one.get('subdirectory')]
+    place = deploy_place(main)
+    package_name = place['name']
+    own = [one for one in _ship_repo_rows(main, '')
+           if deploy_meta_normalize_name(one.get('name')) == deploy_meta_normalize_name(package_name)]
+    if not own:
+        own = [one for one in _ship_repo_rows(main, '') if not one.get('subdirectory')]
     if not own:
         return ''
     name = deploy_meta_normalize_name(own[0]['name'])
@@ -597,8 +617,9 @@ def _ship_registry_entries(claude_home=None, known_names=()):
             if not isinstance(entry, dict):
                 continue
             install = str(entry.get('installPath') or '').strip()
-            root = Path(install) if install else None
-            project, tool_project = deploy_meta_project(root, tools=True) if root else ({}, {})
+            install_root = Path(install) if install else None
+            root, row_subdirectory, project, tool_project = _ship_installed_package(
+                install_root, key, known)
             name = str(project.get('name') or '').strip()
             version = str(project.get('version') or '').strip()
             if not name and root is not None:
@@ -617,23 +638,77 @@ def _ship_registry_entries(claude_home=None, known_names=()):
                             deploy_meta_normalize_name(name) not in known):
                 continue
             commit = str(entry.get('gitCommitSha') or '').strip()
-            source = _ship_installed_source(home, key, root, marketplaces)
+            source = _ship_installed_source(home, key, install_root, marketplaces)
             if not commit:
                 commit = deploy_git_head(root if root is not None else Path(source))
-            entries.append({'row': {'name': name, 'version': version, 'source': source,
-                                    'commit': commit, 'plugin_copy': True},
-                            'root': root, 'key': key, 'entry': entry})
+            row = {'name': name, 'version': version, 'source': source,
+                   'commit': commit, 'plugin_copy': True}
+            if row_subdirectory:
+                row['subdirectory'] = row_subdirectory
+            entries.append({'row': row, 'root': root, 'key': key, 'entry': entry})
             if root is not None:
                 roots[deploy_meta_normalize_name(name)] = root
             if tool_project.get('name'):
+                tools_subdirectory = 'clacoto-tools'
+                if row_subdirectory:
+                    tools_subdirectory = f'{row_subdirectory}/clacoto-tools'
                 tool_row = {'name': str(tool_project['name']),
                             'version': str(tool_project.get('version') or ''),
-                            'source': source, 'commit': commit, 'subdirectory': 'clacoto-tools',
+                            'source': source, 'commit': commit,
+                            'subdirectory': tools_subdirectory,
                             'plugin_copy': False}
                 entries.append({'row': tool_row, 'root': root / 'clacoto-tools',
                                 'key': key, 'entry': entry})
                 roots[deploy_meta_normalize_name(tool_row['name'])] = root / 'clacoto-tools'
     return entries, roots
+
+
+def _ship_installed_package(install_root, key, known):
+    """Resolve an installed plugin to `(package root, subdirectory, project, tools project)`."""
+    if install_root is None:
+        return None, '', {}, {}
+    place = deploy_place(install_root)
+    package_root = Path(place['package_root'])
+    if place['subdir']:
+        project, tools = deploy_meta_project(package_root, tools=True)
+        return package_root, place['subdir'], project, tools
+    if (package_root / 'pyproject.toml').is_file() or \
+            (package_root / '.claude-plugin' / 'plugin.json').is_file():
+        project, tools = deploy_meta_project(package_root, tools=True)
+        return package_root, '', project, tools
+    plugin_name = str(key).split('@', 1)[0]
+    subdirectory = _ship_installed_subdirectory(package_root, plugin_name)
+    if not subdirectory:
+        guess = package_root / plugin_name
+        if (guess / 'pyproject.toml').is_file() or \
+                (guess / '.claude-plugin' / 'plugin.json').is_file():
+            subdirectory = plugin_name
+    if not subdirectory:
+        return package_root, '', {}, {}
+    package = package_root / subdirectory
+    project, tools = deploy_meta_project(package, tools=True)
+    return package, subdirectory, project, tools
+
+
+def _ship_installed_subdirectory(root, plugin_name):
+    """The marketplace source subdirectory for `plugin_name` under a git-root install."""
+    marketplace = deploy_place_marketplace(root)
+    if marketplace is None:
+        return ''
+    try:
+        data = json.loads(marketplace.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+    entries = data.get('plugins') if isinstance(data, dict) else None
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or str(entry.get('name') or '') != plugin_name:
+            continue
+        source = str(entry.get('source') or '').strip().replace('\\', '/').rstrip('/')
+        if source.startswith('./'):
+            source = source[2:]
+        if source and source not in ('.', '') and '://' not in source:
+            return source
+    return ''
 
 
 def _ship_marketplaces(home):

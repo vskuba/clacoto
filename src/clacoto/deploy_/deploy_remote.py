@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 
 from clacoto.deploy_.deploy_command import DEPLOY_COMMAND_GIT_TIMEOUT, deploy_command_run, deploy_command_tail
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto_tools.git_.git_command import git_command_ask
 
 
@@ -89,16 +90,26 @@ Search: shared deploy helper url matches, shared deploy deploy_remote_url_matche
     return deploy_remote_url_normalize(url) in urls
 
 def deploy_remote_repo_urls(main):
-    """The normalized URLs that identify this repo: its remotes and main checkout path.
+    """The normalized URLs that identify this repo: its remotes and checkout paths.
 
-Search: shared deploy helper repo urls, shared deploy deploy_remote_repo_urls."""
+Search: shared deploy helper repo urls, shared deploy deploy_remote_repo_urls.
+
+    A package in a git subdirectory is identified by its git root too: a consumer pins the
+    repository URL with `#subdirectory=<subdir>`, which normalizes to the root URL.
+    """
     main = Path(main)
+    place = deploy_place(main)
+    roots = [main]
+    git_root = Path(place['git_root'])
+    if git_root != main:
+        roots.append(git_root)
     urls = set()
     for remote in (git_command_ask(main, 'remote') or '').split():
         url = git_command_ask(main, 'remote', 'get-url', remote)
         if url:
             urls.add(deploy_remote_url_normalize(url))
-    for one in (str(main), f'file://{main}'):
-        urls.add(deploy_remote_url_normalize(one))
+    for root in roots:
+        for one in (str(root), f'file://{root}'):
+            urls.add(deploy_remote_url_normalize(one))
     urls.discard('')
     return urls

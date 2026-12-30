@@ -442,7 +442,11 @@ def _ship_machine_lint_after(res, data, claude_home, dry_run):
 def _ship_target(repo, update, worktree_root):
     if update and not repo:
         return None, '', deploy_workdirs_root(worktree_root), {}, '', ''
-    main = config_root_main_root(Path(repo).resolve())
+    resolved = Path(repo).resolve()
+    place = deploy_place(resolved)
+    main = config_root_main_root(Path(place['git_root']).resolve())
+    if place['subdir']:
+        main = main / place['subdir']
     if not config_root_git(main, 'rev-parse', '--git-dir'):
         raise RuntimeError(f'{main} is not a git repository')
     default = git_ref_default_branch(main)
