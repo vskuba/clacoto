@@ -10,6 +10,7 @@ normalized package name and the pyproject files / project dicts of a checkout.
 import tomllib
 from pathlib import Path
 
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.project.project_setup import project_setup_python
 
 
@@ -45,19 +46,38 @@ Search: shared deploy helper normalize name, shared deploy deploy_meta_normalize
     return str(name or '').strip().lower().replace('_', '-').replace('.', '-')
 
 def deploy_meta_pyprojects(root):
-    """The repo's pyproject files, including the monorepo tools member.
+    """The package's pyproject files, including its monorepo tools member.
 
-Search: shared deploy helper pyprojects, shared deploy deploy_meta_pyprojects."""
-    return [one for one in (Path(root) / 'pyproject.toml', Path(root) / 'clacoto-tools' / 'pyproject.toml')
-            if one.is_file()]
+Search: shared deploy helper pyprojects, shared deploy deploy_meta_pyprojects.
+
+    A package at the git root keeps the root and `clacoto-tools` shape. A package in a
+    subdirectory resolves its own pyproject under the package root; a git root without
+    its own pyproject and carrying several child packages lists those packages' files.
+    """
+    place = deploy_place(root)
+    package = Path(place['package_root'])
+    paths = [package / 'pyproject.toml', package / 'clacoto-tools' / 'pyproject.toml']
+    if place['subdir'] or (package / 'pyproject.toml').is_file():
+        return [one for one in paths if one.is_file()]
+    try:
+        children = sorted(child for child in package.iterdir()
+                          if child.is_dir() and not child.name.startswith('.')
+                          and child.name not in ('docs', 'tests', 'clacoto-tools'))
+    except OSError:
+        children = []
+    for child in children:
+        paths.extend([child / 'pyproject.toml', child / 'clacoto-tools' / 'pyproject.toml'])
+    return sorted({one for one in paths if one.is_file()})
 
 def deploy_meta_project(root, tools=False):
     """`(project dict, tools project dict)` from one installed plugin root.
 
 Search: shared deploy helper project, shared deploy deploy_meta_project."""
+    place = deploy_place(root)
+    package = Path(place['package_root'])
     project = {}
     try:
-        with open(Path(root) / 'pyproject.toml', 'rb') as handle:
+        with open(package / 'pyproject.toml', 'rb') as handle:
             data = tomllib.load(handle)
         if isinstance(data.get('project'), dict):
             project = data['project']
@@ -66,7 +86,7 @@ Search: shared deploy helper project, shared deploy deploy_meta_project."""
     tool_project = {}
     if tools:
         try:
-            with open(Path(root) / 'clacoto-tools' / 'pyproject.toml', 'rb') as handle:
+            with open(package / 'clacoto-tools' / 'pyproject.toml', 'rb') as handle:
                 data = tomllib.load(handle)
             if isinstance(data.get('project'), dict):
                 tool_project = data['project']

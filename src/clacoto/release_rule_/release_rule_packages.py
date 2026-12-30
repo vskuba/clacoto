@@ -4,6 +4,7 @@ Search: release lint package declarations, changelog files, package pyprojects.
 Documentation: deploy_lint
 """
 from clacoto.deploy_.deploy_meta import deploy_meta_normalize_name
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.deploy_.deploy_version import deploy_version_places
 from clacoto_tools.file_.file_walk import file_walk
 from pathlib import Path
@@ -92,6 +93,7 @@ def _lint_changelog_target(changelog, root):
     return changelog[0]
 
 def _lint_packages(root):
+    place = deploy_place(root)
     places = deploy_version_places(root)
     core_name, core_version = 'clacoto', ''
     tools_name, tools_version = 'clacoto-tools', ''
@@ -115,8 +117,10 @@ def _lint_packages(root):
             tools_name = str(project['name'])
     except (OSError, ValueError):
         pass
-    out = [('core', core_name, core_version,
-            rf'(?:{re.escape(core_name)}-)?v(\d+\.\d+\.\d+)')]
+    core_pattern = (rf'{re.escape(place["tag_prefix"])}v(\d+\.\d+\.\d+)'
+                    if place['subdir'] else
+                    rf'(?:{re.escape(core_name)}-)?v(\d+\.\d+\.\d+)')
+    out = [('core', core_name, core_version, core_pattern)]
     if tools_version:
         out.append(('tools', tools_name, tools_version,
                     rf'{re.escape(tools_name)}-v(\d+\.\d+\.\d+)'))

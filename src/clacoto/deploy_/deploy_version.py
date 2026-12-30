@@ -41,6 +41,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+from clacoto.deploy_.deploy_place import deploy_place, deploy_place_relative
 from clacoto.deploy_.deploy_regen import _regen_env
 from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 
@@ -451,8 +452,18 @@ def _tools_writes(root: Path, new: str) -> list:
 
 
 def _tag_name(root: Path, release: dict) -> str:
-    """A release's tag: the package prefix where two packages share the tags, a plain v alone."""
-    prefix = DEPLOY_VERSION_TAG_PREFIX[release['package']] if _tools_declared(root) else ''
+    """A release's tag: the package prefix where two packages share the tags, a plain v alone.
+
+    A package in a git subdirectory always carries its package name prefix, so two plugins
+    of one repository never collide on plain `v` tags.
+    """
+    place = deploy_place(root)
+    if place['subdir'] and release['package'] == 'core':
+        prefix = place['tag_prefix']
+    elif _tools_declared(root):
+        prefix = DEPLOY_VERSION_TAG_PREFIX[release['package']]
+    else:
+        prefix = ''
     return f"{prefix}v{release['new']}"
 
 
@@ -521,10 +532,12 @@ def _regen_docs(root: Path, python):
 
 
 def _changed_files(root: Path, written: list) -> list:
-    """The repo-relative paths a bump changed: git's answer, else the written paths."""
+    """The package-relative paths a bump changed: git's answer, else the written paths."""
     got = git_command_ask(root, 'diff', '--name-only')
+    place = deploy_place(root)
     if got:
-        return sorted({*got.splitlines(), *written})
+        paths = [deploy_place_relative(place, one) for one in got.splitlines()]
+        return sorted({*(one for one in paths if one), *written})
     return sorted(written)
 
 
