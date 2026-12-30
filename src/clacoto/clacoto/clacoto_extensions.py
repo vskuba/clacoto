@@ -65,6 +65,7 @@ import importlib.metadata
 import json
 import os
 import sys
+import tomllib
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_api import CLACOTO_API_LEVEL
@@ -495,7 +496,23 @@ def _discover():
 
 
 def _base_version() -> str:
-    """The base's own version: the installed distribution's, else the checkout constant."""
+    """The version of the code actually running, not of a distribution on the path.
+
+    The running checkout's own `pyproject.toml` answers first: a land environment runs
+    the base from a snapshot of a newer commit while the interpreter's bridged
+    site-packages still carry the previous release's `dist-info`, and an extension whose
+    floor is the new version must not be dropped as needing a newer base than installed.
+    A pip wheel has no `pyproject.toml` beside its code, so the installed distribution
+    answers next, and the checkout constant last.
+    """
+    try:
+        manifest = Path(__file__).resolve().parents[3] / 'pyproject.toml'
+        version = str(tomllib.loads(manifest.read_text(encoding='utf-8'))
+                      .get('project', {}).get('version') or '').strip()
+        if version:
+            return version
+    except (OSError, ValueError):
+        pass
     try:
         return importlib.metadata.version('clacoto')
     except importlib.metadata.PackageNotFoundError:

@@ -209,6 +209,17 @@ def test_cli_names_without_any_declaration_are_empty(monkeypatch):
     assert ce.clacoto_extensions_cli_names() == []
 
 
+def test_base_version_comes_from_the_running_checkout_not_a_stale_dist_info(monkeypatch):
+    """A land env runs newer code over an older bridged dist-info: the code's version wins."""
+    import tomllib
+    from pathlib import Path
+    expected = tomllib.loads(
+        (Path(ce.__file__).resolve().parents[3] / 'pyproject.toml')
+        .read_text(encoding='utf-8')).get('project', {}).get('version')
+    monkeypatch.setattr(importlib.metadata, 'version', lambda name: '0.0.1')
+    assert ce._base_version() == expected
+
+
 class _Point:
     """A stand-in entry point: a name and an object to load (or an exception to raise)."""
 
