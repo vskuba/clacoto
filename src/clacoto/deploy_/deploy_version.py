@@ -203,32 +203,33 @@ def deploy_version_bump(root, python=None, packages=None) -> dict:
     return res
 
 
-def deploy_version_release(repo, identity=None, python=None, packages=None) -> dict:
-    """Bump the patch, commit the bump and tag it locally — the release half of a land.
+def deploy_version_commit(repo, identity=None, python=None, packages=None, prepared=None) -> dict:
+    """Bump the patch and commit the bump; leave the tags to the caller.
 
-    Search: release on land, bump commit tag local, land version release step.
+    Search: prepare release version commit, bump commit without tag, split release tag.
 
     Args:
-        repo: the repository to release (the main checkout, just fast-forwarded).
+        repo: the repository to release (a checkout whose HEAD is the release base).
         identity: `{'name', 'email'}` for the bump commit (the profile's); None — the
             repo's own git identity. Never pushed.
         python: the interpreter for the docs regeneration; None — this process's one.
         packages: which packages the landing touched (`deploy_version_bump`); None — core.
+        prepared: an already bumped `deploy_version_bump` result; when given no second
+            bump runs and the commit takes these edits.
 
     Returns:
         dict: `{'ok', 'skipped', 'old', 'new', 'tag', 'commit', 'files', 'error',
         'releases'}`. `skipped` — the repo declares no version (ok True, nothing done).
-        `releases` names each released package with its `old`, `new` and `tag`; a
-        one-package release keeps the bare scalars. A monorepo's tags carry the package
-        prefix, a plain repo's stay `vX.Y.Z`. An existing tag is never moved: the commit
-        lands, the tag step notes it. A bump refusal leaves the edits in the tree and
-        reports the reason — the caller decides (the work already
-        landed; a dirty tree refuses the next land until a human looks).
+        `releases` names each package with its `old`, `new` and `tag`; a one-package
+        release keeps the bare scalars. An existing tag is never moved; the tag step is
+        `deploy_version_tag`. A bump refusal leaves the edits in the tree and reports
+        the reason — the caller decides.
     """
     repo = Path(repo).resolve()
     res = {'ok': False, 'skipped': False, 'old': '', 'new': '', 'tag': '', 'commit': '',
            'files': [], 'error': '', 'releases': []}
-    bumped = deploy_version_bump(repo, python=python, packages=packages)
+    bumped = prepared if isinstance(prepared, dict) else deploy_version_bump(
+        repo, python=python, packages=packages)
     if not bumped['ok'] and bumped['error'].startswith('no version declared'):
         res.update(ok=True, skipped=True, error=bumped['error'])
         return res
@@ -251,25 +252,87 @@ def deploy_version_release(repo, identity=None, python=None, packages=None) -> d
         res['error'] = f'git commit failed: {err.strip()}'
         return res
     res['commit'] = git_command_ask(repo, 'rev-parse', 'HEAD')
+    res['ok'] = True
+    return res
+
+
+def deploy_version_tag(repo, releases, identity=None) -> dict:
+    """Tag prepared releases locally; an existing tag is never moved.
+
+    Search: tag prepared release commits, create release tag at prepared commit.
+
+    Args:
+        repo: the repository holding the prepared commits.
+        releases: `deploy_version_commit` release rows, each with `tag`; an optional
+            `commit` names the commit to tag, HEAD when omitted.
+        identity: `{'name', 'email'}` for annotated tags; None — the repo's own identity.
+
+    Returns:
+        dict: `{'ok', 'tag', 'error', 'releases'}`; `releases` carry `tagged` for the tags
+        made here and `tag` is their joined names. A tag that already exists is noted in
+        `error` and left untouched.
+    """
+    repo = Path(repo).resolve()
+    releases = [dict(one) for one in releases or [] if isinstance(one, dict)]
+    res = {'ok': False, 'tag': '', 'error': '', 'releases': releases}
+    env = _release_env(identity)
     made, kept = [], []
     for one in releases:
-        tag = one['tag']
+        tag = str(one.get('tag') or '')
+        if not tag:
+            continue
         if git_command_ask(repo, 'rev-parse', '--verify', f'refs/tags/{tag}'):
             kept.append(f'tag {tag} already exists — not moved')
             continue
-        rc, _, err = git_command_run(repo, 'tag', '-a', tag, '-m', f'release {tag}', env=env)
+        target = str(one.get('commit') or '').strip()
+        argv = ['tag', '-a', tag]
+        if target:
+            argv.append(target)
+        argv.extend(['-m', f'release {tag}'])
+        rc, _, err = git_command_run(repo, *argv, env=env)
         if rc != 0:
             res['error'] = f'git tag failed: {err.strip()}'
             res['ok'] = True
             return res
         made.append(tag)
         one['tagged'] = True
-    res['tag'] = ', '.join(t for t in (one['tag'] for one in releases) if one.get('tagged'))
+    res['tag'] = ', '.join(made)
     if kept:
         res['error'] = '; '.join(kept)
     res['ok'] = True
     return res
 
+
+def deploy_version_release(repo, identity=None, python=None, packages=None) -> dict:
+    """Bump the patch, commit the bump and tag it locally — the release half of a land.
+
+    Search: release on land, bump commit tag local, land version release step.
+
+    Args:
+        repo: the repository to release (the main checkout, just fast-forwarded).
+        identity: `{'name', 'email'}` for the bump commit (the profile's); None — the
+            repo's own git identity. Never pushed.
+        python: the interpreter for the docs regeneration; None — this process's one.
+        packages: which packages the landing touched (`deploy_version_bump`); None — core.
+
+    Returns:
+        dict: `{'ok', 'skipped', 'old', 'new', 'tag', 'commit', 'files', 'error',
+        'releases'}`. `skipped` — the repo declares no version (ok True, nothing done).
+        `releases` names each released package with its `old`, `new` and `tag`; a
+        one-package release keeps the bare scalars. A monorepo's tags carry the package
+        prefix, a plain repo's stay `vX.Y.Z`. An existing tag is never moved: the commit
+        lands, the tag step notes it. A bump refusal leaves the edits in the tree and
+        reports the reason — the caller decides (the work already
+        landed; a dirty tree refuses the next land until a human looks).
+    """
+    res = deploy_version_commit(repo, identity=identity, python=python, packages=packages)
+    if res['skipped'] or not res['ok'] or not res['commit']:
+        return res
+    tagged = deploy_version_tag(repo, res['releases'], identity=identity)
+    res['releases'] = tagged['releases']
+    res['tag'] = tagged['tag']
+    res['error'] = tagged['error']
+    return res
 
 def deploy_version_tag_declared(repo, identity=None) -> dict:
     """Tag every declared version that has no tag yet, on the current HEAD.

@@ -30,14 +30,14 @@ def pipeline_step_refs(run) -> str:
         raise PipelineStop(str(err)) from err
     return ''
 
-def _merge_commit_guard(main: Path, refs: list) -> None:
+def _merge_commit_guard(main: Path, refs: list, base: str = '') -> None:
     """Refuse a ref carrying a merge commit before any work, with the way out.
 
     git cherry-pick cannot pick a merge commit (it answers `is a merge but no -m option was
     given` only after the worktree and the picks started). The branch must be linearized
     first; the way out is named at once, in the first second of the run.
     """
-    default = git_ref_default_branch(main)
+    default = base or git_ref_default_branch(main)
     for ref in refs:
         merges = []
         if git_ref_exists(main, f'refs/heads/{ref}'):
@@ -57,7 +57,7 @@ def _merge_commit_guard(main: Path, refs: list) -> None:
             f'$(git merge-base {default} {ref}) {ref}, or pass the non-merge commits '
             f'(git log --no-merges --reverse --format=%H {default}..{ref})')
 
-def _expand_refs(main: Path, default: str, refs: list) -> tuple:
+def _expand_refs(main: Path, default: str, refs: list, base: str = '') -> tuple:
     """The refs as commits, oldest first: a local branch becomes its commits ahead of the default.
 
     Returns:
@@ -66,7 +66,7 @@ def _expand_refs(main: Path, default: str, refs: list) -> tuple:
     shas, notes = [], []
     for ref in refs:
         if git_ref_exists(main, f'refs/heads/{ref}'):
-            ahead = git_ref_ahead_shas(main, default, ref)
+            ahead = git_ref_ahead_shas(main, base or default, ref)
             if not ahead:
                 notes.append(f'{ref}: nothing ahead of {default}')
             shas += ahead

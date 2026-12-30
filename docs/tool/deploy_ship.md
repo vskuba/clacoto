@@ -36,7 +36,7 @@ cleanup and rollback steps; `deploy_service`, `deploy_service_snapshot`, `deploy
 the service records, snapshots, live checks and unit application; `deploy_addon_tokens` gives the
 installed add-ons their API token files on the switch and rollback (a removed one loses its token and jobs); `deploy_addon_jobs` discovers the jobs packages declare in `clacoto.jobs` after the switch, registers them through the API with the new generation, and removes release-declared jobs no longer declared; `deploy_package_checks` runs the
 package-declared working checks and the old-reads-new data proof in temporary homes;
-`deploy_ship_pins` prepares consumer pins; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
+`deploy_ship_pins` prepares consumer pins; `deploy_ship_joint` prepares the core and the plugin commits of one joint release and its prepared record; `deploy_ship_audit` implements `--status`. The machine release rules are invoked as
 `deploy_lint --machine`.
 The shared command, git, timeout,
 log and profile-token mechanics live once in `deploy_integrate`, the shared helper module used by the landing loop and
@@ -199,7 +199,7 @@ environment always stays, also one older than release lists; it is the way back.
 * `tool/deploy_integrate.md` — the landing loop; `tool/deploy_precheck.md` — pre-flight checks.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          cc19db6c
+page          f6d7f48d
 checks        02d169cd
 data          ab850fb4
 deploy_addon_jobs b89eff47  unverified
@@ -211,6 +211,7 @@ deploy_service_live de2e0589  unverified
 deploy_service_snapshot 5dd74920  unverified
 deploy_ship   18059f58
 deploy_ship_audit 21b5c1a8
+deploy_ship_joint 2612c6a1  unverified
 deploy_ship_pins b1f9916d
 deploy_ship_release 5498fd7d
 deploy_ship_test_helpers e07a78c3
