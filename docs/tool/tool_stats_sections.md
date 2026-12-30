@@ -30,9 +30,10 @@ What runs, what fails, what is new or changed. Widgets: tool runs per day, faili
 runs by tool, new and updated tools, use bands, the all-tools table and core hooks.
 `tool_stats_changes` supplies window provenance (`added`, `commits`, `last`, `git`, `cids`) and
 lifetime dates. A JSON ledger (`~/.cache/clacoto/stats-tool-dates.json`, `TOOL_STATS_CHANGES_LEDGER`)
-keeps `{hash, born, changed}` by address: the code AST ignores docstrings/comments/positions, a
-folder tool hashes its non-test `.py` files, and a moved address inherits its vanished row. Meta
-carries `changed: {kind, at}`; unknown dates stay null on the first run, later new addresses fall
+keeps `{hash, born, changed, notes, rule}` by address: the code AST ignores docstrings, comments,
+positions and imports, a module file is judged by itself (only a real package without a same-named
+module file hashes its non-test `.py` files), a text-only change counts unless it is a mass
+rewording of more than ten tools, and a moved address inherits its vanished row. Meta carries `changed: {kind, at}`; unknown dates stay null on the first run, later new addresses fall
 back to now, and history (a full checkout matched by `pyproject.toml` package name, core checkout's siblings included, never shallow)
 fills first meetings and changed hashes; a both-null row is retried at most once a day, without git the first run is the fallback. `tool_stats_tokens` counts transcript tokens per day, session and project and the hook overhead, reading only the four `message.usage` numbers per assistant row
 (deduplicated by `message.id`), never prompt or answer text. Its cache is
@@ -299,7 +300,7 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          09bf6865
+page          c67be19d
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d

@@ -14,12 +14,17 @@ The lifetime record (`changed`):
 
 * A JSON ledger in the core's state folder (`~/.cache/clacoto/stats-tool-dates.json`, overridden by
   `TOOL_STATS_CHANGES_LEDGER`) keeps one row per tool module address:
-  `{hash, born, changed, notes}`. `notes` are the code-change commits behind the dates (newest
-  first, at most five, plus the creating commit when fewer are found); a row of the old format
-  without `notes` is recomputed once, and a row with `notes` and the same hash is reused with no
-  git call. `hash` fingerprints CODE — the Python AST without docstrings, comments
-  and positions; a folder tool (address ending `_`) hashes all its non-test `.py` files sorted by
-  name; any other file hashes its bytes. The collector updates the ledger on every run, atomically
+  `{hash, born, changed, notes, rule}`. `notes` are the code-change commits behind the dates
+  (newest first, at most five, plus the creating commit when fewer are found); a row of the old
+  format without `notes` is recomputed once, a row of an older `rule` is recomputed once under
+  the current rule, and a row with `notes`, the current rule and the same hash is reused with no
+  git call. `hash` fingerprints CODE — the Python AST without docstrings, comments, positions
+  and Import/ImportFrom nodes (a renamed binding still changes its Name uses and counts). A
+  module file is judged by itself even when its address ends `_`: `release_.release_` hashes
+  `release_/release_.py`, not its neighbours such as `release_prod.py`. The folder form covers
+  only a real package without a same-named module file, hashing all its non-test `.py` files
+  sorted by name; any other file hashes its bytes. The collector updates the ledger on every
+  run, atomically
   under a side-file lock. The first run (no ledger file yet) leaves unknown dates `null` instead of
   declaring every tool new today. A new address takes history dates when a full checkout knows
   them, else `now` after the first run; a changed hash records the last code-change commit when
@@ -37,9 +42,13 @@ The lifetime record (`changed`):
   siblings and direct children, and the known checkout's own direct children. Cache copies,
   marketplace clones and registered user projects stay package-matching roots, never scan origins.
   `born` is the file's first commit (renames followed); `changed` is the last commit whose code
-  fingerprint differs from its predecessor (a comments/docstrings-only commit does not count);
-  history is read at most 60 versions deep with one git log pass per repository plus a batched
-  blob reader.
+  fingerprint differs from its predecessor (a comments/docstrings-only or import-only commit does
+  not count). A text-only change — two versions are AST-equal after every string constant is
+  blanked — counts unless the same commit is text-only or import-only for more than
+  `TOOL_STATS_CHANGES_MASS_TOOLS` (10) tools of the repository: that is a mass rewording, not an
+  improvement. A pure move or rename with the same fingerprint never counts, and birth survives
+  the rename through history. History is read at most 60 versions deep with one git log pass per
+  repository plus a batched blob reader.
 * Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>, notes: [...]}` (absent when
   nothing is known): `new` when `changed` is absent or not later than `born + 1 day`, else
   `improved`; `at` is `changed` or `born`. Each note is `{at, commit, subject, body}` for one
@@ -90,6 +99,10 @@ TOOL_STATS_CHANGES_NOTES = 5
 TOOL_STATS_CHANGES_NEW_DAY = 86400
 # A row with both dates null is retried at most this often, so history found later can fill it.
 TOOL_STATS_CHANGES_NULL_RETRY = 86400
+# The fingerprint rule of a ledger row; a row written under an older rule is recomputed once.
+TOOL_STATS_CHANGES_RULE = 2
+# More than this many tools changed text- or import-only in one commit is a mass rewrite.
+TOOL_STATS_CHANGES_MASS_TOOLS = 10
 
 
 def tool_stats_changes_ledger_path(path=None) -> Path:
@@ -267,6 +280,9 @@ def _changes_ledger_read(target: Path) -> dict:
             continue
         normalized = {'hash': digest, 'born': _changes_epoch(row.get('born')),
                       'changed': _changes_epoch(row.get('changed'))}
+        rule = row.get('rule')
+        if isinstance(rule, int) and not isinstance(rule, bool):
+            normalized['rule'] = rule
         if 'notes' in row:
             # An old row without `notes` is recomputed once; a row with them reuses them.
             normalized['notes'] = _changes_notes_normalized(row.get('notes'))
@@ -318,6 +334,11 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
         if not digest:
             continue
         row = ledger.get(key)
+        if row is not None and row.get('rule') != TOOL_STATS_CHANGES_RULE:
+            # An older rule: recompute dates and notes once under the current rule, even when
+            # the new fingerprint differs (a rule change is not a new code change).
+            need[key] = 'rule'
+            continue
         if row is not None and row.get('hash') == digest:
             if 'notes' not in row:
                 # An old-format row: history is read once more to fill the notes.
@@ -334,7 +355,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
             moved = _changes_moved_row(ledger, key, digest, active_keys)
             if moved is not None:
                 decision = {'hash': digest, 'born': moved.get('born'),
-                            'changed': moved.get('changed')}
+                            'changed': moved.get('changed'),
+                            'rule': TOOL_STATS_CHANGES_RULE}
                 if 'notes' in moved:
                     decision['notes'] = moved.get('notes')
                 if _changes_epoch(moved.get('looked')) is not None:
@@ -359,8 +381,28 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 if not first_run and born is None:
                     born = now
                 decision = {'hash': digest, 'born': born, 'changed': changed,
-                            'notes': dates.get('notes', [])}
+                            'notes': dates.get('notes', []),
+                            'rule': TOOL_STATS_CHANGES_RULE}
                 if born is None and changed is None:
+                    decision['looked'] = now
+                    if core_version:
+                        decision['core'] = core_version
+                decisions[key] = decision
+            elif kind == 'rule':
+                if key in history:
+                    born = dates.get('born')
+                    decision = {'hash': digest,
+                                'born': born if born is not None else row.get('born'),
+                                'changed': dates.get('changed'),
+                                'notes': dates.get('notes', []),
+                                'rule': TOOL_STATS_CHANGES_RULE}
+                else:
+                    decision = {'hash': digest,
+                                'born': row.get('born') if row else None,
+                                'changed': row.get('changed') if row else None,
+                                'notes': row.get('notes', []) if row else [],
+                                'rule': TOOL_STATS_CHANGES_RULE}
+                if decision['born'] is None and decision['changed'] is None:
                     decision['looked'] = now
                     if core_version:
                         decision['core'] = core_version
@@ -371,7 +413,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 decision = {'hash': digest,
                             'born': born if born is not None else row.get('born'),
                             'changed': changed if changed is not None else row.get('changed'),
-                            'notes': dates.get('notes', row.get('notes', []))}
+                            'notes': dates.get('notes', row.get('notes', [])),
+                            'rule': TOOL_STATS_CHANGES_RULE}
                 if decision['born'] is None and decision['changed'] is None:
                     decision['looked'] = now
                     if core_version:
@@ -383,7 +426,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 decision = {'hash': digest,
                             'born': born if born is not None else row.get('born'),
                             'changed': changed if changed is not None else row.get('changed'),
-                            'notes': dates.get('notes', [])}
+                            'notes': dates.get('notes', []),
+                            'rule': TOOL_STATS_CHANGES_RULE}
                 if decision['born'] is None and decision['changed'] is None:
                     decision['looked'] = now
                     if core_version:
@@ -394,10 +438,12 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 if changed is None:
                     changed = now
                 decisions[key] = {'hash': digest, 'born': row.get('born') if row else None,
-                                  'changed': changed, 'notes': dates.get('notes', [])}
+                                  'changed': changed, 'notes': dates.get('notes', []),
+                                  'rule': TOOL_STATS_CHANGES_RULE}
     for key, row in decisions.items():
         new_row = {'hash': row['hash'], 'born': _changes_epoch(row.get('born')),
-                   'changed': _changes_epoch(row.get('changed'))}
+                   'changed': _changes_epoch(row.get('changed')),
+                   'rule': row.get('rule', TOOL_STATS_CHANGES_RULE)}
         if 'notes' in row:
             new_row['notes'] = _changes_notes_normalized(row.get('notes'))
         looked = _changes_epoch(row.get('looked'))
@@ -419,7 +465,8 @@ def _changes_moved_row(ledger: dict, key: str, digest: str, active_keys: set):
     the oldest birth wins, so a copied address inherits the original tool's lifetime.
     """
     same = [(addr, row) for addr, row in ledger.items()
-            if addr != key and row.get('hash') == digest]
+            if addr != key and row.get('hash') == digest
+            and row.get('rule') == TOOL_STATS_CHANGES_RULE]
     if not same:
         return None
     vanished = [(addr, row) for addr, row in same if addr not in active_keys]
@@ -498,8 +545,7 @@ def _changes_history_places(key: str, path: Path, ctx: dict) -> list:
     same package; the caller prefers one whose file matches the installed code hash, then the
     longer history.
     """
-    folder = bool(str(key).endswith('_'))
-    target = path if path.is_dir() or not folder else path.parent
+    target, folder = _changes_tool_target(key, path)
     places: list = []
     seen = set()
 
@@ -546,8 +592,7 @@ def _changes_window_place(key: str, path: Path, ctx: dict, digest: str = '',
     `allow_full_checkout` off, only the file's own checkout (or a marketplace-clone mapping)
     answers — a roster row that only a matched checkout would date does not join the list.
     """
-    folder = bool(str(key).endswith('_'))
-    target = path if path.is_dir() or not folder else path.parent
+    target, folder = _changes_tool_target(key, path)
     direct = _changes_repo_root(target.parent)
     if direct is not None and not skip_direct:
         rel = os.path.relpath(str(target), str(direct)).replace(os.sep, '/')
@@ -851,14 +896,28 @@ def _changes_file_hash(file: Path) -> str:
     return digest
 
 
-def _changes_tool_hash(key: str, path: Path) -> str:
-    """Code fingerprint: AST for a Python file, sorted .py files for a folder tool, bytes else."""
-    if str(key).endswith('_'):
-        folder = path if path.is_dir() else path.parent
-        return _changes_folder_hash(folder)
+def _changes_tool_target(key: str, path: Path):
+    """`(target, is_folder)` for one tool address and its resolved path.
+
+    A module file is judged by itself even when its address ends `_`: `release_.release_` is
+    the file `release_/release_.py`, not its folder with the neighbour `release_prod.py`.
+    A package folder with a same-named module is judged by that module too; only a package
+    without such a module file hashes its whole non-test `.py` tree.
+    """
     if path.is_dir():
-        return _changes_folder_hash(path)
-    return _changes_file_hash(path)
+        namesake = path / f'{path.name}.py'
+        if namesake.is_file():
+            return namesake, False
+        return path, True
+    return path, False
+
+
+def _changes_tool_hash(key: str, path: Path) -> str:
+    """Code fingerprint: AST for a Python file, sorted .py files for a real package, bytes else."""
+    target, folder = _changes_tool_target(key, path)
+    if folder:
+        return _changes_folder_hash(target)
+    return _changes_file_hash(target)
 
 
 def _changes_folder_hash(folder: Path) -> str:
@@ -887,19 +946,69 @@ def _changes_is_test(rel: str) -> bool:
 
 
 _CHANGES_PY_HASH_CACHE: dict = {}
+_CHANGES_PY_FINGERPRINT_CACHE: dict = {}
+
+
+class _ChangesCodeStripper(ast.NodeTransformer):
+    """Drop docstrings and every Import/ImportFrom statement from a Python tree in one pass."""
+
+    def __init__(self, collect_imports: bool = False):
+        self.collect_imports = collect_imports
+        self.imports: list = []
+
+    @staticmethod
+    def strip_docstring(node) -> None:
+        if node.body and isinstance(node.body[0], ast.Expr) \
+                and isinstance(node.body[0].value, ast.Constant) \
+                and isinstance(node.body[0].value.value, str):
+            node.body.pop(0)
+
+    def visit_Module(self, node):
+        self.strip_docstring(node)
+        return self.generic_visit(node)
+
+    def visit_ClassDef(self, node):
+        self.strip_docstring(node)
+        return self.generic_visit(node)
+
+    def visit_FunctionDef(self, node):
+        self.strip_docstring(node)
+        return self.generic_visit(node)
+
+    def visit_AsyncFunctionDef(self, node):
+        self.strip_docstring(node)
+        return self.generic_visit(node)
+
+    def visit_Import(self, node):
+        if self.collect_imports:
+            self.imports.append(ast.dump(node, annotate_fields=True, include_attributes=False))
+        return None
+
+    def visit_ImportFrom(self, node):
+        if self.collect_imports:
+            self.imports.append(ast.dump(node, annotate_fields=True, include_attributes=False))
+        return None
+
+
+def _changes_python_tree(raw: bytes):
+    """Parse Python bytes with their declared encoding."""
+    lines = raw.splitlines(keepends=True)
+    try:
+        encoding = tokenize.detect_encoding(iter(lines).__next__)[0]
+    except (StopIteration, SyntaxError):
+        encoding = 'utf-8'
+    text = raw.decode(encoding, errors='replace')
+    return ast.parse(text)
 
 
 def _changes_python_hash_bytes(raw: bytes) -> str:
-    """SHA-256 of the Python AST with docstrings and all source positions removed."""
+    """SHA-256 of the Python AST with docstrings, imports and positions removed."""
     hit = _CHANGES_PY_HASH_CACHE.get(raw)
     if hit is not None:
         return hit
     try:
-        lines = raw.splitlines(keepends=True)
-        encoding = tokenize.detect_encoding(iter(lines).__next__)[0]
-        text = raw.decode(encoding, errors='replace')
-        tree = ast.parse(text)
-        _changes_strip_docstrings(tree)
+        tree = _changes_python_tree(raw)
+        _ChangesCodeStripper().visit(tree)
         dumped = ast.dump(tree, annotate_fields=True, include_attributes=False)
         digest = hashlib.sha256(dumped.encode('utf-8')).hexdigest()
     except (SyntaxError, IndentationError, ValueError, UnicodeError):
@@ -910,14 +1019,52 @@ def _changes_python_hash_bytes(raw: bytes) -> str:
     return digest
 
 
-def _changes_strip_docstrings(tree) -> None:
-    """Drop the leading string literal of modules, classes and functions in place."""
+def _changes_python_fingerprints(raw: bytes):
+    """`(code, text, imports)` digests: code ignores imports/docstrings/positions, text at
+    top of that blanks every string constant, imports is the dump of the import statements."""
+    hit = _CHANGES_PY_FINGERPRINT_CACHE.get(raw)
+    if hit is not None:
+        return hit
+    try:
+        tree = _changes_python_tree(raw)
+        stripper = _ChangesCodeStripper(collect_imports=True)
+        stripper.visit(tree)
+        imports_digest = hashlib.sha256(
+            '\n'.join(stripper.imports).encode('utf-8')).hexdigest()
+        code = hashlib.sha256(
+            ast.dump(tree, annotate_fields=True, include_attributes=False)
+            .encode('utf-8')).hexdigest()
+        _changes_blank_strings(tree)
+        text = hashlib.sha256(
+            ast.dump(tree, annotate_fields=True, include_attributes=False)
+            .encode('utf-8')).hexdigest()
+    except (SyntaxError, IndentationError, ValueError, UnicodeError):
+        code = hashlib.sha256(raw).hexdigest()
+        text = code
+        imports_digest = ''
+    result = (code, text, imports_digest)
+    if len(_CHANGES_PY_FINGERPRINT_CACHE) > 10000:
+        _CHANGES_PY_FINGERPRINT_CACHE.clear()
+    _CHANGES_PY_FINGERPRINT_CACHE[raw] = result
+    return result
+
+
+def _changes_change_kind(before: bytes, after: bytes) -> str:
+    """`text`, `import`, `code` or `same` for two versions of one Python file."""
+    first = _changes_python_fingerprints(before)
+    second = _changes_python_fingerprints(after)
+    if first[0] != second[0]:
+        return 'text' if first[1] is not None and first[1] == second[1] else 'code'
+    if first[2] is not None and second[2] is not None and first[2] != second[2]:
+        return 'import'
+    return 'same'
+
+
+def _changes_blank_strings(tree) -> None:
+    """Replace every string constant value with an empty string in place."""
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) \
-                and node.body and isinstance(node.body[0], ast.Expr) \
-                and isinstance(node.body[0].value, ast.Constant) \
-                and isinstance(node.body[0].value.value, str):
-            node.body.pop(0)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            node.value = ''
 
 
 def _changes_roster_file(key: str, roster_entries: list):
@@ -980,8 +1127,10 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
 
     `born` and `changed` are exactly the first fingerprint difference (newest first) as before;
     `notes` carries up to `TOOL_STATS_CHANGES_NOTES` code-change commits, newest first, plus the
-    creating commit when fewer code changes are found. Commit messages are fetched with one
-    git call for the whole repository.
+    creating commit when fewer code changes are found. A text-only change (strings alone) counts
+    unless the same commit is text-only or import-only for more than
+    `TOOL_STATS_CHANGES_MASS_TOOLS` tools of the repository. Commit messages are fetched with
+    one git call for the whole repository.
     """
     from clacoto_tools.git_.git_command import git_command_ask  # noqa: PLC0415 — the git seam, lazily
     out = git_command_ask(repo, 'log', '--no-merges', '-M',
@@ -990,11 +1139,11 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
     folders = {rel for rel, is_folder in targets if is_folder}
     detail = _changes_repo_versions_detail(out, files, folders)
     specs = []
-    seen = set()
+    seen_specs = set()
 
     def add_spec(spec: str) -> None:
-        if spec not in seen:
-            seen.add(spec)
+        if spec not in seen_specs:
+            seen_specs.add(spec)
             specs.append(spec)
 
     file_rows = {}
@@ -1024,23 +1173,11 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
             rows.append((at, commit, file_specs))
         folder_rows[rel] = rows
     blobs = _changes_git_blobs(repo, specs)
-    out_dates: dict = {}
-    # Versions are newest-first: collect every fingerprint difference (newest first) up to the
-    # notes cap — the first difference is `changed`, exactly as before, but the walk goes on
-    # for the notes behind it. A history shorter than the cap also names the creating commit,
-    # so a one-commit tool still has a note.
-    def note_pairs(diffs, seen, birth_commit, birth_at):
-        pairs = list(diffs)
-        if seen and len(pairs) < TOOL_STATS_CHANGES_NOTES and birth_commit \
-                and all(one != birth_commit for one, _at in pairs):
-            pairs.append((birth_commit, birth_at))
-        return pairs
-
+    transitions: dict = {}
+    file_seen: dict = {}
     for rel, rows in file_rows.items():
-        diffs = []
-        prev_fp = None
-        prev_at = None
-        prev_commit = ''
+        seq = []
+        prev = None
         seen = False
         for at, spec, commit in rows:
             content = blobs.get(spec)
@@ -1048,47 +1185,81 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
                 continue
             seen = True
             if Path(rel).suffix == '.py':
-                fp = _changes_python_hash_bytes(content)
+                code, text, _imports = _changes_python_fingerprints(content)
             else:
-                fp = hashlib.sha256(content).hexdigest()
-            if prev_fp is not None and prev_fp != fp:
-                diffs.append((prev_commit, prev_at))
-                if len(diffs) >= TOOL_STATS_CHANGES_NOTES:
-                    break
-            prev_fp, prev_at, prev_commit = fp, at, commit
+                code = hashlib.sha256(content).hexdigest()
+                text = None
+            if prev is not None and prev[0] != code:
+                text_only = prev[1] is not None and text is not None and prev[1] == text
+                seq.append({'commit': prev[2], 'at': prev[3], 'text_only': text_only})
+            prev = (code, text, commit, at)
+        transitions[(rel, False)] = seq
+        file_seen[rel] = seen
+    folder_seen: dict = {}
+    for rel, rows in folder_rows.items():
+        seq = []
+        prev = None
+        seen = False
+        for at, commit, file_specs in rows:
+            seen = True
+            parts_code = []
+            parts_text = []
+            for sub, spec in file_specs:
+                content = blobs.get(spec)
+                if content is None:
+                    code = text = ''
+                else:
+                    code, text_fp, _imports = _changes_python_fingerprints(content)
+                    text = text_fp if text_fp is not None else code
+                parts_code.append(f'{sub}\0{code}')
+                parts_text.append(f'{sub}\0{text}')
+            fp = hashlib.sha256('\n'.join(parts_code).encode('utf-8')).hexdigest()
+            text_fp = hashlib.sha256('\n'.join(parts_text).encode('utf-8')).hexdigest()
+            if prev is not None and prev[0] != fp:
+                seq.append({'commit': prev[2], 'at': prev[3],
+                            'text_only': prev[1] == text_fp})
+            prev = (fp, text_fp, commit, at)
+        transitions[(rel, True)] = seq
+        folder_seen[rel] = seen
+    candidate = {entry['commit'] for seq in transitions.values()
+                 for entry in seq if entry['text_only']}
+    mass = _changes_mass_commits(repo, candidate, detail.get('commits', {}))
+    out_dates: dict = {}
+
+    # Versions are newest-first: collect every kept fingerprint difference (newest first) up to
+    # the notes cap — the first difference is `changed`, exactly as before, but the walk goes on
+    # for the notes behind it. A history shorter than the cap also names the creating commit,
+    # so a one-commit tool still has a note.
+    def note_pairs(diffs, seen, birth_commit, birth_at):
+        pairs = list(diffs)[:TOOL_STATS_CHANGES_NOTES]
+        if seen and len(pairs) < TOOL_STATS_CHANGES_NOTES and birth_commit \
+                and all(one != birth_commit for one, _at in pairs):
+            pairs.append((birth_commit, birth_at))
+        return pairs
+
+    def kept(seq):
+        return [(entry['commit'], entry['at']) for entry in seq
+                if not (entry['text_only'] and entry['commit'] in mass)]
+
+    for rel, rows in file_rows.items():
+        diffs = kept(transitions[(rel, False)])
         born = detail['oldest_files'].get(rel)
         out_dates[(rel, False)] = {
             'born': born,
             'changed': diffs[0][1] if diffs else None,
             'depth': len(rows),
-            'commits': note_pairs(diffs, seen, detail['oldest_file_commits'].get(rel), born),
+            'commits': note_pairs(diffs, file_seen.get(rel, False),
+                                  detail['oldest_file_commits'].get(rel), born),
         }
     for rel, rows in folder_rows.items():
-        diffs = []
-        prev_fp = None
-        prev_at = None
-        prev_commit = ''
-        seen = False
-        for at, commit, file_specs in rows:
-            parts = []
-            for sub, spec in file_specs:
-                content = blobs.get(spec)
-                digest = _changes_python_hash_bytes(content) if content is not None else ''
-                parts.append(f'{sub}\0{digest}')
-            fp = hashlib.sha256('\n'.join(parts).encode('utf-8')).hexdigest()
-            seen = True
-            if prev_fp is not None and prev_fp != fp:
-                diffs.append((prev_commit, prev_at))
-                if len(diffs) >= TOOL_STATS_CHANGES_NOTES:
-                    break
-            prev_fp, prev_at, prev_commit = fp, at, commit
+        diffs = kept(transitions[(rel, True)])
         born = detail['oldest_folders'].get(rel)
         out_dates[(rel, True)] = {
             'born': born,
             'changed': diffs[0][1] if diffs else None,
             'depth': len(rows),
-            'commits': note_pairs(diffs, seen, detail['oldest_folder_commits'].get(rel),
-                                  born),
+            'commits': note_pairs(diffs, folder_seen.get(rel, False),
+                                  detail['oldest_folder_commits'].get(rel), born),
         }
     wanted_ids = list(dict.fromkeys(commit for entry in out_dates.values()
                                     for commit, _at in entry['commits']))
@@ -1101,6 +1272,56 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
                           'body': body})
         entry['notes'] = notes
     return out_dates
+
+
+def _changes_mass_commits(repo: Path, candidates: set, commits: dict) -> set:
+    """Commits in `candidates` that change text or imports alone for more than the mass limit."""
+    if not candidates:
+        return set()
+    specs: list = []
+    seen: set = set()
+
+    def add_spec(spec: str) -> None:
+        if spec not in seen:
+            seen.add(spec)
+            specs.append(spec)
+
+    pairs: dict = {}
+    for commit in sorted(candidates):
+        info = commits.get(commit)
+        if not info:
+            continue
+        rows = []
+        for status, old, new in info.get('touched', []):
+            kind = status[:1]
+            if kind == 'R':
+                old_path = old
+            elif kind == 'M':
+                old_path = new
+            else:
+                continue
+            if not new.endswith('.py') or _changes_is_test(new):
+                continue
+            old_spec = f'{commit}^:{old_path}'
+            new_spec = f'{commit}:{new}'
+            add_spec(old_spec)
+            add_spec(new_spec)
+            rows.append((old_spec, new_spec))
+        pairs[commit] = rows
+    blobs = _changes_git_blobs(repo, specs)
+    mass = set()
+    for commit, rows in pairs.items():
+        count = 0
+        for old_spec, new_spec in rows:
+            before = blobs.get(old_spec)
+            after = blobs.get(new_spec)
+            if before is None or after is None:
+                continue
+            if _changes_change_kind(before, after) in ('text', 'import'):
+                count += 1
+        if count > TOOL_STATS_CHANGES_MASS_TOOLS:
+            mass.add(commit)
+    return mass
 
 
 # Trailer lines a commit message carries that are not body prose.
@@ -1159,10 +1380,13 @@ def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
     stamp = None
     commit = ''
     touched = []
+    commits: dict = {}
 
     def finish() -> None:
         if stamp is None:
             return
+        if commit:
+            commits[commit] = {'at': stamp, 'touched': list(touched)}
         touched_paths = []
         for status, old, new in touched:
             touched_paths.extend([old, new])
@@ -1216,7 +1440,7 @@ def _changes_repo_versions_detail(out: str, files: set, folders: set) -> dict:
     return {'files': file_versions, 'folders': folder_versions,
             'oldest_files': oldest_files, 'oldest_folders': oldest_folders,
             'oldest_file_commits': oldest_file_commits,
-            'oldest_folder_commits': oldest_folder_commits}
+            'oldest_folder_commits': oldest_folder_commits, 'commits': commits}
 
 
 def _changes_git_blobs(repo: Path, specs: list) -> dict:
