@@ -625,6 +625,227 @@ def test_null_ledger_row_is_refilled_only_after_a_day(tmp_path, monkeypatch):
     assert row['born'] == int(born) and row['changed'] is None and 'looked' not in row
 
 
+def test_installed_layout_finds_core_universal_and_plugin_from_full_checkouts(tmp_path, monkeypatch):
+    """A wheel install without git (fake site-packages) matches the directory marketplace's
+    sibling core checkout and its package subfolder by pyproject name; Repo and the window
+    fields (added/commits/last/git/cids) come from those full checkouts, not the install copy."""
+    root = tmp_path / 'layout'
+    core = root / 'core-repo'
+    (core / 'src' / 'clacoto' / 'tool_').mkdir(parents=True)
+    _write_pyproject(core, 'clacoto')
+    sub = core / 'clacoto-tools'
+    (sub / 'clacoto_tools' / 'config_').mkdir(parents=True)
+    _write_pyproject(sub, 'clacoto-tools')
+    market = root / 'dashboard-repo'
+    (market / 'src' / 'clacoto_dashboard').mkdir(parents=True)
+    _write_pyproject(market, 'clacoto-dashboard')
+    subprocess.run(['git', 'init', '-q'], cwd=str(core), check=True)
+    _commit(core, 'add core', [('w', 'src/clacoto/tool_/tool_stats.py',
+                                'def a():\n    pass\n')], NOW - 30 * 86400)
+    _commit(core, 'add universal', [('w', 'clacoto-tools/clacoto_tools/config_/config_root.py',
+                                     'def b():\n    pass\n')], NOW - 5 * 86400)
+    _commit(core, 'improve core and universal', [
+        ('w', 'src/clacoto/tool_/tool_stats.py', 'def a():\n    return 1\n'),
+        ('w', 'clacoto-tools/clacoto_tools/config_/config_root.py',
+         'def b():\n    return 1\n')], NOW - 2 * 86400)
+    subprocess.run(['git', 'init', '-q'], cwd=str(market), check=True)
+    _commit(market, 'add dashboard', [('w', 'src/clacoto_dashboard/dash.py',
+                                        'def c():\n    pass\n')], NOW - 4 * 86400)
+    _commit(market, 'improve dashboard', [('w', 'src/clacoto_dashboard/dash.py',
+                                           'def c():\n    return 1\n')], NOW - 2 * 86400)
+    site = root / 'venv' / 'lib' / 'python3.11' / 'site-packages'
+    core_installed = site / 'clacoto' / 'tool_' / 'tool_stats.py'
+    universal_installed = site / 'clacoto_tools' / 'config_' / 'config_root.py'
+    plugin_installed = site / 'clacoto_dashboard' / 'dash.py'
+    for file in (core_installed, universal_installed, plugin_installed):
+        file.parent.mkdir(parents=True, exist_ok=True)
+    core_installed.write_text('def a():\n    return 1\n', encoding='utf-8')
+    universal_installed.write_text('def b():\n    return 1\n', encoding='utf-8')
+    plugin_installed.write_text('def c():\n    return 1\n', encoding='utf-8')
+    claude = root / 'claude'
+    (claude / 'plugins').mkdir(parents=True)
+    (claude / 'plugins' / 'known_marketplaces.json').write_text(json.dumps({
+        'dashboard': {'source': {'source': 'directory', 'path': str(market)},
+                      'installLocation': str(market)}}), encoding='utf-8')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        lambda *args, **kwargs: '')
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots', lambda: [])
+    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list', lambda: [])
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout',
+                        lambda path=None: None)
+    _fake_paths({'clacoto.tool_.tool_stats': core_installed,
+                 'clacoto_tools.config_.config_root': universal_installed,
+                 'clacoto_dashboard.dash': plugin_installed}, monkeypatch)
+    store = {'clacoto.tool_.tool_stats': {'origin': 'layer'},
+             'clacoto_tools.config_.config_root': {'origin': 'layer'},
+             'clacoto_dashboard.dash': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    core_meta = store['clacoto.tool_.tool_stats']
+    universal_meta = store['clacoto_tools.config_.config_root']
+    plugin_meta = store['clacoto_dashboard.dash']
+    assert core_meta['git'] is True and core_meta['repo'] == core.name
+    assert 'added' not in core_meta and core_meta['commits'] == [int(NOW - 2 * 86400)]
+    assert core_meta['last'] == int(NOW - 2 * 86400) and core_meta['cids']
+    assert core_meta['changed'] == {'kind': 'improved', 'at': int(NOW - 2 * 86400)}
+    assert universal_meta['git'] is True and universal_meta['repo'] == core.name
+    assert universal_meta['added'] == int(NOW - 5 * 86400)
+    assert sorted(universal_meta['commits']) == [int(NOW - 5 * 86400), int(NOW - 2 * 86400)]
+    assert universal_meta['last'] == int(NOW - 2 * 86400) and universal_meta['cids']
+    assert universal_meta['changed'] == {'kind': 'improved', 'at': int(NOW - 2 * 86400)}
+    assert plugin_meta['git'] is True and plugin_meta['repo'] == market.name
+    assert plugin_meta['added'] == int(NOW - 4 * 86400)
+    assert sorted(plugin_meta['commits']) == [int(NOW - 4 * 86400), int(NOW - 2 * 86400)]
+    assert plugin_meta['last'] == int(NOW - 2 * 86400) and plugin_meta['cids']
+    assert plugin_meta['changed'] == {'kind': 'improved', 'at': int(NOW - 2 * 86400)}
+
+
+def test_shallow_clone_installed_copy_uses_the_matching_full_checkout(tmp_path, monkeypatch):
+    """A tool file inside a shallow clone takes history and window fields from the full sibling."""
+    root = tmp_path / 'layout'
+    core = root / 'core-repo'
+    (core / 'src' / 'clacoto' / 'tool_').mkdir(parents=True)
+    _write_pyproject(core, 'clacoto')
+    subprocess.run(['git', 'init', '-q'], cwd=str(core), check=True)
+    path = 'src/clacoto/tool_/tool_stats.py'
+    _commit(core, 'add', [('w', path, 'def a():\n    pass\n')], NOW - 30 * 86400)
+    _commit(core, 'improve', [('w', path, 'def a():\n    return 1\n')], NOW - 2 * 86400)
+    shallow = root / 'shallow-repo'
+    subprocess.run(['git', 'clone', '-q', '--depth', '1', f'file://{core}', str(shallow)],
+                   check=True)
+    market = root / 'dashboard-repo'
+    market.mkdir()
+    subprocess.run(['git', 'init', '-q'], cwd=str(market), check=True)
+    (market / 'marker.txt').write_text('x\n', encoding='utf-8')
+    _commit(market, 'init market', [('w', 'marker.txt', 'x\n')], NOW - 10 * 86400)
+    claude = root / 'claude'
+    (claude / 'plugins').mkdir(parents=True)
+    (claude / 'plugins' / 'known_marketplaces.json').write_text(json.dumps({
+        'dashboard': {'source': {'source': 'directory', 'path': str(market)}}}), encoding='utf-8')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        lambda *args, **kwargs: '')
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots', lambda: [])
+    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list', lambda: [])
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout',
+                        lambda path=None: None)
+    _fake_paths({'clacoto.tool_.tool_stats': shallow / path}, monkeypatch)
+    store = {'clacoto.tool_.tool_stats': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    meta = store['clacoto.tool_.tool_stats']
+    assert meta['git'] is True and meta['repo'] == core.name
+    assert 'added' not in meta
+    assert meta['commits'] == [int(NOW - 2 * 86400)] and meta['last'] == int(NOW - 2 * 86400)
+    assert meta['changed'] == {'kind': 'improved', 'at': int(NOW - 2 * 86400)}
+
+
+def test_null_ledger_row_retries_when_the_core_version_changes(tmp_path, monkeypatch):
+    """A null row remembers the core release; a different release retries it immediately."""
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    file = tmp_path / 'plain' / 'pkg' / 'tool.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('def a():\n    pass\n', encoding='utf-8')
+    _fake_paths({'pkg.plain': file}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    monkeypatch.setattr(changes_mod, '_changes_core_version', lambda: '9.9.9')
+    store = {'pkg.plain': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.plain']
+    assert row['born'] is None and row['changed'] is None and row['core'] == '9.9.9'
+    plain = tmp_path / 'plain'
+    subprocess.run(['git', 'init', '-q'], cwd=str(plain), check=True)
+    born = NOW - 2 * 86400
+    _commit(plain, 'add', [('w', 'pkg/tool.py', 'def a():\n    pass\n')], born)
+    monkeypatch.setattr(changes_mod, '_changes_core_version', lambda: '9.9.10')
+    store = {'pkg.plain': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW + 3600, ledger_path=ledger)
+    assert store['pkg.plain']['changed'] == {'kind': 'new', 'at': int(born)}
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.plain']
+    assert row['born'] == int(born) and row['changed'] is None and 'core' not in row
+
+
+def test_registered_project_tool_is_unchanged_and_its_siblings_are_not_scanned(tmp_path, monkeypatch):
+    """A project tool keeps its own git provenance; a sibling of a registered project is not
+    a working checkout and never supplies history for an installed package."""
+    root = tmp_path / 'layout'
+    project = root / 'project'
+    (project / '.clacoto' / 'tool_').mkdir(parents=True)
+    _write_pyproject(project, 'project-pkg')
+    subprocess.run(['git', 'init', '-q'], cwd=str(project), check=True)
+    project_file = '.clacoto/tool_/proj_tool.py'
+    _commit(project, 'add project tool', [('w', project_file, 'def p():\n    pass\n')],
+            NOW - 2 * 86400)
+    neighbor = root / 'neighbor'
+    (neighbor / 'src' / 'neighbor_pkg').mkdir(parents=True)
+    _write_pyproject(neighbor, 'neighbor-pkg')
+    subprocess.run(['git', 'init', '-q'], cwd=str(neighbor), check=True)
+    _commit(neighbor, 'add neighbor tool', [('w', 'src/neighbor_pkg/tool.py',
+                                             'def n():\n    pass\n')], NOW - 2 * 86400)
+    site = root / 'venv' / 'lib' / 'python3.11' / 'site-packages'
+    installed = site / 'neighbor_pkg' / 'tool.py'
+    installed.parent.mkdir(parents=True)
+    installed.write_text('def n():\n    pass\n', encoding='utf-8')
+    claude = root / 'claude'
+    (claude / 'plugins').mkdir(parents=True)
+    (claude / 'plugins' / 'known_marketplaces.json').write_text('{}', encoding='utf-8')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        lambda *args, **kwargs: '')
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots', lambda: [])
+    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list',
+                        lambda: [{'root': str(project)}])
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout',
+                        lambda path=None: None)
+    _fake_paths({'proj.proj_tool': project / project_file,
+                 'neighbor_pkg.tool': installed}, monkeypatch)
+    store = {'proj.proj_tool': {'origin': 'project'},
+             'neighbor_pkg.tool': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    meta = store['proj.proj_tool']
+    assert meta['git'] is True and meta['repo'] == project.name
+    assert meta['added'] == int(NOW - 2 * 86400)
+    assert meta['commits'] == [int(NOW - 2 * 86400)]
+    assert meta['changed'] == {'kind': 'new', 'at': int(NOW - 2 * 86400)}
+    other = store['neighbor_pkg.tool']
+    assert 'changed' not in other and 'git' not in other
+
+
+def test_universal_setting_children_are_candidate_roots(tmp_path, monkeypatch):
+    """The direct children of a known checkout itself are candidate roots for a subfolder package."""
+    root = tmp_path / 'layout'
+    core = root / 'core-repo'
+    (core / 'child-pkg' / 'child_tools').mkdir(parents=True)
+    _write_pyproject(core / 'child-pkg', 'child-tools')
+    subprocess.run(['git', 'init', '-q'], cwd=str(core), check=True)
+    path = 'child-pkg/child_tools/tool.py'
+    _commit(core, 'add child tool', [('w', path, 'def c():\n    pass\n')], NOW - 3 * 86400)
+    _commit(core, 'improve child tool', [('w', path, 'def c():\n    return 1\n')],
+            NOW - 1 * 86400)
+    site = root / 'venv' / 'lib' / 'python3.11' / 'site-packages'
+    installed = site / 'child_tools' / 'tool.py'
+    installed.parent.mkdir(parents=True)
+    installed.write_text('def c():\n    return 1\n', encoding='utf-8')
+    claude = root / 'claude'
+    (claude / 'plugins').mkdir(parents=True)
+    (claude / 'plugins' / 'known_marketplaces.json').write_text('{}', encoding='utf-8')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        lambda *args, **kwargs: str(core))
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots', lambda: [])
+    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list', lambda: [])
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_layer_checkout',
+                        lambda path=None: None)
+    _fake_paths({'child_tools.tool': installed}, monkeypatch)
+    store = {'child_tools.tool': {'origin': 'package'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    meta = store['child_tools.tool']
+    assert meta['git'] is True and meta['repo'] == core.name
+    assert meta['added'] == int(NOW - 3 * 86400)
+    assert sorted(meta['commits']) == [int(NOW - 3 * 86400), int(NOW - 1 * 86400)]
+    assert meta['last'] == int(NOW - 1 * 86400)
+    assert meta['changed'] == {'kind': 'improved', 'at': int(NOW - 1 * 86400)}
+
+
 def _isolate_sibling_core(tmp_path, monkeypatch):
     core = tmp_path / 'core'
     core.mkdir()
