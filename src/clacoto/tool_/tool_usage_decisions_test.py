@@ -162,6 +162,9 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
     improve = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)
     remove = _by_kind(report, TOOL_USAGE_DECISION_REMOVE)
     assert [d['key'] for d in improve] == ['demo_.demo_hello']
+    # the search that offered the tool is named, so a reader sees why it was out of place
+    assert improve[0]['evidence']['search_journal'][0]['search_queries'] == [
+        {'query': 'hello', 't': int(NOW - DAY), 'best': {'score': 1.0, 'hit': 'demo_.demo_hello'}}]
     assert [d['key'] for d in remove] == ['demo_.demo_idle']
     assert remove[0]['weight'] == 0.0                       # low priority, only listed
 

@@ -1330,6 +1330,8 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
     reword_hits = {d.get('evidence', {}).get('search_journal', [{}])[0].get('best', {}).get('hit')
                    for d in by_key.values() if d['kind'] == TOOL_USAGE_DECISION_IMPROVE}
     from clacoto_tools.config_.config_retro import config_retro_matured_improve
+
+    from clacoto.tool_.tool_usage_weak import _weak_queries
     _tool_ages_prefill([str(tool.get('path') or '') for tool in inventory])
     out = []
     for tool in inventory:
@@ -1366,7 +1368,8 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                         'marks': [[int(e.get('t', 0)), _project(e), 0] for e in rows],
                         'evidence': {'search_journal': [{'shown': shown[key], 'run': 0,
                                                          'sibling_runs': sib_runs, 'sibling_shown': sib_shown,
-                                                         'summary': tool.get('summary', '')}]},
+                                                         'summary': tool.get('summary', ''),
+                                                         'search_queries': _weak_queries(rows)}]},
                         'nearest': [], 'suggest': {}}
             if not config_retro_matured_improve(decision):
                 continue
