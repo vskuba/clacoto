@@ -176,12 +176,13 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
     for key, meta in changed_meta.items():
         if key in meta_map:
             meta_map[key]['changed'] = meta
-    _changes_fill_window(meta_map, window_resolved, since, until, roster_entries, changed_meta)
+    _changes_fill_window(meta_map, window_resolved, since, until, roster_entries, changed_meta,
+                         ctx, hashes)
 
 
 def _changes_context() -> dict:
     """Per-collection caches: shallow answers, checkout roots, pyproject names, history logs."""
-    return {'shallow': {}, 'checkouts': None, 'pyprojects': {}, 'history': {}}
+    return {'shallow': {}, 'checkouts': None, 'pyprojects': {}, 'history': {}, 'sources': {}}
 
 
 def _changes_changed_meta(born, changed):
@@ -372,6 +373,7 @@ def _changes_history_dates(need: dict, resolved: dict, hashes: dict, ctx: dict) 
             [place for place in all_places[key]
              if histories.get(place) and histories[place].get('depth')] or all_places[key]
         best = None
+        best_place = None
         best_score = None
         for place in pool:
             dates = histories.get(place)
@@ -383,8 +385,11 @@ def _changes_history_dates(need: dict, resolved: dict, hashes: dict, ctx: dict) 
             if best_score is None or score > best_score:
                 best_score = score
                 best = {'born': born, 'changed': dates.get('changed')}
+                best_place = place
         if best is not None:
             out[key] = best
+            if best_place is not None:
+                ctx.setdefault('sources', {})[key] = best_place
     return out
 
 
@@ -433,6 +438,40 @@ def _changes_history_places(key: str, path: Path, ctx: dict) -> list:
                 add(repo, rel)
     return places
 
+
+def _changes_window_place(key: str, path: Path, ctx: dict, digest: str = '',
+                          skip_direct: bool = False):
+    """The full checkout that supplies a tool's window fields, or None.
+
+    A tool whose own file has usable git history reads it directly. An installed copy
+    (site-packages, a plugin cache) or a shallow clone falls to the same matched full checkout
+    the lifetime dates come from: the checkout selected by the history pass when it ran, else
+    the first candidate whose code fingerprint matches the installed file.
+    """
+    folder = bool(str(key).endswith('_'))
+    target = path if path.is_dir() or not folder else path.parent
+    direct = _changes_repo_root(target.parent)
+    if direct is not None and not skip_direct:
+        rel = os.path.relpath(str(target), str(direct)).replace(os.sep, '/')
+        return (str(direct), rel, folder)
+    if not skip_direct:
+        mapped = _changes_git_file(path)
+        if mapped is not None:
+            repo, rel = mapped
+            if _changes_history_usable(Path(repo), ctx):
+                return (str(repo), rel, folder)
+    chosen = (ctx.get('sources') or {}).get(key)
+    if chosen is not None:
+        return chosen
+    places = _changes_history_places(key, path, ctx)
+    if not places:
+        return None
+    if digest:
+        matched = [place for place in places
+                   if _changes_place_matches_hash(key, digest, place)]
+        if matched:
+            return matched[0]
+    return places[0]
 
 def _changes_place_matches_hash(key: str, digest, place) -> bool:
     """Whether the candidate checkout's file has the same code fingerprint as installed."""
@@ -1019,59 +1058,87 @@ def _changes_git_blobs(repo: Path, specs: list) -> dict:
 
 
 def _changes_fill_window(meta_map: dict, resolved: dict, since: float, until: float,
-                         roster_entries: list, changed_meta: dict) -> None:
-    """The old in-window fields (`added`/`commits`/`last`/`git`/`cids`) into the item meta."""
+                         roster_entries: list, changed_meta: dict, ctx: dict,
+                         hashes: dict) -> None:
+    """The in-window fields (`added`/`commits`/`last`/`git`/`repo`/`cids`) into the item meta.
+
+    Installed copies without usable git take these fields from the matched full checkout the
+    lifetime dates come from. Targets are grouped by repository so one git log answers every
+    tool of that repository.
+    """
     by_repo: dict = {}
+
+    def add_target(key: str, path: Path, digest: str, side=None) -> None:
+        place = _changes_window_place(key, path, ctx, digest)
+        if place is None:
+            return
+        repo, rel, _folder = place
+        by_repo.setdefault(repo, []).append((key, rel, side, path, digest))
+
     for key in meta_map:
         found = resolved.get(key)
-        if found is None:
-            continue
-        answer = _changes_git_file(found)
-        if answer is None:
-            continue
-        repo, rel = answer
-        by_repo.setdefault(repo, []).append((key, rel))
-    for repo, pairs in by_repo.items():
-        answer = _changes_repo_log(repo, since, until)
-        if answer is None:
-            continue
-        rows, tracked, shallow = answer
-        for key, rel in pairs:
-            meta = meta_map[key]
-            events = rows.get(rel) or []
-            meta['git'] = rel in tracked or bool(events)
-            meta['repo'] = _changes_package_name(resolved[key], repo)  # WHERE the file lives now
+        if found is not None:
+            add_target(key, found, hashes.get(key, ''))
+    for key, file, side in roster_entries:
+        if key not in meta_map:
+            add_target(key, Path(str(file)), hashes.get(key, ''), side)
+
+    def apply(groups: dict, allow_fallback: bool) -> None:
+        fallback: dict = {}
+        for repo, pairs in groups.items():
+            answer = _changes_repo_log(repo, since, until)
+            if answer is None:
+                continue
+            rows, tracked, shallow = answer
+            ctx.setdefault('shallow', {})[str(Path(repo))] = not shallow
+            if shallow and allow_fallback:
+                for key, rel, side, path, digest in pairs:
+                    alt = _changes_window_place(key, path, ctx, digest, skip_direct=True)
+                    if alt is None:
+                        fallback.setdefault(repo, []).append((key, rel, side, path, digest))
+                        continue
+                    alt_repo, alt_rel, _folder = alt
+                    if alt_repo == repo:
+                        fallback.setdefault(repo, []).append((key, rel, side, path, digest))
+                        continue
+                    fallback.setdefault(alt_repo, []).append(
+                        (key, alt_rel, side, path, digest))
+                continue
+            _apply_window_answer(meta_map, repo, pairs, rows, tracked, shallow, changed_meta)
+        if fallback and allow_fallback:
+            apply(fallback, False)
+
+    apply(by_repo, True)
+
+
+def _apply_window_answer(meta_map: dict, repo: str, pairs: list, rows: dict, tracked: set,
+                         shallow: bool, changed_meta: dict) -> None:
+    """Fill one repository's window answer into its tool rows (and roster-only rows)."""
+    for key, rel, side, _path, _digest in pairs:
+        events = rows.get(rel) or []
+        repo_name = _changes_package_name(Path(repo) / rel, repo)
+        if side is not None:
+            if not events:
+                continue
+            meta = {'origin': side, 'git': True, 'never_run': True, 'repo': repo_name}
             if not shallow:
                 added = sorted(ts for ts, _s, _c in events if _s[:1] == 'A')
                 if added:
                     meta['added'] = added[0]
-            if events:
-                _fill_changes(meta, events)
-    for key, file, side in roster_entries:
-        if key in meta_map:
+            _fill_changes(meta, events)
+            if key in changed_meta:
+                meta['changed'] = changed_meta[key]
+            meta_map[key] = meta
             continue
-        answer = _changes_git_file(Path(str(file)))
-        if answer is None:
-            continue
-        repo, rel = answer
-        log = _changes_repo_log(repo, since, until)
-        if log is None:
-            continue
-        rows, _tracked, shallow = log
-        events = rows.get(rel) or []
-        if not events:
-            continue
-        meta = {'origin': side, 'git': True, 'never_run': True,
-                'repo': _changes_package_name(Path(str(file)), repo)}
+        meta = meta_map[key]
+        meta['git'] = rel in tracked or bool(events)
+        meta['repo'] = repo_name
         if not shallow:
             added = sorted(ts for ts, _s, _c in events if _s[:1] == 'A')
             if added:
                 meta['added'] = added[0]
-        _fill_changes(meta, events)
-        if key in changed_meta:
-            meta['changed'] = changed_meta[key]
-        meta_map[key] = meta
-
+        if events:
+            _fill_changes(meta, events)
 
 def _fill_changes(meta: dict, events: list) -> None:
     """The window's commits of one file into the meta: dates (`commits`/`last`, newest first,
