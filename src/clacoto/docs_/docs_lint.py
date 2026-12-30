@@ -1,7 +1,10 @@
 """Documentation linter: page pattern, exceptions, uniqueness and tool tie checks.
 
 Search: docs lint, check documentation pages, documentation pattern linter,
-docs duplicate Search phrases, docs lint new page template, docs lint sync.
+docs duplicate Search phrases, docs lint new page template,
+sync documentation fingerprints after a docstring edit,
+refresh stale doc page hash after code change, docs page is stale fix it,
+docs page is stale tool side changed.
 Documentation: docs_lint
 
 The linter checks a page or a whole repository against `docs/rule/pattern_docs.md`
@@ -321,12 +324,32 @@ def docs_lint_new(folder: str, name: str, root='.') -> str:
 
 
 def docs_lint_sync(page, unchanged: str = '', verified: bool = False) -> dict:
-    """Resolve a page path or name, then let docs_tie write its synced block.
+    """Resolve a page path or name, or several of them, then let docs_tie write the synced block.
 
-    Search: sync documentation fingerprints, docs lint sync page, mark docs verified.
+    Search: sync documentation fingerprints after a docstring edit,
+    refresh stale doc page hash after code change, docs page is stale fix it,
+    sync several tool pages, mark docs verified.
 
-    A folder or repository root syncs every tool page with at least one tool.
+    A folder or repository root syncs every tool page with at least one tool. A list or tuple
+    of pages syncs each one and returns one row per page plus totals; `code` is the worst exit
+    code of the pages (0 ok, 1 a page failed, 2 a page does not exist).
     """
+    if isinstance(page, (list, tuple)):
+        rows = []
+        for one in page:
+            result = docs_lint_sync(one, unchanged=unchanged, verified=verified)
+            if 'pages' in result:
+                rows.extend(result['pages'])
+            else:
+                rows.append(result)
+        written = sum(1 for one in rows if one.get('ok') and one.get('written'))
+        unverified = sum(int(one.get('unverified') or 0) for one in rows if one.get('ok'))
+        skipped = sum(1 for one in rows if not one.get('ok'))
+        codes = [0 if one.get('ok') else (2 if 'no such page' in str(one.get('error', '')) else 1)
+                 for one in rows]
+        return {'ok': skipped == 0, 'pages': rows, 'total': len(rows),
+                'written': written, 'unverified': unverified, 'skipped': skipped,
+                'code': max(codes) if codes else 0}
     spot = Path(page)
     if spot.is_dir():
         return docs_tie_tree_sync(spot, unchanged=unchanged, verified=verified)
@@ -341,7 +364,7 @@ def docs_lint_sync(page, unchanged: str = '', verified: bool = False) -> dict:
         ])
         found = next((one for one in candidates if one.is_file()), None)
         if found is None:
-            return {'ok': False, 'error': f'no such page: {page}'}
+            return {'ok': False, 'error': f'no such page: {page}', 'rel': str(page)}
         spot = found
     return docs_tie_sync(spot, unchanged=unchanged, verified=verified)
 
@@ -1903,7 +1926,9 @@ def _docs_lint_main(argv: list) -> int:
     parser.add_argument('root', nargs='?', help='file, folder or repository root')
     parser.add_argument('--new', nargs=2, metavar=('FOLDER', 'NAME'),
                         help='create a page template with every required part of the folder')
-    parser.add_argument('--sync', metavar='PAGE', help='write the fingerprint block of a tool page')
+    parser.add_argument('--sync', nargs='+', metavar='PAGE',
+                        help='write the fingerprint block of one or more tool pages; '
+                             'a folder or repository root syncs every tool page')
     parser.add_argument('--unchanged', default='', metavar='WHY',
                         help='reason a tool changed while its page did not')
     parser.add_argument('--verified', action='store_true',
@@ -1921,7 +1946,8 @@ def _docs_lint_main(argv: list) -> int:
         print(spot)
         return 0
     if args.sync:
-        result = docs_lint_sync(args.sync, unchanged=args.unchanged, verified=args.verified)
+        sync_arg = args.sync[0] if len(args.sync) == 1 else args.sync
+        result = docs_lint_sync(sync_arg, unchanged=args.unchanged, verified=args.verified)
         if 'pages' in result:
             for one in result['pages']:
                 if one.get('ok'):
@@ -1933,7 +1959,7 @@ def _docs_lint_main(argv: list) -> int:
                   f"unverified: {result['unverified']}, skipped: {result['skipped']}")
             if args.json:
                 print(json.dumps(result, ensure_ascii=False, indent=2))
-            return 0 if result.get('ok') else 1
+            return int(result.get('code', 0 if result.get('ok') else 1))
         if not result.get('ok'):
             print(f"error: {result.get('error', 'sync failed')}", file=sys.stderr)
             return 2 if 'no such page' in str(result.get('error', '')) else 1

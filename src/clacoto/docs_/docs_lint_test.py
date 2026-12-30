@@ -509,6 +509,49 @@ def test_search_rank_uses_only_the_checked_repository_docs(tmp_path):
     assert rows == []
 
 
+def test_sync_search_lines_name_docstring_and_code_change_phrases():
+    """The module and the sync function carry the phrases people search for."""
+    from clacoto.docs_ import docs_lint as docs_lint_module
+
+    module_doc = docs_lint_module.__doc__ or ''
+    sync_doc = docs_lint_module.docs_lint_sync.__doc__ or ''
+    for phrase in ('sync documentation fingerprints after a docstring edit',
+                   'refresh stale doc page hash after code change',
+                   'docs page is stale fix it'):
+        assert phrase in module_doc and phrase in sync_doc
+
+
+def test_sync_accepts_several_pages_one_line_each_and_worst_exit(tmp_path, capsys):
+    """--sync takes several pages, reports one line per page and exits with the worst code."""
+    root = tmp_path / 'repo'
+    for name, page in (('alpha', 'alpha_page'), ('beta', 'beta_page')):
+        _write(root, f'src/demo_pkg/{name}_/{name}.py',
+               _command_tool(name).replace(f'Documentation: {name}',
+                                           f'Documentation: {page}'))
+        _write(root, f'docs/tool/{page}.md', _tool(page))
+    first = root / 'docs' / 'tool' / 'alpha_page.md'
+    second = root / 'docs' / 'tool' / 'beta_page.md'
+
+    code = _docs_lint_main(['--sync', str(first), str(second)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert 'synced docs/tool/alpha_page.md' in out
+    assert 'synced docs/tool/beta_page.md' in out
+    assert 'pages: 2' in out
+
+    result = docs_lint_sync([first, second])
+    assert result['ok'] and result['total'] == 2 and result['code'] == 0
+    assert [one['rel'] for one in result['pages']] == ['docs/tool/alpha_page.md',
+                                                       'docs/tool/beta_page.md']
+
+    missing = root / 'docs' / 'tool' / 'missing.md'
+    code = _docs_lint_main(['--sync', str(first), str(missing)])
+    out = capsys.readouterr().out
+    assert code == 2
+    assert 'synced docs/tool/alpha_page.md' in out
+    assert 'skipped' in out and 'missing.md' in out
+
+
 def test_sync_folder_writes_every_tool_page_and_marks_new_pairs(tmp_path):
     """--sync on a root writes blocks to tool pages with tools and prints one line per page."""
     root = tmp_path / 'repo'

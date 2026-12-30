@@ -220,6 +220,33 @@ def test_missing_synced_block_is_a_stop(tmp_path):
     assert len(found) == 1 and 'no docs_lint:synced' in found[0]['what']
 
 
+def test_fingerprint_finding_names_real_sync_command_and_unchanged_form(tmp_path):
+    """A stale tool page names the copyable command with its page path and the unchanged form."""
+    root, tool, page_path = _write_repo(
+        tmp_path, name='pdf_extract', page='pdf_tooling',
+        page_text='# Pdf tooling — x\n\n> Point.\n\npdf_extract does.\n')
+    command = 'cct docs_.docs_lint --sync docs/tool/pdf_tooling.md'
+
+    missing = _kinds(root, 'fingerprint')
+    assert len(missing) == 1 and command in missing[0]['what']
+    assert '--unchanged "<why>"' in missing[0]['hint']
+
+    _sync(page_path)
+    tool.write_text(tool.read_text(encoding='utf-8').replace('does the thing', 'does the thing well'),
+                    encoding='utf-8')
+    changed = _kinds(root, 'fingerprint')
+    assert len(changed) == 1
+    assert command in changed[0]['what']
+    assert command + ' --unchanged "<why>"' in changed[0]['hint']
+
+    _sync(page_path, unchanged='docstring wording only')
+    page_path.write_text(page_path.read_text(encoding='utf-8').replace('Point.', 'Changed point.'),
+                         encoding='utf-8')
+    page_side = _kinds(root, 'fingerprint')
+    assert len(page_side) == 1 and 'page side changed' in page_side[0]['what']
+    assert command in page_side[0]['what']
+
+
 def test_sync_writes_sorted_stable_block_and_new_pairs_unverified(tmp_path):
     """The block has a page row and sorted tool rows; a new pair starts unverified."""
     root, _tool, page_path = _write_repo(tmp_path, name='pdf_extract', page='pdf_tooling',

@@ -741,22 +741,38 @@ def _docs_tie_synced_ok(synced) -> bool:
     return any(line.split()[0] == 'page' for line in lines)
 
 
+def _docs_tie_sync_command(page_rel: str, unchanged: bool = False) -> str:
+    command = f'cct docs_.docs_lint --sync {page_rel}'
+    if unchanged:
+        return command + ' --unchanged "<why>"'
+    return command
+
+
+def _docs_tie_unchanged_hint(page_rel: str) -> str:
+    return ('when the page text needs no change, keep the comparison with '
+            f'`{_docs_tie_sync_command(page_rel, unchanged=True)}`')
+
+
 def _docs_tie_page_fingerprints(root: Path, page_path: Path, page: dict, linked: list,
                                level: str, page_rel: str) -> list:
     out = []
     parsed = page['page']
     synced = parsed.get('synced', [])
+    command = _docs_tie_sync_command(page_rel)
+    unchanged_hint = _docs_tie_unchanged_hint(page_rel)
     if not synced:
         out.append(_docs_tie_row(
             page_path, 1, 'fingerprint', level,
-            'page has no docs_lint:synced fingerprint block — run `cct docs_.docs_lint --sync <page>`',
-            'sync the page after its tools or text changed', related_page=page_path))
+            f'page has no docs_lint:synced fingerprint block — run `{command}`',
+            'compare the page with its tools, then run the sync command; '
+            + unchanged_hint, related_page=page_path))
         return out
     if not _docs_tie_synced_ok(synced):
         out.append(_docs_tie_row(
             page_path, 1, 'fingerprint', level,
-            'the docs_lint:synced block is malformed — run `cct docs_.docs_lint --sync <page>`',
-            'let --sync rewrite the block', related_page=page_path))
+            f'the docs_lint:synced block is malformed — run `{command}`',
+            'let the sync command rewrite the block; ' + unchanged_hint,
+            related_page=page_path))
         return out
     rows = _docs_tie_synced_rows(synced)
     _docs_tie_assign_row_names(linked)
@@ -764,13 +780,15 @@ def _docs_tie_page_fingerprints(root: Path, page_path: Path, page: dict, linked:
     if not rows['page']:
         out.append(_docs_tie_row(
             page_path, 1, 'fingerprint', level,
-            'the synced block has no page row — run `cct docs_.docs_lint --sync <page>`',
-            'let --sync rewrite the block', related_page=page_path))
+            f'the synced block has no page row — run `{command}`',
+            'let the sync command rewrite the block; ' + unchanged_hint,
+            related_page=page_path))
     elif rows['page'] != current_page_hash:
         out.append(_docs_tie_row(
             page_path, 1, 'fingerprint', level,
-            'fingerprint mismatch: page side changed since the block was written',
-            'run --sync after reviewing the page text', related_page=page_path))
+            f'fingerprint mismatch: page side changed since the block was written — run `{command}`',
+            'compare the page text with the tool, fix the page, then run the sync command',
+            related_page=page_path))
     stored = {name: (digest, flag) for name, digest, flag in rows['tools']}
     current = {tool['row_name']: tool for tool in linked}
     for name in sorted(current):
@@ -780,29 +798,35 @@ def _docs_tie_page_fingerprints(root: Path, page_path: Path, page: dict, linked:
             out.append(_docs_tie_row(
                 page_path, 1, 'fingerprint', level,
                 f"fingerprint cannot be computed: tool `{name}` cannot be read or parsed"
-                + (f" ({tool['syntax_error']})" if tool.get('syntax_error') else ''),
-                'fix the tool source, then sync the page', related_page=page_path))
+                + (f" ({tool['syntax_error']})" if tool.get('syntax_error') else '')
+                + f' — fix the tool, then run `{command}`',
+                'fix the tool source, then run the sync command; ' + unchanged_hint,
+                related_page=page_path))
             continue
         if name not in stored:
             out.append(_docs_tie_row(
                 page_path, 1, 'fingerprint', level,
-                f"fingerprint mismatch: tool side has no row for `{name}` — run --sync",
-                'sync the page to include the new tool', related_page=page_path))
+                f"fingerprint mismatch: tool side has no row for `{name}` — run `{command}`",
+                'compare the new tool with the page, then run the sync command; '
+                + unchanged_hint, related_page=page_path))
         elif stored[name][0] != digest:
             detail = _docs_tie_tool_change_detail(root, page_path, tool)
             what = f"fingerprint mismatch: tool `{name}` changed"
             if detail:
                 what += f" ({detail})"
-            out.append(_docs_tie_row(page_path, 1, 'fingerprint', level, what,
-                                     'review the change, then sync the page', related_page=page_path))
+            what += f' — run `{command}`'
+            out.append(_docs_tie_row(
+                page_path, 1, 'fingerprint', level, what,
+                'review the change, then run the sync command; ' + unchanged_hint,
+                related_page=page_path))
     for name in sorted(set(stored) - set(current)):
         tool = next((one for one in docs_tie_tools(root)
                      if one['name'] == name or _docs_tie_module_path(one) == name), None)
         tool_level = 'look' if tool is not None and tool['kind'] != 'py' else level
         out.append(_docs_tie_row(
             page_path, 1, 'fingerprint', tool_level,
-            f"fingerprint mismatch: the block names tool `{name}`, but that tool no longer names this page",
-            'run --sync to drop the stale row', related_page=page_path))
+            f"fingerprint mismatch: the block names tool `{name}`, but that tool no longer names this page — run `{command}`",
+            'drop the stale row; ' + unchanged_hint, related_page=page_path))
     return out
 
 

@@ -22,17 +22,22 @@ tests. A page is among the first three docs results for each of its own `Search:
 cct docs_.docs_lint <file|folder>
 cct docs_.docs_lint --json --full <file|folder>
 cct docs_.docs_lint --sync docs/tool/docs_lint.md
+cct docs_.docs_lint --sync docs/tool/docs_lint.md docs/tool/tool_usage.md
+cct docs_.docs_lint --sync docs/tool/docs_lint.md --unchanged "the page text is still right"
 cct docs_.docs_lint --sync <folder|repo-root>
 python -m clacoto.docs_.docs_blocks --docs --root <repo>
 ```
 
 `--full` lists look findings too; `--json` prints the same rows as JSON. The summary counts
-`unchecked` sibling links; without a local checkout they are looks, never passes. `--sync <page>`
-writes or updates the fingerprint block at the end of a tool page; with a folder or repository
-root it updates every tool page that names a tool, reports one line per page and totals,
-marks new pairs `unverified`, leaves unchanged existing pairs alone and skips a page whose
-tool has a syntax error with exit code 1. `--verified` clears the `unverified` mark from the
-rows. `--new <folder> <name>` creates a page from the folder template and creates
+`unchecked` sibling links; without a local checkout they are looks, never passes. `--sync`
+takes one or more tool pages and writes or updates each fingerprint block at the end of the
+page; with a folder or repository root it updates every tool page that names a tool. It
+reports one line per page and totals, marks new pairs `unverified`, leaves unchanged existing
+pairs alone and skips a page whose tool has a syntax error. Several pages exit with the worst
+code: 0 all synced, 1 a page failed, 2 a page does not exist. When the tool changed and the
+page text needs no change, `--unchanged "<why>"` records the reason in the journal instead
+of requiring a page edit. `--verified` clears the `unverified` mark from the rows.
+`--new <folder> <name>` creates a page from the folder template and creates
 `docs/readme.md` with the `docs-toc` marker when it is missing.
 `docs_blocks --docs --root` renders the contents block for any repository with the marker;
 `--check` reports drift.
@@ -85,8 +90,8 @@ repository. A dead page, anchor or `§` section is a stop; malformed configurati
   that loses its rank is a `search_rank` stop.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7111a564
-docs_lint     980071c9
+page          6f06e0f7
+docs_lint     eb7436f5
 docs_page     64b9188d
 docs_tie      ead38415
 -->
