@@ -207,15 +207,14 @@ where they are. The next run picks nothing new — but the header and the land r
 commits ahead of the default with their subjects, so what is landed is never invisible.
 ## 5. ⚠ The landing guards
 `--land` writes the default branch of the **main** checkout only when all three hold:
-1. the checkout has no **tracked** changes (`git status --porcelain --untracked-files=no`
-   is empty). Untracked files — another session's notes, a stray `.claude/worktrees/` — do
-   not block the landing: an ff-only merge does not touch them, and git itself refuses the
-   merge when an untracked file would be overwritten;
+1. the checkout has no **tracked** changes (`git status --porcelain --untracked-files=no` is empty);
+   untracked files (another session's notes, a stray `.claude/worktrees/`) do not block an
+   ff-only merge, and git itself refuses when an untracked file would be overwritten;
 2. it stands on the default branch itself;
 3. the default branch did not move since the run started (the tip is recorded up front).
-Any refusal leaves everything as it was. The merge is `--ff-only` — no merge commits, no
-rewrites. Nothing is pushed; no ref other than the integration branch, (with `--land`)
-the default branch and the local release tag is ever written.
+Any refusal leaves everything as it was. The merge is `--ff-only` — no merge commits, no rewrites.
+Nothing is pushed; no ref other than the integration branch, (with `--land`) the default branch
+and the local release tag is ever written.
 ## 6. The failure report
 A failing check prints the tail of its output (20 lines) and saves the whole output to
 `/tmp/<user>/<repo>-integrate-<step>-<timestamp>.log` — the path is in the table and in the
@@ -256,32 +255,28 @@ worktree went stale because its directory was removed by hand. A live worktree
 is never pruned, a live file is never dropped, no ref is ever touched. The report names what
 fell and which registrations were pruned.
 ## 8. Batch, counters, matrix, precheck
-* `tool/deploy_batch.md` — several branches as one cycle, the bisect of a red set.
-* `tool/deploy_counters.md` — the shared counters the picks resolve by rule.
-* `tool/deploy_matrix.md` — the dependency matrix, forward and downstream.
-* `tool/deploy_precheck.md` and `reference/deploy_checks.md` — the checks the loop runs.
-* `guide/deploy_ship.md` — where a landing sits in a release.
-* The loop's own parts: `deploy_.deploy_profile` reads the profile of § 2, `deploy_.deploy_workdirs` resolves the scratch
-  roots of § 4, `deploy_.deploy_baseland` lands the base side of an extension run, and `deploy_.deploy_dependent`,
-  `deploy_.deploy_version`, `deploy_.deploy_regen` and `deploy_.deploy_plugin_cache` carry the steps named in § 1.
-  `deploy_.deploy_report` is the leaf the precheck, smoke and hooks render their finding rows from (not the integrate
-  answer); `deploy_.deploy_command`, `deploy_.deploy_git`, `deploy_.deploy_meta` and `deploy_.deploy_remote` hold the shared
-  commands, git questions, project metadata and remote state.
+* `tool/deploy_batch.md`, `tool/deploy_counters.md`, `tool/deploy_matrix.md`,
+  `tool/deploy_precheck.md`, `reference/deploy_checks.md`, `guide/deploy_ship.md` — batch, counters,
+  matrix, checks and the landing's place in a release.
+* Loop parts: `deploy_.deploy_profile` and `deploy_.deploy_workdirs` read the profile and roots;
+  `deploy_.deploy_baseland`, `deploy_.deploy_dependent`, `deploy_.deploy_version`,
+  `deploy_.deploy_regen` and `deploy_.deploy_plugin_cache` carry steps; `deploy_.deploy_report`
+  renders findings; `deploy_.deploy_command`, `deploy_.deploy_git`, `deploy_.deploy_meta` and
+  `deploy_.deploy_remote` hold shared helpers.
 ## 9. Several plugins in one repository
-A package may live in a subfolder of a git repository that carries several plugins. The
-`deploy_.deploy_place` module tells the git root, the package root, the subdirectory, the
-package name and its tag prefix apart; its test helper `deploy_.deploy_place_test_helpers`
-builds the synthetic `alpha`/`beta` repository. A single plugin at the git root keeps the
-old plain `v` tag and the old behaviour.
+A package may live in a subfolder of a git repository carrying several plugins; a single plugin at the git root keeps the old plain `v` tag and behaviour. `deploy_.deploy_place` returns `git_root`, `package_root`, `subdir`, `name` and `tag_prefix` (`''` at the root, `<name>-` in a subfolder); package roots carry `pyproject.toml` or `.claude-plugin/plugin.json`.
+The marketplace manifest is read from the package root first, then the git root; its plugin entry has source `./<subdir>` and id `<plugin>@<marketplace name>`. Releases tag `<name>-vX.Y.Z`; branch, worktree, logs, clean copy, ship status, pins, stamps, release rows and lekalo14 lock keys take the package name.
+The clean copy is the whole repository; checks and tests run in the subfolder with package-relative changed paths and `#subdirectory=<subdir>` install addresses. One landing carries one plugin — a branch changing another plugin's folder is refused naming its files, while git-root files stay allowed.
+`deploy_tests` treats package roots beside the core, including subfolders of one repository, as neighbours. `deploy_.deploy_place_test_helpers` builds the synthetic `alpha`/`beta` checkout; `deploy_place_*_test` covers the place, release, plugin, ship, landing, rehearsal and audit layers.
 ## 10. Known problems
 * The integration branch is scratch: nobody should base work on it (§ 4).
-* The run is only as good as the profile: a wrong interpreter in `<repo>/.clacoto/dsh.json`
-  makes the test step green in the wrong environment (§ 2).
-* One landing at a time per repository: two concurrent runs of the same repo fight over the
-  scratch branch; the second fails fast by design (§ 5).
+* The run is only as good as the profile: a wrong interpreter in `<repo>/.clacoto/dsh.json` makes
+  the test step green in the wrong environment (§ 2).
+* One landing at a time per repository: two concurrent runs fight over the scratch branch; the
+  second fails fast by design (§ 5).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          38d90108
+page          db331dba
 deploy_baseland af9861e8
 deploy_command cc097635  unverified
 deploy_dependent 58a07ebc
