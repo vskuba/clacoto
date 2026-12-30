@@ -303,7 +303,7 @@ deploy_precheck e0908201
 deploy_smoke  900d9b9c
 deploy_test_removed 01f10345  unverified
 deploy_verdict 61e991da  unverified
-precheck_base e431ce1e  unverified
+precheck_base d3fcb9c7  unverified
 precheck_base_test 5ee9ba6c  unverified
 precheck_rule_alias adacbdec  unverified
 precheck_rule_alias_test ac377a3e  unverified

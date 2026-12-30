@@ -11,6 +11,8 @@ import subprocess
 from pathlib import Path
 
 from clacoto.code_.code_lint import code_lint
+from clacoto.deploy_.deploy_place import (deploy_place, deploy_place_changed,
+                                          deploy_place_git_relative)
 from clacoto.deploy_.deploy_report import (DEPLOY_PRECHECK_LOOK, DEPLOY_PRECHECK_STOP)
 from clacoto.project.project import (CLACOTO_DIR, CLACOTO_LEGACY_DIR,
                                       PROJECT_LEGACY_TOOLS_DIR, project_code_packages)
@@ -239,9 +241,12 @@ def precheck_base_show(base: Path, rel: str) -> str:
     Search: file at base ref, git show file content.
 
     Empty is legal: a new file could not lose a key, there is nowhere for it to come from.
+    `rel` is package-root-relative; git wants the repository-relative path.
     """
+    place = deploy_place(base)
+    shown = deploy_place_git_relative(place, rel)
     got = subprocess.run(['git', '-C', str(base), 'show',
-                          f'{precheck_base_base_ref(base)}:{rel}'],
+                          f'{precheck_base_base_ref(base)}:{shown}'],
                          capture_output=True, text=True, check=False)
     return got.stdout if got.returncode == 0 else ''
 
@@ -298,6 +303,7 @@ def precheck_base_changed(base: Path, suffixes=('.py', '.sh', '.sql', '.js')) ->
     `.html` as happily as in a `.py` — asks for the unfiltered list.
     """
     out = []
+    place = deploy_place(base)
 
     for args in ((['diff', '--name-only', f'{precheck_base_base_ref(base)}...HEAD'],),
                  (['diff', '--name-only', 'HEAD'],),
@@ -307,7 +313,8 @@ def precheck_base_changed(base: Path, suffixes=('.py', '.sh', '.sql', '.js')) ->
         if got.returncode == 0:
             out += [one for one in got.stdout.split('\n') if one.strip()]
 
-    return sorted({one for one in out if not suffixes or one.endswith(tuple(suffixes))})
+    normalized = deploy_place_changed(place, out)
+    return sorted({one for one in normalized if not suffixes or one.endswith(tuple(suffixes))})
 
 def precheck_base_going(base: Path, path, going) -> bool:
     """Is this file departing. An empty `going` list — nothing departs.

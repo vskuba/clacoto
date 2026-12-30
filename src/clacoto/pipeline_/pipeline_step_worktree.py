@@ -9,6 +9,7 @@ from pathlib import Path
 from clacoto.deploy_.deploy_command import deploy_command_step_row
 from clacoto.deploy_.deploy_counters import DEPLOY_COUNTERS_COMMIT_MARK
 from clacoto.deploy_.deploy_git import deploy_git_need, deploy_git_pick_env
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto_tools.git_.git_command import git_command_ask, git_command_run
 from clacoto_tools.git_.git_commit import git_commit_patch_ids
 from clacoto_tools.git_.git_ref import (
@@ -45,10 +46,11 @@ def _worktree(res: dict, main: Path, base_tip: str, shas: list, profile: dict) -
     """Reuse or create the stable integration worktree and align its scratch branch."""
     started = time.monotonic()
     wt = Path(res['worktree'])
+    git_root = Path(deploy_place(main)['git_root'])
     if wt.exists():
-        detail = git_worktree_reuse(main, wt, res['branch'])
+        detail = git_worktree_reuse(git_root, wt, res['branch'])
     else:
-        git_worktree_create(main, wt, res['branch'], res['default'])
+        git_worktree_create(git_root, wt, res['branch'], res['default'])
         detail = 'created'
     if deploy_git_need(wt, 'rev-parse', 'HEAD') == base_tip:
         detail += f', at {res["default"]} {base_tip[:12]}'

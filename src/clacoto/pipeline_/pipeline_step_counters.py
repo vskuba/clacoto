@@ -52,12 +52,14 @@ def _counters_phase(res: dict, main: Path, profile: dict, sides: list) -> None:
     """
     started = time.monotonic()
     wt = Path(res['worktree'])
+    subdir = str(res.get('subdir') or '')
+    work = (wt / subdir) if subdir else wt
     python = project_setup_python(str(main))
     # The worktree's OWN profile goes to the golden step (the `profile` above is the main
     # checkout's, for the commit identity): the counters read it here, never import back.
     from clacoto.deploy_.deploy_integrate import deploy_integrate_profile  # noqa: PLC0415
-    got = deploy_counters_repair(wt, base=res['default'], python=python, sides=sides,
-                                 profile=deploy_integrate_profile(wt))
+    got = deploy_counters_repair(work, base=res['default'], python=python, sides=sides,
+                                 profile=deploy_integrate_profile(work))
     if got['error']:
         deploy_command_step_row(res, 'counters', started, 'fail', got['error'],
              reason='counters', error=deploy_command_first_line(got['error']))

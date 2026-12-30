@@ -185,12 +185,14 @@ from clacoto_tools.config_.config_root import config_root_git, config_root_main_
 from clacoto.deploy_.deploy_batch import deploy_batch_groups
 from clacoto.deploy_.deploy_command import deploy_command_first_line, deploy_command_step_row
 from clacoto.deploy_.deploy_git import deploy_git_need
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.pipeline_ import pipeline_landing as _landing_module
 from clacoto.pipeline_.pipeline_step_refs import _merge_commit_guard
 from clacoto.pipeline_.pipeline_landing import _journal_run, _run_id, _source_branches
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_gc, deploy_workdirs_guard,
                                              deploy_workdirs_root, deploy_workdirs_start)
 from clacoto_tools.config_.config_setting import config_setting_get
+from clacoto_tools.git_.git_command import git_command_ask
 from clacoto_tools.git_.git_ref import git_ref_default_branch, git_ref_exists
 from clacoto_tools.git_.git_worktree import git_worktree_list, git_worktree_prune
 
@@ -268,17 +270,19 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
     if batch:
         return deploy_integrate_batch(repo, refs, land=land, no_smoke=no_smoke,
                                       worktree_root=worktree_root, no_bump=no_bump)
-    main = config_root_main_root(Path(repo).resolve())
-    if not config_root_git(main, 'rev-parse', '--git-dir'):
+    main, place = _integrate_main_package(repo)
+    git_root = Path(place['git_root'])
+    if not config_root_git(git_root, 'rev-parse', '--git-dir'):
         raise RuntimeError(f'{main} is not a git repository')
     if not refs:
         raise RuntimeError('name at least one commit or branch to integrate')
     _merge_commit_guard(main, refs)
-    name = main.name
+    name = place['name']
+    subdir = place['subdir']
     base = deploy_workdirs_root(worktree_root)
     res = {'ok': False, 'repo': name, 'run': _run_id(),
            'main': str(main), 'worktree': str(base / f'{name}-integrate'),
-           'branch': f'{name}-integrate', 'source_branches': [],
+           'branch': f'{name}-integrate', 'source_branches': [], 'subdir': subdir,
            'default': '', 'picked': [], 'kept': [], 'ahead': [],
            'head': '', 'steps': [], 'error': '', 'log': '', 'batch': False, 'skipped': [],
            'culprits': [], 'runs': 1, 'bisect': []}
@@ -289,10 +293,11 @@ def deploy_integrate(repo, refs, land=False, no_smoke=False, worktree_root='', f
         # the first suite, not with an ENOSPC in its middle (`deploy_.deploy_workdirs`).
         deploy_workdirs_start(base, tool='deploy_integrate')
         deploy_workdirs_guard(base / f'{name}-land', tool='deploy_integrate')
-        res['source_branches'] = _source_branches(main, refs)
-        res['default'] = git_ref_default_branch(main)
-        base_tip = deploy_git_need(main, 'rev-parse', res['default'])
+        res['source_branches'] = _source_branches(git_root, refs)
+        res['default'] = git_ref_default_branch(git_root)
+        base_tip = deploy_git_need(git_root, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
+        _integrate_plugin_guard(res, git_root, place, res['default'], refs)
         run = _landing_module.pipeline_landing_run(res, main, base, base_tip, profile, refs,
                                    land=land, no_smoke=no_smoke, no_bump=no_bump,
                                    fast=fast, checked_tree=checked_tree)
@@ -343,16 +348,20 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
     runs, so a culprit never leaks into the green set. Nothing is pushed; the landing guards
     are the single-mode ones, unchanged.
     """
-    main = config_root_main_root(Path(repo).resolve())
-    if not config_root_git(main, 'rev-parse', '--git-dir'):
+    main, place = _integrate_main_package(repo)
+    git_root = Path(place['git_root'])
+    if not config_root_git(git_root, 'rev-parse', '--git-dir'):
         raise RuntimeError(f'{main} is not a git repository')
     if not refs:
         raise RuntimeError('name at least one branch to integrate')
     _merge_commit_guard(main, refs)
+    name = place['name']
+    subdir = place['subdir']
     base = deploy_workdirs_root(worktree_root)
-    res = {'ok': False, 'batch': True, 'repo': main.name, 'run': _run_id(), 'main': str(main),
-           'worktree': str(base / f'{main.name}-integrate'), 'branch': f'{main.name}-integrate',
-           'source_branches': [], 'default': '', 'picked': [], 'kept': [], 'ahead': [],
+    res = {'ok': False, 'batch': True, 'repo': name, 'run': _run_id(), 'main': str(main),
+           'worktree': str(base / f'{name}-integrate'), 'branch': f'{name}-integrate',
+           'source_branches': [], 'subdir': subdir,
+           'default': '', 'picked': [], 'kept': [], 'ahead': [],
            'head': '', 'steps': [], 'error': '', 'log': '', 'skipped': [], 'culprits': [],
            'runs': 0, 'bisect': []}
     groomed = False
@@ -360,14 +369,15 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
         # Same hygiene as the single loop: the temp root is swept and trimmed, and asked for
         # room, before the batch pays for its first suite (`deploy_.deploy_workdirs`).
         deploy_workdirs_start(base, tool='deploy_integrate')
-        deploy_workdirs_guard(base / f'{main.name}-land', tool='deploy_integrate')
-        res['source_branches'] = _source_branches(main, refs)
-        res['default'] = git_ref_default_branch(main)
-        base_tip = deploy_git_need(main, 'rev-parse', res['default'])
+        deploy_workdirs_guard(base / f'{name}-land', tool='deploy_integrate')
+        res['source_branches'] = _source_branches(git_root, refs)
+        res['default'] = git_ref_default_branch(git_root)
+        base_tip = deploy_git_need(git_root, 'rev-parse', res['default'])
         profile = deploy_integrate_profile(main)
+        _integrate_plugin_guard(res, git_root, place, res['default'], refs)
         started = time.monotonic()
         try:
-            groups, notes = deploy_batch_groups(main, res['default'], refs)
+            groups, notes = deploy_batch_groups(git_root, res['default'], refs)
         except RuntimeError as err:
             deploy_command_step_row(res, 'pick', started, 'fail', str(err),
                  reason='ref_expand', error=deploy_command_first_line(str(err)))
@@ -388,7 +398,7 @@ def deploy_integrate_batch(repo, refs, land=False, no_smoke=False, worktree_root
         # no pile of check logs either.
         if not groomed:
             try:
-                _gc_logs_files(base, main.name)
+                _gc_logs_files(base, name)
             except OSError:
                 pass
 
@@ -496,17 +506,18 @@ def deploy_integrate_gc(repo, worktree_root='', claude_home='') -> dict:
         ...}`), `workdirs` the temp sweep report (`{'dropped', 'kept', 'freed'}`, None when
         the gc raised before reaching it).
     """
-    main = config_root_main_root(Path(repo).resolve())
-    name = main.name
+    main, place = _integrate_main_package(repo)
+    git_root = Path(place['git_root'])
+    name = place['name']
     base = deploy_workdirs_root(worktree_root)
     res = {'ok': False, 'repo': name, 'main': str(main), 'base': str(base),
            'dropped': [], 'kept': [], 'worktrees': [], 'cache': None, 'workdirs': None,
            'error': ''}
     try:
-        if not config_root_git(main, 'rev-parse', '--git-dir'):
+        if not config_root_git(git_root, 'rev-parse', '--git-dir'):
             raise RuntimeError(f'{main} is not a git repository')
         res['dropped'], res['kept'] = _gc_logs_files(base, name)
-        res['worktrees'] = _gc_worktrees(main, base, name)
+        res['worktrees'] = _gc_worktrees(git_root, base, name)
         # The land half: this repo's `<repo>-land` scratch of crashed runs and its base dirs
         # beyond the newest few go too — the same `deploy_.deploy_workdirs` every run applies
         # at its start, here offered on demand with the size report it frees.
@@ -519,6 +530,76 @@ def deploy_integrate_gc(repo, worktree_root='', claude_home='') -> dict:
 
 
 # One command's ceiling, seconds; a hang must not hold the fleet.
+
+
+def _integrate_main_package(repo):
+    """The main checkout's package root and its place; a nested repo path resolves to its package.
+
+    Search: package root of a repo argument, main checkout of a plugin subdirectory.
+    """
+    raw = Path(repo).resolve()
+    raw_place = deploy_place(raw)
+    git_main = Path(config_root_main_root(raw))
+    package = (git_main / raw_place['subdir']) if raw_place['subdir'] else git_main
+    if not package.is_dir():
+        package = Path(raw_place['package_root'])
+    return package, deploy_place(package)
+
+
+def _integrate_other_plugins(git_root: Path, place: dict) -> dict:
+    """Other plugin package folders in the git repository, keyed by their root-relative prefix."""
+    subdir = place['subdir']
+    selected = subdir.split('/', 1)[0] if subdir else ''
+    found = {}
+    try:
+        children = sorted(git_root.iterdir())
+    except OSError:
+        children = []
+    for child in children:
+        try:
+            if (not child.is_dir() or child.name.startswith('.')
+                    or (selected and child.name == selected)):
+                continue
+        except OSError:
+            continue
+        if ((child / 'pyproject.toml').is_file()
+                or (child / '.claude-plugin' / 'plugin.json').is_file()):
+            found[child.name] = child.name
+    if subdir and '/' in subdir:
+        # A nested package: the top folder is not automatically foreign; the selected prefix is.
+        selected_top = subdir.split('/', 1)[0]
+        found.pop(selected_top, None)
+    return found
+
+
+def _integrate_plugin_guard(res: dict, git_root: Path, place: dict, default: str, refs: list) -> None:
+    """Refuse a ref that changes another plugin's folder: one landing carries one plugin."""
+    if not place['subdir']:
+        return
+    others = _integrate_other_plugins(git_root, place)
+    if not others:
+        return
+    selected = place['subdir']
+    foreign, names = [], []
+    for ref in refs:
+        changed = (git_command_ask(git_root, 'diff', '--name-only',
+                                   f'{default}...{ref}') or '').splitlines()
+        bad = []
+        for one in changed:
+            top = one.split('/', 1)[0]
+            if top in others and top != selected.split('/', 1)[0]:
+                bad.append(one)
+                if others[top] not in names:
+                    names.append(others[top])
+        if bad:
+            foreign.extend(one for one in bad if one not in foreign)
+            message = (f'refusing to land {ref}: it changes another plugin ('
+                       f'{", ".join(names)}) — files: {", ".join(foreign)}; '
+                       f'one landing carries one plugin: {place["name"]}')
+            deploy_command_step_row(res, 'pick', time.monotonic(), 'fail', message,
+                                    reason='foreign_plugin',
+                                    error=deploy_command_first_line(message))
+            raise RuntimeError(message)
 
 
 def _main(argv: list) -> int:

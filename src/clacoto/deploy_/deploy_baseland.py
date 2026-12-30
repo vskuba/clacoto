@@ -55,6 +55,7 @@ from clacoto_tools.git_.git_ref import (git_ref_current_branch, git_ref_default_
 from clacoto_tools.tests_.tests_budget import (tests_budget_dist_mode, tests_budget_memory_argv,
                                                tests_budget_memory_mib, tests_budget_workers_setting)
 
+from clacoto.deploy_.deploy_place import deploy_place, deploy_place_changed
 from clacoto.deploy_.deploy_profile import deploy_profile_env
 from clacoto.deploy_.deploy_workdirs import (deploy_workdirs_guard, deploy_workdirs_retain,
                                              deploy_workdirs_root, deploy_workdirs_scratch,
@@ -278,6 +279,7 @@ def deploy_baseland_launch(folder, selection=None, full=False, base_repo=None, b
         carries a second package with its own pytest settings, and both are its tests.
     """
     folder = Path(folder).resolve()
+    place = deploy_place(folder)
     profile_dict = _baseland_profile(folder, profile)
     if not base_repo:
         found = deploy_baseland_repo(folder, profile_dict)
@@ -290,17 +292,20 @@ def deploy_baseland_launch(folder, selection=None, full=False, base_repo=None, b
         deploy_workdirs_root('') / f'{folder.name}-tests-land')
     deploy_workdirs_guard(root, tool='deploy_baseland')
     clean_dir, dirty = _baseland_clean_copy(folder, root) if clean else (folder, [])
-    prepared = deploy_baseland_prepare(clean_dir, base_repo, base_sha, root,
+    # The clean copy is the whole git repository (so sibling plugins and root files are
+    # present); the package's checks run in its subdirectory, relative to the package root.
+    work_dir = (clean_dir / place['subdir']) if (clean and place['subdir']) else clean_dir
+    prepared = deploy_baseland_prepare(work_dir, base_repo, base_sha, root,
                                        fallback_python=fallback_python or sys.executable,
                                        profile=profile_dict)
     env_map = dict(deploy_profile_env() if env is None else env)
     if workers is not None:
         env_map['CLACOTO_TESTS_WORKERS'] = str(int(workers))
-    worker_count = int(tests_budget_workers_setting(env=env_map, cwd=str(clean_dir)))
+    worker_count = int(tests_budget_workers_setting(env=env_map, cwd=str(work_dir)))
     dist = str(tests_budget_dist_mode(env=env_map))
-    memory_mib = int(tests_budget_memory_mib(env=env_map, cwd=str(clean_dir)))
-    floors = [clean_dir / 'src', clean_dir, clean_dir / 'hooks', clean_dir / 'scripts',
-              clean_dir / DEPLOY_BASELAND_MEMBER]
+    memory_mib = int(tests_budget_memory_mib(env=env_map, cwd=str(work_dir)))
+    floors = [work_dir / 'src', work_dir, work_dir / 'hooks', work_dir / 'scripts',
+              work_dir / DEPLOY_BASELAND_MEMBER]
     paths = [str(one) for one in floors if one.is_dir()]
     base_root = Path(prepared['base_root'])
     paths += [prepared['base_src'], prepared['base_root'],
@@ -347,9 +352,9 @@ def deploy_baseland_launch(folder, selection=None, full=False, base_repo=None, b
         command = [prepared['python'], '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
                    '-p', 'clacoto_tools.tests_.tests_isolation',
                    '-n', str(max(1, worker_count)), '--dist', dist]
-        suites = _baseland_suites(clean_dir, command, chosen, scope, env_map, root)
+        suites = _baseland_suites(work_dir, command, chosen, scope, env_map, root)
         argv, unit, env_map = suites[-1]['argv'], suites[-1]['unit'], suites[-1]['env']
-    return {'python': prepared['python'], 'argv': argv, 'env': env_map, 'cwd': str(clean_dir),
+    return {'python': prepared['python'], 'argv': argv, 'env': env_map, 'cwd': str(work_dir),
             'kind': kind,
             'clean_dir': str(clean_dir), 'dirty': dirty, 'selection': chosen,
             'base_repo': str(base_repo), 'base_sha': base_sha,
@@ -393,23 +398,27 @@ def _baseland_suites(clean_dir: Path, command: list, chosen: list, scope: str,
 def _baseland_clean_copy(folder: Path, land_root: Path) -> tuple:
     """`(clean dir of HEAD, dirty paths)` — a cached detached worktree of HEAD, or the folder itself.
 
-    The clean copy is keyed by the commit sha under `land_root/clean/<sha>` and is reused
-    across runs. Dirty files are read with `git status --porcelain --untracked-files=all` and
-    only named: the run judges the commit, so a stale build artifact cannot turn four tests
-    red. A folder without git metadata is used in place (dirty empty).
+    The clean copy is the whole git repository, keyed by the commit sha under
+    `land_root/clean/<sha>` and reused across runs. A package in a subdirectory still gets the
+    whole repository copy and runs in that subdirectory. Dirty files are read from the git root
+    and normalized to the package root; the run judges the commit, so a stale build artifact
+    cannot turn four tests red. A folder without git metadata is used in place (dirty empty).
     """
-    if not (folder / '.git').exists():
+    place = deploy_place(folder)
+    git_root = Path(place['git_root'])
+    if not config_root_git(str(folder), 'rev-parse', '--git-dir'):
         return folder, []
-    rc, out, err = git_command_run(folder, 'rev-parse', 'HEAD')
+    rc, out, err = git_command_run(git_root, 'rev-parse', 'HEAD')
     if rc != 0:
         raise RuntimeError(f'cannot read HEAD of {folder}: {err.strip() or out.strip()}')
     sha = out.strip()
-    rc, status, _err = git_command_run(folder, 'status', '--porcelain', '--untracked-files=all')
+    rc, status, _err = git_command_run(git_root, 'status', '--porcelain', '--untracked-files=all')
     dirty = []
     if rc == 0:
         for line in status.splitlines():
             if len(line) > 3:
                 dirty.append(line[3:].strip().strip('"'))
+    dirty = deploy_place_changed(place, dirty)
     dest = Path(land_root) / 'clean' / sha
     check = git_command_run(dest, 'rev-parse', 'HEAD') if dest.is_dir() else (1, '', '')
     if check[0] == 0 and check[1].strip() == sha:
@@ -417,12 +426,12 @@ def _baseland_clean_copy(folder: Path, land_root: Path) -> tuple:
         return dest, dirty
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
-        git_command_run(folder, 'worktree', 'remove', '--force', str(dest))
+        git_command_run(git_root, 'worktree', 'remove', '--force', str(dest))
         shutil.rmtree(dest, ignore_errors=True)
-    git_command_run(folder, 'worktree', 'prune')
-    rc, out, err = git_command_run(folder, 'worktree', 'add', '--detach', str(dest), sha)
+    git_command_run(git_root, 'worktree', 'prune')
+    rc, out, err = git_command_run(git_root, 'worktree', 'add', '--detach', str(dest), sha)
     if rc != 0:
-        raise RuntimeError(f'cannot make a clean worktree of {folder} at {sha[:12]}: '
+        raise RuntimeError(f'cannot make a clean worktree of {git_root} at {sha[:12]}: '
                            f'{err.strip() or out.strip()}')
     return dest, dirty
 

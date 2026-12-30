@@ -36,6 +36,7 @@ from clacoto_tools.tests_.tests_budget import (TESTS_BUDGET_FULL_ENV, TESTS_BUDG
 
 from clacoto.deploy_.deploy_baseland import (DEPLOY_BASELAND_MEMBER, deploy_baseland_launch,
                                               deploy_baseland_repo)
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root, deploy_workdirs_start
 
 DEPLOY_TESTS_CHECKS = ('precheck', 'lekalo14', 'docs', 'deploy_lint', 'smoke')
@@ -84,19 +85,47 @@ def deploy_tests_config(root) -> dict:
 
 
 def deploy_tests_roots(main=None) -> list:
-    """The main checkout and every repository beside it that declares `[tool.clacoto.tests]`.
+    """The main checkout and every package root beside it that declares `[tool.clacoto.tests]`.
 
-    Search: repositories of the ecosystem, test every repository, neighbours that declare tests.
+    Search: repositories of the ecosystem, test every repository, neighbours that declare tests,
+    plugin packages beside the core.
 
-    A repository enters by its own `pyproject.toml`, so no list names it. Whether its plugin is
-    switched on in the assistant changes nothing: a switched-off plugin is still a repository
-    whose tests a change of the core can break.
+    A repository enters by its own `pyproject.toml`, so no list names it. A multi-plugin
+    repository has no root packaging marker: its package roots are the children carrying
+    `pyproject.toml` or `.claude-plugin/plugin.json`, so they enter individually. A package
+    already in a subdirectory of the main repository also sees its sibling packages. Whether
+    its plugin is switched on in the assistant changes nothing: a switched-off plugin is still
+    a repository whose tests a change of the core can break.
     """
     first = Path(main) if main else config_root_main_root(Path.cwd())
     first = first.resolve()
-    beside = sorted({one.parent.resolve() for one in first.parent.glob('*/pyproject.toml')})
-    return [first] + [one for one in beside if one != first and (one / '.git').is_dir()
-                      and deploy_tests_config(one)]
+    found = [first]
+
+    def add(one):
+        one = Path(one).resolve()
+        if one not in found and (one / 'pyproject.toml').is_file() and deploy_tests_config(one):
+            found.append(one)
+
+    place = deploy_place(first)
+    if place['subdir']:
+        root = Path(place['git_root'])
+        for child in sorted(root.iterdir()):
+            if child.is_dir() and child.resolve() != first:
+                add(child)
+    for neighbour in sorted(first.parent.iterdir()):
+        try:
+            if not neighbour.is_dir() or neighbour.resolve() == first:
+                continue
+        except OSError:
+            continue
+        if not (neighbour / '.git').exists():
+            continue
+        if (neighbour / 'pyproject.toml').is_file():
+            add(neighbour)
+        for child in sorted(neighbour.iterdir()):
+            if child.is_dir() and (child / 'pyproject.toml').is_file():
+                add(child)
+    return found
 
 
 def deploy_tests_faults(faults) -> str:

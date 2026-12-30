@@ -26,6 +26,7 @@ from clacoto.deploy_.deploy_command import (
 from clacoto.deploy_.deploy_git import deploy_git_need
 from clacoto.deploy_.deploy_matrix import deploy_matrix_deps, deploy_matrix_deps_run
 from clacoto.deploy_.deploy_meta import deploy_meta_layer_src
+from clacoto.deploy_.deploy_place import deploy_place, deploy_place_changed
 from clacoto.deploy_.deploy_profile import deploy_profile_command, deploy_profile_env
 from clacoto.deploy_.deploy_smoke import deploy_smoke_applies
 from clacoto.project.project_setup import project_setup_python
@@ -113,6 +114,13 @@ def _integrate_check_program(kind: str, skip=()) -> str:
     return ('import json; from clacoto.deploy_.deploy_smoke import deploy_smoke; '
             'print("CLACOTO_JSON:" + json.dumps(deploy_smoke(".")))')
 
+def _integrate_work_dir(res: dict) -> Path:
+    """The package working directory inside the integration worktree (the subdirectory, if any)."""
+    wt = Path(res['worktree'])
+    subdir = str(res.get('subdir') or '')
+    return (wt / subdir) if subdir else wt
+
+
 def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             fast: bool = False) -> None:
     """Run the profile's checks in the integration worktree; the first failure stops the run.
@@ -124,7 +132,8 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     suite — a FULL decision or a command that cannot take paths falls back, with a note.
     """
     wt = Path(res['worktree'])
-    layer = deploy_smoke_applies(wt)
+    work = _integrate_work_dir(res)
+    layer = deploy_smoke_applies(work)
     if not (main / DEPLOY_INTEGRATE_PROFILE).is_file() and not layer:
         message = (f'no checks to run: {main / DEPLOY_INTEGRATE_PROFILE} is missing and '
                    f'{main.name} is not a clacoto-layer checkout — write the profile '
@@ -141,7 +150,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
     # (the isolation plugin reads this marker; a bare `pytest` reads 'manual'). Set after the
     # sanitization so it reaches the test step — it is a launcher marker, not a project setting.
     env['CLACOTO_TESTS_TRIGGER'] = 'integrate'
-    core_root = _integrate_core_root(wt, main, profile)
+    core_root = _integrate_core_root(work, main, profile)
     checks_launch = {}
     checks_error = ''
     checks_land = Path(wt).parent / f'{res["repo"]}-checks-land'
@@ -154,9 +163,9 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         checks_error = 'no core checkout found for the checks environment'
     # The layer's src for `{layer_src}` in the profile commands: the holder of the
     # running `clacoto` package (see `_deploy_integrate_layer_src`).
-    fill = {'python': python, 'repo': str(main), 'worktree': str(wt),
+    fill = {'python': python, 'repo': str(main), 'worktree': str(work),
             'layer_src': deploy_meta_layer_src(),
-            'memory_max': f'{_deploy_integrate_memory_mib(str(wt))}M'}
+            'memory_max': f'{_deploy_integrate_memory_mib(str(work))}M'}
     base_dep = deploy_baseland_depends(main, profile)
     ignored = [name for name in DEPLOY_INTEGRATE_CHECKS if profile.get(name)]
     if ignored:
@@ -174,16 +183,18 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         scope = ''
         full_run = name == 'test'
         if name == 'test' and fast:
-            changed = deploy_git_need(wt, 'diff', '--name-only', f'{res["default"]}..HEAD').splitlines()
+            place = deploy_place(work)
+            changed = deploy_place_changed(
+                place, deploy_git_need(wt, 'diff', '--name-only', f'{res["default"]}..HEAD').splitlines())
             docs_only = deploy_batch_docs_only(changed)
-            if docs_only and not _declared_lints(wt):
+            if docs_only and not _declared_lints(work):
                 # The fast lane's end: a docs/assets-only change has nothing for the suite to
                 # execute; the precheck's docs/env/alias checks and `regen_goldens` hold it.
                 deploy_command_step_row(res, name, started, 'skip',
                      'fast: docs/assets-only change — the suite adds nothing')
                 continue
-            decision = {'tests': _declared_lints(wt)} if docs_only else _fast_select(
-                wt, res['default'], python)
+            decision = {'tests': _declared_lints(work)} if docs_only else _fast_select(
+                work, res['default'], python)
             reason = decision.get('unavailable')
             if reason:
                 note = f'fast: selector unavailable in the worktree — {reason}; full suite'
@@ -195,7 +206,7 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             else:
                 selection = [str(one) for one in decision.get('tests') or []]
                 if not selection:
-                    selection = [str(one) for one in _declared_lints(wt)]
+                    selection = [str(one) for one in _declared_lints(work)]
                 if not selection:
                     deploy_command_step_row(res, name, started, 'skip', 'fast: no affected tests — step skipped')
                     continue
@@ -205,11 +216,11 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
         # The launcher knows every repository: the interpreter/env/argv are built here from the
         # landing environment and the settings, never from a profile command.
         target_land = (checks_land if core_root is not None
-                       and core_root == wt.resolve()
+                       and core_root == work.resolve()
                        else Path(wt).parent / f'{res["repo"]}-land')
         try:
             launch = deploy_baseland_launch(
-                wt, selection=selection, full=full_run, kind=name, scope=scope,
+                work, selection=selection, full=full_run, kind=name, scope=scope,
                 land_root=target_land, profile=profile)
         except (RuntimeError, OSError) as err:
             message = str(err)
@@ -240,11 +251,11 @@ def _checks(res: dict, main: Path, profile: dict, no_smoke: bool, base: Path,
             # The marker rides in from the launching full run's env; a fast run is not full.
             step_env.pop(TESTS_BUDGET_FULL_ENV, None)
         matrix_result = None
-        if name == 'test' and deploy_matrix_deps(wt, profile):
+        if name == 'test' and deploy_matrix_deps(work, profile):
             # A declared matrix dep runs the profile's test command at its floor and
             # newest clean venvs instead of the single land run.
             matrix_result = deploy_matrix_deps_run(
-                wt, profile, profile.get('test') or '{python} -m pytest -q',
+                work, profile, profile.get('test') or '{python} -m pytest -q',
                 fill=fill, env=step_env,
                 base_sha=res.get('base_sha') or deploy_git_need(main, 'rev-parse', res['default']),
                 land_root=Path(wt).parent / f'{res["repo"]}-land',

@@ -26,6 +26,7 @@ from importlib import metadata
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append, clacoto_journal_events
+from clacoto.deploy_.deploy_place import deploy_place, deploy_place_changed
 from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
 from clacoto_tools.config_.config_setting import config_setting_get
 
@@ -187,14 +188,18 @@ def _only_lost(done) -> bool:
 
 def _state(root: Path) -> str:
     """One short word for the commit, every change on top of it and the checker; '' — not a git folder."""
-    head = config_root_git(str(root), 'rev-parse', 'HEAD')
+    place = deploy_place(root)
+    git_root = Path(place['git_root'])
+    head = config_root_git(str(git_root), 'rev-parse', 'HEAD')
     if not head:
         return ''
     parts = [metadata.version('lekalo14'), head]
-    changed = config_root_git(str(root), 'diff', 'HEAD', '--name-only').splitlines()
-    for name in changed + config_root_git(str(root), 'ls-files', '--others', '--exclude-standard').splitlines():
+    changed = config_root_git(str(git_root), 'diff', 'HEAD', '--name-only').splitlines()
+    others = config_root_git(str(git_root), 'ls-files', '--others', '--exclude-standard').splitlines()
+    package = Path(place['package_root'])
+    for name in deploy_place_changed(place, changed + others):
         try:
-            fact = (root / name).stat()
+            fact = (package / name).stat()
             parts.append(f'{name}|{fact.st_size}|{fact.st_mtime_ns}')
         except OSError:                  # deleted, or a name git writes in quotes
             parts.append(name)
@@ -211,8 +216,12 @@ def _record(root: Path, stage: str, done, seconds: float, open_since: str = '', 
             line, _, order = what.rpartition(': ')
             rule = _LINE_FAULTS[order] + line if order in _LINE_FAULTS else what.split(':', 1)[0]
             rules[rule] = rules.get(rule, 0) + 1
-        top = config_root_git(str(root), 'rev-parse', '--show-toplevel')
-        main = Path(config_root_main_root(Path(top) if top else root))
+        place = deploy_place(root)
+        top = config_root_git(str(place['git_root']), 'rev-parse', '--show-toplevel')
+        git_main = Path(config_root_main_root(Path(top) if top else place['git_root']))
+        main = (git_main / place['subdir']) if place['subdir'] else git_main
+        if not main.is_dir():
+            main = Path(place['package_root'])
         counts = {name: int(number) for number, name in _COUNTS.findall('\n'.join(
             line for line in done.stdout.splitlines() if line.startswith(('OK', 'lock'))))}
         clacoto_journal_append(DEPLOY_LEKALO14_KIND, {
