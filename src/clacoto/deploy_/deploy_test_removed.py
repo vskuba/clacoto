@@ -34,6 +34,7 @@ import subprocess
 from pathlib import Path
 
 from clacoto.clacoto.code_.code_deps import code_deps_is_test
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto_tools.file_.file_walk import file_walk
 from clacoto_tools.git_.git_ref import git_ref_default_branch
 
@@ -77,6 +78,12 @@ def deploy_test_removed_findings(root='.', base=None) -> list:
 
     touched = [one for one in _test_removed_touched(root, resolved)
                if _test_removed_is_test(one)]
+    subdir = str(deploy_place(root).get('subdir') or '')
+    if subdir:
+        # A plugin package in a shared repository owns only its own subdirectory: changes
+        # in sibling plugins are not this package's departing tests.
+        touched = [one for one in touched
+                   if one == subdir or one.startswith(subdir + '/')]
     if not touched:
         return []
 
