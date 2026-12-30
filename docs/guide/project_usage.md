@@ -86,7 +86,18 @@ Each row carries a stable 12-hex `id`, a `weight` (`occurrences × max(sessions,
 defaults `half_life 14`, `project_bonus 0.5`, `minutes_weight 0.1`), grouped `evidence`
 (`search_journal`, `run_journal`, `inventory`, `contributed`), `nearest` tools, and a `suggest`
 name and place when the naming rules can form one. A `search_journal` item carries
-`search_queries` — distinct search texts, newest first, each with its best hit and score.
+`search_queries` — distinct search texts, newest first, each with its best hit and score, the
+`offered` tools (up to three, in order, each once, with their percent when recorded), and the
+`outcome` in the Search Needs-table shape (the tool that ran first in the window among the
+hits, or empty).
+
+`improve_description` rows carry `reason`: `misdescription` (the tool's words failed),
+`ranking` (another tool ran instead, named by `instead`), or `unused` (no run of the tool
+anywhere). Active rows of one tool join into one row whose `members` list the parts, whose
+evidence, searches, marks, and notes are merged without repeats, and whose counts and weight
+come from the joined evidence; its id is the tool-level `_decision_id(improve_description,
+module)` (a single create reclassified as improve keeps the create id). Counts split improve
+rows by reason in `improve_reasons` and `new_improve_reasons`.
 `nearest` comes from running the layer search on the cluster's representative query with
 `TOOL_USAGE_OFF=1`, so the lookup writes nothing; each row has `key`, `summary`, `weight`, and
 `confidence`. `--weights` overrides the formula knobs.
@@ -115,6 +126,9 @@ cct usage --decide <id> done --note 'commit abc123'
 An accepted or done row leaves the active list; evidence after the settle time re-opens it (only
 post-settle evidence counts). An accepted improve/fix with no new evidence becomes
 `ready_to_close`; an accepted create becomes done when a tool of the suggested name appears.
+Settling a joined improve row (by its row id or any old member id) settles the row id and all
+members in one atomic write; an already settled member does not come back inside the active
+row.
 Rejected and `later` rows are hidden; `later` returns after `loop.answer_later_days` days (default
 7, bounds 1..365) or when the weight grows by at least 50%. `accept` prints a ready English
 subagent task text; `done` works even for an id whose evidence has left the report window. The Stop
@@ -195,5 +209,5 @@ project inventory is used.
   retire candidate yet.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9a17e0d2
+page          12f5d49c
 -->

@@ -11,7 +11,7 @@ import pytest
 from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
-    TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions, tool_usage_decisions_decide,
+    TOOL_USAGE_DECISION_REMOVE, _decision_id, tool_usage_decisions, tool_usage_decisions_decide,
     tool_usage_decisions_format, tool_usage_decisions_state_load, tool_usage_decisions_pending,
     tool_usage_decisions_state_save, tool_usage_decisions_task, tool_usage_decisions_top,
     tool_usage_decisions_signals, tool_usage_decisions_signals_check, tool_usage_decisions_signals_text)
@@ -165,8 +165,11 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
     remove = _by_kind(report, TOOL_USAGE_DECISION_REMOVE)
     assert [d['key'] for d in improve] == ['demo_.demo_hello']
     # the search that offered the tool is named, so a reader sees why it was out of place
+    assert improve[0]['reason'] == 'unused'
     assert improve[0]['evidence']['search_journal'][0]['search_queries'] == [
-        {'query': 'hello', 't': int(NOW - DAY), 'best': {'score': 1.0, 'hit': 'demo_.demo_hello'}}]
+        {'query': 'hello', 't': int(NOW - DAY), 'best': {'score': 1.0, 'hit': 'demo_.demo_hello'},
+         'offered': [{'tool': 'demo_.demo_hello', 'name': 'demo_hello', 'percent': None}],
+         'outcome': []}]
     assert [d['key'] for d in remove] == ['demo_.demo_idle']
     assert remove[0]['weight'] == 0.0                       # low priority, only listed
 
@@ -887,6 +890,157 @@ def test_nearest_tools_memoizes_per_query_and_search():
     assert calls[-1] == 'other'  # a different search is a different lookup
 
 
+
+def test_two_phrases_of_one_tool_are_one_improve_row_with_both_searches():
+    """Two weak phrasings of one tool join into one row with both searches and a reason."""
+    events, inventory = _improve_tool_events()
+    events.append(_run(NOW - 2 * DAY + 60, 'web_.web_shot', 0, session='s2'))
+    report = _report(events, inventory, search=lambda query, limit: [])
+    improves = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)
+    assert len(improves) == 1
+    row = improves[0]
+    assert row['id'] == _decision_id(TOOL_USAGE_DECISION_IMPROVE, 'web_.web_shot')
+    assert len(row['members']) == 2 and row['id'] not in row['members']
+    assert row['occurrences'] == 2 and row['sessions'] == 2
+    queries = row['evidence']['search_journal'][0]['search_queries']
+    assert sorted(q['query'] for q in queries) == ['capture page pixels', 'screenshot page element']
+    assert row['reason'] == 'misdescription'
+
+
+def test_ranking_reason_and_instead_when_another_tool_ran_twice():
+    """Another tool run twice after the searches makes the row a ranking one with instead."""
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page screenshot',
+                  'same_project': True},
+                 {'module': 'pdf_.pdf_rotate', 'summary': 'rotate a pdf page',
+                  'same_project': True}]
+    events = [
+        _find(NOW - 3 * DAY, 'capture page pixels', hits=['web_.web_shot', 'pdf_.pdf_rotate'],
+              best=0.42, session='s1'),
+        _find(NOW - 2 * DAY, 'capture page pixels', hits=['web_.web_shot', 'pdf_.pdf_rotate'],
+              best=0.40, session='s2'),
+        _run(NOW - 3 * DAY + 60, 'pdf_.pdf_rotate', 0, session='s1'),
+        _run(NOW - 2 * DAY + 60, 'pdf_.pdf_rotate', 0, session='s2'),
+    ]
+    report = _report(events, inventory, search=lambda query, limit: [])
+    row = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)[0]
+    assert row['reason'] == 'ranking' and row['instead'] == 'pdf_.pdf_rotate'
+
+
+def test_short_run_name_is_not_unused_and_one_search_is_not_ranking():
+    """A short run name still counts as a run; one search is not enough for ranking."""
+    events, inventory = _improve_tool_events()
+    events = events[:1] + [_run(NOW - 3 * DAY + 60, 'web_shot', 0, session='s1')]
+    row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
+                   TOOL_USAGE_DECISION_IMPROVE)[0]
+    assert row['reason'] == 'misdescription' and 'instead' not in row
+
+    # One search where another tool ran (twice after it) is still not "more often than T":
+    inventory.append({'module': 'pdf_.pdf_rotate', 'summary': 'rotate a pdf page',
+                      'same_project': True})
+    one = _find(NOW - 2 * DAY, 'capture page pixels', hits=['web_.web_shot', 'pdf_.pdf_rotate'],
+                best=0.42, session='s2')
+    events = [one, _run(NOW - 2 * DAY + 60, 'pdf_.pdf_rotate', 0, session='s2'),
+              _run(NOW - 2 * DAY + 120, 'pdf_.pdf_rotate', 0, session='s2')]
+    row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
+                   TOOL_USAGE_DECISION_IMPROVE)[0]
+    assert row['reason'] == 'unused' and 'instead' not in row
+
+
+def test_accept_joined_row_settles_every_member_and_old_member_id_works(tmp_path):
+    """Accepting an old member id settles the row id and every member; member id resolves it."""
+    events, inventory = _improve_tool_events()
+    report = _report(events, inventory, search=lambda query, limit: [])
+    row = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)[0]
+    state_file = str(tmp_path / 'decisions.json')
+    result = tool_usage_decisions_decide(row['members'][0], 'accept', path=state_file,
+                                         report=report)
+    assert result['ok']
+    state = tool_usage_decisions_state_load(state_file)
+    assert all(state[one]['action'] == 'accept' for one in row['members'])
+    assert state[row['id']]['action'] == 'accept'
+    ready = _report(events, inventory, search=lambda query, limit: [], state=state)
+    assert _by_kind(ready, TOOL_USAGE_DECISION_IMPROVE) == []
+    assert [d['id'] for d in ready['ready_to_close']] == [row['id']]
+
+
+def test_settled_member_does_not_come_back_inside_the_joined_row():
+    """A settled member leaves the joined row; only the remaining member stays active."""
+    events, inventory = _improve_tool_events()
+    report = _report(events, inventory, search=lambda query, limit: [])
+    row = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)[0]
+    first, second = row['members']
+    state = {first: {'action': 'reject', 'ts': int(NOW - DAY), 'note': '', 'weight': 1.0,
+                     'name': '', 'done': False}}
+    again = _report(events, inventory, search=lambda query, limit: [], state=state)
+    active = _by_kind(again, TOOL_USAGE_DECISION_IMPROVE)
+    assert len(active) == 1 and active[0]['members'] == [second]
+    queries = active[0]['evidence']['search_journal'][0]['search_queries']
+    assert len(queries) == 1 and len(active[0]['marks']) == 1
+
+
+def test_search_looks_offer_percent_names_and_outcome_from_find_row():
+    """Search rows carry offered names and percentages plus the outcome of the first run."""
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page screenshot',
+                  'same_project': True},
+                 {'module': 'pdf_.pdf_rotate', 'summary': 'rotate a pdf page',
+                  'same_project': True}]
+    events = [_find(NOW - 3 * DAY, 'capture page pixels', hits=['web_.web_shot', 'pdf_.pdf_rotate'],
+                    best=0.42, session='s1'),
+              _find(NOW - 2 * DAY, 'screenshot page element', hits=['web_.web_shot'],
+                    best=0.40, session='s2')]
+    events[0]['offered'] = [['web_.web_shot', 71.5], ['pdf_.pdf_rotate', 12.0],
+                            ['web_.web_shot', 9.0]]
+    events[1]['offered'] = [['web_.web_shot', 68.0]]
+    events.append(_run(NOW - 3 * DAY + 60, 'web_.web_shot', 0, session='s1'))
+    report = _report(events, inventory, search=lambda query, limit: [])
+    row = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)[0]
+    queries = row['evidence']['search_journal'][0]['search_queries']
+    newest = queries[0]
+    assert newest['offered'] == [{'tool': 'web_.web_shot', 'name': 'web_shot', 'percent': 68.0}]
+    assert newest['outcome'] == []
+    older = queries[1]
+    assert [one['tool'] for one in older['offered']] == ['web_.web_shot', 'pdf_.pdf_rotate']
+    assert older['offered'][0]['percent'] == 71.5
+    assert older['outcome'][0]['tool'] == 'web_shot'
+    assert older['outcome'][0]['kind'] == 'used'
+
+
+def test_counts_and_terminal_report_carry_all_three_improve_reasons():
+    """The report counts and prints all three reasons, and the task names the right remedy."""
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page screenshot',
+                  'same_project': True},
+                 {'module': 'pdf_.pdf_rotate', 'summary': 'rotate a pdf page',
+                  'same_project': True},
+                 {'module': 'doc_.doc_outline', 'summary': 'document outline headings',
+                  'same_project': True}]
+    events = [
+        # misdescription: the offered tool itself runs after the search
+        _find(NOW - 3 * DAY, 'capture page pixels', hits=['web_.web_shot'], best=0.42, session='s1'),
+        _run(NOW - 3 * DAY + 60, 'web_.web_shot', 0, session='s1'),
+        # ranking: another tool runs more often than the offered one, twice
+        _find(NOW - 3 * DAY, 'rotate pdf page', hits=['pdf_.pdf_rotate', 'web_.web_shot'],
+              best=0.42, session='s2'),
+        _find(NOW - 2 * DAY, 'rotate pdf page', hits=['pdf_.pdf_rotate', 'web_.web_shot'],
+              best=0.42, session='s3'),
+        _run(NOW - 3 * DAY + 60, 'web_.web_shot', 0, session='s2'),
+        _run(NOW - 2 * DAY + 60, 'web_.web_shot', 0, session='s3'),
+        # unused: no run of the offered tool at all
+        _find(NOW - 2 * DAY, 'document outline headings', hits=['doc_.doc_outline'], best=0.42,
+              session='s4'),
+    ]
+    report = _report(events, inventory, search=lambda query, limit: [])
+    assert report['counts']['improve_reasons'] == {'misdescription': 1, 'ranking': 1, 'unused': 1}
+    rows = {d['improve_tool']: d for d in _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)}
+    assert rows['web_.web_shot']['reason'] == 'misdescription'
+    assert rows['pdf_.pdf_rotate']['reason'] == 'ranking'
+    assert rows['doc_.doc_outline']['reason'] == 'unused'
+    text = tool_usage_decisions_format(report)
+    assert 'reason: ranking, instead web_.web_shot' in text
+    assert 'reason: unused' in text
+    task = tool_usage_decisions_task(rows['pdf_.pdf_rotate'])
+    assert 'instead tool' in task.lower() and 'cct find --probe' in task
+
+
 def _create_row(title, key='fuzzle quokka wamble'):
     """One bare CREATE row for `_merge_signals` (the token key is unrelated to the title on purpose)."""
     return {'id': f'dec-{title[:8]}', 'kind': TOOL_USAGE_DECISION_CREATE, 'key': key,
@@ -909,6 +1063,18 @@ def _find(t, query, project='alpha', session='s1', hits=(), best=0.0):
 def _run(t, name, rc, project='alpha', session='s1'):
     return {'t': t, 'kind': 'run', 'project': project, 'session': session,
             'cwd': f'/tmp/{project}', 'name': name, 'rc': rc, 'sec': 0.1}
+
+
+def _improve_tool_events():
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture the page screenshot',
+                  'same_project': True}]
+    events = [
+        _find(NOW - 3 * DAY, 'capture page pixels', hits=['web_.web_shot'], best=0.42,
+              session='s1'),
+        _find(NOW - 2 * DAY, 'screenshot page element', hits=['web_.web_shot'], best=0.40,
+              session='s2'),
+    ]
+    return events, inventory
 
 
 def _weak_pair():

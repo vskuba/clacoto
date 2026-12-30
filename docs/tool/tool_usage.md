@@ -88,8 +88,15 @@ place. Four kinds:
   agent ran after the search — an IMPROVE of that tool. The proposed name keeps whole words in the
   order of the request, a word that already is a tool folder first: `git_/git_conflict_marker.py`.
 * `improve_description` — a weak cluster described in other words, a tool the
-  search offered first but nobody ran (lower places do not count), a converted create, or a search-memory proposal (an other-tool outcome or an Avoid
-  clarification); fix the `Search:` line or extend the tool.
+  search offered first but nobody ran (lower places do not count), a converted create, or a
+  search-memory proposal (an other-tool outcome or an Avoid clarification); the row carries
+  `reason`: `misdescription` (its words failed), `ranking` (another tool ran instead, named by
+  `instead`), or `unused` (no run anywhere); fix the `Search:` line, ranking words, or decide
+  whether the tool is still needed. Active improve rows of one tool are one row: `members`
+  lists the parts, their evidence, searches, marks, and notes join without repeats, and the
+  counts and weight come from the joined evidence; the id is the tool-level id (a single create
+  reclassified as improve keeps its create id). Settling a joined id or an old member id writes
+  the row id and every member in one atomic state change.
 * `fix` — a tool whose runs crash (exit 70, a signal, or a code its docstring declares a crash);
   repair the tool.
 * `remove_merge` — never shown and never run for the retire window; merge or retire. An absence
@@ -143,10 +150,16 @@ trusted-only, checked by `TOOL_FIND_MEMORY`, and read from the same store pass
 scorer `tool_find_score` carries no penalty. Redundant marks ride the result-cache `mem` digest.
 
 The decisions report carries memory evidence (intent, source, kind, Do/Look/Avoid, repeats),
-weight, nearest tools and, for create, suggested name/place. `tool_usage_decisions_task` prints
-the apply command for an other-tool improve, the clarify note for an Avoid improve, and the
-Do/Look draft task for a create. The memory bench `tool_find_memory_bench` adds two rows proving
-the penalty demotes but never removes, and a redundant record stops being shown first.
+weight, nearest tools and, for create, suggested name/place. A joined improve row keeps each
+memory member's `apply` command under `applies`; `--apply` resolves a member id to that member's
+fields. `tool_usage_decisions_task` prints the reason-specific task (Search words and probe for
+`misdescription`, `instead` and Search-word swap for `ranking`, decide whether needed and a
+narrower Search line for `unused`), the apply command for an other-tool improve, the clarify note
+for an Avoid improve, and the Do/Look draft task for a create. A find row in the usage journal
+carries `offered` (`[tool, percent]` pairs, up to three, in order, each once) and the decisions
+report attaches `offered` (`{tool, name, percent}` rows) and `outcome` to every search behind a
+decision. The memory bench `tool_find_memory_bench` adds two rows proving the penalty demotes but
+never removes, and a redundant record stops being shown first.
 
 ## 6. Session counts and the sections table
 
@@ -212,15 +225,15 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          7b625062
+page          6f6ddcc4
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
 tool_usage    bc47ebaf
 tool_usage_bash 4716a746
-tool_usage_decisions 3d589878
-tool_usage_decisions_store fcb524be  unverified
+tool_usage_decisions b93e3398
+tool_usage_decisions_store 8c40456b  unverified
 tool_usage_journal 78a323a4
 tool_usage_memory 27d81072
 tool_usage_sections 4ab0ce24

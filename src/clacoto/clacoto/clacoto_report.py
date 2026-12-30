@@ -308,6 +308,8 @@ def clacoto_report_usage_apply(cid: str) -> dict:
     from clacoto.tool_.tool_usage import (  # noqa: PLC0415 — the base's own modules, at call time
         tool_usage_event_live, tool_usage_load)
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
+                                                    tool_usage_decisions_find,
+                                                    tool_usage_decisions_member_view,
                                                     tool_usage_decisions_state_load,
                                                     tool_usage_decisions_signals)
     from clacoto.tool_.tool_usage_memory import tool_usage_memory_apply
@@ -319,10 +321,10 @@ def clacoto_report_usage_apply(cid: str) -> dict:
         report = tool_usage_decisions(events, [], tool_usage_decisions_signals(),
                                       tool_usage_decisions_state_load(),
                                       light=False, days=0, scope='all-projects')
-        decision = next((d for d in report['decisions'] if d['id'] == cid), None)
-        if decision is None:
+        decision = tool_usage_decisions_find(report, cid)
+        if decision is None or (decision.get('status') and decision.get('status') != 'new'):
             return {'ok': False, 'message': f'no active decision {cid}', 'path': ''}
-        result = tool_usage_memory_apply(decision)
+        result = tool_usage_memory_apply(tool_usage_decisions_member_view(decision, cid))
         return {'ok': bool(result.get('ok')),
                 'message': result.get('text') or result.get('error') or '',
                 'path': result.get('path') or '', 'added': result.get('added') or [],
@@ -392,6 +394,7 @@ def clacoto_report_decision_decide(cid: str, action: str) -> dict:
     from clacoto.tool_.tool_stats_retro import tool_stats_retro_decision_stored
     from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_complete,
                                                     tool_usage_decisions_decide,
+                                                    tool_usage_decisions_find,
                                                     tool_usage_decisions_state_path)
     cid = str(cid or '').strip()
     op = str(action or '').strip().lower()
@@ -428,7 +431,7 @@ def clacoto_report_decision_decide(cid: str, action: str) -> dict:
             state = tool_usage_decisions_state_load()
             reports = [tool_usage_decisions(events, inventory, signals, state, light=False, days=0,
                                             scope='all-projects')]
-            if not any(d.get('id') == cid for d in reports[0].get('decisions') or []):
+            if tool_usage_decisions_find(reports[0], cid) is None:
                 # A project-scoped report can hold own-evidence rows the all-project view does not;
                 # look in the scopes the journal names, never a second engine.
                 for project in sorted({tool_usage_event_project(e) for e in events} - {''}):
@@ -436,10 +439,10 @@ def clacoto_report_decision_decide(cid: str, action: str) -> dict:
                     reports.append(tool_usage_decisions(
                         scoped, inventory, signals, state, light=False, days=0, scope='project',
                         projects={project}))
-                    if any(d.get('id') == cid for d in reports[-1].get('decisions') or []):
+                    if tool_usage_decisions_find(reports[-1], cid) is not None:
                         break
             report = next((r for r in reports
-                           if any(d.get('id') == cid for d in r.get('decisions') or [])), reports[0])
+                           if tool_usage_decisions_find(r, cid) is not None), reports[0])
         result = tool_usage_decisions_decide(cid, op, report=report, now=now)
         if not result.get('ok'):
             return {'ok': False, 'message': str(result.get('error') or 'the decision did not settle'),

@@ -162,6 +162,77 @@ def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+
+def tool_usage_decisions_store_state_change_many(entry_ids, build, path: str = ''):
+    """Change several entries under ONE lock: read, `build(entry_id, prior)`, write once atomically.
+
+    Search: settle joined decision atomically, change many decision entries, one state write
+
+    `tool_usage_decisions_store_state_change` answers one id; a joined decision is settled as
+    its member ids plus its tool-level id at once, so the page action must never leave half of
+    one answer on disk. The callback receives the id and the stored entry for it (or None); a
+    None answer leaves that id untouched, a dict is stored. Every changed entry is migrated and
+    written in one atomic move, so a reader sees all or nothing.
+
+    Args:
+        entry_ids: the decision ids to change, in order; duplicates collapse.
+        build: `build(entry_id, prior) -> entry dict | None`.
+        path: a custom state file; empty — the machine-wide one.
+
+    Returns:
+        dict `{id: saved_entry}` for the changed ids, or `{'error': ...}` naming the file when
+        the read or the write stumbled (a broken file is never overwritten).
+    """
+    ids = []
+    for one in entry_ids or ():
+        key = str(one or '')
+        if key and key not in ids:
+            ids.append(key)
+    target = Path(path) if path else tool_usage_decisions_store_state_path()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        return {'error': f'cannot create {target.parent} for {target}: {error}'}
+    lock = target.with_name(target.name + '.lock')
+    try:
+        handle = open(lock, 'a+', encoding='utf-8')
+    except OSError as error:
+        return {'error': f'cannot lock {target}: {error}'}
+    with handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            if target.is_file():
+                try:
+                    raw = target.read_text(encoding='utf-8')
+                except OSError as error:
+                    return {'error': f'cannot read {target}: {error}'}
+                try:
+                    state = json.loads(raw)
+                except ValueError:
+                    return {'error': f'{target} is not valid JSON'}
+                if not isinstance(state, dict):
+                    return {'error': f'{target} does not hold a decisions state'}
+            else:
+                state = {}
+            saved = {}
+            for entry_id in ids:
+                prior = state.get(entry_id)
+                entry = build(entry_id, prior if isinstance(prior, dict) else None)
+                if entry is None:
+                    continue
+                if not isinstance(entry, dict):
+                    return {'error': f'build returned {type(entry).__name__} for {entry_id}'}
+                state[entry_id] = entry
+                saved[entry_id] = entry
+            if not saved:
+                return {}
+            migrated = tool_usage_decisions_store_migrate_state(state)
+            if not _write_state(migrated, target):
+                return {'error': f'cannot write {target}'}
+            return {entry_id: migrated[entry_id] for entry_id in saved}
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
 def _write_state(state: dict, target: Path) -> bool:
     """Write the (already migrated) state atomically, backing up a legacy file first. Never throws."""
     try:

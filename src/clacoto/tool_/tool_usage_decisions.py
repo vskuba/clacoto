@@ -91,6 +91,7 @@ from clacoto.tool_.tool_usage_decisions_store import (
     TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY,
     tool_usage_decisions_store_migrate_state as tool_usage_decisions_migrate_state,
     tool_usage_decisions_store_state_change as tool_usage_decisions_state_change,
+    tool_usage_decisions_store_state_change_many as tool_usage_decisions_state_change_many,
     tool_usage_decisions_store_state_load as tool_usage_decisions_state_load,
     tool_usage_decisions_store_state_path as tool_usage_decisions_state_path,
     tool_usage_decisions_store_state_save as tool_usage_decisions_state_save)
@@ -466,6 +467,9 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest'):
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
                                                           decision['projects'], namespaces)
+    _attach_search_looks(decisions, events, short_map)
+    _join_improves(decisions, inventory, short_map, now, weights)
+    _improve_reasons(decisions, events, short_map)
     for decision in decisions:
         decision['project_names'] = _decision_project_names(decision)
     def _rank_stamp(decision: dict) -> float:
@@ -624,6 +628,50 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
             'settled': settled, 'archived': archived, 'settle_log': settle_log}
 
 
+
+def tool_usage_decisions_find(report: dict, decision_id: str) -> dict | None:
+    """Find a decision row by its id or by any of its member ids (a joined improve row).
+
+    Search: find a decision row by id, resolve an old member id, joined improve row lookup
+
+    The report's active, ready-to-close and settled lists are searched in that order, so an
+    active row wins over an old settlement with the same id; the row itself is returned, never a
+    copy, so callers see `members` and `applies`.
+    """
+    pool = (list((report or {}).get('decisions') or [])
+            + list((report or {}).get('ready_to_close') or [])
+            + list((report or {}).get('settled') or []))
+    for row in pool:
+        if isinstance(row, dict) and row.get('id') == decision_id:
+            return row
+    for row in pool:
+        if isinstance(row, dict) and decision_id in (row.get('members') or []):
+            return row
+    return None
+
+
+def tool_usage_decisions_member_view(decision: dict, member_id: str) -> dict:
+    """The apply fields of one joined member on its decision row, as a copy, for `--apply <member>`.
+
+    Search: apply one joined memory member, member view of a joined decision, old member id apply
+
+    A memory proposal keeps its one-command `--apply <member id>`; the joined row stores each
+    member's module, Search words, memory and record under `applies`. A member that has no such
+    entry (the common tool-level row) returns the row unchanged.
+    """
+    if not decision or not member_id or member_id == decision.get('id'):
+        return decision
+    for option in decision.get('applies') or []:
+        if not isinstance(option, dict) or option.get('id') != member_id:
+            continue
+        view = copy.deepcopy(decision)
+        for field in ('module', 'search_words', 'memory', 'queries', 'path', 'record'):
+            if field in option:
+                view[field] = copy.deepcopy(option[field])
+        view['id'] = member_id
+        return view
+    return decision
+
 def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', path: str = '',
                                 report: dict | None = None, now: float | None = None) -> dict:
     """Settle one decision: `accept`, `reject`, `later` or `done`; persists the state.
@@ -656,9 +704,7 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': 'action must be accept, reject, later or done'}
     report = report or {}
-    pool = (list(report.get('decisions', [])) + list(report.get('ready_to_close', []))
-            + list(report.get('settled', [])))
-    decision = next((d for d in pool if d['id'] == decision_id), None)
+    decision = tool_usage_decisions_find(report, decision_id)
     stamp = int(now if now is not None else report.get('generated') or time.time())
     if decision is None:
         if action != 'done':
@@ -688,10 +734,22 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
         return {'action': action, 'note': note, 'ts': stamp,
                 'weight': decision['weight'], 'name': name, 'done': action == 'done'}
 
-    saved = tool_usage_decisions_state_change(decision_id, build, path)
-    if 'error' in saved:
+    # A joined improve row is settled as the row id, its tool-level id and every member id in
+    # one locked write: a reader never sees half an answer, and an old member id resolves the
+    # same row. Earlier single-member settlements remain valid; a settled member is not part of
+    # a later active joined row.
+    ids = list(dict.fromkeys(
+        [str(decision_id), str(decision.get('id') or '')]
+        + [str(one) for one in (decision.get('members') or [])]))
+    ids = [one for one in ids if one]
+    saved = tool_usage_decisions_state_change_many(
+        ids, lambda entry_id, prior: build(prior), path)
+    if isinstance(saved, dict) and 'error' in saved:
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': saved['error']}
+    if not saved:
+        return {'ok': False, 'id': decision_id, 'action': action,
+                'task': '', 'error': 'no such decision in the current report'}
     task = tool_usage_decisions_task(decision) if action == 'accept' else ''
     return {'ok': True, 'id': decision_id, 'action': action, 'task': task,
             'state': tool_usage_decisions_state_load(path)}
@@ -712,6 +770,38 @@ def tool_usage_decisions_task(decision: dict) -> str:
                  f"Decision id: {decision['id']}  (weight {decision['weight']})",
                  f"Target tool: {target}",
                  'Improve the existing tool — do not create a separate tool for this intent.']
+        reason = decision.get('reason') or ('misdescription' if improve else '')
+        lines.append(f"Reason: {reason}")
+        if reason == 'ranking':
+            if decision.get('instead'):
+                lines.append(f"Instead tool: {decision['instead']}")
+            lines += [
+                'Ranking was wrong: these searches wanted another tool instead of this one.',
+                'Take the common words away from this tool\'s Search: line and give them to the '
+                'instead tool\'s Search: line; keep both tools\' own searches ranking first; do not '
+                'change the ranking code.']
+            if decision.get('instead'):
+                lines.append('Verify with `cct find --probe "<phrase>"`: the instead tool comes first '
+                             'for these phrases, this tool still comes first for its own searches.')
+        elif reason == 'unused':
+            lines += [
+                'The tool is never run (or shown and never run).',
+                'First decide whether the tool is needed and offered for the right needs; if it is, '
+                'narrow its Search: line rather than widening it; never delete the tool without the '
+                'owner\'s word.',
+                'Verify with `cct find --probe "<phrase>"` that the narrowed Search line still finds '
+                'the tool for its own need and no longer for these phrases.']
+        else:
+            lines += [
+                'Description was misread or the tool was offered first and not run.',
+                'Add the words people use for this intent to the tool\'s Search: line (and summary '
+                'when the summary is misleading); do not create a separate tool.',
+                'Verify each phrase with `cct find --probe "<phrase>"`: the tool comes first with '
+                'confidence at least 80 %.']
+        phrases = _decision_phrases(decision)
+        if phrases:
+            lines.append('Phrases behind this decision:')
+            lines += [f'  - {phrase}' for phrase in phrases]
         if decision.get('missing'):
             lines.append(f"Missing option or behaviour: {decision['missing']}")
         lines.append(f"Tool place: {place} (its module path is {target}).")
@@ -728,12 +818,18 @@ def tool_usage_decisions_task(decision: dict) -> str:
     lines.append('Evidence:')
     lines += [f'  {line}' for line in _evidence_lines(decision)]
     memory = decision.get('memory') or {}
+    applies = decision.get('applies') or []
     if memory.get('source') == 'other-tool' and decision.get('search_words'):
-        lines += ['', 'Search-line improvement (apply with one command):',
-                  f"  tool: {decision.get('module')}",
-                  f"  add to its Search: line: {', '.join(decision['search_words'])}",
-                  f"  apply: cct usage --apply {decision['id']}  (edits the Search line, runs the probe",
-                  '         check; when the tool ranks confident the learned record turns redundant and fades)']
+        lines += ['', 'Search-line improvement (apply with one command):']
+        rows = applies or [{'id': decision['id'], 'module': decision.get('module'),
+                            'search_words': decision.get('search_words')}]
+        for option in rows:
+            if not option.get('id') or not option.get('search_words'):
+                continue
+            lines += [f"  tool: {option.get('module') or decision.get('module')}",
+                      f"  add to its Search: line: {', '.join(option.get('search_words') or [])}",
+                      f"  apply: cct usage --apply {option['id']}  (edits the Search line, runs the probe",
+                      '         check; when the tool ranks confident the learned record turns redundant and fades)']
     elif memory.get('source') == 'avoid':
         lines += ['', 'Clarify the wrongly offered tool:',
                   f"  {decision.get('module')} was offered for this intent but not used.",
@@ -779,6 +875,9 @@ def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
         lines.append('')
         status = '  [reopened]' if decision.get('reopened') else ''
         lines.append(f"  {decision['id']}  {decision['kind']}  weight {decision['weight']}{status}")
+        if decision['kind'] == TOOL_USAGE_DECISION_IMPROVE and decision.get('reason'):
+            extra = f", instead {decision['instead']}" if decision.get('instead') else ''
+            lines.append(f"    reason: {decision['reason']}{extra}")
         lines.append(f"    {decision.get('title') or decision['key']}")
         lines.append(f"    occurrences {decision['occurrences']}, sessions {decision['sessions']}, "
                      f"projects {decision['projects']}, days {decision['days']}, "
@@ -1097,6 +1196,611 @@ def _weight(occurrences: int, sessions: int, projects: int, last_t: float, minut
     base = occurrences * max(sessions, 1) * (1 + weights['project_bonus'] * max(projects - 1, 0))
     return round(base * _recency(last_t, now, weights['half_life'])
                  + weights['minutes_weight'] * minutes, 2)
+
+
+
+
+def _same_tool_name(left, right, short_map: dict | None = None) -> bool:
+    """Whether two journal/tool names are the same tool: full module, short stem, function form.
+
+    `tool_usage_name_key` folds the layer prefix and expands a short key through the inventory;
+    a short name still resolves by its last word when the inventory does not know it. A function
+    key (`module:function`) is its module for a tool-level question.
+    """
+    lkey = tool_usage_name_key(str(left or ''), short_map).split(':', 1)[0].split('#', 1)[0]
+    rkey = tool_usage_name_key(str(right or ''), short_map).split(':', 1)[0].split('#', 1)[0]
+    if not lkey or not rkey:
+        return False
+    if lkey == rkey:
+        return True
+    if '.' not in lkey or '.' not in rkey:
+        return lkey.rsplit('.', 1)[-1] == rkey.rsplit('.', 1)[-1]
+    return False
+
+
+def _improve_module_of(decision: dict, inventory: list | None, short_map: dict | None) -> str:
+    """The tool-level module a decision speaks of, whatever name form its key/memory carries."""
+    raw = decision.get('improve_tool') or decision.get('module') or decision.get('key') or ''
+    raw = str(raw).split('#', 1)[0].split(':', 1)[0]
+    if inventory:
+        tool = _inventory_tool(inventory, raw)
+        if tool and tool.get('module'):
+            return str(tool['module'])
+    return tool_usage_name_key(raw, short_map)
+
+
+def _search_look_index(events: list, short_map: dict | None):
+    """One pass over the journal: finds by (query, second), newest find per query, runs by session."""
+    finds_by_key, latest_by_query, runs_by_session = {}, {}, {}
+    for event in events:
+        kind = event.get('kind')
+        if kind == 'find':
+            query = ' '.join(str(event.get('query') or '').split())
+            if not query:
+                continue
+            stamp = int(float(event.get('t') or 0))
+            finds_by_key[(query, stamp)] = event
+            old = latest_by_query.get(query)
+            if old is None or float(event.get('t') or 0) > float(old.get('t') or 0):
+                latest_by_query[query] = event
+        elif kind == 'run':
+            sid = str(event.get('session') or '')
+            runs_by_session.setdefault(sid, []).append(
+                (float(event.get('t') or 0), str(event.get('name') or '')))
+    sessions = {}
+    for sid, rows in runs_by_session.items():
+        rows.sort(key=lambda one: one[0])
+        sessions[sid] = ([one[0] for one in rows], rows)
+    return finds_by_key, latest_by_query, sessions
+
+
+def _short_tool_name(name) -> str:
+    """The display name of a tool: its last module word, without a layer prefix or function suffix."""
+    text = str(name or '').split(':', 1)[0].split('#', 1)[0]
+    for prefix in ('clacoto_tools.', 'clacoto.'):
+        if text.startswith(prefix):
+            text = text[len(prefix):]
+    return text.rsplit('.', 1)[-1] if '.' in text else text
+
+
+def _offered_look(event: dict, short_map: dict | None) -> list:
+    """The tools a search showed, up to three, each once, with a percent when the row carries one.
+
+    A new find row stores `offered` as `[tool, percent]` pairs in the order shown; an old row has
+    no such field, so the names come from `hits` and the percent stays null (never guessed).
+    """
+    rows, seen = [], set()
+    raw = event.get('offered') if isinstance(event, dict) else None
+    if isinstance(raw, (list, tuple)):
+        for one in raw:
+            tool, percent = '', None
+            if isinstance(one, (list, tuple)) and one:
+                tool = one[0]
+                percent = one[1] if len(one) > 1 else None
+            elif isinstance(one, dict):
+                tool = one.get('tool') or one.get('name')
+                percent = one.get('percent', one.get('confidence'))
+            tool = str(tool or '').strip()
+            key = tool_usage_name_key(tool, short_map)
+            if not tool or key in seen:
+                continue
+            seen.add(key)
+            try:
+                value = None if percent is None else round(float(percent), 1)
+            except (TypeError, ValueError):
+                value = None
+            rows.append({'tool': tool, 'name': _short_tool_name(tool), 'percent': value})
+            if len(rows) >= 3:
+                break
+        if rows:
+            return rows
+    for hit in (event.get('hits') or []) if isinstance(event, dict) else []:
+        tool = str(hit or '').strip()
+        key = tool_usage_name_key(tool, short_map)
+        if not tool or key in seen:
+            continue
+        seen.add(key)
+        rows.append({'tool': tool, 'name': _short_tool_name(tool), 'percent': None})
+        if len(rows) >= 3:
+            break
+    return rows
+
+
+def _first_run_after(event: dict, sessions: dict, short_map: dict | None) -> str:
+    """The first tool run in the same session within the window that is among the search's hits."""
+    import bisect
+    hits = [str(hit) for hit in (event.get('hits') or []) if str(hit or '').strip()]
+    if not hits:
+        return ''
+    times, runs = sessions.get(str(event.get('session') or ''), ([], []))
+    if not runs:
+        return ''
+    start = float(event.get('t') or 0)
+    end = start + TOOL_USAGE_WINDOW_MIN * 60
+    place = bisect.bisect_left(times, start)
+    while place < len(runs) and runs[place][0] <= end:
+        name = runs[place][1]
+        if any(_same_tool_name(name, hit, short_map) for hit in hits):
+            return name
+        place += 1
+    return ''
+
+
+def _outcome_look(run_name: str, event: dict, short_map: dict | None) -> list:
+    """The Needs-table outcome shape for one search: the tool that ran, or an empty list."""
+    if not run_name:
+        return []
+    offered = _offered_look(event, short_map)
+    shown = any(_same_tool_name(run_name, one.get('tool'), short_map) for one in offered)
+    return [{'kind': 'used' if shown else 'other',
+             'label': 'Found tool used' if shown else 'Other tool',
+             'count': 1, 'tool': _short_tool_name(run_name)}]
+
+
+def _attach_search_looks(decisions: list, events: list, short_map: dict | None) -> None:
+    """Put `offered` and `outcome` on every search behind every decision, in one journal pass."""
+    finds_by_key, latest_by_query, sessions = _search_look_index(events, short_map)
+    for decision in decisions:
+        for item in (decision.get('evidence') or {}).get('search_journal') or []:
+            if not isinstance(item, dict):
+                continue
+            for row in item.get('search_queries') or []:
+                if not isinstance(row, dict):
+                    continue
+                query = ' '.join(str(row.get('query') or '').split())
+                stamp = int(float(row.get('t') or 0))
+                event = finds_by_key.get((query, stamp)) or latest_by_query.get(query)
+                if event is None:
+                    row['offered'] = row.get('offered') or []
+                    row['outcome'] = row.get('outcome') or []
+                    continue
+                row['offered'] = _offered_look(event, short_map)
+                row['outcome'] = _outcome_look(_first_run_after(event, sessions, short_map),
+                                               event, short_map)
+
+
+def _improve_reasons(decisions: list, events: list, short_map: dict | None) -> None:
+    """Set `reason` (and `instead` for ranking) on every improve decision, one pass for all rows.
+
+    Rules, in this order: ranking when the first tool run after a search whose first hit is the
+    target is another tool, seen in at least two such searches and more often than the target
+    itself (`instead` — that most frequent tool); unused when the target has no run at all in
+    the journal under any of its name forms; otherwise misdescription.
+    """
+    targets: dict[str, list] = {}
+    for decision in decisions:
+        if decision.get('kind') != TOOL_USAGE_DECISION_IMPROVE:
+            continue
+        raw = decision.get('improve_tool') or decision.get('module') or decision.get('key') or ''
+        key = _improve_module_of(decision, None, short_map)
+        if not key:
+            key = tool_usage_name_key(str(raw), short_map)
+        if not key:
+            continue
+        targets.setdefault(key, []).append(decision)
+    if not targets:
+        return
+    by_full = {key: key for key in targets}
+    by_stem: dict[str, set] = {}
+    for key in targets:
+        stem = _short_tool_name(key)
+        by_stem.setdefault(stem, set()).add(key)
+
+    def matches(name: str) -> set:
+        key = tool_usage_name_key(str(name or ''), short_map).split(':', 1)[0]
+        if not key:
+            return set()
+        found = set()
+        if key in by_full:
+            found.add(key)
+        found |= by_stem.get(_short_tool_name(key), set())
+        return found if key in by_full else {one for one in found if _same_tool_name(key, one, short_map)}
+
+    ran_all: set = set()
+    finds, sessions = [], {}
+    for event in events:
+        kind = event.get('kind')
+        if kind == 'run':
+            name = str(event.get('name') or '')
+            for target in matches(name):
+                ran_all.add(target)
+            sessions.setdefault(str(event.get('session') or ''), []).append(
+                (float(event.get('t') or 0), name))
+        elif kind == 'find':
+            finds.append(event)
+    run_times = {}
+    for sid, rows in sessions.items():
+        rows.sort(key=lambda one: one[0])
+        run_times[sid] = ([one[0] for one in rows], rows)
+    self_count: Counter = Counter()
+    other_counts: dict[str, Counter] = {}
+    first_seen: dict[str, dict[str, int]] = {}
+    for order, event in enumerate(finds):
+        hits = list(event.get('hits') or [])
+        if not hits:
+            continue
+        first_targets = matches(hits[0])
+        if not first_targets:
+            continue
+        ran = _first_run_after(event, run_times, short_map)
+        if not ran:
+            continue
+        ran_targets = matches(ran)
+        instead = tool_usage_name_key(ran, short_map).split(':', 1)[0]
+        for target in first_targets:
+            if target in ran_targets:
+                self_count[target] += 1
+            else:
+                other_counts.setdefault(target, Counter())[instead] += 1
+                first_seen.setdefault(target, {}).setdefault(instead, order)
+    for target, rows in targets.items():
+        others = other_counts.get(target) or Counter()
+        best = None
+        if others:
+            chosen = sorted(others.items(),
+                            key=lambda kv: (-kv[1], first_seen.get(target, {}).get(kv[0], 1 << 30), kv[0]))[0]
+            if chosen[1] >= 2 and chosen[1] > self_count.get(target, 0):
+                best = chosen[0]
+        for decision in rows:
+            if best:
+                decision['reason'] = 'ranking'
+                decision['instead'] = best
+            elif target not in ran_all:
+                decision['reason'] = 'unused'
+                decision.pop('instead', None)
+            else:
+                decision['reason'] = 'misdescription'
+                decision.pop('instead', None)
+
+
+def _unique_rows(items: list) -> list:
+    """Deep copies of rows without exact repeats, preserving first order."""
+    seen, out = set(), []
+    for item in items or []:
+        try:
+            key = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+        except (TypeError, ValueError):
+            key = repr(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(copy.deepcopy(item))
+    return out
+
+
+def _joined_search_queries(members: list) -> list:
+    """Merge the search query rows of the members by query text; the same search counts once."""
+    merged = {}
+    for member in members:
+        for item in (member.get('evidence') or {}).get('search_journal') or []:
+            if not isinstance(item, dict):
+                continue
+            for row in item.get('search_queries') or []:
+                if not isinstance(row, dict):
+                    continue
+                query = ' '.join(str(row.get('query') or '').split())
+                if not query:
+                    continue
+                old = merged.get(query)
+                if old is None:
+                    merged[query] = copy.deepcopy(row)
+                    continue
+                if (not old.get('offered')) and row.get('offered'):
+                    old['offered'] = copy.deepcopy(row['offered'])
+                if (not old.get('outcome')) and row.get('outcome'):
+                    old['outcome'] = copy.deepcopy(row['outcome'])
+                try:
+                    if float((row.get('best') or {}).get('score') or 0) > float((old.get('best') or {}).get('score') or 0):
+                        old['best'] = copy.deepcopy(row.get('best') or {})
+                except (TypeError, ValueError):
+                    pass
+                try:
+                    if float(row.get('t') or 0) > float(old.get('t') or 0):
+                        old['t'] = row.get('t')
+                except (TypeError, ValueError):
+                    pass
+    return sorted(merged.values(), key=lambda one: (-float(one.get('t') or 0),
+                                                    str(one.get('query') or '')))
+
+
+def _join_improve_rows(module: str, members: list, now: float, weights: dict) -> dict:
+    """One tool's improve decisions as one row: joined evidence, marks, searches and numbers."""
+    ordered = sorted(members, key=lambda d: (-float(d.get('weight') or 0),
+                                             -float(d.get('last_t') or 0), str(d.get('id') or '')))
+    def _join_marks(keep):
+        # A repeat of the same mark inside ONE member is distinct evidence and stays; the same
+        # mark carried by two members is one piece of evidence and joins once.
+        out, seen = [], set()
+        for member in ordered:
+            if not keep(member):
+                continue
+            prior = set(seen)
+            local = set()
+            for mark in member.get('marks') or []:
+                key = tuple(mark) if isinstance(mark, (list, tuple)) else repr(mark)
+                if key in prior:
+                    continue
+                out.append(copy.deepcopy(mark))
+                local.add(key)
+            seen |= local
+        return out
+
+    marks = _join_marks(lambda member: True)
+    search_marks = _join_marks(
+        lambda member: bool((member.get('evidence') or {}).get('search_journal')))
+    memory_occ = 0
+    for member in ordered:
+        evidence = member.get('evidence') or {}
+        if evidence.get('memory'):
+            for item in _unique_rows(evidence.get('memory') or []):
+                try:
+                    memory_occ += max(1, int(item.get('repeats') or 0))
+                except (TypeError, ValueError):
+                    memory_occ += 1
+    occurrences = len(search_marks) + memory_occ
+    if not occurrences:
+        occurrences = max((int(d.get('occurrences') or 0) for d in ordered), default=0)
+
+    queries = _joined_search_queries(ordered)
+    items = [item for member in ordered
+             for item in (member.get('evidence') or {}).get('search_journal') or []
+             if isinstance(item, dict)]
+    session_ids = sorted({str(sid) for item in items
+                          for sid in (item.get('sessions_ids') or []) if sid}
+                         | {str(sid) for member in ordered
+                            for item in (member.get('evidence') or {}).get('memory') or []
+                            for sid in (item.get('sessions_ids') or []) if sid})
+    project_names: set = set()
+    for member in ordered:
+        for family in (member.get('evidence') or {}).values():
+            for item in family or []:
+                if isinstance(item, dict):
+                    project_names.update(str(p) for p in (item.get('projects') or []) if p)
+    for mark in marks:
+        if isinstance(mark, (list, tuple)) and len(mark) > 1 and mark[1]:
+            project_names.add(str(mark[1]))
+    stamps = [float(mark[0]) for mark in marks
+              if isinstance(mark, (list, tuple)) and mark and mark[0] is not None]
+    if not stamps:
+        stamps = [float(ordered[0].get('first_t') or 0), float(ordered[0].get('last_t') or 0)]
+    first_t, last_t = min(stamps), max(stamps)
+    sessions = len(session_ids)
+    if not sessions:
+        sessions = max((int(d.get('sessions') or 0) for d in ordered), default=0)
+    projects = len(project_names)
+    if not projects:
+        projects = max((int(d.get('projects') or 0) for d in ordered), default=0)
+    days = len({_day(stamp) for stamp in stamps})
+    contributed = _unique_rows([item for member in ordered
+                                for item in (member.get('evidence') or {}).get('contributed') or []
+                                if isinstance(item, dict)])
+    minutes = sum(float(item.get('minutes') or 0) for item in contributed
+                  if item.get('kind') == 'time_sink')
+    if not contributed:
+        minutes = max((float(d.get('minutes') or 0) for d in ordered), default=0.0)
+
+    search_item = None
+    if items:
+        examples, step_texts = [], []
+        seen_examples, seen_steps = set(), set()
+        for item in items:
+            for example in item.get('examples') or []:
+                if example not in seen_examples:
+                    seen_examples.add(example)
+                    examples.append(example)
+            for step in item.get('step_texts') or []:
+                key = json.dumps(step, sort_keys=True, ensure_ascii=False, default=str)
+                if key not in seen_steps:
+                    seen_steps.add(key)
+                    step_texts.append(copy.deepcopy(step))
+        best = {}
+        for item in items:
+            one = item.get('best') or {}
+            try:
+                score = float(one.get('score') or 0)
+            except (TypeError, ValueError):
+                score = 0.0
+            if not best or score > float(best.get('score') or 0):
+                best = copy.deepcopy(one)
+        search_stamps = [float(mark[0]) for mark in search_marks
+                         if isinstance(mark, (list, tuple)) and mark
+                         and (len(mark) < 3 or int(mark[2] or 0) == 0)]
+        if not search_stamps:
+            search_stamps = stamps
+        search_projects = sorted({str(mark[1]) for mark in search_marks
+                                  if isinstance(mark, (list, tuple)) and len(mark) > 1 and mark[1]})
+        shown_present = any('shown' in item for item in items)
+        search_item = {
+            'examples': examples, 'step_text': examples[0] if examples else '',
+            'step_texts': step_texts, 'search_queries': queries,
+            'sessions': len({str(sid) for item in items for sid in (item.get('sessions_ids') or []) if sid}),
+            'sessions_ids': sorted({str(sid) for item in items
+                                    for sid in (item.get('sessions_ids') or []) if sid}),
+            'projects': search_projects,
+            'first': _day(min(search_stamps)), 'last': _day(max(search_stamps)),
+            'best': best,
+            'followed': any(item.get('followed') for item in items)}
+        if any('count' in item for item in items):
+            search_item['count'] = len([m for m in search_marks if isinstance(m, (list, tuple))
+                                        and len(m) > 2 and int(m[2] or 0) == 0]) or len(search_marks)
+        if shown_present:
+            search_item['shown'] = sum(int(item.get('shown') or 0) for item in items
+                                       if 'shown' in item)
+            search_item['run'] = 0
+            search_item['summary'] = next((str(item.get('summary') or '') for item in items
+                                           if item.get('summary')), '')
+        if not search_item['examples']:
+            search_item['examples'] = [row.get('query') for row in queries[:3] if row.get('query')]
+            search_item['step_text'] = search_item['examples'][0] if search_item['examples'] else ''
+    evidence = {}
+    if search_item is not None:
+        evidence['search_journal'] = [search_item]
+    for family, items_of in ((name, [item for member in ordered
+                                     for item in (member.get('evidence') or {}).get(name) or []
+                                     if isinstance(item, dict)])
+                             for name in ('memory', 'contributed', 'run_journal', 'inventory',
+                                          'nearest_tool')):
+        merged = _unique_rows(items_of)
+        if merged:
+            evidence[family] = merged
+    # Any other evidence family rides through unchanged (deduplicated).
+    known = {'search_journal', 'memory', 'contributed', 'run_journal', 'inventory', 'nearest_tool'}
+    for name in {key for member in ordered for key in (member.get('evidence') or {})} - known:
+        merged = _unique_rows([item for member in ordered
+                               for item in (member.get('evidence') or {}).get(name) or []
+                               if isinstance(item, dict)])
+        if merged:
+            evidence[name] = merged
+    joined = copy.deepcopy(ordered[0])
+    # A single CREATE reclassified into IMPROVE keeps its original id: an owner answer recorded
+    # against the CREATE still reaches it; a joined row of several parts (or any other improve
+    # row) takes the tool-level id, with the create id kept among its members.
+    keep_create_id = (len(ordered) == 1 and ordered[0].get('improve_from_create')
+                      and not ordered[0].get('members'))
+    joined.update({
+        'id': (ordered[0].get('id') if keep_create_id
+               else _decision_id(TOOL_USAGE_DECISION_IMPROVE, module)),
+        'kind': TOOL_USAGE_DECISION_IMPROVE,
+        'key': module, 'improve_tool': module, 'module': module,
+        'status': ordered[0].get('status') or 'new',
+        'occurrences': occurrences, 'sessions': sessions, 'projects': projects, 'days': days,
+        'first_t': first_t, 'last_t': last_t, 'first': _day(first_t), 'last': _day(last_t),
+        'minutes': minutes,
+        'weight': _weight(occurrences, sessions, projects, last_t, minutes, now, weights),
+        'marks': marks, 'evidence': evidence,
+        'members': list(dict.fromkeys(
+            str(part) for d in ordered for part in (d.get('members') or [d.get('id')]) if part)),
+        'suggest': {},
+    })
+    settled = [float(d.get('settled_t') or 0) for d in ordered if d.get('settled_t')]
+    if settled:
+        stamp = max(settled)
+        joined['settled_t'] = stamp
+        joined['settled'] = _day(stamp)
+        note_member = max((d for d in ordered if d.get('settled_t')),
+                          key=lambda d: float(d.get('settled_t') or 0))
+        joined['settle_note'] = str(note_member.get('settle_note') or '')
+    if any(d.get('reopened') for d in ordered):
+        joined['reopened'] = True
+    if any(d.get('improve_from_create') for d in ordered):
+        joined['improve_from_create'] = True
+    nearest, seen_nearest = [], set()
+    for member in ordered:
+        for one in member.get('nearest') or []:
+            key = str(one.get('key') or '')
+            if key and key not in seen_nearest:
+                seen_nearest.add(key)
+                nearest.append(copy.deepcopy(one))
+    joined['nearest'] = nearest
+    missing = []
+    for member in ordered:
+        text = str(member.get('missing') or '').strip()
+        if text and text not in missing:
+            missing.append(text)
+    if missing:
+        joined['missing'] = '; '.join(missing)
+    applies = []
+    for member in ordered:
+        options = member.get('applies') or []
+        if not options and (member.get('memory') or {}).get('source') == 'other-tool':
+            options = [{'id': str(member.get('id') or ''), 'module': member.get('module') or '',
+                        'search_words': list(member.get('search_words') or []),
+                        'memory': copy.deepcopy(member.get('memory') or {}),
+                        'queries': list(member.get('queries') or []),
+                        'path': str(member.get('path') or '')}]
+        for option in options:
+            if option.get('id') and all(old.get('id') != option.get('id') for old in applies):
+                applies.append(copy.deepcopy(option))
+    if applies:
+        joined['applies'] = applies
+        first = applies[0]
+        joined['memory'] = copy.deepcopy(first.get('memory') or joined.get('memory') or {})
+        joined['module'] = first.get('module') or module
+        joined['search_words'] = list(first.get('search_words') or [])
+        joined['queries'] = list(first.get('queries') or [])
+        if first.get('path'):
+            joined['path'] = first['path']
+    elif any(d.get('memory') for d in ordered):
+        memory_member = next(d for d in ordered if d.get('memory'))
+        joined['memory'] = copy.deepcopy(memory_member.get('memory') or {})
+        for field in ('search_words', 'path', 'clarify', 'queries', 'record'):
+            if field in memory_member:
+                joined[field] = copy.deepcopy(memory_member[field])
+    if any(d.get('clarify') for d in ordered):
+        joined['clarify'] = True
+    return joined
+
+
+def _join_improves(decisions: list, inventory: list | None, short_map: dict | None,
+                   now: float, weights: dict) -> None:
+    """Join the improve decisions of one tool into one row (the primary status group carries it).
+
+    The active (`new`) rows of a tool are always one row: their evidence, searches, marks and
+    notes join without repeats, their numbers come from the joined evidence and their id is the
+    tool-level id. When no active row is left (settled/ready/archived), the first non-empty group
+    is joined the same way, so a settled joined row stays one row after a rebuild; a mixed active
+    and settled tool keeps the settled member out of the active row.
+    """
+    groups: dict[str, list] = {}
+    for decision in decisions:
+        if decision.get('kind') != TOOL_USAGE_DECISION_IMPROVE:
+            continue
+        if decision.get('status') not in ('new', 'ready_to_close', 'accepted', 'done', 'archived'):
+            continue
+        module = _improve_module_of(decision, inventory, short_map)
+        if not module:
+            continue
+        groups.setdefault(module, []).append(decision)
+    replace: dict[int, dict | None] = {}
+    for module, rows in groups.items():
+        by_status: dict[str, list] = {}
+        for row in rows:
+            by_status.setdefault(str(row.get('status')), []).append(row)
+        primary = next((status for status in ('new', 'ready_to_close', 'accepted', 'done', 'archived')
+                        if status in by_status), None)
+        if primary is None:
+            continue
+        chosen = by_status[primary]
+        joined = _join_improve_rows(module, chosen, now, weights)
+        first_index = min(decisions.index(row) for row in chosen)
+        for row in chosen:
+            index = decisions.index(row)
+            replace[index] = joined if index == first_index else None
+    if replace:
+        out = []
+        for index, row in enumerate(decisions):
+            if index not in replace:
+                out.append(row)
+                continue
+            if replace[index] is not None:
+                out.append(replace[index])
+        decisions[:] = out
+
+
+def _decision_phrases(decision: dict) -> list:
+    """Every phrase behind an improve row: the searches' queries and the memory records' queries."""
+    out, seen = [], set()
+    evidence = decision.get('evidence') or {}
+    for item in evidence.get('search_journal') or []:
+        if not isinstance(item, dict):
+            continue
+        for row in item.get('search_queries') or []:
+            text = ' '.join(str((row or {}).get('query') or '').split())
+            if text and text not in seen:
+                seen.add(text)
+                out.append(text)
+    for item in evidence.get('memory') or []:
+        if not isinstance(item, dict):
+            continue
+        for query in item.get('queries') or []:
+            text = ' '.join(str(query or '').split())
+            if text and text not in seen:
+                seen.add(text)
+                out.append(text)
+    missing = str(decision.get('missing') or '').strip()
+    if missing and missing not in seen:
+        out.append(missing)
+    return out
 
 
 def _cluster_decision(cluster: dict, kind: str, now: float, weights: dict) -> dict:
@@ -1501,6 +2205,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                         'evidence': {'search_journal': [{'shown': len(rows), 'run': 0,
                                                          'sibling_runs': sib_runs, 'sibling_shown': sib_shown,
                                                          'summary': tool.get('summary', ''),
+                                                         'sessions_ids': sorted(sessions),
                                                          'search_queries': _weak_queries(rows)}]},
                         'nearest': [], 'suggest': {}}
             if not config_retro_matured_improve(decision):
@@ -1663,7 +2368,7 @@ def _memory_decision(kind, key, title, occurrences, state, now, weights, source,
                 'evidence': {'memory': [{'intent': intent, 'source': source, 'kind': record.kind,
                                          'outcome': record.outcome, 'queries': list(record.queries),
                                          'do': list(record.do), 'look': list(record.look),
-                                         'avoid': record.avoid,
+                                         'avoid': record.avoid, 'sessions_ids': sorted({one[1] for one in obs if one[1]}),
                                          'repeats': int(state.get('repeats') or 0)}]},
                 'nearest': [], 'suggest': {}, 'memory': {'intent': intent, 'source': source}}
     decision.update(extra)
@@ -2306,12 +3011,19 @@ def _counts(decisions: list) -> dict:
     counts = Counter(d['kind'] for d in decisions)
     new = Counter(d['kind'] for d in decisions if d['status'] == 'new')
     pending = sum(new[kind] for kind in TOOL_USAGE_DECISIONS_PENDING_KINDS)
+    improve = [d for d in decisions if d.get('kind') == TOOL_USAGE_DECISION_IMPROVE]
+    improve_new = [d for d in improve if d.get('status') == 'new']
+    def reasons(rows):
+        values = Counter(str(d.get('reason') or 'misdescription') for d in rows)
+        return {name: values.get(name, 0) for name in ('misdescription', 'ranking', 'unused')}
     return {'create': counts[TOOL_USAGE_DECISION_CREATE],
             'improve_description': counts[TOOL_USAGE_DECISION_IMPROVE],
+            'improve_reasons': reasons(improve),
             'fix': counts[TOOL_USAGE_DECISION_FIX], 'remove_merge': counts[TOOL_USAGE_DECISION_REMOVE],
             'active': len(decisions), 'new': pending,
             'new_create': new[TOOL_USAGE_DECISION_CREATE],
             'new_improve_description': new[TOOL_USAGE_DECISION_IMPROVE],
+            'new_improve_reasons': reasons(improve_new),
             'new_fix': new[TOOL_USAGE_DECISION_FIX],
             'new_remove_merge': new[TOOL_USAGE_DECISION_REMOVE]}
 
@@ -2369,9 +3081,10 @@ def _evidence_lines(decision: dict) -> list:
         for item in items:
             if source == 'search_journal':
                 if 'count' in item:
+                    best = item.get('best') or {}
                     lines.append(f"search: {item['count']} weak searches, {item['sessions']} sessions, "
-                                 f"{item['first']}…{item['last']}, best {item['best']['hit'] or '—'} "
-                                 f"({item['best']['score']})")
+                                 f"{item['first']}…{item['last']}, best {best.get('hit') or '—'} "
+                                 f"({best.get('score')})")
                 else:
                     lines.append(f"search: offered first {item['shown']}×, never run")
             elif source == 'run_journal':

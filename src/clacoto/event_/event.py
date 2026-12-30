@@ -44,6 +44,7 @@ EVENTS = [
             EventField('top_weight', 'number'),
             EventField('cwd', 'str'),
             EventField('shown', 'list'),
+            EventField('offered', 'list'),
             EventField('chain_id', 'str'),
             EventField('step_index', 'int'),
             EventField('step', 'str'),

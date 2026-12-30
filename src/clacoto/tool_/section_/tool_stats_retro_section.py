@@ -87,7 +87,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
         {'type': 'kpi', 'id': 'decisions_waiting', 'label': 'Decisions waiting',
          'place': _TILE_PLACE, 'source': 'retro',
          'report_key': 'counts.active', 'page': 'retro', 'page_label': 'Retro',
-         'sub': {'text': '{new_create_n} create · {new_improve_description_n} improve · '
+         'sub': {'text': '{new_create_n} candidate · {new_improve_description_n} existing tool · '
                           '{new_fix_n} fix · {new_remove_merge_n} remove'},
          'delta_text': 'oldest waits {oldest_wait_days} d'},
         {'type': 'kpi', 'id': 'last_settled', 'label': 'Last settled',
@@ -129,7 +129,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
                        'report_key': 'counts.by_source.search_journal'},
                       {'label': 'Evidence: card retros',
                        'report_key': 'counts.by_source.contributed'},
-                      {'label': 'New: create · improve',
+                      {'label': 'New: candidate · existing tool',
                        'report_pair': ['counts.new_create',
                                        'counts.new_improve_description']},
                       {'label': 'New: fix · remove',
@@ -144,7 +144,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
              'unit': 'tools',
              'who': 'settled done', 'rows': [
                 {'label': 'Created', 'tool_done': 'create'},
-                {'label': 'Description improved', 'tool_done': 'improve_description'},
+                {'label': 'Existing tool changed', 'tool_done': 'improve_description'},
                 {'label': 'Crash fixed', 'tool_done': 'fix'},
                 {'label': 'Removed / merged', 'tool_done': 'remove_merge'}]},
          ]},

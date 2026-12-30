@@ -38,15 +38,36 @@ Top-level fields: `version`, `generated`, `days`, `scope`, `jaccard`, `remove_da
 (`half_life`, `project_bonus`, `minutes_weight`), `finds`, `counts`, `decisions` (active rows),
 `ready_to_close`, and `settled`. `counts` carries `create`, `improve_description`, `fix`,
 `remove_merge`, `active`, `new`, `new_create`, `new_improve_description`, `new_fix`,
-`ready_to_close`, `accepted`, `done`, and `settled`.
+`ready_to_close`, `accepted`, `done`, and `settled`; `improve_reasons` and
+`new_improve_reasons` split improve rows into `misdescription`, `ranking`, and `unused`.
 
 A decision row carries `id` (stable 12-hex hash of kind plus normalized key), `kind`, `key`,
 `title`, `status` (`new`, or reopened with `reopened: true`), `weight`, `occurrences`, `sessions`,
 `projects`, `days`, `first_t`/`last_t`, `first`/`last`, `minutes`, `marks`, `evidence`, `nearest`,
 and `suggest` (`{name, place, scope, rule}` or `{}`). Evidence groups by `search_journal`,
 `run_journal`, `inventory`, and `contributed`; a search item carries `search_queries` (newest
-first, each with its best hit and score), and a contributed item names its source, card/session id,
-and date. `nearest` rows carry `key`, `summary`, `weight`, and `confidence`.
+first, each with its best hit and score, `offered` rows, and `outcome` rows), and a contributed
+item names its source, card/session id, and date. `nearest` rows carry `key`, `summary`,
+`weight`, and `confidence`.
+
+An improve row carries `reason` — `misdescription` (the description's words failed), `ranking`
+(another tool ran instead) with `instead` naming that tool, or `unused` (the tool has no run
+anywhere); a row that is not improve has no `reason`. Active improve rows of one tool are joined
+into one row: `members` lists the part ids, `evidence`, `search_queries`, `marks`, and notes are
+merged without repeats, and occurrences, sessions, projects, days, minutes, and weight are
+recounted from the joined evidence, not summed. The joined id is the tool-level
+`_decision_id(improve_description, module)`; a single create reclassified as improve keeps its
+original id (and keeps `improve_from_create`). Settling a joined id (or an old member id, which
+resolves the same row) writes the row id and every member id in one atomic state change; an
+earlier settled member is not part of a later active row. Memory applies keep one
+`cct usage --apply <member id>` per member in `applies`.
+
+Each search row's `offered` is the list of tools shown for it, in the order shown, each once,
+at most three: `{tool, name, percent}`; `percent` is null for an old find row that did not record
+it, and the names then come from the event's `hits`. `outcome` has the Search Needs-table shape
+`{kind, label, count, tool}` for the tool that ran first within the window among the hits, or an
+empty list. A usage-journal find row carries `offered` as `[tool, percent]` pairs for the same
+shown choices.
 
 A `create` reclassified as `improve_description` keeps its id and adds `improve_from_create`,
 `improve_tool`, `missing`, and `intent_key`. A settled row in `settled` carries `settled_t`,

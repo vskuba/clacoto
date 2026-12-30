@@ -427,13 +427,20 @@ def tool_stats_retro_decision_stored(model: dict, decision_id: str):
     if section is None:
         return None, None
     reports = [section.get('decisions')] + list((section.get('decisions_by_scope') or {}).values())
+    rows = []
     for report in reports:
         if not isinstance(report, dict):
             continue
         for key in ('decisions', 'ready_to_close', 'settled'):
             for row in report.get(key) or []:
-                if isinstance(row, dict) and row.get('id') == decision_id:
-                    return report, row
+                if isinstance(row, dict):
+                    rows.append((report, row))
+    for report, row in rows:
+        if row.get('id') == decision_id:
+            return report, row
+    for report, row in rows:
+        if decision_id in (row.get('members') or []):
+            return report, row
     return None, None
 
 
@@ -611,40 +618,17 @@ def _retro_drop_universal(report: dict) -> dict:
         for row in rows:
             if is_universal(row):
                 ids.add(row.get('id'))
+                ids.update(row.get('members') or [])
             else:
                 kept.append(row)
         report[key] = kept
     if report.get('settle_log') and ids:
         report['settle_log'] = [e for e in report['settle_log'] if e.get('id') not in ids]
-    active = report.get('decisions') or []
-    ready = report.get('ready_to_close') or []
-    settled = report.get('settled') or []
-    archived = report.get('archived') or []
-    c = dict(report.get('counts') or {})
-    def by(kind):
-        return sum(1 for d in active if d.get('kind') == kind)
-    c.update({'create': by('create'), 'improve_description': by('improve_description'),
-              'fix': by('fix'), 'remove_merge': by('remove_merge'), 'active': len(active),
-              'new': sum(1 for d in active if d.get('status') == 'new'),
-              'new_create': sum(1 for d in active if d.get('kind') == 'create'
-                                and d.get('status') == 'new'),
-              'new_improve_description': sum(1 for d in active
-                                             if d.get('kind') == 'improve_description'
-                                             and d.get('status') == 'new'),
-              'new_fix': sum(1 for d in active if d.get('kind') == 'fix'
-                             and d.get('status') == 'new'),
-              'new_remove_merge': sum(1 for d in active
-                                      if d.get('kind') == 'remove_merge'
-                                      and d.get('status') == 'new')})
-    c['ready_to_close'] = len(ready)
-    c['accepted'] = sum(1 for d in settled if d.get('status') == 'accepted')
-    c['done'] = sum(1 for d in settled if d.get('status') == 'done')
-    c['settled'] = len(settled)
-    c['archived'] = len(archived)
-    c['by_source'] = {key: sum(1 for d in active if key in (d.get('evidence') or {}))
-                      for key in ('search_journal', 'contributed', 'run_journal', 'inventory',
-                                  'memory')}
-    report['counts'] = c
+    from clacoto.tool_.tool_usage_decisions import _report_counts
+    report['counts'] = _report_counts(
+        report.get('decisions') or [], report.get('ready_to_close') or [],
+        report.get('settled') or [], report.get('archived') or [],
+        found=int((report.get('counts') or {}).get('found') or 0))
     return report
 
 

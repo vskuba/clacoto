@@ -1127,6 +1127,36 @@ def _print_docs_hint(query: str, project_base=None) -> None:
         print(hint)
 
 
+
+def _offered_choices(query: str, found: list[dict], verdict: str = '') -> list:
+    """Up to three tools the human hint showed for a search, in the order shown, each once.
+
+    The show journal carries the same `shown` plan; writing the compact `[tool, percent]` pairs on
+    the usage find row lets the decisions report answer "what was offered and did it run" without
+    joining two journals. A row without confidence carries `None` in the second place.
+    """
+    try:
+        from clacoto.tool_.tool_find_choices import tool_find_choices_limits, tool_find_choices_plan
+        margin, count = tool_find_choices_limits()
+        plan = tool_find_choices_plan(str(query or ''), found, verdict=verdict or None,
+                                      k=count, margin=margin)
+    except Exception:                                  # noqa: BLE001 — a log field must never stall a search
+        return []
+    out, seen = [], set()
+    for one in plan.get('shown') or []:
+        tool = str(one.get('tool') or one.get('name') or '')
+        if not tool or tool in seen:
+            continue
+        seen.add(tool)
+        try:
+            percent = round(float(one.get('confidence')), 1)
+        except (TypeError, ValueError):
+            percent = None
+        out.append([tool, percent])
+        if len(out) >= 3:
+            break
+    return out
+
 def _log(query: str, found: list[dict], verdict: str = '', confidence=None,
          chain: dict | None = None, step: dict | None = None) -> None:
     """A direct search — into the `tool_usage` statistics journal (project `tool_find`); the write never raises."""
@@ -1154,7 +1184,7 @@ def _log(query: str, found: list[dict], verdict: str = '', confidence=None,
     tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
                    best=round(best, 2), weak=verdict != 'confident', verdict=verdict,
                    confidence=confidence, top_weight=round(top, 2), repo=Path.cwd().name,
-                   **extra)
+                   offered=_offered_choices(query, found, verdict), **extra)
 
 
 def _steps_answer(query: str, roots, tests: bool, sem: bool = False, items=None) -> str | None:

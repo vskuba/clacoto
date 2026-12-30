@@ -604,12 +604,14 @@ def _main(argv=None) -> int:
         ap.print_help()
         return 2
     from clacoto.tool_.tool_usage import tool_usage_load
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_find,
+                                                    tool_usage_decisions_member_view)
     report = tool_usage_sections_get('decisions')['report'](tool_usage_load(), [], light=False)
-    decision = next((d for d in report['decisions'] if d['id'] == args.apply), None)
-    if decision is None:
+    decision = tool_usage_decisions_find(report, args.apply)
+    if decision is None or (decision.get('status') and decision.get('status') != 'new'):
         print(f'no active decision {args.apply}')
         return 2
-    result = tool_usage_memory_apply(decision)
+    result = tool_usage_memory_apply(tool_usage_decisions_member_view(decision, args.apply))
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
