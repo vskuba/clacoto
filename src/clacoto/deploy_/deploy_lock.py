@@ -329,12 +329,12 @@ def _lock_base_ref(base: Path) -> str:
 
 
 def _lock_changed(base: Path, ref=None) -> set:
-    """The departing file set (all kinds, not only code): base ref...HEAD, working tree, index."""
+    """The departing files under `base`, relative to it: base ref...HEAD, working tree, index."""
     ref = ref or _lock_base_ref(base)
     out = set()
-    for args in (['diff', '--name-only', f'{ref}...HEAD'],
-                 ['diff', '--name-only', 'HEAD'],
-                 ['diff', '--name-only', '--cached']):
+    for args in (['diff', '--relative', '--name-only', f'{ref}...HEAD'],
+                 ['diff', '--relative', '--name-only', 'HEAD'],
+                 ['diff', '--relative', '--name-only', '--cached']):
         got = subprocess.run(['git', '-C', str(base), *args],
                              capture_output=True, text=True, check=False)
         if got.returncode == 0:
@@ -353,7 +353,7 @@ def _lock_read(path: Path) -> str:
 def _lock_show(base: Path, name: str, ref=None):
     """The base-ref copy of a file; None when the ref or the file is absent."""
     ref = ref or _lock_base_ref(base)
-    got = subprocess.run(['git', '-C', str(base), 'show', f'{ref}:{name}'],
+    got = subprocess.run(['git', '-C', str(base), 'show', f'{ref}:./{name}'],
                          capture_output=True, text=True, check=False)
     return got.stdout if got.returncode == 0 else None
 

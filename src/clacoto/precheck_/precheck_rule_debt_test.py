@@ -67,6 +67,25 @@ def note_book_load() -> int:
     assert [one for one in found if one['check'] == 'debt' and one['level']] == []
 
 
+def test_debt_of_a_plugin_in_a_subfolder_is_compared_with_its_own_folder(tmp_path, monkeypatch):
+    """The old debt of the folder is not new, and a new fault in it still stops."""
+    package = tmp_path / 'one'
+    package.mkdir()
+    _debt_repo(package)
+    shutil.move(str(package / '.git'), str(tmp_path / '.git'))
+    (package / 'pyproject.toml').write_text('[project]\nname = "one"\nversion = "0.1.0"\n', encoding='utf-8')
+    _git(tmp_path, 'add', '-A')
+    _git(tmp_path, 'commit', '-q', '-m', 'the plugin has its own folder')
+    _debt_knobs(monkeypatch, tmp_path, base='main')
+    assert deploy_precheck_stopped(deploy_precheck(str(package), only=('debt',), whole=True)) == 0
+
+    spot = package / 'src' / 'note_book.py'
+    spot.write_text(spot.read_text(encoding='utf-8') + '\n\ndef note_book_load() -> int:\n    """Loads."""\n    return 2\n',
+                    encoding='utf-8')
+    found = [one for one in deploy_precheck(str(package), only=('debt',), whole=True) if one['level']]
+    assert ['search_line debt grew 1 → 2' in one['what'] for one in found] == [True]
+
+
 def test_debt_moves_with_its_file(tmp_path, monkeypatch):
     """A file that came into the code dir brings its old debt: the move is no growth, a new fault is."""
     _debt_repo(tmp_path)

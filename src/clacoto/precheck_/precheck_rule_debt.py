@@ -9,6 +9,7 @@ import os
 import subprocess
 import tempfile
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append
+from clacoto.deploy_.deploy_place import deploy_place
 from clacoto_tools.config_.config_root import config_root_project_main
 from pathlib import Path
 from clacoto.precheck_ import precheck_base
@@ -69,8 +70,11 @@ def _debt_base(base: Path, spots):
 
     Search: lint debt counts of the base revision, cache code_lint by tree hash.
     """
-    tree = precheck_base.precheck_base_git_answer(base, 'rev-parse', '--verify', '--quiet',
-                       f'{precheck_base.precheck_base_base_ref(base)}^{{tree}}')
+    place = deploy_place(base)
+    ref = precheck_base.precheck_base_base_ref(base)
+    # A package in a subfolder is compared with its own folder of the base, not with the root of the repository.
+    tree = precheck_base.precheck_base_git_answer(place['git_root'], 'rev-parse', '--verify', '--quiet',
+                       f"{ref}:{place['subdir']}" if place['subdir'] else f'{ref}^{{tree}}')
     if not tree:
         return None
     moved = _debt_moved(base, spots)
@@ -112,7 +116,8 @@ def _debt_base_snapshot(base: Path, tree: str, spots, moved=None):
     place and named by the new one, or a package folder renamed whole reads as all-new debt.
     """
     moved = moved or {}
-    dirs = [one for one in spots if precheck_base.precheck_base_git_answer(base, 'ls-tree', '--name-only',
+    git_root = deploy_place(base)['git_root']        # from a subfolder git would look for that folder inside `tree`
+    dirs = [one for one in spots if precheck_base.precheck_base_git_answer(git_root, 'ls-tree', '--name-only',
                                                 tree, '--', one)]
     former = sorted({old.split('/')[0] for old in moved if '/' in old} - set(dirs))
     kept = tuple(f'{one}/' for one in dirs)
@@ -122,7 +127,7 @@ def _debt_base_snapshot(base: Path, tree: str, spots, moved=None):
     with tempfile.TemporaryDirectory(prefix='clacoto-debt-') as tmp:
         try:
             unpacked = subprocess.run(
-                ['git', '-C', str(base), 'archive', '--format=tar', tree, '--', *dirs],
+                ['git', '-C', str(git_root), 'archive', '--format=tar', tree, '--', *dirs],
                 capture_output=True, check=False)
             if unpacked.returncode != 0:
                 return None
@@ -147,7 +152,7 @@ def _debt_moved(base: Path, spots) -> dict:
     Search: files moved since the base revision, lint debt of renamed files.
     """
     inside = tuple(f'{one}/' for one in spots)
-    answer = precheck_base.precheck_base_git_answer(base, 'diff', '-M', '--name-status', '--diff-filter=R', '-l0',
+    answer = precheck_base.precheck_base_git_answer(base, 'diff', '-M', '--relative', '--name-status', '--diff-filter=R', '-l0',
                          precheck_base.precheck_base_base_ref(base), '--')
     pairs = [one.split('\t')[1:3] for one in answer.splitlines() if one.count('\t') == 2]
     return {old: new for old, new in pairs

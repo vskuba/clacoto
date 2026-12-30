@@ -107,6 +107,22 @@ def test_regenerate_export_never_carries_member_editable(tmp_path):
     assert '--no-emit-workspace' in run.calls[1][0]
 
 
+def test_a_package_in_a_subfolder_reads_its_own_files_of_the_base(tmp_path):
+    """Its lock and its changes are its own: the root and a neighbour folder do not answer for it."""
+    def git(*args):
+        subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args], check=True)
+    git('init', '-q', '-b', 'main')
+    for name in ('one', 'two'):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / 'uv.lock').write_text(name, encoding='utf-8')
+    git('add', '-A')
+    git('commit', '-q', '-m', 'base')
+    for name in ('one', 'two'):
+        (tmp_path / name / 'uv.lock').write_text('changed', encoding='utf-8')
+    assert dl._lock_show(tmp_path / 'one', 'uv.lock', 'main') == 'one'
+    assert dl._lock_changed(tmp_path / 'one', 'main') == {'uv.lock'}
+
+
 def test_regenerate_failure_is_reported_not_raised(tmp_path):
     """A failed uv is an error string in the report, never an exception."""
     report = dl.deploy_lock_regenerate(tmp_path, runner=_Run(fail=True))

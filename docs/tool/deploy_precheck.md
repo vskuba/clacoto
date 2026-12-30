@@ -321,7 +321,7 @@ precheck_rule_cyrillic_test f6bae60d  unverified
 precheck_rule_dead 0b119ff2  unverified
 precheck_rule_dead_test 807be515  unverified
 precheck_rule_debt 6ca53ae5  unverified
-precheck_rule_debt_test ea3b1fea  unverified
+precheck_rule_debt_test 8c48b866  unverified
 precheck_rule_deploy_lint 74deeb94  unverified
 precheck_rule_deploy_lint_test 39058d9b  unverified
 precheck_rule_docs 662c120f  unverified
