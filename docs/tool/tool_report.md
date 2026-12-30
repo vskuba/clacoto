@@ -120,8 +120,12 @@ changed hash records the last code-change commit or now, and an unchanged hash w
 A moved address with the same hash inherits the vanished row, disappeared rows stay, and the first
 run leaves unknown dates null. History is read once per repository (at most 60 versions per file,
 renames followed, comments/docstrings-only commits ignored), never from a shallow repository, and
-falls back to a full checkout the core knows matched by `pyproject.toml` package name and path
-inside the package. The ledger is updated atomically under a side-file lock at mode 0600.
+falls back to a full checkout the core knows — the universal setting, dependents, marketplaces,
+project registry, and the core checkout's siblings and their direct children — matched by
+`pyproject.toml` package name (never folder name) and path inside the package. Several checkouts
+for one package: the same code hash wins, then the longer history. A row with both dates null is
+retried at most once a day, so history found later fills it though the hash is unchanged. The
+ledger is updated atomically under a side-file lock at mode 0600.
 
 ## 3. Scope and attribution
 
@@ -247,7 +251,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          201ce591
+page          a1984356
 tool_stable_test_clock 48b296a7
 tool_stats    2c106636
 tool_stats_changes 02e4a9e1
