@@ -14,7 +14,10 @@ The lifetime record (`changed`):
 
 * A JSON ledger in the core's state folder (`~/.cache/clacoto/stats-tool-dates.json`, overridden by
   `TOOL_STATS_CHANGES_LEDGER`) keeps one row per tool module address:
-  `{hash, born, changed}`. `hash` fingerprints CODE — the Python AST without docstrings, comments
+  `{hash, born, changed, notes}`. `notes` are the code-change commits behind the dates (newest
+  first, at most five, plus the creating commit when fewer are found); a row of the old format
+  without `notes` is recomputed once, and a row with `notes` and the same hash is reused with no
+  git call. `hash` fingerprints CODE — the Python AST without docstrings, comments
   and positions; a folder tool (address ending `_`) hashes all its non-test `.py` files sorted by
   name; any other file hashes its bytes. The collector updates the ledger on every run, atomically
   under a side-file lock. The first run (no ledger file yet) leaves unknown dates `null` instead of
@@ -37,9 +40,12 @@ The lifetime record (`changed`):
   fingerprint differs from its predecessor (a comments/docstrings-only commit does not count);
   history is read at most 60 versions deep with one git log pass per repository plus a batched
   blob reader.
-* Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>}` (absent when nothing is known):
-  `new` when `changed` is absent or not later than `born + 1 day`, else `improved`; `at` is
-  `changed` or `born`.
+* Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>, notes: [...]}` (absent when
+  nothing is known): `new` when `changed` is absent or not later than `born + 1 day`, else
+  `improved`; `at` is `changed` or `born`. Each note is `{at, commit, subject, body}` for one
+  code-change commit (the first nine characters of its hash, the first line and the rest of the
+  message, trailers dropped), newest first, at most five — the creating commit fills the list
+  when fewer code changes are found; no history gives `notes: []`.
 
 The window record (`added`/`commits`/`last`/`git`/`cids`) keeps its old names and meaning: one
 cached `git log --since --until --name-status` pass over the window per repository and `git ls-files`
@@ -179,7 +185,8 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
                 for key, row in ledger.items():
                     if key not in resolved:
                         continue
-                    meta = _changes_changed_meta(row.get('born'), row.get('changed'))
+                    meta = _changes_changed_meta(row.get('born'), row.get('changed'),
+                                                 row.get('notes'))
                     if meta is not None:
                         changed_meta[key] = meta
             finally:
@@ -196,8 +203,12 @@ def _changes_context() -> dict:
     return {'shallow': {}, 'checkouts': None, 'pyprojects': {}, 'history': {}, 'sources': {}}
 
 
-def _changes_changed_meta(born, changed):
-    """`changed: {kind, at}` from the two ledger dates, or None when neither is known."""
+def _changes_changed_meta(born, changed, notes=None):
+    """`changed: {kind, at, notes}` from the ledger dates, or None when neither is known.
+
+    `notes` are the code-change commits behind the dates (newest first, at most five); a row
+    without history carries `[]` and nothing else changes.
+    """
     born = _changes_epoch(born)
     changed = _changes_epoch(changed)
     at = changed if changed is not None else born
@@ -209,7 +220,7 @@ def _changes_changed_meta(born, changed):
         kind = 'new'
     else:
         kind = 'improved'
-    return {'kind': kind, 'at': int(at)}
+    return {'kind': kind, 'at': int(at), 'notes': _changes_notes_normalized(notes)}
 
 
 def _changes_epoch(value):
@@ -238,7 +249,7 @@ def _changes_core_version() -> str:
 
 
 def _changes_ledger_read(target: Path) -> dict:
-    """The ledger mapping `{address: {hash, born, changed}}`; absent or broken reads as `{}`."""
+    """The ledger mapping `{address: {hash, born, changed, notes}}`; absent or broken reads as `{}`."""
     if not target.is_file():
         return {}
     try:
@@ -256,6 +267,9 @@ def _changes_ledger_read(target: Path) -> dict:
             continue
         normalized = {'hash': digest, 'born': _changes_epoch(row.get('born')),
                       'changed': _changes_epoch(row.get('changed'))}
+        if 'notes' in row:
+            # An old row without `notes` is recomputed once; a row with them reuses them.
+            normalized['notes'] = _changes_notes_normalized(row.get('notes'))
         looked = _changes_epoch(row.get('looked'))
         if looked is not None:
             normalized['looked'] = looked
@@ -263,6 +277,23 @@ def _changes_ledger_read(target: Path) -> dict:
         if isinstance(core, str) and core:
             normalized['core'] = core
         out[key] = normalized
+    return out
+
+
+def _changes_notes_normalized(value):
+    """A stored notes list normalized to `{at, commit, subject, body}` dicts; anything else `[]`."""
+    if not isinstance(value, list):
+        return []
+    out = []
+    for entry in value:
+        if not isinstance(entry, dict):
+            continue
+        at = _changes_epoch(entry.get('at'))
+        commit = entry.get('commit')
+        if at is None or not isinstance(commit, str) or not commit:
+            continue
+        out.append({'at': at, 'commit': commit, 'subject': str(entry.get('subject') or ''),
+                    'body': str(entry.get('body') or '')})
     return out
 
 
@@ -288,6 +319,10 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
             continue
         row = ledger.get(key)
         if row is not None and row.get('hash') == digest:
+            if 'notes' not in row:
+                # An old-format row: history is read once more to fill the notes.
+                need[key] = 'notes'
+                continue
             if row.get('born') is None and row.get('changed') is None:
                 looked = _changes_epoch(row.get('looked'))
                 version_changed = str(row.get('core') or '') != core_version
@@ -300,6 +335,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
             if moved is not None:
                 decision = {'hash': digest, 'born': moved.get('born'),
                             'changed': moved.get('changed')}
+                if 'notes' in moved:
+                    decision['notes'] = moved.get('notes')
                 if _changes_epoch(moved.get('looked')) is not None:
                     decision['looked'] = moved.get('looked')
                 if moved.get('core') and decision['born'] is None \
@@ -321,7 +358,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 changed = dates.get('changed')
                 if not first_run and born is None:
                     born = now
-                decision = {'hash': digest, 'born': born, 'changed': changed}
+                decision = {'hash': digest, 'born': born, 'changed': changed,
+                            'notes': dates.get('notes', [])}
                 if born is None and changed is None:
                     decision['looked'] = now
                     if core_version:
@@ -332,7 +370,20 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 changed = dates.get('changed')
                 decision = {'hash': digest,
                             'born': born if born is not None else row.get('born'),
-                            'changed': changed if changed is not None else row.get('changed')}
+                            'changed': changed if changed is not None else row.get('changed'),
+                            'notes': dates.get('notes', row.get('notes', []))}
+                if decision['born'] is None and decision['changed'] is None:
+                    decision['looked'] = now
+                    if core_version:
+                        decision['core'] = core_version
+                decisions[key] = decision
+            elif kind == 'notes':
+                born = dates.get('born')
+                changed = dates.get('changed')
+                decision = {'hash': digest,
+                            'born': born if born is not None else row.get('born'),
+                            'changed': changed if changed is not None else row.get('changed'),
+                            'notes': dates.get('notes', [])}
                 if decision['born'] is None and decision['changed'] is None:
                     decision['looked'] = now
                     if core_version:
@@ -343,10 +394,12 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 if changed is None:
                     changed = now
                 decisions[key] = {'hash': digest, 'born': row.get('born') if row else None,
-                                  'changed': changed}
+                                  'changed': changed, 'notes': dates.get('notes', [])}
     for key, row in decisions.items():
         new_row = {'hash': row['hash'], 'born': _changes_epoch(row.get('born')),
                    'changed': _changes_epoch(row.get('changed'))}
+        if 'notes' in row:
+            new_row['notes'] = _changes_notes_normalized(row.get('notes'))
         looked = _changes_epoch(row.get('looked'))
         if looked is not None:
             new_row['looked'] = looked
