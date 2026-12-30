@@ -30,6 +30,21 @@ def test_unused_names_get_a_verdict(tmp_path):
     assert found[0]['file'].endswith('mod.py') and found[0]['line'] == 1
 
 
+def test_search_stays_inside_a_plugin_package(tmp_path):
+    """A name used only by a sibling plugin is still dead for this plugin package."""
+    plugins = tmp_path / 'plugins'
+    alpha = plugins / 'alpha'
+    beta = plugins / 'beta'
+    _file(plugins, '.git', 'gitdir: test\n')
+    _file(alpha, 'pyproject.toml', '[project]\nname = "alpha"\n')
+    _file(alpha, 'src/mod.py', 'def _only_here():\n    return 1\n')
+    _file(beta, 'use.py', 'from mod import _only_here\n')
+
+    found = code_dead(str(alpha))
+
+    assert [(one['name'], one['verdict']) for one in found] == [('_only_here', CODE_DEAD_GONE)]
+
+
 def test_read_in_code_keeps_name_alive(tmp_path):
     _file(tmp_path, 'mod.py', "def _helper():\n    return 1\n")
     # the reader is main: it is excluded from judgment, otherwise it would land in the dead list itself

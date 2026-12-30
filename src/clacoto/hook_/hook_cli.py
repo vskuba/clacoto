@@ -146,15 +146,21 @@ def _hook_cli_record_row(record) -> dict:
 
 
 def _clacoto_hook_bases(here: Path) -> list:
-    """Candidate directories for "this is a Clacoto project": the cwd itself and the git root behind it."""
+    """Candidate directories for "this is a Clacoto project": the cwd and its package root."""
     bases = [here]
     try:
-        top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=str(here),
-                             capture_output=True, text=True, timeout=2).stdout.strip()
-        if top and Path(top) != here:
-            bases.append(Path(top))
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
+        package = Path(config_root_package(here, keep_clacoto_tools=False)['package_root'])
+        if package != here:
+            bases.append(package)
+    except Exception:                    # noqa: BLE001 — the hook must not break on a missing layer
+        try:
+            top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=str(here),
+                                 capture_output=True, text=True, timeout=2).stdout.strip()
+            if top and Path(top) != here:
+                bases.append(Path(top))
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     return bases
 
 

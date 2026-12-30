@@ -175,6 +175,23 @@ def test_roster_reads_the_marketplace_clone_of_a_cache_install(tmp_path):
     assert row['added'] == int(NOW - 2 * 86400)
 
 
+def test_repo_column_uses_the_plugin_package_name(tmp_path, monkeypatch):
+    """A file in a plugin package is labelled by the package, not by the parent repository."""
+    repo = _repo(tmp_path)
+    plugin = repo / 'alpha'
+    file = plugin / 'src/pkg/tool.py'
+    file.parent.mkdir(parents=True)
+    (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    _commit(repo, 'add plugin tool', [('w', 'alpha/src/pkg/tool.py', 'def tool():\n    pass\n')],
+            NOW - 2 * 86400)
+    _fake_paths({'alpha.tool': file}, monkeypatch)
+    store = {'alpha.tool': {'origin': 'plugin', 'run_first': NOW - 2 * 86400}}
+
+    tool_stats_changes_collect(store, SINCE, NOW)
+
+    assert store['alpha.tool']['repo'] == 'alpha'
+
+
 def _repo(tmp_path):
     repo = tmp_path / 'repo'
     (repo / 'src').mkdir(parents=True)

@@ -368,17 +368,25 @@ def _clacoto_tests_seam_static_trees(context) -> None:
 
 
 def _clacoto_tests_seam_main_root(cwd) -> Path:
-    """The git MAIN checkout of the launch directory — the stats resolver's subject for the run.
+    """The package root in the git MAIN checkout of the launch directory — the stats subject.
 
-    Search: core tests seam main root, suite run worktree to main repo.
+    Search: core tests seam main root, suite run worktree to main repo, plugin package main root.
     """
-    from clacoto_tools.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
-    top = config_root_git(cwd, 'rev-parse', '--show-toplevel')
-    base = Path(top) if top else Path(cwd)
     try:
-        return config_root_main_root(base)
+        from clacoto_tools.config_.config_root import config_root_package_main  # noqa: PLC0415
+        return config_root_package_main(cwd, keep_clacoto_tools=False)
+    except ImportError:
+        # Older installed universal layer without the package resolver: keep the
+        # pre-existing git-top/main-root answer for a single package.
+        try:
+            from clacoto_tools.config_.config_root import (  # noqa: PLC0415
+                config_root_git, config_root_main_root)
+            top = config_root_git(cwd, 'rev-parse', '--show-toplevel')
+            return config_root_main_root(Path(top) if top else Path(cwd))
+        except Exception:                    # noqa: BLE001 — a repo fact must not break the report
+            return Path(cwd)
     except Exception:                        # noqa: BLE001 — a repo fact must not break the report
-        return base
+        return Path(cwd)
 
 
 # The core's process-lifetime caches, keyed by paths or names: a test's `tmp_path` root must not live

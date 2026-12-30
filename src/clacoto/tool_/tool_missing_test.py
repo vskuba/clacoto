@@ -303,6 +303,15 @@ def test_load_keeps_a_single_step_chain_miss(tmp_path, monkeypatch):
     assert [row['step'] for row in rows] == ['send a fax']
 
 
+def test_project_of_uses_the_plugin_package_root(tmp_path):
+    """A run inside a plugin package is filed under the plugin, not its parent repository."""
+    plugin = tmp_path / 'plugins' / 'alpha' / 'src'
+    plugin.mkdir(parents=True)
+    (plugin.parent / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+
+    assert missing._project_of(str(plugin)) == 'alpha'
+
+
 def _iso(stamp: float) -> str:
     """The ISO time of a transcript line from unix time — as Claude Code writes it."""
     return datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat().replace('+00:00', 'Z')

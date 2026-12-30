@@ -411,15 +411,20 @@ def _key(row: dict) -> str:
 
 
 def _project_of(cwd: str) -> str:
-    """The project name: the basename of the git toplevel from cwd, no git — the basename of cwd itself."""
+    """The project name: the package root at cwd, else the git root or the cwd basename."""
     root = ''
     if cwd:
         try:
-            got = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
-                                 capture_output=True, text=True, timeout=TOOL_MISSING_GIT_TIMEOUT)
-            root = got.stdout.strip() if got.returncode == 0 else ''
+            from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
+            root = str(config_root_package(cwd, keep_clacoto_tools=False)['package_root'])
         except Exception:                            # noqa: BLE001 — git has no right to interfere
-            root = ''
+            try:
+                got = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
+                                     capture_output=True, text=True,
+                                     timeout=TOOL_MISSING_GIT_TIMEOUT)
+                root = got.stdout.strip() if got.returncode == 0 else ''
+            except Exception:                        # noqa: BLE001 — git has no right to interfere
+                root = ''
     return os.path.basename(root.rstrip('/')) or os.path.basename(str(cwd).rstrip('/')) or ''
 
 

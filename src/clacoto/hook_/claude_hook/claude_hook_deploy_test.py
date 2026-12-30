@@ -485,6 +485,22 @@ def repo(tmp_path, monkeypatch):
     return repo
 
 
+def test_root_uses_the_plugin_package_inside_the_git_top(tmp_path, monkeypatch):
+    """A command in a plugin package reports the package root, not the shared git top."""
+    plugins = tmp_path / 'plugins'
+    plugin = plugins / 'alpha'
+    (plugin / 'src').mkdir(parents=True)
+    (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+
+    class Done:
+        returncode = 0
+        stdout = str(plugins) + '\n'
+        stderr = ''
+
+    monkeypatch.setattr(hook.subprocess, 'run', lambda *a, **kw: Done())
+    assert hook._root_of('git push origin HEAD', str(plugin / 'src')) == str(plugin)
+
+
 def _git(repo, *args):
     """One git call in the test repo: identity and signing are local — what the machine's
     global config holds for a person takes no part in a test.

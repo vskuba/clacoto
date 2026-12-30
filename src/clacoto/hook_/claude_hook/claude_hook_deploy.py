@@ -429,8 +429,16 @@ def _root_of(text: str, cwd) -> str:
 
     got = subprocess.run(['git', '-C', str(here), 'rev-parse', '--show-toplevel'],
                          capture_output=True, text=True, check=False)
-
-    return got.stdout.strip() if got.returncode == 0 else str(here)
+    if got.returncode != 0:
+        return str(here)
+    top = got.stdout.strip()
+    if not top:
+        return top
+    try:
+        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
+        return str(Path(config_root_package(here, git_root=top, keep_clacoto_tools=False)['package_root']))
+    except Exception:                    # noqa: BLE001 — the hook must not break on a missing layer
+        return top
 
 
 def _place_of(here: Path, word: str) -> Path:

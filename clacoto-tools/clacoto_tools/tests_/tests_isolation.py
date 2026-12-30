@@ -997,17 +997,15 @@ def _clacoto_tests_synthetic_home(home) -> bool:
 
 
 def _clacoto_tests_main_root(cwd) -> Path:
-    """The git MAIN checkout of the launch directory — the stats resolver's subject for the run.
+    """The package root in the git MAIN checkout of the launch directory — the stats subject.
 
-    Search: tests run repo main root, suite run worktree to main repo.
+    Search: tests run repo main root, suite run worktree to main repo, plugin package main root.
     """
-    from clacoto_tools.config_.config_root import config_root_git, config_root_main_root  # noqa: PLC0415
-    top = config_root_git(cwd, 'rev-parse', '--show-toplevel')
-    base = Path(top) if top else Path(cwd)
+    from clacoto_tools.config_.config_root import config_root_package_main  # noqa: PLC0415
     try:
-        return config_root_main_root(base)
+        return config_root_package_main(cwd, keep_clacoto_tools=False)
     except Exception:                    # noqa: BLE001 — a repo fact must not break the report
-        return base
+        return Path(cwd)
 
 
 def _clacoto_tests_suite_kind(config) -> str:

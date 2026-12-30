@@ -9,7 +9,7 @@ import os
 import subprocess
 import tempfile
 from clacoto.clacoto.clacoto_journal import clacoto_journal_append
-from clacoto_tools.config_.config_root import config_root_git, config_root_main_root
+from clacoto_tools.config_.config_root import config_root_package_main
 from pathlib import Path
 from clacoto.precheck_ import precheck_base
 from clacoto.precheck_.precheck_base import DEPLOY_PRECHECK_STOP, DEPLOY_PRECHECK_DEBT_SHOW, DEPLOY_PRECHECK_DEBT_TOP_FILES
@@ -206,10 +206,9 @@ def _debt_record(base: Path, now: dict, before) -> None:
         pass
 
 def _debt_repo(base: Path) -> Path:
-    """The MAIN checkout of the repo under check — the name and subject the record is filed under."""
+    """The package root in the MAIN checkout — the name and subject the record is filed under."""
     try:
-        top = config_root_git(str(base), 'rev-parse', '--show-toplevel')
-        return config_root_main_root(Path(top) if top else base)
+        return config_root_package_main(base, keep_clacoto_tools=False)
     except Exception:                    # noqa: BLE001 — a repo fact must not break the record
         return base
 

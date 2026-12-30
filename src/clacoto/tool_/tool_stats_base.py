@@ -345,14 +345,16 @@ def _tool_stats_cwd_synthetic(cwd: str) -> bool:
 
 
 def _tool_stats_main_root(cwd: str) -> str:
-    """One folder → the ABSOLUTE path of its repository's MAIN checkout; '' when git cannot answer.
+    """One folder → the ABSOLUTE path of its package's MAIN checkout; '' for a gone folder.
 
-    Search: main checkout of a cwd, worktree to its repo, git common dir of a folder.
+    Search: main checkout of a cwd, worktree to its repo, git common dir of a folder, plugin package root.
 
     A linked worktree (`.claude/worktrees/*`, an integrate checkout) answers with the MAIN
-    repository, the same climb `_tool_stats_project_for_cwd` documents; a subfolder answers with
-    the repository that holds it. Nothing is invented for a folder git does not know: the caller
-    decides whether the path is machinery by its place, and everything else is no project.
+    checkout package, the same climb `_tool_stats_project_for_cwd` documents; a subfolder answers
+    with the package that holds it (a plugin in a multi-plugin repository keeps its own package
+    root). Nothing is invented for a gone folder: the caller decides whether the path is
+    machinery by its place, and everything else is no project. A standing folder outside git
+    answers with itself, as before its git-less fallback did.
     The answer is cached per cwd beside the project-name cache.
     """
     cwd = str(cwd or '')
@@ -364,16 +366,9 @@ def _tool_stats_main_root(cwd: str) -> str:
     main = ''
     if os.path.isdir(cwd):
         try:
-            out = subprocess.run(['git', '-C', cwd, 'rev-parse', '--path-format=absolute',
-                                  '--show-toplevel', '--git-common-dir'],
-                                 capture_output=True, text=True, timeout=5)
-            lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
-            if out.returncode == 0 and len(lines) >= 2:
-                top, common = lines[0], lines[1]
-                # A linked worktree's common dir is the MAIN repo's .git — its parent is the
-                # repository; the main checkout itself answers the same way.
-                main = os.path.dirname(common) if os.path.basename(common) == '.git' else top
-        except (OSError, subprocess.SubprocessError):
+            from clacoto_tools.config_.config_root import config_root_package_main  # noqa: PLC0415
+            main = os.path.realpath(str(config_root_package_main(cwd, keep_clacoto_tools=False)))
+        except (OSError, ValueError):
             main = ''
     _tool_stats_cwd_project_cache[key] = main
     return main
@@ -1237,11 +1232,11 @@ def _tool_stats_root(root: str = '', project: str = '') -> str:
             return os.path.realpath(configured)
     cwd = os.getcwd()
     try:
-        top = subprocess.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel'],
-                             capture_output=True, text=True, timeout=5).stdout.strip()
-        if top and os.path.isdir(top):
-            cwd = top
-    except (OSError, subprocess.SubprocessError):
+        from clacoto_tools.config_.config_root import config_root_package_main  # noqa: PLC0415
+        package = config_root_package_main(cwd, keep_clacoto_tools=False)
+        if package.is_dir():
+            cwd = str(package)
+    except (OSError, ValueError):
         pass
     parts = cwd.split(os.sep)  # worktree: …/<project>/.claude/worktrees/<name> → …/<project>
     if '.claude' in parts and 'worktrees' in parts:

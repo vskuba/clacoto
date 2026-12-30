@@ -78,17 +78,17 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
         if answer is None:
             continue            # a file no git repository owns — the run-first fallback decides
         repo, rel = answer
-        by_repo.setdefault(repo, []).append((key, rel))
+        by_repo.setdefault(repo, []).append((key, rel, found))
     for repo, pairs in by_repo.items():
         answer = _changes_repo_log(repo, since, until)
         if answer is None:
             continue
         rows, tracked = answer
-        for key, rel in pairs:
+        for key, rel, found in pairs:
             meta = meta_map[key]
             events = rows.get(rel) or []
             meta['git'] = rel in tracked or bool(events)
-            meta['repo'] = Path(repo).name        # WHERE the file lives now (the roster's repo column)
+            meta['repo'] = _changes_package_name(found, repo)  # WHERE the file lives now
             added = sorted(ts for ts, _s, _c in events if _s[:1] == 'A')
             if added:
                 meta['added'] = added[0]
@@ -107,7 +107,8 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
         events = log[0].get(rel) or []
         if not events:
             continue            # born or changed inside the window only — what the roster asks
-        meta = {'origin': side, 'git': True, 'never_run': True, 'repo': Path(repo).name}
+        meta = {'origin': side, 'git': True, 'never_run': True,
+                'repo': _changes_package_name(Path(str(file)), repo)}
         added = sorted(ts for ts, _s, _c in events if _s[:1] == 'A')
         if added:
             meta['added'] = added[0]
@@ -179,11 +180,17 @@ def _changes_module_file(key: str, cwd: str = ''):
         top = _changes_repo_root(Path(cwd))
         if top is not None:
             try:
+                from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
+                package = Path(config_root_package(
+                    cwd, git_root=top, keep_clacoto_tools=False)['package_root'])
+            except Exception:                # noqa: BLE001 — project resolution is failure-soft
+                package = top
+            try:
                 from clacoto.project.project import clacoto_tool_dirs  # noqa: PLC0415
-                roots.extend(str(one) for one in clacoto_tool_dirs(top))
+                roots.extend(str(one) for one in clacoto_tool_dirs(package))
             except Exception:                # noqa: BLE001 — project resolution is failure-soft
                 pass
-            roots.append(str(top))     # a project tool lives in its own repository first
+            roots.append(str(package))     # a project tool lives in its own package first
     roots.append(None)                 # then the layer checkout and the plugin floors
     for core in roots:
         for cand in ([key, key.rsplit('.', 1)[0]] if '.' in key else [key]):
@@ -200,12 +207,26 @@ def _changes_repo_root(folder: Path):
     """Walk up to the folder that owns the git repository of this file (a worktree dir counts).
 
     Search: file to its git repo, nearest checkout directory.
+
+    The git root stays the log and path-consistency scope: `git log --name-status`
+    reports repository-relative paths. The package root is resolved separately for
+    project-tool lookup and the `repo` column (`_changes_package_name`).
     """
     folder = Path(folder)
     for base in [folder, *folder.parents]:
         if (base / '.git').exists():
             return base
     return None
+
+
+def _changes_package_name(path: Path, repo) -> str:
+    """The package root's folder name for the `repo` column, else the git repository name."""
+    try:
+        from clacoto_tools.config_.config_root import config_root_package  # noqa: PLC0415
+        place = config_root_package(path, git_root=repo, keep_clacoto_tools=False)
+        return Path(place['package_root']).name
+    except Exception:                    # noqa: BLE001 — label fallback stays safe
+        return Path(repo).name
 
 
 def _changes_repo_log(repo: Path, since: float, until: float):

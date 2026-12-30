@@ -117,6 +117,19 @@ def test_the_launcher_names_still_answer_the_same(tmp_path, monkeypatch):
     assert claude_plugin_launcher.claude_plugin_launcher_everywhere() is True
 
 
+def test_project_finds_a_plugin_package_inside_a_shared_repository(tmp_path):
+    """The plugin's own package root wins over the git top of a multi-plugin repository."""
+    plugins = tmp_path / 'plugins'
+    plugin = plugins / 'alpha'
+    (plugin / '.clacoto').mkdir(parents=True)
+    (plugin / 'pyproject.toml').write_text('[project]\nname = "alpha"\n', encoding='utf-8')
+    subprocess.run(['git', 'init', '-q'], cwd=plugins, check=True)
+    deep = plugin / 'src' / 'pkg'
+    deep.mkdir(parents=True)
+
+    assert clacoto_hook_project(str(deep)) == plugin
+
+
 def _stdin(payload) -> io.TextIOWrapper:
     raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
     return io.TextIOWrapper(io.BytesIO(raw))
