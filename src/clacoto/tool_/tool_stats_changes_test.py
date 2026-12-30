@@ -271,7 +271,7 @@ def test_created_and_improved_dates_and_ledger(tmp_path, monkeypatch):
     assert store['pkg.tool_a']['changed']['kind'] == 'improved' \
         and store['pkg.tool_a']['changed']['at'] == int(improved)
     assert [note['at'] for note in store['pkg.tool_a']['changed']['notes']] == \
-        [int(improved), int(born)]
+        [int(improved)]
     import json
     row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.tool_a']
     assert row['born'] == int(born) and row['changed'] == int(improved)
@@ -419,7 +419,7 @@ def test_small_text_change_counts_as_an_improvement(tmp_path, monkeypatch):
     assert store['pkg.tool_a']['changed']['kind'] == 'improved' \
         and store['pkg.tool_a']['changed']['at'] == int(improved)
     assert [note['subject'] for note in store['pkg.tool_a']['changed']['notes']] == \
-        ['rewording', 'add']
+        ['rewording']
 
 
 def test_code_and_text_change_together_counts(tmp_path, monkeypatch):
@@ -451,7 +451,7 @@ def test_old_rule_row_recomputes_history_once(tmp_path, monkeypatch):
     store = {'pkg.tool_a': {'origin': 'layer'}}
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
     data = json.loads(ledger.read_text(encoding='utf-8'))
-    data['pkg.tool_a']['rule'] = 1
+    data['pkg.tool_a']['rule'] = 2
     data['pkg.tool_a']['hash'] = 'stale-old-rule'
     data['pkg.tool_a']['changed'] = int(born)
     data['pkg.tool_a']['notes'] = []
@@ -461,9 +461,9 @@ def test_old_rule_row_recomputes_history_once(tmp_path, monkeypatch):
     assert store['pkg.tool_a']['changed']['kind'] == 'improved' \
         and store['pkg.tool_a']['changed']['at'] == int(improved)
     assert [note['subject'] for note in store['pkg.tool_a']['changed']['notes']] == \
-        ['improve', 'add']
+        ['improve']
     row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.tool_a']
-    assert row['changed'] == int(improved) and row['rule'] > 1
+    assert row['changed'] == int(improved) and row['rule'] > 2
     calls = []
     from clacoto_tools.git_.git_command import git_command_ask as real_ask
 
@@ -476,6 +476,53 @@ def test_old_rule_row_recomputes_history_once(tmp_path, monkeypatch):
     tool_stats_changes_collect({'pkg.tool_a': {'origin': 'layer'}}, SINCE, NOW,
                                ledger_path=ledger)
     assert calls == []
+
+
+def test_rule_recompute_keeps_earlier_born_and_drops_import_note(tmp_path, monkeypatch):
+    """A later history start does not replace an older ledger born; the import commit is no note."""
+    repo = _repo(tmp_path)
+    path = 'src/pkg/tool_a.py'
+    old_born = NOW - 20 * 86400
+    imported = NOW - 5 * 86400
+    improved = imported + 7200
+    _commit(repo, 'import the tools', [('w', path, 'def a():\n    pass\n')], imported)
+    _commit(repo, 'improve the tool', [('w', path, 'def a():\n    return 1\n')], improved)
+    _fake_paths({'pkg.tool_a': repo / path}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    ledger.write_text(json.dumps({'pkg.tool_a': {
+        'hash': 'old-rule-hash', 'born': int(old_born), 'changed': int(old_born),
+        'notes': [], 'rule': 2}}), encoding='utf-8')
+    store = {'pkg.tool_a': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert store['pkg.tool_a']['changed']['kind'] == 'improved' \
+        and store['pkg.tool_a']['changed']['at'] == int(improved)
+    assert [note['subject'] for note in store['pkg.tool_a']['changed']['notes']] == \
+        ['improve the tool']
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.tool_a']
+    assert row['born'] == int(old_born) and row['changed'] == int(improved)
+
+
+def test_mass_count_includes_docstring_only_files(tmp_path, monkeypatch):
+    """11 docstring-only files plus 1 string-only file make the string change mass noise."""
+    repo = _repo(tmp_path)
+    born = NOW - 10 * 86400
+    docs = {f'src/pkg/d_{i}.py': f'def f_{i}():\n    return {i}\n' for i in range(11)}
+    string_path = 'src/pkg/s.py'
+    files = dict(docs)
+    files[string_path] = 'def s():\n    return "old"\n'
+    _commit(repo, 'add tools', [('w', path, code) for path, code in files.items()], born)
+    changed = {}
+    for path, code in docs.items():
+        changed[path] = '# note\n"""Doc."""\n' + code
+    changed[string_path] = 'def s():\n    return "new"\n'
+    _commit(repo, 'mass docs and strings', [
+        ('w', path, code) for path, code in changed.items()], NOW - 2 * 86400)
+    _fake_paths({'pkg.s': repo / string_path}, monkeypatch)
+    store = {'pkg.s': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['pkg.s']['changed']['kind'] == 'new' \
+        and store['pkg.s']['changed']['at'] == int(born)
+    assert [note['subject'] for note in store['pkg.s']['changed']['notes']] == ['add tools']
 
 
 def test_shallow_repo_never_claims_a_birth_or_seeds_history(tmp_path, monkeypatch):
@@ -550,7 +597,7 @@ def test_folder_tool_hashes_code_only_and_ignores_tests(tmp_path, monkeypatch):
     assert store['pkg_']['changed']['kind'] == 'improved' \
         and store['pkg_']['changed']['at'] == int(changed)
     assert [note['at'] for note in store['pkg_']['changed']['notes']] == \
-        [int(changed), int(born)]
+        [int(changed)]
     import json
     row = json.loads(ledger.read_text(encoding='utf-8'))['pkg_']
     assert row['born'] == int(born) and row['changed'] == int(changed)
@@ -596,7 +643,7 @@ def test_moved_address_with_same_hash_inherits_the_vanished_row(tmp_path, monkey
     assert second['pkg.new']['changed']['kind'] == 'improved' \
         and second['pkg.new']['changed']['at'] == int(changed)
     assert [note['at'] for note in second['pkg.new']['changed']['notes']] == \
-        [int(changed), int(born)]
+        [int(changed)]
     import json
     data = json.loads(ledger.read_text(encoding='utf-8'))
     assert data['pkg.old']['born'] == int(born)
@@ -1098,8 +1145,7 @@ def test_universal_setting_children_are_candidate_roots(tmp_path, monkeypatch):
 
 
 def test_notes_name_the_code_changes_newest_first(tmp_path, monkeypatch):
-    """A creation, a code change and a docstring-only commit give two notes, newest first,
-    with the subject and body of each; the docstring commit is not a note."""
+    """An improved tool keeps only its code-change note, newest first; the birth and docs stay out."""
     repo = _repo(tmp_path)
     path = 'src/pkg/tool_a.py'
     born = NOW - 10 * 86400
@@ -1114,14 +1160,10 @@ def test_notes_name_the_code_changes_newest_first(tmp_path, monkeypatch):
     store = {'pkg.tool_a': {'origin': 'layer'}}
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
     notes = store['pkg.tool_a']['changed']['notes']
-    assert len(notes) == 2
+    assert len(notes) == 1
     assert notes[0]['at'] == int(improved) and notes[0]['subject'] == 'improve the tool' \
         and notes[0]['body'] == 'Second body line.'
-    assert notes[1]['at'] == int(born) and notes[1]['subject'] == 'add the tool' \
-        and notes[1]['body'] == 'First body line.'
     assert all(len(note['commit']) == 9 for note in notes)
-    assert [note['at'] for note in notes] == sorted((note['at'] for note in notes),
-                                                   reverse=True)
 
 
 def test_notes_drop_trailers_and_cap_the_text(tmp_path, monkeypatch):
@@ -1176,15 +1218,15 @@ def test_old_ledger_row_gains_notes_once_then_reuses_without_git(tmp_path, monke
     store = {'pkg.tool_a': {'origin': 'layer'}}
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
     data = json.loads(ledger.read_text(encoding='utf-8'))
-    assert [note['subject'] for note in data['pkg.tool_a']['notes']] == ['improve', 'add']
+    assert [note['subject'] for note in data['pkg.tool_a']['notes']] == ['improve']
     del data['pkg.tool_a']['notes']
     ledger.write_text(json.dumps(data), encoding='utf-8')
     store = {'pkg.tool_a': {'origin': 'layer'}}
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
     assert [note['subject'] for note in store['pkg.tool_a']['changed']['notes']] == \
-        ['improve', 'add']
+        ['improve']
     assert [note['at'] for note in store['pkg.tool_a']['changed']['notes']] == \
-        [int(improved), int(born)]
+        [int(improved)]
     history_calls = []
     from clacoto_tools.git_.git_command import git_command_ask as real_ask
 

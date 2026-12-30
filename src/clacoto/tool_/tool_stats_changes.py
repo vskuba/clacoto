@@ -15,10 +15,11 @@ The lifetime record (`changed`):
 * A JSON ledger in the core's state folder (`~/.cache/clacoto/stats-tool-dates.json`, overridden by
   `TOOL_STATS_CHANGES_LEDGER`) keeps one row per tool module address:
   `{hash, born, changed, notes, rule}`. `notes` are the code-change commits behind the dates
-  (newest first, at most five, plus the creating commit when fewer are found); a row of the old
-  format without `notes` is recomputed once, a row of an older `rule` is recomputed once under
-  the current rule, and a row with `notes`, the current rule and the same hash is reused with no
-  git call. `hash` fingerprints CODE — the Python AST without docstrings, comments, positions
+  (newest first, at most five); the creating commit fills the list only for a `new` tool, never
+  for an `improved` one. A row of the old format without `notes` is recomputed once, a row of an
+  older `rule` is recomputed once under the current rule (keeping the earlier `born`), and a row
+  with `notes`, the current rule and the same hash is reused with no git call. `hash` fingerprints
+  CODE — the Python AST without docstrings, comments, positions
   and Import/ImportFrom nodes (a renamed binding still changes its Name uses and counts). A
   module file is judged by itself even when its address ends `_`: `release_.release_` hashes
   `release_/release_.py`, not its neighbours such as `release_prod.py`. The folder form covers
@@ -44,11 +45,12 @@ The lifetime record (`changed`):
   `born` is the file's first commit (renames followed); `changed` is the last commit whose code
   fingerprint differs from its predecessor (a comments/docstrings-only or import-only commit does
   not count). A text-only change — two versions are AST-equal after every string constant is
-  blanked — counts unless the same commit is text-only or import-only for more than
-  `TOOL_STATS_CHANGES_MASS_TOOLS` (10) tools of the repository: that is a mass rewording, not an
-  improvement. A pure move or rename with the same fingerprint never counts, and birth survives
-  the rename through history. History is read at most 60 versions deep with one git log pass per
-  repository plus a batched blob reader.
+  blanked — counts unless the same commit touches more than `TOOL_STATS_CHANGES_MASS_TOOLS` (10)
+  tools of the repository whose code did not change (docstring-, comment-, import- or string-only
+  together), counted over the files of the commit: those text-only entries are mass rewording,
+  not an improvement. A pure move or rename with the same fingerprint never counts, and birth
+  survives the rename through history. History is read at most 60 versions deep with one git log
+  pass per repository plus a batched blob reader.
 * Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>, notes: [...]}` (absent when
   nothing is known): `new` when `changed` is absent or not later than `born + 1 day`, else
   `improved`; `at` is `changed` or `born`. Each note is `{at, commit, subject, body}` for one
@@ -100,7 +102,7 @@ TOOL_STATS_CHANGES_NEW_DAY = 86400
 # A row with both dates null is retried at most this often, so history found later can fill it.
 TOOL_STATS_CHANGES_NULL_RETRY = 86400
 # The fingerprint rule of a ledger row; a row written under an older rule is recomputed once.
-TOOL_STATS_CHANGES_RULE = 2
+TOOL_STATS_CHANGES_RULE = 3
 # More than this many tools changed text- or import-only in one commit is a mass rewrite.
 TOOL_STATS_CHANGES_MASS_TOOLS = 10
 
@@ -391,10 +393,24 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
             elif kind == 'rule':
                 if key in history:
                     born = dates.get('born')
+                    old_born = row.get('born') if row else None
+                    if born is not None and old_born is not None:
+                        born = min(_changes_epoch(old_born), _changes_epoch(born))
+                    else:
+                        born = born if born is not None else old_born
+                    changed = dates.get('changed')
+                    notes = dates.get('notes', [])
+                    is_new = changed is None or (born is not None
+                                                 and changed <= born + TOOL_STATS_CHANGES_NEW_DAY)
+                    if not is_new:
+                        birth_commit = str(dates.get('birth_commit') or '')[:9]
+                        if birth_commit:
+                            notes = [note for note in notes
+                                     if note.get('commit') != birth_commit]
                     decision = {'hash': digest,
-                                'born': born if born is not None else row.get('born'),
-                                'changed': dates.get('changed'),
-                                'notes': dates.get('notes', []),
+                                'born': born,
+                                'changed': changed,
+                                'notes': notes,
                                 'rule': TOOL_STATS_CHANGES_RULE}
                 else:
                     decision = {'hash': digest,
@@ -527,7 +543,8 @@ def _changes_history_dates(need: dict, resolved: dict, hashes: dict, ctx: dict) 
             if best_score is None or score > best_score:
                 best_score = score
                 best = {'born': born, 'changed': dates.get('changed'),
-                        'notes': dates.get('notes') or []}
+                        'notes': dates.get('notes') or [],
+                        'birth_commit': dates.get('birth_commit')}
                 best_place = place
         if best is not None:
             out[key] = best
@@ -1230,9 +1247,9 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
     # the notes cap — the first difference is `changed`, exactly as before, but the walk goes on
     # for the notes behind it. A history shorter than the cap also names the creating commit,
     # so a one-commit tool still has a note.
-    def note_pairs(diffs, seen, birth_commit, birth_at):
+    def note_pairs(diffs, seen, birth_commit, birth_at, kind_new):
         pairs = list(diffs)[:TOOL_STATS_CHANGES_NOTES]
-        if seen and len(pairs) < TOOL_STATS_CHANGES_NOTES and birth_commit \
+        if kind_new and seen and len(pairs) < TOOL_STATS_CHANGES_NOTES and birth_commit \
                 and all(one != birth_commit for one, _at in pairs):
             pairs.append((birth_commit, birth_at))
         return pairs
@@ -1241,25 +1258,35 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
         return [(entry['commit'], entry['at']) for entry in seq
                 if not (entry['text_only'] and entry['commit'] in mass)]
 
+    def kind_new(born, changed):
+        return changed is None or (born is not None
+                                   and changed <= born + TOOL_STATS_CHANGES_NEW_DAY)
+
     for rel, rows in file_rows.items():
         diffs = kept(transitions[(rel, False)])
         born = detail['oldest_files'].get(rel)
+        changed = diffs[0][1] if diffs else None
         out_dates[(rel, False)] = {
             'born': born,
-            'changed': diffs[0][1] if diffs else None,
+            'changed': changed,
             'depth': len(rows),
+            'birth_commit': detail['oldest_file_commits'].get(rel),
             'commits': note_pairs(diffs, file_seen.get(rel, False),
-                                  detail['oldest_file_commits'].get(rel), born),
+                                  detail['oldest_file_commits'].get(rel), born,
+                                  kind_new(born, changed)),
         }
     for rel, rows in folder_rows.items():
         diffs = kept(transitions[(rel, True)])
         born = detail['oldest_folders'].get(rel)
+        changed = diffs[0][1] if diffs else None
         out_dates[(rel, True)] = {
             'born': born,
-            'changed': diffs[0][1] if diffs else None,
+            'changed': changed,
             'depth': len(rows),
+            'birth_commit': detail['oldest_folder_commits'].get(rel),
             'commits': note_pairs(diffs, folder_seen.get(rel, False),
-                                  detail['oldest_folder_commits'].get(rel), born),
+                                  detail['oldest_folder_commits'].get(rel), born,
+                                  kind_new(born, changed)),
         }
     wanted_ids = list(dict.fromkeys(commit for entry in out_dates.values()
                                     for commit, _at in entry['commits']))
@@ -1275,7 +1302,11 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
 
 
 def _changes_mass_commits(repo: Path, candidates: set, commits: dict) -> set:
-    """Commits in `candidates` that change text or imports alone for more than the mass limit."""
+    """Commits in `candidates` touching more than the mass limit of tools without code changes.
+
+    The count covers every non-test `.py` file of the commit whose code did not change
+    (docstring-, comment-, import- or string-only together), not only the tools asked for.
+    """
     if not candidates:
         return set()
     specs: list = []
@@ -1317,7 +1348,7 @@ def _changes_mass_commits(repo: Path, candidates: set, commits: dict) -> set:
             after = blobs.get(new_spec)
             if before is None or after is None:
                 continue
-            if _changes_change_kind(before, after) in ('text', 'import'):
+            if _changes_change_kind(before, after) != 'code':
                 count += 1
         if count > TOOL_STATS_CHANGES_MASS_TOOLS:
             mass.add(commit)

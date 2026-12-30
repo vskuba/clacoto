@@ -120,8 +120,8 @@ one cached log pass per repository answers every tool of that repository. The li
 `changed: {kind, at, notes}` in each tool's item meta, where
 `kind` is `new` when `changed` is absent or not later than `born + 1 day`, else `improved`, and
 `at` is `changed` or `born`. `notes` are up to five code-change commits behind the dates, newest
-first — `{at, commit, subject, body}`, the creating commit included when fewer than five code
-changes are found, and `[]` when the tool has no history. It is fed by the JSON ledger
+first — `{at, commit, subject, body}`, the creating commit filling the list only for a `new` tool,
+never for an `improved` one, and `[]` when the tool has no history. It is fed by the JSON ledger
 `~/.cache/clacoto/stats-tool-dates.json` (`TOOL_STATS_CHANGES_LEDGER`), keyed by module address
 with `{hash, born, changed, notes, rule}` and optional `looked`/`core` on a null row. The hash is
 the Python AST without docstrings, comments, positions or Import/ImportFrom nodes; a renamed
@@ -129,13 +129,15 @@ binding still changes its Name uses and counts. A module file is judged by itsel
 address ends `_`: `release_.release_` hashes `release_/release_.py`, not its neighbours such as
 `release_prod.py`; the folder form (all non-test `.py` files sorted by name) covers only a real
 package without a same-named module file, and any other file hashes its bytes. A text-only change
-— versions AST-equal after every string constant is blanked — counts unless the same commit is
-text-only or import-only for more than ten tools of the repository (`TOOL_STATS_CHANGES_MASS_TOOLS`),
-a mass rewording that is not an improvement. A pure move or rename with the same fingerprint
-never counts, and birth survives the rename through history. A new address is dated from
-full-checkout history when known, a changed hash records the last code-change commit or now, and
-an unchanged hash writes nothing. A row written under an older `rule` is recomputed once under
-the current rule, then reused. A moved address with the same hash inherits the vanished row,
+— versions AST-equal after every string constant is blanked — counts unless the same commit
+touches more than ten tools of the repository whose code did not change (docstring-, comment-,
+import- or string-only together), counted over the files of the commit
+(`TOOL_STATS_CHANGES_MASS_TOOLS`): a mass rewording that is not an improvement. A pure move or
+rename with the same fingerprint never counts, and birth survives the rename through history. A
+new address is dated from full-checkout history when known, a changed hash records the last
+code-change commit or now, and an unchanged hash writes nothing. A row written under an older
+`rule` is recomputed once under the current rule, keeping the earlier `born`, then reused. A moved
+address with the same hash inherits the vanished row,
 disappeared rows stay, and the first run leaves unknown dates null. History is read once per
 repository (at most 60 versions per file, renames followed, comments/docstrings-only and
 import-only commits ignored), never from a shallow repository, and falls back to a full checkout
@@ -275,9 +277,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          42eab28e
+page          f3c2c222
 tool_stable_test_clock 48b296a7
 tool_stats    2ded20d7
-tool_stats_changes debf8ec4
+tool_stats_changes 84334496
 tool_stats_tokens 02af7c97
 -->

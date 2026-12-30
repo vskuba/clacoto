@@ -1359,6 +1359,16 @@ def _attach_search_looks(decisions: list, events: list, short_map: dict | None) 
                                                event, short_map)
 
 
+def _need_fits_better(event: dict, other: str, target: str, inventory: list | None) -> bool:
+    """Whether `other` carries half of a search's topic words, and more of them than `target`."""
+    from clacoto.tool_.tool_usage_weak import tool_usage_weak_tokens
+
+    words = set(tool_usage_weak_tokens(str(event.get('query') or '')))
+    ours, first = (len(words & _tool_topic_vocab(_inventory_tool(inventory, key) or {'module': key}))
+                   for key in (other, target))
+    return ours > first and ours * 2 >= len(words)
+
+
 def _improve_reasons(decisions: list, events: list, short_map: dict | None,
                      inventory: list | None = None) -> None:
     """Set `reason` (and `instead` for ranking) on every improve decision, one pass for all rows.
@@ -1366,7 +1376,7 @@ def _improve_reasons(decisions: list, events: list, short_map: dict | None,
     Rules, in this order: ranking when the first tool run after a search whose first hit is the
     target is another tool, seen in at least two such searches and more often than the target
     itself (`instead` — that most frequent tool). A session runs some tools after everything it
-    does, so the other tool counts only when it covers the need of the search; unused when the target has no run at all in
+    does, so the other tool counts only when it fits the words of the search better; unused when the target has no run at all in
     the journal under any of its name forms; otherwise misdescription.
     """
     targets: dict[str, list] = {}
@@ -1432,8 +1442,7 @@ def _improve_reasons(decisions: list, events: list, short_map: dict | None,
         for target in first_targets:
             if target in ran_targets:
                 self_count[target] += 1
-            elif _tool_covers_need(str(event.get('query') or ''),
-                                   _inventory_tool(inventory, instead) or {'module': instead}):
+            elif _need_fits_better(event, instead, target, inventory):
                 other_counts.setdefault(target, Counter())[instead] += 1
                 first_seen.setdefault(target, {}).setdefault(instead, order)
     for target, rows in targets.items():

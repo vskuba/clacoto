@@ -942,6 +942,22 @@ def test_a_tool_of_another_topic_run_after_the_searches_is_not_ranking():
     assert row['reason'] == 'unused' and 'instead' not in row
 
 
+def test_one_common_word_with_the_other_tool_is_not_ranking():
+    """Both tools speak of production: the one run later fits the search worse."""
+    inventory = [{'module': 'web_.web_shot', 'summary': 'capture a production page',
+                  'same_project': True},
+                 {'module': 'mysql_.mysql_remote', 'summary': 'a query to the production database',
+                  'same_project': True}]
+    hits = ['web_.web_shot', 'mysql_.mysql_remote']
+    events = [_find(NOW - 3 * DAY, 'capture production page pixels', hits=hits, best=0.42, session='s1'),
+              _find(NOW - 2 * DAY, 'capture production page pixels', hits=hits, best=0.40, session='s2'),
+              _run(NOW - 3 * DAY + 60, 'mysql_.mysql_remote', 0, session='s1'),
+              _run(NOW - 2 * DAY + 60, 'mysql_.mysql_remote', 0, session='s2')]
+    row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
+                   TOOL_USAGE_DECISION_IMPROVE)[0]
+    assert row['reason'] == 'unused' and 'instead' not in row
+
+
 def test_short_run_name_is_not_unused_and_one_search_is_not_ranking():
     """A short run name still counts as a run; one search is not enough for ranking."""
     events, inventory = _improve_tool_events()
@@ -1034,9 +1050,9 @@ def test_counts_and_terminal_report_carry_all_three_improve_reasons():
         _find(NOW - 3 * DAY, 'capture page pixels', hits=['web_.web_shot'], best=0.42, session='s1'),
         _run(NOW - 3 * DAY + 60, 'web_.web_shot', 0, session='s1'),
         # ranking: another tool runs more often than the offered one, twice
-        _find(NOW - 3 * DAY, 'rotate pdf page', hits=['pdf_.pdf_rotate', 'web_.web_shot'],
+        _find(NOW - 3 * DAY, 'screenshot of pdf page', hits=['pdf_.pdf_rotate', 'web_.web_shot'],
               best=0.42, session='s2'),
-        _find(NOW - 2 * DAY, 'rotate pdf page', hits=['pdf_.pdf_rotate', 'web_.web_shot'],
+        _find(NOW - 2 * DAY, 'screenshot of pdf page', hits=['pdf_.pdf_rotate', 'web_.web_shot'],
               best=0.42, session='s3'),
         _run(NOW - 3 * DAY + 60, 'web_.web_shot', 0, session='s2'),
         _run(NOW - 2 * DAY + 60, 'web_.web_shot', 0, session='s3'),
