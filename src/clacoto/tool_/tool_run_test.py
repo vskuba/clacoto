@@ -3,7 +3,7 @@ import os
 import sys
 from pathlib import Path
 
-from clacoto.tool_.tool_run import TOOL_RUN_CRASH, tool_run
+from clacoto.tool_.tool_run import TOOL_RUN_CRASH, tool_run, tool_run_last_error
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -31,6 +31,56 @@ def test_string_exit_is_one_with_message(tmp_path, monkeypatch, capsys):
 
 def test_uncaught_exception_is_crash_with_traceback(tmp_path, monkeypatch, capsys):
     assert tool_run(module(tmp_path, monkeypatch, 'raise KeyError("boom")\n'), []) == TOOL_RUN_CRASH
+    assert 'Traceback' in capsys.readouterr().err
+
+
+def test_crash_keeps_its_error_text_for_the_caller(tmp_path, monkeypatch, capsys):
+    """A crash keeps type, masked message and the tool's own frame for the journal caller."""
+    name = module(tmp_path, monkeypatch,
+                  'raise ValueError("bad token=abc123 thing\\n  with   spaces")\n')
+    assert tool_run(name, []) == TOOL_RUN_CRASH
+    error = tool_run_last_error()
+    assert error['type'] == 'ValueError'
+    assert error['text'] == 'bad token=*** thing with spaces', error
+    assert error['where'].endswith(f'{name.rsplit(".", 1)[-1]}.py:1'), error
+    assert str(tmp_path) not in error['where']
+    assert 'Traceback' in capsys.readouterr().err
+
+
+def test_no_error_for_success_or_a_refusal(tmp_path, monkeypatch):
+    """Success and an ordinary non-zero exit keep no error — a refusal is not a crash."""
+    assert tool_run(module(tmp_path, monkeypatch, 'print("ok")\n'), []) == 0
+    assert tool_run_last_error() is None
+    assert tool_run(module(tmp_path, monkeypatch, 'raise SystemExit(1)\n'), []) == 1
+    assert tool_run_last_error() is None
+    assert tool_run(module(tmp_path, monkeypatch, 'raise SystemExit(2)\n'), []) == 2
+    assert tool_run_last_error() is None
+
+
+def test_a_previous_crash_does_not_leak_into_the_next_run(tmp_path, monkeypatch):
+    """The kept error is cleared at every run, so a clean run after a crash reads as clean."""
+    assert tool_run(module(tmp_path, monkeypatch, 'raise KeyError("boom")\n'), []) == TOOL_RUN_CRASH
+    assert tool_run_last_error() is not None
+    assert tool_run(module(tmp_path, monkeypatch, 'print("ok")\n'), []) == 0
+    assert tool_run_last_error() is None
+
+
+def test_missing_dependency_keeps_an_error_too(tmp_path, monkeypatch, capsys):
+    """A missing dependency is a crash (70) with its own error, not just the one printed line."""
+    assert tool_run(module(tmp_path, monkeypatch, 'import zzz_missing_dep\n'), []) == TOOL_RUN_CRASH
+    error = tool_run_last_error()
+    assert error['type'] == 'ModuleNotFoundError'
+    assert 'zzz_missing_dep' in error['text']
+    assert error['where'].endswith('.py:1') and str(tmp_path) not in error['where']
+
+
+def test_recording_the_error_is_silent_when_it_fails(tmp_path, monkeypatch, capsys):
+    """A broken error build does not change the traceback, the code, or raise."""
+    import clacoto.tool_.tool_run as tr
+    monkeypatch.setattr(tr, 'tool_crash_error',
+                        lambda exc: (_ for _ in ()).throw(RuntimeError('no mask today')))
+    assert tool_run(module(tmp_path, monkeypatch, 'raise KeyError("boom")\n'), []) == TOOL_RUN_CRASH
+    assert tool_run_last_error() is None
     assert 'Traceback' in capsys.readouterr().err
 
 

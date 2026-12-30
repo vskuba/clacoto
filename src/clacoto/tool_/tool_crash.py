@@ -104,7 +104,8 @@ def _tool_crash_where(exc: BaseException) -> str:
     With no own frame the deepest frame stands, relativized the same way. A filename with
     no own frame at all (`<frozen ...>`) keeps only its name — no home path ever leaks.
     """
-    frames = [frame for frame in traceback.extract_tb(getattr(exc, '__traceback__', None) or ())
+    tb = getattr(exc, '__traceback__', None)
+    frames = [frame for frame in (traceback.extract_tb(tb) if tb else [])
               if not str(frame.filename or '').startswith('<')]
     if not frames:
         return ''

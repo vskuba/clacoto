@@ -1,0 +1,103 @@
+import os
+from pathlib import Path
+
+from clacoto.tool_.tool_crash import (TOOL_CRASH_TEXT_MAX, tool_crash_error,
+                                      tool_crash_mask)
+
+
+def test_mask_key_like_values():
+    """Values after key-like words go, the key names stay — `=` and `:` forms alike."""
+    masked = tool_crash_mask('token=abc123 secret: hunter2 password=zzz passwd=qq '
+                             'api_key=KEY123 client_secret=shh accessToken=tok123')
+    for gone in ('abc123', 'hunter2', 'zzz', 'qq', 'KEY123', 'shh', 'tok123'):
+        assert gone not in masked
+    for kept in ('token=', 'secret:', 'password=', 'api_key=', 'client_secret='):
+        assert kept in masked
+
+
+def test_mask_bearer_and_authorization():
+    masked = tool_crash_mask('Authorization: Bearer abc123def456 failed')
+    assert 'abc123def456' not in masked
+    masked = tool_crash_mask('Bearer abc123def456 failed')
+    assert masked == 'Bearer *** failed'
+
+
+def test_mask_url_credentials_and_query_string():
+    masked = tool_crash_mask('GET https://user:pw123@example.com/path?token=abc&next=secret failed')
+    assert 'pw123' not in masked and 'user' not in masked
+    assert '?***' in masked and 'example.com/path' in masked
+    # A URL without credentials keeps its host and path; its query still goes whole.
+    masked = tool_crash_mask('GET https://example.com/x?mode=debug failed')
+    assert 'https://example.com/x?***' in masked
+
+
+def test_mask_email_and_home_path():
+    masked = tool_crash_mask(f'contact bob@example.com, file {Path.home()}/data/x.py failed')
+    assert 'bob@example.com' not in masked
+    assert str(Path.home()) not in masked and '~/data/x.py' in masked
+
+
+def test_mask_long_token_runs_only_with_letters_and_digits():
+    """A 24+ run masks only when it has both letters and digits; a pure letter run stays."""
+    assert tool_crash_mask('long abcdef1234567890ABCDEF123456 end') == 'long *** end'
+    assert 'abcdefghijklmnopqrstuvwxyz' in tool_crash_mask('long abcdefghijklmnopqrstuvwxyz end')
+    assert '123456789012345678901234' in tool_crash_mask('long 123456789012345678901234 end')
+
+
+def test_mask_collapses_whitespace_and_runs_before_the_cut():
+    """Newlines and repeated spaces collapse; a secret past the 300 cut is masked first."""
+    masked = tool_crash_mask('bad   thing\n\tnext line')
+    assert masked == 'bad thing next line'
+    error = tool_crash_error(ValueError('x' * 280 + ' token=abc123 ' + 'y' * 50))
+    assert error['text'] == 'x' * 280 + ' token=*** ' + 'y' * 8
+    assert len(error['text']) == TOOL_CRASH_TEXT_MAX
+
+
+def test_error_shape_and_truncation():
+    """The error dict is type, masked text cut at 300, and a where (empty without a file)."""
+    error = tool_crash_error(ValueError('boom'))
+    assert error == {'type': 'ValueError', 'text': 'boom', 'where': ''}
+
+
+def test_error_where_picks_the_last_own_frame(tmp_path, monkeypatch):
+    """A helper in a stdlib-adjacent frame is skipped; the tool's own file wins."""
+    pkg = tmp_path / 'zz_'
+    pkg.mkdir()
+    (pkg / 'zz_helper.py').write_text(
+        'def explode():\n    raise RuntimeError("helper boom token=abc123")\n')
+    (pkg / 'zz_mod.py').write_text(
+        'from zz_.zz_helper import explode\n\nexplode()\n')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    import importlib
+    importlib.invalidate_caches()
+    try:
+        import zz_.zz_mod  # noqa: F401
+    except RuntimeError as exc:
+        error = tool_crash_error(exc)
+    assert error['type'] == 'RuntimeError'
+    assert error['text'] == 'helper boom token=***'
+    assert error['where'] == 'zz_/zz_helper.py:2', error
+    assert str(tmp_path) not in error['where']
+
+
+def test_error_where_for_a_layer_frame(tmp_path):
+    """A frame inside the layer's own package is own code, relativized to the package."""
+    pkg = tmp_path / 'src' / 'clacoto' / 'demo_'
+    pkg.mkdir(parents=True)
+    file = pkg / 'demo_tool.py'
+    file.write_text('def boom():\n    raise ValueError("layer boom")\n')
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('demo_tool_layer', file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        module.boom()
+    except ValueError as exc:
+        error = tool_crash_error(exc)
+    assert error['where'] == 'clacoto/demo_/demo_tool.py:2', error
+
+
+def test_error_never_throws_on_a_junk_exception():
+    """An exception whose message is not a string still yields an error, never a crash."""
+    error = tool_crash_error(ValueError(object()))
+    assert error['type'] == 'ValueError' and error['text']
