@@ -375,21 +375,24 @@ def clacoto_report_slots_set(n, who: str = 'dashboard') -> dict:
 def clacoto_report_decision_decide(cid: str, action: str) -> dict:
     """Settle one usage decision (`accept|reject|later|done`) from a page button.
 
-    Search: public decision decide api, accept reject later done a usage decision
+    Search: public decision decide api, accept reject later done a usage decision, answer at once
 
-    Builds the same full report the Retro page shows (all projects, then each project scope when
-    the id belongs to a scoped view), asks `tool_usage_decisions_decide` to settle it and returns
-    `{ok, message, id, action, task, path}`. An accept carries the ready task text so the page can
-    copy it; failure-soft like every action.
+    Looks the id up in the stored report model (the machine-wide model served as `/model.json`:
+    the Retro section's all-project report and every project-scope report); when the row is
+    there, settles from it directly and rewrites that stored model from the state file, so the
+    page answers at once and a refresh shows the settled row. Only when the id is absent (or
+    there is no stored model, or a row is too old to carry the task fields) does it build the
+    report the old way. An accept carries the ready task text so the page can copy it;
+    failure-soft like every action.
     """
-    from clacoto.tool_.tool_usage import (  # noqa: PLC0415 — the base's own modules, at call time
-        tool_usage_event_live, tool_usage_event_project, tool_usage_load)
-    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
+    import time
+
+    from clacoto.tool_.tool_stats import (tool_stats_model_decisions_settle,
+                                          tool_stats_model_stored)
+    from clacoto.tool_.tool_stats_retro import tool_stats_retro_decision_stored
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_complete,
                                                     tool_usage_decisions_decide,
-                                                    tool_usage_decisions_inventory,
-                                                    tool_usage_decisions_state_load,
-                                                    tool_usage_decisions_state_path,
-                                                    tool_usage_decisions_signals)
+                                                    tool_usage_decisions_state_path)
     cid = str(cid or '').strip()
     op = str(action or '').strip().lower()
     if not cid:
@@ -399,35 +402,60 @@ def clacoto_report_decision_decide(cid: str, action: str) -> dict:
         return {'ok': False, 'message': 'action must be accept, reject, later or done',
                 'id': cid, 'action': op, 'task': '', 'path': ''}
     try:
-        events = [e for e in tool_usage_load('', 0, '') if tool_usage_event_live(e)]
-        inventory = tool_usage_decisions_inventory()
-        signals = tool_usage_decisions_signals()
-        state = tool_usage_decisions_state_load()
-        reports = [tool_usage_decisions(events, inventory, signals, state, light=False, days=0,
-                                        scope='all-projects')]
-        if not any(d.get('id') == cid for d in reports[0].get('decisions') or []):
-            # A project-scoped report can hold own-evidence rows the all-project view does not;
-            # look in the scopes the journal names, never a second engine.
-            for project in sorted({tool_usage_event_project(e) for e in events} - {''}):
-                scoped = [e for e in events if tool_usage_event_project(e) == project]
-                reports.append(tool_usage_decisions(
-                    scoped, inventory, signals, state, light=False, days=0, scope='project',
-                    projects={project}))
-                if any(d.get('id') == cid for d in reports[-1].get('decisions') or []):
-                    break
-        report = next((r for r in reports
-                       if any(d.get('id') == cid for d in r.get('decisions') or [])), reports[0])
-        result = tool_usage_decisions_decide(cid, op, report=report)
+        now = time.time()
+        stored_model, report = None, None
+        try:
+            stored_model = tool_stats_model_stored()
+        except Exception:                                 # noqa: BLE001 — fall back to the old build
+            stored_model = None
+        if stored_model is not None:
+            try:
+                stored_report, row = tool_stats_retro_decision_stored(stored_model, cid)
+                if row is not None and not tool_usage_decisions_complete(row):
+                    report = stored_report
+            except Exception:                             # noqa: BLE001 — fall back to the old build
+                report = None
+        if report is None:
+            from clacoto.tool_.tool_usage import (  # noqa: PLC0415 — the base's own modules, at call time
+                tool_usage_event_live, tool_usage_event_project, tool_usage_load)
+            from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
+                                                            tool_usage_decisions_inventory,
+                                                            tool_usage_decisions_state_load,
+                                                            tool_usage_decisions_signals)
+            events = [e for e in tool_usage_load('', 0, '') if tool_usage_event_live(e)]
+            inventory = tool_usage_decisions_inventory()
+            signals = tool_usage_decisions_signals()
+            state = tool_usage_decisions_state_load()
+            reports = [tool_usage_decisions(events, inventory, signals, state, light=False, days=0,
+                                            scope='all-projects')]
+            if not any(d.get('id') == cid for d in reports[0].get('decisions') or []):
+                # A project-scoped report can hold own-evidence rows the all-project view does not;
+                # look in the scopes the journal names, never a second engine.
+                for project in sorted({tool_usage_event_project(e) for e in events} - {''}):
+                    scoped = [e for e in events if tool_usage_event_project(e) == project]
+                    reports.append(tool_usage_decisions(
+                        scoped, inventory, signals, state, light=False, days=0, scope='project',
+                        projects={project}))
+                    if any(d.get('id') == cid for d in reports[-1].get('decisions') or []):
+                        break
+            report = next((r for r in reports
+                           if any(d.get('id') == cid for d in r.get('decisions') or [])), reports[0])
+        result = tool_usage_decisions_decide(cid, op, report=report, now=now)
         if not result.get('ok'):
             return {'ok': False, 'message': str(result.get('error') or 'the decision did not settle'),
                     'id': cid, 'action': op, 'task': '', 'path': str(tool_usage_decisions_state_path())}
+        if stored_model is not None:
+            try:
+                tool_stats_model_decisions_settle(state=result.get('state'), now=now,
+                                                  model=stored_model)
+            except Exception:                             # noqa: BLE001 — state already saved; answer stands
+                pass
         return {'ok': True, 'message': 'accepted' if op == 'accept' else op,
                 'id': cid, 'action': op, 'task': result.get('task') or '',
                 'path': str(tool_usage_decisions_state_path())}
     except Exception as error:                            # noqa: BLE001 — the action answers, never raises
         return {'ok': False, 'message': f'the decision did not settle: {error}', 'id': cid,
                 'action': op, 'task': '', 'path': ''}
-
 
 def clacoto_report_actions() -> tuple:
     """The action names `clacoto_report_action` knows.

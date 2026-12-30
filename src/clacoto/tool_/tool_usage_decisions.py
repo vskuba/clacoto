@@ -71,6 +71,7 @@ Search: tool decisions; create improve fix remove; missing tool candidates; usag
 Documentation: tool_usage
 """
 import ast
+import copy
 import hashlib
 import json
 import os
@@ -476,18 +477,8 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     ready = sorted((d for d in decisions if d['status'] == 'ready_to_close'), key=rank)
     settled = sorted((d for d in decisions if d['status'] in ('accepted', 'done')), key=rank)
     archived = sorted((d for d in decisions if d['status'] == 'archived'), key=rank)
-    counts = _counts(active)
-    counts['ready_to_close'] = len(ready)
-    counts['accepted'] = sum(1 for d in settled if d['status'] == 'accepted')
-    counts['done'] = sum(1 for d in settled if d['status'] == 'done')
-    counts['settled'] = len(settled)
-    counts['archived'] = len(archived)
-    counts['found'] = sum(1 for d in decisions if d['status'] == 'found')
-    # Per active decision, which evidence families it carries (the Retro page's reach rule and
-    # the card-signal reach share read this without re-walking every row on the client).
-    counts['by_source'] = {
-        key: sum(1 for d in active if key in ((d.get('evidence') or {})))
-        for key in ('search_journal', 'contributed', 'run_journal', 'inventory', 'memory')}
+    counts = _report_counts(active, ready, settled, archived,
+                            found=sum(1 for d in decisions if d['status'] == 'found'))
     settle_log = []
     for did, entry in (state or {}).items():
         if not isinstance(entry, dict):
@@ -518,6 +509,119 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             'counts': counts, 'decisions': active,
             'ready_to_close': ready, 'settled': settled, 'archived': archived,
             'settle_log': settle_log}
+
+
+def tool_usage_decisions_complete(decision: dict, root: str = '') -> list[str]:
+    """Fill the task-text fields a stored decision row lacks, cheaply; return the still missing.
+
+    Search: complete stored decision row for task text, fill nearest suggest memory decision
+
+    The stored model normally carries every field the full build gave a row. An older or
+    partial row may lack `nearest`, `suggest` or `memory`; those are derived for this one
+    decision from its own query and evidence (the same helpers the full build uses) instead of
+    rebuilding the whole report. The returned names are fields that still need a full build.
+    """
+    missing = []
+    query = decision.get('query') or decision.get('title') or decision.get('key') or ''
+    evidence = decision.get('evidence') or {}
+    if decision.get('nearest') is None:
+        try:
+            decision['nearest'] = _nearest_tools(query, None)
+        except Exception:                                  # noqa: BLE001 — a fallback caller builds
+            missing.append('nearest')
+    if decision.get('suggest') is None:
+        try:
+            if decision.get('kind') == TOOL_USAGE_DECISION_CREATE:
+                inventory = tool_usage_decisions_inventory(root)
+                decision['suggest'] = _suggest_name_place(
+                    query, decision.get('projects') or 1, _inventory_namespaces(inventory))
+            else:
+                decision['suggest'] = {}
+        except Exception:                                  # noqa: BLE001 — a fallback caller builds
+            missing.append('suggest')
+    if 'memory' not in decision and isinstance(evidence.get('memory'), list) and evidence['memory']:
+        item = evidence['memory'][0] if isinstance(evidence['memory'][0], dict) else {}
+        decision['memory'] = {'intent': item.get('intent'), 'source': item.get('source')}
+    if not isinstance(decision.get('evidence'), dict):
+        missing.append('evidence')
+    if isinstance(evidence.get('memory'), list) and evidence['memory'] and 'memory' not in decision:
+        missing.append('memory')
+    if (decision.get('memory') or {}).get('source') == 'other-tool' and 'search_words' not in decision:
+        missing.append('search_words')
+    if decision.get('improve_from_create') and 'improve_tool' not in decision:
+        missing.append('improve_tool')
+    return missing
+
+
+def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
+                                   now: float | None = None) -> dict:
+    """Re-derive a stored decisions report against the current settle state, without rebuilding it.
+
+    Search: reconcile stored decisions report with the settle state, update decisions report counts
+
+    The stored model is what the Retro page serves. A settle writes the state file first; this
+    applies that state to the rows already in the report (moving accepted/rejected/ready rows
+    between lists and correcting the counts and settle log), so a report built before the
+    answer agrees with it. Evidence is not collected again: the rows keep the fields the full
+    build gave them. `archived` rows are kept as archived; the `found` count is preserved
+    because found rows are not stored.
+    """
+    if not isinstance(report, dict) or not report:
+        return report
+    if state is None:
+        state = tool_usage_decisions_state_load()
+    now = time.time() if now is None else now
+    weights = {**TOOL_USAGE_DECISIONS_WEIGHTS, **(report.get('weights') or {})}
+    threshold = report.get('jaccard')
+    threshold = TOOL_USAGE_DECISIONS_JACCARD if threshold is None else threshold
+    rows, seen = [], set()
+    for key in ('decisions', 'ready_to_close', 'settled'):
+        for row in report.get(key) or []:
+            if not isinstance(row, dict) or row.get('id') in seen:
+                continue
+            seen.add(row.get('id'))
+            rows.append(copy.deepcopy(row))
+    entries = state or {}
+    needs_state = []
+    for row in rows:
+        entry = entries.get(row.get('id'))
+        try:
+            entry_ts = int(entry.get('ts') or 0) if isinstance(entry, dict) else 0
+        except (TypeError, ValueError):
+            entry_ts = 0
+        if (isinstance(entry, dict) and entry.get('action') in TOOL_USAGE_DECISIONS_SETTLE_ACTIONS
+                and entry_ts and int(row.get('settled_t') or 0) == entry_ts):
+            # The row already carries this settlement's stamp: a fresh build may have re-opened
+            # it on post-settle evidence, which this evidence-free pass cannot see — keep it.
+            continue
+        needs_state.append(row)
+    _apply_state(needs_state, entries, now, [], [], [], weights, threshold, None)
+    rank = lambda d: (-d['weight'], _kind_order(d['kind']),  # noqa: E731
+                      -float(d.get('last_t') or 0), d.get('key', ''))
+    active = sorted((d for d in rows if d.get('status') == 'new'), key=rank)
+    ready = sorted((d for d in rows if d.get('status') == 'ready_to_close'), key=rank)
+    settled = sorted((d for d in rows if d.get('status') in ('accepted', 'done')), key=rank)
+    archived = list(report.get('archived') or [])
+    counts = _report_counts(active, ready, settled, archived,
+                            found=int((report.get('counts') or {}).get('found') or 0))
+    settle_log = []
+    for did, entry in (state or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        action = str(entry.get('action') or '')
+        try:
+            stamp = int(entry.get('ts') or 0)
+        except (TypeError, ValueError):
+            stamp = 0
+        if not stamp or action not in ('accept', 'reject', 'later', 'snooze', 'done'):
+            continue
+        settle_log.append({'id': did, 'action': action, 'ts': stamp, 'date': _day(stamp),
+                           'name': str(entry.get('name') or ''),
+                           'weight': entry.get('weight', 0),
+                           'note': str(entry.get('note') or '')})
+    settle_log.sort(key=lambda row: (-row['ts'], row['id']))
+    return {**report, 'counts': counts, 'decisions': active, 'ready_to_close': ready,
+            'settled': settled, 'archived': archived, 'settle_log': settle_log}
 
 
 def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', path: str = '',
@@ -2175,6 +2279,27 @@ def _decision_project_names(decision: dict) -> list:
             if isinstance(item, dict):
                 names.update(str(p) for p in (item.get('projects') or []) if p)
     return sorted(names)
+
+
+def _report_counts(active: list, ready: list, settled: list, archived: list,
+                   found: int = 0) -> dict:
+    """The report counters derived from its five row lists (the one counts owner).
+
+    Search: decisions report counts, active ready settled archived counters, by source counts
+    """
+    counts = _counts(active)
+    counts['ready_to_close'] = len(ready)
+    counts['accepted'] = sum(1 for d in settled if d['status'] == 'accepted')
+    counts['done'] = sum(1 for d in settled if d['status'] == 'done')
+    counts['settled'] = len(settled)
+    counts['archived'] = len(archived)
+    counts['found'] = found
+    # Per active decision, which evidence families it carries (the Retro page's reach rule and
+    # the card-signal reach share read this without re-walking every row on the client).
+    counts['by_source'] = {
+        key: sum(1 for d in active if key in ((d.get('evidence') or {})))
+        for key in ('search_journal', 'contributed', 'run_journal', 'inventory', 'memory')}
+    return counts
 
 
 def _counts(decisions: list) -> dict:

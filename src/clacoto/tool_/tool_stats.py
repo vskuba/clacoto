@@ -1060,6 +1060,18 @@ def tool_stats_report_path() -> str:
     return clacoto_stats_cache_paths()[0]
 
 
+def tool_stats_model_stored() -> dict | None:
+    """The last built machine-wide model from `stats.json`, whatever its age; None when absent.
+
+    Search: load the stored stats model, last built model without ttl, stored model for a page action
+
+    The Retro page actions settle from this model when it exists, so an answer never waits for
+    a rebuild. Missing, unreadable, malformed or another version reads as None — the caller
+    builds the report the old way.
+    """
+    return _tool_stats_model_read_stored()
+
+
 def tool_stats_cached_model(now: float = 0.0) -> dict | None:
     """The cached machine-wide model when fresh and of the current version; None — recompute.
 
@@ -1074,16 +1086,29 @@ def tool_stats_cached_model(now: float = 0.0) -> dict | None:
     """
     if not clacoto_stats_cache_fresh(now):
         return None
-    try:
-        with open(clacoto_stats_cache_paths()[1], encoding='utf-8') as handle:
-            model = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    if not isinstance(model, dict) or model.get('version') != TOOL_STATS_MODEL_VERSION:
-        return None
-    if not isinstance(model.get('sections'), list) or not isinstance(model.get('days'), list):
-        return None
-    return model
+    return _tool_stats_model_read_stored()
+
+
+def tool_stats_model_decisions_settle(state: dict | None = None, now: float | None = None,
+                                      model: dict | None = None) -> bool:
+    """Rewrite the stored model so its Retro decisions agree with the settle state file.
+
+    Search: update stored model after decision settle, rewrite stats model for page action
+
+    A decision answer writes the state file first; the page's F5 then reads the stored model,
+    which would still carry the old row until the next build. This re-derives the Retro
+    decisions reports from the stored rows and the current state and writes the model back
+    atomically. Returns True when a stored model was rewritten.
+    """
+    from clacoto.tool_.tool_stats_retro import tool_stats_retro_decisions_reconcile
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_state_load
+    model = tool_stats_model_stored() if model is None else model
+    if model is None:
+        return False
+    state = tool_usage_decisions_state_load() if state is None else state
+    tool_stats_retro_decisions_reconcile(model, state=state, now=now)
+    _tool_stats_atomic_write(clacoto_stats_cache_paths()[1], json.dumps(model, ensure_ascii=False))
+    return True
 
 
 # How long a synchronous refresh waits for another refresher's model before giving up.
@@ -1607,6 +1632,8 @@ def _tool_stats_cache_write(model: dict) -> dict:
     os.makedirs(folder, exist_ok=True)
     about = _tool_stats_about_copy(folder)
     model = {**model, 'meta': {**(model.get('meta') or {}), 'about': about}}
+    from clacoto.tool_.tool_stats_retro import tool_stats_retro_decisions_reconcile
+    model = tool_stats_retro_decisions_reconcile(model)
     renderer = tool_stats_renderer()
     if renderer is not None:
         renderer(model, html_path)
@@ -1646,6 +1673,20 @@ def _tool_stats_about_copy(folder: str) -> bool:
             except OSError:
                 pass
     return os.path.isfile(target)
+
+
+def _tool_stats_model_read_stored() -> dict | None:
+    """Read and validate `stats.json` (the stored model) without a freshness check."""
+    try:
+        with open(clacoto_stats_cache_paths()[1], encoding='utf-8') as handle:
+            model = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(model, dict) or model.get('version') != TOOL_STATS_MODEL_VERSION:
+        return None
+    if not isinstance(model.get('sections'), list) or not isinstance(model.get('days'), list):
+        return None
+    return model
 
 
 def _tool_stats_atomic_write(path: str, text: str) -> None:

@@ -280,10 +280,13 @@ def test_decision_decide_delegates_through_the_table(monkeypatch):
     saw = {}
     report = {'decisions': [{'id': 'abc123', 'kind': 'create', 'status': 'new'}]}
 
-    def _decide(cid, op, report=None):
+    def _decide(cid, op, report=None, now=None):
         saw['call'] = (cid, op, bool(report))
+        assert now is not None
         return {'ok': True, 'task': 'do the thing'}
 
+    import clacoto.tool_.tool_stats as stats
+    monkeypatch.setattr(stats, 'tool_stats_model_stored', lambda: None)
     monkeypatch.setattr(usage, 'tool_usage_load', lambda *a, **k: [])
     monkeypatch.setattr(usage, 'tool_usage_event_live', lambda e: True)
     monkeypatch.setattr(decisions, 'tool_usage_decisions_inventory', lambda *a, **k: [])
@@ -296,6 +299,138 @@ def test_decision_decide_delegates_through_the_table(monkeypatch):
     assert out['ok'] is True and out['task'] == 'do the thing'
     assert out['action'] == 'accept' and out['path'] == '/state.json'
     assert saw['call'] == ('abc123', 'accept', True)
+
+
+
+# ── decision answer from the stored model ────────────────────────────────────────────────
+
+_DECISION_NOW = 1_900_000_000
+_DECISION_DAY = 86400
+
+
+def test_decision_decide_uses_stored_model_without_rebuilding(monkeypatch, tmp_path):
+    """Settling an id in the stored model answers at once: no report builder, state written,
+    the task text equals the full build's and the stored model agrees with the state after."""
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_state_load,
+                                                    tool_usage_decisions_task)
+    report_dir, state_file = _decision_env(monkeypatch, tmp_path)
+    full = _stored_decision_report()
+    row = full['decisions'][0]
+    expected_task = tool_usage_decisions_task(row)
+    (report_dir / 'stats.json').write_text(
+        json.dumps(_stored_decision_model(full)), encoding='utf-8')
+    import clacoto.tool_.tool_usage_decisions as decisions
+
+    def _no_build(*args, **kwargs):
+        raise AssertionError('the full report builder must not run for a stored row')
+
+    monkeypatch.setattr(decisions, 'tool_usage_decisions', _no_build)
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_inventory',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('inventory loaded')))
+    out = clacoto_report.clacoto_report_decision_decide(row['id'], 'accept')
+    assert out['ok'] is True, out
+    assert out['message'] == 'accepted' and out['task'] == expected_task
+    assert out['path'] == str(state_file)
+    state = tool_usage_decisions_state_load()
+    assert state[row['id']]['action'] == 'accept'
+    stored = json.loads((report_dir / 'stats.json').read_text(encoding='utf-8'))
+    retro = stored['sections'][0]['decisions']
+    assert all(d['id'] != row['id'] for d in retro['decisions'])
+    settled = [d for d in retro['settled'] if d['id'] == row['id']]
+    assert len(settled) == 1 and settled[0]['status'] == 'accepted'
+    assert retro['counts']['active'] == 0 and retro['counts']['accepted'] == 1
+    assert retro['counts']['settled'] == 1 and retro['counts']['new'] == 0
+    assert retro['settle_log'] and retro['settle_log'][0]['id'] == row['id']
+
+
+def test_decision_decide_id_outside_stored_model_builds_the_old_way(monkeypatch, tmp_path):
+    """An id absent from the stored model still goes through the full build and settles."""
+    report_dir, state_file = _decision_env(monkeypatch, tmp_path)
+    full = _stored_decision_report()
+    row = full['decisions'][0]
+    (report_dir / 'stats.json').write_text(
+        json.dumps(_stored_decision_model({'version': 1, 'decisions': [], 'ready_to_close': [],
+                                           'settled': [], 'counts': {}})), encoding='utf-8')
+    import clacoto.tool_.tool_usage as usage
+    import clacoto.tool_.tool_usage_decisions as decisions
+    calls = []
+    monkeypatch.setattr(usage, 'tool_usage_load', lambda *a, **k: [])
+    monkeypatch.setattr(usage, 'tool_usage_event_live', lambda e: True)
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_inventory', lambda *a, **k: [])
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_signals', lambda *a, **k: [])
+    monkeypatch.setattr(decisions, 'tool_usage_decisions_state_load', lambda *a, **k: {})
+    monkeypatch.setattr(decisions, 'tool_usage_decisions',
+                        lambda *a, **k: calls.append(1) or full)
+    out = clacoto_report.clacoto_report_decision_decide(row['id'], 'later')
+    assert out['ok'] is True, out
+    assert calls == [1]
+    assert json.loads(state_file.read_text(encoding='utf-8'))[row['id']]['action'] == 'later'
+
+
+def test_reconcile_keeps_a_reopened_row_the_builder_saw():
+    """A stored report built after a settlement may carry a re-opened row; the evidence-free
+    state pass must not close it again (it already carries that settlement's stamp)."""
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_reconcile
+    full = _stored_decision_report()
+    row = full['decisions'][0]
+    row.update({'status': 'new', 'settled_t': 123, 'settled': '1970-01-01', 'settle_note': '',
+                'reopened': True})
+    state = {row['id']: {'action': 'accept', 'ts': 123, 'weight': row['weight'],
+                         'name': '', 'done': False}}
+    out = tool_usage_decisions_reconcile(full, state=state, now=_DECISION_NOW)
+    kept = [d for d in out['decisions'] if d['id'] == row['id']]
+    assert len(kept) == 1 and kept[0].get('reopened') is True
+    assert out['ready_to_close'] == [] and out['settled'] == []
+
+
+def test_cache_write_reconciles_the_model_with_the_state_file(monkeypatch, tmp_path):
+    """A build that started before the answer (old row in hand) cannot lose it: the write
+    re-reads the state file and lands the settled row in the stored model."""
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_decide
+    from clacoto.tool_.tool_stats import _tool_stats_cache_write
+    report_dir, state_file = _decision_env(monkeypatch, tmp_path)
+    full = _stored_decision_report()
+    row = full['decisions'][0]
+    assert tool_usage_decisions_decide(row['id'], 'accept', path=str(state_file),
+                                       report=full, now=_DECISION_NOW)['ok']
+    old_model = _stored_decision_model(full)       # the model built before the answer
+    _tool_stats_cache_write(old_model)
+    saved = json.loads((report_dir / 'stats.json').read_text(encoding='utf-8'))
+    retro = saved['sections'][0]['decisions']
+    assert all(d['id'] != row['id'] for d in retro['decisions'])
+    assert any(d['id'] == row['id'] and d['status'] == 'accepted' for d in retro['settled'])
+    assert retro['counts']['accepted'] == 1 and retro['counts']['active'] == 0
+
+
+def _stored_decision_report():
+    """A full (light=False) report with one create row, built on generic synthetic searches."""
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions
+    events = [
+        {'t': _DECISION_NOW - 3 * _DECISION_DAY, 'kind': 'find', 'project': 'alpha',
+         'session': 's1', 'cwd': '/tmp/alpha', 'query': 'send a fax to email',
+         'hits': [], 'n': 0, 'best': 0.0, 'weak': True},
+        {'t': _DECISION_NOW - 2 * _DECISION_DAY, 'kind': 'find', 'project': 'alpha',
+         'session': 's2', 'cwd': '/tmp/alpha', 'query': 'fax to email',
+         'hits': [], 'n': 0, 'best': 0.0, 'weak': True},
+    ]
+    return tool_usage_decisions(events, [], [], {}, light=False, days=0, scope='all-projects',
+                                now=_DECISION_NOW, search=lambda query, limit: [])
+
+
+def _stored_decision_model(report, scoped=None):
+    from clacoto.tool_.tool_stats import TOOL_STATS_MODEL_VERSION
+    return {'version': TOOL_STATS_MODEL_VERSION, 'meta': {'generated': _DECISION_NOW},
+            'days': [], 'sections': [{'id': 'retro', 'decisions': report,
+                                      'decisions_by_scope': scoped or {}}]}
+
+
+def _decision_env(monkeypatch, tmp_path):
+    report_dir = tmp_path / 'report'
+    report_dir.mkdir()
+    state_file = tmp_path / 'decisions.json'
+    monkeypatch.setenv('CLACOTO_STATS_CACHE_DIR', str(report_dir))
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(state_file))
+    return report_dir, state_file
 
 
 if __name__ == '__main__':

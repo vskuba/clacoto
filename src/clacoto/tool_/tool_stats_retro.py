@@ -411,6 +411,63 @@ def tool_stats_retro_propose(projects, text: str = '') -> tuple:
 _RETRO_DECISIONS_MEMO: dict = {}   # one slot: {key, ids, report} — the day and hour passes share
 
 
+def tool_stats_retro_decision_stored(model: dict, decision_id: str):
+    """Find a decision row in the stored model's Retro reports: `(report, row)` or `(None, None)`.
+
+    Search: find decision in stored stats model, look up decision row in retro section
+
+    The all-project report is searched first, then every project-scope report (a scoped view can
+    hold own-evidence rows the all-project view does not). Only the rows the decide engine
+    searches are looked at: active, ready-to-close and settled.
+    """
+    if not isinstance(model, dict):
+        return None, None
+    section = next((one for one in (model.get('sections') or [])
+                    if isinstance(one, dict) and one.get('id') == 'retro'), None)
+    if section is None:
+        return None, None
+    reports = [section.get('decisions')] + list((section.get('decisions_by_scope') or {}).values())
+    for report in reports:
+        if not isinstance(report, dict):
+            continue
+        for key in ('decisions', 'ready_to_close', 'settled'):
+            for row in report.get(key) or []:
+                if isinstance(row, dict) and row.get('id') == decision_id:
+                    return report, row
+    return None, None
+
+
+def tool_stats_retro_decisions_reconcile(model: dict, state: dict | None = None,
+                                           now: float | None = None) -> dict:
+    """Make every stored Retro decisions report in a stats model agree with the settle state.
+
+    Search: reconcile retro decisions in stored model, update model after decision settle
+
+    The all-project report and every project-scope slice are re-derived from their stored rows
+    and the current state file; the model is changed in place and returned. No evidence is
+    collected again, so this stays cheap enough for a page action and for the end of a build.
+    """
+    import time
+
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_reconcile,
+                                                    tool_usage_decisions_state_load)
+    if not isinstance(model, dict):
+        return model
+    state = tool_usage_decisions_state_load() if state is None else state
+    now = time.time() if now is None else now
+    section = next((one for one in (model.get('sections') or [])
+                    if isinstance(one, dict) and one.get('id') == 'retro'), None)
+    if section is None:
+        return model
+    reports = [section.get('decisions')] + list((section.get('decisions_by_scope') or {}).values())
+    for report in reports:
+        if isinstance(report, dict) and report:
+            updated = tool_usage_decisions_reconcile(report, state=state, now=now)
+            report.clear()
+            report.update(updated)
+    return model
+
+
 def _retro_scope_report(report: dict, project: str) -> dict:
     """One project's slice of a machine-wide decisions report: rows whose evidence names it.
 
@@ -420,21 +477,14 @@ def _retro_scope_report(report: dict, project: str) -> dict:
     project drop out of every list and the counts are re-derived from what stays — a scope
     never repeats another project's decisions.
     """
-    from clacoto.tool_.tool_usage_decisions import _counts
+    from clacoto.tool_.tool_usage_decisions import _report_counts
     keep = lambda rows: [d for d in rows if project in (d.get('project_names') or [])]  # noqa: E731
     active = keep(report.get('decisions') or [])
     ready = keep(report.get('ready_to_close') or [])
     settled = keep(report.get('settled') or [])
     archived = keep(report.get('archived') or [])
-    counts = _counts(active)
-    counts['ready_to_close'] = len(ready)
-    counts['accepted'] = sum(1 for d in settled if d['status'] == 'accepted')
-    counts['done'] = sum(1 for d in settled if d['status'] == 'done')
-    counts['settled'] = len(settled)
-    counts['archived'] = len(archived)
-    counts['by_source'] = {
-        key: sum(1 for d in active if key in ((d.get('evidence') or {})))
-        for key in ('search_journal', 'contributed', 'run_journal', 'inventory', 'memory')}
+    counts = _report_counts(active, ready, settled, archived,
+                            found=int((report.get('counts') or {}).get('found') or 0))
     return {**report, 'decisions': active, 'ready_to_close': ready, 'settled': settled,
             'archived': archived, 'counts': counts}
 
