@@ -18,4 +18,4 @@ def pipeline_step_landing(run) -> str:
                            deploy_integrate_format(got))
     run.landed = got['head']
     return f'{len(got.get("ahead") or [])} commit(s), ' + ', '.join(
-        one['step'] for one in got['steps'] if one['result'] == 'ok')
+        f'{one["step"]} {one["sec"]:.2f}s' for one in got['steps'] if one['result'] == 'ok')

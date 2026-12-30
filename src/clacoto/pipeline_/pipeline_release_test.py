@@ -1,5 +1,6 @@
 """Tests for the release check: what it writes, what it leaves alone, and the check of `deploy_ship`."""
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -196,3 +197,29 @@ def _real_check(_release_mark_off):
 
 def _check(repo, tmp_path, refs=('feature',)):
     return pr.pipeline_release_check(repo, refs, tmp_path / 'data', tmp_path / 'claude', tmp_path / 'base')
+
+
+def test_the_landing_report_prints_every_inner_step_seconds(monkeypatch):
+    """The check report names the seconds of each inner landing step, not only the step."""
+    import clacoto.pipeline_.pipeline_step_landing as landing_step
+
+    class Run:
+        main = Path('.')
+        refs = ['feature']
+        work_root = Path('.')
+        landed = ''
+
+    got = {'ok': True, 'head': 'a' * 40, 'ahead': ['x'],
+           'steps': [
+               {'step': 'worktree', 'result': 'ok', 'sec': 1.25},
+               {'step': 'pick', 'result': 'ok', 'sec': 2.5},
+               {'step': 'test', 'result': 'fail', 'sec': 9.0}]}
+    monkeypatch.setattr(landing_step, 'deploy_integrate', lambda *_a, **_k: got)
+    detail = landing_step.pipeline_step_landing(Run())
+    assert 'worktree 1.25s' in detail and 'pick 2.50s' in detail
+    assert 'test' not in detail
+    res = {'repo': 'core', 'default': 'master', 'head': 'b' * 40, 'steps': [
+        {'step': 'landing', 'result': 'ok', 'sec': 3.0, 'detail': detail, 'reason': ''}],
+        'consent': '', 'ok': True, 'error': ''}
+    text = ds._ship_check_format(res)
+    assert 'worktree 1.25s' in text and 'pick 2.50s' in text
