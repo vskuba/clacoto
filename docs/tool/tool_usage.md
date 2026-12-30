@@ -83,8 +83,8 @@ place. Four kinds:
   and `suggestion` add weight to a matching row and `time_sink` adds its minutes. A create whose
   query names the nearest same-project tool, whose match clears the found threshold, and whose
   tool shares a concept token with the intent is reclassified as IMPROVE of that tool.
-* `improve_description` — a weak cluster described in other words, a shown-but-never-run tool, a
-  converted create, or a search-memory proposal (an other-tool outcome or an Avoid
+* `improve_description` — a weak cluster described in other words, a tool the
+  search offered first but nobody ran (lower places do not count), a converted create, or a search-memory proposal (an other-tool outcome or an Avoid
   clarification); fix the `Search:` line or extend the tool.
 * `fix` — a tool whose runs crash (exit 70, a signal, or a code its docstring declares a crash);
   repair the tool.
@@ -208,14 +208,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          fd77eb04
+page          0f1cf91c
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
 tool_usage    bc47ebaf
 tool_usage_bash 4716a746
-tool_usage_decisions 2eec4407
+tool_usage_decisions 169f4641
 tool_usage_decisions_store fcb524be  unverified
 tool_usage_journal 78a323a4
 tool_usage_memory 27d81072

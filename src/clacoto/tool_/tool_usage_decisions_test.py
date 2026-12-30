@@ -169,6 +169,24 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
     assert remove[0]['weight'] == 0.0                       # low priority, only listed
 
 
+def test_a_tool_below_the_first_place_is_neither_improved_nor_removed():
+    """Only the searches that offered the tool first speak of its description: company of a better
+    answer gives no row, and being shown at all still keeps the tool from the retire list."""
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
+    runs = [_run(NOW - DAY, 'demo_.demo_other', 0), _run(NOW - 2 * DAY, 'demo_.demo_other', 0)]
+    below = [_find(NOW - i * DAY, f'other {i}', hits=['demo_.demo_other', 'demo_.demo_hello'], best=1.0,
+                   session=f'b{i}') for i in range(1, 6)]
+    report = _report(below + runs, inventory)
+    assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
+    assert _by_kind(report, TOOL_USAGE_DECISION_REMOVE) == []
+    first = [_find(NOW - i * DAY, 'hello', hits=['demo_.demo_hello', 'demo_.demo_other'], best=1.0,
+                   session=f'f{i}') for i in range(1, 4)]
+    row, = _by_kind(_report(below + first + runs, inventory), TOOL_USAGE_DECISION_IMPROVE)
+    assert (row['occurrences'], row['sessions'], len(row['marks'])) == (3, 3, 3)
+    evidence = row['evidence']['search_journal'][0]
+    assert evidence['shown'] == 3 and [q['query'] for q in evidence['search_queries']] == ['hello']
+
+
 def test_remove_needs_a_long_window():
     inventory = [{'module': 'demo_.demo_idle', 'summary': 'idle'}]
     assert _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)

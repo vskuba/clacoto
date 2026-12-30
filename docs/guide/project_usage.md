@@ -77,7 +77,7 @@ ranked list (`src/clacoto/tool_/tool_usage_decisions.py`). Four kinds, each a di
 | Kind | Evidence | Remedy |
 |------|----------|--------|
 | `create` | a weak cluster with no same-project target; contributed `searched_not_found`/`hand_written`/`gate_block`/`suggestion` | write a new tool |
-| `improve_description` | a weak cluster whose best hit is the same project's tool; a tool shown but never run whose siblings do not convert; a `create` that names an existing same-project tool | fix the docstring/`Search:` line or extend the tool |
+| `improve_description` | a weak cluster whose best hit is the same project's tool; a tool the search offered first but nobody ran, whose siblings do not convert; a `create` that names an existing same-project tool | fix the docstring/`Search:` line or extend the tool |
 | `fix` | a crash: return code 70, a signal, or a declared crash code | fix the crash |
 | `remove_merge` | a tool never shown and never run for `--remove-days` (default 60), older than that window, not a bench/test/fixture | retire or merge, low priority |
 

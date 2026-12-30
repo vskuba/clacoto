@@ -167,6 +167,11 @@ def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
     shown_again = events + [_find(NOW + 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0)]
     reopened = _report(shown_again, inventory, state=state, now=NOW + 3 * DAY)
     assert [d['id'] for d in reopened['ready_to_close']] == [improve['id']]
+    # Any number of shows below a better answer is no new evidence.
+    below = events + [_find(NOW + 2 * DAY, 'other', hits=['demo_.demo_other', 'demo_.demo_hello'], best=1.0,
+                            session=f'b{i}') for i in range(5)]
+    reopened = _report(below, inventory, state=state, now=NOW + 3 * DAY)
+    assert [d['id'] for d in reopened['ready_to_close']] == [improve['id']]
     shown_thrice = events + [
         _find(NOW + 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s4'),
         _find(NOW + 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s5'),

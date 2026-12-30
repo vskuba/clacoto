@@ -23,7 +23,7 @@ Four kinds, each a different remedy:
   creating another. A shared-layer or foreign hit never turns the need into their IMPROVE;
 * `improve_description` — a weak cluster of class "described with other words" whose best hit is
   this project's own tool and whose namespace or summary shares a concept token with the query
-  (the target is named in `improve_tool`), a tool the search shows but nobody runs, a search-memory
+  (the target is named in `improve_tool`), a tool the search offers first but nobody runs, a search-memory
   proposal (an other-tool outcome or an Avoid clarification), or a converted CREATE whose nearest
   same-project tool is the target: fix the docstring / "Search:" line or extend the existing
   tool, not a new one. A reword cluster with only a shared-layer or unrelated hit stays a CREATE
@@ -1314,19 +1314,24 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
     `TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS` distinct days the journal covers — a journal that covers
     only a day or two cannot prove a tool was never run (a migration split the history; the counts
     below are normalized so one tool's runs and shows join as one tool). An empty journal has no
-    window to judge and the inventory alone decides (a remove candidate over `remove_days`)."""
+    window to judge and the inventory alone decides (a remove candidate over `remove_days`).
+
+    IMPROVE counts only the searches that offered the tool FIRST: lower in the list it is company
+    of a better answer, and passing it by says nothing about its description. REMOVE still asks
+    for a tool no search showed at any place."""
     if events and _days_span(events) < TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS:
         return []
     runs, shown = Counter(), Counter()
-    show_events: dict[str, list] = {}
+    first_events: dict[str, list] = {}
     for event in events:
         if event.get('kind') == 'run':
             runs[tool_usage_name_key(event.get('name', ''), short_map)] += 1
         elif event.get('kind') == 'find':
-            for hit in event.get('hits') or []:
+            for place, hit in enumerate(event.get('hits') or []):
                 key = tool_usage_name_key(hit, short_map)
                 shown[key] += 1
-                show_events.setdefault(key, []).append(event)
+                if place == 0:
+                    first_events.setdefault(key, []).append(event)
     reword_hits = {d.get('evidence', {}).get('search_journal', [{}])[0].get('best', {}).get('hit')
                    for d in by_key.values() if d['kind'] == TOOL_USAGE_DECISION_IMPROVE}
     from clacoto_tools.config_.config_retro import config_retro_matured_improve
@@ -1344,7 +1349,8 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
         if _is_non_tool_module(module):
             continue                                 # a bench / test / fixture is not a tool to retire
         if shown[key]:
-            if key in reword_hits:
+            rows = first_events.get(key, [])
+            if not rows or key in reword_hits:
                 continue
             decl = _declarations(module, inventory)
             sib_runs, sib_shown = _sibling_stats(module, inventory, runs, shown, short_map)
@@ -1352,21 +1358,20 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
                 continue                             # rare by design — being shown is not a defect
             if sib_shown and sib_runs >= sib_shown * TOOL_USAGE_DECISIONS_SIBLING_RATIO:
                 continue                             # the family converts shows to runs: a rare alternative
-            rows = show_events.get(key, [])
             sessions = {str(e.get('session')) for e in rows if e.get('session')}
             projects = sorted({_project(e) for e in rows} - {''})
             last_t = max((e.get('t', 0) for e in rows), default=now)
             decision = {'id': _decision_id(TOOL_USAGE_DECISION_IMPROVE, module),
                         'kind': TOOL_USAGE_DECISION_IMPROVE, 'key': module,
                         'title': f'{module} shown but never run', 'query': tool.get('summary', module),
-                        'status': 'new', 'occurrences': shown[key], 'sessions': len(sessions),
+                        'status': 'new', 'occurrences': len(rows), 'sessions': len(sessions),
                         'projects': len(projects), 'days': len({_day(e.get('t', 0)) for e in rows}),
                         'first_t': min((e.get('t', 0) for e in rows), default=now), 'last_t': last_t,
                         'first': _day(min((e.get('t', 0) for e in rows), default=now)), 'last': _day(last_t),
                         'minutes': 0.0,
-                        'weight': _weight(shown[key], len(sessions), len(projects), last_t, 0.0, now, weights),
+                        'weight': _weight(len(rows), len(sessions), len(projects), last_t, 0.0, now, weights),
                         'marks': [[int(e.get('t', 0)), _project(e), 0] for e in rows],
-                        'evidence': {'search_journal': [{'shown': shown[key], 'run': 0,
+                        'evidence': {'search_journal': [{'shown': len(rows), 'run': 0,
                                                          'sibling_runs': sib_runs, 'sibling_shown': sib_shown,
                                                          'summary': tool.get('summary', ''),
                                                          'search_queries': _weak_queries(rows)}]},
@@ -1943,14 +1948,16 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
                                                   key, [s for s in signals if s['ts'] > settle])}]}}
     if kind == TOOL_USAGE_DECISION_IMPROVE and any(
             'shown' in item for item in decision.get('evidence', {}).get('search_journal', [])):
-        # shown-but-never-run: fresh shows after the settle and still no run of the tool since
+        # offered first but never run: fresh first places after the settle and still no run since
         shows = [e for e in events if e.get('kind') == 'find' and e.get('t', 0) > settle
-                 and any(tool_usage_name_key(hit, short_map) == key for hit in e.get('hits') or [])]
+                 and any(tool_usage_name_key(hit, short_map) == key for hit in (e.get('hits') or [])[:1])]
         ran = any(e.get('kind') == 'run' and e.get('t', 0) > settle
                   and tool_usage_name_key(e.get('name', ''), short_map) == key for e in events)
         if not shows or ran:
             return None
         from clacoto_tools.config_.config_retro import config_retro_matured_improve
+
+        from clacoto.tool_.tool_usage_weak import _weak_queries
         if not config_retro_matured_improve({'occurrences': len(shows)}):
             return None
         stamps = [e.get('t', 0) for e in shows]
@@ -1964,7 +1971,8 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
                 'first': _day(min(stamps)), 'last': _day(last_t), 'minutes': 0.0,
                 'weight': _weight(len(shows), len(sessions), len(projects), last_t, 0.0, now, weights),
                 'marks': [[int(e.get('t', 0)), _project(e), 0] for e in shows],
-                'evidence': {'search_journal': [{'shown': len(shows), 'run': 0, 'summary': summary}]}}
+                'evidence': {'search_journal': [{'shown': len(shows), 'run': 0, 'summary': summary,
+                                                 'search_queries': _weak_queries(shows)}]}}
     # A weak-cluster / contributed intent (create, or improve of the reword kind): fresh weak
     # searches of the same intent after the settle, plus fresh contributed signals for a create.
     matched = [e for e in events if e.get('kind') == 'find' and e.get('weak') and e.get('t', 0) > settle
@@ -2116,7 +2124,7 @@ def _evidence_lines(decision: dict) -> list:
                                  f"{item['first']}…{item['last']}, best {item['best']['hit'] or '—'} "
                                  f"({item['best']['score']})")
                 else:
-                    lines.append(f"search: shown {item['shown']}×, never run")
+                    lines.append(f"search: offered first {item['shown']}×, never run")
             elif source == 'run_journal':
                 err = f", last error: {item['last_error']}" if item.get('last_error') else ''
                 lines.append(f"run: {item['crashes']} crashes on {item['days']} days, "
