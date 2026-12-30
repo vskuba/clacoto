@@ -6,8 +6,13 @@ Documentation: stats_section
 from clacoto.tool_.section_.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.section_.tool_stats_section import (TOOL_STATS_ORIGIN_LABELS,
                                                          TOOL_STATS_TOOL_FAIL_RULES)
-from clacoto.tool_.tool_stats_base import _tool_stats_tool_label
+from clacoto.tool_.section_.tool_stats_section_rows import _tool_stats_is_hook
+from clacoto.tool_.tool_stats_base import _tool_stats_event_project, _tool_stats_tool_label
 from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
+from clacoto.tool_.tool_usage import tool_usage_is_crash, tool_usage_name_key
+
+# How many crashes a tool's meta keeps: the newest ones, in the model window.
+TOOL_STATS_TOOLS_CRASHES_MAX = 50
 
 
 def tool_stats_tools_section_define(show_queries: bool) -> dict:
@@ -195,12 +200,68 @@ def tool_stats_tools_section_collect(run: StatsRun) -> None:
             label = _tool_stats_tool_label(key)
             if label != key:
                 meta['short'] = label
+    _tool_stats_tools_crashes(tools_store, run)
 
     def _finish(sections, project_keys, day_list):
         _tool_stats_use_meta(run.data.get('tools') or {}, run.items.get('tools') or {},
                              day_list)
 
     run.finishers.append(_finish)
+
+
+def _tool_stats_tools_crashes(tools_store: dict, run: StatsRun) -> None:
+    """The `crashes` list of every tool meta: exactly the runs the buckets count as failures.
+
+    Search: tool crashes in report meta, failures with error text, crash list per tool
+
+    The same rule and the same exclusions as the day buckets (`tool_stats_section_rows`):
+    `tool_usage_is_crash` with the tool's declared crash codes, hook machinery apart, the
+    event's project by `_tool_stats_event_project` (the SAME label the bucket uses), and
+    only events in the model window. Newest first, at most
+    `TOOL_STATS_TOOLS_CRASHES_MAX`. An old event without an `error` field keeps `error: null`;
+    a tool without crashes gets no `crashes` key at all. This runs only on the day pass
+    (`tool_stats_tools_section_collect` returns early for the hourly pass, which shares
+    `items`), so a recent crash is not listed twice.
+    """
+    by_tool: dict = {}
+    for index, event in enumerate(run.events or []):
+        if str(event.get('kind') or '') != 'run':
+            continue
+        try:
+            at = float(event.get('t') or 0)
+        except (TypeError, ValueError):
+            continue
+        if at < float(run.since or 0):
+            continue
+        key = tool_usage_name_key(str(event.get('name') or ''))
+        if not key or _tool_stats_is_hook(key):
+            continue
+        try:
+            rc = event.get('rc', 0) or 0
+        except Exception:  # noqa: BLE001 — a junk rc is a non-crash, like the buckets' `or 0`
+            rc = 0
+        if not tool_usage_is_crash(rc, (run.exit_crash_codes or {}).get(key, ())):
+            continue
+        project = _tool_stats_event_project(event, run.recipes_path, run.root, run.aliases)
+        if project is None:
+            continue
+        try:
+            sec = float(event.get('sec')) if event.get('sec') else None
+        except (TypeError, ValueError):
+            sec = None
+        if not sec:
+            sec = None
+        error = event.get('error')
+        error = ({'type': str(error.get('type') or ''), 'text': str(error.get('text') or ''),
+                  'where': str(error.get('where') or '')}
+                 if isinstance(error, dict) else None)
+        by_tool.setdefault(key, []).append(
+            {'at': int(at), 'sec': sec, 'project': project, 'error': error, '_i': index})
+    for key, rows in by_tool.items():
+        rows.sort(key=lambda row: (row['at'], row['_i']), reverse=True)
+        for row in rows:
+            row.pop('_i', None)
+        tools_store.setdefault(key, {})['crashes'] = rows[:TOOL_STATS_TOOLS_CRASHES_MAX]
 
 
 def _tool_stats_use_meta(tools_data: dict, tools_items: dict, days: list) -> None:
