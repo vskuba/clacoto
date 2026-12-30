@@ -456,6 +456,196 @@ def test_ledger_path_can_be_overridden_from_the_environment(tmp_path, monkeypatc
     assert ledger.is_file()
 
 
+def test_history_seeds_from_a_sibling_checkout_by_pyproject_name(tmp_path, monkeypatch):
+    """A sibling repo is found by its pyproject package name, never by its folder name."""
+    core = _isolate_sibling_core(tmp_path, monkeypatch)
+    del core
+    sibling = tmp_path / 'unrelated-folder-name'
+    (sibling / 'src' / 'sibling_tool').mkdir(parents=True)
+    _write_pyproject(sibling, 'sibling-tool')
+    subprocess.run(['git', 'init', '-q'], cwd=str(sibling), check=True)
+    path = 'src/sibling_tool/tool.py'
+    born = NOW - 10 * 86400
+    improved = NOW - 4 * 86400
+    _commit(sibling, 'add', [('w', path, 'def a():\n    pass\n')], born)
+    _commit(sibling, 'improve', [('w', path, 'def a():\n    return 1\n')], improved)
+    installed = tmp_path / 'installed'
+    (installed / 'src' / 'sibling_tool').mkdir(parents=True)
+    _write_pyproject(installed, 'sibling-tool')
+    (installed / path).write_text('def a():\n    return 1\n', encoding='utf-8')
+    _fake_paths({'sibling_tool.tool': installed / path}, monkeypatch)
+    store = {'sibling_tool.tool': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['sibling_tool.tool']['changed'] == {'kind': 'improved', 'at': int(improved)}
+
+
+def test_history_seeds_from_a_sibling_container_child(tmp_path, monkeypatch):
+    """One repository can hold package subfolders: its direct children are candidate roots."""
+    _isolate_sibling_core(tmp_path, monkeypatch)
+    container = tmp_path / 'plugins-repo'
+    (container / 'pkg-folder' / 'src' / 'nested_tool').mkdir(parents=True)
+    _write_pyproject(container / 'pkg-folder', 'nested-tool')
+    subprocess.run(['git', 'init', '-q'], cwd=str(container), check=True)
+    path = 'pkg-folder/src/nested_tool/tool.py'
+    born = NOW - 9 * 86400
+    improved = NOW - 3 * 86400
+    _commit(container, 'add', [('w', 'pkg-folder/pyproject.toml',
+                                '[project]\nname = "nested-tool"\nversion = "0.1.0"\n')], born)
+    _commit(container, 'add tool', [('w', path, 'def a():\n    pass\n')], NOW - 8 * 86400)
+    _commit(container, 'improve', [('w', path, 'def a():\n    return 1\n')], improved)
+    installed = tmp_path / 'installed'
+    (installed / 'src' / 'nested_tool').mkdir(parents=True)
+    _write_pyproject(installed, 'nested-tool')
+    installed_rel = 'src/nested_tool/tool.py'
+    (installed / installed_rel).write_text('def a():\n    return 1\n', encoding='utf-8')
+    _fake_paths({'nested_tool.tool': installed / installed_rel}, monkeypatch)
+    store = {'nested_tool.tool': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['nested_tool.tool']['changed'] == {'kind': 'improved', 'at': int(improved)}
+
+
+def test_sibling_with_a_wrong_package_name_is_not_matched(tmp_path, monkeypatch):
+    """The folder name alone is never enough: only pyproject's package name matches."""
+    _isolate_sibling_core(tmp_path, monkeypatch)
+    sibling = tmp_path / 'sibling_tool'
+    (sibling / 'src' / 'sibling_tool').mkdir(parents=True)
+    _write_pyproject(sibling, 'some-other-package')
+    subprocess.run(['git', 'init', '-q'], cwd=str(sibling), check=True)
+    path = 'src/sibling_tool/tool.py'
+    _commit(sibling, 'add', [('w', path, 'def a():\n    pass\n')], NOW - 5 * 86400)
+    installed = tmp_path / 'installed'
+    (installed / 'src' / 'sibling_tool').mkdir(parents=True)
+    _write_pyproject(installed, 'sibling-tool')
+    (installed / path).write_text('def a():\n    pass\n', encoding='utf-8')
+    _fake_paths({'sibling_tool.tool': installed / path}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    store = {'sibling_tool.tool': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert 'changed' not in store['sibling_tool.tool']
+    row = json.loads(ledger.read_text(encoding='utf-8'))['sibling_tool.tool']
+    assert row['born'] is None and row['changed'] is None
+
+
+def test_shallow_sibling_is_ignored_for_history(tmp_path, monkeypatch):
+    """A shallow sibling never seeds dates, even when its code matches installed."""
+    _isolate_sibling_core(tmp_path, monkeypatch)
+    origin = tmp_path / '.hidden-origin'
+    origin.mkdir()
+    path = 'src/shallow_tool/tool.py'
+    (origin / 'src' / 'shallow_tool').mkdir(parents=True)
+    _write_pyproject(origin, 'shallow-tool')
+    subprocess.run(['git', 'init', '-q'], cwd=str(origin), check=True)
+    _commit(origin, 'add', [('w', path, 'def a():\n    pass\n')], NOW - 10 * 86400)
+    _commit(origin, 'improve', [('w', path, 'def a():\n    return 1\n')], NOW - 3 * 86400)
+    shallow = tmp_path / 'shallow-sibling'
+    subprocess.run(['git', 'clone', '-q', '--depth', '1', f'file://{origin}', str(shallow)],
+                   check=True)
+    installed = tmp_path / 'installed'
+    (installed / 'src' / 'shallow_tool').mkdir(parents=True)
+    _write_pyproject(installed, 'shallow-tool')
+    (installed / path).write_text('def a():\n    return 1\n', encoding='utf-8')
+    _fake_paths({'shallow_tool.tool': installed / path}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    store = {'shallow_tool.tool': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert 'changed' not in store['shallow_tool.tool']
+    row = json.loads(ledger.read_text(encoding='utf-8'))['shallow_tool.tool']
+    assert row['born'] is None and row['changed'] is None
+
+
+def test_package_checkout_prefers_matching_hash_then_longer_history(tmp_path, monkeypatch):
+    """Two checkouts for one package: matching code hash wins; ties go to longer history."""
+    _isolate_sibling_core(tmp_path, monkeypatch)
+    installed = tmp_path / 'installed'
+    (installed / 'src' / 'pick_tool').mkdir(parents=True)
+    _write_pyproject(installed, 'pick-tool')
+    installed_file = installed / 'src/pick_tool/tool.py'
+    installed_file.write_text('def a():\n    return 9\n', encoding='utf-8')
+    wrong = tmp_path / 'old-history'
+    (wrong / 'src' / 'pick_tool').mkdir(parents=True)
+    _write_pyproject(wrong, 'pick-tool')
+    subprocess.run(['git', 'init', '-q'], cwd=str(wrong), check=True)
+    _commit(wrong, 'old add', [('w', 'src/pick_tool/tool.py', 'def a():\n    pass\n')],
+            NOW - 20 * 86400)
+    _commit(wrong, 'old code', [('w', 'src/pick_tool/tool.py', 'def a():\n    return 7\n')],
+            NOW - 15 * 86400)
+    matching = tmp_path / 'matching'
+    (matching / 'src' / 'pick_tool').mkdir(parents=True)
+    _write_pyproject(matching, 'pick-tool')
+    subprocess.run(['git', 'init', '-q'], cwd=str(matching), check=True)
+    _commit(matching, 'add', [('w', 'src/pick_tool/tool.py', 'def a():\n    pass\n')],
+            NOW - 6 * 86400)
+    _commit(matching, 'match', [('w', 'src/pick_tool/tool.py',
+                                 'def a():\n    return 9\n')], NOW - 2 * 86400)
+    _fake_paths({'pick_tool.tool': installed_file}, monkeypatch)
+    store = {'pick_tool.tool': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
+    assert store['pick_tool.tool']['changed'] == {'kind': 'improved',
+                                                 'at': int(NOW - 2 * 86400)}
+    longer = tmp_path / 'longer'
+    (longer / 'src' / 'pick_tool').mkdir(parents=True)
+    _write_pyproject(longer, 'pick-tool')
+    subprocess.run(['git', 'init', '-q'], cwd=str(longer), check=True)
+    _commit(longer, 'add', [('w', 'src/pick_tool/tool.py', 'def a():\n    pass\n')],
+            NOW - 12 * 86400)
+    _commit(longer, 'first code', [('w', 'src/pick_tool/tool.py',
+                                    'def a():\n    return 3\n')], NOW - 8 * 86400)
+    _commit(longer, 'match', [('w', 'src/pick_tool/tool.py',
+                               'def a():\n    return 9\n')], NOW - 4 * 86400)
+    store = {'pick_tool.tool': {'origin': 'extension'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates2.json')
+    # both matching and longer have the installed hash; the older born (longer history) wins
+    assert store['pick_tool.tool']['changed'] == {'kind': 'improved',
+                                                 'at': int(NOW - 4 * 86400)}
+
+
+def test_null_ledger_row_is_refilled_only_after_a_day(tmp_path, monkeypatch):
+    """A null row is retried at most daily; once history appears, the same hash gets dates."""
+    file = tmp_path / 'plain' / 'pkg' / 'tool.py'
+    file.parent.mkdir(parents=True)
+    file.write_text('def a():\n    pass\n', encoding='utf-8')
+    _fake_paths({'pkg.plain': file}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+    store = {'pkg.plain': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    assert 'changed' not in store['pkg.plain']
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.plain']
+    assert row['born'] is None and row['changed'] is None
+    plain = tmp_path / 'plain'
+    subprocess.run(['git', 'init', '-q'], cwd=str(plain), check=True)
+    born = NOW - 2 * 86400
+    _commit(plain, 'add', [('w', 'pkg/tool.py', 'def a():\n    pass\n')], born)
+    store = {'pkg.plain': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW + 3600, ledger_path=ledger)
+    assert 'changed' not in store['pkg.plain']
+    store = {'pkg.plain': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW + 86401, ledger_path=ledger)
+    assert store['pkg.plain']['changed'] == {'kind': 'new', 'at': int(born)}
+    row = json.loads(ledger.read_text(encoding='utf-8'))['pkg.plain']
+    assert row['born'] == int(born) and row['changed'] is None and 'looked' not in row
+
+
+def _isolate_sibling_core(tmp_path, monkeypatch):
+    core = tmp_path / 'core'
+    core.mkdir()
+    monkeypatch.setattr('clacoto_tools.path.clacoto_path_root', lambda: core)
+    monkeypatch.setattr('clacoto_tools.config_.config_root.config_root_main_root',
+                        lambda root: core)
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        lambda *args, **kwargs: '')
+    monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots',
+                        lambda: [])
+    monkeypatch.setattr('clacoto.project.project_registry.project_registry_list',
+                        lambda: [])
+    return core
+
+
+def _write_pyproject(folder, name):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'pyproject.toml').write_text(
+        f'[project]\nname = "{name}"\nversion = "0.1.0"\n', encoding='utf-8')
+
+
 def _repo(tmp_path):
     repo = tmp_path / 'repo'
     (repo / 'src').mkdir(parents=True)

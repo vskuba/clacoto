@@ -71,6 +71,8 @@ TOOL_STATS_CHANGES_LEDGER_ENV = 'TOOL_STATS_CHANGES_LEDGER'
 TOOL_STATS_CHANGES_HISTORY_VERSIONS = 60
 # A change within one day of birth still reads as `new` (the tool was being born, not matured).
 TOOL_STATS_CHANGES_NEW_DAY = 86400
+# A row with both dates null is retried at most this often, so history found later can fill it.
+TOOL_STATS_CHANGES_NULL_RETRY = 86400
 
 
 def tool_stats_changes_ledger_path(path=None) -> Path:
@@ -125,7 +127,8 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
                 resolved[key] = found
             continue
         by_package = _changes_package_file(key, cwds.get(key) or '')
-        if by_package is not None and by_package.exists():
+        if by_package is not None and by_package.exists() \
+                and (by_package.is_file() or str(key).endswith('_')):
             window_resolved[key] = by_package
             resolved[key] = by_package
             continue
@@ -224,8 +227,12 @@ def _changes_ledger_read(target: Path) -> dict:
         digest = row.get('hash')
         if not isinstance(digest, str) or not digest:
             continue
-        out[key] = {'hash': digest, 'born': _changes_epoch(row.get('born')),
-                    'changed': _changes_epoch(row.get('changed'))}
+        normalized = {'hash': digest, 'born': _changes_epoch(row.get('born')),
+                      'changed': _changes_epoch(row.get('changed'))}
+        looked = _changes_epoch(row.get('looked'))
+        if looked is not None:
+            normalized['looked'] = looked
+        out[key] = normalized
     return out
 
 
@@ -250,18 +257,25 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
             continue
         row = ledger.get(key)
         if row is not None and row.get('hash') == digest:
+            if row.get('born') is None and row.get('changed') is None:
+                looked = _changes_epoch(row.get('looked'))
+                if looked is None or now - looked >= TOOL_STATS_CHANGES_NULL_RETRY:
+                    need[key] = 'refill'
             continue
         if row is None:
             moved = _changes_moved_row(ledger, key, digest, active_keys)
             if moved is not None:
-                decisions[key] = {'hash': digest, 'born': moved.get('born'),
-                                  'changed': moved.get('changed')}
+                decision = {'hash': digest, 'born': moved.get('born'),
+                            'changed': moved.get('changed')}
+                if _changes_epoch(moved.get('looked')) is not None:
+                    decision['looked'] = moved.get('looked')
+                decisions[key] = decision
             else:
                 need[key] = 'new'
         else:
             need[key] = 'changed'
     if need:
-        history = _changes_history_dates(need, resolved, ctx)
+        history = _changes_history_dates(need, resolved, hashes, ctx)
         for key, kind in need.items():
             digest = hashes[key]
             row = ledger.get(key)
@@ -271,7 +285,19 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 changed = dates.get('changed')
                 if not first_run and born is None:
                     born = now
-                decisions[key] = {'hash': digest, 'born': born, 'changed': changed}
+                decision = {'hash': digest, 'born': born, 'changed': changed}
+                if born is None and changed is None:
+                    decision['looked'] = now
+                decisions[key] = decision
+            elif kind == 'refill':
+                born = dates.get('born')
+                changed = dates.get('changed')
+                decision = {'hash': digest,
+                            'born': born if born is not None else row.get('born'),
+                            'changed': changed if changed is not None else row.get('changed')}
+                if decision['born'] is None and decision['changed'] is None:
+                    decision['looked'] = now
+                decisions[key] = decision
             else:
                 changed = dates.get('changed')
                 if changed is None:
@@ -281,6 +307,9 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
     for key, row in decisions.items():
         new_row = {'hash': row['hash'], 'born': _changes_epoch(row.get('born')),
                    'changed': _changes_epoch(row.get('changed'))}
+        looked = _changes_epoch(row.get('looked'))
+        if looked is not None:
+            new_row['looked'] = looked
         if ledger.get(key) != new_row:
             ledger[key] = new_row
             dirty = True
@@ -304,65 +333,116 @@ def _changes_moved_row(ledger: dict, key: str, digest: str, active_keys: set):
     return pool[0][1]
 
 
-def _changes_history_dates(need: dict, resolved: dict, ctx: dict) -> dict:
+def _changes_history_dates(need: dict, resolved: dict, hashes: dict, ctx: dict) -> dict:
     """{key: {born, changed}} from full, non-shallow git history for the tools that need it."""
-    places: dict = {}
+    candidates: dict = {}
+    all_places: dict = {}
     for key in need:
         path = resolved.get(key)
         if path is None:
             continue
-        place = _changes_history_place(key, path, ctx)
-        if place is None:
+        places = _changes_history_places(key, path, ctx)
+        if not places:
             continue
-        repo, rel, is_folder = place
-        places.setdefault((str(repo), rel, bool(is_folder)), []).append(key)
-    if not places:
+        matched = [place for place in places
+                   if _changes_place_matches_hash(key, hashes.get(key), place)]
+        candidates[key] = matched or places
+        all_places[key] = places
+    if not candidates:
         return {}
+    # History is needed for every place, not only the hash-matched ones: a hash match with no
+    # commits (an untracked venv copy) must not starve a real checkout whose code moved on.
     by_repo: dict = {}
-    for (repo, rel, is_folder), keys in places.items():
-        by_repo.setdefault(repo, []).append((rel, is_folder, keys))
-    out: dict = {}
+    for places in all_places.values():
+        for place in places:
+            repo, rel, folder = place
+            by_repo.setdefault(repo, []).append((rel, folder))
+    histories: dict = {}
     for repo, targets in by_repo.items():
-        wanted = [(rel, is_folder) for rel, is_folder, _keys in targets]
+        wanted = list(dict.fromkeys(targets))
         found = _changes_repo_history(Path(repo), wanted, ctx)
-        for rel, is_folder, keys in targets:
-            dates = found.get((rel, is_folder))
+        for rel, folder in wanted:
+            dates = found.get((rel, folder))
+            if dates is not None:
+                histories[(repo, rel, folder)] = dates
+    out: dict = {}
+    for key in candidates:
+        pool = [place for place in candidates[key]
+                if histories.get(place) and histories[place].get('depth')] or \
+            [place for place in all_places[key]
+             if histories.get(place) and histories[place].get('depth')] or all_places[key]
+        best = None
+        best_score = None
+        for place in pool:
+            dates = histories.get(place)
             if dates is None:
                 continue
-            for key in keys:
-                out[key] = dates
+            born = dates.get('born')
+            depth = dates.get('depth') or 0
+            score = (depth, -(born if born is not None else 10 ** 18))
+            if best_score is None or score > best_score:
+                best_score = score
+                best = {'born': born, 'changed': dates.get('changed')}
+        if best is not None:
+            out[key] = best
     return out
 
 
-def _changes_history_place(key: str, path: Path, ctx: dict):
-    """(repo, relative path, folder?) of a full non-shallow checkout that knows this file.
+def _changes_history_places(key: str, path: Path, ctx: dict) -> list:
+    """All full non-shallow checkout places `(repo, rel, folder)` that could own this tool.
 
-    The file's own checkout answers first when it is not shallow. A plugin cache copy, a
-    site-packages copy or a shallow checkout falls to the full checkouts the core knows, matched
-    by the package name in `pyproject.toml` and the path inside the package.
+    The file's own checkout answers when it is not shallow. A plugin cache copy, a
+    site-packages copy or a shallow checkout falls to full checkouts matched by the package
+    name in `pyproject.toml` and the path inside the package. Several checkouts may declare the
+    same package; the caller prefers one whose file matches the installed code hash, then the
+    longer history.
     """
     folder = bool(str(key).endswith('_'))
     target = path if path.is_dir() or not folder else path.parent
+    places: list = []
+    seen = set()
+
+    def add(repo, rel: str) -> None:
+        if repo is None or not _changes_history_usable(repo, ctx):
+            return
+        place = (str(repo), rel, folder)
+        if place not in seen:
+            seen.add(place)
+            places.append(place)
+
     direct = _changes_repo_root(target.parent)
-    if direct is not None and _changes_history_usable(direct, ctx):
+    if direct is not None:
         rel = os.path.relpath(str(target), str(direct)).replace(os.sep, '/')
-        return direct, rel, folder
+        add(direct, rel)
     actual = _changes_package_identity(path, target, key)
+    if actual is None:
+        return places
     for root in _changes_candidate_roots(path, ctx):
         if not root.is_dir():
             continue
         for py_dir, name in _changes_candidate_pyprojects(root, ctx):
-            if actual is None or name != actual[0]:
+            if name != actual[0]:
                 continue
             for cand in _changes_candidate_paths(py_dir, actual, target):
                 if not cand.exists():
                     continue
                 repo = _changes_repo_root(cand.parent if cand.is_file() else cand)
-                if repo is None or not _changes_history_usable(repo, ctx):
+                if repo is None:
                     continue
                 rel = os.path.relpath(str(cand), str(repo)).replace(os.sep, '/')
-                return repo, rel, folder
-    return None
+                add(repo, rel)
+    return places
+
+
+def _changes_place_matches_hash(key: str, digest, place) -> bool:
+    """Whether the candidate checkout's file has the same code fingerprint as installed."""
+    if not digest:
+        return False
+    repo, rel, _folder = place
+    try:
+        return _changes_tool_hash(key, Path(repo) / rel) == digest
+    except OSError:
+        return False
 
 
 def _changes_history_usable(repo: Path, ctx: dict) -> bool:
@@ -377,8 +457,18 @@ def _changes_history_usable(repo: Path, ctx: dict) -> bool:
     return usable
 
 
+def _changes_candidate_dir(path: Path) -> bool:
+    """A bounded sibling-directory candidate: a real folder, not hidden, not a worktree."""
+    try:
+        return (path.is_dir() and not path.is_symlink() and not path.name.startswith('.')
+                and not (path / '.git').is_file())
+    except OSError:
+        return False
+
+
 def _changes_candidate_roots(path: Path, ctx: dict) -> list:
-    """Full-checkout roots the core knows: universal setting, dependents, marketplaces, projects."""
+    """Full-checkout roots the core knows: universal setting, dependents, marketplaces, projects,
+    plus the core checkout's siblings and their direct children, bounded to those two levels."""
     if ctx['checkouts'] is None:
         roots = []
         seen = set()
@@ -391,15 +481,18 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
                 key = str(root)
             except (OSError, TypeError, ValueError):
                 return
-            if key not in seen and root.is_dir():
+            if (key not in seen and root.is_dir() and not root.is_symlink()
+                    and not (root / '.git').is_file()):
                 seen.add(key)
                 roots.append(root)
 
+        universal_value = ''
         try:
             from clacoto.tool_.tool_loop_universal import (  # noqa: PLC0415 — optional seam
                 UNIVERSAL_CHECKOUT_SETTING)
             from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415
-            add(config_setting_get(UNIVERSAL_CHECKOUT_SETTING, default=''))
+            universal_value = str(config_setting_get(UNIVERSAL_CHECKOUT_SETTING, default='') or '')
+            add(universal_value)
         except Exception:  # noqa: BLE001 — missing settings never cost history already known
             pass
         try:
@@ -430,6 +523,41 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
                     add(source.get('path'))
                 add(data.get('installLocation'))
                 add(home / 'plugins' / 'marketplaces' / str(market))
+        core_root = None
+        try:
+            from clacoto_tools.path import clacoto_path_root  # noqa: PLC0415 — layer root seam
+            from clacoto_tools.config_.config_root import (  # noqa: PLC0415 — worktree -> main
+                config_root_main_root)
+            core_root = Path(config_root_main_root(
+                Path(universal_value).expanduser() if universal_value
+                and Path(universal_value).expanduser().is_dir() else Path(clacoto_path_root())))
+        except Exception:  # noqa: BLE001 — the sibling scan is a best-effort extra
+            core_root = None
+        if core_root is not None and core_root.is_dir() \
+                and 'site-packages' not in core_root.parts \
+                and 'dist-packages' not in core_root.parts:
+            parent = core_root.parent
+            try:
+                core_clean = core_root.resolve()
+                children = sorted(parent.iterdir())
+            except OSError:
+                children = []
+            for child in children:
+                if not _changes_candidate_dir(child):
+                    continue
+                try:
+                    if child.resolve() == core_clean:
+                        continue
+                except OSError:
+                    continue
+                add(child)
+                try:
+                    grandchildren = sorted(child.iterdir())
+                except OSError:
+                    grandchildren = []
+                for grand in grandchildren:
+                    if _changes_candidate_dir(grand):
+                        add(grand)
         ctx['checkouts'] = roots
     roots = list(ctx['checkouts'])
     parts = list(path.parts)
@@ -444,37 +572,22 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
 
 
 def _changes_candidate_pyprojects(root: Path, ctx: dict) -> list:
-    """[(package root, normalized pyproject name)] inside one candidate checkout."""
+    """[(package root, normalized pyproject name)] for one candidate root; each read once."""
     key = str(root)
     if key in ctx['pyprojects']:
         return ctx['pyprojects'][key]
     found = []
-    candidates = [root / 'pyproject.toml']
-    try:
-        for one in sorted(root.iterdir()):
-            if one.is_dir() and not one.name.startswith('.'):
-                candidates.append(one / 'pyproject.toml')
-                if one.name in ('src', 'tests', 'node_modules'):
-                    continue
-                for inner in sorted(one.iterdir()):
-                    if inner.is_dir() and not inner.name.startswith('.'):
-                        candidates.append(inner / 'pyproject.toml')
-    except OSError:
-        pass
-    seen = set()
-    for pyproject in candidates:
-        if pyproject in seen or not pyproject.is_file():
-            continue
-        seen.add(pyproject)
+    pyproject = root / 'pyproject.toml'
+    if pyproject.is_file():
         try:
             import tomllib  # noqa: PLC0415 — stdlib on the supported interpreters
             data = tomllib.loads(pyproject.read_text(encoding='utf-8'))
         except (OSError, ValueError, ImportError):
-            continue
+            data = {}
         project = data.get('project') if isinstance(data, dict) else None
         name = str(project.get('name') or '') if isinstance(project, dict) else ''
         if name:
-            found.append((pyproject.parent, _changes_name_key(name)))
+            found.append((root, _changes_name_key(name)))
     ctx['pyprojects'][key] = found
     return found
 
@@ -535,6 +648,34 @@ def _changes_candidate_paths(py_dir: Path, actual, target: Path) -> list:
     return [py_dir / top / rest, py_dir / 'src' / top / rest]
 
 
+_CHANGES_FILE_HASH_CACHE: dict = {}
+
+
+def _changes_file_hash(file: Path) -> str:
+    """One installed file's fingerprint, cached by (path, mtime, size) so repeat runs only stat."""
+    try:
+        stat = file.stat()
+    except OSError:
+        stat = None
+    cache_key = None
+    if stat is not None:
+        cache_key = (str(file), stat.st_mtime_ns, stat.st_size)
+        hit = _CHANGES_FILE_HASH_CACHE.get(cache_key)
+        if hit is not None:
+            return hit
+    try:
+        raw = file.read_bytes()
+    except OSError:
+        return ''
+    digest = _changes_python_hash_bytes(raw) if file.suffix == '.py' \
+        else hashlib.sha256(raw).hexdigest()
+    if cache_key is not None:
+        if len(_CHANGES_FILE_HASH_CACHE) > 20000:
+            _CHANGES_FILE_HASH_CACHE.clear()
+        _CHANGES_FILE_HASH_CACHE[cache_key] = digest
+    return digest
+
+
 def _changes_tool_hash(key: str, path: Path) -> str:
     """Code fingerprint: AST for a Python file, sorted .py files for a folder tool, bytes else."""
     if str(key).endswith('_'):
@@ -542,10 +683,7 @@ def _changes_tool_hash(key: str, path: Path) -> str:
         return _changes_folder_hash(folder)
     if path.is_dir():
         return _changes_folder_hash(path)
-    raw = path.read_bytes()
-    if path.suffix == '.py':
-        return _changes_python_hash_bytes(raw)
-    return hashlib.sha256(raw).hexdigest()
+    return _changes_file_hash(path)
 
 
 def _changes_folder_hash(folder: Path) -> str:
@@ -560,11 +698,7 @@ def _changes_folder_hash(folder: Path) -> str:
         rel = file.relative_to(folder).as_posix()
         if _changes_is_test(rel):
             continue
-        try:
-            digest = _changes_python_hash_bytes(file.read_bytes())
-        except OSError:
-            digest = ''
-        rows.append(f'{rel}\0{digest}')
+        rows.append(f'{rel}\0{_changes_file_hash(file)}')
     return hashlib.sha256('\n'.join(rows).encode('utf-8')).hexdigest()
 
 
@@ -577,8 +711,14 @@ def _changes_is_test(rel: str) -> bool:
     return name.endswith('_test.py') or name.startswith('test_')
 
 
+_CHANGES_PY_HASH_CACHE: dict = {}
+
+
 def _changes_python_hash_bytes(raw: bytes) -> str:
     """SHA-256 of the Python AST with docstrings and all source positions removed."""
+    hit = _CHANGES_PY_HASH_CACHE.get(raw)
+    if hit is not None:
+        return hit
     try:
         lines = raw.splitlines(keepends=True)
         encoding = tokenize.detect_encoding(iter(lines).__next__)[0]
@@ -586,9 +726,13 @@ def _changes_python_hash_bytes(raw: bytes) -> str:
         tree = ast.parse(text)
         _changes_strip_docstrings(tree)
         dumped = ast.dump(tree, annotate_fields=True, include_attributes=False)
-        return hashlib.sha256(dumped.encode('utf-8')).hexdigest()
+        digest = hashlib.sha256(dumped.encode('utf-8')).hexdigest()
     except (SyntaxError, IndentationError, ValueError, UnicodeError):
-        return hashlib.sha256(raw).hexdigest()
+        digest = hashlib.sha256(raw).hexdigest()
+    if len(_CHANGES_PY_HASH_CACHE) > 10000:
+        _CHANGES_PY_HASH_CACHE.clear()
+    _CHANGES_PY_HASH_CACHE[raw] = digest
+    return digest
 
 
 def _changes_strip_docstrings(tree) -> None:
@@ -700,37 +844,43 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
         folder_rows[rel] = rows
     blobs = _changes_git_blobs(repo, specs)
     out_dates: dict = {}
+    # Versions are newest-first: fingerprint lazily and stop at the first difference, so a
+    # file that changed often costs two hashes, not the whole capped history.
     for rel, rows in file_rows.items():
-        fps = []
-        for _at, spec in rows:
+        changed = None
+        prev_fp = None
+        prev_at = None
+        for at, spec in rows:
             content = blobs.get(spec)
             if content is None:
-                fps.append(None)
-            elif Path(rel).suffix == '.py':
-                fps.append(_changes_python_hash_bytes(content))
+                continue
+            if Path(rel).suffix == '.py':
+                fp = _changes_python_hash_bytes(content)
             else:
-                fps.append(hashlib.sha256(content).hexdigest())
-        changed = None
-        for i in range(len(rows) - 1):
-            if fps[i] is not None and fps[i + 1] is not None and fps[i] != fps[i + 1]:
-                changed = rows[i][0]
+                fp = hashlib.sha256(content).hexdigest()
+            if prev_fp is not None and prev_fp != fp:
+                changed = prev_at
                 break
-        out_dates[(rel, False)] = {'born': detail['oldest_files'].get(rel), 'changed': changed}
+            prev_fp, prev_at = fp, at
+        out_dates[(rel, False)] = {'born': detail['oldest_files'].get(rel), 'changed': changed,
+                                    'depth': len(rows)}
     for rel, rows in folder_rows.items():
-        fps = []
-        for _at, file_specs in rows:
+        changed = None
+        prev_fp = None
+        prev_at = None
+        for at, file_specs in rows:
             parts = []
             for sub, spec in file_specs:
                 content = blobs.get(spec)
                 digest = _changes_python_hash_bytes(content) if content is not None else ''
                 parts.append(f'{sub}\0{digest}')
-            fps.append(hashlib.sha256('\n'.join(parts).encode('utf-8')).hexdigest())
-        changed = None
-        for i in range(len(rows) - 1):
-            if fps[i] != fps[i + 1]:
-                changed = rows[i][0]
+            fp = hashlib.sha256('\n'.join(parts).encode('utf-8')).hexdigest()
+            if prev_fp is not None and prev_fp != fp:
+                changed = prev_at
                 break
-        out_dates[(rel, True)] = {'born': detail['oldest_folders'].get(rel), 'changed': changed}
+            prev_fp, prev_at = fp, at
+        out_dates[(rel, True)] = {'born': detail['oldest_folders'].get(rel), 'changed': changed,
+                                   'depth': len(rows)}
     return out_dates
 
 
@@ -964,14 +1114,18 @@ def _changes_module_file(key: str, cwd: str = ''):
                 pass
             roots.append(str(package))     # a project tool lives in its own package first
     roots.append(None)                 # then the layer checkout and the plugin floors
+    folder_key = str(key).endswith('_')
     for core in roots:
         for cand in ([key, key.rsplit('.', 1)[0]] if '.' in key else [key]):
             try:
                 hit = clacoto_path_module_path(cand, core)
             except Exception:                    # noqa: BLE001 — resolution is context, never fatal
                 hit = None
-            if hit is not None:
-                return Path(str(hit))
+            if hit is None:
+                continue
+            path = Path(str(hit))
+            if folder_key or not path.is_dir():
+                return path
     return None
 
 
