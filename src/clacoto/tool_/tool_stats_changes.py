@@ -211,6 +211,21 @@ def _changes_epoch(value):
         return None
 
 
+def _changes_core_version() -> str:
+    """The running core release: distribution metadata, else the plugin manifest; '' if neither."""
+    try:
+        from importlib import metadata  # noqa: PLC0415 — stdlib
+        return str(metadata.version('clacoto') or '')
+    except Exception:  # noqa: BLE001 — a source checkout may have no distribution row
+        pass
+    try:
+        from clacoto.clacoto.clacoto_hook_widgets import (  # noqa: PLC0415 — optional seam
+            clacoto_hook_widgets_layer_version)
+        return str(clacoto_hook_widgets_layer_version() or '')
+    except Exception:  # noqa: BLE001 — a version is optional
+        return ''
+
+
 def _changes_ledger_read(target: Path) -> dict:
     """The ledger mapping `{address: {hash, born, changed}}`; absent or broken reads as `{}`."""
     if not target.is_file():
@@ -233,6 +248,9 @@ def _changes_ledger_read(target: Path) -> dict:
         looked = _changes_epoch(row.get('looked'))
         if looked is not None:
             normalized['looked'] = looked
+        core = row.get('core')
+        if isinstance(core, str) and core:
+            normalized['core'] = core
         out[key] = normalized
     return out
 
@@ -252,6 +270,7 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
     dirty = False
     need: dict = {}
     decisions: dict = {}
+    core_version = _changes_core_version()
     for key in resolved:
         digest = hashes.get(key)
         if not digest:
@@ -260,7 +279,9 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
         if row is not None and row.get('hash') == digest:
             if row.get('born') is None and row.get('changed') is None:
                 looked = _changes_epoch(row.get('looked'))
-                if looked is None or now - looked >= TOOL_STATS_CHANGES_NULL_RETRY:
+                version_changed = str(row.get('core') or '') != core_version
+                if version_changed or looked is None \
+                        or now - looked >= TOOL_STATS_CHANGES_NULL_RETRY:
                     need[key] = 'refill'
             continue
         if row is None:
@@ -270,6 +291,9 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                             'changed': moved.get('changed')}
                 if _changes_epoch(moved.get('looked')) is not None:
                     decision['looked'] = moved.get('looked')
+                if moved.get('core') and decision['born'] is None \
+                        and decision['changed'] is None:
+                    decision['core'] = moved.get('core')
                 decisions[key] = decision
             else:
                 need[key] = 'new'
@@ -289,6 +313,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                 decision = {'hash': digest, 'born': born, 'changed': changed}
                 if born is None and changed is None:
                     decision['looked'] = now
+                    if core_version:
+                        decision['core'] = core_version
                 decisions[key] = decision
             elif kind == 'refill':
                 born = dates.get('born')
@@ -298,6 +324,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                             'changed': changed if changed is not None else row.get('changed')}
                 if decision['born'] is None and decision['changed'] is None:
                     decision['looked'] = now
+                    if core_version:
+                        decision['core'] = core_version
                 decisions[key] = decision
             else:
                 changed = dates.get('changed')
@@ -311,6 +339,9 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
         looked = _changes_epoch(row.get('looked'))
         if looked is not None:
             new_row['looked'] = looked
+        core = row.get('core')
+        if core and new_row['born'] is None and new_row['changed'] is None:
+            new_row['core'] = str(core)
         if ledger.get(key) != new_row:
             ledger[key] = new_row
             dirty = True
