@@ -810,6 +810,23 @@ def test_registered_project_tool_is_unchanged_and_its_siblings_are_not_scanned(t
     assert 'changed' not in other and 'git' not in other
 
 
+def test_installed_core_resolves_a_legacy_run_key_to_its_package_file(tmp_path, monkeypatch):
+    """A journal key with the package prefix stripped (and the nested core package) still
+    resolves under an installed wheel's core package, so its dates and repo can be filled."""
+    import sys as _sys
+    import types as _types
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    site = tmp_path / 'venv' / 'lib' / 'python3.14' / 'site-packages'
+    package = site / 'clacoto'
+    legacy = package / 'clacoto' / 'clacoto_journal.py'
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text('def a():\n    pass\n', encoding='utf-8')
+    package.joinpath('__init__.py').write_text('', encoding='utf-8')
+    monkeypatch.setitem(_sys.modules, 'clacoto',
+                        _types.SimpleNamespace(__file__=str(package / '__init__.py')))
+    assert changes_mod._changes_module_file('clacoto.clacoto_journal', '') == legacy
+
+
 def test_universal_setting_children_are_candidate_roots(tmp_path, monkeypatch):
     """The direct children of a known checkout itself are candidate roots for a subfolder package."""
     root = tmp_path / 'layout'

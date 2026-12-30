@@ -1266,6 +1266,53 @@ def _changes_module_file(key: str, cwd: str = ''):
             path = Path(str(hit))
             if folder_key or not path.is_dir():
                 return path
+    return _changes_installed_module_file(key, folder_key)
+
+
+def _changes_installed_module_file(key: str, folder_key: bool):
+    """Resolve a run key under the installed core or tools package without importing it.
+
+    Journal keys lost one package prefix (`clacoto.` or `clacoto_tools.`), and the installed
+    core has a nested `clacoto` subpackage; try the key as given and with each package prefix
+    under the installed package root, following the same `.py` / package-folder rules.
+    """
+    candidates = []
+    for module in (key, 'clacoto.' + key, 'clacoto_tools.' + key):
+        if module and module not in candidates:
+            candidates.append(module)
+    roots = []
+    try:
+        import clacoto as core_pkg  # noqa: PLC0415 — its file names the installed core root
+        core_file = getattr(core_pkg, '__file__', None)
+        if core_file:
+            roots.append(('clacoto', Path(core_file).resolve().parent))
+    except Exception:                    # noqa: BLE001 — no installed core, no fallback
+        pass
+    try:
+        import clacoto_tools.path as tools_path  # noqa: PLC0415 — the installed universal package
+        tools_file = getattr(tools_path, '__file__', None)
+        if tools_file:
+            roots.append(('clacoto_tools', Path(tools_file).resolve().parent))
+    except Exception:                    # noqa: BLE001 — no installed tools, no fallback
+        pass
+    for module in candidates:
+        parts = [part for part in str(module).split('.') if part]
+        if not parts:
+            continue
+        for prefix, root in roots:
+            if parts[0] == prefix:
+                rel = parts[1:]
+            elif prefix == 'clacoto':
+                rel = parts
+            else:
+                continue
+            if not rel:
+                continue
+            target = root.joinpath(*rel)
+            if target.with_suffix('.py').is_file():
+                return target.with_suffix('.py')
+            if folder_key and target.is_dir() and (target / '__init__.py').is_file():
+                return target
     return None
 
 
