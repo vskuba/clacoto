@@ -156,11 +156,12 @@ def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
                                 report=_report(events, inventory))
     state = tool_usage_decisions_state_load(state_file)
     assert [d['id'] for d in _report(events, inventory, state=state)['ready_to_close']] == [improve['id']]
-    # A post-settle run resolves the absence claim entirely: the row disappears (not active,
-    # not ready) — the settlement stays in the state file and `done` still closes it by id.
+    # A post-settle run resolves the absence claim entirely: the row is not active and
+    # not ready, it stands among the finished ones — the settlement stays in the state file and `done` still closes it by id.
     ran = events + [_run(NOW + DAY, 'demo_.demo_hello', 0)]
     resolved = _report(ran, inventory, state=state, now=NOW + 2 * DAY)
     assert all(d['id'] != improve['id'] for d in resolved['decisions'] + resolved['ready_to_close'])
+    assert [(d['id'], d['answer']) for d in resolved['settled']] == [(improve['id'], 'accept')]
     assert tool_usage_decisions_decide(improve['id'], 'done', path=state_file, report=resolved)['ok']
     # Fresh shows with no run since the settle re-open it once they reach the threshold; one or
     # two shows are still a note (the absence claim is rebuilt from post-settle evidence only).

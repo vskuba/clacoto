@@ -2881,7 +2881,8 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
 def _answered_rows(state: dict | None, decisions: list, projects: set | None) -> list:
     """The answered rows the journal no longer yields, taken from what was saved with the answer.
 
-    A row that is still derived (alone or as a member of a joined one) wins over its saved copy;
+    A row that is still derived (alone or as a member of a joined one) wins over its saved copy.
+    An accepted row nothing speaks of any more waits for no work: it stands among the finished ones;
     a project report takes only the rows whose evidence named one of its projects.
     """
     listed = ('new', 'ready_to_close', 'accepted', 'done', 'rejected', 'archived', 'hidden')
@@ -2899,9 +2900,8 @@ def _answered_rows(state: dict | None, decisions: list, projects: set | None) ->
         if projects is not None and not set(saved.get('project_names') or []) & set(projects):
             continue
         stamp = float(entry.get('ts') or 0)
-        waits = 'accepted' if saved.get('kind') == TOOL_USAGE_DECISION_CREATE else 'ready_to_close'
         rows.append({**copy.deepcopy(saved), 'id': did, 'answer': action,
-                     'status': {'done': 'done', 'reject': 'rejected'}.get(action, waits),
+                     'status': 'rejected' if action == 'reject' else 'done',
                      'settled_t': stamp, 'settled': _day(stamp),
                      'settle_note': str(entry.get('note') or '')})
     return rows
