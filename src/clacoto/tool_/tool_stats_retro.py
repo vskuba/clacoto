@@ -490,10 +490,11 @@ def _retro_scope_report(report: dict, project: str) -> dict:
     ready = keep(report.get('ready_to_close') or [])
     settled = keep(report.get('settled') or [])
     archived = keep(report.get('archived') or [])
+    rejected = keep(report.get('rejected') or [])
     counts = _report_counts(active, ready, settled, archived,
                             found=int((report.get('counts') or {}).get('found') or 0))
     return {**report, 'decisions': active, 'ready_to_close': ready, 'settled': settled,
-            'archived': archived, 'counts': counts}
+            'archived': archived, 'rejected': rejected, 'counts': counts}
 
 
 def _retro_hide_text(text: str) -> str:
@@ -523,7 +524,7 @@ def _retro_hide_report(report: dict) -> dict:
     """Mask every free-text field of a decisions report before it rides the shareable model."""
     if not isinstance(report, dict):
         return report
-    for key in ('decisions', 'ready_to_close', 'settled', 'archived'):
+    for key in ('decisions', 'ready_to_close', 'settled', 'archived', 'rejected'):
         for row in report.get(key) or []:
             if not isinstance(row, dict):
                 continue
@@ -612,7 +613,7 @@ def _retro_drop_universal(report: dict) -> dict:
     def is_universal(d):
         return (d.get('suggest') or {}).get('scope') == 'universal'
     ids = set()
-    for key in ('decisions', 'ready_to_close', 'settled', 'archived'):
+    for key in ('decisions', 'ready_to_close', 'settled', 'archived', 'rejected'):
         rows = report.get(key) or []
         kept = []
         for row in rows:

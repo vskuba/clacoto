@@ -20,6 +20,22 @@ NOW = 1_900_000_000
 DAY = 86400
 
 
+def test_an_answered_row_outlives_the_searches_behind_it(tmp_path):
+    """Accepted and rejected rows are kept with their answer; without any event left they still stand in the report."""
+    state_file = str(tmp_path / 'decisions.json')
+    report = _report(_weak_pair())
+    row = report['decisions'][0]
+    for action, listed in (('reject', 'rejected'), ('done', 'settled')):
+        assert tool_usage_decisions_decide(row['id'], action, path=state_file, report=report, now=NOW)['ok']
+        state = tool_usage_decisions_state_load(state_file)
+        assert [d['id'] for d in _report(_weak_pair(), state=state)[listed]] == [row['id']]
+        empty = _report([], state=state, now=NOW + 100 * DAY)
+        kept = empty[listed]
+        assert [(d['id'], d['title'], d['answer'], d['settled_t']) for d in kept] == [
+            (row['id'], row['title'], action, float(int(NOW)))]
+        assert all(d['id'] != row['id'] for d in empty['decisions'])
+
+
 def test_decision_carries_its_project_names_and_settled_day():
     """A decision names the projects its evidence came from (not just a count), and a settled
     decision carries the day it was settled."""

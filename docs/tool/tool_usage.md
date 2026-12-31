@@ -47,7 +47,8 @@ aggregates the machine journal and `--roots` restricts to cwds under the given f
 shows every missing-tool cluster, `--jaccard` sets the grouping threshold (default 0.6).
 `--decisions` prints the full create/improve/fix/remove report, `--json` the versioned whole
 report. `--decide ID ACTION` settles a decision (`accept`, `reject`, `later`, `done`) and
-`--note` keeps a note with it. `--apply ID` applies a memory improve-description proposal:
+`--note` keeps a note with it. An answered row stays in the report with its answer, even after
+the journal forgets the searches behind it, so a repeated need shows what was decided. `--apply ID` applies a memory improve-description proposal:
 it edits the tool's `Search:` line and runs the probe check. `--with-synthetic` includes bench and
 card searches; `--remove-days` sets the never-shown-never-run window (default 60); `--weights`
 overrides the weight formula knobs (`half_life`, `project_bonus`, `minutes_weight`).
@@ -225,14 +226,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          6f6ddcc4
+page          1c07a616
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
 tool_usage    bc47ebaf
 tool_usage_bash 4716a746
-tool_usage_decisions b93e3398
+tool_usage_decisions 46538260
 tool_usage_decisions_store 8c40456b  unverified
 tool_usage_journal 78a323a4
 tool_usage_memory 27d81072

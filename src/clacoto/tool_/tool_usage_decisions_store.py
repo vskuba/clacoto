@@ -86,7 +86,8 @@ def tool_usage_decisions_store_migrate_state(state: dict) -> dict:
             weight = 0.0
         out[key] = {'action': action, 'note': str(entry.get('note') or ''), 'ts': ts,
                     'weight': weight, 'name': str(entry.get('name') or ''),
-                    'done': bool(entry.get('done')) or action == 'done'}
+                    'done': bool(entry.get('done')) or action == 'done',
+                    **({'row': entry['row']} if isinstance(entry.get('row'), dict) else {})}
     out[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] = TOOL_USAGE_DECISIONS_STATE_SCHEMA
     return out
 

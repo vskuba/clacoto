@@ -122,6 +122,10 @@ TOOL_USAGE_DECISIONS_WEIGHTS = {'half_life': TOOL_USAGE_DECISIONS_HALF_LIFE,
 TOOL_USAGE_DECISIONS_PENDING = Path.home() / '.cache' / 'clacoto' / 'usage' / 'pending.json'
 # The settle actions: accept — the work is taken; done — the work is finished (terminal).
 TOOL_USAGE_DECISIONS_SETTLE_ACTIONS = ('accept', 'done')
+# What an answer keeps of its row: enough to draw it after the journal forgot the searches behind it.
+_ANSWER_FIELDS = ('kind', 'key', 'title', 'query', 'weight', 'occurrences', 'sessions', 'projects', 'days',
+                  'first_t', 'last_t', 'first', 'last', 'minutes', 'marks', 'evidence', 'suggest', 'nearest',
+                  'improve_tool', 'module', 'reason', 'instead', 'members', 'project_names')
 # The extension hook that contributes signals, and the family it lives in.
 TOOL_USAGE_SIGNALS_HOOK = 'usage_signals'
 # The signal kinds a plugin may contribute; `time_sink` carries `minutes`, the rest an intent.
@@ -371,17 +375,19 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
 
     Returns:
         dict: the versioned report `{version, generated, days, scope, jaccard, remove_days,
-        weights, archive_days, finds, counts, decisions, ready_to_close, settled, archived}`.
+        weights, archive_days, finds, counts, decisions, ready_to_close, settled, archived,
+        rejected}`.
         `decisions` — active rows
         (status `new`, including re-opened settled ones; rejected, hidden `later`, archived and
-        settled rows dropped), each `{id, kind, key, title, status, weight, occurrences, sessions,
+        settled rows stand elsewhere), each `{id, kind, key, title, status, weight, occurrences, sessions,
         projects, days, first_t, last_t, first, last, minutes, marks, evidence, nearest, suggest}`.
         `marks` — one `[t, project, who]` entry per piece of evidence (who: 0 the journal,
         1 a contributed signal): the stamps behind the row, so a renderer (the Retro section)
         can bucket a decision per day×project without a second grouping of its own.
         `ready_to_close` — accepted improve/fix rows quiet since their settle time (suggest
         `done`); `settled` — accepted (create awaiting its tool) and done rows. A settled row
-        carries `settled_t`/`settled`/`settle_note`; a re-opened row carries `reopened: True`
+        carries `settled_t`/`settled`/`settle_note`; `rejected` — rows the owner refused, kept so
+        that a repeated need shows its answer; a re-opened row carries `reopened: True`
         and only post-settle evidence. `archived` — active rows whose last signal is older than
         `loop.archive_days`; they leave the active list and carry `archived_t`/`archived`.
     """
@@ -477,10 +483,12 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
         # so the order of the rows does not move when that date changes.
         return now if decision['kind'] == TOOL_USAGE_DECISION_REMOVE else decision['last_t']
     rank = lambda d: (-d['weight'], _kind_order(d['kind']), -_rank_stamp(d), d['key'])  # noqa: E731
+    decisions += _answered_rows(state, decisions, projects if scope == 'project' else None)
     active = sorted((d for d in decisions if d['status'] == 'new'), key=rank)
     ready = sorted((d for d in decisions if d['status'] == 'ready_to_close'), key=rank)
     settled = sorted((d for d in decisions if d['status'] in ('accepted', 'done')), key=rank)
     archived = sorted((d for d in decisions if d['status'] == 'archived'), key=rank)
+    rejected = sorted((d for d in decisions if d['status'] == 'rejected'), key=rank)
     counts = _report_counts(active, ready, settled, archived,
                             found=sum(1 for d in decisions if d['status'] == 'found'))
     settle_log = []
@@ -512,7 +520,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                       'zero': sum(1 for e in finds if not e.get('hits'))},
             'counts': counts, 'decisions': active,
             'ready_to_close': ready, 'settled': settled, 'archived': archived,
-            'settle_log': settle_log}
+            'rejected': rejected, 'settle_log': settle_log}
 
 
 def tool_usage_decisions_complete(decision: dict, root: str = '') -> list[str]:
@@ -579,7 +587,7 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
     threshold = report.get('jaccard')
     threshold = TOOL_USAGE_DECISIONS_JACCARD if threshold is None else threshold
     rows, seen = [], set()
-    for key in ('decisions', 'ready_to_close', 'settled'):
+    for key in ('decisions', 'ready_to_close', 'settled', 'rejected'):
         for row in report.get(key) or []:
             if not isinstance(row, dict) or row.get('id') in seen:
                 continue
@@ -606,6 +614,7 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
     ready = sorted((d for d in rows if d.get('status') == 'ready_to_close'), key=rank)
     settled = sorted((d for d in rows if d.get('status') in ('accepted', 'done')), key=rank)
     archived = list(report.get('archived') or [])
+    rejected = sorted((d for d in rows if d.get('status') == 'rejected'), key=rank)
     counts = _report_counts(active, ready, settled, archived,
                             found=int((report.get('counts') or {}).get('found') or 0))
     settle_log = []
@@ -625,7 +634,8 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
                            'note': str(entry.get('note') or '')})
     settle_log.sort(key=lambda row: (-row['ts'], row['id']))
     return {**report, 'counts': counts, 'decisions': active, 'ready_to_close': ready,
-            'settled': settled, 'archived': archived, 'settle_log': settle_log}
+            'settled': settled, 'archived': archived, 'rejected': rejected,
+            'settle_log': settle_log}
 
 
 
@@ -717,7 +727,7 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
                 return None
             return {'action': 'done', 'note': note, 'ts': stamp,
                     'weight': prior.get('weight', 0), 'name': prior.get('name', ''),
-                    'done': True}
+                    'done': True, **({'row': prior['row']} if prior.get('row') else {})}
 
         saved = tool_usage_decisions_state_change(decision_id, build_done, path)
         if saved is None:
@@ -734,6 +744,13 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
         return {'action': action, 'note': note, 'ts': stamp,
                 'weight': decision['weight'], 'name': name, 'done': action == 'done'}
 
+    def build_own(prior):
+        # The row itself rides with its answer: when the journal forgets the searches behind it,
+        # the page still shows what was decided. Its other ids point at the same answer without it.
+        return {**build(prior), 'row': {key: copy.deepcopy(decision[key]) for key in _ANSWER_FIELDS
+                                        if decision.get(key) is not None}}
+
+    own = str(decision.get('id') or decision_id)
     # A joined improve row is settled as the row id, its tool-level id and every member id in
     # one locked write: a reader never sees half an answer, and an old member id resolves the
     # same row. Earlier single-member settlements remain valid; a settled member is not part of
@@ -743,7 +760,7 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
         + [str(one) for one in (decision.get('members') or [])]))
     ids = [one for one in ids if one]
     saved = tool_usage_decisions_state_change_many(
-        ids, lambda entry_id, prior: build(prior), path)
+        ids, lambda entry_id, prior: (build_own if entry_id == own else build)(prior), path)
     if isinstance(saved, dict) and 'error' in saved:
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': saved['error']}
@@ -846,7 +863,9 @@ def tool_usage_decisions_task(decision: dict) -> str:
               '  - a "Search:" line in the docstring so the intent is findable;',
               '  - public functions above private ones; the __main__ guard last;',
               f'  - verify `cct find "{decision.get("title") or name}"` returns the '
-              f'{"improved" if improve else "new"} tool.']
+              f'{"improved" if improve else "new"} tool.',
+              '', 'When the work is finished, close the proposal:',
+              f"  cct tool_.tool_usage --decide {decision['id']} done"]
     return '\n'.join(lines)
 
 
@@ -2820,6 +2839,9 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
         action = entry.get('action')
         if action == 'reject':
             decision['status'] = 'rejected'
+            decision['settled_t'] = float(entry.get('ts') or 0)
+            decision['settled'] = _day(decision['settled_t'])
+            decision['answer'] = 'reject'
         elif action == 'later':
             grown = decision['weight'] >= entry.get('weight', 0) * TOOL_USAGE_DECISIONS_LATER_GROWTH
             aged = (now - entry.get('ts', 0)
@@ -2831,6 +2853,7 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
         elif action in TOOL_USAGE_DECISIONS_SETTLE_ACTIONS:
             settle = float(entry.get('ts') or 0)
             decision['settled_t'] = settle
+            decision['answer'] = action
             decision['settled'] = _day(settle)
             decision['settle_note'] = str(entry.get('note') or '')
             fresh = _fresh_evidence(decision, events, signals, settle, now, weights,
@@ -2853,6 +2876,35 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
                     decision['status'] = 'accepted'
         else:
             decision['status'] = 'new'
+
+
+def _answered_rows(state: dict | None, decisions: list, projects: set | None) -> list:
+    """The answered rows the journal no longer yields, taken from what was saved with the answer.
+
+    A row that is still derived (alone or as a member of a joined one) wins over its saved copy;
+    a project report takes only the rows whose evidence named one of its projects.
+    """
+    listed = ('new', 'ready_to_close', 'accepted', 'done', 'rejected', 'archived', 'hidden')
+    known = set()
+    for decision in decisions:
+        if decision.get('status') in listed:
+            known.update([decision.get('id'), *(decision.get('members') or [])])
+    rows = []
+    for did, entry in (state or {}).items():
+        saved = entry.get('row') if isinstance(entry, dict) else None
+        action = entry.get('action') if isinstance(entry, dict) else ''
+        if (not isinstance(saved, dict) or action not in ('accept', 'done', 'reject')
+                or known & {did, *(saved.get('members') or [])}):
+            continue
+        if projects is not None and not set(saved.get('project_names') or []) & set(projects):
+            continue
+        stamp = float(entry.get('ts') or 0)
+        waits = 'accepted' if saved.get('kind') == TOOL_USAGE_DECISION_CREATE else 'ready_to_close'
+        rows.append({**copy.deepcopy(saved), 'id': did, 'answer': action,
+                     'status': {'done': 'done', 'reject': 'rejected'}.get(action, waits),
+                     'settled_t': stamp, 'settled': _day(stamp),
+                     'settle_note': str(entry.get('note') or '')})
+    return rows
 
 
 def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, now: float,
