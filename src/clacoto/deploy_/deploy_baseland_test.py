@@ -164,6 +164,21 @@ def test_prepare_takes_the_member_package_from_the_snapshot_not_from_the_pin(tmp
     assert _package_version(prepared['python'], 'pinnedkit') == '0.9'
 
 
+def test_an_install_that_stood_still_is_started_again_and_a_refusal_is_not(tmp_path, monkeypatch):
+    """A hung installer costs one short try, not the whole release; a real error is told at once."""
+    lock = {'source': 'requirements', 'file': str(tmp_path / 'pins.txt'), 'hash': 'abc'}
+    (tmp_path / 'pins.txt').write_text('httpx==0.28\n', encoding='utf-8')
+    monkeypatch.setattr(bl, '_baseland_which', lambda name: '/bin/uv')
+    for answers, runs, told in (([(None, 'timed out after 240 s'), (0, '')], 2, ''),
+                                ([(1, 'no such version')], 1, 'no such version')):
+        venv, waited = tmp_path / f'venv{runs}', []
+        venv.mkdir()
+        monkeypatch.setattr(bl, '_baseland_run', lambda cmd, cwd='', timeout=0, env=None, told=iter(answers):
+                            (waited.append(timeout), next(told))[1])
+        assert bl._baseland_install_pins(tmp_path, lock, tmp_path / 'cache', venv, 'python') == told
+        assert len(waited) == runs and waited == sorted(waited)
+
+
 def test_prepare_exports_uv_lock_when_no_requirements_export_is_committed(tmp_path):
     """A repo with only `uv.lock` gets its locked pins installed into the land venv."""
     uv = bl._baseland_which('uv')

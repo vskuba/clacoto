@@ -240,8 +240,9 @@ def _lock_dep_moved(base: Path, name: str, changed: set, ref: str) -> bool:
 
     A file not in the departing change did not move. For any `pyproject.toml` — the root
     manifest and a workspace member's alike — only the dependency arrays and
-    `[tool.uv.sources]` are compared (a version bump alone is not a dep change); for
-    setup.py and the requirements halves the whole text is the declaration.
+    `[tool.uv.sources]` are compared (a version bump alone is not a dep change); in the
+    requirements halves the version of a package this repository builds itself is left out,
+    for the lock takes it from the tree; anything else there, and setup.py, is compared whole.
     """
     if name not in changed:
         return False
@@ -251,7 +252,31 @@ def _lock_dep_moved(base: Path, name: str, changed: set, ref: str) -> bool:
         return True                                   # a new declaration is a change
     if name == 'pyproject.toml' or name.endswith('/pyproject.toml'):
         return _lock_pyproject_deps(now) != _lock_pyproject_deps(before)
+    if name.startswith('requirements'):
+        own = _lock_own_packages(base)
+        return _lock_requirement_rows(now, own) != _lock_requirement_rows(before, own)
     return now != before
+
+
+def _lock_own_packages(base: Path) -> set:
+    """The names of the packages the repository builds itself, from its own manifests."""
+    found = set()
+    for one in DEPLOY_LOCK_MANIFESTS:
+        if one.endswith('pyproject.toml') and (base / one).is_file():
+            named = re.search(r'(?ms)^\[project\]\s*$.*?^name\s*=\s*["\']([^"\']+)', _lock_read(base / one))
+            if named:
+                found.add(re.sub(r'[-_.]+', '-', named[1]).lower())
+    return found
+
+
+def _lock_requirement_rows(text: str, own: set) -> list:
+    """The rows of a requirements file, without the version of the `own` packages."""
+    rows = []
+    for row in text.splitlines():
+        named = re.match(r'([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*[<>=!~]', row)
+        mine = named and re.sub(r'[-_.]+', '-', named[1]).lower() in own
+        rows.append(named[1] + (named[2] or '') if mine else row)
+    return rows
 
 
 def _lock_pyproject_deps(text: str):

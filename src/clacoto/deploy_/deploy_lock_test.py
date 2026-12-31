@@ -201,6 +201,20 @@ def test_drift_version_bump_alone_is_not_a_dep_change(tmp_path, monkeypatch):
     assert not [one for one in found if one['level'] == 'stop']
 
 
+def test_drift_own_package_version_in_requirements_is_not_a_dep_change(tmp_path, monkeypatch):
+    """A release raises the version of the package built here; another package's version still needs the lock."""
+    base = _repo(tmp_path)
+    (base / 'clacoto-tools').mkdir()
+    (base / 'clacoto-tools' / 'pyproject.toml').write_text('[project]\nname = "clacoto_tools"\n', encoding='utf-8')
+    before = 'clacoto-tools[tools]>=1.0.16,<2\nhttpx>=0.27\n'
+    monkeypatch.setattr(dl, '_lock_show', lambda b, n, ref=None: before)
+    for now, stops in ((before.replace('1.0.16', '1.0.17'), 0), (before.replace('0.27', '0.28'), 1),
+                       (before.replace('[tools]', '[doc]'), 1), (before + 'idna\n', 1)):
+        (base / 'requirements.txt').write_text(now, encoding='utf-8')
+        found = dl.deploy_lock_drift(base, changed={'requirements.txt'})
+        assert len([one for one in found if one['level'] == 'stop']) == stops, now
+
+
 def test_drift_compares_against_the_local_default_branch(tmp_path):
     """A committed dep change is caught against local main without an origin/master ref."""
     base = _repo(tmp_path)

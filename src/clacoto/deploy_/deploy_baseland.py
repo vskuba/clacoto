@@ -85,6 +85,9 @@ _BASELAND_FALSE = ('', '0', 'false', 'no', 'off', 'n')
 # pinned dependency graph may clone a VCS pin or build a wheel, so it gets its own longer one.
 _BASELAND_COMMAND_TIMEOUT = 180.0
 _BASELAND_INSTALL_TIMEOUT = 600.0
+# The first try of an install: an installer now and then stands still beside others and answers at
+# once when started again; what it has already downloaded stays in the cache for the second try.
+_BASELAND_INSTALL_FIRST_TRY = 240.0
 # The requirement name at the start of a PEP 508 declaration.
 _BASELAND_REQUIREMENT_NAME = re.compile(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)')
 
@@ -825,7 +828,9 @@ def _baseland_install_pins(extension, lock, cache, venv, python, with_member=Fal
         if ensure[0] != 0:
             return f'pip is unavailable in the land venv: {ensure[1][-300:]}'
         cmd = [str(python), '-m', 'pip', 'install', '-r', requirements]
-    done = _baseland_run(cmd, cwd=str(extension), timeout=_BASELAND_INSTALL_TIMEOUT, env=env)
+    done = _baseland_run(cmd, cwd=str(extension), timeout=_BASELAND_INSTALL_FIRST_TRY, env=env)
+    if done[0] is None:                       # it stood still; a refusal is an answer, not tried again
+        done = _baseland_run(cmd, cwd=str(extension), timeout=_BASELAND_INSTALL_TIMEOUT, env=env)
     if done[0] != 0:
         return done[1][-400:] or f'command exited {done[0]}'
     try:
