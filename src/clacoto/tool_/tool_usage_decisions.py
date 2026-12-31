@@ -2351,6 +2351,10 @@ def _memory_decisions(now: float, weights: dict, light: bool, inventory, probe: 
     from clacoto.tool_ import tool_usage_memory as mem
     if tool_find_memory_off():
         return []
+    if os.path.realpath(os.environ.get('CLACOTO_PROJECT_ROOT') or os.sep) == os.path.realpath(Path.home()):
+        # The machine view has no project of its own: the store found from the folder the
+        # refresh was started in would change the page with whoever pressed Refresh.
+        return []
     from clacoto.tool_.outcome.outcome_store import outcome_store_dirs
     dirs = outcome_store_dirs()
     if dirs is None:

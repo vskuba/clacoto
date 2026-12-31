@@ -408,6 +408,20 @@ def test_memory_decisions_flow_through_the_report_contract(proj):
     assert 'memory' in decision['evidence']
 
 
+def test_the_machine_view_takes_no_memory_of_the_folder_it_was_started_in(proj, tmp_path, monkeypatch):
+    """The stats page is one for the machine: a refresh started in a project adds no rows of its memory."""
+    query = 'fuzzle the quokka widget'
+    store.outcome_store_trusted_save(proj, outcome_intent_id(query), _record(queries=[query]))
+    monkeypatch.chdir(proj)
+    fed = lambda: [d for d in _feed(proj, light=False)['decisions'] if d.get('memory')]  # noqa: E731
+    assert fed()
+    home = tmp_path / 'machine-home'
+    home.mkdir()
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.setenv('CLACOTO_PROJECT_ROOT', str(home))
+    assert not fed()
+
+
 def test_no_store_means_no_memory_decisions(tmp_path, monkeypatch):
     """No .clacoto/ store means the report carries no memory decisions."""
     monkeypatch.chdir(tmp_path)                      # no .clacoto/ at all
