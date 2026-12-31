@@ -17,6 +17,10 @@ worktree answers with its main checkout) plus the required files `cct init` crea
 (`PROJECT_REGISTRY_REQUIRED_FILES`, a part of what `project_files`' scaffold lays out).
 `.clacoto/core` alone (the old core), the checkouts of the layer and of its plugins,
 and a home folder are not projects — none of them carries the required files.
+
+The plugin works in every repository, with the universal tools alone when the project has none of its
+own. Such a repository stands in the map `used` of the same file: the stats page shows it as a project
+(`project_registry_shown`), while whoever needs the project's own files reads `project_registry_list`.
 """
 import contextlib
 import fcntl
@@ -37,6 +41,9 @@ PROJECT_REGISTRY_REQUIRED_FILES = (
 )
 
 PROJECT_REGISTRY_VERSION = 1
+
+# A checkout under these folders is a scratch copy, never a project of the machine.
+PROJECT_REGISTRY_SCRATCH_FOLDERS = ('/tmp', '/var/tmp', '/private/tmp')
 
 # The registry file: `CLACOTO_PROJECTS_FILE` wins (tests, a custom cache home);
 # otherwise `projects.json` in the cache folder of the journal's owner module.
@@ -105,32 +112,33 @@ def project_registry_is_installed(root) -> str:
 
 
 def project_registry_read(path=None) -> dict:
-    """The registry file as `{version, projects, declined}`; missing or broken — empty.
+    """The registry file as `{version, projects, used, declined}`; missing or broken — empty.
 
     Search: read projects registry, registry file shape, version projects, declined projects.
 
-    An old file without `declined` reads as an empty declined map; a malformed row is
-    ignored in both maps so one bad entry does not hide the rest.
+    An old file without `declined` or `used` reads as an empty map; a malformed row is
+    ignored in every map so one bad entry does not hide the rest.
     """
-    empty = {'version': PROJECT_REGISTRY_VERSION, 'projects': {}, 'declined': {}}
+    empty = {'version': PROJECT_REGISTRY_VERSION, 'projects': {}, 'used': {}, 'declined': {}}
     try:
         data = json.loads(project_registry_file(path).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return empty
     if not isinstance(data, dict) or not isinstance(data.get('projects'), dict):
         return empty
-    projects = {}
-    for root, row in data['projects'].items():
-        if isinstance(row, dict) and row.get('name'):
-            projects[str(root)] = {'name': str(row['name']),
-                                   'registered': row.get('registered', 0)}
+    named = {}
+    for part in ('projects', 'used'):
+        rows = data.get(part)
+        named[part] = {str(root): {'name': str(row['name']), 'registered': row.get('registered', 0)}
+                       for root, row in (rows.items() if isinstance(rows, dict) else ())
+                       if isinstance(row, dict) and row.get('name')}
     declined = {}
     raw_declined = data.get('declined')
     if isinstance(raw_declined, dict):
         for root, row in raw_declined.items():
             if isinstance(row, dict):
                 declined[str(root)] = {'asked': row.get('asked', 0)}
-    return {'version': PROJECT_REGISTRY_VERSION, 'projects': projects, 'declined': declined}
+    return {'version': PROJECT_REGISTRY_VERSION, **named, 'declined': declined}
 
 
 def project_registry_register(root, path=None, now=None) -> str:
@@ -155,6 +163,7 @@ def project_registry_register(root, path=None, now=None) -> str:
                 (float(now) if now is not None else time.time()),
             }
             data['declined'].pop(main, None)   # an init answer wins over an old no
+            data['used'].pop(main, None)       # one row per checkout
             _project_registry_write(target, data)
     except OSError:
         return ''
@@ -249,14 +258,49 @@ def project_registry_list(path=None) -> list:
         if project_registry_is_installed(root):
             rows.append({'name': str(row['name']), 'root': root,
                          'registered': row.get('registered', 0)})
-    by_name: dict = {}
-    for row in rows:
-        by_name.setdefault(row['name'], []).append(row)
-    for group in by_name.values():
-        if len(group) > 1:
-            for row in group:
-                row['name'] = f"{row['name']} ({Path(row['root']).parent.name})"
-    return sorted(rows, key=lambda row: (row['name'], row['root']))
+    return _project_registry_named(rows)
+
+
+def project_registry_shown(path=None) -> list:
+    """Every project the stats page shows: the installed ones and each repository the plugin works in.
+
+    Search: projects of the dashboard, repositories the plugin works in, project without own tools.
+
+    The same rows as `project_registry_list`. A repository without `.clacoto/` counts: the plugin
+    serves it with the universal tools. A deleted folder is not shown, its row stays in the file.
+    """
+    data = project_registry_read(path)
+    rows = [{'name': row['name'], 'root': root, 'registered': row.get('registered', 0)}
+            for root, row in data['used'].items()
+            if root not in data['projects'] and (Path(root) / '.git').exists()]
+    installed = [{**row, 'name': Path(row['root']).name} for row in project_registry_list(path)]
+    return _project_registry_named(installed + rows)
+
+
+def project_registry_use(root, path=None, now=None) -> str:
+    """Remember a repository the plugin works in; its main checkout, or '' when nothing was written.
+
+    Search: register repository without clacoto folder, plugin works here, project of the stats page.
+
+    Not a project: a folder outside git, the home folder, a scratch copy, the layer and its plugins.
+    A declined repository stays out: the person said no to it.
+    """
+    main = project_registry_main_root(root)
+    if not main or main == str(Path.home().resolve()) or _project_registry_is_machinery(main) \
+            or any(main == one or main.startswith(one + os.sep) for one in PROJECT_REGISTRY_SCRATCH_FOLDERS):
+        return ''
+    target = project_registry_file(path)
+    try:
+        with project_registry_lock(target):
+            data = project_registry_read(path)
+            if main in data['projects'] or main in data['used'] or main in data['declined']:
+                return ''
+            data['used'][main] = {'name': Path(main).name,
+                                  'registered': float(now) if now is not None else time.time()}
+            _project_registry_write(target, data)
+    except OSError:
+        return ''
+    return main
 
 
 def project_registry_prepare(root) -> str:
@@ -277,14 +321,14 @@ def project_registry_prepare(root) -> str:
 
 
 def project_registry_session_start(cwd, path=None, data=None) -> str:
-    """Register the session's project if installed and not registered; '' when nothing was done.
+    """Register the session's project, installed or only used; '' when nothing was done.
 
     Search: session start register project, hook registers project silently, one read no git.
 
     Common case — the session starts in the project root and the registry already
     knows it: one read of the file, no git call. A declined root is skipped the same
     way: the person's no is final for this session. Otherwise the main checkout is
-    resolved and registered when installed. Failure-soft and silent: a hook that
+    resolved and registered when installed, else kept as a repository the plugin works in. Failure-soft and silent: a hook that
     cannot register does not break the session.
     """
     if not cwd:
@@ -294,7 +338,9 @@ def project_registry_session_start(cwd, path=None, data=None) -> str:
         data = project_registry_read(path) if data is None else data
         if real in data['projects'] or real in data['declined']:
             return ''
-        return project_registry_register(cwd, path) or ''
+        if real in data['used'] and not (Path(real) / '.clacoto').is_dir():
+            return ''
+        return project_registry_register(cwd, path) or project_registry_use(cwd, path)
     except (OSError, RuntimeError):
         return ''
 
@@ -328,6 +374,18 @@ def project_registry_lock(target):
         os.close(fd)
 
 
+def _project_registry_named(rows: list) -> list:
+    """The rows sorted by name; two roots with one name both read `name (parent folder)`."""
+    by_name: dict = {}
+    for row in rows:
+        by_name.setdefault(row['name'], []).append(row)
+    for group in by_name.values():
+        if len(group) > 1:
+            for row in group:
+                row['name'] = f"{row['name']} ({Path(row['root']).parent.name})"
+    return sorted(rows, key=lambda row: (row['name'], row['root']))
+
+
 def _project_registry_write(target: Path, data: dict) -> None:
     """One atomic write: a temp sibling, then `os.replace` (the outcome store's pattern)."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -342,10 +400,14 @@ def _project_registry_offer_excluded(main) -> bool:
 
     Search: skip offer for layer checkout, plugin checkout, old core repository.
     """
+    return (Path(main) / '.clacoto' / 'core').is_dir() or _project_registry_is_machinery(main)
+
+
+def _project_registry_is_machinery(main) -> bool:
+    """Whether the checkout is the layer or one of its plugins: a tool of the page, not a project on it."""
     base = Path(main)
-    if (base / '.claude-plugin' / 'plugin.json').is_file():
-        return True
-    if (base / '.clacoto' / 'core').is_dir():
+    if (base / '.claude-plugin' / 'plugin.json').is_file() \
+            or (base / '.claude-plugin' / 'marketplace.json').is_file():
         return True
     try:
         from clacoto.project.project import PROJECT_CLACOTO_LAYER_MARKS

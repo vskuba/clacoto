@@ -258,21 +258,25 @@ def _clacoto_retro_channels_get() -> list:
     return list(rows)
 
 
-def _clacoto_retro_channel_command_match(command: str, tool: str = 'Bash', channels=None) -> bool:
+def _clacoto_retro_channel_command_match(command: str, tool: str = 'Bash', channels=None,
+                                        direction: str = '') -> bool:
     """Whether a shell command belongs to an owner or extension retro channel.
 
     `channels` is an already-resolved channel list for callers scanning many commands at once
     (a transcript scan resolves the sources once, not once per command); None resolves now.
+    `direction` '' matches either side of a channel (out and in); `'out'` or `'in'` matches
+    only that side — a caller that tells work handed to a card apart from its status looked
+    at matches the out side only.
     """
     text = str(command or '')
     if not text:
         return False
+    directions = (direction,) if direction in ('out', 'in') else ('out', 'in')
     rows = _clacoto_retro_channels_get() if channels is None else channels
     for channel in rows:
         if str(channel.get('tool') or '').lower() != str(tool or '').lower():
             continue
-        if config_retro_channel_match(channel, 'out', tool, text) \
-                or config_retro_channel_match(channel, 'in', tool, text):
+        if any(config_retro_channel_match(channel, one, tool, text) for one in directions):
             return True
     return False
 

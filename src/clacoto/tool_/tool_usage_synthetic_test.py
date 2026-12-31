@@ -10,8 +10,8 @@ tested here too: a probe is marked synthetic at the source, a real session's sea
 import json
 import os
 
-from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_log,
-                                      tool_usage_synthetic_origin)
+from clacoto.tool_.tool_usage import (tool_usage_journal_event_actor, tool_usage_event_live,
+                                      tool_usage_log, tool_usage_synthetic_origin)
 from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,
                                                 TOOL_USAGE_DECISION_FIX,
                                                 tool_usage_decisions,
@@ -86,9 +86,10 @@ def test_probe_env_flag_still_marks(tmp_path, monkeypatch):
 
 
 def test_old_records_judged_at_read_time():
-    # No `synthetic` flag — the record alone decides: worktree cwd or board session id.
-    """Old unmarked records are judged live or synthetic at read time by cwd and session id."""
-    assert not tool_usage_event_live({'kind': 'find', 'cwd': WORKTREE, 'session': 'demo-before'})
+    # No `synthetic` flag — the record alone decides: a board session id is a card, a
+    # `dsh-*` worktree cwd is the agent's own checkout (Gap B), a plain session is live.
+    """Old unmarked records are judged at read time by cwd and session id."""
+    assert tool_usage_event_live({'kind': 'find', 'cwd': WORKTREE, 'session': 'demo-before'})
     assert not tool_usage_event_live({'kind': 'find', 'cwd': '/var/www/app',
                                       'session': 'continuous-afd67bff-682a-4076-a876-b2f58c6eaee3'})
     assert tool_usage_event_live({'kind': 'find', 'cwd': '/var/www/app',
@@ -100,12 +101,37 @@ def test_old_records_judged_at_read_time():
     assert tool_usage_synthetic_origin('s1', '/tmp/alpha') == ''
 
 
+def test_actor_names_the_work_of_a_card_and_the_agent():
+    """`tool_usage_journal_event_actor` splits live work by who did it: a card is a subagent, its
+    probe is neither, the agent's own session in a `dsh-*` copy is the agent."""
+    card = 'continuous-afd67bff-682a-4076-a876-b2f58c6eaee3'
+    agent = 'c0adac9d-6090-4461-b577-321e76656e7b'
+    assert tool_usage_journal_event_actor({'kind': 'find', 'session': card, 'cwd': '/var/www/app'}) == 'subagent'
+    assert tool_usage_journal_event_actor({'kind': 'run', 'session': 's1', 'cwd': '/var/www/app',
+                                   'synthetic': True, 'origin': 'dsh-subagent'}) == 'subagent'
+    assert tool_usage_journal_event_actor({'kind': 'run', 'session': 's1', 'cwd': '/var/www/app',
+                                   'synthetic': True, 'origin': 'dsh-session'}) == 'subagent'
+    assert tool_usage_journal_event_actor({'kind': 'find', 'session': card, 'cwd': '/var/www/app',
+                                   'synthetic': True, 'origin': 'probe'}) == ''
+    assert tool_usage_journal_event_actor({'kind': 'run', 'session': agent, 'cwd': WORKTREE,
+                                   'synthetic': True, 'origin': 'dsh-worktree'}) == 'agent'
+    assert tool_usage_journal_event_actor({'kind': 'find', 'session': agent, 'cwd': WORKTREE}) == 'agent'
+    assert tool_usage_journal_event_actor({'kind': 'find', 'session': 's1', 'cwd': '/tmp/alpha'}) == 'agent'
+    assert tool_usage_journal_event_actor({'kind': 'find', 'session': 's1', 'cwd': '/tmp/alpha',
+                                   'synthetic': True, 'origin': 'probe'}) == ''
+    assert tool_usage_journal_event_actor({'kind': 'find', 'session': 's1', 'cwd': '/tmp/deploy_smoke_x'}) == ''
+    assert tool_usage_journal_event_actor({'kind': 'find', 'session': 's1', 'cwd': '/tmp/alpha',
+                                   'synthetic': True}) == ''
+    assert tool_usage_event_live({'kind': 'find', 'session': agent, 'cwd': WORKTREE}) is True
+    assert tool_usage_event_live({'kind': 'find', 'session': card, 'cwd': '/var/www/app'}) is False
+
+
 def test_decisions_exclude_old_probe_records_and_with_synthetic_shows_them():
     """Decisions exclude old probe records by default; with_synthetic shows them."""
     probe = _find(NOW - DAY, 'resolve git merge conflict markers take one side',
-                  session='demo-before', cwd=WORKTREE)
+                  session='demo-before', cwd='/tmp/deploy_smoke_abc')
     real = _find(NOW - DAY, 'send a fax to email', session='s1')
-    crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, session='demo-after', cwd=WORKTREE)
+    crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, session='demo-after', cwd='/tmp/deploy_smoke_abc')
     report = tool_usage_decisions([probe, real, crash], now=NOW)
     assert [d['kind'] for d in report['decisions']] == [TOOL_USAGE_DECISION_CREATE]
     assert report['decisions'][0]['title'] == 'send a fax to email'
@@ -118,7 +144,7 @@ def test_decisions_exclude_old_probe_records_and_with_synthetic_shows_them():
 
 def test_pending_excludes_synthetic_unless_asked():
     """The pending summary excludes synthetic records unless with_synthetic is asked."""
-    crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, cwd=WORKTREE)
+    crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, cwd='/tmp/deploy_smoke_abc')
     assert tool_usage_decisions_pending([crash], cache=False) == \
         '0 new tool decisions (create 0, improve 0, fix 0)'
     assert tool_usage_decisions_pending([crash], cache=False, with_synthetic=True) == \
@@ -127,7 +153,7 @@ def test_pending_excludes_synthetic_unless_asked():
 
 def test_pending_cache_keys_separate_the_synthetic_view():
     """The pending cache keys the synthetic view separately so one view never serves the other line."""
-    crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, cwd=WORKTREE)
+    crash = _run(NOW - DAY, 'pdf_.pdf_rotate', 70, cwd='/tmp/deploy_smoke_abc')
     # The same journal mtime under both views: the cache must not serve one view's line to the other.
     assert tool_usage_decisions_pending([crash], journal_mtime=123.0) == \
         '0 new tool decisions (create 0, improve 0, fix 0)'
@@ -148,7 +174,7 @@ def test_usage_cli_excludes_synthetic_and_with_synthetic_shows(tmp_path, monkeyp
                         lambda: {})
     journal = tmp_path / 'u.jsonl'
     probe = _find(NOW - DAY, 'resolve git merge conflict markers take one side',
-                  session='demo-before', cwd=WORKTREE)
+                  session='demo-before', cwd='/tmp/deploy_smoke_abc')
     real = _find(NOW - DAY, 'send a fax to email', session='s1')
     journal.write_text('\n'.join(json.dumps(e) for e in (probe, real)) + '\n', encoding='utf-8')
     assert _main(['--file', str(journal), '--json']) == 0
@@ -205,6 +231,34 @@ def test_find_probe_flag_marks_the_journal_record(tmp_path, monkeypatch, capsys)
             (tmp_path / 'u.jsonl').read_text(encoding='utf-8').splitlines()]
     finds = [r for r in rows if r['kind'] == 'find']
     assert finds and all(r['synthetic'] is True and r['origin'] == 'probe' for r in finds)
+
+
+def test_the_answer_command_settles_a_row_only_the_stats_page_holds(tmp_path, monkeypatch, capsys):
+    """`--decisions --shown` lists the waiting rows of the page, `--decide` settles one and the page loses it."""
+    from clacoto.tool_ import tool_stats, tool_usage_sections
+    from clacoto.tool_.tool_usage import _main
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'decisions.json'))
+    monkeypatch.setattr(tool_usage_sections, 'TOOL_USAGE_SECTIONS', {})
+    monkeypatch.setattr(tool_usage_sections, 'TOOL_USAGE_SECTIONS_FLOORED', False)
+    monkeypatch.setattr('clacoto.tool_.tool_usage_decisions.tool_usage_decisions_signals', lambda: [])
+    journal = tmp_path / 'other.jsonl'
+    journal.write_text('', encoding='utf-8')
+    monkeypatch.setenv('TOOL_USAGE_FILE', str(journal))
+    report = tool_usage_decisions([_find(NOW - DAY, 'send a fax to email', session='s', cwd='/var/www/app')],
+                                  [], [], {}, now=NOW, light=False)
+    row = report['decisions'][0]
+    foreign = {**row, 'id': 'f' * 12, 'project_names': ['elsewhere']}
+    report['decisions'].append(foreign)
+    model = {'version': tool_stats.TOOL_STATS_MODEL_VERSION, 'meta': {'projects': ['app']}, 'sections': [{'id': 'retro', 'decisions': report}]}
+    written = []
+    monkeypatch.setattr(tool_stats, 'tool_stats_model_stored', lambda: model)
+    monkeypatch.setattr(tool_stats, '_tool_stats_atomic_write', lambda path, text: written.append(text))
+    assert _main(['--decisions', '--shown', '--json']) == 0
+    assert [one['id'] for one in json.loads(capsys.readouterr().out)['decisions']] == [row['id']]
+    assert _main(['--decide', row['id'], 'reject', '--note', 'no use']) == 0
+    assert 'reject ' + row['id'] in capsys.readouterr().out
+    assert [one['id'] for one in json.loads(written[0])['sections'][0]['decisions']['decisions']] == ['f' * 12]
+    assert _main(['--decide', 'e' * 12, 'reject']) == 2
 
 
 def _find(t, query, project='alpha', session='s1', hits=(), best=0.0, cwd='/tmp/alpha'):

@@ -436,9 +436,12 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
             result = tool_usage_memory_apply(decision)
             return result['text'] or result['error']
         if decide:
-            report = tool_usage_decisions(events, inventory, signals, state, search=search,
-                                          light=False, **common)
-            result = tool_usage_decisions_decide(decide[0], decide[1], note, report=report)
+            from clacoto.tool_.tool_stats import tool_stats_model_decision_decide
+            result = None if path else tool_stats_model_decision_decide(decide[0], decide[1], note)
+            if result is None:
+                report = tool_usage_decisions(events, inventory, signals, state, search=search,
+                                              light=False, **common)
+                result = tool_usage_decisions_decide(decide[0], decide[1], note, report=report)
             if not result['ok']:
                 return result.get('error', 'cannot decide')
             return f"{result['action']} {result['id']}" + (('\n\n' + result['task']) if result['task'] else '')

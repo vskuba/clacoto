@@ -101,6 +101,8 @@ def test_transcript_categories(transcripts, tmp_path):
         ([_use('Agent', NOW - 3500)], 'subagent'),
         ([_use('Task', NOW - 3500)], 'subagent'),
         ([_use('Bash', NOW - 3500, {'command': 'toytask new'})], 'subagent'),
+        # IN-only: the card's status looked at, work not handed to a card — no outcome.
+        ([_use('Bash', NOW - 3500, {'command': 'toytask wait'})], 'nothing'),
         ([_text(NOW - 3500)], 'answer'),
         ([], 'nothing'),
     ]
@@ -195,7 +197,7 @@ def test_cache_incremental_append_reads_new_lines_only(transcripts, tmp_path, mo
     first = O.tool_find_outcome_collect([find], cache_path=cache)
     assert first[id(find)]['kind'] == 'own_code'
     before = json.loads(open(cache, encoding='utf-8').read())[path]
-    assert before['v'] == 2 and before['offset'] == os.path.getsize(path)
+    assert before['v'] == 3 and before['offset'] == os.path.getsize(path)
     starts = []
     real_scan = O._outcome_scan
 
@@ -365,6 +367,24 @@ def test_actions_large_transcript_reads_incrementally(transcripts, tmp_path, mon
     end, actions = O.tool_find_outcome_actions(second, [find, second], cache_path=cache)
     assert starts == [before]                                  # only the appended bytes were scanned
     assert [inp['file_path'] for _t, _n, inp in actions] == ['/p/new.md']
+
+
+def test_card_search_without_transcript_is_nothing_not_an_error(transcripts, tmp_path):
+    """A card session has no transcript in the Claude folder: a search of a card with no run of
+    the found tool is `'nothing'`, never an error and never a guessed category."""
+    find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600,
+                 session='continuous-11111111-2222-3333-4444-555555555555')
+    assert _one([find], tmp_path)[id(find)]['kind'] == 'nothing'
+
+
+def test_channel_category_out_only(transcripts, tmp_path):
+    """Only the OUT pattern of a retro channel is work handed to a card; IN-only gives ''."""
+    channels = [{'name': 'toy', 'tool': 'Bash', 'out': '^toytask (new|ask)',
+                 'in': '^toytask (wait|answer)'}]
+    assert O._outcome_tool_category('Bash', {'command': 'toytask new'}, channels=channels) == 'agent'
+    assert O._outcome_tool_category('Bash', {'command': 'toytask ask'}, channels=channels) == 'agent'
+    assert O._outcome_tool_category('Bash', {'command': 'toytask wait'}, channels=channels) == ''
+    assert O._outcome_tool_category('Bash', {'command': 'toytask answer'}, channels=channels) == ''
 
 
 def _ts(epoch):

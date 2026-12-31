@@ -2011,9 +2011,9 @@ def test_legacy_label_the_machine_does_not_know_is_other(tmp_path):
 
 
 def test_find_show_synthetic_cwd_kept_under_other(tmp_path):
-    """A find.show from a synthetic temp cwd is kept under 'Other' — never a None project key."""
+    """A find.show from a temp cwd of a session no project knows is under 'Other', never a None key."""
     journal = _write(tmp_path, 'journal.jsonl', [
-        {'v': 1, 't': NOW - 3500, 'kind': 'find.show', 'session': 's1', 'project': 'proj',
+        {'v': 1, 't': NOW - 3500, 'kind': 'find.show', 'session': 'nowhere', 'project': 'proj',
          'cwd': '/tmp/clacoto-synthetic/empty',
          'payload': {'kind': 'flat', 'query': 'q',
                      'steps': [{'lexical': 'clacoto.tool_.tool_stats', 'verdict': 'confident'}]}}])
@@ -2027,12 +2027,13 @@ def test_find_show_synthetic_cwd_kept_under_other(tmp_path):
 
 
 def test_search_counts_real_finds_and_shows_each_once(tmp_path):
-    """Regression on a synthetic journal with known counts: Searches counts only the real,
-    non-synthetic finds (probes, subagents, board cards, smoke and card-worktree searches are
-    excluded), and Cards shown counts each live find.show exactly once — the dual-write lands the
-    same show in both the recipes stream and the journal, so it must not be counted twice, and a
-    legacy recipe whose journal twin is marked synthetic must not slip through. Known: 4 real
-    searches, 4 live shows (3 dual-written + 1 journal-only)."""
+    """Regression on a synthetic journal with known counts: Searches counts both actors — the
+    agent's real finds and the cards' (subagents') — while probes and smoke stay out of both
+    halves; Cards shown counts each live find.show exactly once — the dual-write lands the same
+    show in both the recipes stream and the journal, so it must not be counted twice, and a
+    legacy recipe whose journal twin is marked synthetic must not slip through. Known: 5 agent
+    searches (4 real + 1 `dsh-*` worktree, the agent's own work), 2 subagent searches, 4 live
+    shows (3 dual-written + 1 journal-only)."""
     cwd = str(tmp_path / 'proj')
     hit = ['clacoto.tool_.tool_stats']
     usage = _write(tmp_path, 'usage.jsonl', [
@@ -2091,7 +2092,7 @@ def test_search_counts_real_finds_and_shows_each_once(tmp_path):
                              journal_path=journal, tokens_cache_path=str(tmp_path / 't.json'))
     days = model['days']
     sea = _tool_stats_aggregate(model, 'search', days)['metrics']
-    assert sea['finds'] == 4                       # only the real searches, synthetic excluded
+    assert sea['finds'] == 7 and sea['finds_subagent'] == 2   # both actors; probes and smoke out
     assert sea['shown'] == 4                       # 3 dual-written + 1 journal-only, each once
     assert sea['shown_verdict'] == 3 and sea['shown_confident'] == 2
     assert sea['memory_total'] == 2 and sea['memory_trusted'] == 1 and sea['memory_similar'] == 0

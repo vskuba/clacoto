@@ -19,6 +19,7 @@ atomic write — two processes settling answers concurrently lose nothing.
 import fcntl
 import json
 import os
+import time
 from pathlib import Path
 
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
@@ -30,6 +31,8 @@ TOOL_USAGE_DECISIONS_STATE = Path.home() / '.cache' / 'clacoto' / 'usage' / 'dec
 # (schema 1: a bare id map) is migrated on the next write, backed up to `<name>.bak` first.
 TOOL_USAGE_DECISIONS_STATE_SCHEMA = 2
 TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY = '_schema'
+# The answer actions whose entries expire after `loop.answer_keep_days` days.
+TOOL_USAGE_DECISIONS_STATE_ANSWER_ACTIONS = ('accept', 'done', 'reject', 'later', 'snooze')
 
 
 def tool_usage_decisions_store_state_path() -> Path:
@@ -40,13 +43,48 @@ def tool_usage_decisions_store_state_path() -> Path:
     return Path(os.environ.get('TOOL_USAGE_DECISIONS_STATE') or TOOL_USAGE_DECISIONS_STATE)
 
 
-def tool_usage_decisions_store_state_load(path: str = '') -> dict:
+def tool_usage_decisions_store_state_keep(state: dict, keep_days: int | None = None,
+                                          now: float | None = None) -> dict:
+    """The state with answers older than `keep_days` days left out; malformed entries stay.
+
+    Search: forget old tool answers, filter expired decisions state, keep answers for days.
+
+    The one expiry rule: an entry whose action is an answer and whose timestamp is usable is
+    absent when `now - ts > keep_days * 86400`. Entries without a usable timestamp and the
+    reserved `_schema` key are never dropped. `keep_days` None keeps every entry.
+    """
+    if keep_days is None:
+        return dict(state or {})
+    try:
+        limit = float(keep_days) * 86400.0
+    except (TypeError, ValueError):
+        return dict(state or {})
+    stamp = time.time() if now is None else now
+    out = {}
+    for key, entry in (state or {}).items():
+        if key == TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY or not isinstance(entry, dict):
+            out[key] = entry
+            continue
+        action = str(entry.get('action') or '')
+        try:
+            ts = int(entry.get('ts') or 0)
+        except (TypeError, ValueError):
+            ts = 0
+        if action in TOOL_USAGE_DECISIONS_STATE_ANSWER_ACTIONS and ts > 0 and stamp - ts > limit:
+            continue
+        out[key] = entry
+    return out
+
+
+def tool_usage_decisions_store_state_load(path: str = '', now: float | None = None,
+                                          keep_days: int | None = None) -> dict:
     """The settled-decisions state `{id: {action, note, ts, weight, name, done}}`; empty when absent.
 
     A legacy file (schema 1, no `_schema` key) is returned as it is — the fields the lifecycle
     needs (`action`, `ts`) are already there; the migration to schema 2 happens on the next
     write (`tool_usage_decisions_store_state_save`), never on a read. A broken file reads as `{}`:
-    a reader never guesses, the next write decides.
+    a reader never guesses, the next write decides. When `keep_days` is given, answers older
+    than that many days are left out of the returned copy (the file is unchanged).
 
     Search: load the decisions state, read settled tool decisions, the decisions state file.
     """
@@ -55,9 +93,10 @@ def tool_usage_decisions_store_state_load(path: str = '') -> dict:
         return {}
     try:
         data = json.loads(target.read_text(encoding='utf-8'))
-        return data if isinstance(data, dict) else {}
+        state = data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+    return tool_usage_decisions_store_state_keep(state, keep_days=keep_days, now=now)
 
 
 def tool_usage_decisions_store_migrate_state(state: dict) -> dict:
@@ -92,20 +131,25 @@ def tool_usage_decisions_store_migrate_state(state: dict) -> dict:
     return out
 
 
-def tool_usage_decisions_store_state_save(state: dict, path: str = '') -> bool:
+def tool_usage_decisions_store_state_save(state: dict, path: str = '', now: float | None = None,
+                                          keep_days: int | None = None) -> bool:
     """Write the state file (0600, outside any repo); never throws. True — written.
 
     The state is migrated to the current schema first. A legacy file on disk is backed up to
     `<name>.bak` before the rewrite (once — the backup keeps the pre-migration original);
-    ids, actions and notes survive the migration unchanged.
+    ids, actions and notes survive the migration unchanged. An answer older than `keep_days`
+    days is physically dropped from the next write when `keep_days` is given.
 
     Search: save the decisions state, write settled decisions, back up the legacy state file.
     """
     target = Path(path) if path else tool_usage_decisions_store_state_path()
+    state = tool_usage_decisions_store_state_keep(state, keep_days=keep_days, now=now)
     return _write_state(tool_usage_decisions_store_migrate_state(state), target)
 
 
-def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''):
+def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = '',
+                                               now: float | None = None,
+                                               keep_days: int | None = None):
     """Change one entry under the file lock: read, `build(prior)` makes the entry, write atomically.
 
     Args:
@@ -114,6 +158,8 @@ def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''
             `entry_id`, or None when the id has none. Returning None leaves the file
             untouched and answers None; a dict is stored (migrated) and returned as saved.
         path: a custom state file; empty — the machine-wide one.
+        now: epoch seconds for the answer age check; empty — the current time.
+        keep_days: answer lifetime in days; empty — keep every entry.
 
     Returns:
         the entry as saved (migrated, full field set), None when `build` made no change,
@@ -148,6 +194,7 @@ def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''
                     return {'error': f'{target} does not hold a decisions state'}
             else:
                 state = {}
+            state = tool_usage_decisions_store_state_keep(state, keep_days=keep_days, now=now)
             prior = state.get(entry_id)
             entry = build(prior if isinstance(prior, dict) else None)
             if entry is None:
@@ -164,7 +211,9 @@ def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''
 
 
 
-def tool_usage_decisions_store_state_change_many(entry_ids, build, path: str = ''):
+def tool_usage_decisions_store_state_change_many(entry_ids, build, path: str = '',
+                                                    now: float | None = None,
+                                                    keep_days: int | None = None):
     """Change several entries under ONE lock: read, `build(entry_id, prior)`, write once atomically.
 
     Search: settle joined decision atomically, change many decision entries, one state write
@@ -179,6 +228,8 @@ def tool_usage_decisions_store_state_change_many(entry_ids, build, path: str = '
         entry_ids: the decision ids to change, in order; duplicates collapse.
         build: `build(entry_id, prior) -> entry dict | None`.
         path: a custom state file; empty — the machine-wide one.
+        now: epoch seconds for the answer age check; empty — the current time.
+        keep_days: answer lifetime in days; empty — keep every entry.
 
     Returns:
         dict `{id: saved_entry}` for the changed ids, or `{'error': ...}` naming the file when
@@ -215,6 +266,7 @@ def tool_usage_decisions_store_state_change_many(entry_ids, build, path: str = '
                     return {'error': f'{target} does not hold a decisions state'}
             else:
                 state = {}
+            state = tool_usage_decisions_store_state_keep(state, keep_days=keep_days, now=now)
             saved = {}
             for entry_id in ids:
                 prior = state.get(entry_id)

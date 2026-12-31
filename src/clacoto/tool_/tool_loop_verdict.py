@@ -157,8 +157,9 @@ def tool_loop_verdict_decisions_state() -> dict:
 
     Search: read decisions state for hook, decisions JSON for verdict, settled candidates state.
     """
+    from clacoto.tool_.tool_loop_answer import tool_loop_answer_keep_days
     from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_store_state_load
-    return tool_usage_decisions_store_state_load()
+    return tool_usage_decisions_store_state_load(keep_days=tool_loop_answer_keep_days())
 
 
 def tool_loop_verdict_candidates(record: dict, state: dict | None = None,

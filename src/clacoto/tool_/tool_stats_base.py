@@ -298,6 +298,7 @@ _LAYER_PLUGIN_MARK = '.claude-plugin'
 # and the checkout index per collection root — `{name: (bucket, state)}`.
 _tool_stats_machinery_cache: set | None = None
 _tool_stats_index_cache: dict = {}
+_tool_stats_shown_cache: tuple | None = None
 
 
 def _tool_stats_norm(text) -> str:
@@ -504,6 +505,8 @@ def _tool_stats_layer_state(main: str) -> str:
 
     * `.claude-plugin/plugin.json` inside it, or a root the extension registry named → 'machinery':
       this IS the layer or one of its plugins;
+    * a repository of the machine registry (`project_registry_shown`) → 'current': the plugin works
+      there, with the universal tools alone when it has none of its own;
     * a folder that is not a git checkout at all → 'foreign': a scratch directory, a home folder, a
       directory of repositories. It holds work; it is not a project;
     * `.clacoto/tools` (`CLACOTO_TOOLS_DIR`) → 'current': the project's own tools live on the layout
@@ -531,7 +534,7 @@ def _tool_stats_layer_state(main: str) -> str:
         return 'machinery'
     if base in _tool_stats_machinery_roots():
         return 'machinery'
-    if os.path.isdir(os.path.join(base, CLACOTO_TOOLS_DIR)):
+    if os.path.isdir(os.path.join(base, CLACOTO_TOOLS_DIR)) or base in _tool_stats_shown_roots():
         return 'current'
     if not _tool_stats_is_repo(base):
         return 'foreign'                 # a folder that merely holds checkouts is no project
@@ -1065,7 +1068,7 @@ def _tool_stats_registry_names(index: dict) -> list | None:
 
     Search: registry offered names, fill registry from glob scan once, projects from registry file.
 
-    A registry file that exists answers from `project_registry_list` (installed check
+    A registry file that exists answers from `project_registry_shown` (the check
     repeated, so a deleted folder drops out). A missing file is filled once from the
     glob scan: every 'current' checkout is registered, existing installations appear
     by themselves, and later calls read the file. A scan that registers nothing (a
@@ -1077,7 +1080,7 @@ def _tool_stats_registry_names(index: dict) -> list | None:
     except Exception:                    # noqa: BLE001 — no registry module: the scan answers
         return None
     if project_registry.project_registry_file().exists():
-        return [row['name'] for row in project_registry.project_registry_list()]
+        return [row['name'] for row in project_registry.project_registry_shown()]
     names = []
     for name, (path, state) in (index or {}).items():
         if state == 'current' and project_registry.project_registry_register(path):
@@ -1095,6 +1098,24 @@ def _tool_stats_project_roots() -> list:
         return project_registry.project_registry_list()
     except Exception:                    # noqa: BLE001 — the report never waits on the registry
         return []
+
+
+def _tool_stats_shown_roots() -> dict:
+    """{root: name} of every project the page shows; read again only when the registry file changed.
+
+    Search: roots of shown projects, registry roots for the stats, projects the plugin works in.
+    """
+    global _tool_stats_shown_cache
+    try:
+        from clacoto.project import project_registry  # noqa: PLC0415
+        file = project_registry.project_registry_file()
+        mark = (str(file), file.stat().st_mtime_ns)
+        if _tool_stats_shown_cache is None or _tool_stats_shown_cache[0] != mark:
+            _tool_stats_shown_cache = (mark, {row['root']: row['name']
+                                              for row in project_registry.project_registry_shown()})
+        return _tool_stats_shown_cache[1]
+    except Exception:                    # noqa: BLE001 — the report never waits on the registry
+        return {}
 
 
 def _tool_stats_tool_label(key: str) -> str:
@@ -1307,7 +1328,8 @@ def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '
     session alias and the journal label answer for a record without one, and a label that resolves
     to no bucket is `TOOL_STATS_OTHER_BUCKET`. A section may not invent a fourth way.
 
-    None — a synthetic temp cwd: the caller drops the record. A record without any folder answer
+    A temp folder (`cd /tmp`) is the project the record's session works in elsewhere. None — a
+    synthetic temp cwd of a session no project knows: the caller drops the record. A record without any folder answer
     consults the learned session alias (another record of the same session resolved to a project)
     before falling back to its journal label — a legacy label like 'old-label' is an alias of the project
     its own session worked in, never a hard-coded name.
@@ -1317,8 +1339,10 @@ def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '
         cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
     if cwd:
         proj = _tool_stats_cwd_bucket(cwd, root)
-        if proj is None or proj:
+        if proj:
             return proj
+        if proj is None:                 # a temp folder: the project its session works in, if any
+            return (aliases or {}).get(str(event.get('session') or '')) or None
     if aliases:
         alias = aliases.get(str(event.get('session') or ''))
         if alias:

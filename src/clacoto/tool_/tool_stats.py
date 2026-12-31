@@ -84,8 +84,9 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            TOOL_STATS_LAYER_BUCKET, TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_anon_key, _tool_stats_bucket_for_label,
                                            _tool_stats_known_roots, _tool_stats_norm,
+                                           _tool_stats_cwd_bucket,
                                            _tool_stats_project_for_cwd,
-                                           _tool_stats_project_roots,
+                                           _tool_stats_project_roots, _tool_stats_shown_roots,
                                            _tool_stats_projects_offered, _tool_stats_quantile,
                                            _tool_stats_root, _tool_stats_session_cwds,
                                            _tool_stats_tool_label, _tool_stats_top_words,
@@ -95,8 +96,9 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            tool_stats_base_recent_rows, tool_stats_base_window,
                                            tool_stats_base_windows, tool_stats_base_project_key)
 from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
-                                      tool_usage_event_live, tool_usage_load,
-                                      tool_usage_name_key, tool_usage_stats)
+                                      tool_usage_journal_event_actor, tool_usage_event_live,
+                                      tool_usage_load, tool_usage_name_key,
+                                      tool_usage_stats)
 
 from clacoto.tool_.section_.tool_stats_section import (StatsRun, TOOL_STATS_ORIGIN_LABELS,
                                                       TOOL_STATS_SLOT_WAIT_BORN)
@@ -117,7 +119,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 60  # 60: a crash of a tool's meta carries its exit code `rc`; 59: a search is in one of three groups, `outcome_used`, `outcome_offered`, `outcome_none`, instead of five; 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_MODEL_VERSION = 61  # 61: Search and Tools count the subagents' work apart from the agent's (`by` on searchlog/misses/ranking rows, `finds_subagent`, `outcome_*_subagent`, `runs_subagent` and `tools_subagent` beside the totals); 60: a crash of a tool's meta carries its exit code `rc`; 59: a search is in one of three groups, `outcome_used`, `outcome_offered`, `outcome_none`, instead of five; 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -604,7 +606,10 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
     usage_events = tool_usage_load(usage_path, days=days)
     for _one in usage_events:
         _tool_stats_mark_bench(_one)
-    events = [e for e in usage_events if tool_usage_event_live(e)]
+    # Both actors: the agent's and the cards' (subagents') work. Probes, benches and smoke
+    # checks are neither. The Overview, Search and Tools sections count both; decisions, the
+    # weak clusters, Retro proposals and recipes keep `tool_usage_event_live` (agent-only) below.
+    events = [e for e in usage_events if tool_usage_journal_event_actor(e)]
     recipes = tool_find_journal_load(recipes_path, since=since_ts)
     miss_rows = _tool_stats_misses_live(tool_missing_load(days=days, path=missing_path), usage_events)
     if project:
@@ -890,8 +895,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'projects': _tool_stats_projects_offered(root, project_keys),
             # The registry's name → root map (same shape as `projects`, roots included);
             # empty when no project is registered yet.
-            'project_roots': {row['name']: row['root']
-                              for row in _tool_stats_project_roots()},
+            'project_roots': {name: path for path, name in _tool_stats_shown_roots().items()},
             'project_keys': project_keys,
             # The key+label pair of every bucket (the one function), so a page filters by
             # key and shows the label without re-deriving either from the other.
@@ -1010,7 +1014,7 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
         pp=True, empty_prev=sea_empty)
     add('Offered, not used', rate(s, 'outcome_offered', 'finds'),
         rate(so, 'outcome_offered', 'finds'), invert=True, pp=True, empty_prev=sea_empty)
-    add('No tool', rate(s, 'outcome_none', 'finds'),
+    add('Not found', rate(s, 'outcome_none', 'finds'),
         rate(so, 'outcome_none', 'finds'), invert=True, pp=True, empty_prev=sea_empty)
     add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None, empty_prev=ov_empty)
     shown, shown_old = m.get('recipes_shown', 0), o.get('recipes_shown', 0) if o else None
@@ -1087,6 +1091,29 @@ def tool_stats_cached_model(now: float = 0.0) -> dict | None:
     return _tool_stats_model_read_stored()
 
 
+def tool_stats_model_decision_decide(decision_id: str, action: str, note: str = '',
+                                     now: float | None = None) -> dict | None:
+    """Settle a decision the stats page shows; None when the page shows no such row.
+
+    Search: settle a proposal of the stats page from the terminal, decide a shown candidate, answer a page row
+
+    The page lists the needs of every project and of the cards, which a report built for one
+    project does not hold. So the row is taken from the stored model, and that model is
+    rewritten from the answers at once: the page loses the row without a rebuild.
+    """
+    from clacoto.tool_.tool_stats_retro import tool_stats_retro_decision_stored
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_decide
+    model = tool_stats_model_stored()
+    report, row = tool_stats_retro_decision_stored(model, str(decision_id or ''))
+    if row is None:
+        return None
+    stamp = time.time() if now is None else now
+    result = tool_usage_decisions_decide(decision_id, action, note, report=report, now=stamp)
+    if result.get('ok'):
+        tool_stats_model_decisions_settle(state=result.get('state'), now=stamp, model=model)
+    return result
+
+
 def tool_stats_model_decisions_settle(state: dict | None = None, now: float | None = None,
                                       model: dict | None = None) -> bool:
     """Rewrite the stored model so its Retro decisions agree with the settle state file.
@@ -1099,12 +1126,15 @@ def tool_stats_model_decisions_settle(state: dict | None = None, now: float | No
     atomically. Returns True when a stored model was rewritten.
     """
     from clacoto.tool_.tool_stats_retro import tool_stats_retro_decisions_reconcile
-    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_state_load
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_state_keep,
+                                                    tool_usage_decisions_state_load)
     model = tool_stats_model_stored() if model is None else model
     if model is None:
         return False
+    stamp = time.time() if now is None else now
     state = tool_usage_decisions_state_load() if state is None else state
-    tool_stats_retro_decisions_reconcile(model, state=state, now=now)
+    state = tool_usage_decisions_state_keep(state, now=stamp)
+    tool_stats_retro_decisions_reconcile(model, state=state, now=stamp)
     _tool_stats_atomic_write(clacoto_stats_cache_paths()[1], json.dumps(model, ensure_ascii=False))
     return True
 
@@ -2347,7 +2377,7 @@ def _tool_stats_session_aliases(events: list, recipes: list, journal: list, root
         cwd = str(rec.get('cwd') or '')
         if not session or not cwd or session in out:
             continue
-        proj = _tool_stats_project_for_cwd(cwd, root)
+        proj = _tool_stats_cwd_bucket(cwd, root)
         if proj:                       # a real project answer (not None/synthetic, not empty)
             out[session] = proj
     return out
@@ -2393,8 +2423,8 @@ def _tool_stats_find_noise(event: dict, recipes_path: str, root: str,
         cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
     if cwd:
         proj = _tool_stats_project_for_cwd(cwd, root)
-        if proj is None:
-            return True                # a synthetic temp cwd
+        if proj is None:               # a synthetic temp cwd, unless its session works in a project
+            return not (aliases or {}).get(str(event.get('session') or ''))
         if proj:
             return False               # resolved to a real project
     if (aliases or {}).get(str(event.get('session') or '')):

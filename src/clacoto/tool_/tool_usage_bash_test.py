@@ -278,6 +278,35 @@ def test_detached_a_machine_without_fork_records_here(monkeypatch):
     assert tool_usage_bash.tool_usage_bash_detached({'tool_input': {'command': 'ls'}}) is False
 
 
+def test_bash_candidates_put_workdir_before_the_session_cwd():
+    """A card host's payload `cwd` is its sandbox root, not the call's project: the call's own
+    directory (`tool_input.workdir`, then a `cd` target) comes first, the header `cwd` last."""
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_candidates, tool_usage_bash_cwd
+    data = {'cwd': '/home/sandbox-root', 'tool_input': {
+        'command': 'cd /project/sub && python -m x_.x_y', 'workdir': '/project'}}
+    assert tool_usage_bash_candidates(data) == ['/project', '/project/sub', '/home/sandbox-root']
+    assert tool_usage_bash_cwd(data) == '/project'
+    assert tool_usage_bash_cwd({'cwd': '/home/sandbox-root',
+                                'tool_input': {'command': 'cd /project && python -m x_.x_y'}}) == '/project'
+    assert tool_usage_bash_cwd({'cwd': '/home/sandbox-root',
+                                'tool_input': {'command': 'cd relative && python -m x_.x_y'}}) == '/home/sandbox-root'
+    assert tool_usage_bash_cwd({}) == ''
+
+
+def test_log_records_the_workdir_of_the_call_not_the_header_cwd(tmp_path, monkeypatch):
+    """A run from a card in a project worktree is journaled with that worktree as `cwd`, so the
+    stats attribute it to the project — the header `cwd` (a sandbox root) would drop it."""
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_log
+    monkeypatch.delenv('TOOL_USAGE_OFF', raising=False)
+    journal = tmp_path / 'usage.jsonl'
+    data = {'session_id': 'continuous-1', 'cwd': '/home/sandbox-root', 'tool_name': 'bash',
+            'tool_input': {'command': 'python -m code_.code_import a.py',
+                           'workdir': str(ROOT)}}
+    assert tool_usage_bash_log(data, path=str(journal)) == 1
+    event = json.loads(journal.read_text())
+    assert event['cwd'] == str(ROOT) and event['session'] == 'continuous-1'
+
+
 @pytest.fixture(autouse=True)
 def _no_installed_plugins_in_the_parser(monkeypatch):
     """The machine's installed plugins must not leak into the parser tests: the seam answers empty.

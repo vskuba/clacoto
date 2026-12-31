@@ -89,6 +89,17 @@ def test_crashes_per_day_equal_the_failure_counter(tmp_path):
             assert listed == row[1], (day, project, listed, row)
 
 
+def test_a_day_with_two_projects_is_one_day_of_use():
+    """A tool that ran in two projects on one day was used on one day."""
+    from clacoto.tool_.section_.tool_stats_tools_section import _tool_stats_use_meta
+    data = {'2026-01-01': {'one': {'tools': {'a_.a_b': [2, 0, 0]}}, 'two': {'tools': {'a_.a_b': [1, 0, 0]}}},
+            '2026-01-02': {'one': {'tools': {'a_.a_b': [1, 0, 0]}}}}
+    items = {'tools': {'a_.a_b': {}}}
+    _tool_stats_use_meta(data, items, ['2026-01-01', '2026-01-02'])
+    meta = items['tools']['a_.a_b']
+    assert meta['use_days'] == 2 and meta['use_day_keys'] == ['2026-01-01', '2026-01-02']
+
+
 def _model(tmp_path, rows, catalog=None):
     cwd = str(tmp_path / 'proj')
     Path(cwd).mkdir(parents=True, exist_ok=True)
@@ -117,5 +128,3 @@ def _run(t, name='demo_.demo_tool', rc=70, sec=None, error=None, project='proj',
 
 def _tools(model):
     return next(s for s in model['sections'] if s['id'] == 'tools')
-
-

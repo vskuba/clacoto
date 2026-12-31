@@ -22,7 +22,7 @@ def test_module_cli_from_the_command_reaches_the_journal(monkeypatch, tmp_path):
              'tool_input': {'command': 'PYTHONPATH=. python3 -m ns_.ns_mod --flag'}}
 
     assert hook.claude_hook_tool_usage(event) == {}              # a record has nothing to say back
-    assert events == [('run', 'proj', {'name': 'ns_.ns_mod', 'via': 'cli', 'src': 'bash', 'session': 's-9'})]
+    assert events == [('run', 'proj', {'name': 'ns_.ns_mod', 'via': 'cli', 'src': 'bash', 'session': 's-9', 'cwd': str(project)})]
 
 
 def test_plain_shell_and_stdlib_write_nothing(monkeypatch):

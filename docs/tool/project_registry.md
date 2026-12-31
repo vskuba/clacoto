@@ -25,6 +25,11 @@ the same. `.clacoto/core` alone (the
 old core), the checkouts of the layer and of its plugins, and a home folder are not
 projects.
 
+The plugin works in every repository, with the universal tools alone when the project has none
+of its own. Such a repository stands in the map `used`: `project_registry_shown()` returns it
+beside the installed projects, and the dashboard shows both. `project_registry_list()` keeps to
+the installed ones, for whoever needs the project's own files.
+
 ## 3. The file
 
 One machine file under the cache folder of the journal's owner module
@@ -34,6 +39,7 @@ for tests and custom cache homes):
 ```json
 {"version": 1,
  "projects": {"/path/to/project": {"name": "project", "registered": 1234567890.0}},
+ "used": {"/path/to/other": {"name": "other", "registered": 1234567890.0}},
  "declined": {"/path/to/plain": {"asked": 1234567890.0}}}
 ```
 
@@ -71,7 +77,8 @@ git it prints `not a git checkout: <folder>` and exits `2`.
 
 - `cct init` registers at its end and removes a declined row for the main checkout.
 - The SessionStart hook registers an installed project that is not in the registry
-  yet — one read of the file in the common case, no git call, no output.
+  yet, and any other repository as `used`: not the home folder, a scratch copy under `/tmp`, the
+  layer, its plugins or a declined root. One read of the file in the common case, no git call, no output.
 - A repository without Clacoto: when `project_registry_prepare(cwd)` names a checkout
   that is not declined and `project_registry_offer(cwd)` accepts it, SessionStart prints
   a short offer. The text states that the repository has no Clacoto, asks
@@ -90,7 +97,7 @@ git it prints `not a git checkout: <folder>` and exits `2`.
 
 The report takes its project names from the registry; the glob scan only fills a
 missing registry once, so existing installations appear by themselves. An existing
-registry without an installed project means there are no projects.
+registry without a project means there are no projects.
 `meta.project_roots` maps each offered name to its root.
 
 ## 6. Known problems
@@ -103,6 +110,6 @@ registry without an installed project means there are no projects.
 | A headless session still gets the offer | The SessionStart input has no headless field; only `agent_id`/`agent_type` mark a subagent, so headless is not filtered. |
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          5bbeb842
-project_registry e6a5f22a  unverified
+page          31cc8fa8
+project_registry 2fe34c4d  unverified
 -->

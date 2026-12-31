@@ -4,8 +4,8 @@ store_decisions:
   files: "src/clacoto/tool_/tool_usage_decisions_store.py"
   code:
     contain: ["def tool_usage_decisions_store_state_path() -> Path:",
-              "def tool_usage_decisions_store_state_load(path: str = '') -> dict:",
-              "def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''):"]
+              "def tool_usage_decisions_store_state_load(path: str = ''*",
+              "def tool_usage_decisions_store_state_change(entry_id: str, build, path: str = ''*"]
 
 
 store_outcome:

@@ -104,10 +104,16 @@ def _hook_cli_event(event: str, host: str) -> int:
         return 0
     if not isinstance(data, dict):
         return 0
-    cwd = str(data.get('cwd') or '') or None
-    root = clacoto_hook_project(cwd)
+    # The session's own directory names the project. A card host sets it to its sandbox root,
+    # which is no project: only then the directory of the call answers, from
+    # `tool_input.workdir` or from a `cd` inside the command.
+    from clacoto.tool_.tool_usage_bash import tool_usage_bash_candidates      # noqa: PLC0415
+    cwd = str(data.get('cwd') or '')
+    candidates = list(dict.fromkeys(([cwd] if cwd else []) + tool_usage_bash_candidates(data)))
+    root = next((found for found in (clacoto_hook_project(one) for one in candidates)
+                 if found is not None), None)
     if root is None and clacoto_hook_everywhere():
-        root = Path(cwd or Path.cwd())
+        root = Path(candidates[0] if candidates else Path.cwd())
     if root is None:
         return 0                                  # a foreign project — the checkpoints stay silent
     try:

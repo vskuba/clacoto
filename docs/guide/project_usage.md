@@ -20,8 +20,9 @@ Searches from agent consoles and subagent cards land in the same file. The searc
 record through `ToolFindProject.search`, `tool_find`, and `tool_find_steps`; the session number
 comes from `DSH_SESSION_ID`, exactly as Claude Code's comes from `CLAUDE_CODE_SESSION_ID`.
 Synthetic events — bench probes, measurement runs, card probes — are marked at the source or
-recognized at read time and are excluded unless `--with-synthetic` is given. `cct find --probe`
-(or `CLACOTO_USAGE_PROBE=1`) marks a search as synthetic.
+recognized at read time and are excluded unless `--with-synthetic` is given. `--decide`
+settles any row the stats page shows, whatever project it came from. `cct find --probe` (or `CLACOTO_USAGE_PROBE=1`) marks a
+search as synthetic.
 
 ## 2. Steps
 
@@ -34,6 +35,7 @@ recognized at read time and are excluded unless `--with-synthetic` is given. `cc
 cct usage [--days N] [--top N] [--weak] [--probe] [--file FILE]
 cct usage --decisions [--json] [--with-synthetic]
 cct usage --all-projects [--roots DIR ...] [--jaccard X]
+cct tool_.tool_usage --decisions --shown
 cct usage --decide <id> accept|reject|later|done [--note TEXT]
 cct usage --apply <id>
 cct usage --pending [--json]
@@ -129,10 +131,13 @@ Settling a joined improve row (by its row id or any old member id) settles the r
 members in one atomic write; an already settled member does not come back inside the active
 row.
 Rejected and `later` rows are hidden; `later` returns after `loop.answer_later_days` days (default
-7, bounds 1..365) or when the weight grows by at least 50%. `accept` prints a ready English
-subagent task text; `done` works even for an id whose evidence has left the report window. The Stop
-nudge can answer the same state with `cct-loop-answer <id> yes|later|never` (module
-`clacoto.tool_.tool_loop_answer`).
+7, bounds 1..365) or when the weight grows by at least 50%. An answer is remembered for
+`loop.answer_keep_days` days (default 90, bounds 1..3650): inside that time a rejected proposal
+does not come back even when the need is searched again; after it the answer is forgotten, the
+next state write drops it from disk, and a new search may propose the need again. `accept` prints a
+ready English subagent task text; `done` works even for an id whose evidence has left the report
+window. The Stop nudge can answer the same state with `cct-loop-answer <id> yes|later|never`
+(module `clacoto.tool_.tool_loop_answer`).
 
 The state file is schema-versioned (`_schema: 2`). A legacy file is migrated on the next write,
 keeping ids, actions, and notes; the pre-migration original is backed up to `decisions.json.bak`
@@ -155,11 +160,15 @@ attribution rule is in
    `synthetic: true`; `tool_usage_synthetic_scope` marks a measurement's own records (used by
    `tool_find_bench`), `tool_find_semantic_measure` sets `TOOL_USAGE_SYNTHETIC=1` for its probes,
    `tool_usage_synthetic_origin` judges old
-   unmarked records, and `tool_usage_event_live` drops synthetic ones. The origin names are
+   unmarked records, and `tool_usage_journal_event_actor` names who did the work — `agent`, `subagent`
+   (a card), or neither (a probe, a bench, a smoke check). `tool_usage_event_live` is the
+   `agent` half of that rule: it drops card work and probes, but keeps the agent's own session
+   inside a `.claude/worktrees/dsh-*` copy (origin `dsh-worktree`). The origin names are
    `dsh-subagent` (`DSH_SHELL=1` with no Claude console), `dsh-session` (a `continuous-…` session
    id), and `dsh-worktree` (`.claude/worktrees/dsh-*`); `TOOL_USAGE_SYNTHETIC=1` marks a scope
-   explicitly. A session-less event is not blanket-dropped: probe-like ones fall to the junk
-   filter and the topic check.
+   explicitly. The statistics Search and Tools sections count both actors apart; decisions, the
+   weak clusters, Retro proposals and recipes stay agent-only. A session-less event is not
+   blanket-dropped: probe-like ones fall to the junk filter and the topic check.
 2. A query with fewer than `TOOL_USAGE_DECISIONS_MIN_TOKENS` (2) concept tokens is junk and never
    becomes a decision. `TOOL_USAGE_DECISIONS_GENERIC_WORDS` (for example `page`, `file`, `open`,
    `log`, `token`, `once`, `local`, `modul`) carries no project signal.
@@ -208,5 +217,5 @@ project inventory is used.
   retire candidate yet.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          69bb5694
+page          6513fc80
 -->

@@ -136,8 +136,15 @@ SETTINGS = (
     ConfigSetting(key='loop.answer_later_days', label='Snooze a tool answer for days',
                   kind='int', default=7, bounds=(1, 365), unit='days',
                   help='How many days a human `later` answer hides the decision before the nudge may '
-                       'offer it again. `never` stays suppressed for good; `yes` proceeds at once.',
+                       'offer it again. `never` hides it for `loop.answer_keep_days` days; '
+                       '`yes` proceeds at once.',
                   tab='retro', group='creation', order=126,
+                  owner='tool_/tool_loop_answer.py'),
+    ConfigSetting(key='loop.answer_keep_days', label='Keep tool answers for days',
+                  kind='int', default=90, bounds=(1, 3650), unit='days',
+                  help='How long an answer to a proposed tool is remembered. A rejected proposal '
+                       'does not come back while the answer is remembered; after that it is forgotten.',
+                  tab='retro', group='creation', order=127,
                   owner='tool_/tool_loop_answer.py'),
     ConfigSetting(key='tests.check_timeout_s', label='Check command timeout, seconds', kind='int',
                   default=3600,

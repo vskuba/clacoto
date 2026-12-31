@@ -47,11 +47,17 @@ aggregates the machine journal and `--roots` restricts to cwds under the given f
 shows every missing-tool cluster, `--jaccard` sets the grouping threshold (default 0.6).
 `--decisions` prints the full create/improve/fix/remove report, `--json` the versioned whole
 report. `--decide ID ACTION` settles a decision (`accept`, `reject`, `later`, `done`) and
-`--note` keeps a note with it. An answered row stays in the report with its answer, even after
-the journal forgets the searches behind it, so a repeated need shows what was decided. `--apply ID` applies a memory improve-description proposal:
-it edits the tool's `Search:` line and runs the probe check. `--with-synthetic` includes bench and
-card searches; `--remove-days` sets the never-shown-never-run window (default 60); `--weights`
-overrides the weight formula knobs (`half_life`, `project_bonus`, `minutes_weight`).
+`--note` keeps a note with it. `--decide` first looks among the rows of the
+stats page, which holds every project, then in this project's report; `--decisions --shown` lists
+those rows. An answered row stays in the
+report with its answer while `loop.answer_keep_days` remembers it (default 90 days, bounds
+1..3650), even after the journal forgets the searches behind it, so a repeated need shows what
+was decided. After that period the answer is forgotten: readers leave it out and the next write
+physically drops it, so a rejected need can be proposed again on new searches. `--apply ID` applies
+a memory improve-description proposal: it edits the tool's `Search:` line and runs the probe
+check. `--with-synthetic` includes bench and card searches; `--remove-days` sets the
+never-shown-never-run window (default 60); `--weights` overrides the weight formula knobs
+(`half_life`, `project_bonus`, `minutes_weight`).
 
 ## 3. Weak searches and missing tools
 
@@ -107,7 +113,9 @@ place. Four kinds:
   the home folder is never walked.
 
 The state is machine-wide under `~/.cache/clacoto/usage/`, keyed by decision id, so a settle
-survives a report refresh. Its one owner is `tool_usage_decisions_store`: the path, the format,
+survives a report refresh. An answer older than `loop.answer_keep_days` days is left out by every
+reader and dropped by the next write; the `_schema` key and malformed entries stay. Its one owner
+is `tool_usage_decisions_store`: the path, the format,
 the schema migration and the backup live there, every answer changes one entry under an `fcntl`
 side-file lock through an atomic 0600 replace, so two processes settling at once keep both
 answers, a broken file is refused with an error instead of overwritten, and a failed save
@@ -224,16 +232,16 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          4e972991
+page          cd6509a1
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
-tool_usage    bc47ebaf
-tool_usage_bash 4716a746
-tool_usage_decisions 46538260
-tool_usage_decisions_store 8c40456b  unverified
-tool_usage_journal 78a323a4
+tool_usage    7aa82871
+tool_usage_bash dbba3e64
+tool_usage_decisions 88d84712
+tool_usage_decisions_store b40a57cc  unverified
+tool_usage_journal f86a4e27
 tool_usage_memory 27d81072
 tool_usage_sections 4ab0ce24
 tool_usage_session 47f46cf5

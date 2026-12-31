@@ -35,8 +35,9 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_loop_worker --root <project> --projec
 ```
 
 `tool_loop_answer` records the owner's answer: `yes` accepts and prints the ready task, `later`
-snoozes for `loop.answer_later_days` (default 7), `never` rejects for good. It writes one
-`loop.answer` event and one entry in the machine-wide decision state. The hook prints the
+snoozes for `loop.answer_later_days` (default 7), `never` rejects for `loop.answer_keep_days`
+days (default 90) before the answer is forgotten. It writes one `loop.answer` event and one entry
+in the machine-wide decision state. The hook prints the
 plugin-root `cct-loop-answer` runner so a project's pinned `cct` cannot shadow it. The
 human nudge is a widget (`tool_loop_creation_widget`) drawn by the common `widget_terminal`,
 so the loop carries no escape sequences of its own.
@@ -107,8 +108,8 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_loop_drill_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          9591a6d0
-tool_loop_answer 99c72976
+page          9cc6d7bb
+tool_loop_answer 1e867fb0
 tool_loop_creation 21c48856
 tool_loop_drill e9c43b3b
 tool_loop_universal fa1542a7

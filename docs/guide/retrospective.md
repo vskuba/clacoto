@@ -29,7 +29,7 @@ The session number — the `CLAUDE_CODE_SESSION_ID` variable; the `Bash` hook wr
 | What the session launched | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage_session <sid>` | launches, searches, falls, a tally by tools and projects (the live sessions table graduated with the session machinery — `rule/ecosystem.md`) |
 | How the search worked | `PYTHONPATH=. python3 -m clacoto.tool_.tool_usage --days 1 [--project …]` | the funnel: total, empty, weak, brought to a launch; missing-tool candidates; tools that were shown but not launched |
 | What to build next | `cct usage --decisions` / `--json` (`--all-projects` for the whole machine) | the unified tool decisions: every signal weighed together — weak clusters, crashes, untouched tools, contributed `usage_signals` — ranked into create / improve description / fix / remove-merge, each with a stable id, a weight, evidence by source, nearest tools and a suggested name (`guide/project_usage.md`, §4); `--weak` — the candidate clusters alone |
-| Settling a decision | `cct usage --decide <id> accept\|reject\|later\|done [--note …]`; `cct usage --pending` | accept prints a ready subagent task text; reject never returns; later resurfaces after 7 days or a ≥50% weight growth; state outside any repo (`~/.cache/clacoto/usage/decisions.json`); `--pending` — one cheap line for a hook |
+| Settling a decision | `cct usage --decide <id> accept\|reject\|later\|done [--note …]`; `cct usage --pending` | accept prints a ready subagent task text; reject stays hidden for `loop.answer_keep_days` days (default 90); later resurfaces after 7 days or a ≥50% weight growth; state outside any repo (`~/.cache/clacoto/usage/decisions.json`); `--pending` — one cheap line for a hook |
 | What the recipe and the agent choice showed | `claude_hook_recipe_show_load(session='<sid>')` over `~/.cache/claude_recipe_show/recipes.jsonl` | per step: the choice by words, the numbered choices and their `chosen:<tool>` / `used_after_pick` / `none_fit` outcomes, whether a saved recipe matched |
 | What was searched and not found | `PYTHONPATH=. python3 -m clacoto.tool_.tool_missing --days 7 [--project …]` | search misses with context: what the human said before the query, in how many sessions it repeated, what the lexics proposed and which choices got `none_fit` (`tool/tool_find.md`, §7) |
 | The exact sequence of calls | `claude_session_transcript_path(sid)`, then `claude_hook_transcript_rows` and `claude_hook_tool_calls` | all calls with time, including file edits and `Bash` that are not in the log |
@@ -157,3 +157,7 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_find_bench
 7. **A recipe as a static list.** There is no reason to store a chain the search assembles itself: it
    will go stale, and the search will not. `tool_recipe_save` refuses if the search already finds the chain, and
    requires a `why` reason.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          008f491b
+-->

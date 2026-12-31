@@ -226,6 +226,37 @@ def test_session_start_registers_once_without_git_on_repeat(tmp_path, registry,
     assert 'beta' in [row['name'] for row in reg.project_registry_list()]
 
 
+def test_a_repository_the_plugin_works_in_is_shown_without_own_tools(tmp_path, registry, monkeypatch):
+    """No `.clacoto/` is needed on the stats page; the list of installed projects stays as it was."""
+    monkeypatch.setattr(reg, 'PROJECT_REGISTRY_SCRATCH_FOLDERS', (str(tmp_path / 'scratch'),))
+    plain = _git_checkout(tmp_path / 'plain')
+    _installed(tmp_path / 'acme')
+    plugin = _git_checkout(tmp_path / 'demo-plugin')
+    (plugin / '.claude-plugin').mkdir()
+    (plugin / '.claude-plugin' / 'plugin.json').write_text('{}', encoding='utf-8')
+    no = _git_checkout(tmp_path / 'no')
+    reg.project_registry_decline(no)
+    for one in (plain, tmp_path / 'acme', plugin, no, _git_checkout(tmp_path / 'scratch' / 'copy'), tmp_path):
+        reg.project_registry_session_start(str(one))
+    assert [row['name'] for row in reg.project_registry_shown()] == ['acme', 'plain']
+    assert [row['name'] for row in reg.project_registry_list()] == ['acme']
+    assert reg.project_registry_offer(str(plain)) == str(plain.resolve())     # still asked once
+    calls = []
+    monkeypatch.setattr(reg, 'project_registry_main_root', lambda p: calls.append(p) or '')
+    assert reg.project_registry_session_start(str(plain)) == '' and calls == []
+
+
+def test_a_used_repository_becomes_installed_after_init(tmp_path, registry, monkeypatch):
+    """One row per checkout: `cct init` moves it to the installed projects."""
+    monkeypatch.setattr(reg, 'PROJECT_REGISTRY_SCRATCH_FOLDERS', ())
+    root = _git_checkout(tmp_path / 'fresh')
+    assert reg.project_registry_use(root) == str(root.resolve())
+    _installed(root)
+    assert reg.project_registry_session_start(str(root)) == str(root.resolve())
+    data = reg.project_registry_read()
+    assert list(data['projects']) == [str(root.resolve())] and data['used'] == {}
+
+
 def _git_checkout(path):
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(['git', 'init', '-q', str(path)], check=True)

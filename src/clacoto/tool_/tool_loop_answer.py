@@ -1,7 +1,7 @@
 """Record the owner's answer to a tool-loop nudge: yes, later or never.
 
-Search: tool loop answer CLI, record human yes later never, suppress tool decision forever,
-snooze a tool decision, loop.answer journal.
+Search: tool loop answer CLI, record human yes later never, suppress a tool decision,
+snooze a tool decision, loop.answer journal, keep tool answers days.
 Documentation: tool_loop
 
 The Stop nudge asks the agent to put a matured tool candidate to the owner. This module is the
@@ -9,7 +9,7 @@ one place that records the answer for a decision id:
 
 * `yes` settles the decision as accepted and prints the ready task text for the agent to follow;
 * `later` snoozes it for `loop.answer_later_days` days (default 7);
-* `never` rejects it for good — the decision never returns.
+* `never` rejects it for `loop.answer_keep_days` days (default 90); after that it is forgotten.
 
 Every answer writes one `loop.answer` journal event (machine facts only) and one entry in the
 machine-wide decisions state. The layer CLI is `cct tool_.tool_loop_answer <id> yes|later|never`;
@@ -24,9 +24,9 @@ from pathlib import Path
 from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions,
                                                 tool_usage_decisions_inventory,
                                                 tool_usage_decisions_signals,
+                                                tool_usage_decisions_state_change,
                                                 tool_usage_decisions_state_load,
                                                 tool_usage_decisions_task)
-from clacoto.tool_.tool_usage_decisions_store import tool_usage_decisions_store_state_change
 
 TOOL_LOOP_ANSWER_KIND = 'loop.answer'
 TOOL_LOOP_ANSWER_CHOICES = ('yes', 'later', 'never')
@@ -35,6 +35,10 @@ TOOL_LOOP_ANSWER_LATER_DAYS_SETTING = 'loop.answer_later_days'
 TOOL_LOOP_ANSWER_LATER_DAYS_DEFAULT = 7
 TOOL_LOOP_ANSWER_LATER_DAYS_FLOOR = 1
 TOOL_LOOP_ANSWER_LATER_DAYS_CEILING = 365
+TOOL_LOOP_ANSWER_KEEP_DAYS_SETTING = 'loop.answer_keep_days'
+TOOL_LOOP_ANSWER_KEEP_DAYS_DEFAULT = 90
+TOOL_LOOP_ANSWER_KEEP_DAYS_FLOOR = 1
+TOOL_LOOP_ANSWER_KEEP_DAYS_CEILING = 3650
 
 
 def tool_loop_answer_later_days() -> int:
@@ -49,6 +53,20 @@ def tool_loop_answer_later_days() -> int:
         number = TOOL_LOOP_ANSWER_LATER_DAYS_DEFAULT
     return max(TOOL_LOOP_ANSWER_LATER_DAYS_FLOOR,
                min(TOOL_LOOP_ANSWER_LATER_DAYS_CEILING, number))
+
+
+def tool_loop_answer_keep_days() -> int:
+    """How many days an answer to a proposed tool is remembered, clamped to the bounds (default 90).
+
+    Search: loop answer keep days setting, remember a tool answer days, forget tool answers.
+    """
+    from clacoto_tools.config_.config_setting import config_setting_get
+    try:
+        number = int(config_setting_get(TOOL_LOOP_ANSWER_KEEP_DAYS_SETTING))
+    except (TypeError, ValueError):
+        number = TOOL_LOOP_ANSWER_KEEP_DAYS_DEFAULT
+    return max(TOOL_LOOP_ANSWER_KEEP_DAYS_FLOOR,
+               min(TOOL_LOOP_ANSWER_KEEP_DAYS_CEILING, number))
 
 
 def tool_loop_answer_report(root='.') -> dict:
@@ -122,7 +140,7 @@ def tool_loop_answer(decision_id: str, answer: str, report: dict | None = None,
             'done': False,
         }
 
-    saved_entry = tool_usage_decisions_store_state_change(decision_id, build, path)
+    saved_entry = tool_usage_decisions_state_change(decision_id, build, path, now=stamp)
     saved = isinstance(saved_entry, dict) and 'error' not in saved_entry
     if not project:
         try:

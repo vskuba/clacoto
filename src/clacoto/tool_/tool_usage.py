@@ -44,6 +44,7 @@ the weak clusters and the decisions report exclude them; `--with-synthetic` show
     python3 -m tool_.tool_usage --project tool_find                  # finds by direct `tool_find`
     python3 -m tool_.tool_usage --weak [--all-projects]              # missing-tool candidates
     python3 -m tool_.tool_usage --decisions [--json] [--all-projects]  # the unified tool decisions
+    python3 -m tool_.tool_usage --decisions --shown   # the waiting rows of the stats page
     python3 -m tool_.tool_usage --decide <id> accept|reject|later|done [--note …]
     python3 -m tool_.tool_usage --pending                            # one-line hook summary
     python3 -m tool_.tool_usage --probe-catalog                      # findability of shared-layer functions
@@ -85,6 +86,7 @@ from clacoto.clacoto.clacoto_journal import _clacoto_journal_synthetic_origin_en
 from clacoto.tool_.tool_usage_journal import (TOOL_USAGE_FILE, TOOL_USAGE_LAYER_PREFIX,
                                               tool_usage_journal_path)
 from clacoto.tool_.tool_usage_journal import _usage_merge_key
+from clacoto.tool_.tool_usage_journal import tool_usage_journal_event_actor
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_event_live as tool_usage_event_live
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_load as tool_usage_load
 from clacoto.tool_.tool_usage_journal import tool_usage_journal_name_key as tool_usage_name_key
@@ -642,6 +644,8 @@ def _main(argv=None) -> int:
                     help='token-overlap threshold for grouping near-duplicate weak queries (default 0.6)')
     ap.add_argument('--decisions', action='store_true',
                     help='the full unified tool-decisions report (create/improve/fix/remove)')
+    ap.add_argument('--shown', action='store_true',
+                    help='with --decisions: exactly the waiting rows of the stats page')
     ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
                     help='settle a decision: accept | reject | later | done')
     ap.add_argument('--apply', metavar='ID', default='',
@@ -676,6 +680,15 @@ def _main(argv=None) -> int:
      tool_usage_decisions_pending, tool_usage_decisions_top, tool_usage_decisions_signals,
      tool_usage_decisions_state_load) = (dec['report'], dec['decide'], dec['format'], dec['pending'],
                                          dec['top'], dec['signals'], dec['state_load'])
+    if a.decisions and a.shown:
+        from clacoto.tool_.tool_stats import tool_stats_model_stored
+        from clacoto.tool_.tool_stats_retro import tool_stats_retro_decisions_shown
+        report = tool_stats_retro_decisions_shown(tool_stats_model_stored())
+        if not report:
+            print('no stats page yet: run `cct stats` first', file=sys.stderr)
+            return 2
+        print(json.dumps(report, ensure_ascii=False, indent=1) if a.json else dec['format'](report))
+        return 0
     if a.signals_check:
         print(dec['signals_check_text']())
         return 0
@@ -712,8 +725,13 @@ def _main(argv=None) -> int:
         print(result['text'] or result['error'])
         return 0 if result['ok'] else 1
     if a.decide:
-        report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
-        result = tool_usage_decisions_decide(a.decide[0], a.decide[1], a.note, report=report)
+        # The person answers what the stats page shows: its row wins over the report of this project.
+        from clacoto.tool_.tool_stats import tool_stats_model_decision_decide
+        shown = None if a.file else tool_stats_model_decision_decide(a.decide[0], a.decide[1], a.note)
+        result = shown
+        if result is None:
+            report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)
+            result = tool_usage_decisions_decide(a.decide[0], a.decide[1], a.note, report=report)
         if not result['ok']:
             print(result.get('error', 'cannot decide'), file=sys.stderr)
             return 2

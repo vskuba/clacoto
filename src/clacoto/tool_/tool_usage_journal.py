@@ -21,7 +21,8 @@ import os
 import time
 from pathlib import Path
 
-from clacoto.clacoto.clacoto_journal import (clacoto_journal_legacy,
+from clacoto.clacoto.clacoto_journal import (TOOL_USAGE_DSH_SESSION_PREFIX,
+                                             clacoto_journal_legacy,
                                              clacoto_journal_line_is_out,
                                              clacoto_journal_load,
                                              clacoto_journal_merge,
@@ -50,25 +51,54 @@ def tool_usage_journal_path(path: str = '') -> Path:
     """
     return Path(path or os.environ.get('TOOL_USAGE_FILE') or TOOL_USAGE_FILE)
 
+def tool_usage_journal_event_actor(event: dict) -> str:
+    """Who did the work a journal event records: `'agent'`, `'subagent'`, or `''` for neither.
+
+    Search: who did this journal event, agent or subagent, actor of a usage event, card event.
+
+    A card's work is a subagent's: a `continuous-…` board session id, or a record marked
+    `origin: dsh-subagent` / `dsh-session` at the source. Everything else synthetic — a probe
+    (even inside a card session: the probe's own kind, not the session's), a bench, a smoke
+    check — is neither. The agent's own work includes a Claude session (a bare uuid, not a
+    `continuous-…` id) working inside a `.claude/worktrees/dsh-*` copy: that is the agent's
+    own checkout, marked `origin: dsh-worktree` at the source. Old records written before the
+    marking are judged by the same rules where the record alone decides
+    (`clacoto_journal_synthetic_origin`). Absence of a session alone is NOT taken as
+    synthetic: the live journal shows real project intents recorded without a session id, so
+    a blanket no-session rule would drop real decisions. `tool_usage_event_live` is the
+    `'agent'` half of this one rule.
+    """
+    origin = str(event.get('origin') or '')
+    session = str(event.get('session') or '')
+    if origin == 'probe':
+        return ''
+    if session.startswith(TOOL_USAGE_DSH_SESSION_PREFIX) or origin in ('dsh-subagent', 'dsh-session'):
+        return 'subagent'
+    if origin == 'dsh-worktree':
+        return 'agent'
+    if event.get('synthetic'):
+        return ''
+    judged = clacoto_journal_synthetic_origin(session, str(event.get('cwd') or ''))
+    if judged == 'dsh-worktree':
+        return 'agent'
+    return '' if judged else 'agent'
+
+
 def tool_usage_journal_event_live(event: dict) -> bool:
     """Whether a journal event is live work (counts toward decisions and the weak-query stats).
 
-    A synthetic event — a bench / A-B probe / measurement run / DSH card verification marked
-    `synthetic: true` at the source — is not live work. Old records written before the marking
-    are judged by the same rules where the record alone decides (`tool_usage_synthetic_origin`):
-    a `continuous-…` board session id or a `cwd` inside a `.claude/worktrees/dsh-*` card worktree.
-    Absence of a session alone is NOT taken as synthetic: the live journal shows real project
-    intents recorded without a session id (8 of 12 session-less weak clusters of a consumer project are genuine
-    intents), so a blanket no-session rule would drop real decisions. The probe-like session-less
-    events are removed instead by the topic check and the junk filter in `tool_usage_decisions`
-    (they carry no project affinity / no content word).
+    The agent's own work only — `tool_usage_journal_event_actor(event) == 'agent'`: a card's work is
+    a subagent's, and a probe, a bench, a smoke check is neither. The agent's own session
+    inside a `.claude/worktrees/dsh-*` copy counts as live; a `continuous-…` card session
+    does not. Absence of a session alone is NOT taken as synthetic: the live journal shows
+    real project intents recorded without a session id (8 of 12 session-less weak clusters of
+    a consumer project are genuine intents), so a blanket no-session rule would drop real
+    decisions. The probe-like session-less events are removed instead by the topic check and
+    the junk filter in `tool_usage_decisions` (they carry no project affinity / no content word).
 
     Search: is a journal event live, does a search count toward decisions, exclude synthetic events.
     """
-    if event.get('synthetic'):
-        return False
-    return not clacoto_journal_synthetic_origin(str(event.get('session') or ''),
-                                                str(event.get('cwd') or ''))
+    return tool_usage_journal_event_actor(event) == 'agent'
 
 
 def tool_usage_journal_short_map(inventory) -> dict:

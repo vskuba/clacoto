@@ -145,6 +145,38 @@ def tool_usage_bash_runs(command: str, roots: list) -> list:
     return runs
 
 
+def tool_usage_bash_candidates(data: dict) -> list:
+    """The directories a Bash call may have run in, best first: `tool_input.workdir`, `cd` targets, `cwd`.
+
+    Search: bash call candidate directories, workdir cd target cwd order, where did this bash call run
+
+    The host's payload `cwd` is the session's home directory, not the call's: a DSH card's
+    header cwd is the sandbox root (no project marks), so a record
+    judged by it alone never sees the project the command ran in. The call's own directory
+    stands in `tool_input.workdir` when the caller named one, and a `cd` inside the command
+    text moves it from there; the payload `cwd` is only the last answer.
+    """
+    tool_input = data.get('tool_input') or {}
+    candidates = [str(tool_input.get('workdir') or '').strip()]
+    for target in _CD.findall(str(tool_input.get('command') or '')):
+        if target.startswith('/'):
+            candidates.append(target)
+    candidates.append(str(data.get('cwd') or '').strip())
+    return list(dict.fromkeys(one for one in candidates if one))
+
+
+def tool_usage_bash_cwd(data: dict) -> str:
+    """The directory a Bash call actually ran in: `tool_input.workdir`, then a `cd` target, then `cwd`.
+
+    Search: effective cwd of a bash hook call, workdir fallback, cd target cwd
+
+    The first of `tool_usage_bash_candidates` — the call's own directory beats the session's
+    header `cwd`, which a card host sets to its sandbox root, not to the project in work.
+    """
+    candidates = tool_usage_bash_candidates(data)
+    return candidates[0] if candidates else ''
+
+
 def tool_usage_bash_log(data: dict, path: str = '') -> int:
     """
     Write runs from a `PostToolUse` hook input on Bash into the journal.
@@ -152,7 +184,7 @@ def tool_usage_bash_log(data: dict, path: str = '') -> int:
     Search: write bash runs from a post tool use hook, log bash tool runs to the journal, record bash usage from the hook
 
     Args:
-        data: the hook input (`tool_input.command`, `cwd`, `session_id`).
+        data: the hook input (`tool_input.command`, `tool_input.workdir`, `cwd`, `session_id`).
         path: the journal file; empty — as in `tool_usage_log`.
 
     Returns:
@@ -161,14 +193,16 @@ def tool_usage_bash_log(data: dict, path: str = '') -> int:
     command = str(((data.get('tool_input') or {}).get('command')) or '')
     if not command:
         return 0
-    roots = [TOOL_USAGE_BASH_SHARED] + ([Path(data['cwd'])] if data.get('cwd') else [])
+    candidates = tool_usage_bash_candidates(data)
+    roots = [TOOL_USAGE_BASH_SHARED] + [Path(one) for one in candidates]
     session = str(data.get('session_id') or '')
     written = 0
     runs = tool_usage_bash_runs(command, roots)
     for run in runs:
         fields = {key: value for key, value in run.items() if key != 'project'}
         written += tool_usage_log('run', run['project'], path, src='bash',
-                                  **({'session': session} if session else {}), **fields)
+                                  **({'session': session} if session else {}),
+                                  **({'cwd': candidates[0]} if candidates else {}), **fields)
     if session:
         try:
             from clacoto.tool_.tool_find_choices import tool_find_choices_capture

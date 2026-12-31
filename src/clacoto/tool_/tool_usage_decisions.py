@@ -42,7 +42,8 @@ Four kinds, each a different remedy:
 The weight is a configurable formula over occurrences, distinct sessions, distinct
 projects, recency and the minutes lost to contributed `time_sink`s. Decisions are settled
 on the machine (`~/.cache/clacoto/usage/decisions.json`, outside any repo):
-`cct usage --decide <id> accept|reject|later|done [--note]`. A rejected decision never returns;
+`cct usage --decide <id> accept|reject|later|done [--note]`. A rejected decision stays hidden
+for `loop.answer_keep_days` days (default 90), then it is forgotten and may be proposed again;
 a `later` one resurfaces after 7 days or when its weight grows by half; an accepted one
 prints a ready task text and leaves the active list. An accepted `create` is marked done
 when a tool of the suggested name appears; an accepted `improve`/`fix` whose evidence went
@@ -56,8 +57,8 @@ The state file itself lives in `tool_usage_decisions_store` — the one locked, 
 of its path, format and schema; every answer changes one entry through it.
 
 A human answer to the loop nudge (`cct-loop-answer <id> yes|later|never`) writes the
-same state (`yes` accept, `later` snooze for `loop.answer_later_days`, `never` reject forever) and
-journals `loop.answer`. The journal is read-only here; only `--decide` and the answer CLI write
+same state (`yes` accept, `later` snooze for `loop.answer_later_days`, `never` reject for
+`loop.answer_keep_days` days) and journals `loop.answer`. The journal is read-only here; only `--decide` and the answer CLI write
 the state file. `--json` emits the
 versioned whole-report contract, `--pending` a cheap one-line summary for a hook. Synthetic
 records (bench probes, DSH card searches — `tool_usage_event_live`) are not evidence;
@@ -90,11 +91,12 @@ from clacoto.tool_.tool_usage_decisions_store import (
     TOOL_USAGE_DECISIONS_STATE, TOOL_USAGE_DECISIONS_STATE_SCHEMA,
     TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY,
     tool_usage_decisions_store_migrate_state as tool_usage_decisions_migrate_state,
-    tool_usage_decisions_store_state_change as tool_usage_decisions_state_change,
-    tool_usage_decisions_store_state_change_many as tool_usage_decisions_state_change_many,
-    tool_usage_decisions_store_state_load as tool_usage_decisions_state_load,
+    tool_usage_decisions_store_state_change as _tool_usage_decisions_store_state_change,
+    tool_usage_decisions_store_state_change_many as _tool_usage_decisions_store_state_change_many,
+    tool_usage_decisions_store_state_keep as _tool_usage_decisions_store_state_keep,
+    tool_usage_decisions_store_state_load as _tool_usage_decisions_store_state_load,
     tool_usage_decisions_store_state_path as tool_usage_decisions_state_path,
-    tool_usage_decisions_store_state_save as tool_usage_decisions_state_save)
+    tool_usage_decisions_store_state_save as _tool_usage_decisions_store_state_save)
 
 # The whole-report JSON contract version: a reader checks it before trusting the fields.
 TOOL_USAGE_DECISIONS_VERSION = 1
@@ -402,7 +404,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     # real need wherever the card worked). `projects=None` (the machine view) judges no signal as
     # own, so only repeated intents stand on their own there.
     wanted = {str(one).lower() for one in projects if one} if projects is not None else None
-    state = state or {}
+    state = tool_usage_decisions_state_keep(state, now=now) if state else {}
     # Rule 1 — synthetic events are not evidence: drop bench / A-B probes marked at the source
     # and DSH card searches (also old unmarked records, judged by the record-decidable rules).
     # A session-less event is not blanket-dropped (real intents sometimes lack a session id);
@@ -580,9 +582,10 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
     """
     if not isinstance(report, dict) or not report:
         return report
+    now = time.time() if now is None else now
     if state is None:
         state = tool_usage_decisions_state_load()
-    now = time.time() if now is None else now
+    state = tool_usage_decisions_state_keep(state, now=now)
     weights = {**TOOL_USAGE_DECISIONS_WEIGHTS, **(report.get('weights') or {})}
     threshold = report.get('jaccard')
     threshold = TOOL_USAGE_DECISIONS_JACCARD if threshold is None else threshold
@@ -593,7 +596,13 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
                 continue
             seen.add(row.get('id'))
             rows.append(copy.deepcopy(row))
-    entries = state or {}
+    entries = dict(state or {})
+    for row in rows:
+        # A joined row whose every member is answered is answered: the answers may stand under
+        # the ids of its members alone, given before the members were joined.
+        answers = [entries.get(one) for one in row.get('members') or []]
+        if row.get('id') not in entries and answers and all(isinstance(one, dict) for one in answers):
+            entries[row.get('id')] = max(answers, key=lambda one: float(one.get('ts') or 0))
     needs_state = []
     for row in rows:
         entry = entries.get(row.get('id'))
@@ -729,7 +738,7 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
                     'weight': prior.get('weight', 0), 'name': prior.get('name', ''),
                     'done': True, **({'row': prior['row']} if prior.get('row') else {})}
 
-        saved = tool_usage_decisions_state_change(decision_id, build_done, path)
+        saved = tool_usage_decisions_state_change(decision_id, build_done, path, now=stamp)
         if saved is None:
             return {'ok': False, 'id': decision_id, 'action': action,
                     'task': '', 'error': 'no such decision in the current report'}
@@ -737,7 +746,8 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
             return {'ok': False, 'id': decision_id, 'action': action,
                     'task': '', 'error': saved['error']}
         return {'ok': True, 'id': decision_id, 'action': action, 'task': '',
-                'state': tool_usage_decisions_state_load(path)}
+                'state': tool_usage_decisions_state_keep(tool_usage_decisions_state_load(path),
+                                                         now=stamp)}
 
     def build(prior):
         name = (decision.get('suggest') or {}).get('name', '') or (prior or {}).get('name', '')
@@ -760,7 +770,8 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
         + [str(one) for one in (decision.get('members') or [])]))
     ids = [one for one in ids if one]
     saved = tool_usage_decisions_state_change_many(
-        ids, lambda entry_id, prior: (build_own if entry_id == own else build)(prior), path)
+        ids, lambda entry_id, prior: (build_own if entry_id == own else build)(prior), path,
+        now=stamp)
     if isinstance(saved, dict) and 'error' in saved:
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': saved['error']}
@@ -769,7 +780,8 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
                 'task': '', 'error': 'no such decision in the current report'}
     task = tool_usage_decisions_task(decision) if action == 'accept' else ''
     return {'ok': True, 'id': decision_id, 'action': action, 'task': task,
-            'state': tool_usage_decisions_state_load(path)}
+            'state': tool_usage_decisions_state_keep(tool_usage_decisions_state_load(path),
+                                                     now=stamp)}
 
 
 def tool_usage_decisions_task(decision: dict) -> str:
@@ -985,6 +997,7 @@ def tool_usage_decisions_pending_info(events: list, inventory: list | None = Non
     Search: pending line with key, which report the pending line came from, pending cache key
     """
     state = state if state is not None else tool_usage_decisions_state_load()
+    state = tool_usage_decisions_state_keep(state)
     key = _pending_key(journal_mtime, days, scope, jaccard, with_synthetic,
                        root=root, inventory=inventory, signals=signals)
     if cache:
@@ -1041,6 +1054,71 @@ def tool_usage_decisions_answer_later_days() -> int:
         return tool_loop_answer_later_days()
     except Exception:                        # noqa: BLE001 — a missing answer module keeps 7
         return 7
+
+
+def tool_usage_decisions_answer_keep_days() -> int:
+    """How many days an answer to a proposed tool is remembered (the loop setting, at least 1).
+
+    Search: answer keep days, remember a tool answer, forget tool answers, loop answer_keep_days.
+    """
+    try:
+        from clacoto.tool_.tool_loop_answer import tool_loop_answer_keep_days
+        return tool_loop_answer_keep_days()
+    except Exception:                        # noqa: BLE001 — a missing answer module keeps 90
+        return 90
+
+
+def tool_usage_decisions_state_keep(state: dict, now: float | None = None,
+                                    keep_days: int | None = None) -> dict:
+    """The state without answers older than the keep-days setting; malformed entries stay.
+
+    Search: forget old tool answers, filter expired decisions state, keep answers for days.
+    """
+    keep = tool_usage_decisions_answer_keep_days() if keep_days is None else keep_days
+    return _tool_usage_decisions_store_state_keep(state, keep_days=keep, now=now)
+
+
+def tool_usage_decisions_state_load(path: str = '', now: float | None = None,
+                                    keep_days: int | None = None) -> dict:
+    """The settled-decisions state with answers older than the keep-days setting left out.
+
+    Search: load the decisions state, read settled tool decisions, the decisions state file.
+    """
+    keep = tool_usage_decisions_answer_keep_days() if keep_days is None else keep_days
+    return _tool_usage_decisions_store_state_load(path, now=now, keep_days=keep)
+
+
+def tool_usage_decisions_state_save(state: dict, path: str = '', now: float | None = None,
+                                    keep_days: int | None = None) -> bool:
+    """Save the state, physically dropping answers older than the keep-days setting.
+
+    Search: save the decisions state, write settled decisions, drop forgotten answers.
+    """
+    keep = tool_usage_decisions_answer_keep_days() if keep_days is None else keep_days
+    return _tool_usage_decisions_store_state_save(state, path, now=now, keep_days=keep)
+
+
+def tool_usage_decisions_state_change(entry_id: str, build, path: str = '',
+                                      now: float | None = None,
+                                      keep_days: int | None = None):
+    """Change one state entry, physically dropping answers older than the keep-days setting.
+
+    Search: change one decisions state entry, locked read modify write decisions, update a settled decision entry.
+    """
+    keep = tool_usage_decisions_answer_keep_days() if keep_days is None else keep_days
+    return _tool_usage_decisions_store_state_change(entry_id, build, path, now=now, keep_days=keep)
+
+
+def tool_usage_decisions_state_change_many(entry_ids, build, path: str = '',
+                                           now: float | None = None,
+                                           keep_days: int | None = None):
+    """Change several state entries under one lock, dropping answers older than the keep-days setting.
+
+    Search: settle joined decision atomically, change many decision entries, one state write.
+    """
+    keep = tool_usage_decisions_answer_keep_days() if keep_days is None else keep_days
+    return _tool_usage_decisions_store_state_change_many(entry_ids, build, path, now=now,
+                                                         keep_days=keep)
 
 
 # ── implementation details ──

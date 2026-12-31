@@ -66,6 +66,40 @@ def test_event_mode_runs_for_this_project_and_prints_one_answer(tmp_path, monkey
         {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'additionalContext': 'said'}}
 
 
+def test_event_mode_finds_the_project_by_workdir_not_the_header_cwd(tmp_path, monkeypatch, capsys):
+    """A card host's payload `cwd` is its sandbox root, not the call's project: the event runs
+    for the project `tool_input.workdir` names, or the one a `cd` in the command enters."""
+    project = tmp_path / 'project'
+    (project / '.clacoto').mkdir(parents=True)
+    seen = {}
+    monkeypatch.setattr('clacoto.clacoto.clacoto_hook_event.clacoto_hook_event_run',
+                        lambda event, data, project='', host='': seen.update(project=project) or {})
+    monkeypatch.setattr(sys, 'stdin', _stdin(
+        {'hook_event_name': 'PostToolUse', 'tool_name': 'bash', 'cwd': str(tmp_path / 'sandbox'),
+         'tool_input': {'command': 'python -m x_.x_y', 'workdir': str(project)}}))
+    assert hook_cli_main(['PostToolUse', '--host', 'dsh']) == 0
+    assert seen['project'] == str(project)
+    monkeypatch.setattr(sys, 'stdin', _stdin(
+        {'hook_event_name': 'PostToolUse', 'tool_name': 'bash', 'cwd': str(tmp_path / 'sandbox'),
+         'tool_input': {'command': f'cd {project} && python -m x_.x_y'}}))
+    assert hook_cli_main(['PostToolUse', '--host', 'dsh']) == 0
+    assert seen['project'] == str(project)
+
+
+def test_event_mode_keeps_the_project_of_the_session_when_a_command_enters_another(tmp_path, monkeypatch):
+    """A session that stands in a project keeps its hooks when one command goes to another project."""
+    for name in ('own', 'other'):
+        (tmp_path / name / '.clacoto').mkdir(parents=True)
+    seen = {}
+    monkeypatch.setattr('clacoto.clacoto.clacoto_hook_event.clacoto_hook_event_run',
+                        lambda event, data, project='', host='': seen.update(project=project) or {})
+    monkeypatch.setattr(sys, 'stdin', _stdin(
+        {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash', 'cwd': str(tmp_path / 'own'),
+         'tool_input': {'command': f'cd {tmp_path / "other"} && ls'}}))
+    assert hook_cli_main(['PostToolUse', '--host', 'claude']) == 0
+    assert seen['project'] == str(tmp_path / 'own')
+
+
 def test_event_mode_never_breaks_the_session(tmp_path, monkeypatch, capsys):
     """Bad JSON and a broken run both exit 0, the broken run with one stderr line."""
     (tmp_path / '.clacoto').mkdir()

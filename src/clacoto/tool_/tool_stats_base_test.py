@@ -233,6 +233,9 @@ def test_event_project_is_the_single_entry_point(tmp_path, monkeypatch):
     assert _tool_stats_event_project({'cwd': '', 'session': 's1'}, '', work,
                                      {'s1': 'acme'}) == 'acme'
     assert _tool_stats_cwd_bucket('/tmp/clacoto-synthetic/x', work) is None   # dropped, as before
+    aside = {'cwd': '/tmp', 'session': 's1', 'project': 'tmp'}
+    assert _tool_stats_event_project(aside, '', work, {'s1': 'acme'}) == 'acme'   # a step aside
+    assert _tool_stats_event_project(aside, '', work, {'s2': 'acme'}) is None
 
 def test_gone_checkout_keeps_its_name_on_the_repository_axis_only(tmp_path, monkeypatch):
     """A record of a deleted checkout: the repository axis still names the folder it ran in.
@@ -282,7 +285,6 @@ def test_home_folder_label_is_not_a_project(tmp_path, monkeypatch):
     finally:
         base._tool_stats_cwd_project_cache.clear()
         base._tool_stats_index_cache.clear()
-
 
 
 def test_main_root_is_empty_outside_git(tmp_path, monkeypatch):
@@ -375,6 +377,22 @@ def test_memory_project_roots_keep_only_checkouts_with_a_memory_store(tmp_path, 
     roots = base._tool_stats_memory_project_roots(root=str(clacoto_only))
     assert roots == [with_memory.resolve()]
     assert base._tool_stats_memory_project_roots(root=str(bare)) == [with_memory.resolve()]
+
+
+def test_a_repository_of_the_registry_speaks_under_its_own_name(tmp_path, monkeypatch):
+    """A repository without `.clacoto/` is a project of the page once the plugin works in it."""
+    import clacoto.tool_.tool_stats_base as base
+    from clacoto.project import project_registry
+    monkeypatch.setenv('CLACOTO_PROJECTS_FILE', str(tmp_path / 'projects.json'))
+    monkeypatch.setattr(project_registry, 'PROJECT_REGISTRY_SCRATCH_FOLDERS', ())
+    monkeypatch.setattr(base, '_tool_stats_cwd_synthetic', lambda cwd: False)
+    repo = _real_repo(tmp_path, 'plainapp')
+    base._tool_stats_cwd_project_cache.clear()
+    assert _tool_stats_cwd_bucket(str(repo)) == TOOL_STATS_EXTERNAL_BUCKET
+    project_registry.project_registry_use(repo)
+    base._tool_stats_cwd_project_cache.clear()
+    assert _tool_stats_cwd_bucket(str(repo)) == 'plainapp'
+    assert 'plainapp' in _tool_stats_projects_offered(str(tmp_path), ['plainapp'])
 
 
 def _homes(tmp_path, monkeypatch):

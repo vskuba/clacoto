@@ -354,6 +354,45 @@ def test_shows_and_searchlog_share_the_same_confidence_field():
         ('confident', 92.5)
 
 
+def test_agent_and_subagent_searches_stay_two_rows(tmp_path):
+    """The same query of the agent and of a card is two searchlog rows, each with its `by`;
+    the per-day search metrics carry the subagent share beside the total, and a card's run
+    does not follow the agent's search."""
+    card = 'continuous-11111111-2222-3333-4444-555555555555'
+    events = [
+        _find('capture a page', ['web_.shot.cap'], best=0.95, t=NOW - 100, verdict='confident'),
+        {**_find('capture a page', ['web_.shot.cap'], best=0.95, t=NOW - 90,
+                 verdict='confident'), 'session': card, 'synthetic': True, 'origin': 'dsh-subagent'},
+        # a run of the found tool in the CARD's session only: the agent's search stays unfollowed
+        {'kind': 'run', 't': NOW - 80, 'cwd': '/home/x/proj', 'session': card,
+         'name': 'clacoto.web_.shot.cap', 'rc': 0},
+        # the card's own run counts in the tools section, apart in `tools_subagent`
+        {'kind': 'run', 't': NOW - 70, 'cwd': '/home/x/proj', 'session': card,
+         'name': 'clacoto.tool_.tool_stats', 'rc': 0},
+        {'kind': 'run', 't': NOW - 60, 'cwd': '/home/x/proj', 'session': 's1',
+         'name': 'clacoto.tool_.tool_stats', 'rc': 0},
+    ]
+    model = _model(tmp_path, events)
+    sea = next(s for s in model['sections'] if s['id'] == 'search')
+    rows = [m for m in sea['items']['searchlog'].values() if m['query'] == 'capture a page']
+    assert {m['by'] for m in rows} == {'agent', 'subagent'} and len(rows) == 2
+    keys = [k for k in sea['items']['searchlog'] if sea['items']['searchlog'][k]['query'] == 'capture a page']
+    assert any(k == 'proj|capture a page' for k in keys)
+    assert any(k == 'proj|subagent|capture a page' for k in keys)
+    agg = _tool_stats_aggregate(model, 'search', model['days'])['metrics']
+    assert agg['finds'] == 2 and agg['finds_subagent'] == 1
+    assert agg['followed'] == 1      # only the card's own search is followed, by its own run
+    assert agg['outcome_used'] == 1 and agg['outcome_used_subagent'] == 1
+    tools = next(s for s in model['sections'] if s['id'] == 'tools')
+    tbucket = tools['data'][TODAY]['proj']
+    assert tbucket['runs'] == 3 and tbucket['runs_subagent'] == 2
+    assert tbucket['tools_subagent']['tool_.tool_stats'] == [1, 0, 0]
+    assert tbucket['tools_subagent']['web_.shot.cap'] == [1, 0, 0]
+    ov = _tool_stats_aggregate(model, 'overview', model['days'])['metrics']
+    assert ov['searches'] == 2 and ov['searches_subagent'] == 1
+    assert ov['runs'] == 3 and ov['runs_subagent'] == 2
+
+
 def _model(tmp_path, events, miss_rows=None, **kw):
     # The stand-in project of these fixtures is the folder '/home/x/proj' — a path that stands on no
     # machine, so the project rule would (correctly) call it unattributable. Here it is a checkout on

@@ -12,8 +12,8 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_norm, _tool_stats_repo_name,
                                            _tool_stats_slot, _tool_stats_tool_label,
                                            _tool_stats_top_words, tool_stats_base_day_key)
-from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_is_crash,
-                                      tool_usage_name_key)
+from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_journal_event_actor,
+                                      tool_usage_is_crash, tool_usage_name_key)
 
 # The search-log row: [count, <one count per outcome kind>, last_t]. The outcome counts sit between
 # the count and the timestamp so the client's mergeLog sums them and keeps the newest timestamp.
@@ -158,6 +158,20 @@ def _tool_stats_bucket_flags(bucket: dict, cache: str, memory: str) -> None:
         bucket['memory_answered'] = (bucket.get('memory_answered', 0)
                                      + (1 if memory in ('trusted', 'similar') else 0))
 
+def _tool_stats_actor_key(proj: str, norm_key: str, actor: str) -> str:
+    """The bucket key of a query/step row, apart by actor: `proj|norm` for the agent, `proj|subagent|norm` for a card.
+
+    Search: actor split bucket key, subagent key, searchlog misses ranking key.
+
+    The first segment stays the project and the last stays the normalized query, so readers
+    parsing `project|query` by the ends keep working; only the agent's key is unchanged.
+    The item meta carries `by` with the same actor.
+    """
+    if actor == 'subagent':
+        return proj + '|subagent|' + norm_key
+    return proj + '|' + norm_key
+
+
 def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict, items: dict,
                         modules: set, recipes_path: str, show_queries: bool = False,
                         root: str = '', origin=None, aliases: dict | None = None,
@@ -167,10 +181,13 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
 
     All metrics are additive per day (sums, counts, session-id lists, per-item tuples, per-tool
     duration lists) so the HTML can aggregate any interval client-side. `followed` is decided here
-    at collect time (a run of any offered hit within TOOL_USAGE_WINDOW_MIN after the search) and
-    bucketed by the search day. With `show_queries` False, query/step/recipe texts are reduced to
-    top words (length >= 4) and their group keys anonymized, so the embedded page carries no full
-    query text.
+    at collect time (a run of an offered hit in the SAME session within TOOL_USAGE_WINDOW_MIN
+    after the search — a card's run never follows the search of the session that made the card)
+    and bucketed by the search day. Searchlog, misses and ranking rows are kept apart by actor
+    (agent vs subagent), and the per-day metrics carry the subagent share beside the total
+    (`finds_subagent`, `outcome_*_subagent`, `runs_subagent`); the plain metric counts both.
+    With `show_queries` False, query/step/recipe texts are reduced to top words (length >= 4)
+    and their group keys anonymized, so the embedded page carries no full query text.
 
     Projects are attributed by the resolved cwd (the git main repo, `_tool_stats_project_for_cwd`);
     a synthetic temp cwd drops the record. `origin` classifies a run as layer/project/extension;
@@ -227,6 +244,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
     runs_at = sorted((float(e.get('t') or 0), tool_usage_name_key(str(e.get('name') or '')))
                      for e in events if e.get('kind') == 'run')
     run_times = [t for t, _n in runs_at]
+    # A search is matched only with runs of its own session; a session-less search has no
+    # session to match, so it keeps the any-run window of the old behaviour.
+    runs_by_session: dict = {}
+    for event in events:
+        if event.get('kind') == 'run' and event.get('session'):
+            runs_by_session.setdefault(str(event['session']), []).append(
+                (float(event.get('t') or 0), tool_usage_name_key(str(event.get('name') or ''))))
+    for session_runs in runs_by_session.values():
+        session_runs.sort()
     for event in events:
         t = float(event.get('t') or 0)
         day = _key(t)
@@ -302,6 +328,15 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             row[0] += 1
             row[1] += fail
             row[2] += nonzero
+            if tool_usage_journal_event_actor(event) == 'subagent':
+                # The subagent share rides beside the total in the day metrics and in its own
+                # per-tool row, so a page can show the runs of the pressed actor.
+                for bucket in (ov, tb):
+                    bucket['runs_subagent'] = bucket.get('runs_subagent', 0) + 1
+                srow = tb.setdefault('tools_subagent', {}).setdefault(key, [0, 0, 0])
+                srow[0] += 1
+                srow[1] += fail
+                srow[2] += nonzero
             if sec > 0:                  # unmeasured runs (stored 0) stay out of the quantiles
                 tb['measured_runs'] = tb.get('measured_runs', 0) + 1
                 tb.setdefault('tool_durs', {}).setdefault(key, []).append(round(sec, 2))
@@ -311,12 +346,16 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             zero = not hits or verdict == 'none'
             followed = False
             if hits:
-                i = bisect.bisect_left(run_times, t)
-                while i < len(runs_at) and runs_at[i][0] <= t + TOOL_USAGE_WINDOW_MIN * 60:
-                    if runs_at[i][1] in hits:
+                own_runs = runs_by_session.get(session) if session else None
+                window = own_runs if own_runs is not None else runs_at
+                window_times = [one[0] for one in window]
+                i = bisect.bisect_left(window_times, t)
+                while i < len(window) and window[i][0] <= t + TOOL_USAGE_WINDOW_MIN * 60:
+                    if window[i][1] in hits:
                         followed = True
                         break
                     i += 1
+            actor = tool_usage_journal_event_actor(event)
             ov['searches'] = ov.get('searches', 0) + 1
             ov['searches_zero'] = ov.get('searches_zero', 0) + (1 if zero else 0)
             ov['searches_hits'] = ov.get('searches_hits', 0) + (0 if zero else 1)
@@ -338,9 +377,16 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             # run, no tool was found. How the agent did it then stands in the row of the need.
             sb['outcome_offered'] = sb.get('outcome_offered', 0) + (1 if okind != 'used' and not zero else 0)
             sb['outcome_none'] = sb.get('outcome_none', 0) + (1 if okind != 'used' and zero else 0)
+            if actor == 'subagent':
+                ov['searches_subagent'] = ov.get('searches_subagent', 0) + 1
+                sb['finds_subagent'] = sb.get('finds_subagent', 0) + 1
+                sb['outcome_used_subagent'] = sb.get('outcome_used_subagent', 0) + (1 if okind == 'used' else 0)
+                sb['outcome_offered_subagent'] = sb.get('outcome_offered_subagent', 0) + (1 if okind != 'used' and not zero else 0)
+                sb['outcome_none_subagent'] = sb.get('outcome_none_subagent', 0) + (1 if okind != 'used' and zero else 0)
             norm_q = _tool_stats_norm(event.get('query'))
             if norm_q:
-                qkey = proj + '|' + (norm_q if show_queries else _tool_stats_anon_key(norm_q))
+                qkey = _tool_stats_actor_key(
+                    proj, norm_q if show_queries else _tool_stats_anon_key(norm_q), actor)
                 shown_names = event.get('shown') or []
                 hits_list = event.get('hits') or []
                 tool = tool_usage_name_key(
@@ -360,7 +406,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 meta.update({'query': label, 'tool': tool,
                              'intent': _intent_of(event.get('query')),
                              'verdict': verdict, 'confidence': confidence,
-                             'project': proj, '_t': t,
+                             'project': proj, '_t': t, 'by': actor,
                              'offered': (event.get('offered') or []) if show_queries else []})
                 if okind == 'used':
                     meta['used_tool'] = outcome['used']
@@ -383,7 +429,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                     # the newest — a ranking row without a day cannot be dated at all.
                     meta = items['search'].setdefault('ranking', {}).setdefault(
                         rkey, {'query': label, 'found': found, 'used': used, 'project': proj,
-                               'day': tool_stats_base_day_key(t), 'last_day': ''})
+                               'by': actor, 'day': tool_stats_base_day_key(t), 'last_day': ''})
                     day_key = tool_stats_base_day_key(t)
                     if day_key > str(meta.get('last_day') or ''):
                         meta['last_day'] = day_key
@@ -412,7 +458,9 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
         sb = _tool_stats_slot(data['search'], day, proj)
         sb['miss_events'] = sb.get('miss_events', 0) + 1
         norm = _tool_stats_norm(rec.get('step'))
-        key = proj + '|' + (norm if show_queries else _tool_stats_anon_key(norm))
+        actor = tool_usage_journal_event_actor(rec)
+        key = _tool_stats_actor_key(
+            proj, norm if show_queries else _tool_stats_anon_key(norm), actor)
         if key not in miss_seen:
             miss_seen.add(key)
             sb['miss_new'] = sb.get('miss_new', 0) + 1
@@ -420,7 +468,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                  else _tool_stats_top_words(rec.get('step')))
         miss_meta = items['search'].setdefault('misses', {}).get(key)
         if miss_meta is None:
-            items['search']['misses'][key] = {'step': label, 'project': proj}
+            items['search']['misses'][key] = {'step': label, 'project': proj, 'by': actor}
         else:
             miss_meta['step'] = label       # latest wording of the same need
         row = sb.setdefault('misses', {}).setdefault(key, [0])
@@ -440,7 +488,7 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 named = {one: meta[one] for one in ('used_tool', 'other_tool') if meta.get(one)}
                 meta.clear()
                 meta.update({'query': label, 'tool': '', 'verdict': 'none',
-                             'confidence': None, 'project': proj, '_t': t, **named})
+                             'confidence': None, 'project': proj, '_t': t, 'by': actor, **named})
             srow = sb.setdefault('searchlog', {}).setdefault(
                 key, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
             srow[0] += 1

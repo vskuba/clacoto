@@ -31,11 +31,17 @@ def test_an_answered_row_outlives_the_searches_behind_it(tmp_path):
         state = tool_usage_decisions_state_load(state_file)
         assert [(d['id'], d['settle_note']) for d in _report(_weak_pair(), state=state)[listed]] == [
             (row['id'], 'why ' + action)]
-        empty = _report([], state=state, now=NOW + 100 * DAY)
+        empty = _report([], state=state, now=NOW + 80 * DAY)
         kept = empty[listed]
         assert [(d['id'], d['title'], d['answer'], d['settled_t']) for d in kept] == [
             (row['id'], row['title'], action, float(int(NOW)))]
         assert all(d['id'] != row['id'] for d in empty['decisions'])
+        future = NOW + 91 * DAY
+        fresh = [{**event, 't': event['t'] + 91 * DAY} for event in _weak_pair()]
+        forgotten = _report(fresh, state=state, now=future)
+        assert all(d['id'] != row['id'] for d in forgotten[listed])
+        assert any(d['id'] == row['id'] and d['status'] == 'new'
+                   for d in forgotten['decisions'])
 
 
 def test_decision_carries_its_project_names_and_settled_day():
@@ -619,16 +625,26 @@ def test_light_skips_nearest_and_suggest():
     assert create['nearest'] == [] and create['suggest'] == {}
 
 
-def test_reject_never_returns(tmp_path):
-    """A rejected decision never returns, even after a long time and new searches."""
+def test_rejected_decision_stays_hidden_inside_the_keep_period(tmp_path):
+    """A rejected decision does not return inside the keep period, even with new searches."""
     state_file = str(tmp_path / 'decisions.json')
     report = _report(_weak_pair())
     decision = report['decisions'][0]
     tool_usage_decisions_decide(decision['id'], 'reject', path=state_file, report=report)
-    state = tool_usage_decisions_state_load(state_file)
+    state = tool_usage_decisions_state_load(state_file, now=NOW + 30 * DAY)
     later = _report(_weak_pair() + [_find(NOW, 'fax to email', session='s9')],
-                    state=state, now=NOW + 100 * DAY)
+                    state=state, now=NOW + 30 * DAY)
     assert all(d['id'] != decision['id'] for d in later['decisions'])
+    edge = _report(_weak_pair(), state=tool_usage_decisions_state_load(state_file,
+                                                                       now=NOW + 90 * DAY),
+                   now=NOW + 90 * DAY)
+    assert all(d['id'] != decision['id'] for d in edge['decisions'])
+    future = NOW + 90 * DAY + 1
+    fresh = [{**event, 't': event['t'] + 90 * DAY + 1} for event in _weak_pair()]
+    forgotten = _report(fresh, state=tool_usage_decisions_state_load(
+        state_file, now=future), now=future)
+    assert any(d['id'] == decision['id'] and d['status'] == 'new'
+               for d in forgotten['decisions'])
 
 
 def test_later_hidden_then_resurfaces_after_seven_days(tmp_path):
@@ -908,7 +924,6 @@ def test_nearest_tools_memoizes_per_query_and_search():
     assert calls[-1] == 'other'  # a different search is a different lookup
 
 
-
 def test_two_phrases_of_one_tool_are_one_improve_row_with_both_searches():
     """Two weak phrasings of one tool join into one row with both searches and a reason."""
     events, inventory = _improve_tool_events()
@@ -1089,6 +1104,19 @@ def test_counts_and_terminal_report_carry_both_improve_reasons():
     assert 'unused' not in text
     task = tool_usage_decisions_task(rows['pdf_.pdf_rotate'])
     assert 'instead tool' in task.lower() and 'cct find --probe' in task
+
+
+def test_a_joined_row_answered_through_its_members_stays_answered():
+    """An answer to another row does not bring back a joined row whose answers stand under its members."""
+    row = {'id': 'joined', 'kind': 'improve_description', 'key': 'a_.a_b', 'title': 'one', 'weight': 1.0,
+           'members': ['m1', 'm2'], 'status': 'done', 'settled_t': 200.0}
+    half = {**row, 'id': 'half', 'members': ['m1', 'm3'], 'status': 'new', 'settled_t': 0}
+    from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_reconcile
+    report = {'counts': {}, 'decisions': [half], 'settled': [row]}
+    state = {one: {'action': 'done', 'note': '', 'ts': ts} for one, ts in (('m1', 100), ('m2', 200))}
+    out = tool_usage_decisions_reconcile(report, state=state, now=300.0)
+    assert [one['id'] for one in out['settled']] == ['joined']
+    assert [one['id'] for one in out['decisions']] == ['half']
 
 
 def _create_row(title, key='fuzzle quokka wamble'):

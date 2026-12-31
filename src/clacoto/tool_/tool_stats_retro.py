@@ -343,9 +343,10 @@ def tool_stats_retro_decisions(events: list, root: str = '', until: float = 0.0,
         scoped_events = [e for e in events if tool_usage_event_project(e) == project]
         projects = {project}
     signals = _retro_record_signals(records or [])
+    stamp = float(until or 0.0) or None
     report = tool_usage_decisions(scoped_events, tool_usage_decisions_inventory(root), signals,
-                                  tool_usage_decisions_state_load(), days=0, scope=scope,
-                                  projects=projects, light=False)
+                                  tool_usage_decisions_state_load(), now=stamp, days=0,
+                                  scope=scope, projects=projects, light=False)
     if scope == 'project' and project:
         # The engine still clusters machine-wide (a decision is one need across projects);
         # the scope keeps the rows whose evidence names this project — by name, not by count —
@@ -444,6 +445,30 @@ def tool_stats_retro_decision_stored(model: dict, decision_id: str):
     return None, None
 
 
+def tool_stats_retro_decisions_shown(model: dict) -> dict:
+    """The report whose waiting rows the stats page shows: the needs of the registered projects and Clacoto.
+
+    Search: waiting proposals of the stats page, candidates shown on the page, decisions without foreign projects
+
+    A row that names no project (a tool nobody ran) stays; a need only an unregistered folder
+    had is not on the page, so it is not listed here either. {} when the model has no report.
+    """
+    from clacoto.tool_.tool_usage_decisions import _report_counts
+    section = next((one for one in ((model or {}).get('sections') or [])
+                    if isinstance(one, dict) and one.get('id') == 'retro'), {})
+    report = section.get('decisions') or {}
+    if not report:
+        return {}
+    known = {str(one) for one in ((model.get('meta') or {}).get('projects') or [])}
+    active = [row for row in report.get('decisions') or []
+              if not row.get('project_names')
+              or any(name in known or str(name).lower().startswith('clacoto') for name in row['project_names'])]
+    counts = _report_counts(active, list(report.get('ready_to_close') or []), list(report.get('settled') or []),
+                            list(report.get('archived') or []),
+                            found=int((report.get('counts') or {}).get('found') or 0))
+    return {**report, 'decisions': active, 'counts': counts}
+
+
 def tool_stats_retro_decisions_reconcile(model: dict, state: dict | None = None,
                                            now: float | None = None) -> dict:
     """Make every stored Retro decisions report in a stats model agree with the settle state.
@@ -460,8 +485,8 @@ def tool_stats_retro_decisions_reconcile(model: dict, state: dict | None = None,
                                                     tool_usage_decisions_state_load)
     if not isinstance(model, dict):
         return model
-    state = tool_usage_decisions_state_load() if state is None else state
     now = time.time() if now is None else now
+    state = tool_usage_decisions_state_load() if state is None else state
     section = next((one for one in (model.get('sections') or [])
                     if isinstance(one, dict) and one.get('id') == 'retro'), None)
     if section is None:

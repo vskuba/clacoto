@@ -284,9 +284,9 @@ def _tool_stats_use_meta(tools_data: dict, tools_items: dict, days: list) -> Non
             for key, row in (bucket.get('tools') or {}).items():
                 runs = row[0] if isinstance(row, (list, tuple)) else row
                 if runs:
-                    per_tool.setdefault(key, []).append(day)
+                    per_tool.setdefault(key, set()).add(day)      # two projects on one day are one day
     for key, meta in metas.items():
-        used_days = sorted(per_tool.get(key) or [])
+        used_days = sorted(per_tool.get(key) or ())
         n = len(used_days)
         band = 'daily' if n >= 6 else 'most' if n >= 3 else 'rare' if n >= 1 else 'idle'
         meta['use'] = n

@@ -382,7 +382,7 @@ def _outcome_cache_read(path: str, info, old: dict) -> dict:
     """
     offset = old.get('offset')
     can_append = (
-        old.get('v') == 2
+        old.get('v') == 3
         and old.get('dev') == info.st_dev and old.get('ino') == info.st_ino
         and isinstance(offset, int) and 0 < offset <= info.st_size
         and isinstance(old.get('actions'), list)
@@ -395,7 +395,7 @@ def _outcome_cache_read(path: str, info, old: dict) -> dict:
     whole = new_offset - start < TOOL_FIND_OUTCOME_SLICE_BYTES
     lines = (list(old.get('tool_lines') or []) if can_append else []) + list(new_lines)
     lines.sort(key=lambda row: row[0])
-    return {'v': 2, 'dev': info.st_dev, 'ino': info.st_ino,
+    return {'v': 3, 'dev': info.st_dev, 'ino': info.st_ino,
             'mtime': info.st_mtime if whole else None, 'size': info.st_size, 'offset': new_offset, 'head': head, 'tail': tail,
             'actions': actions, 'tool_lines': lines[-TOOL_FIND_OUTCOME_TOOL_LINES_CAP:]}
 
@@ -517,9 +517,10 @@ def _outcome_read(path: str) -> list:
 def _outcome_tool_category(name: str, tool_input: dict, channels: list = None) -> str:
     """An assistant tool_use → its outcome category, or '' for a read-only/other tool that solves nothing.
 
-    A Bash command is inspected only to classify it: a configured subagent channel → a subagent,
-    a cct/clacoto invocation → '' (a tool run, journaled elsewhere), anything else → shell. The
-    command text is never stored. `channels` is the already-resolved retro channel list of a
+    A Bash command is inspected only to classify it: only the OUT pattern of a retro channel
+    → a subagent (work handed to a card); an IN-only match (the card's status looked at) → ''
+    — a tool run, journaled elsewhere; a cct/clacoto invocation → ''; anything else → shell.
+    The command text is never stored. `channels` is the already-resolved retro channel list of a
     transcript scan (None resolves it for a one-off call).
     """
     if name in _OUTCOME_CODE_TOOLS:
@@ -530,8 +531,10 @@ def _outcome_tool_category(name: str, tool_input: dict, channels: list = None) -
         return 'agent'
     if name == 'Bash':
         command = tool_stats_time_cls_head(tool_input)
-        if _clacoto_retro_channel_command_match(command, channels=channels):
+        if _clacoto_retro_channel_command_match(command, channels=channels, direction='out'):
             return 'agent'
+        if _clacoto_retro_channel_command_match(command, channels=channels, direction='in'):
+            return ''
         if _outcome_is_clacoto_command(command):
             return ''
         return 'bash'

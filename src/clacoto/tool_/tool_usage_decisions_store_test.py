@@ -7,6 +7,7 @@ deterministic; every state file lives in `tmp_path`.
 """
 import json
 import multiprocessing
+from pathlib import Path
 
 from clacoto.tool_ import tool_usage_decisions as decisions
 from clacoto.tool_.tool_usage_decisions import tool_usage_decisions_decide
@@ -74,13 +75,18 @@ def test_migration_normalizes_partial_entries_and_marks_done():
 
 
 def test_decisions_module_reexports_the_store(tmp_path):
-    """The report module re-exports the store functions, so no caller changes."""
+    """The report module exposes the store path and migration and wraps the state reads and writes."""
     from clacoto.tool_ import tool_usage_decisions_store as store
-    assert decisions.tool_usage_decisions_state_load is store.tool_usage_decisions_store_state_load
-    assert decisions.tool_usage_decisions_state_save is store.tool_usage_decisions_store_state_save
+    assert decisions.tool_usage_decisions_state_load is not store.tool_usage_decisions_store_state_load
+    assert decisions.tool_usage_decisions_state_save is not store.tool_usage_decisions_store_state_save
     assert decisions.tool_usage_decisions_state_path is store.tool_usage_decisions_store_state_path
     assert decisions.tool_usage_decisions_migrate_state is store.tool_usage_decisions_store_migrate_state
     assert decisions.TOOL_USAGE_DECISIONS_STATE_SCHEMA == store.TOOL_USAGE_DECISIONS_STATE_SCHEMA
+    state_file = str(tmp_path / 'decisions.json')
+    assert decisions.tool_usage_decisions_state_save({'x': {'action': 'reject', 'ts': NOW}},
+                                                     state_file, now=NOW, keep_days=90)
+    assert decisions.tool_usage_decisions_state_load(state_file, now=NOW + DAY, keep_days=90)[
+        'x']['action'] == 'reject'
 
 
 def test_state_change_writes_one_entry_and_returns_it(tmp_path):
@@ -186,6 +192,51 @@ def test_verdict_state_reads_through_the_store(tmp_path, monkeypatch):
                                            str(state_file))
     monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(state_file))
     assert tool_loop_verdict_decisions_state()['x']['action'] == 'accept'
+
+
+def test_state_keep_drops_only_answers_older_than_the_period(tmp_path):
+    """An answer is forgotten strictly after its keep days; the exact edge and malformed entries stay."""
+    state = {
+        'old': {'action': 'reject', 'ts': NOW - 91 * DAY},
+        'edge': {'action': 'done', 'ts': NOW - 90 * DAY},
+        'fresh': {'action': 'snooze', 'ts': NOW - 89 * DAY},
+        'unknown': {'action': 'other', 'ts': NOW - 1000 * DAY},
+        'no_ts': {'action': 'accept', 'ts': 0},
+        'bad_ts': {'action': 'reject', 'ts': 'not-a-number'},
+        'raw': 'malformed-kept',
+        TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY: TOOL_USAGE_DECISIONS_STATE_SCHEMA,
+    }
+    kept = decisions.tool_usage_decisions_state_keep(state, now=NOW, keep_days=90)
+    assert 'old' not in kept and 'fresh' in kept and 'unknown' in kept
+    assert 'edge' in kept and 'no_ts' in kept and 'bad_ts' in kept and 'raw' in kept
+    assert kept[TOOL_USAGE_DECISIONS_STATE_SCHEMA_KEY] == TOOL_USAGE_DECISIONS_STATE_SCHEMA
+    file = tmp_path / 'decisions.json'
+    assert decisions.tool_usage_decisions_state_save(state, str(file), now=NOW, keep_days=90)
+    loaded = decisions.tool_usage_decisions_state_load(str(file), now=NOW, keep_days=90)
+    assert 'old' not in loaded and 'edge' in loaded and 'raw' in loaded
+    # A read leaves the file untouched; the next write physically drops the old answer.
+    raw = file.read_text(encoding='utf-8')
+    decisions.tool_usage_decisions_state_load(str(file), now=NOW + 1000 * DAY, keep_days=90)
+    assert file.read_text(encoding='utf-8') == raw
+    later = NOW + 1000 * DAY
+    decisions.tool_usage_decisions_state_save(
+        {'new': {'action': 'accept', 'ts': later}}, str(file), now=later, keep_days=90)
+    migrated = json.loads(file.read_text(encoding='utf-8'))
+    assert 'old' not in migrated and 'edge' not in migrated and 'raw' not in migrated
+    assert migrated['new']['action'] == 'accept'
+
+
+def test_state_change_physically_drops_forgotten_answers(tmp_path):
+    """A locked state change drops answers past the keep period while adding the new answer."""
+    state_file = str(tmp_path / 'decisions.json')
+    assert tool_usage_decisions_store_state_save(
+        {'old': {'action': 'reject', 'ts': NOW - 100 * DAY}}, state_file)
+    saved = tool_usage_decisions_store_state_change(
+        'new', lambda prior: {'action': 'accept', 'ts': NOW}, state_file,
+        now=NOW, keep_days=90)
+    assert saved['action'] == 'accept'
+    on_disk = json.loads(Path(state_file).read_text(encoding='utf-8'))
+    assert 'old' not in on_disk and on_disk['new']['action'] == 'accept'
 
 
 def _write_batch(worker: int, path: str, count: int) -> None:

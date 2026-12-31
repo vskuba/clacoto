@@ -47,7 +47,8 @@ create or improve directly with the tool-new skill (tool, test, lint, probe, com
 report. In `ask`, it asks `yes / later / never` and prints the
 `cct-loop-answer <id> yes|later|never` runner. The two settings are independent. For universal tools, `auto` commits inside the maintainer checkout only; it does not push
 or publish, and publishing remains a manual step. The human answer CLI journals `loop.answer`, and `later` snoozes for
-`loop.answer_later_days` (default 7).
+`loop.answer_later_days` (default 7); the answer itself is remembered for
+`loop.answer_keep_days` days (default 90).
 
 ### 3.3 Throttle and maturity
 
@@ -97,6 +98,6 @@ layer rules.
 - The shared valve and memory rules are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2062e237
+page          1b97f02f
 claude_hook_loop e03d04b2
 -->
