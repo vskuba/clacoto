@@ -32,7 +32,8 @@ def image_pair_diff_rows(path_a, path_b, thresh=IMAGE_PAIR_THRESH,
     """
     Row-wise (column-wise) comparison of two frames of the same size.
 
-    Search: row wise comparison of two same size frames, column wise diff of frames, where do two frames differ
+    Search: row wise comparison of two same size frames, column wise diff of frames, where do two frames differ,
+    compare page screenshots before and after a change
 
     A row counts as differing if the maximum |difference| over all channels
     and all row pixels (in the window) exceeds `thresh`. Consecutive

@@ -308,7 +308,8 @@ def tests_sandbox_run(command: Sequence, home: Union[str, Path, None] = None, cw
                       opt_out: bool = False, env: Optional[dict] = None) -> int:
     """Run `command` in the sandbox and return its exit code; fail closed when bwrap is missing.
 
-    Search: run a command in the test sandbox, bubblewrap run with exit code, fail closed sandbox.
+    Search: run a command in the test sandbox, bubblewrap run with exit code, fail closed sandbox,
+    run python tests in a sandbox, run the test suite of a branch in the sandbox.
 
     The sandboxed mode: a fresh temp home for the run (`HOME` and the XDG dirs point at it), the
     real home read-only, the command's exit code passed through as it is; the suite events the child

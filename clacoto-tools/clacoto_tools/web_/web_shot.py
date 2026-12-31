@@ -109,7 +109,8 @@ def web_shot_capture(src, out, size=WEB_SHOT_SIZE, virtual_time_ms=1200,
     """
     Render a page into PNG with headless Chrome; return the path and the frame.
 
-    Search: screenshot a page into png, headless chrome render with size, take the picture of the page
+    Search: screenshot a page into png, headless chrome render with size, take the picture of the page,
+    take a screenshot of a local html page or file, screenshot at a given viewport size and width
 
     Args:
         src: an http(s) URL or a path to a local HTML file. A local file is served

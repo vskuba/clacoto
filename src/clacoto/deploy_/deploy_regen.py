@@ -140,7 +140,8 @@ def deploy_regen_conflicts(repo, python=None) -> list:
 def deploy_regen_pages_and_blocks(repo, python=None) -> list:
     """Regenerate every whole page and registered block over the tree; the files that changed.
 
-    Search: force regenerate generated docs, refresh alias env about pages after a counters fix.
+    Search: force regenerate generated docs, refresh alias env about pages after a counters fix,
+    regenerate generated documentation blocks.
 
     The conflict-free sibling of `deploy_regen_conflicts`: no cherry-pick is in progress, the
     tree simply moved under the generators (a shared counter was repaired, a declaration

@@ -519,7 +519,8 @@ def tool_loop_drill_run(need: str, sessions: int = TOOL_LOOP_DRILL_SESSIONS_DEFA
                         ask_verdict: bool = True, login_auth: bool = False, steps=None) -> dict:
     """The whole drill: build the project, run the sessions, read the chain back, report the steps.
 
-    Search: run the tool loop drill, drill step table report, drill sessions headless run
+    Search: run the tool loop drill, drill step table report, drill sessions headless run, live
+    drill of the tool search and creation loop
 
     Args:
         need: the phrase the project has no tool for.

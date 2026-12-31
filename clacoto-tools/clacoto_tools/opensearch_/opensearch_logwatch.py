@@ -73,7 +73,8 @@ _QUOT = re.compile(r"[\"'`][^\"'`]{0,60}[\"'`]")
 def opensearch_logwatch_sig(src: dict) -> tuple:
     """The signature of a hit: (service, normalized message + location).
 
-    Search: signature of a log hit, service plus normalized message and location, dedupe identical errors from logs
+    Search: signature of a log hit, service plus normalized message and location, dedupe identical errors from logs,
+    normalize an error message to its kind
     """
     jp = src.get('jsonPayload', {})
     msg = jp.get('message') or ''

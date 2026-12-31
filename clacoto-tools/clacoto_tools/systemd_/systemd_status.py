@@ -37,7 +37,8 @@ def systemd_status_get(unit: str, *, host: str = '', user: bool = False,
                        timeout: float = SYSTEMD_STATUS_TIMEOUT) -> dict:
     """Tell about a systemd unit: active or not, heavy or not, which process, and whether it restarts.
 
-    Search: is a systemd unit active, unit memory and pid and restarts, service state over ssh
+    Search: is a systemd unit active, unit memory and pid and restarts, service state over ssh,
+    check a systemd user service or timer
 
     Args:
         unit: unit name; an instance — as is, with the at sign and the angle

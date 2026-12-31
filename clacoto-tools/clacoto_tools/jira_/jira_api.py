@@ -216,7 +216,8 @@ def jira_api_issue(key: str, env: dict | None = None) -> dict:
 def jira_api_issue_text(issue: dict, base_url: str = '') -> str:
     """The issue as readable text: header, description, comments by time.
 
-    Search: a jira issue as readable text, ticket description and comments in order, issue header and story in words
+    Search: a jira issue as readable text, ticket description and comments in order, issue header and story in words,
+    read the comments of a jira task, read a jira task, show a jira issue by key
     """
     f = issue.get('fields', {})
     name = lambda user: (user or {}).get('displayName', '—')
@@ -367,7 +368,8 @@ def jira_api_issue_move(key: str, status: str, env: dict | None = None,
     """Move an issue to status `status`: adjacent or through intermediate ones (name case does not matter).
 
     Search: move a ticket to another status; transfer an issue to a status;
-    changing an issue status via transitions, without poking at jira.
+    changing an issue status via transitions, without poking at jira, move a jira task to in
+    progress.
 
     A direct transition is looked for in `transitions` of the current status; if the target is not there — a path
     is built by BFS over the workflow edges (`workflow/search`, read once, the issue
@@ -444,7 +446,8 @@ def jira_api_comment(key: str, text: str, env: dict | None = None,
                      media: dict | None = None) -> dict:
     """Add a comment to an issue; returns the created comment (`id`, `self`).
 
-    Search: write a comment in Jira; a new comment to an issue; add a comment to a ticket.
+    Search: write a comment in Jira; a new comment to an issue; add a comment to a ticket, add a
+    comment to a jira task.
 
     `media` — {file name: media-uuid} for `!name!` lines in the text (see `jira_api_text_adf`);
     assembled by `jira_api_attach` + `jira_api_media_id`, the CLI does it itself (`--attach`).
@@ -550,7 +553,8 @@ def jira_api_issue_create(project: str, summary: str, description: str = '',
     not visible in the description (APP-2214, 03.12). `assign_me` — assignee = the token owner;
     `fields` — additional fields as is (`priority`, `labels`, …).
 
-    Search: create an issue in jira with screenshots; a bug with images in the description.
+    Search: create an issue in jira with screenshots; a bug with images in the description, create
+    a new jira task with description.
 
     ⚠ Publication on behalf of the token owner — call only on a direct request.
     """
