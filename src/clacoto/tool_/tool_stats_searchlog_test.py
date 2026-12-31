@@ -110,7 +110,7 @@ def test_semantic_kinds_in_specs():
     search = secs['search']
     outcomes = next(w for w in search['widgets'] if w.get('id') == 'outcomes_day')
     zero_kind = {s['kind'] for s in outcomes['series']}
-    assert {'used', 'other', 'unclear', 'solved', 'nothing'} <= zero_kind   # the kit's outcome hues
+    assert zero_kind == {'used', 'other', 'nothing'}   # three groups in the kit's outcome hues
     hooks = secs['hooks']
     denies_day = next(w for w in hooks['widgets'] if w.get('id') == 'denies_day')
     assert denies_day['style'] == 'stack' and denies_day['series_by']['meta'] == 'kind'
@@ -174,22 +174,24 @@ def test_outcome_kpis_mirror_the_buckets(tmp_path):
     sea = next(s for s in model['sections'] if s['id'] == 'search')
     agg = _tool_stats_aggregate(model, 'search', days)['metrics']
     assert agg['finds'] == 4
-    assert agg['outcome_used'] == 1 and agg['outcome_other'] == 1 and agg['outcome_unclear'] == 1
-    assert agg['outcome_solved'] == 0 and agg['outcome_nothing'] == 1
+    assert agg['outcome_used'] == 1 and agg['outcome_offered'] == 2 and agg['outcome_none'] == 1
     kpis = {w['id']: w for w in sea['widgets'] if w['type'] == 'kpi'}
-    # model 30: the outcome rates are tiles (s_used / s_solved) and the five-part mix is the share
+    # model 30: the outcome rates are tiles (s_used / s_offered) and the three-part mix is the share
     # widget + the pipeline stage; every one of them reads the SAME search buckets.
-    assert {'s_used', 's_solved'} <= set(kpis)
+    assert {'s_used', 's_offered'} <= set(kpis)
     assert kpis['s_used'] == dict(kpis['s_used']) and kpis['s_used']['num'] == 'outcome_used'
     share = next(w for w in sea['widgets'] if w['type'] == 'share')
     part = {x['metric']: x for x in share['parts']}
-    assert part['outcome_other']['kind'] == 'other' and part['outcome_unclear']['kind'] == 'unclear'
+    assert set(part) == {'outcome_used', 'outcome_offered', 'outcome_none'}
     val = lambda spec: tool_stats_kpi_value(model, 'search', spec, days)
     assert abs(val(kpis['s_used']) - 25) < 1e-9                       # 1 used of 4 finds
-    assert abs(val({'num': 'outcome_other', 'den': 'finds', 'format': 'pct'}) - 25) < 1e-9
-    assert val(kpis['s_solved']) == 0
-    assert agg['outcome_unclear'] == 1
-    assert kpis['s_solved'].get('invert') is True
+    assert abs(val({'num': 'outcome_none', 'den': 'finds', 'format': 'pct'}) - 25) < 1e-9
+    assert abs(val(kpis['s_offered']) - 50) < 1e-9
+    assert kpis['s_offered'].get('invert') is True
+    # every search is in one group, and the row of an unlinked run names no unknown outcome
+    assert sum(agg['outcome_' + one] for one in ('used', 'offered', 'none')) == agg['finds']
+    rows = [row for day in sea['data'].values() for row in (day.get('proj') or {}).get('searchlog', {}).values()]
+    assert rows and not any(row[1 + TOOL_FIND_OUTCOME_KINDS.index('unclear')] for row in rows)
     # the unclear run is NOT a ranking miss: only the in-namespace 'other' is listed
     assert len(sea['items']['ranking']) == 1
 

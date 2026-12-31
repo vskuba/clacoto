@@ -97,7 +97,8 @@ def tool_find_outcome_collect(events: list, since: float = 0.0, cache_path: str 
     the caller (the stats buckets pass) looks up the outcome of the very event it iterates — the
     events list is held alive for the whole collection. `found` is the top shown/hit tool label (the
     left column's tool); `used` is the tool that actually ran for ``used``/``other`` (empty for ``unclear``,
-    the transcript categories and ``nothing``).
+    the transcript categories and ``nothing``). An ``other``/``unclear`` outcome also carries `how`:
+    what the transcript says the agent did itself in the window (``nothing`` when it says nothing).
 
     Args:
         events: the live usage events (finds and runs; the same merged source the Tools section uses).
@@ -106,7 +107,7 @@ def tool_find_outcome_collect(events: list, since: float = 0.0, cache_path: str 
             (the test home isolates it). Failure-soft: a broken cache never breaks the collection.
 
     Returns:
-        dict: ``{id(find_event): {'kind', 'found', 'used'}}``; no finds — an empty dict.
+        dict: ``{id(find_event): {'kind', 'found', 'used'[, 'how']}}``; no finds — an empty dict.
     """
     finds = [e for e in events if str(e.get('kind') or '') == 'find']
     if not finds:
@@ -253,6 +254,7 @@ def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict,
     for _t, name in window:
         if name in hitset:
             return {'kind': 'used', 'found': found, 'used': name}
+    how = _outcome_by_hand({cat for t, cat in actions.get(session, []) if moment < t <= end})
     if window:
         # A different tool ran. It is an inferred ranking miss ('other') only if it ran soon
         # (within OTHER_MIN) AND shares a namespace with the found tool or the top-3 hits; the run
@@ -264,14 +266,18 @@ def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict,
         affinity = _outcome_affinity_namespaces(found, raw_hits)
         soon = first_t <= moment + TOOL_FIND_OUTCOME_OTHER_MIN * 60
         if soon and first_name not in neighbours and _outcome_namespace(first_name) in affinity:
-            return {'kind': 'other', 'found': found, 'used': first_name}
-        return {'kind': 'unclear', 'found': found, 'used': ''}
-    cats = {cat for t, cat in actions.get(session, []) if moment < t <= end}
+            return {'kind': 'other', 'found': found, 'used': first_name, 'how': how}
+        return {'kind': 'unclear', 'found': found, 'used': '', 'how': how}
+    return {'kind': how, 'found': found, 'used': ''}
+
+
+def _outcome_by_hand(cats: set) -> str:
+    """The kind the transcript categories of a window give: what the agent did without a tool."""
     for cat, kind in (('code', 'own_code'), ('bash', 'shell'), ('web', 'web'),
                       ('agent', 'subagent'), ('text', 'answer')):
         if cat in cats:
-            return {'kind': kind, 'found': found, 'used': ''}
-    return {'kind': 'nothing', 'found': found, 'used': ''}
+            return kind
+    return 'nothing'
 
 
 def _outcome_end(moment: float, finds_by: dict, session: str, gap: float, chain: list) -> float:

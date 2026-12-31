@@ -63,8 +63,8 @@ def tool_stats_search_section_define(show_queries: bool) -> dict:
          'spark': {'num': 'outcome_used', 'den': 'finds'},
          'goto': 'after',
          'go': 'After each search ↓'},
-        {'type': 'kpi', 'id': 's_solved', 'label': 'Solved without a tool', 'place': _TILE_PLACE,
-         'num': 'outcome_solved', 'den': 'finds', 'format': 'pct', 'invert': True,
+        {'type': 'kpi', 'id': 's_offered', 'label': 'Offered, not used', 'place': _TILE_PLACE,
+         'num': 'outcome_offered', 'den': 'finds', 'format': 'pct', 'invert': True,
          'goto': 'after',
          'go': 'After each search ↓'},
         {'type': 'kpi', 'id': 's_mem', 'label': 'Memory answered', 'place': _TILE_PLACE,
@@ -109,10 +109,8 @@ def tool_stats_search_section_define(show_queries: bool) -> dict:
              'who': 'by core · search · project → plugins → layer', 'goto': 'needs'},
             {'step': '4 · Next step', 'title': 'What ran',
              'value': {'metric': 'outcome_used', 'unit_word': 'used the found tool'},
-             'rows': [{'label': 'other tool (inferred)', 'metric': 'outcome_other'},
-                      {'label': 'unclear', 'metric': 'outcome_unclear'},
-                      {'label': 'own code / shell / answer', 'metric': 'outcome_solved'},
-                      {'label': 'nothing', 'metric': 'outcome_nothing'},
+             'rows': [{'label': 'offered, not used', 'metric': 'outcome_offered'},
+                      {'label': 'no tool', 'metric': 'outcome_none'},
                       {'label': 'chosen', 'metric': 'chosen'},
                       {'label': 'used after pick', 'metric': 'used_after_pick'},
                       {'label': 'picked from list', 'num': 'choice_picked',
@@ -132,26 +130,22 @@ def tool_stats_search_section_define(show_queries: bool) -> dict:
          'note': {'when': 'mirrors_bad', 'lead': 'Memory is asked but cannot answer.',
                   'text': '{answered} of {checks} checks answered from the store; '
                           '{nop_drafts} draft events were written with no project.'}},
-        # (f)4 — the outcome mix: five kinds stacked per day against the previous window (the
+        # (f)4 — the outcome mix: three groups stacked per day against the previous window (the
         # hues are the kit's `--o-*` kinds — one colour per meaning, legend always on), the
-        # share as two 100 % rows plus the percent hbars, and the honest “unclear” note.
+        # share as two 100 % rows plus the percent hbars, and the honest “not used” note.
         {'type': 'timeseries', 'id': 'outcomes_day', 'title': 'Outcome per day',
          'compare': True, 'style': 'stack', 'cap': 60,
          'info': 'previous window faded',
          'legend_outcome': True,
          'series': [{'label': 'Found tool used', 'metric': 'outcome_used', 'kind': 'used'},
-                    {'label': 'Other tool (inferred)', 'metric': 'outcome_other', 'kind': 'other'},
-                    {'label': 'Unclear', 'metric': 'outcome_unclear', 'kind': 'unclear'},
-                    {'label': 'Without a tool', 'metric': 'outcome_solved', 'kind': 'solved'},
-                    {'label': 'Nothing', 'metric': 'outcome_nothing', 'kind': 'nothing'}]},
+                    {'label': 'Offered, not used', 'metric': 'outcome_offered', 'kind': 'other'},
+                    {'label': 'No tool', 'metric': 'outcome_none', 'kind': 'nothing'}]},
         {'type': 'share', 'id': 'outcomes_share', 'title': 'Outcome share',
          'info': 'this window vs previous',
          'parts': [{'label': 'Found tool used', 'metric': 'outcome_used', 'kind': 'used'},
-                   {'label': 'Other tool (inferred)', 'metric': 'outcome_other', 'kind': 'other'},
-                   {'label': 'Unclear', 'metric': 'outcome_unclear', 'kind': 'unclear'},
-                   {'label': 'Without a tool', 'metric': 'outcome_solved', 'kind': 'solved'},
-                   {'label': 'Nothing', 'metric': 'outcome_nothing', 'kind': 'nothing'}],
-         'note': '“Unclear” = a tool ran, but too late or in another namespace to link it.',
+                   {'label': 'Offered, not used', 'metric': 'outcome_offered', 'kind': 'other'},
+                   {'label': 'No tool', 'metric': 'outcome_none', 'kind': 'nothing'}],
+         'note': '“Offered, not used” = the search showed a tool and another way was taken.',
          'place': {'h': 7, 'fit': True}},
         # (f)5 — needs that did not get their tool: rows merged by the memory intent id (the
         # wordings of one need answer as one row), grouped Found-not-used / Ranking miss /

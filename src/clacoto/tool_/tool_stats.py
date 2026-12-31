@@ -117,7 +117,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 58  # 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_MODEL_VERSION = 59  # 59: a search is in one of three groups, `outcome_used`, `outcome_offered`, `outcome_none`, instead of five; 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -1008,12 +1008,10 @@ def tool_stats_summary(model: dict, interval: str = '', project: str = '',
         empty_prev=sea_empty)
     add('Found tool used', rate(s, 'outcome_used', 'finds'), rate(so, 'outcome_used', 'finds'),
         pp=True, empty_prev=sea_empty)
-    add('Other tool used (inferred)', rate(s, 'outcome_other', 'finds'),
-        rate(so, 'outcome_other', 'finds'), invert=True, pp=True, empty_prev=sea_empty)
-    add('Solved without a tool', rate(s, 'outcome_solved', 'finds'),
-        rate(so, 'outcome_solved', 'finds'), pp=True, empty_prev=sea_empty)
-    add('Unclear (tool ran, unverified)', s.get('outcome_unclear', 0),
-        so.get('outcome_unclear', 0) if so else None, empty_prev=sea_empty)
+    add('Offered, not used', rate(s, 'outcome_offered', 'finds'),
+        rate(so, 'outcome_offered', 'finds'), invert=True, pp=True, empty_prev=sea_empty)
+    add('No tool', rate(s, 'outcome_none', 'finds'),
+        rate(so, 'outcome_none', 'finds'), invert=True, pp=True, empty_prev=sea_empty)
     add('Sessions', len(cur['sessions']), len(old['sessions']) if old else None, empty_prev=ov_empty)
     shown, shown_old = m.get('recipes_shown', 0), o.get('recipes_shown', 0) if o else None
     shown_delta = '—' if ov_empty else _tool_stats_delta(shown, shown_old)

@@ -6,8 +6,7 @@ hook effectiveness, hook timings, deploy integrate runs.
 """
 import bisect
 
-from clacoto.tool_.tool_find_outcome import (TOOL_FIND_OUTCOME_KINDS,
-                                             TOOL_FIND_OUTCOME_SOLVED)
+from clacoto.tool_.tool_find_outcome import TOOL_FIND_OUTCOME_KINDS
 from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_anon_key, _tool_stats_event_project,
                                            _tool_stats_norm, _tool_stats_repo_name,
@@ -335,10 +334,10 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
             outcome = (outcome_map or {}).get(id(event)) or {'kind': 'nothing', 'found': '', 'used': ''}
             okind = outcome['kind']
             sb['outcome_used'] = sb.get('outcome_used', 0) + (1 if okind == 'used' else 0)
-            sb['outcome_other'] = sb.get('outcome_other', 0) + (1 if okind == 'other' else 0)
-            sb['outcome_unclear'] = sb.get('outcome_unclear', 0) + (1 if okind == 'unclear' else 0)
-            sb['outcome_solved'] = sb.get('outcome_solved', 0) + (1 if okind in TOOL_FIND_OUTCOME_SOLVED else 0)
-            sb['outcome_nothing'] = sb.get('outcome_nothing', 0) + (1 if okind == 'nothing' else 0)
+            # Every search is in one of three groups: a found tool ran, a tool was offered and did not
+            # run, no tool was found. How the agent did it then stands in the row of the need.
+            sb['outcome_offered'] = sb.get('outcome_offered', 0) + (1 if okind != 'used' and not zero else 0)
+            sb['outcome_none'] = sb.get('outcome_none', 0) + (1 if okind != 'used' and zero else 0)
             norm_q = _tool_stats_norm(event.get('query'))
             if norm_q:
                 qkey = proj + '|' + (norm_q if show_queries else _tool_stats_anon_key(norm_q))
@@ -370,7 +369,9 @@ def _tool_stats_buckets(events: list, recipes: list, miss_rows: list, data: dict
                 row = sb.setdefault('searchlog', {}).setdefault(
                     qkey, [0] * TOOL_STATS_SEARCHLOG_ROW_LEN)
                 row[0] += 1
-                row[1 + TOOL_FIND_OUTCOME_KINDS.index(okind)] += 1
+                # An unlinked run says nothing about the need; what the agent did itself does.
+                shown_kind = outcome.get('how', okind) if okind == 'unclear' else okind
+                row[1 + TOOL_FIND_OUTCOME_KINDS.index(shown_kind)] += 1
                 row[-1] = max(row[-1], t)
                 # An inferred ranking miss: the query found X but a different tool Y ran soon and in
                 # the same namespace. One row per (query, found, used); 'unclear' runs are NOT misses.

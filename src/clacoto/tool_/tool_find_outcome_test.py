@@ -44,7 +44,7 @@ def test_other_tool_is_inferred_miss(tmp_path):
     find = _find('send callback', ['clacoto.provider_.provider_callback'], NOW - 3600)
     res = _one([find, _run('clacoto.provider_.provider_list', NOW - 3500)], tmp_path)
     assert res[id(find)] == {'kind': 'other', 'found': 'clacoto.provider_.provider_callback',
-                             'used': 'provider_.provider_list'}
+                             'used': 'provider_.provider_list', 'how': 'nothing'}
 
 
 def test_other_affinity_via_top3_hits(tmp_path):
@@ -59,7 +59,7 @@ def test_different_namespace_is_unclear(tmp_path):
     find = _find('send callback', ['clacoto.provider_.provider_callback'], NOW - 3600)
     res = _one([find, _run('clacoto.whatsapp_.whatsapp_send', NOW - 3500)], tmp_path)
     assert res[id(find)] == {'kind': 'unclear', 'found': 'clacoto.provider_.provider_callback',
-                             'used': ''}
+                             'used': '', 'how': 'nothing'}
 
 
 def test_a_run_of_a_neighbour_step_is_not_the_outcome_of_this_one(tmp_path):
@@ -69,10 +69,10 @@ def test_a_run_of_a_neighbour_step_is_not_the_outcome_of_this_one(tmp_path):
     jira = {**_find('comment a task', ['jira_.jira_api'], 100.0002), **call}
     run = _run('clacoto_tools.jira_.jira_api', 103.0)
     res = _one([pdf, jira, run], tmp_path)
-    assert res[id(pdf)] == {'kind': 'unclear', 'found': 'pdf_.pdf_report', 'used': ''}
+    assert res[id(pdf)] == {'kind': 'unclear', 'found': 'pdf_.pdf_report', 'used': '', 'how': 'nothing'}
     assert res[id(jira)]['kind'] == 'used' and res[id(jira)]['used'] == 'jira_.jira_api'
     guess = _run('pdf_.pdf_other', 110.0)      # after a neighbour's run the next one is only a guess
-    assert _one([pdf, jira, run, guess], tmp_path)[id(pdf)] == {'kind': 'unclear', 'found': 'pdf_.pdf_report', 'used': ''}
+    assert _one([pdf, jira, run, guess], tmp_path)[id(pdf)] == {'kind': 'unclear', 'found': 'pdf_.pdf_report', 'used': '', 'how': 'nothing'}
     late = _run('pdf_.pdf_report', 130.0)
     assert _one([pdf, jira, run, late], tmp_path)[id(pdf)]['used'] == 'pdf_.pdf_report'
 
@@ -117,6 +117,16 @@ def test_category_priority(transcripts, tmp_path):
                        _use('WebFetch', NOW - 3400), _use('Edit', NOW - 3300)])
     find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600)
     assert _one([find], tmp_path)[id(find)]['kind'] == 'own_code'
+
+
+def test_an_unlinked_run_still_tells_what_the_agent_did(transcripts, tmp_path):
+    """A run of another tool leaves the need open, and `how` names the work of the agent itself."""
+    transcripts('s1', [_use('Edit', NOW - 3400)])
+    find = _find('send callback', ['clacoto.provider_.provider_callback'], NOW - 3600)
+    far = _one([find, _run('clacoto.whatsapp_.whatsapp_send', NOW - 3500)], tmp_path)[id(find)]
+    assert (far['kind'], far['how']) == ('unclear', 'own_code')
+    near = _one([find, _run('clacoto.provider_.provider_list', NOW - 3500)], tmp_path)[id(find)]
+    assert (near['kind'], near['how']) == ('other', 'own_code')
 
 
 def test_cct_bash_is_not_shell(transcripts, tmp_path):
@@ -277,7 +287,7 @@ def test_zero_hit_find_unclear(tmp_path):
     """A zero-result search has no found tool and no hits → no affinity → a tool run is unclear, not a miss."""
     find = _find('nothing here', [], NOW - 3600)
     res = _one([find, _run('clacoto.tool_.tool_usage', NOW - 3500)], tmp_path)
-    assert res[id(find)] == {'kind': 'unclear', 'found': '', 'used': ''}
+    assert res[id(find)] == {'kind': 'unclear', 'found': '', 'used': '', 'how': 'nothing'}
 
 
 def test_actions_window_and_inputs(transcripts, tmp_path):

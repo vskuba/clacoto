@@ -78,15 +78,15 @@ seven rides the categorical ramp — so no two slices share a colour. The guard-
 Hooks, Code lint, Deploy) share one frame: verdict, value tiles, flags and a section header
 carrying the loop number and parts.
 
-The Search section's outcome KPIs are `outcome_used` (found tool used), `outcome_other` (other tool
-used, inferred), `outcome_solved` (solved without a tool) and `outcome_unclear` (tool ran,
-unverified); the rates are `outcome_used/finds`, `outcome_other/finds` and `outcome_solved/finds`.
+The Search section's outcome KPIs are `outcome_used` (found tool used), `outcome_offered` (a tool was
+offered and did not run) and `outcome_none` (no tool was found); together they are all `finds`, and
+each is shown as its share of them. How the agent did it instead stands in the row of the need.
 The classifier is `tool_.tool_find_outcome`; it persists no learned store.
 
 The terminal summary prints about twenty KPI lines with deltas to the previous equal interval:
 runs, failures, non-zero exits, searches, hit rate, confident hit rate, memory hit rate by exact
-intent and by similar wording, result cache hit rate, followed-by-a-run, found tool used, other
-tool used, solved without a tool, unclear, sessions, search cards shown/recipe runs, zero-result
+intent and by similar wording, result cache hit rate, followed-by-a-run, found tool used, offered
+and not used, no tool, sessions, search cards shown/recipe runs, zero-result
 searches, miss registry events, hook denies, converted and tokens in/out. A delta reads `—` when
 the previous interval has no data at all for that section; `new` only when the section had data but
 this metric was 0 and is now > 0. "Followed by a run" is a launch of any hit the search offered
@@ -277,7 +277,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f3c2c222
+page          2affb731
 tool_stable_test_clock 48b296a7
 tool_stats    2ded20d7
 tool_stats_changes 84334496
