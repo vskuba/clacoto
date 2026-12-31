@@ -91,9 +91,8 @@ name and place when the naming rules can form one. A `search_journal` item carri
 `outcome` in the Search Needs-table shape (the tool that ran first in the window among the
 hits, or empty).
 
-`improve_description` rows carry `reason`: `misdescription` (the tool's words failed),
-`ranking` (another tool ran instead, named by `instead`), or `unused` (no run of the tool
-anywhere). Active rows of one tool join into one row whose `members` list the parts, whose
+`improve_description` rows carry `reason`: `misdescription` (the search offered the
+tool and it was not taken) or `ranking` (another tool ran instead, named by `instead`). Active rows of one tool join into one row whose `members` list the parts, whose
 evidence, searches, marks, and notes are merged without repeats, and whose counts and weight
 come from the joined evidence; its id is the tool-level `_decision_id(improve_description,
 module)` (a single create reclassified as improve keeps the create id). Counts split improve
@@ -209,5 +208,5 @@ project inventory is used.
   retire candidate yet.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          12f5d49c
+page          69bb5694
 -->

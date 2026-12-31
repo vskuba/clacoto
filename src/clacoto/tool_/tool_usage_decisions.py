@@ -800,21 +800,16 @@ def tool_usage_decisions_task(decision: dict) -> str:
             if decision.get('instead'):
                 lines.append('Verify with `cct find --probe "<phrase>"`: the instead tool comes first '
                              'for these phrases, this tool still comes first for its own searches.')
-        elif reason == 'unused':
-            lines += [
-                'The tool is never run (or shown and never run).',
-                'First decide whether the tool is needed and offered for the right needs; if it is, '
-                'narrow its Search: line rather than widening it; never delete the tool without the '
-                'owner\'s word.',
-                'Verify with `cct find --probe "<phrase>"` that the narrowed Search line still finds '
-                'the tool for its own need and no longer for these phrases.']
         else:
             lines += [
-                'Description was misread or the tool was offered first and not run.',
-                'Add the words people use for this intent to the tool\'s Search: line (and summary '
-                'when the summary is misleading); do not create a separate tool.',
-                'Verify each phrase with `cct find --probe "<phrase>"`: the tool comes first with '
-                'confidence at least 80 %.']
+                'The search offered the tool and the agent did not take it: its description is wrong '
+                'for these phrases.',
+                'The tool fits the phrases: add their words to its Search: line (and summary when '
+                'the summary is misleading); do not create a separate tool. Verify each phrase with '
+                '`cct find --probe "<phrase>"`: the tool comes first with confidence at least 80 %.',
+                'The tool does not fit them: take the common words out of its Search: line. Verify '
+                'with the same command that the tool is no longer offered for these phrases and is '
+                'still found for its own need.']
         phrases = _decision_phrases(decision)
         if phrases:
             lines.append('Phrases behind this decision:')
@@ -1395,8 +1390,8 @@ def _improve_reasons(decisions: list, events: list, short_map: dict | None,
     Rules, in this order: ranking when the first tool run after a search whose first hit is the
     target is another tool, seen in at least two such searches and more often than the target
     itself (`instead` — that most frequent tool). A session runs some tools after everything it
-    does, so the other tool counts only when it fits the words of the search better; unused when the target has no run at all in
-    the journal under any of its name forms; otherwise misdescription.
+    does, so the other tool counts only when it fits the words of the search better. Every other row is misdescription: whether
+    the tool is used elsewhere does not matter, the search offered it out of place.
     """
     targets: dict[str, list] = {}
     for decision in decisions:
@@ -1427,14 +1422,11 @@ def _improve_reasons(decisions: list, events: list, short_map: dict | None,
         found |= by_stem.get(_short_tool_name(key), set())
         return found if key in by_full else {one for one in found if _same_tool_name(key, one, short_map)}
 
-    ran_all: set = set()
     finds, sessions = [], {}
     for event in events:
         kind = event.get('kind')
         if kind == 'run':
             name = str(event.get('name') or '')
-            for target in matches(name):
-                ran_all.add(target)
             sessions.setdefault(str(event.get('session') or ''), []).append(
                 (float(event.get('t') or 0), name))
         elif kind == 'find':
@@ -1476,9 +1468,6 @@ def _improve_reasons(decisions: list, events: list, short_map: dict | None,
             if best:
                 decision['reason'] = 'ranking'
                 decision['instead'] = best
-            elif target not in ran_all:
-                decision['reason'] = 'unused'
-                decision.pop('instead', None)
             else:
                 decision['reason'] = 'misdescription'
                 decision.pop('instead', None)
@@ -2842,6 +2831,7 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
             decision['settled_t'] = float(entry.get('ts') or 0)
             decision['settled'] = _day(decision['settled_t'])
             decision['answer'] = 'reject'
+            decision['settle_note'] = str(entry.get('note') or '')
         elif action == 'later':
             grown = decision['weight'] >= entry.get('weight', 0) * TOOL_USAGE_DECISIONS_LATER_GROWTH
             aged = (now - entry.get('ts', 0)
@@ -3079,7 +3069,7 @@ def _counts(decisions: list) -> dict:
     improve_new = [d for d in improve if d.get('status') == 'new']
     def reasons(rows):
         values = Counter(str(d.get('reason') or 'misdescription') for d in rows)
-        return {name: values.get(name, 0) for name in ('misdescription', 'ranking', 'unused')}
+        return {name: values.get(name, 0) for name in ('misdescription', 'ranking')}
     return {'create': counts[TOOL_USAGE_DECISION_CREATE],
             'improve_description': counts[TOOL_USAGE_DECISION_IMPROVE],
             'improve_reasons': reasons(improve),

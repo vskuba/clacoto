@@ -146,13 +146,17 @@ def test_window_cut_at_next_find(tmp_path):
     assert res[id(second)]['kind'] == 'used'
 
 
-def test_window_cut_at_gap(tmp_path):
-    """A run later than the 15-minute gap is outside the window."""
-    find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 3600)
-    late = _run('clacoto.tool_.tool_stats', NOW - 3600 + O.TOOL_FIND_OUTCOME_GAP_MIN * 60 + 60)
-    assert _one([find, late], tmp_path)[id(find)]['kind'] == 'nothing'
-    inside = _run('clacoto.tool_.tool_stats', NOW - 3600 + 60)
-    assert _one([find, inside], tmp_path)[id(find)]['kind'] == 'used'
+def test_a_found_tool_counts_for_an_hour_and_another_one_for_the_gap(tmp_path):
+    """A build may stand between a search and its tool; a late run of another tool says nothing."""
+    find = _find('q', ['clacoto.tool_.tool_stats'], NOW - 7200)
+    late = NOW - 7200 + O.TOOL_FIND_OUTCOME_GAP_MIN * 60 + 60
+    found = _one([find, _run('clacoto.tool_.tool_stats', late)], tmp_path)[id(find)]
+    assert (found['kind'], found['used']) == ('used', 'tool_.tool_stats')
+    assert _one([find, _run('clacoto.tool_.tool_usage', late)], tmp_path)[id(find)]['kind'] == 'nothing'
+    too_late = NOW - 7200 + O.TOOL_FIND_OUTCOME_FOUND_MIN * 60 + 60
+    assert _one([find, _run('clacoto.tool_.tool_stats', too_late)], tmp_path)[id(find)]['kind'] == 'nothing'
+    other = _find('next', ['clacoto.web_.web_shot'], late - 30)
+    assert _one([find, other, _run('clacoto.tool_.tool_stats', late)], tmp_path)[id(find)]['kind'] == 'nothing'
 
 
 def test_privacy_categories_only(transcripts, tmp_path):

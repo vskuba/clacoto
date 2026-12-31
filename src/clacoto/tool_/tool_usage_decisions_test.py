@@ -26,9 +26,11 @@ def test_an_answered_row_outlives_the_searches_behind_it(tmp_path):
     report = _report(_weak_pair())
     row = report['decisions'][0]
     for action, listed in (('reject', 'rejected'), ('done', 'settled')):
-        assert tool_usage_decisions_decide(row['id'], action, path=state_file, report=report, now=NOW)['ok']
+        assert tool_usage_decisions_decide(row['id'], action, path=state_file, report=report, now=NOW,
+                                           note='why ' + action)['ok']
         state = tool_usage_decisions_state_load(state_file)
-        assert [d['id'] for d in _report(_weak_pair(), state=state)[listed]] == [row['id']]
+        assert [(d['id'], d['settle_note']) for d in _report(_weak_pair(), state=state)[listed]] == [
+            (row['id'], 'why ' + action)]
         empty = _report([], state=state, now=NOW + 100 * DAY)
         kept = empty[listed]
         assert [(d['id'], d['title'], d['answer'], d['settled_t']) for d in kept] == [
@@ -181,7 +183,7 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
     remove = _by_kind(report, TOOL_USAGE_DECISION_REMOVE)
     assert [d['key'] for d in improve] == ['demo_.demo_hello']
     # the search that offered the tool is named, so a reader sees why it was out of place
-    assert improve[0]['reason'] == 'unused'
+    assert improve[0]['reason'] == 'misdescription'
     assert improve[0]['evidence']['search_journal'][0]['search_queries'] == [
         {'query': 'hello', 't': int(NOW - DAY), 'best': {'score': 1.0, 'hit': 'demo_.demo_hello'},
          'offered': [{'tool': 'demo_.demo_hello', 'name': 'demo_hello', 'percent': None}],
@@ -955,7 +957,7 @@ def test_a_tool_of_another_topic_run_after_the_searches_is_not_ranking():
               _run(NOW - 2 * DAY + 60, 'mysql_.mysql_remote', 0, session='s2')]
     row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
                    TOOL_USAGE_DECISION_IMPROVE)[0]
-    assert row['reason'] == 'unused' and 'instead' not in row
+    assert row['reason'] == 'misdescription' and 'instead' not in row
 
 
 def test_one_common_word_with_the_other_tool_is_not_ranking():
@@ -971,11 +973,11 @@ def test_one_common_word_with_the_other_tool_is_not_ranking():
               _run(NOW - 2 * DAY + 60, 'mysql_.mysql_remote', 0, session='s2')]
     row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
                    TOOL_USAGE_DECISION_IMPROVE)[0]
-    assert row['reason'] == 'unused' and 'instead' not in row
+    assert row['reason'] == 'misdescription' and 'instead' not in row
 
 
-def test_short_run_name_is_not_unused_and_one_search_is_not_ranking():
-    """A short run name still counts as a run; one search is not enough for ranking."""
+def test_one_search_is_not_ranking():
+    """One search where another tool ran is not enough for ranking, whatever form the run name has."""
     events, inventory = _improve_tool_events()
     events = events[:1] + [_run(NOW - 3 * DAY + 60, 'web_shot', 0, session='s1')]
     row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
@@ -991,7 +993,7 @@ def test_short_run_name_is_not_unused_and_one_search_is_not_ranking():
               _run(NOW - 2 * DAY + 120, 'pdf_.pdf_rotate', 0, session='s2')]
     row = _by_kind(_report(events, inventory, search=lambda query, limit: []),
                    TOOL_USAGE_DECISION_IMPROVE)[0]
-    assert row['reason'] == 'unused' and 'instead' not in row
+    assert row['reason'] == 'misdescription' and 'instead' not in row
 
 
 def test_accept_joined_row_settles_every_member_and_old_member_id_works(tmp_path):
@@ -1053,8 +1055,8 @@ def test_search_looks_offer_percent_names_and_outcome_from_find_row():
     assert older['outcome'][0]['kind'] == 'used'
 
 
-def test_counts_and_terminal_report_carry_all_three_improve_reasons():
-    """The report counts and prints all three reasons, and the task names the right remedy."""
+def test_counts_and_terminal_report_carry_both_improve_reasons():
+    """The report counts and prints both reasons, and the task names the right remedy."""
     inventory = [{'module': 'web_.web_shot', 'summary': 'capture the screenshot of a pdf page',
                   'same_project': True},
                  {'module': 'pdf_.pdf_rotate', 'summary': 'rotate a pdf page',
@@ -1072,19 +1074,19 @@ def test_counts_and_terminal_report_carry_all_three_improve_reasons():
               best=0.42, session='s3'),
         _run(NOW - 3 * DAY + 60, 'web_.web_shot', 0, session='s2'),
         _run(NOW - 2 * DAY + 60, 'web_.web_shot', 0, session='s3'),
-        # unused: no run of the offered tool at all
+        # misdescription too: the offered tool has no run at all, and that changes nothing
         _find(NOW - 2 * DAY, 'document outline headings', hits=['doc_.doc_outline'], best=0.42,
               session='s4'),
     ]
     report = _report(events, inventory, search=lambda query, limit: [])
-    assert report['counts']['improve_reasons'] == {'misdescription': 1, 'ranking': 1, 'unused': 1}
+    assert report['counts']['improve_reasons'] == {'misdescription': 2, 'ranking': 1}
     rows = {d['improve_tool']: d for d in _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)}
     assert rows['web_.web_shot']['reason'] == 'misdescription'
     assert rows['pdf_.pdf_rotate']['reason'] == 'ranking'
-    assert rows['doc_.doc_outline']['reason'] == 'unused'
+    assert rows['doc_.doc_outline']['reason'] == 'misdescription'
     text = tool_usage_decisions_format(report)
     assert 'reason: ranking, instead web_.web_shot' in text
-    assert 'reason: unused' in text
+    assert 'unused' not in text
     task = tool_usage_decisions_task(rows['pdf_.pdf_rotate'])
     assert 'instead tool' in task.lower() and 'cct find --probe' in task
 

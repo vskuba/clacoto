@@ -26,7 +26,7 @@ def test_crashes_list_exactly_the_failure_runs_newest_first(tmp_path):
     meta = _tools(model)['items']['tools']['demo_.demo_tool']
     assert [row['at'] for row in meta['crashes']] == [int(NOW - 3300), int(NOW - 3400),
                                                        int(NOW - 3600)]
-    assert meta['crashes'][0] == {'at': int(NOW - 3300), 'sec': 0.1,
+    assert meta['crashes'][0] == {'at': int(NOW - 3300), 'sec': 0.1, 'rc': 3,
                                   'project': 'proj', 'error': None}
     assert meta['crashes'][-1]['error'] == {'type': 'ValueError', 'text': 'boom',
                                             'where': 'demo_/demo_tool.py:3'}

@@ -53,10 +53,10 @@ The lifetime record (`changed`):
   pass per repository plus a batched blob reader.
 * Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>, notes: [...]}` (absent when
   nothing is known): `new` when `changed` is absent or not later than `born + 1 day`, else
-  `improved`; `at` is `changed` or `born`. Each note is `{at, commit, subject, body}` for one
+  `improved`; `at` is `born` of a new tool and `changed` of an improved one. Each note is `{at, commit, subject, body}` for one
   code-change commit (the first nine characters of its hash, the first line and the rest of the
-  message, trailers dropped), newest first, at most five — the creating commit fills the list
-  when fewer code changes are found; no history gives `notes: []`.
+  message, trailers dropped), newest first, at most five; the last one of a `new`
+  tool is always its creating commit, marked `created`; no history gives `notes: []`.
 
 The window record (`added`/`commits`/`last`/`git`/`cids`) keeps its old names and meaning: one
 cached `git log --since --until --name-status` pass over the window per repository and `git ls-files`
@@ -94,15 +94,15 @@ TOOL_STATS_CHANGES_LEDGER = '~/.cache/clacoto/stats-tool-dates.json'
 TOOL_STATS_CHANGES_LEDGER_ENV = 'TOOL_STATS_CHANGES_LEDGER'
 # How many versions of one file the history scan compares; born still names the real first commit.
 TOOL_STATS_CHANGES_HISTORY_VERSIONS = 60
-# How many code-change commits a tool's `notes` carry, newest first; the creating commit
-# fills the list when fewer code changes are found in the capped history.
+# How many commits a tool's `notes` carry, newest first; for a `new` tool the last of them is always
+# the creating one.
 TOOL_STATS_CHANGES_NOTES = 5
 # A change within one day of birth still reads as `new` (the tool was being born, not matured).
 TOOL_STATS_CHANGES_NEW_DAY = 86400
 # A row with both dates null is retried at most this often, so history found later can fill it.
 TOOL_STATS_CHANGES_NULL_RETRY = 86400
 # The fingerprint rule of a ledger row; a row written under an older rule is recomputed once.
-TOOL_STATS_CHANGES_RULE = 3
+TOOL_STATS_CHANGES_RULE = 4
 # More than this many tools changed text- or import-only in one commit is a mass rewrite.
 TOOL_STATS_CHANGES_MASS_TOOLS = 10
 
@@ -222,12 +222,12 @@ def _changes_changed_meta(born, changed, notes=None):
     """`changed: {kind, at, notes}` from the ledger dates, or None when neither is known.
 
     `notes` are the code-change commits behind the dates (newest first, at most five); a row
-    without history carries `[]` and nothing else changes.
+    without history carries `[]` and nothing else changes. A `new` tool is dated by its birth, and
+    the note of its creating commit says `created`.
     """
     born = _changes_epoch(born)
     changed = _changes_epoch(changed)
-    at = changed if changed is not None else born
-    if at is None:
+    if born is None and changed is None:
         return None
     if changed is None:
         kind = 'new'
@@ -235,7 +235,11 @@ def _changes_changed_meta(born, changed, notes=None):
         kind = 'new'
     else:
         kind = 'improved'
-    return {'kind': kind, 'at': int(at), 'notes': _changes_notes_normalized(notes)}
+    at = born if kind == 'new' or changed is None else changed
+    rows = _changes_notes_normalized(notes)
+    if kind == 'new':
+        rows = [{**row, 'created': True} if row['at'] == born else row for row in rows]
+    return {'kind': kind, 'at': int(at), 'notes': rows}
 
 
 def _changes_epoch(value):
@@ -1245,14 +1249,14 @@ def _changes_repo_history(repo: Path, targets: list, ctx: dict) -> dict:
 
     # Versions are newest-first: collect every kept fingerprint difference (newest first) up to
     # the notes cap — the first difference is `changed`, exactly as before, but the walk goes on
-    # for the notes behind it. A history shorter than the cap also names the creating commit,
-    # so a one-commit tool still has a note.
+    # for the notes behind it. A new tool always ends with its creating commit, however many
+    # changes followed it.
     def note_pairs(diffs, seen, birth_commit, birth_at, kind_new):
-        pairs = list(diffs)[:TOOL_STATS_CHANGES_NOTES]
-        if kind_new and seen and len(pairs) < TOOL_STATS_CHANGES_NOTES and birth_commit \
-                and all(one != birth_commit for one, _at in pairs):
-            pairs.append((birth_commit, birth_at))
-        return pairs
+        named = kind_new and seen and birth_commit
+        pairs = [pair for pair in diffs if not named or pair[0] != birth_commit]
+        if not named:
+            return pairs[:TOOL_STATS_CHANGES_NOTES]
+        return pairs[:TOOL_STATS_CHANGES_NOTES - 1] + [(birth_commit, birth_at)]
 
     def kept(seq):
         return [(entry['commit'], entry['at']) for entry in seq

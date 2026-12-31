@@ -49,7 +49,8 @@ mirror. A pool answer prints `shared wording: '<wording>'`.
 ## 3. Draft lifecycle and confirmation
 
 After each find the window closes at the next find, a new user prompt or the classifier gap
-(`TOOL_FIND_OUTCOME_GAP_MIN`, default 15 minutes). The Stop-hook record check calls
+(`TOOL_FIND_OUTCOME_GAP_MIN`, default 15 minutes). A run of a found tool counts for
+`TOOL_FIND_OUTCOME_FOUND_MIN` (60 minutes), again only until the next find. The Stop-hook record check calls
 `outcome_draft_refresh` incrementally from a per-session watermark. It classifies through
 `tool_find_outcome` (one source of truth), masks the run argv into Do, records Look and a
 `worked` flag, and writes the draft to the local store.
@@ -229,12 +230,12 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          d7a946b1
+page          11782f08
 outcome       fb37dc95
 outcome_base  940ccb80
 outcome_draft 71519874
 outcome_match 9b2bfcb6
 outcome_store f7683933
 tool_find_memory 009a4e5c
-tool_find_outcome 0aefe516
+tool_find_outcome 3088ef83
 -->

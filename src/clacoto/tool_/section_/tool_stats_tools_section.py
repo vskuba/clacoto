@@ -256,7 +256,7 @@ def _tool_stats_tools_crashes(tools_store: dict, run: StatsRun) -> None:
                   'where': str(error.get('where') or '')}
                  if isinstance(error, dict) else None)
         by_tool.setdefault(key, []).append(
-            {'at': int(at), 'sec': sec, 'project': project, 'error': error, '_i': index})
+            {'at': int(at), 'sec': sec, 'rc': rc, 'project': project, 'error': error, '_i': index})
     for key, rows in by_tool.items():
         rows.sort(key=lambda row: (row['at'], row['_i']), reverse=True)
         for row in rows:

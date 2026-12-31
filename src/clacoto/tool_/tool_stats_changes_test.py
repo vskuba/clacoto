@@ -278,19 +278,23 @@ def test_created_and_improved_dates_and_ledger(tmp_path, monkeypatch):
     assert len(row['hash']) == 64
 
 
-def test_created_within_a_day_is_new_at_change(tmp_path, monkeypatch):
-    """A change not later than born + 1 day still reads `new`, dated at the change."""
+def test_a_new_tool_is_dated_by_its_birth_and_ends_with_the_creating_commit(tmp_path, monkeypatch):
+    """Changes of the first day leave the tool `new`: its date is the birth, and however many changes
+    followed, the last note is the creating commit."""
     repo = _repo(tmp_path)
     path = 'src/pkg/tool_a.py'
     born = NOW - 5 * 86400
     changed = born + 3600
     _commit(repo, 'add', [('w', path, 'def a():\n    pass\n')], born)
-    _commit(repo, 'improve', [('w', path, 'def a():\n    return 1\n')], changed)
+    for i in range(1, 8):
+        _commit(repo, f'improve {i}', [('w', path, f'def a():\n    return {i}\n')], changed + i)
     _fake_paths({'pkg.tool_a': repo / path}, monkeypatch)
     store = {'pkg.tool_a': {'origin': 'layer'}}
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=tmp_path / 'dates.json')
-    assert store['pkg.tool_a']['changed']['kind'] == 'new' \
-        and store['pkg.tool_a']['changed']['at'] == int(changed)
+    meta = store['pkg.tool_a']['changed']
+    assert meta['kind'] == 'new' and meta['at'] == int(born)
+    assert [(note['subject'], note.get('created', False)) for note in meta['notes']] == [
+        ('improve 7', False), ('improve 6', False), ('improve 5', False), ('improve 4', False), ('add', True)]
 
 
 def test_created_only_is_new_at_birth(tmp_path, monkeypatch):

@@ -6,7 +6,7 @@ Documentation: tool_outcome
 
 A find returns a tool (a green confident hit or a yellow weak one). The outcome is what solved the
 task NEXT in the same session, from the find until the next find or a gap
-(`TOOL_FIND_OUTCOME_GAP_MIN`):
+(`TOOL_FIND_OUTCOME_GAP_MIN`; a run of a found tool counts for longer, `TOOL_FIND_OUTCOME_FOUND_MIN`):
 
 * a found tool ran (the usage runs, the same source the Tools section counts) → ``used`` (✓ tool);
 * a DIFFERENT clacoto tool ran within ``TOOL_FIND_OUTCOME_OTHER_MIN`` of the find AND sharing a
@@ -56,6 +56,9 @@ from clacoto.tool_.tool_usage import tool_usage_name_key
 
 # The window after a find: until the next find of the session or this many minutes, whichever first.
 TOOL_FIND_OUTCOME_GAP_MIN = 15
+# A FOUND tool is the search's own answer: it still counts this many minutes after the find (a build or a
+# review often stands between the two), again only until the next find of the session.
+TOOL_FIND_OUTCOME_FOUND_MIN = 60
 # A DIFFERENT tool counts as an inferred 'other' outcome only if it ran within this many minutes of
 # the find (and shares a namespace). A later or unrelated run is 'unclear', not a ranking miss.
 TOOL_FIND_OUTCOME_OTHER_MIN = 5
@@ -250,9 +253,11 @@ def _outcome_classify(event: dict, runs_by: dict, finds_by: dict, actions: dict,
     shown = event.get('shown') or []
     found = str(shown[0] if shown else (raw_hits[0] if raw_hits else ''))
     end = _outcome_end(moment, finds_by, session, gap, chain)
-    window = [(t, name) for t, name in runs_by.get(session, []) if moment < t <= end]
-    for _t, name in window:
-        if name in hitset:
+    runs = runs_by.get(session, [])
+    window = [(t, name) for t, name in runs if moment < t <= end]
+    found_end = _outcome_end(moment, finds_by, session, TOOL_FIND_OUTCOME_FOUND_MIN * 60, chain)
+    for t, name in runs:
+        if moment < t <= found_end and name in hitset:
             return {'kind': 'used', 'found': found, 'used': name}
     how = _outcome_by_hand({cat for t, cat in actions.get(session, []) if moment < t <= end})
     if window:

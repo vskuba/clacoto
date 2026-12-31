@@ -91,9 +91,8 @@ place. Four kinds:
 * `improve_description` — a weak cluster described in other words, a tool the
   search offered first but nobody ran (lower places do not count), a converted create, or a
   search-memory proposal (an other-tool outcome or an Avoid clarification); the row carries
-  `reason`: `misdescription` (its words failed), `ranking` (another tool ran instead, named by
-  `instead`), or `unused` (no run anywhere); fix the `Search:` line, ranking words, or decide
-  whether the tool is still needed. Active improve rows of one tool are one row: `members`
+  `reason`: `misdescription` (it was offered and not taken) or `ranking` (another tool ran instead,
+  named by `instead`); fix the `Search:` line. Whether the tool runs elsewhere does not matter. Active improve rows of one tool are one row: `members`
   lists the parts, their evidence, searches, marks, and notes join without repeats, and the
   counts and weight come from the joined evidence; the id is the tool-level id (a single create
   reclassified as improve keeps its create id). Settling a joined id or an old member id writes
@@ -154,8 +153,7 @@ The decisions report carries memory evidence (intent, source, kind, Do/Look/Avoi
 weight, nearest tools and, for create, suggested name/place. A joined improve row keeps each
 memory member's `apply` command under `applies`; `--apply` resolves a member id to that member's
 fields. `tool_usage_decisions_task` prints the reason-specific task (Search words and probe for
-`misdescription`, `instead` and Search-word swap for `ranking`, decide whether needed and a
-narrower Search line for `unused`), the apply command for an other-tool improve, the clarify note
+`misdescription`, `instead` and Search-word swap for `ranking`), the apply command for an other-tool improve, the clarify note
 for an Avoid improve, and the Do/Look draft task for a create. A find row in the usage journal
 carries `offered` (`[tool, percent]` pairs, up to three, in order, each once) and the decisions
 report attaches `offered` (`{tool, name, percent}` rows) and `outcome` to every search behind a
@@ -226,7 +224,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          1c07a616
+page          4e972991
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf

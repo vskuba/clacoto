@@ -98,7 +98,7 @@ denies that a search and then a pass converted. "Tokens in/out" is uncached inpu
 cache-creation over output.
 
 A tool's item meta also carries `crashes` — the newest 50 failure runs in the model window,
-newest first, each `{'at', 'sec', 'project', 'error'}`, exactly the runs the buckets count as
+newest first, each `{'at', 'sec', 'rc', 'project', 'error'}`, exactly the runs the buckets count as
 `failures` for that tool (exit 70, a signal, or a declared crash code); `error` is the journal's
 crash text, or `null` for events written before it existed. A tool without crashes has no key.
 
@@ -119,9 +119,9 @@ clone) takes those fields and `repo` from the matched full checkout the lifetime
 one cached log pass per repository answers every tool of that repository. The lifetime record is
 `changed: {kind, at, notes}` in each tool's item meta, where
 `kind` is `new` when `changed` is absent or not later than `born + 1 day`, else `improved`, and
-`at` is `changed` or `born`. `notes` are up to five code-change commits behind the dates, newest
-first — `{at, commit, subject, body}`, the creating commit filling the list only for a `new` tool,
-never for an `improved` one, and `[]` when the tool has no history. It is fed by the JSON ledger
+`at` is `born` of a new tool and `changed` of an improved one. `notes` are up to five commits behind
+the dates, newest first — `{at, commit, subject, body}`; the last one of a `new` tool is always its
+creating commit, marked `created: true`, and a tool with no history has `[]`. It is fed by the JSON ledger
 `~/.cache/clacoto/stats-tool-dates.json` (`TOOL_STATS_CHANGES_LEDGER`), keyed by module address
 with `{hash, born, changed, notes, rule}` and optional `looked`/`core` on a null row. The hash is
 the Python AST without docstrings, comments, positions or Import/ImportFrom nodes; a renamed
@@ -277,9 +277,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2affb731
+page          b51a0b68
 tool_stable_test_clock 48b296a7
 tool_stats    2ded20d7
-tool_stats_changes 84334496
+tool_stats_changes 5983a6d3
 tool_stats_tokens 02af7c97
 -->

@@ -39,7 +39,7 @@ Top-level fields: `version`, `generated`, `days`, `scope`, `jaccard`, `remove_da
 `ready_to_close`, and `settled`. `counts` carries `create`, `improve_description`, `fix`,
 `remove_merge`, `active`, `new`, `new_create`, `new_improve_description`, `new_fix`,
 `ready_to_close`, `accepted`, `done`, and `settled`; `improve_reasons` and
-`new_improve_reasons` split improve rows into `misdescription`, `ranking`, and `unused`.
+`new_improve_reasons` split improve rows into `misdescription` and `ranking`.
 
 A decision row carries `id` (stable 12-hex hash of kind plus normalized key), `kind`, `key`,
 `title`, `status` (`new`, or reopened with `reopened: true`), `weight`, `occurrences`, `sessions`,
@@ -50,9 +50,8 @@ first, each with its best hit and score, `offered` rows, and `outcome` rows), an
 item names its source, card/session id, and date. `nearest` rows carry `key`, `summary`,
 `weight`, and `confidence`.
 
-An improve row carries `reason` — `misdescription` (the description's words failed), `ranking`
-(another tool ran instead) with `instead` naming that tool, or `unused` (the tool has no run
-anywhere); a row that is not improve has no `reason`. Active improve rows of one tool are joined
+An improve row carries `reason` — `misdescription` or `ranking`, explained in the
+[usage guide](../guide/project_usage.md); a `ranking` row names the other tool in `instead`; a row that is not improve has no `reason`. Active improve rows of one tool are joined
 into one row: `members` lists the part ids, `evidence`, `search_queries`, `marks`, and notes are
 merged without repeats, and occurrences, sessions, projects, days, minutes, and weight are
 recounted from the joined evidence, not summed. The joined id is the tool-level
@@ -141,3 +140,7 @@ an empty feed with no extension is normal.
 - A signal with no project must repeat to enter a project-scoped report.
 - The topic check needs the real inventory; an empty inventory skips it in the layer CLI.
 - Contributed `what`/`note`/`query` are people's words: do not quote them in an external report.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          ada3dcbc
+-->
