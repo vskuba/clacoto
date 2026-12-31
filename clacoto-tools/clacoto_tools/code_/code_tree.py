@@ -119,7 +119,8 @@ def code_tree_facts(paths: list) -> dict:
     """
     Parse files and directories into code facts.
 
-    Search: parse files into code facts, collect functions classes and calls, code tree facts
+    Search: parse files into code facts, collect functions classes and calls, code tree facts,
+    scan the source code of a project for classes and calls
 
     Args:
         paths: files or directories; language by extension, unknown extensions are skipped.
@@ -159,7 +160,8 @@ def code_tree_lang(path) -> str:
 def code_tree_parse(path, lang: str):
     """One file's tree-sitter tree and its source bytes — the single parse entry.
 
-    Search: parse one file with tree-sitter, shared tree-sitter parse entry, tree and source bytes of a file
+    Search: parse one file with tree-sitter, shared tree-sitter parse entry, tree and source bytes of a file,
+    parse source code of several languages into a syntax tree
 
     Callers walk the tree for their facts; the dependency map walks the same tree
     for its edges — one grammar, one parser, no second PHP parse.

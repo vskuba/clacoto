@@ -160,7 +160,8 @@ def git_worktree_reuse(repo, path, branch) -> str:
 def git_worktree_remove(path, force=False) -> None:
     """Remove a worktree (`worktree remove`); the branch stays — it is merged or deleted by hand.
 
-    Search: remove a git worktree, drop a repository copy, worktree remove force.
+    Search: remove a git worktree, drop a repository copy, worktree remove force, remove old git
+    worktrees.
 
     Args:
         path: the worktree directory.

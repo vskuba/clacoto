@@ -45,5 +45,5 @@ A viewport height is not the phone frame height. A `1080×2265` viewport covers 
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f6f35902
-web_shot      fc97c977
+web_shot      0d6cdedc
 -->

@@ -312,6 +312,9 @@ def circleci_api_latest_jobs(slug: str, branch: str) -> dict:
 
     The pipeline is found by `circleci_api_pipeline` — the tag trap lives there too:
     a release pipeline (a `v*` tag push) is not served by the `branch=` filter.
+
+    ⚠ A rerun leaves the old workflow in the pipeline: two rows with one name, the
+    newest first. The newest one counts, so a failure fixed by a rerun is not a failure.
     """
     p = circleci_api_pipeline(slug, branch=branch)
     if not p:
@@ -319,7 +322,9 @@ def circleci_api_latest_jobs(slug: str, branch: str) -> dict:
     out = {'number': p['number'], 'state': p['state'],
            'revision': p.get('vcs', {}).get('revision', ''), 'workflows': {}}
     try:
-        wfs = circleci_api_workflows(p['id'])
+        # the rows come newest first: the old run goes first, the rerun of the same name over it
+        newest = {w['name']: w for w in sorted(reversed(circleci_api_workflows(p['id'])),
+                                               key=lambda w: w.get('created_at') or '')}
         # jobs are the same story: on incident days 404 also comes from workflow/<uuid>/job
         out['workflows'] = {w['name']: {
             'status': w['status'],
@@ -327,7 +332,7 @@ def circleci_api_latest_jobs(slug: str, branch: str) -> dict:
                                  'job_number': j['job_number'],
                                  'id': j['id']}
                      for j in circleci_api_jobs(w['id'])}
-        } for w in wfs}
+        } for w in newest.values()}
     except CircleCiNotFound as err:
         # the pipeline exists, workflow data is unreadable — waiters decide by the card
         err.pipeline = p

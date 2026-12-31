@@ -44,12 +44,14 @@ markers is present, it prints the last log lines.
   a misleading "Invalid pipeline ID".
 - A fresh pipeline's workflows can return 404 for seconds, and on an incident day for much
   longer. Treat it as a pending pipeline, not a broken endpoint.
+- A rerun leaves the old workflow beside the new one under the same name. `circleci_api_latest_jobs`
+  counts the newest, so a failure fixed by a rerun is not reported.
 - The token is read-only. A POST such as a rerun returns 403; the module does not wrap reruns.
 - CircleCI GraphQL does not expose the needed pipeline and job fields. Use REST here.
 - A green CI answer means CI finished, not that production is alive.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          a633bb1a
-circleci_api  a2404c4b
+page          bd656641
+circleci_api  4e7aef42
 circleci_blame eb41ded0
 -->

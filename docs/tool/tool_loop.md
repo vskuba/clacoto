@@ -110,7 +110,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_loop_drill_test.py -q
 page          9591a6d0
 tool_loop_answer 99c72976
 tool_loop_creation 21c48856
-tool_loop_drill 9e0cf5d8
+tool_loop_drill e9c43b3b
 tool_loop_universal fa1542a7
 tool_loop_verdict 23b94bbf
 tool_loop_worker bc595342

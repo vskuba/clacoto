@@ -87,6 +87,22 @@ def test_latest_jobs_walks_chain_of_tag_pipeline(monkeypatch):
     assert out['workflows']['build-n-deploy']['jobs']['deploy-prod']['job_number'] == 4
 
 
+def test_latest_jobs_counts_the_rerun_not_the_failed_first_run(monkeypatch):
+    """A rerun workflow shares its name with the failed first run: the newest row counts."""
+    old = {'id': 'wf-old', 'name': 'setup', 'status': 'failed',
+           'created_at': '2026-12-31T08:31:06.113Z'}
+    new = {'id': 'wf-new', 'name': 'setup', 'status': 'success',
+           'created_at': '2026-12-31T08:33:39.038Z'}
+    asked = []
+    monkeypatch.setattr(api, 'circleci_api_pipeline', lambda *a, **k: _TAG_PIPE)
+    monkeypatch.setattr(api, 'circleci_api_jobs', lambda wid: asked.append(wid) or [])
+    for rows in ([new, old], [old, new]):
+        monkeypatch.setattr(api, 'circleci_api_workflows', lambda pid, rows=rows: rows)
+        out = api.circleci_api_latest_jobs(_SLUG, branch='v3.1.72')
+        assert out['workflows'] == {'setup': {'status': 'success', 'jobs': {}}}
+    assert asked == ['wf-new', 'wf-new']
+
+
 def test_latest_jobs_empty_branch_returns_empty(monkeypatch):
     monkeypatch.setattr(api, 'circleci_api_get', _Get(**{_PIPE_URL: []}))
 

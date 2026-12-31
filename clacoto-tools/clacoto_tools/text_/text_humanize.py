@@ -150,7 +150,7 @@ def text_humanize(text: str, lang: str = '', fmt: str = 'auto', tone: str = 'pla
     """Rewrite AI text in plain human language; return {'text', 'fmt', 'chunks', 'retried'}.
 
     Search: report in plain words; rewrite a report in lively plain language;
-    humanize an AI report in plain words.
+    humanize an AI report in plain words, rewrite bureaucratic text in plain words.
 
     The language does not change: `lang` only hints to the model, empty — detected by the
     script (`TEXT_HUMANIZE_SCRIPTS`). `fmt`: `text`/`md` (line by line, placeholders for code

@@ -28,7 +28,7 @@ def tool_stats_time_section_define(show_queries: bool) -> dict:
     # profile without a line of page code. Day buckets carry additive HOURS (`hr_<category>`,
     # `hr_total`, `hr_active`, `hr_wait`); the item map `profile` is hour-of-day → the same
     # category columns; `ops` is the longest single operations with their seconds.
-    return {'id': 'time', 'title': 'Time', 'group': 'Usage', 'order': 5,
+    return {'id': 'time', 'title': 'Time', 'group': 'Usage', 'order': 6,
      'description': 'Where session time goes: tools, tests, waits, thinking',
      # The Time redesign (group 3, model 32): the page answers "where does the lead's time go?"
      # in the approved order — one volume + four share tiles, ranked hbars with previous tick,

@@ -98,7 +98,8 @@ def php_worktree_test(repo: str = '', worktree: str = '', suite: str = 'phpunit'
                               filt: str = '', path: str = '', timeout: float = 3600) -> dict:
     """Run a PHP suite on worktree code: a php-fpm container over the copy, a digest in numbers and the path to the full journal.
 
-    Search: run phpunit on a worktree, behat suite in a copy, phpcs psalm over changed php files.
+    Search: run phpunit on a worktree, behat suite in a copy, phpcs psalm over changed php files,
+    run tests of a php service with a temporary mysql.
 
     Args:
         repo: the main checkout of the PHP project — or the copy itself: the main one is found by

@@ -85,7 +85,7 @@ is substituted automatically.
 page          c7a3611c
 opensearch    c080d401
 opensearch_agg 28cc3b1e
-opensearch_logwatch 6cd77bfd
+opensearch_logwatch e5f21cc8
 opensearch_timeline 7401f80e
 opensearch_transport 72aff0b8
 -->

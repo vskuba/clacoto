@@ -40,7 +40,8 @@ def deploy_trash_move(path: Path, trash: Path, use_gio: bool, now: float) -> boo
     """Move one path into `trash`; True when it left its place, False when it stayed.
 
     Search: move to trash, gio trash fallback, freedesktop trash files info, restore trashed
-    directory, deletion date trashinfo, collision suffix.
+    directory, deletion date trashinfo, collision suffix, move files to the trash bin instead of
+    deleting.
 
     `gio trash` first (its `XDG_DATA_HOME` points at `trash`'s parent, so a sandbox
     trash stays a sandbox trash); a `gio` that fails — an internal mount like the

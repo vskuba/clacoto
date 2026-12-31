@@ -59,6 +59,6 @@ interpreter still works.
 page          3313f55c
 deploy_env    6b51faf2  unverified
 deploy_env_test fa8434f8  unverified
-deploy_trash  7f407343  unverified
+deploy_trash  de637f7e  unverified
 deploy_trash_test 8e154a38  unverified
 -->

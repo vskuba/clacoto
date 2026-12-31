@@ -18,7 +18,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
     Search: retro stats section definition, retro report widgets.
     """
 
-    return {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 6,
+    return {'id': 'retro', 'title': 'Retro', 'group': 'Usage', 'order': 5,
      'description': 'What the retro loop took in, decided and changed',
      'no_area_titles': True,
      'layout': {'kind': 'chart-left-stack-right', 'left': 'retro_input',

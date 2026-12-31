@@ -67,7 +67,8 @@ def tests_lint_run(root, name: str) -> None:
 def tests_lint_add(config) -> None:
     """Add the repository's lints to a run's arguments, unless the run names single tests.
 
-    Search: always run the lints with the selected tests, add pyproject to pytest arguments.
+    Search: always run the lints with the selected tests, add pyproject to pytest arguments, run
+    repository lint checks as pytest items in the shared test run.
     """
     manifest = str(Path(config.rootpath) / TESTS_LINT_FILE)
     if any('::' in one for one in config.args) or manifest in config.args:

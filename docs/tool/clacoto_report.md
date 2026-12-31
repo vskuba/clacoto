@@ -83,7 +83,7 @@ environment, never by the older plugin copy an open session still holds. `CLACOT
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          f5baf23c
-clacoto_background 690bc7ca
+clacoto_background 795950b6
 clacoto_report 78d26d11
 clacoto_stats_cache 5b3c3584
 clacoto_stats_renderer 0355a0ca

@@ -60,7 +60,8 @@ def clacoto_background_lock_acquire(lock: str, stale_s: float, now: float = 0.0,
                                     check_pid: bool = False) -> bool:
     """Take a lock atomically (`O_CREAT|O_EXCL`); a live lock held by another — False.
 
-    Search: acquire background refresh lock, atomic lock creation, take over stale lock
+    Search: acquire background refresh lock, atomic lock creation, take over stale lock, acquire a
+    lock file with the owner pid, stale lock of a crashed worker
 
     A stale lock (older than the window, or with a dead owner when `check_pid` is on) is
     unlinked and retaken. The lock carries this process's pid and the timestamp; a spawn

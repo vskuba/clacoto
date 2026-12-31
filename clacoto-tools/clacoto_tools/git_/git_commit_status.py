@@ -28,7 +28,8 @@ import subprocess
 def git_commit_status_checks(sha: str, repo: str = '', repo_dir: str = '.') -> dict:
     """All status checks and check-runs of a commit.
 
-    Search: all status checks of a commit, check runs of a sha on github, ci checks where the commit is now
+    Search: all status checks of a commit, check runs of a sha on github, ci checks where the commit is now,
+    check the state of a github actions run
 
     Args:
         sha: full or short hash — GitHub will accept.
