@@ -121,7 +121,8 @@ one cached log pass per repository answers every tool of that repository. The li
 `kind` is `new` when `changed` is absent or not later than `born + 1 day`, else `improved`, and
 `at` is `born` of a new tool and `changed` of an improved one. `notes` are up to five commits behind
 the dates, newest first — `{at, commit, subject, body}`; the last one of a `new` tool is always its
-creating commit, marked `created: true`, and a tool with no history has `[]`. It is fed by the JSON ledger
+creating commit, marked `created: true` (without a checkout that holds the history — its date
+alone), and an `improved` tool with no history has one note, the date of the change. It is fed by the JSON ledger
 `~/.cache/clacoto/stats-tool-dates.json` (`TOOL_STATS_CHANGES_LEDGER`), keyed by module address
 with `{hash, born, changed, notes, rule}` and optional `looked`/`core` on a null row. The hash is
 the Python AST without docstrings, comments, positions or Import/ImportFrom nodes; a renamed
@@ -277,9 +278,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b51a0b68
+page          8447632d
 tool_stable_test_clock 48b296a7
 tool_stats    2ded20d7
-tool_stats_changes 5983a6d3
+tool_stats_changes 45573afa
 tool_stats_tokens 02af7c97
 -->

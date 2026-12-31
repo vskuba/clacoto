@@ -169,18 +169,36 @@ def test_step_without_any_choice_is_not_found_without_rows(tmp_path):
         '  db_query']
 
 
-def test_a_step_the_agent_does_itself_has_no_badge(tmp_path):
-    """A step marked `agent:` was never searched: a gray line says so, NOT FOUND is not printed."""
+def test_a_step_the_agent_does_itself_is_not_shown(tmp_path):
+    """A step marked `agent:` was never searched: the one search left looks like a search of one query."""
     _add(_journal(tmp_path), 'edit the report, then send it', when=NOW + 1.0,
          steps=[{**_step('edit the report'), 'verdict': 'agent', 'agent': True},
                 _step('send it', lexical='slack_send')])
 
     assert _text({'session_id': SESSION}).splitlines() == [
-        'TOOL SEARCH  step 1/2  "edit the report"',
-        'the agent does this step itself',
+        'TOOL SEARCH  [FOUND]  "send it"',
+        '  slack_send']
+
+
+def test_only_the_searched_steps_are_counted(tmp_path):
+    """Two searches around a step of the agent are step 1/2 and step 2/2."""
+    _add(_journal(tmp_path), 'find it, edit it, send it', when=NOW + 1.0,
+         steps=[_step('find it'), {**_step('edit it'), 'verdict': 'agent', 'agent': True},
+                _step('send it', lexical='slack_send')])
+
+    assert _text({'session_id': SESSION}).splitlines() == [
+        'TOOL SEARCH  step 1/2  [NOT FOUND]  "find it"',
         '',
         'TOOL SEARCH  step 2/2  [FOUND]  "send it"',
         '  slack_send']
+
+
+def test_a_chain_of_agent_steps_alone_prints_nothing(tmp_path):
+    """Nobody searched anything: no block at all."""
+    _add(_journal(tmp_path), 'edit it, then read it', when=NOW + 1.0,
+         steps=[{**_step(one), 'verdict': 'agent', 'agent': True} for one in ('edit it', 'read it')])
+
+    assert not _text({'session_id': SESSION}).strip()
 
 
 def test_weak_step_gets_the_not_sure_label_and_its_percent(tmp_path, monkeypatch):

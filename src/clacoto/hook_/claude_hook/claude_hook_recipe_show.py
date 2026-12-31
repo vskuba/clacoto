@@ -33,10 +33,9 @@ blank line between blocks; a block up to `MESSAGE_MAX_LINES` lines):
 
     📒 saved recipe found: … (similarity 0.42)
 
-A step marked `agent:` was never searched, so it has no badge:
-
-    TOOL SEARCH  step 2/3  "edit the report generator"
-    the agent does this step itself
+A step marked `agent:` was never searched, so it is not shown and not counted: a chain with
+one searched step left looks like a search of one query. A chain of agent steps alone prints
+nothing.
 
 Flat search — one query without steps, one block without the step marker:
 
@@ -75,7 +74,6 @@ RECIPE_SHOW_MAX_RECIPES = 8     # a recipe at a time — there is no such thing 
 # the labels and the width math stay here.
 SEARCH_HINT_TITLE = 'TOOL SEARCH'
 SEARCH_HINT_LABELS = {'confident': 'FOUND', 'weak': 'NOT SURE', 'none': 'NOT FOUND'}
-SEARCH_HINT_AGENT_NOTE = 'the agent does this step itself'    # a step nobody searched: no badge, this line
 SEARCH_HINT_INDENT = '  '
 SEARCH_HINT_BAR_CELLS = 10
 SEARCH_HINT_DEFAULT_WIDTH = 100        # terminal width when the host does not tell one
@@ -321,16 +319,22 @@ def _widget_record_blocks(record: dict, width: int) -> list[list]:
         step = _flat_step(record, steps[0] if steps else {})
         phrase = query or str(step.get('text') or '')
         verdict = _block_verdict(step)
-        rows = _candidate_rows(step) if verdict not in ('none', 'agent') else []
+        if verdict == 'agent':
+            return []
+        rows = _candidate_rows(step) if verdict != 'none' else []
         return [_widget_cut_block(_widget_block_units(phrase, verdict, None, 0, rows, width))]
+    asked, steps = steps, [step for step in steps if _block_verdict(step) != 'agent']
+    if asked and not steps:
+        return []  # the agent does it all itself: nothing was searched
     if not steps:
         return [_widget_cut_block(_widget_block_units(query, 'none', None, 0, [], width))]
     blocks = []
     for number, step in enumerate(steps, 1):
         phrase = str(step.get('text') or '') or query
         verdict = _block_verdict(step)
-        rows = _candidate_rows(step) if verdict not in ('none', 'agent') else []
-        blocks.append(_widget_block_units(phrase, verdict, number, len(steps), rows, width))
+        rows = _candidate_rows(step) if verdict != 'none' else []
+        marked = None if len(steps) == 1 < len(asked) else number
+        blocks.append(_widget_block_units(phrase, verdict, marked, len(steps), rows, width))
     saved = _saved_line(record)
     if saved:
         from clacoto.widget_.widget import Note
@@ -349,13 +353,13 @@ def _widget_cut_block(units: list[list]) -> list:
 
 def _widget_block_units(phrase: str, verdict: str, number, total: int, rows: list, width: int) -> list:
     """The parts of one search block: header, then one Bar per candidate row."""
-    from clacoto.widget_.widget import Note, Title, Topic
+    from clacoto.widget_.widget import Title, Topic
 
     from clacoto.hook_.hook_event import hook_event_own_badge, hook_event_own_badge_is_off
     if hook_event_own_badge_is_off('clacoto/recipe_show', 'PostToolUse', verdict):
         return []  # this verdict's badge is switched off: the block prints nothing
-    badge = ('', '') if verdict == 'agent' else hook_event_own_badge('PostToolUse', verdict)
-    label, colour = badge if verdict == 'agent' or (badge and badge[0]) else (
+    badge = hook_event_own_badge('PostToolUse', verdict)
+    label, colour = badge if badge and badge[0] else (
         SEARCH_HINT_LABELS.get(verdict, SEARCH_HINT_LABELS['none']), '')
     marker = f'step {number}/{total}' if number and total else ''
     prefix = [SEARCH_HINT_TITLE]
@@ -367,8 +371,6 @@ def _widget_block_units(phrase: str, verdict: str, number, total: int, rows: lis
     header = [Title(text=SEARCH_HINT_TITLE, step=marker, label=label, colour=colour)]
     if phrase_limit > 0:
         header.append(Topic(text=_short(phrase or '', phrase_limit)))
-    if verdict == 'agent':
-        return [header, [Note(text=SEARCH_HINT_AGENT_NOTE)]]
     return [header] + [[bar] for bar in _widget_bar_units(rows, verdict, width)]
 
 

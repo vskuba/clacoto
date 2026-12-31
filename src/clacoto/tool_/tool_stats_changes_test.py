@@ -574,7 +574,8 @@ def test_no_git_first_run_unknown_and_second_run_writes_nothing(tmp_path, monkey
     assert calls == []
     file.write_text('def a():\n    return 1\n', encoding='utf-8')
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
-    assert store['pkg.plain']['changed'] == {'kind': 'improved', 'at': int(NOW), 'notes': []}
+    assert store['pkg.plain']['changed'] == {'kind': 'improved', 'at': int(NOW), 'notes': [
+        {'at': int(NOW), 'commit': '', 'subject': '', 'body': ''}]}
     assert len(calls) == 1
 
 
@@ -1191,8 +1192,8 @@ def test_notes_drop_trailers_and_cap_the_text(tmp_path, monkeypatch):
         and 'Removes test' not in note['body']
 
 
-def test_notes_are_empty_without_a_checkout(tmp_path, monkeypatch):
-    """An installed copy without git keeps `notes: []` and nothing else changes."""
+def test_notes_without_a_checkout_are_the_date_alone(tmp_path, monkeypatch):
+    """An installed copy without git knows when its code changed, not the text of the commit."""
     file = tmp_path / 'plain' / 'pkg' / 'tool.py'
     file.parent.mkdir(parents=True)
     file.write_text('def a():\n    pass\n', encoding='utf-8')
@@ -1204,7 +1205,8 @@ def test_notes_are_empty_without_a_checkout(tmp_path, monkeypatch):
     assert json.loads(ledger.read_text(encoding='utf-8'))['pkg.plain']['notes'] == []
     file.write_text('def a():\n    return 1\n', encoding='utf-8')
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
-    assert store['pkg.plain']['changed'] == {'kind': 'improved', 'at': int(NOW), 'notes': []}
+    assert store['pkg.plain']['changed'] == {'kind': 'improved', 'at': int(NOW), 'notes': [
+        {'at': int(NOW), 'commit': '', 'subject': '', 'body': ''}]}
 
 
 def test_old_ledger_row_gains_notes_once_then_reuses_without_git(tmp_path, monkeypatch):
@@ -1252,6 +1254,62 @@ def test_old_ledger_row_gains_notes_once_then_reuses_without_git(tmp_path, monke
     tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
     assert history_calls == [] and calls == []     # notes reused: no history, no rewrite
     assert store['pkg.tool_a']['changed']['notes'][0]['subject'] == 'improve'
+
+
+def test_changed_code_without_history_keeps_its_notes_until_history_is_seen(tmp_path, monkeypatch):
+    """No checkout with the history: the date alone stands above the known notes, and the first
+    run that sees the history replaces it with the text of the commit."""
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    repo = _repo(tmp_path)
+    path = 'src/pkg/tool_a.py'
+    _commit(repo, 'add', [('w', path, 'def a():\n    pass\n')], NOW - 10 * 86400)
+    _commit(repo, 'improve', [('w', path, 'def a():\n    return 1\n')], NOW - 5 * 86400)
+    _fake_paths({'pkg.tool_a': repo / path}, monkeypatch)
+    ledger = tmp_path / 'dates.json'
+
+    def notes(now):
+        store = {'pkg.tool_a': {'origin': 'layer'}}
+        tool_stats_changes_collect(store, SINCE, now, ledger_path=ledger)
+        return [(one['at'], one['subject']) for one in store['pkg.tool_a']['changed']['notes']]
+
+    old = (int(NOW - 5 * 86400), 'improve')
+    assert notes(NOW) == [old]
+    _commit(repo, 'improve again', [('w', path, 'def a():\n    return 2\n')], NOW + 60)
+    with monkeypatch.context() as patch:
+        patch.setattr(changes_mod, '_changes_history_dates', lambda *args: {})
+        assert notes(NOW + 100) == [(int(NOW + 100), ''), old]
+        assert notes(NOW + 200) == [(int(NOW + 100), ''), old]     # the same code: no second date
+    assert notes(NOW + 300) == [(int(NOW + 60), 'improve again'), old]
+
+
+def test_a_new_tool_without_history_still_ends_with_its_creation(tmp_path, monkeypatch):
+    """The birth is known, the creating commit is not: the last note is the date alone."""
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    file = tmp_path / 'tool_a.py'
+    file.write_text('def a():\n    pass\n', encoding='utf-8')
+    _fake_paths({'pkg.tool_a': file}, monkeypatch)
+    monkeypatch.setattr(changes_mod, '_changes_history_dates', lambda *args: {})
+    ledger = tmp_path / 'dates.json'
+    ledger.write_text('{}', encoding='utf-8')
+    store = {'pkg.tool_a': {'origin': 'layer'}}
+    tool_stats_changes_collect(store, SINCE, NOW, ledger_path=ledger)
+    changed = store['pkg.tool_a']['changed']
+    assert changed['kind'] == 'new'
+    assert changed['notes'] == [{'at': int(NOW), 'commit': '', 'subject': '', 'body': '',
+                                 'created': True}]
+
+
+def test_the_checkout_a_release_ran_from_is_a_history_root(tmp_path, monkeypatch):
+    """The journal remembers where releases ran: that checkout and its neighbours are searched."""
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    released, neighbour = tmp_path / 'work' / 'core', tmp_path / 'work' / 'plugins'
+    for one in (released, neighbour):
+        (one / '.git').mkdir(parents=True)
+    monkeypatch.setattr('clacoto.clacoto.clacoto_journal.clacoto_journal_load',
+                        lambda **kw: [{'cwd': str(released)}, {'cwd': ''}]
+                        if kw.get('kind') == 'deploy.release' else [])
+    roots = changes_mod._changes_candidate_roots(tmp_path / 'x.py', changes_mod._changes_context())
+    assert released in roots and neighbour in roots
 
 
 def test_notes_cap_at_five_newest_code_changes(tmp_path, monkeypatch):

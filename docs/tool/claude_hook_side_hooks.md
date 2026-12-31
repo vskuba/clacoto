@@ -99,7 +99,7 @@ message is a `systemMessage` (the agent reads the numbered choices instead, `cla
 built as a widget (`claude_hook_recipe_show_widget`) and drawn
 by the common `widget_terminal`, so the hint carries no escape sequences of its own. It is
 `TOOL SEARCH step n/N [FOUND|NOT SURE|NOT FOUND] "<query>"` (a step marked `agent:` was not
-searched: no badge, and the gray line `the agent does this step itself` under it)
+searched: it is neither shown nor counted, and one search left has no `step n/N`)
 with ten-brick bars and per-candidate percent; `[FOUND]` is green, `[NOT SURE]` yellow,
 `[NOT FOUND]` red/orange. `CLAUDE_RECIPE_SHOW_COLOR=0` or a non-empty `NO_COLOR` removes
 ANSI. When a search showed numbered choices, the agent gets the same choices as
@@ -121,9 +121,9 @@ dispatcher also registers it as `show`.
 - The shared valve rules for gate hooks are in [`claude_hook_policy.md`](claude_hook_policy.md).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          397262be
+page          d687f4c8
 claude_hook_outcome_draft 182e3a52
-claude_hook_recipe_show f9f22b34
+claude_hook_recipe_show 8e3587f7
 claude_hook_retro_in 6d56748b
 claude_hook_stats_refresh 61cf7841
 claude_hook_tool_stats b5a2d850

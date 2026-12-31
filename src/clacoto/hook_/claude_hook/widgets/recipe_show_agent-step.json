@@ -1,15 +1,21 @@
 {
-  "about": "Step the agent does itself",
+  "about": "One search beside a step the agent does itself",
   "shown": [
     {
-      "kind": "flat",
-      "query": "edit the report generator",
+      "kind": "chain",
+      "query": "edit the report generator, write a comment in Jira",
       "steps": [
         {
           "text": "edit the report generator",
           "lexical": null,
           "verdict": "agent",
           "agent": true,
+          "choices": []
+        },
+        {
+          "text": "write a comment in Jira",
+          "lexical": null,
+          "verdict": "none",
           "choices": []
         }
       ]

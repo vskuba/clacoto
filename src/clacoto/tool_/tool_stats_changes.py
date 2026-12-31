@@ -36,7 +36,8 @@ The lifetime record (`changed`):
 * History is only a helper for the first meeting and for a changed hash, and NEVER comes from a
   shallow repository (`git rev-parse --is-shallow-repository` true). Plugins and universal tools
   use a full checkout of the same package when the machine has one: the loop universal checkout
-  setting, dependent-test roots, marketplace sources and the project registry are matched by the
+  setting, dependent-test roots, the checkouts releases ran from (the `cwd` of the journal's
+  `deploy.release` events), marketplace sources and the project registry are matched by the
   package name in `pyproject.toml` and the path inside the package. The full checkouts the core
   knows as working checkouts — the universal setting, the core's own checkout when run from
   sources, and every marketplace whose source is a directory — seed a bounded sibling scan: their
@@ -56,7 +57,7 @@ The lifetime record (`changed`):
   `improved`; `at` is `born` of a new tool and `changed` of an improved one. Each note is `{at, commit, subject, body}` for one
   code-change commit (the first nine characters of its hash, the first line and the rest of the
   message, trailers dropped), newest first, at most five; the last one of a `new`
-  tool is always its creating commit, marked `created`; no history gives `notes: []`.
+  tool is always its creating commit, marked `created`; without history a note is its date alone.
 
 The window record (`added`/`commits`/`last`/`git`/`cids`) keeps its old names and meaning: one
 cached `git log --since --until --name-status` pass over the window per repository and `git ls-files`
@@ -102,7 +103,7 @@ TOOL_STATS_CHANGES_NEW_DAY = 86400
 # A row with both dates null is retried at most this often, so history found later can fill it.
 TOOL_STATS_CHANGES_NULL_RETRY = 86400
 # The fingerprint rule of a ledger row; a row written under an older rule is recomputed once.
-TOOL_STATS_CHANGES_RULE = 4
+TOOL_STATS_CHANGES_RULE = 5
 # More than this many tools changed text- or import-only in one commit is a mass rewrite.
 TOOL_STATS_CHANGES_MASS_TOOLS = 10
 
@@ -239,6 +240,12 @@ def _changes_changed_meta(born, changed, notes=None):
     rows = _changes_notes_normalized(notes)
     if kind == 'new':
         rows = [{**row, 'created': True} if row['at'] == born else row for row in rows]
+        if born is not None and not any(row.get('created') for row in rows):
+            # No checkout with the history here: the birth is known, the text of its commit is not.
+            rows = rows[:TOOL_STATS_CHANGES_NOTES - 1] + [
+                {'at': born, 'commit': '', 'subject': '', 'body': '', 'created': True}]
+    elif not rows:
+        rows = [{'at': int(at), 'commit': '', 'subject': '', 'body': ''}]     # the date alone is known
     return {'kind': kind, 'at': int(at), 'notes': rows}
 
 
@@ -303,7 +310,10 @@ def _changes_ledger_read(target: Path) -> dict:
 
 
 def _changes_notes_normalized(value):
-    """A stored notes list normalized to `{at, commit, subject, body}` dicts; anything else `[]`."""
+    """A stored notes list normalized to `{at, commit, subject, body}` dicts; anything else `[]`.
+
+    An empty `commit` is a date whose commit no checkout here knows.
+    """
     if not isinstance(value, list):
         return []
     out = []
@@ -312,7 +322,7 @@ def _changes_notes_normalized(value):
             continue
         at = _changes_epoch(entry.get('at'))
         commit = entry.get('commit')
-        if at is None or not isinstance(commit, str) or not commit:
+        if at is None or not isinstance(commit, str):
             continue
         out.append({'at': at, 'commit': commit, 'subject': str(entry.get('subject') or ''),
                     'body': str(entry.get('body') or '')})
@@ -417,11 +427,7 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                                 'notes': notes,
                                 'rule': TOOL_STATS_CHANGES_RULE}
                 else:
-                    decision = {'hash': digest,
-                                'born': row.get('born') if row else None,
-                                'changed': row.get('changed') if row else None,
-                                'notes': row.get('notes', []) if row else [],
-                                'rule': TOOL_STATS_CHANGES_RULE}
+                    decision = _changes_blind_row(row, digest, now)
                 if decision['born'] is None and decision['changed'] is None:
                     decision['looked'] = now
                     if core_version:
@@ -453,6 +459,8 @@ def _changes_ledger_update(ledger: dict, resolved: dict, hashes: dict, active_ke
                     if core_version:
                         decision['core'] = core_version
                 decisions[key] = decision
+            elif key not in history:
+                decisions[key] = _changes_blind_row(row, digest, now)
             else:
                 changed = dates.get('changed')
                 if changed is None:
@@ -494,6 +502,21 @@ def _changes_moved_row(ledger: dict, key: str, digest: str, active_keys: set):
     pool.sort(key=lambda item: (item[1].get('born') if item[1].get('born') is not None
                                 else 10 ** 18, item[0]))
     return pool[0][1]
+
+
+def _changes_blind_row(row: dict, digest: str, now: float) -> dict:
+    """The ledger row of a tool whose history no checkout here holds: nothing known is lost.
+
+    Changed code gets a note with the date alone above the notes already known. The row keeps no
+    current rule, so the first run that sees the history fills the texts in.
+    """
+    notes = list(row.get('notes') or [])
+    changed = row.get('changed')
+    if row.get('hash') != digest:
+        changed = now
+        notes.insert(0, {'at': int(now), 'commit': '', 'subject': '', 'body': ''})
+    return {'hash': digest, 'born': row.get('born'), 'changed': changed,
+            'notes': notes[:TOOL_STATS_CHANGES_NOTES], 'rule': 0}
 
 
 def _changes_history_dates(need: dict, resolved: dict, hashes: dict, ctx: dict) -> dict:
@@ -738,6 +761,14 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
             for row in project_registry_list():
                 add(row.get('root') if isinstance(row, dict) else '')
         except Exception:  # noqa: BLE001 — a broken registry adds no checkout
+            pass
+        try:
+            from clacoto.clacoto.clacoto_journal import clacoto_journal_load  # noqa: PLC0415
+            released = sorted({str(row.get('cwd') or '')
+                               for row in clacoto_journal_load(kind='deploy.release')})
+            for root in released:
+                add_working(root)
+        except Exception:  # noqa: BLE001 — no journal, no release checkout
             pass
         home = Path(os.environ.get('CLAUDE_CONFIG_DIR')
                     or (Path.home() / '.claude')).expanduser()
