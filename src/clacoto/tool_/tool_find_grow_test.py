@@ -12,7 +12,7 @@ from clacoto.tool_.tool_find_grow import (tool_find_grow, tool_find_grow_orphans
 REPO = Path(__file__).resolve().parents[3]
 # The live catalog is English now: the weak query and the model's picks walk in English
 # (the Russian morphology is still covered by the hermetic fixtures below).
-QUERY = 'rewrite bureaucratic language more plainly'
+QUERY = 'rewrite officialese language more plainly'
 
 
 def test_weak_unique_newest_first(tmp_path):
@@ -40,10 +40,10 @@ def test_orphans_length_stops_and_stem_forms():
 def test_propose_drops_words_not_in_list():
     """What is not in the supplied word list does not enter the line."""
     proposal = tool_find_grow_propose(
-        QUERY, call=lambda system, prompt: '{"bureaucratic": ["plain", "zzznotaword"]}',
+        QUERY, call=lambda system, prompt: '{"officialese": ["plain", "zzznotaword"]}',
         root=REPO)
     assert proposal is not None
-    assert proposal['lines'] == ['bureaucratic; plain']
+    assert proposal['lines'] == ['officialese; plain']
 
 
 def test_propose_none_when_ranking_unchanged(tmp_path, monkeypatch):
@@ -88,7 +88,7 @@ def test_synonyms_state_restored(tmp_path, monkeypatch):
     assert tool_find_mod.TOOL_FIND_SYNONYMS_FILE == sentinel
 
     before = sentinel.read_bytes()
-    proposal = tool_find_grow_propose(QUERY, call=lambda system, prompt: '{"bureaucratic": ["plain"]}',
+    proposal = tool_find_grow_propose(QUERY, call=lambda system, prompt: '{"officialese": ["plain"]}',
                                       root=REPO)
     assert proposal is not None
     assert tool_find_mod.TOOL_FIND_SYNONYMS_FILE == sentinel
@@ -99,12 +99,12 @@ def test_synonyms_state_restored(tmp_path, monkeypatch):
 def test_live_proposal_moves_text_humanize_first():
     """A live catalog: the picked line brings text_humanize to first on the weak query."""
     proposal = tool_find_grow_propose(
-        QUERY, call=lambda system, prompt: '{"bureaucratic": ["plain", "human"]}',
+        QUERY, call=lambda system, prompt: '{"officialese": ["plain", "human"]}',
         root=REPO)
     assert proposal is not None
     assert 'text_humanize' in proposal['after']['top']
     assert proposal['after']['coverage'] > proposal['before']['coverage']
-    assert proposal['lines'] == ['bureaucratic; plain; human']
+    assert proposal['lines'] == ['officialese; plain; human']
 
 
 def test_text_lists_lines_and_hint():
@@ -112,10 +112,10 @@ def test_text_lists_lines_and_hint():
     out = tool_find_grow_text([{'query': QUERY,
                                 'before': {'coverage': 1 / 3, 'top': 'clacoto-tools/docs/tool/web_links.md'},
                                 'after': {'coverage': 0.71, 'top': 'text_humanize'},
-                                'lines': ['bureaucratic; human; plain']}])
+                                'lines': ['officialese; human; plain']}])
     assert '33% → 71%' in out
     assert 'first: text_humanize (was clacoto-tools/docs/tool/web_links.md)' in out
-    assert '  + bureaucratic; human; plain' in out
+    assert '  + officialese; human; plain' in out
     assert 'tool_find_synonyms.txt' in out and 'not edited' in out
 
 
@@ -132,7 +132,7 @@ def test_grow_walks_journal(tmp_path, monkeypatch):
         return '{}'
 
     assert tool_find_grow(call=call, root=REPO) == []
-    assert asked and 'bureaucratic' in asked[0]
+    assert asked and 'officialese' in asked[0]
 
 
 def test_apply_writes_the_cache_without_duplicates(tmp_path, monkeypatch):

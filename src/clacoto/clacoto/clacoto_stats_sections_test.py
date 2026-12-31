@@ -567,8 +567,8 @@ def test_model_retro_section_merges_contributed_records(tmp_path, monkeypatch):
     monkeypatch.setattr('clacoto.tool_.tool_stats_retro._retro_nearest', lambda query: '')
     model = _model(tmp_path, monkeypatch)
     retro = next(s for s in model['sections'] if s['id'] == 'retro')
-    # owner 19.12: Time took order 5 (between Recipes and Retro), Retro moved to 6
-    assert retro['group'] == 'Usage' and retro['order'] == 6
+    # owner 31.12: Retro stands before Time
+    assert retro['group'] == 'Usage' and retro['order'] == 5
     assert 'merge two jsonl files' in {d['title'] for d in retro['decisions']['decisions']}
     assert 'gaps' not in retro['items']
     # The candidate is a decision: the stable 12-hex id keys the row, marks bucket it per

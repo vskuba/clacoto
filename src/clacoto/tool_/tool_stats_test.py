@@ -531,7 +531,7 @@ def test_model_time_section_ships_the_category_split(tmp_path):
     """
     section = next(s for s in _tool_stats_sections() if s['id'] == 'time')
     widgets = {w['id']: w for w in section['widgets']}
-    assert section['group'] == 'Usage' and section['order'] == 5
+    assert section['group'] == 'Usage' and section['order'] == 6
     assert 'time_verdict' not in widgets and 'time_flags' not in widgets
     tiles = {w['id']: w for w in section['widgets'] if w['type'] == 'kpi'}
     assert set(tiles) == {'counted_hours', 'time_poll', 'time_subagent', 'time_human',
@@ -568,9 +568,9 @@ def test_model_time_section_ships_the_category_split(tmp_path):
     assert 'time_note' not in widgets
     # the day chart stacks the same rows
     assert [m['metric'] for m in TOOL_STATS_TIME_SERIES][0] == 'hr_model'
-    # Retro moved behind Time
+    # Retro stands before Time
     retro = next(s for s in _tool_stats_sections() if s['id'] == 'retro')
-    assert retro['order'] == 6
+    assert retro['order'] == 5
 
 
 def test_model_time_buckets_from_a_transcript(tmp_path, monkeypatch):
