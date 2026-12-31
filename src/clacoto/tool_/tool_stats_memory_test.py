@@ -44,13 +44,13 @@ def test_memory_row_carries_reads_by_day(tmp_path, only_temp_roots):
     """A record's per-day read split rides the row beside the lifetime totals — a day with no
     split in the state reads as an empty map, never as a guessed zero day."""
     proj = tmp_path / 'proj'
-    _seed(proj, 'send a notification', reads={'reads': 3, 'reads_by_day': {'2026-12-20': 2,
+    _seed(proj, 'send a notification', reads={'reads': 3, 'last_read': 1766300000.0, 'reads_by_day': {'2026-12-20': 2,
                                                                            '2026-12-21': 1}})
     items = {'memory': {}}
     assert tool_stats_memory_collect([], str(proj), items) >= 1
     intent = outcome_intent_id('send a notification')
     row = items['memory'][f'{proj}|{intent}']
-    assert row['reads'] == 3
+    assert row['reads'] == 3 and row['last_t'] == 1766300000.0
     assert row['reads_by_day'] == {'2026-12-20': 2, '2026-12-21': 1}
 
 

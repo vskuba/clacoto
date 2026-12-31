@@ -125,6 +125,7 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
                 'reads_similar': int(state.get('reads_similar') or 0),
                 'reads_draft': int(state.get('reads_draft') or 0),
                 'last': datetime.fromtimestamp(stamp).strftime('%Y-%m-%d') if stamp else '',
+                'last_t': stamp,
                 'redundant': bool(one.get('redundant')), 'relearn': bool(state.get('relearn')),
             }
             total += 1
