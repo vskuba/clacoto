@@ -226,6 +226,19 @@ def test_joint_publish_failure_names_old_plugins_and_resume_updates_only_them(
     assert len(marked) == 1
 
 
+def test_joint_check_without_a_data_dir_uses_the_runtime_folder(tmp_path, monkeypatch):
+    """The command passes an empty data directory: the check must resolve it, not take the cwd."""
+    seen = []
+    claude = tmp_path / 'claude'
+    monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
+    monkeypatch.setattr(joint, 'deploy_ship_joint_prepare', lambda *_a, **_k: {'name': 'core'})
+    monkeypatch.setattr(pipeline_joint, 'pipeline_joint_check',
+                        lambda _record, data, **_k: seen.append(data) or {'ok': True})
+    pipeline_joint.pipeline_joint_prepare_check(tmp_path, [], [], data_dir='', claude_home=claude)
+    assert seen == [joint_run._ship_data_dir('', claude)]
+    assert claude in seen[0].parents
+
+
 def _git(repo, *args):
     done = subprocess.run(['git', '-C', str(repo), *args], capture_output=True,
                           text=True, env={**os.environ, **_IDENTITY}, timeout=60)

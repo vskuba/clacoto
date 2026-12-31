@@ -35,6 +35,7 @@ from clacoto.deploy_.deploy_ship_joint import (
 from clacoto.deploy_.deploy_ship_release import (
     _ship_check_ranges,
     _ship_current_stamp,
+    _ship_data_dir,
     _ship_pinned_consumer_conflicts,
 )
 from clacoto.deploy_.deploy_workdirs import deploy_workdirs_root
@@ -78,6 +79,7 @@ def pipeline_joint_prepare_check(core_repo, refs, with_specs, worktree_root='', 
     Search: joint release check command, check several packages in one release.
     """
     from clacoto.deploy_.deploy_ship_joint import deploy_ship_joint_prepare as prepare
+    data_dir = _ship_data_dir(data_dir, claude_home)
     try:
         record = prepare(core_repo, refs, with_specs, worktree_root=worktree_root,
                          data_dir=data_dir, claude_home=claude_home)
