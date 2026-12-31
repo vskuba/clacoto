@@ -69,6 +69,7 @@ import tomllib
 from pathlib import Path
 
 from clacoto.clacoto.clacoto_api import CLACOTO_API_LEVEL
+from clacoto_tools.config_.config_root import config_root_layer_up
 
 # The standard entry-point group an extension declares its registration under.
 CLACOTO_EXTENSIONS_GROUP = 'clacoto.extensions'
@@ -506,7 +507,8 @@ def _base_version() -> str:
     answers next, and the checkout constant last.
     """
     try:
-        manifest = Path(__file__).resolve().parents[3] / 'pyproject.toml'
+        here = Path(__file__).resolve()
+        manifest = here.parents[config_root_layer_up(here)] / 'pyproject.toml'
         version = str(tomllib.loads(manifest.read_text(encoding='utf-8'))
                       .get('project', {}).get('version') or '').strip()
         if version:

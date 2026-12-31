@@ -353,7 +353,7 @@ precheck_rule_pages bd186edc  unverified
 precheck_rule_plugin 59c91719  unverified
 precheck_rule_plugin_test 791731b0  unverified
 precheck_rule_private 9d85a543  unverified
-precheck_rule_private_test 9167827b  unverified
+precheck_rule_private_test d541a0e7  unverified
 precheck_rule_smoke c10b4cd2  unverified
 precheck_rule_surface f72adfec  unverified
 precheck_rule_surface_test 22af0259  unverified

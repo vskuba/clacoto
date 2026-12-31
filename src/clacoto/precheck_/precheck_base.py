@@ -170,8 +170,7 @@ def precheck_base_visibility(base: Path, words) -> str:
     github.com remote (or without gh) the denylist file's presence is the marker: its
     presence means public, its absence means private.
     """
-    url = precheck_base_git(base, 'remote', 'get-url', 'origin') or ''
-    if 'github.com' in url and shutil.which('gh'):
+    if _github_origin(base) and shutil.which('gh'):
         visibility = precheck_base_visibility_answer(base)
         if visibility is None:
             return 'unknown'
@@ -205,7 +204,8 @@ def precheck_base_gh_visibility(base: Path):
     Search: gh repo view visibility, read GitHub visibility.
     """
     try:
-        got = subprocess.run(['gh', 'repo', 'view', '--json', 'visibility'],
+        got = subprocess.run(['gh', 'repo', 'view', *filter(None, [_github_origin(base)]),
+                              '--json', 'visibility'],
                              cwd=str(base), capture_output=True, text=True,
                              check=False, timeout=30)
         if got.returncode != 0:
@@ -373,3 +373,17 @@ def precheck_base_code_rows(root: Path, rels, base_ref: str) -> list[dict]:
             seen.add(mark)
             rows.append(row)
     return rows
+
+
+def _github_origin(base: Path) -> str:
+    """The github.com URL of `origin`, or '' when the remote is elsewhere.
+
+    The configured value is read first: a joint release check redirects the URL to a local
+    checkout (`url.<path>.insteadOf`), and `get-url` would then name a folder, so a private
+    repository would be judged as one of unknown origin.
+    """
+    for args in (('config', '--get', 'remote.origin.url'), ('remote', 'get-url', 'origin')):
+        url = (precheck_base_git(base, *args) or '').strip()
+        if 'github.com' in url:
+            return url
+    return ''

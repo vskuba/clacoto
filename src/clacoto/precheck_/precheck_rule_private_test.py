@@ -138,6 +138,32 @@ def test_private_check_gh_unavailable_uses_file_presence_marker(tmp_path, monkey
     assert any(one['level'] == '' and one['what'] == 'not checked: GitHub did not answer'
                for one in found)
     assert not any(one['level'] == DEPLOY_PRECHECK_STOP for one in found)
+def test_a_redirected_origin_is_still_asked_by_its_github_name(tmp_path, monkeypatch):
+    """A joint check points the URL at a local folder: the repository stays the GitHub one."""
+    repo, url = tmp_path / 'repo', 'https://github.com/someone/closed'
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    subprocess.run(['git', '-C', str(repo), 'remote', 'add', 'origin', url], check=True)
+    monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+    monkeypatch.setenv('GIT_CONFIG_KEY_0', f'url.{tmp_path.as_uri()}.insteadOf')
+    monkeypatch.setenv('GIT_CONFIG_VALUE_0', url)
+    got = subprocess.run(['git', '-C', str(repo), 'remote', 'get-url', 'origin'],
+                         check=True, capture_output=True, text=True).stdout
+    assert 'github.com' not in got
+    monkeypatch.setattr(precheck_base.shutil, 'which', lambda name: '/bin/true')
+    real, asked = subprocess.run, []
+
+    def run(argv, **kw):
+        if argv[0] != 'gh':
+            return real(argv, **kw)
+        asked.append(argv)
+        return subprocess.CompletedProcess(argv, 0, '{"visibility": "PRIVATE"}', '')
+
+    monkeypatch.setattr(precheck_base.subprocess, 'run', run)
+    precheck_base.PRECHECK_VISIBILITY_CACHE.clear()
+    assert precheck_base.precheck_base_visibility(repo, {'present': True}) == 'private'
+    assert asked and url in asked[0]
+
+
 def test_private_and_commits_share_one_gh_visibility_call(tmp_path, monkeypatch):
     """`private` and `commits` in one run ask gh once: the visibility answer is cached."""
     monkeypatch.setenv('HOME', str(tmp_path / 'home'))
