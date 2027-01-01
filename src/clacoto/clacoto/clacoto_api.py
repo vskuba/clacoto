@@ -133,7 +133,9 @@ import sys
 # answer, `hook_event_badge` gives its badge in force, and `clacoto_hook_events` gives
 # every event with its badges and the registered hooks answering it.
 # Level 35 froze `clacoto_hook_widgets_agent_texts`: what every hook tells the agent.
-CLACOTO_API_LEVEL = 35
+# Level 36 moved the frozen surface with the Settings redesign: the dead page-refresh
+# accessor (`clacoto_report_page_refresh_s`, whose setting changed nothing) left the list.
+CLACOTO_API_LEVEL = 36
 
 # The frozen plugin-facing surface: every name an extension may import, as `module:name`.
 # ⚠ The stability rule of `docs/rule/ecosystem_versioning.md` §1 applies to each entry: extend with defaulted

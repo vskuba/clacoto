@@ -148,7 +148,7 @@ SETTINGS = (
                   help='A saved recipe carries the badge "new" for this many days, the first day '
                        'included. A higher number keeps the badge longer.',
                   tab='search', group='recipes', order=260,
-                  owner='tool_/tool_stats_changes.py', since='0.1.102'),
+                  owner='tool_/tool_stats_changes.py', since='0.1.213'),
     ConfigSetting(key='badges.improved_days', label='Tool is improved for',
                   kind='int', default=7, bounds=(1, 365), unit='days', short='Improved for',
                   help='A changed tool carries the badge "improved" for this many days, the first '

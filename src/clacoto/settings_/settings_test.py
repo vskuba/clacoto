@@ -76,10 +76,6 @@ _PLACES = {
 }
 
 
-def _all_rows():
-    return {row.key: row for row in list(CORE_ROWS) + list(TOOLS_ROWS)}
-
-
 def test_the_contract_pages_are_the_ones_the_store_names():
     """Every page a row stands on exists in the store's page contract, with its groups."""
     rows = _all_rows()
@@ -144,3 +140,7 @@ def test_a_stored_value_of_a_retired_key_lists_as_no_longer_used(tmp_path, monke
     state = config_setting_state(env={})
     assert key in state['orphaned']
     assert key not in state['rows']
+
+
+def _all_rows():
+    return {row.key: row for row in list(CORE_ROWS) + list(TOOLS_ROWS)}

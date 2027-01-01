@@ -151,6 +151,16 @@ cct_plugin_name() {
 
 # Probe one interpreter once per run: it must import clacoto_tools with this layer on the
 # path. The answer is cached by path, so a candidate named twice is spawned once.
+# The layer's own universal tools answer before an installed copy: a checkout or a plugin
+# cache carries its `clacoto-tools` beside its `src`, and its rows and code must not be read
+# through a differently versioned install of the same package.
+cct_tools_floor() {
+    if [ -d "$1/clacoto-tools/clacoto_tools" ]; then
+        printf '%s/clacoto-tools:' "$1"
+    fi
+    return 0
+}
+
 declare -A CCT_PYTHON_PROBED=()
 
 cct_python_fits() {
@@ -169,7 +179,7 @@ cct_python_fits() {
         prefix="$PROOT/.clacoto/tools:"
     fi
     if [ -d "$LAYER/src/clacoto" ]; then
-        path="${prefix}$LAYER:$LAYER/src:$LAYER/hooks:$LAYER/scripts${PYTHONPATH:+:$PYTHONPATH}"
+        path="${prefix}${LAYER:+$(cct_tools_floor "$LAYER")}$LAYER:$LAYER/src:$LAYER/hooks:$LAYER/scripts${PYTHONPATH:+:$PYTHONPATH}"
     else
         path="${prefix}$LAYER:$LAYER/tools/dev${PYTHONPATH:+:$PYTHONPATH}"
     fi
@@ -364,7 +374,7 @@ if [ -n "$PROOT" ]; then                 # project: its own tools first, the lay
     [ -d "$CORE" ] || CORE="$PLUGIN"     # a transition project without .clacoto/core: take the layer from the plugin
     export CLACOTO_PATH_ROOT="$CORE"     # the tools bootstrap may be installed; the base root is this layer
     if [ -d "$CORE/src/clacoto" ]; then  # the src layout: the package is imported by its full name
-        export PYTHONPATH="$PROOT/.clacoto/tools:$CORE:$CORE/src:$CORE/hooks:$CORE/scripts${PYTHONPATH:+:$PYTHONPATH}"
+        export PYTHONPATH="$PROOT/.clacoto/tools:$(cct_tools_floor "$CORE")$CORE:$CORE/src:$CORE/hooks:$CORE/scripts${PYTHONPATH:+:$PYTHONPATH}"
         cct_plugin_venv_sync "$PY"
         exec "$PY" -m clacoto.project.project_tools --root "$PROOT" "$@"
     fi
@@ -373,7 +383,7 @@ if [ -n "$PROOT" ]; then                 # project: its own tools first, the lay
 fi
 if [ -d "$PLUGIN/src/clacoto" ]; then    # no project: the layer this entry lives in answers in place
     export CLACOTO_PATH_ROOT="$PLUGIN"
-    export PYTHONPATH="$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONPATH="$(cct_tools_floor "$PLUGIN")$PLUGIN/src:$PLUGIN/hooks:$PLUGIN/scripts:$PLUGIN${PYTHONPATH:+:$PYTHONPATH}"
     cct_plugin_venv_sync "$PY"
     exec "$PY" -m clacoto.project.project_tools --root "$PLUGIN" "$@"
 fi

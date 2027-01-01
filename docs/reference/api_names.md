@@ -13,7 +13,7 @@ renders this block is `python -m clacoto.docs_.docs_blocks --docs`; the list is 
 `clacoto_api.py` and is never edited by hand.
 
 <!-- generated:api-names -->
-API level: **35**.
+API level: **36**.
 
 | Name | Address |
 |---|---|
@@ -209,5 +209,5 @@ API level: **35**.
   ([../tool/claude_plugin_ext.md](../tool/claude_plugin_ext.md) §3.2).
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          b22012c4
+page          704632d9
 -->
