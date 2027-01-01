@@ -11,9 +11,9 @@ import pytest
 from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
-    TOOL_USAGE_DECISION_REMOVE, _decision_id, _machine_settle_note, tool_usage_decisions,
+    _decision_id, _machine_settle_note, tool_usage_decisions,
     tool_usage_decisions_decide, tool_usage_decisions_format, tool_usage_decisions_state_load,
-    tool_usage_decisions_pending, tool_usage_decisions_state_save,
+    tool_usage_decisions_pending, tool_usage_decisions_reconcile, tool_usage_decisions_state_save,
     tool_usage_decisions_candidate_processed_days, tool_usage_decisions_proposal_processed_days,
     tool_usage_decisions_task, tool_usage_decisions_top, tool_usage_decisions_signals,
     tool_usage_decisions_signals_check, tool_usage_decisions_signals_text)
@@ -177,11 +177,10 @@ def test_fix_last_error_line_from_contributed_signal():
     assert 'KeyError pages' in fix['evidence']['run_journal'][0]['last_error']
 
 
-def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
+def test_shown_not_run_becomes_improve():
     hello = _find(NOW - DAY, 'hello', hits=['demo_.demo_hello'], best=1.0)
     hello['weak'] = False                                   # a strong find that showed the tool
-    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'},
-                 {'module': 'demo_.demo_idle', 'summary': 'idle'}]
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
     events = [hello,
               _find(NOW - 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s2'),
               _find(NOW - 3 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s3'),
@@ -189,7 +188,6 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
               _run(NOW - 3 * DAY, 'demo_.demo_other', 0)]   # a mature window: three distinct days
     report = _report(events, inventory)
     improve = _by_kind(report, TOOL_USAGE_DECISION_IMPROVE)
-    remove = _by_kind(report, TOOL_USAGE_DECISION_REMOVE)
     assert [d['key'] for d in improve] == ['demo_.demo_hello']
     # the search that offered the tool is named, so a reader sees why it was out of place
     assert improve[0]['reason'] == 'misdescription'
@@ -197,76 +195,25 @@ def test_shown_not_run_becomes_improve_and_never_surfaced_becomes_remove():
         {'query': 'hello', 't': int(NOW - DAY), 'best': {'score': 1.0, 'hit': 'demo_.demo_hello'},
          'offered': [{'tool': 'demo_.demo_hello', 'name': 'demo_hello', 'percent': None}],
          'outcome': []}]
-    assert [d['key'] for d in remove] == ['demo_.demo_idle']
-    assert remove[0]['weight'] == 0.0                       # low priority, only listed
+    assert all(d['kind'] != 'remove_merge' for d in report['decisions'])
+    assert 'remove_merge' not in report['counts'] and 'new_remove_merge' not in report['counts']
 
 
 def test_a_tool_below_the_first_place_is_neither_improved_nor_removed():
     """Only the searches that offered the tool first speak of its description: company of a better
-    answer gives no row, and being shown at all still keeps the tool from the retire list."""
+    answer gives no row."""
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
     runs = [_run(NOW - DAY, 'demo_.demo_other', 0), _run(NOW - 2 * DAY, 'demo_.demo_other', 0)]
     below = [_find(NOW - i * DAY, f'other {i}', hits=['demo_.demo_other', 'demo_.demo_hello'], best=1.0,
                    session=f'b{i}') for i in range(1, 6)]
     report = _report(below + runs, inventory)
     assert _by_kind(report, TOOL_USAGE_DECISION_IMPROVE) == []
-    assert _by_kind(report, TOOL_USAGE_DECISION_REMOVE) == []
     first = [_find(NOW - i * DAY, 'hello', hits=['demo_.demo_hello', 'demo_.demo_other'], best=1.0,
                    session=f'f{i}') for i in range(1, 4)]
     row, = _by_kind(_report(below + first + runs, inventory), TOOL_USAGE_DECISION_IMPROVE)
     assert (row['occurrences'], row['sessions'], len(row['marks'])) == (3, 3, 3)
     evidence = row['evidence']['search_journal'][0]
     assert evidence['shown'] == 3 and [q['query'] for q in evidence['search_queries']] == ['hello']
-
-
-def test_remove_needs_a_long_window():
-    inventory = [{'module': 'demo_.demo_idle', 'summary': 'idle'}]
-    assert _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)
-    assert _by_kind(_report([], inventory, days=60), TOOL_USAGE_DECISION_REMOVE)
-    assert not _by_kind(_report([], inventory, days=7), TOOL_USAGE_DECISION_REMOVE)
-
-
-def test_young_tool_is_not_a_remove_candidate(tmp_path):
-    """A tool younger than the remove window is not a remove candidate: "never" needs a window
-    longer than the tool's own life. The age is the first git commit date of the tool file."""
-    young = _git_tool(tmp_path / 'young_repo', 'young_tool', NOW - 10 * DAY)
-    old = _git_tool(tmp_path / 'old_repo', 'old_tool', NOW - 100 * DAY)
-    inventory = [{'module': 'shop_.young_tool', 'summary': 'young', 'path': str(young)},
-                 {'module': 'shop_.old_tool', 'summary': 'old', 'path': str(old)}]
-    removes = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
-    assert [d['key'] for d in removes] == ['shop_.old_tool']
-    assert removes[0]['evidence']['inventory'][0]['age_days'] == 100
-
-
-def test_untracked_tool_age_from_mtime(tmp_path):
-    """An untracked tool file: the file mtime is its age (no git history to ask) — a young one
-    is not a remove candidate either."""
-    young = tmp_path / 'young_tool.py'
-    young.write_text('"""young tool"""\n')
-    os.utime(young, (NOW - 5 * DAY, NOW - 5 * DAY))
-    old = tmp_path / 'old_tool.py'
-    old.write_text('"""old tool"""\n')
-    os.utime(old, (NOW - 100 * DAY, NOW - 100 * DAY))
-    inventory = [{'module': 'shop_.young_tool', 'summary': 'young', 'path': str(young)},
-                 {'module': 'shop_.old_tool', 'summary': 'old', 'path': str(old)}]
-    removes = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
-    assert [d['key'] for d in removes] == ['shop_.old_tool']
-
-
-def test_remove_candidate_dated_when_it_became_one(tmp_path):
-    """A never-shown tool is dated by the day it became a candidate (the file's age start
-    plus remove_days), not by the build clock: two builds an hour apart agree."""
-    old = _git_tool(tmp_path / 'old_repo', 'old_tool', NOW - 100 * DAY)
-    inventory = [{'module': 'shop_.old_tool', 'summary': 'old', 'path': str(old)}]
-    first = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
-    later = _by_kind(_report([], inventory, now=NOW + 3600), TOOL_USAGE_DECISION_REMOVE)
-    assert first and later
-    candidate = NOW - 100 * DAY + 60 * DAY
-    day = datetime.fromtimestamp(candidate).strftime('%Y-%m-%d')
-    assert first[0]['first_t'] == later[0]['first_t'] == candidate
-    assert first[0]['last_t'] == first[0]['first_t']
-    assert first[0]['first'] == first[0]['last'] == day
-    assert first[0]['weight'] == 0.0
 
 
 def test_machine_inventory_walks_registered_projects_only(tmp_path, monkeypatch):
@@ -297,29 +244,50 @@ def test_machine_inventory_walks_registered_projects_only(tmp_path, monkeypatch)
     assert not any('foreign' in row['path'] for row in inventory)
     layer = [row for row in inventory if row['module'] != 'x_.x_do']
     assert layer and all(row['project_owned'] for row in layer)
-    removes = _by_kind(_report([], inventory), TOOL_USAGE_DECISION_REMOVE)
-    keys = [d['key'] for d in removes]
-    assert 'x_.x_do' in keys
-    assert all('old_do' not in key for key in keys)
 
 
 def test_idle_decisions_need_a_mature_window():
-    """A journal of a single day proves nothing about absence: no shown-not-run, no remove rows.
-    Over a mature window the same inventory gives both absence claims."""
-    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'},
-                 {'module': 'demo_.demo_idle', 'summary': 'idle'}]
+    """A journal of a single day proves nothing about absence: no shown-not-run rows.
+    Over a mature window the same inventory gives the shown-not-run claim."""
+    inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
     shown = _find(NOW, 'hello', hits=['demo_.demo_hello'], best=1.0)
     shown['weak'] = False
     thin = _report([shown], inventory)                                    # one day — no idle rows
     assert _by_kind(thin, TOOL_USAGE_DECISION_IMPROVE) == []
-    assert _by_kind(thin, TOOL_USAGE_DECISION_REMOVE) == []
     mature = _report([shown,
                       _find(NOW - DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s2'),
                       _find(NOW - 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0, session='s3'),
                       _run(NOW - DAY, 'demo_.demo_other', 0),
                       _run(NOW - 2 * DAY, 'demo_.demo_other', 0)], inventory)
     assert [d['key'] for d in _by_kind(mature, TOOL_USAGE_DECISION_IMPROVE)] == ['demo_.demo_hello']
-    assert [d['key'] for d in _by_kind(mature, TOOL_USAGE_DECISION_REMOVE)] == ['demo_.demo_idle']
+    assert 'remove_merge' not in mature['counts']
+
+
+def test_stored_remove_rows_show_nowhere():
+    """A stored row of the gone kind stays in the state file but is shown in no list: waiting
+    rows from a stored report, answered rows from the state, and the archived list alike."""
+    def stored_row(did, kind='remove_merge', status='new'):
+        return {'id': did, 'kind': kind, 'key': 'demo_.demo_idle', 'title': 'demo_.demo_idle',
+                'status': status, 'weight': 0.0, 'last_t': NOW, 'first_t': NOW,
+                'project_names': [], 'evidence': {}}
+    stored = {'counts': {}, 'decisions': [stored_row('waiting-remove'),
+                                          stored_row('waiting-fix', kind='fix')],
+              'ready_to_close': [], 'settled': [], 'archived': [stored_row('archived-remove')],
+              'rejected': []}
+    out = tool_usage_decisions_reconcile(stored, state={}, now=NOW)
+    assert [d['id'] for d in out['decisions']] == ['waiting-fix']
+    assert out['archived'] == []
+    assert 'remove_merge' not in out['counts'] and 'new_remove_merge' not in out['counts']
+
+    def answered(did, action):
+        return {did: {'action': action, 'ts': NOW, 'note': 'why', 'weight': 0.0, 'name': '',
+                      'row': stored_row(did, status='done' if action == 'done' else 'rejected')}}
+    for action, listed in (('done', 'settled'), ('reject', 'rejected')):
+        report = _report([], state=answered('answered-remove', action))
+        assert report[listed] == []
+        assert all(d['id'] != 'answered-remove' for d in report['decisions'])
+    # an accepted row of the gone kind is likewise only in the state file
+    assert _report([], state=answered('accepted-remove', 'accept'))['settled'] == []
 
 
 def test_shown_not_run_improve_needs_the_configured_occurrences():
@@ -1304,18 +1272,3 @@ def _installed_project(path):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text('', encoding='utf-8')
     return path
-
-
-def _git_tool(root, stem, born):
-    """A tracked tool file in a fresh git repo, first committed at the fixed time `born`."""
-    root.mkdir(parents=True)
-    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
-    file = root / f'{stem}.py'
-    file.write_text(f'"""tool {stem}"""\n')
-    when = datetime.fromtimestamp(born, tz=timezone.utc).strftime('%Y-%m-%dT%H:%M:%S +0000')
-    env = {**os.environ, 'GIT_AUTHOR_DATE': when, 'GIT_COMMITTER_DATE': when,
-           'GIT_AUTHOR_NAME': 't', 'GIT_AUTHOR_EMAIL': 't@t',
-           'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@t'}
-    subprocess.run(['git', 'add', file.name], cwd=root, check=True)
-    subprocess.run(['git', 'commit', '-qm', 'add'], cwd=root, env=env, check=True)
-    return file

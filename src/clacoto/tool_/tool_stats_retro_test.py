@@ -182,8 +182,8 @@ def test_decisions_report_carries_by_source_and_settle_log():
     report = rs.tool_stats_retro_decisions([], _ROOT, now, records)
     assert 'counts' in report and 'settle_log' in report
     assert report['counts']['by_source']['contributed'] >= 1
-    assert 'new_remove_merge' in report['counts']
-    assert report['counts']['new_remove_merge'] == 0
+    assert 'remove_merge' not in report['counts'] and 'new_remove_merge' not in report['counts']
+    assert 'remove_days' not in report
     assert 'later_days' in report and 'later_growth' in report
     # suggestions and non-reusable hand-written items do not create their own rows
     assert all(d.get('kind') == 'create' for d in report['decisions'])

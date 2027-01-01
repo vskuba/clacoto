@@ -1,7 +1,7 @@
 """Tests for the tool-decisions noise filters on synthetic journals.
 
 One group per rule: synthetic-event exclusion, the junk-query filter, the project topic check,
-the shown-but-never-run sibling ratio / by-design rarity, the bench/test/fixture removal guard,
+the shown-but-never-run sibling ratio / by-design rarity, the bench/test/fixture shown-not-run guard,
 the crash-vs-refusal split, and the naming grammar. Generic phrases and a fixed clock keep the
 recency deterministic; the thresholds mirror the live-journal analysis in docs/guide/project_usage.md §6.
 """
@@ -12,7 +12,7 @@ from clacoto.tool_.tool_usage import (tool_usage_event_live, tool_usage_is_crash
                                       TOOL_USAGE_PROBE_ENV, TOOL_USAGE_SYNTHETIC_ENV)
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
-    TOOL_USAGE_DECISION_REMOVE, tool_usage_decisions)
+    tool_usage_decisions)
 
 NOW = 1_900_000_000
 DAY = 86400
@@ -197,21 +197,16 @@ def test_rare_by_design_declaration_suppresses(tmp_path):
     assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
 
 
-# ── Rule 5: never remove a bench / test / fixture ──────────────────────────────────────────
+# ── Rule 5: a bench / test / fixture shown never run is not an improve ───────────────────
 
-def test_bench_test_fixture_never_removed():
-    inventory = [{'module': 'demo_.demo_bench', 'summary': 'bench'},
-                 {'module': 'demo_.demo_test', 'summary': 'test'},
-                 {'module': 'demo_.fixture_data', 'summary': 'fixture'},
-                 {'module': 'demo_.demo_idle', 'summary': 'idle'}]
-    removes = _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)
-    assert [d['key'] for d in removes] == ['demo_.demo_idle']
-
-
-def test_latest_news_is_not_mistaken_for_a_test():
-    inventory = [{'module': 'demo_.latest_news', 'summary': 'the latest news'}]
-    removes = _by_kind(_report([], inventory, days=0), TOOL_USAGE_DECISION_REMOVE)
-    assert [d['key'] for d in removes] == ['demo_.latest_news']
+def test_non_tools_shown_never_run_are_not_improves():
+    for module in ('demo_.demo_bench', 'demo_.demo_test', 'demo_.fixture_data'):
+        inventory = [{'module': module, 'summary': 'x'}]
+        events = [_find(NOW - i * DAY, 'bench query', hits=[module], session=f's{i}')
+                  for i in range(1, 4)]
+        assert _by_kind(_report(events + [_run(NOW - DAY, 'other_.other_x', 0),
+                                          _run(NOW - 2 * DAY, 'other_.other_x', 0)], inventory),
+                        TOOL_USAGE_DECISION_IMPROVE) == [], module
 
 
 def test_bench_shown_never_run_is_not_an_improve():
