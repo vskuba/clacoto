@@ -91,16 +91,20 @@ searches, miss registry events, hook denies, converted and tokens in/out. A delt
 the previous interval has no data at all for that section; `new` only when the section had data but
 this metric was 0 and is now > 0. "Followed by a run" is a launch of any hit the search offered
 within `TOOL_USAGE_WINDOW_MIN` (10) minutes after it. "Failures (crashes)" counts crashed runs only
-— exit by a signal, code 70, or the extra crash codes the module's docstring contract declares;
-any other non-zero code is a working answer and rides the separate "Non-zero exits" line.
+— exit by a crashing signal, code 70, or the extra crash codes the module's docstring contract
+declares; a run stopped from outside (SIGTERM, SIGINT, SIGHUP, `timeout`'s 124) is not a crash,
+and any other non-zero code is a working answer and rides the separate "Non-zero exits" line.
 "Hook denies" counts `deny` verdicts only; `cancel_once` is not a deny. "Converted" is the share of
 denies that a search and then a pass converted. "Tokens in/out" is uncached input plus
 cache-creation over output.
 
 A tool's item meta also carries `crashes` — the newest 50 failure runs in the model window,
-newest first, each `{'at', 'sec', 'rc', 'project', 'error'}`, exactly the runs the buckets count as
-`failures` for that tool (exit 70, a signal, or a declared crash code); `error` is the journal's
-crash text, or `null` for events written before it existed. A tool without crashes has no key.
+newest first, each `{'at', 'sec', 'rc', 'project', 'error', 'cause'}`, plus `args` when the run kept
+them and `worktree` when it ran in a linked copy. They are exactly the runs the buckets count as
+`failures` for that tool (exit 70, a crashing signal, or a declared crash code; outside stops are
+excluded); `error` is the journal's crash text, or `null` for events written before it existed;
+`cause` is `tool_crash_cause`'s text and `worktree` is the copy name (`my-project · row-order` on
+the page). A tool without crashes has no key.
 
 Synthetic searches are dropped: a find whose project label resolves through neither a cwd (its
 own or the session map's, to the git main repo) nor the learned session alias, and whose bare
@@ -280,7 +284,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          793bae91
+page          e02132cd
 tool_stable_test_clock 48b296a7
 tool_stats    ff4584c6
 tool_stats_changes 8e7a8fb5

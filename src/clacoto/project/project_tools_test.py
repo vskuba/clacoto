@@ -1525,7 +1525,27 @@ def test_project_tools_run_crash_writes_the_error_into_the_journal(tmp_path, mon
     assert error['text'] == 'bad token=*** thing'
     assert error['where'].endswith(f'{name.rsplit(".", 1)[-1]}.py:1')
     assert str(tmp_path) not in error['where']
+    assert fields['args'] == ''
     assert 'Traceback' in capsys.readouterr().err
+
+
+def test_a_failed_run_keeps_masked_arguments_and_success_keeps_nothing_new(tmp_path, monkeypatch):
+    """rc != 0 writes `args` as one masked line; rc 0 writes no new field."""
+    calls = _run_capture(monkeypatch)
+    name = _run_module(tmp_path, monkeypatch, 'raise SystemExit(2)\n')
+    assert project_tools_run(name, ['--password', 'hunter2', '-p', 'pw123',
+                                    'https://user:pw@example.com/x?q=1',
+                                    str(Path.home() / 'secret')], 'demo') == 2
+    fields = calls[0][2]
+    assert 'args' in fields and 'error' not in fields
+    for gone in ('hunter2', 'pw123', 'user:pw', str(Path.home())):
+        assert gone not in fields['args']
+    assert '--password ***' in fields['args'] and '-p ***' in fields['args']
+    assert '~/secret' in fields['args']
+    calls.clear()
+    name = _run_module(tmp_path, monkeypatch, 'print("ok")\n')
+    assert project_tools_run(name, ['--password', 'hunter2'], 'demo') == 0
+    assert 'args' not in calls[0][2]
 
 
 def test_project_tools_run_success_and_refusal_write_no_error(tmp_path, monkeypatch):
@@ -1536,6 +1556,7 @@ def test_project_tools_run_success_and_refusal_write_no_error(tmp_path, monkeypa
         _run_module(tmp_path, monkeypatch, 'raise SystemExit(1)\n'), [], 'demo') == 1
     assert len(calls) == 2
     assert 'error' not in calls[0][2] and 'error' not in calls[1][2]
+    assert 'args' not in calls[0][2] and 'args' in calls[1][2]
 
 
 def test_project_tools_run_crash_without_a_kept_error_still_logs(tmp_path, monkeypatch):

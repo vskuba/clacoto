@@ -12,8 +12,9 @@ Search: tool usage statistics, usage journal, weak searches, tool decisions, app
 
 `tool_usage` owns the append-only JSONL `~/.cache/tool_usage/usage.jsonl` (0600; `TOOL_USAGE_FILE`
 moves it, `TOOL_USAGE_OFF=1` turns it off). A record carries the module name, return code, seconds,
-the search query words, the project label and the session number. Run arguments are never written;
-they may hold keys. A write never throws. Every event is also dual-written to the unified event
+the search query words, the project label and the session number. A failed run (`rc` != 0) also
+keeps its command arguments as one masked line, at most 300 characters, with the home folder as `~`
+and secrets hidden; a successful run writes no new field. A write never throws. Every event is also dual-written to the unified event
 journal (`clacoto.clacoto_journal`); the readers project the `tool.*` events back and merge the
 legacy file as fallback (`CLACOTO_JOURNAL_READ=0` reads legacy only).
 
@@ -108,8 +109,9 @@ place. Three kinds:
   counts and weight come from the joined evidence; the id is the tool-level id (a single create
   reclassified as improve keeps its create id). Settling a joined id or an old member id writes
   the row id and every member in one atomic state change.
-* `fix` — a tool whose runs crash (exit 70, a signal, or a code its docstring declares a crash);
-  repair the tool.
+* `fix` — a tool whose runs crash (exit 70, a crashing signal such as SIGKILL/SIGSEGV/SIGABRT,
+  or a code its docstring declares a crash); repair the tool. A stop by SIGTERM, SIGINT, SIGHUP or
+  `timeout`'s 124 is not a crash and opens no proposal.
   On the machine-wide report the inventory reads the registered projects' tool floors only —
   the home folder is never walked.
 
@@ -210,14 +212,27 @@ a missing dependency prints one line with the module and the fix command; Ctrl-C
 stats journal counts a refusal as a working answer and a crash as a defect.
 A crash run (`rc` 70) also writes one `error` field into the journal — `{'type', 'text', 'where'}`
 from `tool_crash`: the exception class, its message masked of secrets and cut to 300 characters,
-and the last frame in the tool's own code or the layer. Only the `cct` path knows the exception,
-so a Bash-hook run (no return code) and any other code write no `error`.
+and the last frame in the tool's own code or the layer. Every failed run (`rc` != 0) also writes
+`args`: the command arguments as one line masked by `tool_crash_mask` and cut to 300 characters;
+a successful run writes no new field. Only the `cct` path knows the exception and arguments, so a
+Bash-hook run (no return code) and any other code write neither.
+
+`tool_crash_cause(rc, error, crash_codes)` is the one classifier every journal reader and report
+uses to say what ended a run. It returns the text, `crash` and `stopped`, and the error's `where`:
+SIGTERM/SIGINT/SIGHUP say `Stopped from outside (SIGTERM)` (and their shell 143/130/129 forms),
+`timeout`'s 124 says `Stopped by a time limit`, and neither is a crash; SIGKILL says
+`Killed (SIGKILL), maybe out of memory`, other signals say `Crashed (SIGSEGV)` and friends; a kept
+error says `Type: text` (or `Crashed, the text was not kept` without one); a declared code says
+`Failed with exit code N`. `tool_usage_is_crash` delegates to it, so the buckets, the decisions
+and the report agree.
 
 ## 9. Known problems
 
 1. **A run through Bash has no return code.** The stats say "was run", not "passed"; the exact
    code comes from the project entry or the search.
-2. **Arguments are not in the journal.** Do not expect a query or a run body to be recoverable.
+2. **Arguments are masked, not a command log.** A failed run keeps one masked line cut to 300
+   characters; a secret is gone and a successful run keeps no arguments, so do not expect a query
+   or a run body to be recoverable.
 3. **A weak cluster is a candidate, not a verdict.** Read its class and its best hit before
    writing a tool.
 4. **A decision id is stable; the state is machine-local.** Another machine starts unset.
@@ -238,12 +253,12 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          8e63787b
-tool_crash    862c3bb8  unverified
+page          be72b142
+tool_crash    6b464d01  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
-tool_usage    5e451752
+tool_usage    7403e300
 tool_usage_bash dbba3e64
 tool_usage_decisions 087bb8f1
 tool_usage_decisions_store b40a57cc  unverified

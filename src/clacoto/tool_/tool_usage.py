@@ -11,8 +11,9 @@ called; and — if never called — **why**. There are three reasons, and they a
 * `never_surfaced` — no runs, no shows: just a rare task.
 
 The journal is an append-only JSONL `~/.cache/tool_usage/usage.jsonl` (0600; `TOOL_USAGE_FILE` changes
-the path, `TOOL_USAGE_OFF=1` turns it off). Only module names, return codes, seconds and the words of
-the search query are written; **run arguments are not written** — they can hold keys. A write never throws:
+the path, `TOOL_USAGE_OFF=1` turns it off). Module names, return codes, seconds and the words of
+the search query are written; a failed run also keeps its command arguments as one masked line (the
+home folder becomes `~`, and secrets are masked before the 300-character cut). A write never throws:
 the journal must not break the tool. Every event is also dual-written to the unified event journal
 (`clacoto.clacoto.clacoto_journal`), and the readers are cut over to that stream: `tool_usage_load`
 projects the `tool.*` events back into this record shape and merges the legacy file as the fallback
@@ -201,18 +202,19 @@ def tool_usage_is_crash(rc, crash_codes=()) -> bool:
     Search: is a return code a crash not a refusal, defect versus working refusal, classify the exit as crash
 
     A crash is the sure traceback code `TOOL_USAGE_CRASH_RC` (70, `tool_run`'s unhandled
-    exception), a signal-killed process (negative rc, or the shell 128+N convention), or a
-    code the tool itself declares a crash (`Crash codes: …` in its docstring). Every other
-    non-zero code is a refusal — the tool answered "no" (not found / bad args / a check);
-    0 is success. `crash_codes` is the tool's declared extra crash codes.
+    exception), a signal the shared classifier calls a crash (SIGKILL, SIGSEGV, SIGABRT and
+    other signals except the outside stops), or a code the tool itself declares a crash
+    (`Crash codes: …` in its docstring). A run stopped from outside — SIGTERM, SIGINT, SIGHUP
+    or `timeout`'s 124 — is not a crash. Every other non-zero code is a refusal — the tool
+    answered "no" (not found / bad args / a check); 0 is success. `crash_codes` is the tool's
+    declared extra crash codes. This is the one deciding place; it delegates to
+    `tool_crash_cause`, so the journal readers, the report and the pages cannot disagree.
     """
+    from clacoto.tool_.tool_crash import tool_crash_cause  # noqa: PLC0415 — leaf import, no circle
     try:
-        rc = int(rc)
-    except (TypeError, ValueError):
+        return bool(tool_crash_cause(rc, None, crash_codes).get('crash'))
+    except Exception:  # noqa: BLE001 — a junk rc is not a crash, like the buckets' `or 0`
         return False
-    if rc == 0:
-        return False
-    return rc == TOOL_USAGE_CRASH_RC or rc < 0 or rc >= TOOL_USAGE_SIGNAL_RC_MIN or rc in crash_codes
 
 
 def tool_usage_is_probe() -> bool:
@@ -330,8 +332,10 @@ def tool_usage_log(kind: str, project: str, path: str = '', **fields) -> bool:
     Args:
         kind: `find` (search: `query`, `hits`, `n`, `best` — best coverage of the query words,
             `weak` — not a confident answer, `verdict` — the one confidence verdict and
-            `top_weight` — the top hit's weight), `run` (run: `name`, `rc`, `sec`; a crash,
-            `rc` 70, also carries `error` — `{'type', 'text', 'where'}`, masked and cut) or `recipe`
+            `top_weight` — the top hit's weight), `run` (run: `name`, `rc`, `sec`; a failed
+            run, `rc` != 0, also carries `args` — the command arguments as one masked line,
+            at most 300 chars; a crash, `rc` 70, also carries `error` — `{'type', 'text',
+            'where'}`, masked and cut) or `recipe`
             (a recipe shown to the session: `recipe`, `root`; one record per recipe — the "℞"
             column counts them, they do not enter run or find statistics). `find` and `run` events
             also get a `cwd` field — the working directory the record was written from: by it the stats

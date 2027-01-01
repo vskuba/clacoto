@@ -9,13 +9,17 @@ NOW = tool_stable_test_clock_now()
 
 
 def test_crashes_list_exactly_the_failure_runs_newest_first(tmp_path):
-    """rc 70, a signal and a declared crash code land; rc 1, rc 0 and rc 2 do not."""
+    """rc 70, a real signal and a declared crash land; outside stops and refusals do not."""
     cwd = str(tmp_path / 'proj')
+    worktree = str(tmp_path / 'proj' / '.claude' / 'worktrees' / 'row-order')
     rows = [
-        _run(NOW - 3600, rc=70, sec=1.2, cwd=cwd,
+        _run(NOW - 3600, rc=70, sec=1.2, cwd=worktree, args='--password hunter2',
              error={'type': 'ValueError', 'text': 'boom', 'where': 'demo_/demo_tool.py:3'}),
-        _run(NOW - 3500, rc=1, sec=0.5, cwd=cwd),       # a refusal, not a crash
-        _run(NOW - 3400, rc=130, sec=0.2, cwd=cwd),     # a signal
+        _run(NOW - 3550, rc=1, sec=0.5, cwd=cwd),       # a refusal, not a crash
+        _run(NOW - 3500, rc=-15, sec=0.5, cwd=cwd),     # stopped from outside, not a crash
+        _run(NOW - 3450, rc=130, sec=0.2, cwd=cwd),     # SIGINT stop, not a crash
+        _run(NOW - 3400, rc=137, sec=0.2, cwd=cwd),     # SIGKILL is a crash
+        _run(NOW - 3350, rc=124, sec=0.2, cwd=cwd),     # timeout stop, not a crash
         _run(NOW - 3300, rc=3, sec=0.1, cwd=cwd),       # declared a crash code below
         _run(NOW - 3200, rc=2, sec=0.1, cwd=cwd),       # an ordinary refusal
         _run(NOW - 3100, rc=0, sec=0.1, cwd=cwd),       # success
@@ -27,9 +31,15 @@ def test_crashes_list_exactly_the_failure_runs_newest_first(tmp_path):
     assert [row['at'] for row in meta['crashes']] == [int(NOW - 3300), int(NOW - 3400),
                                                        int(NOW - 3600)]
     assert meta['crashes'][0] == {'at': int(NOW - 3300), 'sec': 0.1, 'rc': 3,
-                                  'project': 'proj', 'error': None}
+                                  'project': 'proj', 'error': None,
+                                  'cause': 'Failed with exit code 3'}
+    assert meta['crashes'][1]['cause'] == 'Killed (SIGKILL), maybe out of memory'
+    assert 'args' not in meta['crashes'][1]
     assert meta['crashes'][-1]['error'] == {'type': 'ValueError', 'text': 'boom',
                                             'where': 'demo_/demo_tool.py:3'}
+    assert meta['crashes'][-1]['cause'] == 'ValueError: boom'
+    assert meta['crashes'][-1]['args'] == '--password ***'
+    assert meta['crashes'][-1]['worktree'] == 'row-order'
     assert meta['crashes'][-1]['sec'] == 1.2
     assert all(row['project'] == 'proj' for row in meta['crashes'])
 
@@ -66,7 +76,9 @@ def test_crashes_per_day_equal_the_failure_counter(tmp_path):
     rows = [
         _run(earlier, rc=70, sec=1.0, cwd=cwd,
              error={'type': 'KeyError', 'text': 'missing', 'where': 'demo_/demo_tool.py:9'}),
-        _run(earlier + 60, rc=-2, sec=0.5, cwd=cwd),
+        _run(earlier + 60, rc=-11, sec=0.5, cwd=cwd),
+        _run(earlier + 120, rc=-2, sec=0.5, cwd=cwd),   # stopped from outside: no failure
+        _run(earlier + 180, rc=124, sec=0.5, cwd=cwd),  # time limit: no failure
         _run(NOW - 3600, rc=70, sec=1.0, cwd=cwd),
         _run(NOW - 3500, rc=1, sec=0.1, cwd=cwd),
     ]
@@ -116,9 +128,12 @@ def _model(tmp_path, rows, catalog=None):
         catalog=catalog if catalog is not None else [])
 
 
-def _run(t, name='demo_.demo_tool', rc=70, sec=None, error=None, project='proj', cwd=None):
+def _run(t, name='demo_.demo_tool', rc=70, sec=None, error=None, project='proj', cwd=None,
+         args=None):
     row = {'t': t, 'kind': 'run', 'project': project,
            'cwd': cwd if cwd is not None else '', 'name': name, 'rc': rc}
+    if args is not None:
+        row['args'] = args
     if sec is not None:
         row['sec'] = sec
     if error is not None:

@@ -46,7 +46,8 @@ writing it into the project's `.clacoto/.env` (or `.env`) is enough; by default 
 root folder's name.
 
 Every run is written to the `tool_usage` journal (`run` with `rc`, seconds and
-session id) — an entry point need not be a python script for the sake of statistics:
+session id); a failed run (`rc` != 0) also keeps its command arguments as one
+masked line — an entry point need not be a python script for the sake of statistics:
 this module keeps the journal, and the Bash hook (`claude_hook_tool_usage`) skips
 such commands so that nothing is counted twice.
 
@@ -299,12 +300,13 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
     Search: run a module and log the run, rc seconds and session to usage, execute a project tool with logging
 
     A crash differs from a refusal (`tool_run`: an unhandled exception — 70), and the
-    journal takes both; arguments are never written — they can hold keys. The entry
-    stays silent on a failure and with `TOOL_USAGE_OFF=1` — the journal must not break a run.
-    A crash (70) also carries the runner's one-line `error` (`tool_run_last_error` — the
-    exception's class, masked message and place); any other code writes no `error`. Runs
-    seen only by the Bash hook have no return code and no error — only this same-process
-    path knows the exception.
+    journal takes both; a failed run (`rc` != 0) keeps its arguments as one line masked
+    by `tool_crash_mask` (home folder as `~`, cut to 300 chars), successful runs keep
+    nothing new. The entry stays silent on a failure and with `TOOL_USAGE_OFF=1` — the
+    journal must not break a run. A crash (70) also carries the runner's one-line
+    `error` (`tool_run_last_error` — the exception's class, masked message and place);
+    any other code writes no `error`. Runs seen only by the Bash hook have no return
+    code, no error and no arguments — only this same-process path knows them.
 
     Args:
         module: the dot-name (`hello_.hello_world`).
@@ -314,12 +316,15 @@ def project_tools_run(module: str, argv: list, project: str) -> int:
     Returns:
         int: the module's return code; the same is the entry point's return code.
     """
+    from clacoto.tool_.tool_crash import tool_crash_args
     from clacoto.tool_.tool_run import TOOL_RUN_CRASH, tool_run, tool_run_last_error
     from clacoto.tool_.tool_usage import tool_usage_log
 
     started = time.monotonic()
     rc = tool_run(module, list(argv))
     extra = {}
+    if rc:
+        extra['args'] = tool_crash_args(argv)
     if rc == TOOL_RUN_CRASH:
         try:
             error = tool_run_last_error()

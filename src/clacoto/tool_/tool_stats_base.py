@@ -1316,6 +1316,39 @@ def _tool_stats_session_cwds(event, recipes_path: str = '') -> dict:
 _tool_stats_session_cache: dict = {}  # {recipes_path: {session: cwd}} — between collect calls
 
 
+def _tool_stats_cwd_worktree(cwd: str) -> str:
+    """The linked worktree copy name a folder lies in; '' when it is not inside one.
+
+    Search: linked worktree name of a cwd, copy name in the run report, worktree row label
+
+    A card copy has the shape `<project>/.claude/worktrees/<name>`; the folder itself may be
+    a subfolder of that copy, so the name is the path part right after `worktrees`. The path
+    is read as text, not through git, so a copy that was removed after the run still names
+    itself; a plain checkout or a path of another shape answers ''.
+    """
+    parts = str(cwd or '').split(os.sep)
+    if '.claude' in parts and 'worktrees' in parts:
+        cut = max(i for i, one in enumerate(parts) if one == '.claude')
+        if cut + 2 < len(parts) and parts[cut + 1] == 'worktrees' and parts[cut + 2]:
+            return parts[cut + 2]
+    return ''
+
+
+def _tool_stats_event_worktree(event: dict, recipes_path: str = '') -> str:
+    """The copy name of one event's working folder; '' when it has none.
+
+    Search: event worktree copy, linked worktree name of a journal event
+
+    The event's own `cwd` answers first; a record without one is resolved through its
+    session's working folder, the same map `_tool_stats_event_project` uses. Only the path
+    shape is read, never git, so a deleted copy still names itself.
+    """
+    cwd = str(event.get('cwd') or '')
+    if not cwd:
+        cwd = _tool_stats_session_cwds(event, recipes_path).get(str(event.get('session') or ''), '')
+    return _tool_stats_cwd_worktree(cwd)
+
+
 def _tool_stats_event_project(event: dict, recipes_path: str = '', root: str = '',
                               aliases: dict | None = None) -> str | None:
     """THE project of one event: the bucket the rule gives it — the folder first, the label after.

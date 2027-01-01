@@ -121,7 +121,10 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 65  # 65: a memory row no longer carries `relearn` (a record of a gone tool is
+TOOL_STATS_MODEL_VERSION = 66  # 66: a crash row carries `cause` (what ended the run, from the
+                               #     shared classifier), `args` when a failed run kept its command
+                               #     arguments, and `worktree` when it ran in a linked copy;
+                               # 65: a memory row no longer carries `relearn` (a record of a gone tool is
                                #     forgotten); the decisions have no `remove_merge` kind, its
                                #     counts and the top-level `remove_days` are gone;
                                # 64: `meta.badge_days` also carries `candidate_processed` and

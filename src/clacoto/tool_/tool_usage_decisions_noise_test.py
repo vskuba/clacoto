@@ -216,7 +216,7 @@ def test_bench_shown_never_run_is_not_an_improve():
     assert _by_kind(_report(events, inventory), TOOL_USAGE_DECISION_IMPROVE) == []
 
 
-# ── Rule 6: crash = rc 70 / a signal / a declared code; other non-zero is a refusal ────────
+# ── Rule 6: crash = rc 70 / a crashing signal / a declared code; stops and refusals are not ──
 
 def test_refusal_codes_are_not_crashes():
     for rc in (1, 2, 3, 4, 5, 6, 10, 23, 120):
@@ -226,10 +226,18 @@ def test_refusal_codes_are_not_crashes():
 
 
 def test_rc70_and_signals_are_crashes():
-    for rc in (70, 137, -9):
+    for rc in (70, 137, -9, -11, -6):
         events = [_run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s1'),
                   _run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s2')]
         assert len(_by_kind(_report(events), TOOL_USAGE_DECISION_FIX)) == 1, rc
+
+
+def test_stopped_runs_open_no_fix_proposal():
+    """SIGTERM, SIGINT, SIGHUP and timeout stops are not crashes and never propose a fix."""
+    for rc in (-15, 143, -2, 130, -1, 129, 124):
+        events = [_run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s1'),
+                  _run(NOW - DAY, 'pdf_.pdf_rotate', rc, session='s2')]
+        assert _by_kind(_report(events), TOOL_USAGE_DECISION_FIX) == [], rc
 
 
 def test_declared_crash_code_makes_a_refusal_a_crash(tmp_path):
@@ -258,7 +266,11 @@ def test_declared_usage_and_no_result_codes_are_not_crashes(tmp_path):
 
 def test_is_crash_predicate():
     assert tool_usage_is_crash(70) and tool_usage_is_crash(137) and tool_usage_is_crash(-9)
+    assert tool_usage_is_crash(-11) and tool_usage_is_crash(-6)
     assert not tool_usage_is_crash(0) and not tool_usage_is_crash(1) and not tool_usage_is_crash(3)
+    # Stopped from outside by a person or a time limit is not a crash.
+    for rc in (-15, 143, -2, 130, -1, 129, 124):
+        assert not tool_usage_is_crash(rc), rc
     assert tool_usage_is_crash(3, crash_codes={3})
     assert not tool_usage_is_crash(None)
 

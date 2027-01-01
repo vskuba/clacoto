@@ -7,7 +7,9 @@ from clacoto.tool_.section_.tool_stats_section import StatsRun, _TILE_PLACE
 from clacoto.tool_.section_.tool_stats_section import (TOOL_STATS_ORIGIN_LABELS,
                                                          TOOL_STATS_TOOL_FAIL_RULES)
 from clacoto.tool_.section_.tool_stats_section_rows import _tool_stats_is_hook
-from clacoto.tool_.tool_stats_base import _tool_stats_event_project, _tool_stats_tool_label
+from clacoto.tool_.tool_crash import TOOL_CRASH_TEXT_MAX, tool_crash_cause, tool_crash_mask
+from clacoto.tool_.tool_stats_base import (_tool_stats_event_project,
+                                           _tool_stats_event_worktree, _tool_stats_tool_label)
 from clacoto.tool_.tool_stats_changes import tool_stats_changes_collect
 from clacoto.tool_.tool_usage import tool_usage_is_crash, tool_usage_name_key
 
@@ -218,7 +220,9 @@ def _tool_stats_tools_crashes(tools_store: dict, run: StatsRun) -> None:
     `tool_usage_is_crash` with the tool's declared crash codes, hook machinery apart, the
     event's project by `_tool_stats_event_project` (the SAME label the bucket uses), and
     only events in the model window. Newest first, at most
-    `TOOL_STATS_TOOLS_CRASHES_MAX`. An old event without an `error` field keeps `error: null`;
+    `TOOL_STATS_TOOLS_CRASHES_MAX`. Each row carries `cause` (the shared run-end text), and
+    `args` when the failing event kept them; a row from a linked worktree also carries
+    `worktree` (the copy name). An old event without an `error` field keeps `error: null`;
     a tool without crashes gets no `crashes` key at all. This runs only on the day pass
     (`tool_stats_tools_section_collect` returns early for the hourly pass, which shares
     `items`), so a recent crash is not listed twice.
@@ -240,7 +244,8 @@ def _tool_stats_tools_crashes(tools_store: dict, run: StatsRun) -> None:
             rc = event.get('rc', 0) or 0
         except Exception:  # noqa: BLE001 — a junk rc is a non-crash, like the buckets' `or 0`
             rc = 0
-        if not tool_usage_is_crash(rc, (run.exit_crash_codes or {}).get(key, ())):
+        crash_codes = (run.exit_crash_codes or {}).get(key, ())
+        if not tool_usage_is_crash(rc, crash_codes):
             continue
         project = _tool_stats_event_project(event, run.recipes_path, run.root, run.aliases)
         if project is None:
@@ -255,8 +260,14 @@ def _tool_stats_tools_crashes(tools_store: dict, run: StatsRun) -> None:
         error = ({'type': str(error.get('type') or ''), 'text': str(error.get('text') or ''),
                   'where': str(error.get('where') or '')}
                  if isinstance(error, dict) else None)
-        by_tool.setdefault(key, []).append(
-            {'at': int(at), 'sec': sec, 'rc': rc, 'project': project, 'error': error, '_i': index})
+        row = {'at': int(at), 'sec': sec, 'rc': rc, 'project': project, 'error': error,
+               'cause': tool_crash_cause(rc, error, crash_codes)['text'], '_i': index}
+        if 'args' in event:
+            row['args'] = tool_crash_mask(str(event.get('args') or ''))[:TOOL_CRASH_TEXT_MAX]
+        worktree = _tool_stats_event_worktree(event, run.recipes_path)
+        if worktree:
+            row['worktree'] = worktree
+        by_tool.setdefault(key, []).append(row)
     for key, rows in by_tool.items():
         rows.sort(key=lambda row: (row['at'], row['_i']), reverse=True)
         for row in rows:

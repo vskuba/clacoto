@@ -17,6 +17,8 @@ after key-like words, whole `Authorization` and `Cookie` headers, card numbers, 
 addresses, and long runs that look like a token.
 """
 import re
+import shlex
+import signal
 import sys
 import sysconfig
 import traceback
@@ -24,6 +26,10 @@ from pathlib import Path
 
 # The journal's error text cap: long enough for a useful message, short enough for a row.
 TOOL_CRASH_TEXT_MAX = 300
+# A run stopped from outside is not a crash: the user, the shell or a time limit ended it.
+TOOL_CRASH_STOP_SIGNALS = {15: 'SIGTERM', 2: 'SIGINT', 1: 'SIGHUP'}
+TOOL_CRASH_TIME_LIMIT_RC = 124
+TOOL_CRASH_CRASH_RC = 70
 
 # A run of at least this many token characters with both letters and digits is a token shape.
 _TOOL_CRASH_LONG_MIN = 24
@@ -50,6 +56,16 @@ _TOOL_CRASH_CARD_RX = re.compile(r'(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)')
 _TOOL_CRASH_EMAIL_RX = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 _TOOL_CRASH_URL_CRED_RX = re.compile(r'(?P<head>://)(?:[^:\s/@]+(?::[^@\s/]+)?)@')
 _TOOL_CRASH_QUERY_RX = re.compile(r'(?P<head>\?)[^\s\'"]+')
+# A CLI flag carrying a secret: `--password value`, `--token value`, `-p value`.
+_TOOL_CRASH_FLAG_VALUE_RX = re.compile(
+    r'(?P<head>(?<!\w)--?(?:password|passwd|token|secret|api[-_]?key|auth(?:orization)?|cookie)\s+[\'"]?)'
+    r'(?P<value>[^\s\'"]+)', re.IGNORECASE)
+_TOOL_CRASH_P_FLAG_RX = re.compile(r'(?P<head>(?<!\w)-p\s+[\'"]?)(?P<value>[^\s\'"]+)')
+# SQL text may carry data or credentials; the whole statement goes when it looks like SQL.
+_TOOL_CRASH_SQL_RX = re.compile(
+    r'''(?i)['"]?\b(?:select\s+.+?\s+from|insert\s+into|update\s+\S+\s+set|delete\s+from'''
+    r'|drop\s+(?:table|database)|alter\s+table|create\s+(?:table|database|index)'
+    r'|truncate\s+table|replace\s+into)\b.*', re.DOTALL)
 
 
 def tool_crash_mask(text: str) -> str:
@@ -72,6 +88,9 @@ def tool_crash_mask(text: str) -> str:
         masked = _TOOL_CRASH_BEARER_RX.sub(r'\g<head>***', masked)
         masked = _TOOL_CRASH_EMAIL_RX.sub('***', masked)
         masked = _TOOL_CRASH_CARD_RX.sub('***', masked)
+        masked = _TOOL_CRASH_SQL_RX.sub('***', masked)
+        masked = _TOOL_CRASH_FLAG_VALUE_RX.sub(r'\g<head>***', masked)
+        masked = _TOOL_CRASH_P_FLAG_RX.sub(r'\g<head>***', masked)
         masked = _TOOL_CRASH_KEY_VALUE_RX.sub(r'\g<head>***', masked)
         masked = _TOOL_CRASH_KEY_QUOTED_RX.sub(r'\g<head>***', masked)
 
@@ -82,6 +101,92 @@ def tool_crash_mask(text: str) -> str:
         return _TOOL_CRASH_LONG_RX.sub(_long, masked)
     except Exception:  # noqa: BLE001 — a text that could not be masked is not kept at all
         return ''
+
+
+def tool_crash_args(argv, limit: int = TOOL_CRASH_TEXT_MAX) -> str:
+    """Command arguments as one masked line for the usage journal, at most `limit` chars.
+
+    Search: command arguments in the run journal, masked argv one line, hide secrets in run args
+
+    Each argument is quoted as a shell word, then the ready masker hides secrets by shape and
+    the home folder becomes `~`; the result is masked before it is cut, so a secret past the
+    cap is never half-kept. A failed mask keeps `***`, never the raw arguments.
+    """
+    try:
+        text = tool_crash_mask(shlex.join(str(one) for one in (argv or [])))
+    except Exception:  # noqa: BLE001 — arguments that cannot be shown are not shown at all
+        text = '***'
+    return text[:limit]
+
+
+def tool_crash_signal(rc: int) -> int | None:
+    """The signal number a return code means, or None when it is not a signal code.
+
+    Search: signal number from a return code, map a run exit code to a signal
+    """
+    try:
+        value = int(rc)
+    except (TypeError, ValueError):
+        return None
+    if value < 0:
+        return -value
+    if value >= 128:
+        return value - 128
+    return None
+
+
+def tool_crash_cause(rc, error: dict | None = None, crash_codes=()) -> dict:
+    """What ended one run: its text, and whether it was stopped from outside or crashed.
+
+    Search: what ended a tool run, crash or stopped from outside, explain a run exit code
+
+    The one classifier every journal reader and report uses. A signal that asks a process to
+    stop is not a crash: SIGTERM, SIGINT and SIGHUP say `Stopped from outside (...)`, and
+    `timeout`'s 124 says `Stopped by a time limit`. SIGKILL stays a crash (maybe out of
+    memory), as do every other signal (`Crashed (SIGSEGV)`), code 70 with or without a kept
+    error, and a code the tool declares a crash (`Failed with exit code N`). Other non-zero
+    codes are working refusals: neither crash nor stopped, with empty text.
+    """
+    empty = {'text': '', 'crash': False, 'stopped': False, 'where': ''}
+    try:
+        value = int(rc)
+    except (TypeError, ValueError):
+        return empty
+    if value == 0:
+        return empty
+    if value == TOOL_CRASH_TIME_LIMIT_RC:
+        return {'text': 'Stopped by a time limit', 'crash': False, 'stopped': True, 'where': ''}
+    number = tool_crash_signal(value)
+    if number is not None:
+        try:
+            name = signal.Signals(number).name
+        except ValueError:
+            name = f'SIG{number}'
+        if number in TOOL_CRASH_STOP_SIGNALS:
+            return {'text': f'Stopped from outside ({name})', 'crash': False, 'stopped': True,
+                    'where': ''}
+        if number == 9:
+            return {'text': 'Killed (SIGKILL), maybe out of memory', 'crash': True,
+                    'stopped': False, 'where': ''}
+        return {'text': f'Crashed ({name})', 'crash': True, 'stopped': False, 'where': ''}
+    if value == TOOL_CRASH_CRASH_RC:
+        if isinstance(error, dict):
+            kind = str(error.get('type') or '')
+            text = str(error.get('text') or '')
+            where = str(error.get('where') or '')
+            if kind or text:
+                return {'text': (kind + ': ' + text) if kind else text,
+                        'crash': True, 'stopped': False, 'where': where}
+        return {'text': 'Crashed, the text was not kept', 'crash': True, 'stopped': False,
+                'where': ''}
+    try:
+        declared = {int(one) for one in (crash_codes or ())}
+    except (TypeError, ValueError):
+        declared = set()
+    if value in declared:
+        return {'text': f'Failed with exit code {value}', 'crash': True, 'stopped': False,
+                'where': ''}
+    return empty
 
 
 def tool_crash_error(exc: BaseException) -> dict | None:

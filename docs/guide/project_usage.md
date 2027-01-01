@@ -10,7 +10,8 @@ Search: tool usage journal, weak search clusters, unified tool decisions, settle
 ## 1. What the journal records
 
 `cct` writes a `run` record with the project label, return code, seconds, session id, and cwd;
-command arguments are not written. Every search writes a `find` with its query and its finds. The
+a failed run (`rc` != 0) also keeps its masked command arguments; a successful run writes none.
+Every search writes a `find` with its query and its finds. The
 journal code is `src/clacoto/tool_/tool_usage.py`. The file is `~/.cache/tool_usage/usage.jsonl` (override with `TOOL_USAGE_FILE`); each record
 carries its `project` (`CLACOTO_NAME`, or the root directory's name) and its `cwd`. `TOOL_USAGE_OFF=1`
 turns the journal off. The `claude_hook_tool_usage` hook skips `bin/*` commands and the dispatcher's
@@ -79,7 +80,7 @@ ranked list (`src/clacoto/tool_/tool_usage_decisions.py`). Three kinds, each a d
 |------|----------|--------|
 | `create` | a weak cluster with no same-project target; contributed `searched_not_found`/`hand_written`/`gate_block`/`suggestion` | write a new tool |
 | `improve_description` | a weak cluster whose best hit is the same project's tool; a tool the search offered first but nobody ran, whose siblings do not convert; a `create` that names an existing same-project tool | fix the docstring/`Search:` line or extend the tool |
-| `fix` | a crash: return code 70, a signal, or a declared crash code | fix the crash |
+| `fix` | a crash: return code 70, a crashing signal, or a declared crash code | fix the crash |
 
 Each row carries a stable 12-hex `id`, a `weight` (`occurrences × max(sessions, 1) ×
 (1 + project_bonus × max(projects − 1, 0)) × 2^(−age_days / half_life) + minutes_weight × minutes_lost`;
@@ -184,12 +185,14 @@ attribution rule is in
 5. A bench, test, or fixture module is never a shown-but-never-run improve candidate. The check matches underscore
    words of the short name against `TOOL_USAGE_DECISIONS_NON_TOOL_WORDS` (`bench`, `test`, `tests`,
    `fixture`, `fixtures`), so `latest_news` is not mistaken for a test.
-6. A crash is return code 70 (`tool_run`'s unhandled exception), a signal, or a code declared
-   with `Crash codes:`; other non-zero
+6. A crash is return code 70 (`tool_run`'s unhandled exception), a crashing signal (SIGKILL,
+   SIGSEGV, SIGABRT and other signals except the outside stops), or a code declared with
+   `Crash codes:`; a run stopped from outside — SIGTERM, SIGINT, SIGHUP or `timeout`'s 124 — is
+   not a crash, and other non-zero
    codes are working refusals. `Refusal codes:` documents the expected ones; for example
    `project_logs` exit `1` (no hits) and `2` (bad declaration/arguments), and `circleci_release`'s
    declared refusal codes `1` and `2`, are refusals, not crashes. The shared
-   `tool_usage_stats` and `tool_usage_is_crash` decide the same verdict for the report and the
+   `tool_crash_cause` and `tool_usage_is_crash` decide the same verdict for the report and the
    journal.
 7. A suggested name follows the naming grammar (`docs/rule/code.md` §2.1, `docs/rule/naming.md`) or
    is omitted; no valid object name, no suggestion.
@@ -216,5 +219,5 @@ project inventory is used.
   least 3 distinct days in the journal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c212e45e
+page          24697bbb
 -->

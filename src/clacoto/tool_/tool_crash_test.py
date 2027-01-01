@@ -1,7 +1,8 @@
 """The crash error text: masking of secrets, the place, and the 300-character cut."""
 from pathlib import Path
 
-from clacoto.tool_.tool_crash import (TOOL_CRASH_TEXT_MAX, tool_crash_error,
+from clacoto.tool_.tool_crash import (TOOL_CRASH_TEXT_MAX, tool_crash_args,
+                                      tool_crash_cause, tool_crash_error,
                                       tool_crash_mask)
 
 
@@ -138,3 +139,41 @@ def test_error_never_throws_on_a_junk_exception():
     """An exception whose message is not a string still yields an error, never a crash."""
     error = tool_crash_error(ValueError(object()))
     assert error['type'] == 'ValueError' and error['text']
+
+
+def test_args_are_one_masked_line_cut_after_masking():
+    """Failed-run arguments keep no secret: flags, tokens, URLs, SQL and home all go."""
+    sql = 'SELECT password FROM users WHERE name = "bob"'
+    home = str(Path.home() / 'project' / 'secret.txt')
+    text = tool_crash_args(['--password', 'hunter2', '-p', 'pw123', '--token', 'abc123',
+                            home, 'https://user:pw@example.com/x?q=1', sql])
+    for gone in ('hunter2', 'pw123', 'abc123', 'user:pw', 'SELECT', 'password FROM', home):
+        assert gone not in text, (gone, text)
+    assert '--password ***' in text and '-p ***' in text
+    assert '~/project/secret.txt' in text
+    assert '\n' not in text
+    assert tool_crash_args(['x' * 400]) == 'x' * TOOL_CRASH_TEXT_MAX
+
+
+def test_crash_cause_classifies_stopped_and_crashed_runs():
+    """Outside stops are not crashes; SIGKILL, other signals, 70 and declared codes are."""
+    for rc, signal in ((-15, 'SIGTERM'), (143, 'SIGTERM'), (-2, 'SIGINT'), (130, 'SIGINT'),
+                       (-1, 'SIGHUP'), (129, 'SIGHUP')):
+        got = tool_crash_cause(rc)
+        assert got == {'text': f'Stopped from outside ({signal})', 'crash': False,
+                       'stopped': True, 'where': ''}, (rc, got)
+    assert tool_crash_cause(124) == {'text': 'Stopped by a time limit', 'crash': False,
+                                     'stopped': True, 'where': ''}
+    assert tool_crash_cause(-9)['text'] == 'Killed (SIGKILL), maybe out of memory'
+    assert tool_crash_cause(-9)['crash'] is True
+    assert tool_crash_cause(-11)['text'] == 'Crashed (SIGSEGV)'
+    assert tool_crash_cause(139)['text'] == 'Crashed (SIGSEGV)'
+    assert tool_crash_cause(-6)['text'] == 'Crashed (SIGABRT)'
+    error = {'type': 'ValueError', 'text': 'boom', 'where': 'a_.a.py:2'}
+    assert tool_crash_cause(70, error) == {'text': 'ValueError: boom', 'crash': True,
+                                           'stopped': False, 'where': 'a_.a.py:2'}
+    assert tool_crash_cause(70)['text'] == 'Crashed, the text was not kept'
+    assert tool_crash_cause(3, crash_codes={3})['text'] == 'Failed with exit code 3'
+    assert tool_crash_cause(3, crash_codes={3})['crash'] is True
+    assert tool_crash_cause(1)['text'] == '' and tool_crash_cause(1)['crash'] is False
+    assert tool_crash_cause(0)['crash'] is False and tool_crash_cause(None)['crash'] is False
