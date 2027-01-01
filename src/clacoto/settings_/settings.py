@@ -146,6 +146,30 @@ SETTINGS = (
                        'does not come back while the answer is remembered; after that it is forgotten.',
                   tab='retro', group='creation', order=127,
                   owner='tool_/tool_loop_answer.py'),
+    ConfigSetting(key='unused.recipe_days', label='Recipe is unused after days',
+                  kind='int', default=30, bounds=(1, 3650), unit='days',
+                  help='A saved recipe that did not run for this many days '
+                       'carries the badge unused on the dashboard. Nothing is removed.',
+                  tab='retro', group='unused', order=130,
+                  owner='tool_/tool_unused.py'),
+    ConfigSetting(key='unused.project_days', label='Project tool is unused after days',
+                  kind='int', default=45, bounds=(1, 3650), unit='days',
+                  help='A tool of a project that did not run for this many days '
+                       'carries the badge unused on the dashboard. Nothing is removed.',
+                  tab='retro', group='unused', order=131,
+                  owner='tool_/tool_unused.py'),
+    ConfigSetting(key='unused.universal_days', label='Universal tool is unused after days',
+                  kind='int', default=90, bounds=(1, 3650), unit='days',
+                  help='A universal tool, or a tool of a plugin, that did not run for this many days '
+                       'carries the badge unused on the dashboard. Nothing is removed.',
+                  tab='retro', group='unused', order=132,
+                  owner='tool_/tool_unused.py'),
+    ConfigSetting(key='unused.memory_days', label='Memory record is unused after days',
+                  kind='int', default=60, bounds=(1, 3650), unit='days',
+                  help='A search memory record that nobody read for this many days '
+                       'carries the badge unused on the dashboard. Nothing is removed.',
+                  tab='retro', group='unused', order=133,
+                  owner='tool_/tool_unused.py'),
     ConfigSetting(key='tests.check_timeout_s', label='Check command timeout, seconds', kind='int',
                   default=3600,
                   help='Seconds one integration check command (the suite included) may run '

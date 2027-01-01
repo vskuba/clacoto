@@ -130,7 +130,7 @@ def tool_stats_base_recent_rows(rows: list, now: float, hours: int = TOOL_STATS_
 
 # The fixed intervals the page offers. The report model publishes one `windows` entry per interval
 # from `tool_stats_base_window`; the page and the terminal summary both read the same answer.
-TOOL_STATS_WINDOW_INTERVALS = ('24h', '7d', '30d', '90d', 'all')
+TOOL_STATS_WINDOW_INTERVALS = ('24h', '7d', '30d', '180d', 'all')
 _WINDOW_ND_RE = re.compile(r'^([1-9][0-9]*)d$')
 
 

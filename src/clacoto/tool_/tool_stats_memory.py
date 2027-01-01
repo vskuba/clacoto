@@ -125,8 +125,21 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
                 'reads_similar': int(state.get('reads_similar') or 0),
                 'reads_draft': int(state.get('reads_draft') or 0),
                 'last': datetime.fromtimestamp(stamp).strftime('%Y-%m-%d') if stamp else '',
-                'last_t': stamp,
+                'last_t': stamp, 'written': _memory_written(owner, intent),
                 'redundant': bool(one.get('redundant')), 'relearn': bool(state.get('relearn')),
             }
             total += 1
     return total
+
+
+def _memory_written(owner: str, intent: str) -> float:
+    """When the record's file was last written; 0.0 when it is not there.
+
+    A checkout writes its files anew, so a fresh copy reads as young: a record is never called
+    unused too early.
+    """
+    from clacoto.tool_.outcome.outcome_store import outcome_store_trusted_path  # noqa: PLC0415
+    try:
+        return os.path.getmtime(outcome_store_trusted_path(owner, intent))
+    except OSError:
+        return 0.0

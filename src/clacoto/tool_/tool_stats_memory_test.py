@@ -52,6 +52,8 @@ def test_memory_row_carries_reads_by_day(tmp_path, only_temp_roots):
     row = items['memory'][f'{proj}|{intent}']
     assert row['reads'] == 3 and row['last_t'] == 1766300000.0
     assert row['reads_by_day'] == {'2026-12-20': 2, '2026-12-21': 1}
+    store = proj / '.clacoto' / 'memory' / f'{intent}.json'
+    assert row['written'] == store.stat().st_mtime
 
 
 def test_configured_project_roots_with_memory_are_scanned_and_labelled(tmp_path, monkeypatch):
@@ -154,7 +156,7 @@ def test_search_section_carries_the_map_and_its_help(tmp_path, only_temp_roots):
                              missing_path=str(tmp_path / 'm.jsonl'),
                              journal_path=str(tmp_path / 'j.jsonl'),
                              tokens_cache_path=str(tmp_path / 't.json'))
-    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 61
+    assert model['version'] == TOOL_STATS_MODEL_VERSION and TOOL_STATS_MODEL_VERSION == 62
     sections = [section['id'] for section in model['sections']]
     assert 'search_memory' not in sections
     section = next(one for one in model['sections'] if one['id'] == 'search')

@@ -116,3 +116,22 @@ tool_loop_universal fa1542a7
 tool_loop_verdict 23b94bbf
 tool_loop_worker bc595342
 -->
+
+## 7. What nobody used
+
+`tool_unused` reads after how many days without use a thing is called unused: a saved recipe
+`unused.recipe_days` (default 30), a tool of a project `unused.project_days` (45), a universal or a
+plugin tool `unused.universal_days` (90), a search memory record `unused.memory_days` (60). The
+report carries the numbers in `meta.unused_days`, and the dashboard draws the badge. Nothing is
+removed by it: a rare tool is normal.
+
+<!-- docs_lint:synced — written by docs_lint, do not edit
+page          9f5f3293
+tool_loop_answer 1e867fb0  unverified
+tool_loop_creation 21c48856  unverified
+tool_loop_drill e9c43b3b  unverified
+tool_loop_universal fa1542a7  unverified
+tool_loop_verdict 23b94bbf  unverified
+tool_loop_worker bc595342  unverified
+tool_unused   5115ca3c  unverified
+-->

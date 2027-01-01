@@ -25,13 +25,13 @@ Search: tool report, cct stats, report sections, cached report, report self refr
 cct stats
 cct stats 7d --project clacoto
 cct stats 30d --json
-cct stats 90d --open
+cct stats 180d --open
 cct stats all --out /tmp/clacoto-stats.html
 cct stats --refresh --quiet
 PYTHONPATH=. python3 -m clacoto.tool_.tool_stats 7d --project clacoto
 ```
 
-The positional interval is `24h`, `7d`, `30d`, `90d` or `all` (default `30d`); the HTML switches
+The positional interval is `24h`, `7d`, `30d`, `180d` or `all` (default `30d`); the HTML switches
 the interval client-side. `7d` is exactly seven dates, today among them, and it is compared with
 the seven dates before. The legacy name `today` maps to the rolling `24h` wherever an interval
 is read. `--days N` is the legacy exact-N-days collection. `--since` and `--until` take
@@ -280,9 +280,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e2f3a213
+page          950a5261
 tool_stable_test_clock 48b296a7
-tool_stats    154cd643
+tool_stats    95c72fef
 tool_stats_changes 258a12ce
 tool_stats_tokens 02af7c97
 -->

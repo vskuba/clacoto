@@ -10,9 +10,9 @@ Two forms live here, one collection core:
   90-day window into per-day buckets per section. The base owns the data and the model; the HTML
   page is rendered by an installed renderer extension discovered through the
   `clacoto.stats_renderer` entry-point group (`clacoto_stats_renderer`), which switches the
-  interval (24h/7d/30d/90d/All/custom),
+  interval (24h/7d/30d/180d/All/custom),
   the comparison with the previous interval and the project filter client-side over the embedded
-  buckets. `cct stats [7d|30d|90d|all] [--project P] [--open] [--json]` prints 5–10 key KPI lines
+  buckets. `cct stats [7d|30d|180d|all] [--project P] [--open] [--json]` prints 5–10 key KPI lines
   with deltas; `--html/--open/--pdf` delegate to the installed renderer and otherwise
   say plainly how to get one. The default machine-wide shape answers from the stable cache
   `~/.cache/clacoto/report/stats.json` (+ `stats.html` when a renderer is installed; the
@@ -95,6 +95,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            tool_stats_base_is_hour_key, tool_stats_base_previous_keys,
                                            tool_stats_base_recent_rows, tool_stats_base_window,
                                            tool_stats_base_windows, tool_stats_base_project_key)
+from clacoto.tool_.tool_unused import tool_unused_days
 from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
                                       tool_usage_journal_event_actor, tool_usage_event_live,
                                       tool_usage_load, tool_usage_name_key,
@@ -118,8 +119,8 @@ TOOL_STATS_TOP = 25
 TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
-TOOL_STATS_WINDOW_DAYS = 90
-TOOL_STATS_MODEL_VERSION = 61  # 61: Search and Tools count the subagents' work apart from the agent's (`by` on searchlog/misses/ranking rows, `finds_subagent`, `outcome_*_subagent`, `runs_subagent` and `tools_subagent` beside the totals); 60: a crash of a tool's meta carries its exit code `rc`; 59: a search is in one of three groups, `outcome_used`, `outcome_offered`, `outcome_none`, instead of five; 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_WINDOW_DAYS = 180
+TOOL_STATS_MODEL_VERSION = 62  # 62: a memory row carries `written` (when its file was last written), an executed chain that was saved names its recipe in `saved`, `meta.unused_days` the days after which a thing is unused; 61: Search and Tools count the subagents' work apart from the agent's (`by` on searchlog/misses/ranking rows, `finds_subagent`, `outcome_*_subagent`, `runs_subagent` and `tools_subagent` beside the totals); 60: a crash of a tool's meta carries its exit code `rc`; 59: a search is in one of three groups, `outcome_used`, `outcome_offered`, `outcome_none`, instead of five; 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -557,7 +558,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
         now: "now" in seconds; 0 — `time.time()`.
         usage_path, recipes_path, missing_path: journal files for tests; empty — defaults.
         catalog: a ready `tool_catalog` catalog; empty — built on its own.
-        interval: the initial interval selection (`24h`, `7d`, `30d`, `90d`, `all`, `custom`);
+        interval: the initial interval selection (`24h`, `7d`, `30d`, `180d`, `all`, `custom`);
             the legacy `today` maps to `24h` — the window is now rolling, not the calendar day.
         since, until: the custom range bounds (`YYYY-MM-DD`), with `interval='custom'`.
         show_queries: embed full journal query texts; default True — the report is local (in
@@ -865,6 +866,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'project': short if project else 'all projects', 'root': root,
             'generated': now,
             'generated_text': datetime.fromtimestamp(now).strftime('%d.%m.%Y %H:%M'),
+            'unused_days': tool_unused_days(),
             'window_days': days or len(day_list), 'since': since_ts, 'until': now,
             'interval': interval or _tool_stats_default_interval(data_first, day_list),
             'data_first': data_first,
@@ -2704,7 +2706,7 @@ def _main(argv=None) -> int:
                     'the HTML page is rendered by an installed renderer extension '
                     '(entry-point group clacoto.stats_renderer).')
     ap.add_argument('interval', nargs='?', default='',
-                    help='24h | 7d | 30d | 90d | all (default 30d; the HTML switches client-side; '
+                    help='24h | 7d | 30d | 180d | all (default 30d; the HTML switches client-side; '
                          'the legacy `today` maps to 24h — the window is rolling now)')
     ap.add_argument('--days', type=int, default=0,
                     help='legacy: collect and show exactly N days (0 — the whole journal)')
@@ -2735,7 +2737,7 @@ def _main(argv=None) -> int:
     if interval == 'today':
         interval = '24h'      # the window became rolling; the old name keeps working, same answer
     if interval and interval not in ('24h', 'all', 'custom') and not re.fullmatch(r'\d+d', interval):
-        print(f'unknown interval {a.interval}; use 24h, 7d, 30d, 90d or all', file=sys.stderr)
+        print(f'unknown interval {a.interval}; use 24h, 7d, 30d, 180d or all', file=sys.stderr)
         return 2
     for name, value in (('--since', a.since), ('--until', a.until)):
         if value and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
