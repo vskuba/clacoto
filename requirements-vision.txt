@@ -1,2 +1,2 @@
 # The heavy vision extra: the vision stack lives in clacoto-tools.
-clacoto-tools[vision]>=1.0.22,<2
+clacoto-tools[vision]>=1.0.23,<2
