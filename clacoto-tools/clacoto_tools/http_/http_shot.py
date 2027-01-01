@@ -185,7 +185,7 @@ def http_shot_redirect_html(title: str, url: str, highlight=(), hops=(), note: s
 def http_shot_render(page_html: str, out: str, width: int = HTTP_SHOT_WIDTH) -> str:
     """A screenshot of the request-and-response card into PNG for a ticket (Playwright); return the path.
 
-    Search: screenshot the api card into png, playwright render of the card html, final picture for the ticket
+    Search: screenshot the api card into png, playwright render of the card html, final picture for the ticket, render html containing svg to a png screenshot, render html markup to a png picture, take a png screenshot of html markup
     """
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
