@@ -10,6 +10,10 @@ Search: one settings store for the machine, settings etag conflict, channel regi
 `~/.config/clacoto/settings.json`. It provides `config_setting_get`, `config_setting_state`,
 `config_setting_set`, and `config_setting_reset`. Precedence is env over setting over default.
 Writes are all-or-nothing, validated, locked, and checked against the caller's etag.
+Each row carries the words and the place the settings page shows: `label` (the full name in
+the details), `short` (the left-list label, empty means `label`), `help`, and `tab`/`group`/
+`order`; `config_setting_state` returns them with every row, and the page tabs and groups are
+the contract in `CONFIG_SETTING_PAGE_TABS` and `CONFIG_SETTING_PAGE_GROUPS`.
 
 `config_channel` is the registry of paths and ports owned by each layer ([config_channel.md](config_channel.md)). `config_retro` owns the
 settings shape for retro channels and quiet hours.
@@ -68,8 +72,8 @@ conflict. Read the state again instead of retrying blindly.
   registry itself does not enforce ownership.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ea4dd0b2
+page          e90b4790
 config_retro  82f88c8e
-config_setting 0959899e
-settings      749c296b
+config_setting 1b96633f
+settings      ff6de368
 -->

@@ -15,7 +15,7 @@ real journal silent. The dashboard's settings page calls `clacoto_settings_state
 own text so both read alike.
 
     cct settings                                # the whole table, one line per knob
-    cct settings list --tab memory
+    cct settings list --tab search
     cct settings get memory.similarity          # `value<TAB>source`
     cct settings set memory.similarity 0.85
     cct settings reset memory.similarity

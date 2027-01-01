@@ -136,11 +136,12 @@ tool_loop_worker bc595342  unverified
 tool_unused   5115ca3c  unverified
 -->
 
-The badges `new` and `improved` have a setting each, `badges.new_days` and `badges.improved_days`
-(7 calendar days, the first among them); the report carries them in `meta.badge_days`.
+The badges `new` and `improved` have a setting each for a tool, `badges.new_days` and
+`badges.improved_days` (7 calendar days, the first among them); a saved recipe counts its new
+days by `badges.recipe_new_days` (7). The report carries the three in `meta.badge_days`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          03355863
+page          c9cdc519
 tool_loop_answer 1e867fb0  unverified
 tool_loop_creation 21c48856  unverified
 tool_loop_drill e9c43b3b  unverified

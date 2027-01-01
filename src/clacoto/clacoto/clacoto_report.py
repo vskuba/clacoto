@@ -166,23 +166,6 @@ def clacoto_report_default_interval() -> str:
     return TOOL_STATS_DEFAULT_INTERVAL
 
 
-def clacoto_report_page_refresh_s() -> int:
-    """The page self-read period, seconds (the meta-refresh the layout embeds).
-
-    Search: public page refresh period api, meta refresh seconds
-
-    The settings store answers for the knob (key `report.refresh_s`): the env
-    `CLACOTO_STATS_REFRESH` over the stored setting over the documented default 900. Each
-    reader owns its zero of the shared env: the stats spawner reads `0` as the explicit off
-    switch, a page self-reads only on a positive period — a zero reaches the caller as `0`
-    and the layout that embeds the meta tag skips it. An env value that does not parse reads
-    as the default; the stored setting cannot be a half number — the store refused it at the
-    write. The stats-cache constant stays the fallback for a store that is not there.
-    """
-    from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415 — the store
-    return int(config_setting_get('report.refresh_s'))
-
-
 def clacoto_report_sections_contract() -> int:
     """The report-section registration contract version this base reads.
 
@@ -545,8 +528,7 @@ def _main(argv) -> int:
     print(f'report facade: schema {clacoto_report_schema_version()}, '
           f'actions {", ".join(CLACOTO_REPORT_ACTIONS)}')
     print(f'  reports dir: {clacoto_report_reports_dir()}')
-    print(f'  default interval: {clacoto_report_default_interval()}, '
-          f'page refresh: {clacoto_report_page_refresh_s()} s')
+    print(f'  default interval: {clacoto_report_default_interval()}')
     print(f'  sections contract: {clacoto_report_sections_contract()}')
     return 0
 

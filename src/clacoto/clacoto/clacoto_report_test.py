@@ -82,8 +82,6 @@ def test_summary_reports_dir_and_defaults_delegate(monkeypatch):
     assert seen == {'interval': '7d', 'project': 'p'}
     assert clacoto_report.clacoto_report_reports_dir() == core.tool_stats_reports_dir()
     assert clacoto_report.clacoto_report_default_interval() == core.TOOL_STATS_DEFAULT_INTERVAL
-    from clacoto.clacoto.clacoto_stats_cache import CLACOTO_STATS_PAGE_REFRESH_S
-    assert clacoto_report.clacoto_report_page_refresh_s() == CLACOTO_STATS_PAGE_REFRESH_S
 
 
 def test_step_chain_seams_delegate_to_the_base(monkeypatch):

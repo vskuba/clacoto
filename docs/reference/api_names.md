@@ -41,7 +41,6 @@ API level: **35**.
 | `clacoto_report_memory_forget` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_model` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_model_cached` | `clacoto.clacoto.clacoto_report` |
-| `clacoto_report_page_refresh_s` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_recipe_dismiss` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_recipe_save` | `clacoto.clacoto.clacoto_report` |
 | `clacoto_report_refresh` | `clacoto.clacoto.clacoto_report` |

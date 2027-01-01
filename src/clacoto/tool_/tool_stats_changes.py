@@ -107,7 +107,7 @@ TOOL_STATS_CHANGES_NOTES = 5
 # A change within one day of birth still reads as `new` (the tool was being born, not matured).
 TOOL_STATS_CHANGES_NEW_DAY = 86400
 # A tool reads as `new` for this many calendar days, today included, whatever changed in it since.
-TOOL_STATS_CHANGES_BADGE_DAYS = {'new': 7, 'improved': 7}
+TOOL_STATS_CHANGES_BADGE_DAYS = {'new': 7, 'improved': 7, 'recipe': 7}
 TOOL_STATS_CHANGES_BADGE_DAYS_BOUNDS = (1, 365)
 # A row with both dates null is retried at most this often, so history found later can fill it.
 TOOL_STATS_CHANGES_NULL_RETRY = 86400
@@ -118,12 +118,19 @@ TOOL_STATS_CHANGES_MASS_TOOLS = 10
 
 
 def tool_stats_changes_badge_days() -> dict:
-    """How many calendar days a thing carries the badges `{new, improved}` (default 7 each).
+    """How many calendar days a thing carries the badges `{new, improved, recipe}` (default 7 each).
 
-    Search: days of the new badge setting, how long a tool is new, improved badge days.
+    Search: days of the new badge setting, how long a tool is new, improved badge days,
+    how long a recipe is new.
+
+    `new` and `improved` are the days of a tool (settings `badges.new_days`,
+    `badges.improved_days`); `recipe` is the days a saved recipe is new (setting
+    `badges.recipe_new_days`). The report carries all three in `meta.badge_days`, and the
+    dashboard draws the badges from them.
     """
     stored = {'new': config_setting_get('badges.new_days'),
-              'improved': config_setting_get('badges.improved_days')}
+              'improved': config_setting_get('badges.improved_days'),
+              'recipe': config_setting_get('badges.recipe_new_days')}
     floor, ceiling = TOOL_STATS_CHANGES_BADGE_DAYS_BOUNDS
     out = {}
     for kind, default in TOOL_STATS_CHANGES_BADGE_DAYS.items():

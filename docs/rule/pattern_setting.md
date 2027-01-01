@@ -32,8 +32,12 @@ that page module before adopting the pattern.
 
 ## 3. Where it lives
 
-The declaration file is `<package>/settings_/settings.py`. The core package owns
-`src/clacoto/settings_/settings.py`; the universal tools package owns
+The declaration file is `<package>/settings_/settings.py`; every row also places itself on
+the settings page: a `tab` is a page of the dashboard menu, a `group` a tab of that page,
+and `order` the place inside the whole page (`config_setting.CONFIG_SETTING_PAGE_TABS` and
+`CONFIG_SETTING_PAGE_GROUPS` name the pages and their tabs); `short` is the label of the
+page's left list, empty means `label`.
+The core package owns `src/clacoto/settings_/settings.py`; the universal tools package owns
 `clacoto-tools/clacoto_tools/settings_/settings.py`. The registry stays in
 `clacoto-tools/clacoto_tools/config_/config_setting.py`; it keeps the `ConfigSetting` class, the
 registry and the reading functions, and no records. The universal tools package is the lower
@@ -72,10 +76,14 @@ SETTINGS = (
     ConfigSetting(
         key='sample.value',
         label='Sample value',
+        short='',
         kind='int',
         default=1,
         bounds=(0, 10),
         help='A sample knob.',
+        tab='local',
+        group='temporary',
+        order=10,
         owner='tool_/reader.py',
     ),
 )

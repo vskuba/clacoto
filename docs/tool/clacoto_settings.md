@@ -19,7 +19,7 @@ machine settings is in [../rule/env_config.md](../rule/env_config.md).
 | Task | Command |
 |---|---|
 | the whole table | `cct settings` |
-| one tab | `cct settings list --tab memory` |
+| one page | `cct settings list --tab search` |
 | one value and its source | `cct settings get memory.similarity` |
 | change one value | `cct settings set memory.similarity 0.85` |
 | reset one knob to default | `cct settings reset memory.similarity` |
@@ -72,8 +72,8 @@ work alone; the core and add-ons register through the `clacoto.settings` entry p
    yields an empty `rows` map, not an error. Use `list` without `--tab` to see the tabs.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ae971288
-clacoto_settings 504d5d73
+page          1b872e48
+clacoto_settings 7af57a7e
 clacoto_settings_guard deebef82
-settings      606bf804
+settings      555489d5
 -->

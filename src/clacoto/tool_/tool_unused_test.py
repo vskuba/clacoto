@@ -22,9 +22,13 @@ def test_a_stored_number_is_kept_inside_the_bounds(monkeypatch, stored, read):
     assert tool_unused_days()['project'] == read
 
 
-def test_new_and_improved_have_a_number_each(monkeypatch):
-    """Two settings: changing one badge's days leaves the other alone."""
+def test_new_improved_and_recipe_have_a_number_each(monkeypatch):
+    """Three settings: changing one badge's days leaves the others alone; a lost one defaults."""
     from clacoto.tool_ import tool_stats_changes as changes
-    assert changes.tool_stats_changes_badge_days() == {'new': 7, 'improved': 7}
-    monkeypatch.setattr(changes, 'config_setting_get', {'badges.new_days': 14, 'badges.improved_days': 0}.get)
-    assert changes.tool_stats_changes_badge_days() == {'new': 14, 'improved': 1}
+    assert changes.tool_stats_changes_badge_days() == {'new': 7, 'improved': 7, 'recipe': 7}
+    monkeypatch.setattr(changes, 'config_setting_get',
+                        {'badges.new_days': 14, 'badges.improved_days': 0,
+                         'badges.recipe_new_days': 21}.get)
+    assert changes.tool_stats_changes_badge_days() == {'new': 14, 'improved': 1, 'recipe': 21}
+    monkeypatch.setattr(changes, 'config_setting_get', {'badges.new_days': 9}.get)
+    assert changes.tool_stats_changes_badge_days() == {'new': 9, 'improved': 7, 'recipe': 7}

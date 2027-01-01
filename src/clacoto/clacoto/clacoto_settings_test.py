@@ -21,14 +21,6 @@ from clacoto_tools.config_.config_setting import config_setting_get, config_sett
 
 
 
-def test_collections_order_lives_on_the_memory_tab():
-    """Only the row's tab moved: collections_order is a memory setting, and search has no tab."""
-    from clacoto.settings_.settings import settings_registration
-    rows = settings_registration()['settings']
-    row = next(one for one in rows if one['key'] == 'search.collections_order')
-    assert row['tab'] == 'memory' and row['group'] == 'collections'
-    assert 'search' not in {one['tab'] for one in rows}
-
 def test_a_stored_change_writes_one_setting_set_event(tmp_path, monkeypatch):
     """One save, one history line: the key, the effective old and new, the who; the page gets
     the same change through the API and shows it once."""
@@ -86,8 +78,8 @@ def test_a_journal_that_cannot_be_written_never_cancels_the_save(tmp_path, monke
     """History is soft: a journal turned off loses the event, not the setting."""
     _scratch(tmp_path, monkeypatch)
     monkeypatch.setenv('TOOL_USAGE_OFF', '1')
-    assert clacoto_settings_set({'report.refresh_s': 1200}, who='cli', env={})['ok']
-    assert config_setting_get('report.refresh_s', env={}) == 1200
+    assert clacoto_settings_set({'tests.log_keep': 12}, who='cli', env={})['ok']
+    assert config_setting_get('tests.log_keep', env={}) == 12
 
 
 def test_creation_threshold_below_three_is_clamped_on_read_and_refused_on_save(tmp_path, monkeypatch):
@@ -118,9 +110,7 @@ def test_the_state_narrows_by_tab_for_the_page(tmp_path, monkeypatch):
     """The page asks for one tab; the answer carries its rows and the etag for its save."""
     _scratch(tmp_path, monkeypatch)
     state = clacoto_settings_state(tab='tests', env={})
-    assert list(state['rows']) == ['release.joint_workers', 'release.lost_rules',
-                                    'tests.check_timeout_s', 'tests.dist', 'tests.fast',
-                                    'tests.log_keep', 'tests.memory_limit_mb',
+    assert list(state['rows']) == ['tests.dist', 'tests.fast', 'tests.memory_limit_mb',
                                     'tests.sandbox_keep_failed', 'tests.sandbox_keep_max_age_hours',
                                     'tests.slots', 'tests.workers']
     assert state['etag'] and state['rows']['tests.slots']['bounds'] == [1, 64]
@@ -131,12 +121,12 @@ def test_the_state_narrows_by_tab_for_the_page(tmp_path, monkeypatch):
 def test_the_cli_entrance_journals_what_the_store_saves(tmp_path, monkeypatch, capsys):
     """`cct settings set` — the dispatch through this module — lands in the journal too."""
     journal = _scratch(tmp_path, monkeypatch)
-    assert clacoto_settings._main(['set', 'report.refresh_s', '1200']) == 0
+    assert clacoto_settings._main(['set', 'tests.log_keep', '12']) == 0
     capsys.readouterr()
     assert [event['kind'] for event in _events(journal)] == [cs.SETTING_SET_KIND, 'event.note']
     assert _events(journal)[0]['payload']['who'] == 'cli'
-    assert clacoto_settings._main(['get', 'report.refresh_s']) == 0
-    assert capsys.readouterr().out.splitlines()[-1].split('\t') == ['1200', 'setting']
+    assert clacoto_settings._main(['get', 'tests.log_keep']) == 0
+    assert capsys.readouterr().out.splitlines()[-1].split('\t') == ['12', 'setting']
 
 
 @pytest.fixture(autouse=True)
