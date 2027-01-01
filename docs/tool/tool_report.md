@@ -282,7 +282,7 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          793bae91
 tool_stable_test_clock 48b296a7
-tool_stats    95c72fef
+tool_stats    ff4584c6
 tool_stats_changes 9b32e208
 tool_stats_tokens 02af7c97
 -->
