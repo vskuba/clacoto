@@ -337,7 +337,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
                         as_json: bool = False, all_projects: bool = False,
                         roots=(), jaccard: float | None = None, decisions: bool = False,
                         decide=None, note: str = '', pending: bool = False,
-                        remove_days: int = 60, weights: dict | None = None,
+                        weights: dict | None = None,
                         with_synthetic: bool = False, apply: str = '',
                         signals_check: bool = False) -> str:
     """The journal summary for a project, and the unified tool-decisions report over it.
@@ -350,13 +350,13 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     The weak searches are shown as the "Missing tools — candidates" table
     (`tool_usage_weak`), and a short "Tool decisions" top list (`tool_usage_decisions`)
     rides along by default. `decisions` returns the full unified report (create / improve /
-    fix / remove, each with weight, evidence, nearest tools and a suggested name);
+    fix, each with weight, evidence, nearest tools and a suggested name);
     `as_json` returns that whole report as the versioned machine contract; `pending` a
     cheap one-line summary for a hook; `decide=(id, action)` settles one decision
     (accept prints a ready task text). `weak` lifts the candidates-table cap;
     `all_projects` aggregates the whole machine journal (one file, a `project` label per
     record — no project registry); `roots` narrows the cross-project view by event `cwd`;
-    `jaccard` sets the grouping threshold; `remove_days` the retire window; `weights` the
+    `jaccard` sets the grouping threshold; `weights` the
     weight-formula knobs. Synthetic records (bench probes, DSH card searches — marked at the
     source, old ones judged by the record-decidable rules) are excluded from the stats, the
     weak clusters and the decisions; `with_synthetic` shows them.
@@ -377,7 +377,6 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
         decide: a `(id, action)` pair — settle a decision (accept | reject | later | done).
         note: a note kept with the settlement.
         pending: return the cheap one-line "N new tool decisions" summary.
-        remove_days: the never-shown-never-run window for a retire candidate.
         weights: overrides for the weight-formula knobs.
         with_synthetic: include synthetic records (bench probes, DSH card searches).
 
@@ -419,7 +418,7 @@ def project_tools_usage(project: str, root, days: int = 0, probe: bool = False,
     from clacoto.tool_.tool_usage_bash import tool_usage_bash_owner
     wanted = {str(one).lower() for one in project_tools_journal_labels(project, root) if one}
     wanted.add(str(tool_usage_bash_owner(Path(root))).lower())   # a worktree copy names its repo
-    common = dict(days=days, scope=scope, jaccard=jaccard, remove_days=remove_days,
+    common = dict(days=days, scope=scope, jaccard=jaccard,
                   weights=weights, with_synthetic=with_synthetic,
                   projects=(wanted if not cross else None))
     if decide or pending or decisions or as_json or apply:
@@ -2311,7 +2310,7 @@ def _project_tools_setup_cmd(root: Path, rest: list) -> int:
 
 
 def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
-    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X] [--decisions] [--decide ID ACTION] [--apply ID] [--note …] [--pending] [--remove-days N] [--weights JSON] [--with-synthetic]` — flags over `project_tools_usage`."""
+    """`usage [--days N] [--probe] [--top N] [--file FILE] [--weak] [--json] [--all-projects] [--roots DIR…] [--jaccard X] [--decisions] [--decide ID ACTION] [--apply ID] [--note …] [--pending] [--weights JSON] [--with-synthetic]` — flags over `project_tools_usage`."""
     ap = argparse.ArgumentParser(prog='project_tools usage',
                                  description='The run and search statistics of this project.')
     ap.add_argument('--days', type=int, default=0)
@@ -2329,7 +2328,7 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
     ap.add_argument('--jaccard', type=float, default=None,
                     help='token-overlap threshold for grouping near-duplicate weak queries (default 0.6)')
     ap.add_argument('--decisions', action='store_true',
-                    help='the full unified tool-decisions report (create/improve/fix/remove)')
+                    help='the full unified tool-decisions report (create/improve/fix)')
     ap.add_argument('--decide', nargs=2, metavar=('ID', 'ACTION'), default=None,
                     help='settle a decision: accept | reject | later | done')
     ap.add_argument('--apply', metavar='ID', default='',
@@ -2337,8 +2336,6 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
     ap.add_argument('--note', default='', help='a note kept with --decide')
     ap.add_argument('--pending', action='store_true',
                     help='a cheap one-line summary of new decisions (for a hook)')
-    ap.add_argument('--remove-days', type=int, default=60,
-                    help='never-shown-never-run window for a retire candidate (default 60)')
     ap.add_argument('--weights', default='',
                     help='weight-formula knobs as JSON (half_life, project_bonus, minutes_weight)')
     ap.add_argument('--with-synthetic', action='store_true',
@@ -2351,7 +2348,7 @@ def _project_tools_usage_cmd(project: str, root: Path, rest: list) -> int:
                               weak=ns.weak, as_json=ns.json, all_projects=ns.all_projects,
                               roots=ns.roots, jaccard=ns.jaccard, decisions=ns.decisions,
                               decide=ns.decide, note=ns.note, pending=ns.pending,
-                              remove_days=ns.remove_days, weights=weights,
+                              weights=weights,
                               with_synthetic=ns.with_synthetic, apply=ns.apply,
                               signals_check=ns.signals_check))
     return 0

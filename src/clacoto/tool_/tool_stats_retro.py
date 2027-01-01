@@ -453,20 +453,27 @@ def tool_stats_retro_decisions_shown(model: dict) -> dict:
     A row that names no project (a tool nobody ran) stays; a need only an unregistered folder
     had is not on the page, so it is not listed here either. {} when the model has no report.
     """
-    from clacoto.tool_.tool_usage_decisions import _report_counts
+    from clacoto.tool_.tool_usage_decisions import _is_current_kind, _report_counts
     section = next((one for one in ((model or {}).get('sections') or [])
                     if isinstance(one, dict) and one.get('id') == 'retro'), {})
     report = section.get('decisions') or {}
     if not report:
         return {}
     known = {str(one) for one in ((model.get('meta') or {}).get('projects') or [])}
-    active = [row for row in report.get('decisions') or []
+    current = lambda rows: [row for row in rows  # noqa: E731
+                            if not isinstance(row, dict) or row.get('kind') is None
+                            or _is_current_kind(row.get('kind'))]
+    active = [row for row in current(report.get('decisions') or [])
               if not row.get('project_names')
               or any(name in known or str(name).lower().startswith('clacoto') for name in row['project_names'])]
-    counts = _report_counts(active, list(report.get('ready_to_close') or []), list(report.get('settled') or []),
-                            list(report.get('archived') or []),
+    ready = current(report.get('ready_to_close') or [])
+    settled = current(report.get('settled') or [])
+    archived = current(report.get('archived') or [])
+    rejected = current(report.get('rejected') or [])
+    counts = _report_counts(active, ready, settled, archived,
                             found=int((report.get('counts') or {}).get('found') or 0))
-    return {**report, 'decisions': active, 'counts': counts}
+    return {**report, 'decisions': active, 'ready_to_close': ready, 'settled': settled,
+            'archived': archived, 'rejected': rejected, 'counts': counts}
 
 
 def tool_stats_retro_decisions_reconcile(model: dict, state: dict | None = None,
@@ -509,8 +516,10 @@ def _retro_scope_report(report: dict, project: str) -> dict:
     project drop out of every list and the counts are re-derived from what stays — a scope
     never repeats another project's decisions.
     """
-    from clacoto.tool_.tool_usage_decisions import _report_counts
-    keep = lambda rows: [d for d in rows if project in (d.get('project_names') or [])]  # noqa: E731
+    from clacoto.tool_.tool_usage_decisions import _is_current_kind, _report_counts
+    keep = lambda rows: [d for d in rows  # noqa: E731
+                         if project in (d.get('project_names') or [])
+                         and (d.get('kind') is None or _is_current_kind(d.get('kind')))]
     active = keep(report.get('decisions') or [])
     ready = keep(report.get('ready_to_close') or [])
     settled = keep(report.get('settled') or [])
@@ -721,8 +730,8 @@ def _render_gap_rows(out: dict, report: dict, data: dict, _day, root: str, label
     """The report's create/improve rows into `items['gaps']` + per-day×project marks.
 
     The engine ranked them (weight, then kind, then recency); the section keeps that order and
-    its ids — no second grouping, no second score. `fix` and `remove_merge` are remedies of the
-    CLI, not candidates to create or improve, so they stay out of this list. A mark row is
+    its ids — no second grouping, no second score. `fix` is a remedy of the
+    CLI, not a candidate to create or improve, so it stays out of this list. A mark row is
     `[total, session, subagent, last_t]`, the tuple the page's aggregate sums per interval.
     """
     from clacoto.tool_.tool_usage_decisions import (TOOL_USAGE_DECISION_CREATE,

@@ -88,7 +88,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
          'place': _TILE_PLACE, 'source': 'retro',
          'report_key': 'counts.active', 'page': 'retro', 'page_label': 'Retro',
          'sub': {'text': '{new_create_n} candidate · {new_improve_description_n} existing tool · '
-                          '{new_fix_n} fix · {new_remove_merge_n} remove'},
+                          '{new_fix_n} fix'},
          'delta_text': 'oldest waits {oldest_wait_days} d'},
         {'type': 'kpi', 'id': 'last_settled', 'label': 'Last settled',
          'place': _TILE_PLACE, 'source': 'retro',
@@ -132,8 +132,8 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
                       {'label': 'New: candidate · existing tool',
                        'report_pair': ['counts.new_create',
                                        'counts.new_improve_description']},
-                      {'label': 'New: fix · remove',
-                       'report_pair': ['counts.new_fix', 'counts.new_remove_merge']}]},
+                      {'label': 'New: fix',
+                       'report_key': 'counts.new_fix'}]},
             {'step': '5', 'title': 'Settled', 'value_settle': 'all', 'unit': 'actions',
              'who': 'state file',
              'rows': [{'label': 'Done', 'settle_action': 'done'},
@@ -145,8 +145,7 @@ def tool_stats_retro_section_define(show_queries: bool) -> dict:
              'who': 'settled done', 'rows': [
                 {'label': 'Created', 'tool_done': 'create'},
                 {'label': 'Existing tool changed', 'tool_done': 'improve_description'},
-                {'label': 'Crash fixed', 'tool_done': 'fix'},
-                {'label': 'Removed / merged', 'tool_done': 'remove_merge'}]},
+                {'label': 'Crash fixed', 'tool_done': 'fix'}]},
          ]},
         # — 4a. when it runs: input per day, records by hour, three facts.
         {'type': 'timeseries', 'id': 'retro_input',

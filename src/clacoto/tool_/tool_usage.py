@@ -655,8 +655,6 @@ def _main(argv=None) -> int:
                     help='include synthetic records (bench probes, DSH card searches) in the stats and decisions')
     ap.add_argument('--pending', action='store_true',
                     help='a cheap one-line summary of new decisions (for a hook)')
-    ap.add_argument('--remove-days', type=int, default=60,
-                    help='never-shown-never-run window for a retire candidate (default 60)')
     ap.add_argument('--weights', default='', help='weight-formula knobs as JSON (half_life, project_bonus, minutes_weight)')
     ap.add_argument('--probe-catalog', action='store_true',
                     help='findability probe of all shared-layer functions (minutes)')
@@ -713,7 +711,7 @@ def _main(argv=None) -> int:
     # A project report weighs its own evidence: contributed signals are machine-wide, and a
     # foreign project's card gap is not a create decision here (`--all-projects` keeps them all).
     projects = None if cross else {a.project or tool_usage_bash_owner(Path(report_root))}
-    common = dict(days=a.days, scope=scope, jaccard=a.jaccard, remove_days=a.remove_days,
+    common = dict(days=a.days, scope=scope, jaccard=a.jaccard,
                   weights=weights, with_synthetic=a.with_synthetic, projects=projects)
     if a.apply:
         report = tool_usage_decisions(events, inventory, signals, state, light=False, **common)

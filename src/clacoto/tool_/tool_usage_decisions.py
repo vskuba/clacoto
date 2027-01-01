@@ -1,14 +1,14 @@
 """
-Tool decisions: one report that weighs every signal together — what to create, reword, fix, retire.
+Tool decisions: one report that weighs every signal together — what to create, reword or fix.
 
 The retrospective and `cct usage` are one system here. The weak-search clusters
-(`tool_usage_weak`), the run journal's crashes, the inventory's untouched tools, the
+(`tool_usage_weak`), the run journal's crashes, the inventory's shown-but-never-run tools, the
 signals contributed by other plugins (`usage_signals` extension hook) and the search-memory
 outcomes (`tool_usage_memory`) are folded into a single ranked list of **decisions**, each
 with a stable id, a weight, evidence grouped by source, the nearest existing tools and —
 for a new tool — a suggested name and place.
 
-Four kinds, each a different remedy:
+Three kinds, each a different remedy:
 
 * `create` — a weak-search cluster with no same-project target, a contributed signal
   (`searched_not_found`, or a reusable `hand_written`; `hook_block` / `suggestion` only add
@@ -33,11 +33,6 @@ Four kinds, each a different remedy:
   of the need;
 * `fix` — a tool that crashes (code 70, a signal, or a code its docstring declares a crash):
   counts, distinct days, the last error line when a contributed signal carries it;
-* `remove_merge` — a tool never shown and never run over a long window (default 60 days);
-  a tool younger than the window (its first git commit date, or the file mtime when
-  untracked) is not a candidate until it is older than `remove_days` — "never" needs a
-  window longer than the tool's own life:
-  low priority, only listed.
 
 The weight is a configurable formula over occurrences, distinct sessions, distinct
 projects, recency and the minutes lost to contributed `time_sink`s. Decisions are settled
@@ -68,7 +63,7 @@ records (bench probes, DSH card searches — `tool_usage_event_live`) are not ev
     python3 -m tool_.tool_usage --decide <id> accept|reject|later|done [--note …]
     python3 -m tool_.tool_usage --pending
 
-Search: tool decisions; create improve fix remove; missing tool candidates; usage signals; retrospective tool report.
+Search: tool decisions; create improve fix; missing tool candidates; usage signals; retrospective tool report.
 Documentation: tool_usage
 """
 import ast
@@ -77,7 +72,6 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import time
 from collections import Counter
 from pathlib import Path
@@ -106,9 +100,10 @@ TOOL_USAGE_SIGNALS_VERSION = 1
 TOOL_USAGE_DECISION_CREATE = 'create'
 TOOL_USAGE_DECISION_IMPROVE = 'improve_description'
 TOOL_USAGE_DECISION_FIX = 'fix'
-TOOL_USAGE_DECISION_REMOVE = 'remove_merge'
-# A tool never shown and never run over this many days is a retire candidate (low priority).
-TOOL_USAGE_DECISIONS_REMOVE_DAYS = 60
+# The kinds the engine still makes; stored rows of a kind it no longer makes are kept in the
+# store and shown nowhere (see `_is_current_kind`).
+TOOL_USAGE_DECISION_KINDS = (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE,
+                             TOOL_USAGE_DECISION_FIX)
 # A `later` decision resurfaces after this many days…
 TOOL_USAGE_DECISIONS_LATER_DAYS = 7
 # …or as soon as its weight grows to this multiple of the weight at the deferral.
@@ -133,7 +128,7 @@ _ANSWER_FIELDS = ('kind', 'key', 'title', 'query', 'weight', 'occurrences', 'ses
 TOOL_USAGE_SIGNALS_HOOK = 'usage_signals'
 # The signal kinds a plugin may contribute; `time_sink` carries `minutes`, the rest an intent.
 TOOL_USAGE_SIGNAL_KINDS = ('searched_not_found', 'hand_written', 'hook_block', 'time_sink', 'suggestion')
-# Kinds that count toward the cheap "new decisions" pending line (remove is only listed).
+# Kinds that count toward the cheap "new decisions" pending line.
 TOOL_USAGE_DECISIONS_PENDING_KINDS = (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE,
                                       TOOL_USAGE_DECISION_FIX)
 # How many nearest tools to attach, and how many decisions the default short list shows.
@@ -145,8 +140,7 @@ TOOL_USAGE_DECISIONS_TOP = 5
 TOOL_USAGE_DECISIONS_JACCARD = 0.6
 # "Never run" is a claim about the tracking window: with fewer distinct days the journal covers
 # than this it is too young to prove absence — a migration split the history and one busy day
-# proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot). The check
-# guards both absence claims: shown-not-run (improve) and never-shown-never-run (remove).
+# proves nothing (a tool shown once and not yet run is not a decision, it is a snapshot).
 TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS = 3
 # ── Noise filters (derived from the live journal, see docs/guide/project_usage.md §6) ──
 # A create/improve query must fold to at least this many concept tokens to be a real intent.
@@ -174,8 +168,8 @@ TOOL_USAGE_DECISIONS_SIBLING_RATIO = 1.0
 # is a decision. (The live store: 1335 signals → 1253 one-shot creates with no check; the same
 # store with the rule gives 27 repeated intents — §9.2 of the tool-loop recon.)
 TOOL_USAGE_DECISIONS_SIGNAL_INTENTS_MIN = 2
-# Modules that are not tools to be searched or run: a bench / test / fixture is never a remove
-# candidate (and never a shown-but-never-run improve). Matched on the underscore words of the
+# Modules that are not tools to be searched or run: a bench / test / fixture is never a
+# shown-but-never-run improve. Matched on the underscore words of the
 # module's short name (so `latest_news` is not mistaken for a `test_` module).
 TOOL_USAGE_DECISIONS_NON_TOOL_WORDS = frozenset({'bench', 'test', 'tests', 'fixture', 'fixtures'})
 # Action verbs (docs/rule/code.md §2.1): a file name carries only objects, so a suggested name
@@ -311,9 +305,9 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
     out, seen = [], set()
     owner = Path(root).resolve() if root and Path(root).is_dir() else None
     for base in bases:
-        # Absence claims ("never shown, never run") belong to the project's OWN floors: the
+        # Absence claims (shown but never run) belong to the project's OWN floors: the
         # shared layer's default floor rides in every report for the topic check and the
-        # accepted-name check, but a CONSUMER project must not retire the layer — while a report
+        # accepted-name check, but a CONSUMER project must not judge the layer — while a report
         # OF the layer (its checkout is the root) owns it outright. Extension floors are the
         # machine's installed tools: their claims stand wherever they are indexed.
         floor = Path(base['base']).resolve() if base.get('base') else None
@@ -342,7 +336,7 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
 
 def tool_usage_decisions(events: list, inventory: list | None = None, signals: list | None = None,
                          state: dict | None = None, now: float | None = None,
-                         jaccard: float | None = None, remove_days: int = TOOL_USAGE_DECISIONS_REMOVE_DAYS,
+                         jaccard: float | None = None,
                          days: int = 0, scope: str = 'project', weights: dict | None = None,
                          search=None, light: bool = False, with_synthetic: bool = False,
                          projects: set | None = None) -> dict:
@@ -351,14 +345,12 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     Args:
         events: journal events (`tool_usage_load`), all kinds.
         inventory: `[{'module', 'summary'}]` — the project's tools; without it the
-            shown-not-run and retire decisions are skipped (no listing to judge).
+            shown-not-run decisions are skipped (no listing to judge).
         signals: contributed signals (`tool_usage_decisions_signals`); empty — journal only.
         state: the settled-decisions state (`tool_usage_decisions_state_load`); empty — all new.
         now: unix time the recency is measured against; empty — the current time.
         jaccard: the weak-cluster grouping threshold; empty — the default.
-        remove_days: the never-shown-never-run window for a retire candidate.
-        days: the window the events were loaded for (0 — all time); a retire candidate needs
-            `days == 0` or `days >= remove_days` (a shorter window cannot prove "never").
+        days: the window the events were loaded for (0 — all time).
         scope: `'project'` or `'all-projects'` — metadata for the contract.
         weights: overrides for the weight formula knobs (`half_life`, `project_bonus`,
             `minutes_weight`).
@@ -377,7 +369,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
             check (inventory) still judges every new candidate.
 
     Returns:
-        dict: the versioned report `{version, generated, days, scope, jaccard, remove_days,
+        dict: the versioned report `{version, generated, days, scope, jaccard,
         weights, archive_days, finds, counts, decisions, ready_to_close, settled, archived,
         rejected}`.
         `decisions` — active rows
@@ -444,7 +436,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                    meaning=not light, own=wanted)
     decisions.extend(_crash_decisions(events, signals, now, weights, inventory, short_map))
     if inventory:
-        decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now,
+        decisions.extend(_idle_decisions(events, inventory, by_key, now,
                                          weights, short_map))
     decisions.extend(_memory_decisions(now, weights, light, inventory))
     decisions.extend(_chain_decisions(events, now, weights, {d['id'] for d in decisions}))
@@ -454,8 +446,6 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     for decision in decisions:
         if decision.get('status') != 'new':
             continue
-        if decision['kind'] == TOOL_USAGE_DECISION_REMOVE:
-            continue            # a retire date is not fresh evidence: the row stays listed as before
         last_t = float(decision.get('last_t') or 0)
         if last_t and now - last_t >= archive_days * 86400:
             decision['status'] = 'archived'
@@ -483,11 +473,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     _improve_reasons(decisions, events, short_map, inventory)
     for decision in decisions:
         decision['project_names'] = _decision_project_names(decision)
-    def _rank_stamp(decision: dict) -> float:
-        # A retire row is dated the day it became a candidate; its place keeps the build stamp
-        # so the order of the rows does not move when that date changes.
-        return now if decision['kind'] == TOOL_USAGE_DECISION_REMOVE else decision['last_t']
-    rank = lambda d: (-d['weight'], _kind_order(d['kind']), -_rank_stamp(d), d['key'])  # noqa: E731
+    rank = lambda d: (-d['weight'], _kind_order(d['kind']), -float(d.get('last_t') or 0), d['key'])  # noqa: E731
     decisions += _answered_rows(state, decisions, projects if scope == 'project' else None)
     active = sorted((d for d in decisions if d['status'] == 'new'), key=rank)
     ready = sorted((d for d in decisions if d['status'] == 'ready_to_close'), key=rank)
@@ -517,7 +503,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
     return {'version': TOOL_USAGE_DECISIONS_VERSION, 'generated': int(now),
             'days': days or _days_span(events),
             'scope': scope, 'jaccard': threshold,
-            'remove_days': remove_days, 'weights': weights,
+            'weights': weights,
             'archive_days': archive_days,
             'later_days': tool_usage_decisions_answer_later_days(),
             'later_growth': TOOL_USAGE_DECISIONS_LATER_GROWTH,
@@ -597,6 +583,8 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
         for row in report.get(key) or []:
             if not isinstance(row, dict) or row.get('id') in seen:
                 continue
+            if row.get('kind') is not None and not _is_current_kind(row.get('kind')):
+                continue            # a stored row of a kind the engine no longer makes
             seen.add(row.get('id'))
             rows.append(copy.deepcopy(row))
     entries = dict(state or {})
@@ -625,7 +613,8 @@ def tool_usage_decisions_reconcile(report: dict, state: dict | None = None,
     active = sorted((d for d in rows if d.get('status') == 'new'), key=rank)
     ready = sorted((d for d in rows if d.get('status') == 'ready_to_close'), key=rank)
     settled = sorted((d for d in rows if d.get('status') in ('accepted', 'done')), key=rank)
-    archived = list(report.get('archived') or [])
+    archived = [d for d in (report.get('archived') or [])
+                if not isinstance(d, dict) or d.get('kind') is None or _is_current_kind(d.get('kind'))]
     rejected = sorted((d for d in rows if d.get('status') == 'rejected'), key=rank)
     counts = _report_counts(active, ready, settled, archived,
                             found=int((report.get('counts') or {}).get('found') or 0))
@@ -901,7 +890,7 @@ def tool_usage_decisions_format(report: dict, top: int | None = None) -> str:
     counts = report.get('counts', {})
     head = (f"Tool decisions: {counts.get('active', len(decisions))} active "
             f"(create {counts.get('create', 0)}, improve {counts.get('improve_description', 0)}, "
-            f"fix {counts.get('fix', 0)}, remove {counts.get('remove_merge', 0)}); "
+            f"fix {counts.get('fix', 0)}); "
             f"{counts.get('new', 0)} new")
     if counts.get('ready_to_close'):
         head += f"; {counts['ready_to_close']} ready to close"
@@ -1309,7 +1298,12 @@ def _project_name(label: str) -> str:
 
 def _kind_order(kind: str) -> int:
     return {TOOL_USAGE_DECISION_CREATE: 0, TOOL_USAGE_DECISION_IMPROVE: 1,
-            TOOL_USAGE_DECISION_FIX: 2, TOOL_USAGE_DECISION_REMOVE: 3}.get(kind, 9)
+            TOOL_USAGE_DECISION_FIX: 2}.get(kind, 9)
+
+
+def _is_current_kind(kind) -> bool:
+    """Whether the engine still makes a kind: stored rows of a gone kind show nowhere."""
+    return kind in TOOL_USAGE_DECISION_KINDS
 
 
 def _decision_id(kind: str, key: str) -> str:
@@ -2224,158 +2218,17 @@ def _crash_decisions(events: list, signals: list, now: float, weights: dict,
     return out
 
 
-def _tool_first_commit_t(file: Path) -> float | None:
-    """The commit time that first added the file (renames followed); None — untracked or no git there."""
-    try:
-        out = subprocess.run(['git', 'log', '--follow', '--format=%ct', '--', str(file)],
-                             capture_output=True, text=True, timeout=10, cwd=str(file.parent))
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if out.returncode != 0 or not out.stdout.strip():
-        return None
-    try:
-        return float(out.stdout.strip().splitlines()[-1])
-    except ValueError:
-        return None
-
-
-_GIT_ADD_MARK = '__CLACOTO_FIRST_ADD__'
-
-
-def _git_toplevel_dir(file: Path) -> Path | None:
-    """The nearest directory above a file that owns a `.git` entry, or None."""
-    for parent in file.parents:
-        if (parent / '.git').exists():
-            return parent
-    return None
-
-
-def _tool_first_commit_many(files: list[Path]) -> dict[Path, float | None]:
-    """First-add commit times for many files, one history walk per repository.
-
-    The per-file `git log --follow` calls are the slow part of an inventory-wide report: a
-    layer with hundreds of tools paid hundreds of subprocesses on every fresh worker. One
-    reverse history walk per repository rebuilds the rename chains from its `--name-status`
-    rows, so a file moved several times still answers with the commit that first added its
-    oldest name. A path not tracked in the repository stays None for the caller's mtime.
-    """
-    out: dict[Path, float | None] = {file: None for file in files}
-    groups: dict[Path, list[tuple[Path, str]]] = {}
-    for file in files:
-        root = _git_toplevel_dir(file)
-        if root is None:
-            continue
-        try:
-            rel = file.relative_to(root).as_posix()
-        except ValueError:
-            continue
-        groups.setdefault(root, []).append((file, rel))
-    for root, items in groups.items():
-        try:
-            got = subprocess.run(
-                ['git', '-C', str(root), 'log', '--reverse',
-                 '--format=' + _GIT_ADD_MARK + '%ct', '--name-status', '-M', '--no-merges'],
-                capture_output=True, text=True, timeout=120)
-        except (OSError, subprocess.SubprocessError):
-            continue
-        if got.returncode != 0:
-            continue
-        first: dict[str, float] = {}
-        current = None
-        for line in got.stdout.splitlines():
-            if line.startswith(_GIT_ADD_MARK):
-                try:
-                    current = float(line[len(_GIT_ADD_MARK):])
-                except ValueError:
-                    current = None
-                continue
-            if current is None or '	' not in line:
-                continue
-            parts = line.split('	')
-            status = parts[0]
-            if status.startswith('A') and len(parts) >= 2:
-                first.setdefault(parts[1], current)
-            elif status.startswith('R') and len(parts) >= 3:
-                old, new = parts[1], parts[2]
-                first.setdefault(new, first.get(old, current))
-        for file, rel in items:
-            out[file] = first.get(rel)
-    return out
-
-
-_START_CACHE: dict = {}
-
-
-def _tool_ages_prefill(paths: list[str]) -> None:
-    """Fill the start-time cache for an inventory in batched git queries instead of one per file."""
-    files = [(path, Path(path)) for path in paths if path and path not in _START_CACHE
-             and Path(path).is_file()]
-    if not files:
-        return
-    firsts = _tool_first_commit_many([file for _, file in files])
-    for path, file in files:
-        if path in _START_CACHE:
-            continue
-        first = firsts.get(file)
-        if first is None:
-            try:
-                first = file.stat().st_mtime
-            except OSError:
-                _START_CACHE[path] = None
-                continue
-        _START_CACHE[path] = float(first)
-
-
-def _tool_age_start_t(path: str) -> float | None:
-    """The moment the tool file appeared: its first git commit date, or the file mtime when
-    untracked or git is not there. None — the start cannot be told (no path, no file).
-
-    Memoized per path for the life of the process: a large inventory (the shared layer answers
-    every report that indexes it) means one `git log` per module otherwise, and a retire scan
-    is not worth minutes of subprocesses per run. The stamp is absolute, not an age, so two
-    reports built an hour apart agree on the same tool's candidate date.
-    """
-    if not path:
-        return None
-    if path in _START_CACHE:
-        return _START_CACHE[path]
-    file = Path(path)
-    if not file.is_file():
-        _START_CACHE[path] = None
-        return None
-    first = _tool_first_commit_t(file)
-    if first is None:
-        try:
-            first = file.stat().st_mtime
-        except OSError:
-            _START_CACHE[path] = None
-            return None
-    _START_CACHE[path] = float(first)
-    return _START_CACHE[path]
-
-
-def _tool_age_days(path: str, now: float) -> float | None:
-    """How old the tool file is in days: its first git commit date, or the file mtime when
-    untracked or git is not there. None — the age cannot be told (no path, no file)."""
-    start = _tool_age_start_t(path)
-    if start is None:
-        return None
-    return max((now - start) / 86400.0, 0.0)
-
-
-def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remove_days: int,
+def _idle_decisions(events: list, inventory: list, by_key: dict,
                     now: float, weights: dict, short_map: dict | None = None) -> list:
-    """IMPROVE for shown-not-run tools, REMOVE for never-shown-never-run over the long window.
+    """IMPROVE for shown-not-run tools.
 
-    Both are absence claims: they need a tracking window of at least
-    `TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS` distinct days the journal covers — a journal that covers
-    only a day or two cannot prove a tool was never run (a migration split the history; the counts
-    below are normalized so one tool's runs and shows join as one tool). An empty journal has no
-    window to judge and the inventory alone decides (a remove candidate over `remove_days`).
+    An absence claim needs a tracking window of at least
+    `TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS` distinct days the journal covers — a journal that
+    covers only a day or two cannot prove a tool was never run (a migration split the
+    history; the counts below are normalized so one tool's runs and shows join as one tool).
 
-    IMPROVE counts only the searches that offered the tool FIRST: lower in the list it is company
-    of a better answer, and passing it by says nothing about its description. REMOVE still asks
-    for a tool no search showed at any place."""
+    IMPROVE counts only the searches that offered the tool FIRST: lower in the list it is
+    company of a better answer, and passing it by says nothing about its description."""
     if events and _days_span(events) < TOOL_USAGE_DECISIONS_IDLE_MIN_DAYS:
         return []
     runs, shown = Counter(), Counter()
@@ -2394,7 +2247,6 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
     from clacoto_tools.config_.config_retro import config_retro_matured_improve
 
     from clacoto.tool_.tool_usage_weak import _weak_queries
-    _tool_ages_prefill([str(tool.get('path') or '') for tool in inventory])
     out = []
     for tool in inventory:
         if tool.get('project_owned') is False:
@@ -2404,7 +2256,7 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
         if runs[key]:
             continue
         if _is_non_tool_module(module):
-            continue                                 # a bench / test / fixture is not a tool to retire
+            continue                                 # a bench / test / fixture is not a tool to judge
         if shown[key]:
             rows = first_events.get(key, [])
             if not rows or key in reword_hits:
@@ -2437,24 +2289,6 @@ def _idle_decisions(events: list, inventory: list, by_key: dict, days: int, remo
             if not config_retro_matured_improve(decision):
                 continue
             out.append(decision)
-        elif days == 0 or days >= remove_days:
-            path = str(tool.get('path') or '')
-            age = _tool_age_days(path, now)
-            if age is not None and age < remove_days:
-                continue                             # younger than the window — "never" is not proved yet
-            start = _tool_age_start_t(path)
-            candidate_t = start + remove_days * 86400 if start is not None else now
-            out.append({'id': _decision_id(TOOL_USAGE_DECISION_REMOVE, module),
-                        'kind': TOOL_USAGE_DECISION_REMOVE, 'key': module,
-                        'title': f'{module} never shown, never run', 'query': tool.get('summary', module),
-                        'status': 'new', 'occurrences': 0, 'sessions': 0, 'projects': 0, 'days': 0,
-                        'first_t': candidate_t, 'last_t': candidate_t,
-                        'first': _day(candidate_t), 'last': _day(candidate_t),
-                        'minutes': 0.0, 'weight': 0.0,
-                        'evidence': {'inventory': [{'module': module, 'summary': tool.get('summary', ''),
-                                                    'window_days': days or remove_days,
-                                                    'age_days': round(age) if age is not None else None}]},
-                        'nearest': [], 'suggest': {}})
     return out
 
 
@@ -3124,6 +2958,7 @@ def _answered_rows(state: dict | None, decisions: list, projects: set | None) ->
         saved = entry.get('row') if isinstance(entry, dict) else None
         action = entry.get('action') if isinstance(entry, dict) else ''
         if (not isinstance(saved, dict) or action not in ('accept', 'done', 'reject')
+                or not _is_current_kind(saved.get('kind'))
                 or known & {did, *(saved.get('members') or [])}):
             continue
         if projects is not None and not set(saved.get('project_names') or []) & set(projects):
@@ -3154,8 +2989,6 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
     intent_key = decision.get('intent_key') or key
     if decision.get('chain_id'):
         return None                              # a chain answered once does not return
-    if kind == TOOL_USAGE_DECISION_REMOVE:
-        return None                              # an absence claim has no journal evidence to refresh
     if kind == TOOL_USAGE_DECISION_FIX:
         crash_codes = _declarations(key, inventory)['crash']
         rows = [e for e in events if e.get('kind') == 'run' and e.get('t', 0) > settle
@@ -3302,7 +3135,7 @@ def _report_counts(active: list, ready: list, settled: list, archived: list,
     # the card-signal reach share read this without re-walking every row on the client).
     counts['by_source'] = {
         key: sum(1 for d in active if key in ((d.get('evidence') or {})))
-        for key in ('search_journal', 'contributed', 'run_journal', 'inventory', 'memory')}
+        for key in ('search_journal', 'contributed', 'run_journal', 'memory')}
     return counts
 
 
@@ -3318,13 +3151,12 @@ def _counts(decisions: list) -> dict:
     return {'create': counts[TOOL_USAGE_DECISION_CREATE],
             'improve_description': counts[TOOL_USAGE_DECISION_IMPROVE],
             'improve_reasons': reasons(improve),
-            'fix': counts[TOOL_USAGE_DECISION_FIX], 'remove_merge': counts[TOOL_USAGE_DECISION_REMOVE],
+            'fix': counts[TOOL_USAGE_DECISION_FIX],
             'active': len(decisions), 'new': pending,
             'new_create': new[TOOL_USAGE_DECISION_CREATE],
             'new_improve_description': new[TOOL_USAGE_DECISION_IMPROVE],
             'new_improve_reasons': reasons(improve_new),
-            'new_fix': new[TOOL_USAGE_DECISION_FIX],
-            'new_remove_merge': new[TOOL_USAGE_DECISION_REMOVE]}
+            'new_fix': new[TOOL_USAGE_DECISION_FIX]}
 
 
 def _signal_normalize(record) -> dict | None:
@@ -3397,8 +3229,6 @@ def _evidence_lines(decision: dict) -> list:
                 err = f", last error: {item['last_error']}" if item.get('last_error') else ''
                 lines.append(f"run: {item['crashes']} crashes on {item['days']} days, "
                              f"rc {item['rc']}, last {item['last']}{err}")
-            elif source == 'inventory':
-                lines.append(f"inventory: never shown/run in {item['window_days']} days")
             elif source == 'contributed':
                 who = item.get('card') or item.get('session') or '?'
                 minutes = f", {item['minutes']} min lost" if item.get('minutes') else ''
