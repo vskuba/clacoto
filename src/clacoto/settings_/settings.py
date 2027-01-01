@@ -146,6 +146,18 @@ SETTINGS = (
                        'does not come back while the answer is remembered; after that it is forgotten.',
                   tab='retro', group='creation', order=127,
                   owner='tool_/tool_loop_answer.py'),
+    ConfigSetting(key='badges.new_days', label='New for days',
+                  kind='int', default=7, bounds=(1, 365), unit='days',
+                  help='How many calendar days, the first one among them, a new tool or a saved '
+                       'recipe carries the badge new on the dashboard.',
+                  tab='retro', group='unused', order=128,
+                  owner='tool_/tool_stats_changes.py'),
+    ConfigSetting(key='badges.improved_days', label='Improved for days',
+                  kind='int', default=7, bounds=(1, 365), unit='days',
+                  help='How many calendar days, the first one among them, a changed tool carries '
+                       'the badge improved on the dashboard.',
+                  tab='retro', group='unused', order=129,
+                  owner='tool_/tool_stats_changes.py'),
     ConfigSetting(key='unused.recipe_days', label='Recipe is unused after days',
                   kind='int', default=30, bounds=(1, 3650), unit='days',
                   help='A saved recipe that did not run for this many days '

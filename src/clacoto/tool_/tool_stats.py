@@ -95,6 +95,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_EXTERNAL_BUCKET, TOOL_STAT
                                            tool_stats_base_is_hour_key, tool_stats_base_previous_keys,
                                            tool_stats_base_recent_rows, tool_stats_base_window,
                                            tool_stats_base_windows, tool_stats_base_project_key)
+from clacoto.tool_.tool_stats_changes import tool_stats_changes_badge_days
 from clacoto.tool_.tool_unused import tool_unused_days
 from clacoto.tool_.tool_usage import (TOOL_USAGE_LAYER_PREFIX, TOOL_USAGE_SERVICE_PREFIXES,
                                       tool_usage_journal_event_actor, tool_usage_event_live,
@@ -120,7 +121,7 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 62  # 62: a memory row carries `written` (when its file was last written), an executed chain that was saved names its recipe in `saved`, `meta.unused_days` the days after which a thing is unused; 61: Search and Tools count the subagents' work apart from the agent's (`by` on searchlog/misses/ranking rows, `finds_subagent`, `outcome_*_subagent`, `runs_subagent` and `tools_subagent` beside the totals); 60: a crash of a tool's meta carries its exit code `rc`; 59: a search is in one of three groups, `outcome_used`, `outcome_offered`, `outcome_none`, instead of five; 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
+TOOL_STATS_MODEL_VERSION = 62  # 62: a memory row carries `written` (when its file was last written), an executed chain that was saved names its recipe in `saved`, `meta.unused_days` the days after which a thing is unused, `meta.badge_days` the days it is new or improved; 61: Search and Tools count the subagents' work apart from the agent's (`by` on searchlog/misses/ranking rows, `finds_subagent`, `outcome_*_subagent`, `runs_subagent` and `tools_subagent` beside the totals); 60: a crash of a tool's meta carries its exit code `rc`; 59: a search is in one of three groups, `outcome_used`, `outcome_offered`, `outcome_none`, instead of five; 58: a tool's meta carries `crashes` — the newest 50 failure runs with their error text, `project` and `sec`; 57: a tool row carries `changed: {kind, at}` from the lifetime dates ledger, and the window's `added` never comes from a shallow git boundary; 56: a `hook_agent_texts` row carries `prompt` (the constant text of the state, gaps as <snake_case>, '' when unknown); 55: a search row carries `offered` (the tools shown to the agent with their percents); 54: a tool's origin may be `package` (`package_runs`), a run nobody owns is left out; 53: the hooks items carry `hook_agent_texts` (what every hook tells the agent); 52: registry rows carry `does`/`widget_on` and `hook_looks` gains common samples; 51: `hook_looks` rows carry `off_text`; 50: the hooks items carry `hook_widgets` (the shown prints) and `hook_looks` (the approved samples); 49: meta.jobs carries the declared flag; 48: meta.jobs has the full fresh job card and meta.tokens the token list; 47: meta.jobs, 46: meta.plugins,
                                #     checked moment and service/timer states;
                                # 45: a never-shown retire decision is dated when it became a candidate, not now;
                                #     the old `gate*` keys are gone
@@ -867,6 +868,7 @@ def tool_stats_model(days: int = TOOL_STATS_WINDOW_DAYS, project: str = '', root
             'generated': now,
             'generated_text': datetime.fromtimestamp(now).strftime('%d.%m.%Y %H:%M'),
             'unused_days': tool_unused_days(),
+            'badge_days': tool_stats_changes_badge_days(),
             'window_days': days or len(day_list), 'since': since_ts, 'until': now,
             'interval': interval or _tool_stats_default_interval(data_first, day_list),
             'data_first': data_first,

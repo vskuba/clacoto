@@ -53,7 +53,7 @@ The lifetime record (`changed`):
   survives the rename through history. History is read at most 60 versions deep with one git log
   pass per repository plus a batched blob reader.
 * Item meta gains `changed: {kind: 'new' | 'improved', at: <epoch>, notes: [...]}` (absent when
-  nothing is known): `new` for the seven calendar days after the birth whatever changed since, and
+  nothing is known): `new` for the days of `badges.new_days` after the birth whatever changed since, and
   later when `changed` is absent or not later than `born + 1 day`, else `improved`; `at` is `born`
   of a new tool and `changed` of an improved one. Each note is `{at, commit, subject, body}` for one
   code-change commit (the first nine characters of its hash, the first line and the rest of the
@@ -67,7 +67,7 @@ clone) takes those fields, and `repo`, from the matched full checkout — the sa
 dates come from. A shallow repository never contributes `added`: its boundary commit is not a
 birth. The roster half still adds a never-run tool touched inside the window with `never_run` and
 its origin; the ledger records its dates on every run whether or not it ran. A tool met inside its
-first seven days is marked `listed` in the ledger and keeps a `never_run` row from then on, wherever
+first days is marked `listed` in the ledger and keeps a `never_run` row from then on, wherever
 its copy is installed. A core module without a command of its own joins only by running: an inner part is not a tool.
 A folder met for the first time (most of it unknown at once) gives no births without history.
 
@@ -85,6 +85,7 @@ import subprocess
 import tokenize
 from pathlib import Path
 
+from clacoto_tools.config_.config_setting import config_setting_get
 from clacoto_tools.file_.file_write_atomic import file_write_atomic
 
 # (repo, head, since, until) -> ({path: [(epoch, status)]}, {tracked paths}, shallow); a new HEAD
@@ -106,13 +107,32 @@ TOOL_STATS_CHANGES_NOTES = 5
 # A change within one day of birth still reads as `new` (the tool was being born, not matured).
 TOOL_STATS_CHANGES_NEW_DAY = 86400
 # A tool reads as `new` for this many calendar days, today included, whatever changed in it since.
-TOOL_STATS_CHANGES_NEW_DAYS = 7
+TOOL_STATS_CHANGES_BADGE_DAYS = {'new': 7, 'improved': 7}
+TOOL_STATS_CHANGES_BADGE_DAYS_BOUNDS = (1, 365)
 # A row with both dates null is retried at most this often, so history found later can fill it.
 TOOL_STATS_CHANGES_NULL_RETRY = 86400
 # The fingerprint rule of a ledger row; a row written under an older rule is recomputed once.
 TOOL_STATS_CHANGES_RULE = 5
 # More than this many tools changed text- or import-only in one commit is a mass rewrite.
 TOOL_STATS_CHANGES_MASS_TOOLS = 10
+
+
+def tool_stats_changes_badge_days() -> dict:
+    """How many calendar days a thing carries the badges `{new, improved}` (default 7 each).
+
+    Search: days of the new badge setting, how long a tool is new, improved badge days.
+    """
+    stored = {'new': config_setting_get('badges.new_days'),
+              'improved': config_setting_get('badges.improved_days')}
+    floor, ceiling = TOOL_STATS_CHANGES_BADGE_DAYS_BOUNDS
+    out = {}
+    for kind, default in TOOL_STATS_CHANGES_BADGE_DAYS.items():
+        try:
+            number = int(stored[kind])
+        except (TypeError, ValueError):
+            number = default
+        out[kind] = max(floor, min(ceiling, number))
+    return out
 
 
 def tool_stats_changes_ledger_path(path=None) -> Path:
@@ -236,11 +256,11 @@ def tool_stats_changes_collect(meta_map: dict, since: float, until: float,
 
 
 def _changes_is_new(born, now) -> bool:
-    """Whether a tool born at this moment is still inside its first seven calendar days."""
+    """Whether a tool born at this moment is still inside its first days (`badges.new_days`)."""
     if born is None:
         return False
     age = datetime.date.fromtimestamp(now) - datetime.date.fromtimestamp(born)
-    return age.days < TOOL_STATS_CHANGES_NEW_DAYS
+    return age.days < tool_stats_changes_badge_days()['new']
 
 
 def _changes_mark_listed(ledger: dict, roster_entries: list, now: int) -> bool:
@@ -298,7 +318,7 @@ def _changes_changed_meta(born, changed, notes=None, now=None):
 
     `notes` are the code-change commits behind the dates (newest first, at most five); a row
     without history carries `[]` and nothing else changes. A `new` tool is dated by its birth, and
-    the note of its creating commit says `created`. Inside its first seven days a tool is `new`
+    the note of its creating commit says `created`. Inside its first days a tool is `new`
     whatever changed in it; later a change that came after its first day makes it `improved`.
     """
     born = _changes_epoch(born)
@@ -828,7 +848,6 @@ def _changes_candidate_roots(path: Path, ctx: dict) -> list:
         try:
             from clacoto.tool_.tool_loop_universal import (  # noqa: PLC0415 — optional seam
                 UNIVERSAL_CHECKOUT_SETTING)
-            from clacoto_tools.config_.config_setting import config_setting_get  # noqa: PLC0415
             universal_value = str(config_setting_get(UNIVERSAL_CHECKOUT_SETTING, default='') or '')
             add_working(universal_value)
         except Exception:  # noqa: BLE001 — missing settings never cost history already known

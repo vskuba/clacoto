@@ -20,3 +20,11 @@ def test_a_stored_number_is_kept_inside_the_bounds(monkeypatch, stored, read):
     """A number of the person's own is used; a broken one falls to the default."""
     monkeypatch.setattr('clacoto.tool_.tool_unused.config_setting_get', lambda key: stored)
     assert tool_unused_days()['project'] == read
+
+
+def test_new_and_improved_have_a_number_each(monkeypatch):
+    """Two settings: changing one badge's days leaves the other alone."""
+    from clacoto.tool_ import tool_stats_changes as changes
+    assert changes.tool_stats_changes_badge_days() == {'new': 7, 'improved': 7}
+    monkeypatch.setattr(changes, 'config_setting_get', {'badges.new_days': 14, 'badges.improved_days': 0}.get)
+    assert changes.tool_stats_changes_badge_days() == {'new': 14, 'improved': 1}

@@ -1196,7 +1196,7 @@ def test_universal_setting_children_are_candidate_roots(tmp_path, monkeypatch):
     (claude / 'plugins').mkdir(parents=True)
     (claude / 'plugins' / 'known_marketplaces.json').write_text('{}', encoding='utf-8')
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(claude))
-    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+    monkeypatch.setattr('clacoto.tool_.tool_stats_changes.config_setting_get',
                         lambda *args, **kwargs: str(core))
     monkeypatch.setattr('clacoto.deploy_.deploy_dependent.deploy_dependent_roots', lambda: [])
     monkeypatch.setattr('clacoto.project.project_registry.project_registry_list', lambda: [])

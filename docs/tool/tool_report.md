@@ -118,7 +118,7 @@ the window; absent from a shallow repository, whose boundary is not a birth), `c
 clone) takes those fields and `repo` from the matched full checkout the lifetime dates come from;
 one cached log pass per repository answers every tool of that repository. The lifetime record is
 `changed: {kind, at, notes}` in each tool's item meta, where
-`kind` is `new` for the seven calendar days after the birth and later when `changed` is absent or not
+`kind` is `new` for the calendar days of the setting `badges.new_days` (7) after the birth and later when `changed` is absent or not
 later than `born + 1 day`, else `improved`. A universal or plugin tool met as new
 is listed even before its first run and stays listed (a core module without a command of its own joins by running), and
 `at` is `born` of a new tool and `changed` of an improved one. `notes` are up to five commits behind
@@ -280,9 +280,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          950a5261
+page          793bae91
 tool_stable_test_clock 48b296a7
 tool_stats    95c72fef
-tool_stats_changes 258a12ce
+tool_stats_changes 21cabcae
 tool_stats_tokens 02af7c97
 -->
