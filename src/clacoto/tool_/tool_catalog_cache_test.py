@@ -128,6 +128,26 @@ def test_deleted_file_goes_away(cache_dir, layer):
     assert 'film_cut' not in names
 
 
+def test_folder_time_alone_walks_without_parsing(cache_dir, layer, monkeypatch):
+    """A folder time moved by `__pycache__` alone costs a walk, not a parse: the tools are the same."""
+    before = tool_catalog(layer)
+    parsed = _parse_counter(monkeypatch)
+
+    folder = layer / 'film_'
+    pycache = folder / '__pycache__'
+    pycache.mkdir()
+    (pycache / 'film_scan.cpython-314.pyc').write_bytes(b'bytecode')
+    stat = folder.stat()
+    os.utime(folder, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
+
+    after = tool_catalog(layer)
+    assert parsed == []                         # no file was parsed for a folder time alone
+    assert after == before
+
+    monkeypatch.setenv(tc.TOOL_CATALOG_CACHE_ENV, '0')
+    assert after == tool_catalog(layer)         # and the answer equals a build without cache
+
+
 def test_write_is_atomic(cache_dir, layer):
     """The cache file is only a ready pickle: no temporary stubs lie around after the write."""
     tool_catalog(layer)
@@ -595,6 +615,19 @@ def test_memo_hit_skips_the_disk_slot(layer, memo_box, monkeypatch, tmp_path):
         tool_catalog(layer)                # memo hits: no slot load, no walk, no re-store
     assert len(loads) == 1 and len(walked) == 1
     assert box.is_dir()                    # the slot exists for the next process all the same
+
+
+def _parse_counter(monkeypatch):
+    """Count the files parsed through `ast.parse` during the test."""
+    parsed = []
+    original = tc.ast.parse
+
+    def counted(source, *args, **kwargs):
+        parsed.append(source)
+        return original(source, *args, **kwargs)
+
+    monkeypatch.setattr(tc.ast, 'parse', counted)
+    return parsed
 
 
 def _cache_files(cache_dir):

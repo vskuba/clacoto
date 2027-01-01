@@ -101,9 +101,14 @@ PYTHONPATH=. python3 -m clacoto.tool_.tool_catalog --typos
 The inventory is cached per root under `~/.cache/clacoto/tool_catalog.<root hash>.pickle`; no more
 than `TOOL_CATALOG_CACHE_ROOTS_MAX` (16) root files live in the directory, and a hit touches its file
 so the trim after a write drops the least recently used. The cache holds inventory records and tree
-stamps: folders `mtime_ns`, files `(mtime_ns, size)`. Validity is `stat` only, without a walk: a
-changed file is caught by its stamp, a new or deleted one under a folder by the folder timestamp. A
-stamp gone, moved, a different root or format version rebuilds the inventory. `TOOL_CATALOG_CACHE`
+stamps: folders `mtime_ns`, files `(mtime_ns, size)`, and the records of every file beside its mark.
+Validity is `stat` only, without a walk: a changed file is caught by its stamp, a new or deleted one
+under a folder by the folder timestamp. A stamp gone, moved, a different root or format version
+rebuilds the inventory; a changed root walks only changed and new files, reuses the unchanged records
+from the payload and drops deleted ones (files with no records keep an empty list). A folder time
+alone, such as `__pycache__` appearing beside a tool, therefore costs a walk, not a parse. An old
+or broken payload is a full build, never an error; the environment `missing` marks never enter the
+cache. `TOOL_CATALOG_CACHE`
 sets the file (the root hash is appended to the name, e.g. `path/to/file.pickle.<hash>`), an empty value or `0` turns the cache off,
 `TOOL_CATALOG_CACHE_DIR` moves the directory, and `TOOL_CATALOG_CACHE_ROOTS_MAX` caps the root files.
 A cache fault falls back to the walk. The write is atomic (temp file + `os.replace`); parallel
@@ -215,7 +220,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_catalog_cache_test.py -q
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          67e562cc
+page          4ebc88fb
 tool_catalog  586264af
 tool_collections 178485f6
 tool_find     27fb298e
