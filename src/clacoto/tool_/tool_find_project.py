@@ -721,7 +721,7 @@ class ToolFindProject(ABC):
         The journal project is `CLACOTO_NAME` (written by the `project_tools_main` dispatcher), and
         without it — the entry name: for an old `bin/<name>` the label stayed `<name>`.
         """
-        from clacoto.tool_.tool_find import tool_find_confidence
+        from clacoto.tool_.tool_find import _closest_choices, _offered_choices, tool_find_confidence
         from clacoto.tool_.tool_usage import (TOOL_USAGE_HITS, TOOL_USAGE_PROJECT_ENV,
                                       tool_usage_key, tool_usage_log)
         keys = list(dict.fromkeys(key for key in (tool_usage_key(hit) for hit in hits) if key))[:TOOL_USAGE_HITS]
@@ -740,7 +740,8 @@ class ToolFindProject(ABC):
                        or os.path.basename(self.entry().split()[0]), query=query,
                        hits=keys, n=len(hits), best=round(best, 2),
                        weak=verdict != 'confident', verdict=verdict,
-                       top_weight=round(top, 2), **extra)
+                       top_weight=round(top, 2), offered=_offered_choices(query, hits, verdict),
+                       closest=_closest_choices(hits, verdict), **extra)
 
     def _halves(self, query: str, cap: int) -> tuple[list[dict], list[dict], Exception | None]:
         """The two halves of the output: the project's own (`local()`) and the shared layer's — both scored.

@@ -869,7 +869,7 @@ def _log(result: dict) -> None:
     ⚠ Without this the chain is invisible to the journal: `tool_find` writes the event only from its
     own CLI, and here it is called as a function. The write never throws.
     """
-    from clacoto.tool_.tool_find import _offered_choices, tool_find_confidence, tool_find_query_groups
+    from clacoto.tool_.tool_find import _closest_choices, _offered_choices, tool_find_confidence, tool_find_query_groups
     from clacoto.tool_.tool_usage import TOOL_USAGE_HITS, tool_usage_func_key, tool_usage_key, tool_usage_log
     for step in result['steps']:
         if step.get('agent'):
@@ -889,6 +889,7 @@ def _log(result: dict) -> None:
                        top_weight=round(top, 2), repo=Path.cwd().name,
                        shown=[s for s in shown if s],
                        offered=_offered_choices(step['text'], found, verdict),
+                       closest=_closest_choices(found, verdict),
                        chain_id=str(result.get('chain_id') or ''),
                        step_index=int(step.get('index') or 0), step=str(step.get('text') or ''),
                        split_by=str(result.get('split_by') or ''))

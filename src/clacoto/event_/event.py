@@ -45,6 +45,7 @@ EVENTS = [
             EventField('cwd', 'str'),
             EventField('shown', 'list'),
             EventField('offered', 'list'),
+            EventField('closest', 'list'),
             EventField('chain_id', 'str'),
             EventField('step_index', 'int'),
             EventField('step', 'str'),

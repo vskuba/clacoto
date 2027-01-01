@@ -1359,10 +1359,12 @@ def _offered_look(event: dict, short_map: dict | None) -> list:
     """The tools a search showed, up to three, each once, with a percent when the row carries one.
 
     A new find row stores `offered` as `[tool, percent]` pairs in the order shown; an old row has
-    no such field, so the names come from `hits` and the percent stays null (never guessed).
+    no such field, so the names come from `hits`: the best hit has the percent
+    of the search itself when it was written, the others none (never guessed).
+    A search that found nothing offered nothing: its nearest tools stand in `closest`, as the same pairs.
     """
     rows, seen = [], set()
-    raw = event.get('offered') if isinstance(event, dict) else None
+    raw = (event.get('offered') or event.get('closest')) if isinstance(event, dict) else None
     if isinstance(raw, (list, tuple)):
         for one in raw:
             tool, percent = '', None
@@ -1392,7 +1394,9 @@ def _offered_look(event: dict, short_map: dict | None) -> list:
         if not tool or key in seen:
             continue
         seen.add(key)
-        rows.append({'tool': tool, 'name': _short_tool_name(tool), 'percent': None})
+        sure = event.get('confidence') if not rows else None   # the search's own percent is the best hit's
+        rows.append({'tool': tool, 'name': _short_tool_name(tool),
+                     'percent': round(float(sure), 1) if isinstance(sure, (int, float)) else None})
         if len(rows) >= 3:
             break
     return rows

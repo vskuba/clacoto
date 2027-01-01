@@ -77,6 +77,19 @@ def test_journal_label_prefers_project_name(monkeypatch):
     assert logged[1][1] == 'proj'          # the old way: the basename of `bin/proj find`
 
 
+def test_a_search_that_found_nothing_writes_its_nearest_tools_with_percents(monkeypatch):
+    """Nothing was offered, so `offered` is empty; `closest` names the nearest tools, each with its percent."""
+    import clacoto.tool_.tool_usage as usage
+    logged = []
+    monkeypatch.setattr(usage, 'tool_usage_log', lambda *a, **k: logged.append(k))
+    far = [{'kind': 'tool', 'name': name, 'module': name, 'weight': 1.0, 'coverage': 0.1, 'confidence': percent,
+            'perfect_weight': 10.0} for name, percent in (('docx_.docx_toc', 21.42), ('web_.web_probe', 9.0))]
+    _Finder([])._log('write css for a page table', far)
+
+    assert logged[0]['verdict'] == 'none' and logged[0]['offered'] == []
+    assert [percent for _tool, percent in logged[0]['closest']] == [21.4, 9.0]
+
+
 def test_defaults_are_empty_and_limit_is_shared_one():
     """`docs()` and `local()` are empty by default, the base's `limit` is shared with `tool_find`."""
     finder = _Finder([])

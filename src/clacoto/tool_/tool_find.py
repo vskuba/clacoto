@@ -1133,7 +1133,8 @@ def _offered_choices(query: str, found: list[dict], verdict: str = '') -> list:
 
     The show journal carries the same `shown` plan; writing the compact `[tool, percent]` pairs on
     the usage find row lets the decisions report answer "what was offered and did it run" without
-    joining two journals. A row without confidence carries `None` in the second place.
+    joining two journals. A row without confidence carries `None` in the second place. A search that
+    found nothing offers nothing: its nearest tools are `_closest_choices`.
     """
     try:
         from clacoto.tool_.tool_find_choices import tool_find_choices_limits, tool_find_choices_plan
@@ -1142,8 +1143,28 @@ def _offered_choices(query: str, found: list[dict], verdict: str = '') -> list:
                                       k=count, margin=margin)
     except Exception:                                  # noqa: BLE001 — a log field must never stall a search
         return []
+    return _choice_pairs(plan.get('shown') or [])
+
+
+def _closest_choices(found: list[dict], verdict: str = '') -> list:
+    """The nearest tools of a search that found nothing, as `[tool, percent]`; [] for any other verdict.
+
+    They were not offered to the agent, so they have a field of their own beside `offered`.
+    """
+    if verdict != 'none':
+        return []
+    from clacoto.tool_.tool_find_choices import tool_find_choices_plan
+    rows = [row for row in found or [] if isinstance(row, dict)]
+    try:
+        return _choice_pairs(tool_find_choices_plan('', rows, verdict='weak', k=len(rows) or 1)['choices'])
+    except Exception:                                  # noqa: BLE001 — a log field must never stall a search
+        return []
+
+
+def _choice_pairs(choices: list) -> list:
+    """Up to three choices as `[tool, percent]`, each tool once, in the order given."""
     out, seen = [], set()
-    for one in plan.get('shown') or []:
+    for one in choices:
         tool = str(one.get('tool') or one.get('name') or '')
         if not tool or tool in seen:
             continue
@@ -1184,7 +1205,8 @@ def _log(query: str, found: list[dict], verdict: str = '', confidence=None,
     tool_usage_log('find', 'tool_find', query=query, hits=keys, n=len(found),
                    best=round(best, 2), weak=verdict != 'confident', verdict=verdict,
                    confidence=confidence, top_weight=round(top, 2), repo=Path.cwd().name,
-                   offered=_offered_choices(query, found, verdict), **extra)
+                   offered=_offered_choices(query, found, verdict),
+                   closest=_closest_choices(found, verdict), **extra)
 
 
 def _steps_answer(query: str, roots, tests: bool, sem: bool = False, items=None) -> str | None:

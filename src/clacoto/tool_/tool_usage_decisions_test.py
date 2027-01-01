@@ -1070,6 +1070,21 @@ def test_search_looks_offer_percent_names_and_outcome_from_find_row():
     assert older['outcome'][0]['kind'] == 'used'
 
 
+def test_a_search_that_found_nothing_shows_its_nearest_tools_with_percents():
+    """Nothing was offered, so the nearest tools stand in the details, each with its own percent."""
+    events = [_find(NOW - DAY, 'write css for a page table', hits=['docx_.docx_toc', 'web_.web_probe'],
+                    best=0.2, session='s1')]
+    events[0].update(verdict='none', offered=[], closest=[['docx_.docx_toc', 21.4], ['web_.web_probe', 9.0]])
+    row = _by_kind(_report(events, [], search=lambda query, limit: []), TOOL_USAGE_DECISION_CREATE)[0]
+    look = row['evidence']['search_journal'][0]['search_queries'][0]
+    assert [(one['name'], one['percent']) for one in look['offered']] == [('docx_toc', 21.4), ('web_probe', 9.0)]
+    del events[0]['offered'], events[0]['closest']
+    events[0]['confidence'] = 21.4
+    row = _by_kind(_report(events, [], search=lambda query, limit: []), TOOL_USAGE_DECISION_CREATE)[0]
+    look = row['evidence']['search_journal'][0]['search_queries'][0]
+    assert [one['percent'] for one in look['offered']] == [21.4, None]
+
+
 def test_counts_and_terminal_report_carry_both_improve_reasons():
     """The report counts and prints both reasons, and the task names the right remedy."""
     inventory = [{'module': 'web_.web_shot', 'summary': 'capture the screenshot of a pdf page',
