@@ -47,6 +47,7 @@ under the tools directory (§ `tool_find_project`): both live by their own entry
 their docstrings in the layer inventory — only noise rising in output above the real tools.
 """
 import ast
+import contextvars
 import hashlib
 import importlib.util
 import json
@@ -124,11 +125,11 @@ TOOL_CATALOG_CACHE_ENV = 'TOOL_CATALOG_CACHE'            # path to the file; '' 
 TOOL_CATALOG_CACHE_DIR_ENV = 'TOOL_CATALOG_CACHE_DIR'    # directory for the default name (tests)
 TOOL_CATALOG_CACHE_FILENAME = 'tool_catalog.pickle'
 TOOL_CATALOG_CACHE_FILE = Path.home() / '.cache' / 'clacoto' / TOOL_CATALOG_CACHE_FILENAME
-TOOL_CATALOG_CACHE_VERSION = 9    # cache format; editing record fields — +1
-                                  # (9: the module documentation page; 8: topics from both docs
-                                  #  folders; 7: the module rare-by-design flag; 4: the module exit
-                                  #  contract field; 3: the src/clacoto layout; 2: the hooks/scripts
-                                  #  floors)
+TOOL_CATALOG_CACHE_VERSION = 10   # cache format; editing record fields — +1
+                                  # (10: per-file records beside their marks; 9: the module
+                                  #  documentation page; 8: topics from both docs folders; 7: the
+                                  #  module rare-by-design flag; 4: the module exit contract field;
+                                  #  3: the src/clacoto layout; 2: the hooks/scripts floors)
 # The exit-code contract a module declares in its docstring, the ONE parser the decisions, the
 # catalog and the usage stats share. A module writes one line per kind of non-zero answer:
 #   Crash codes: 70            — a traceback or an unhandled defect (also 70 and signals by default)
@@ -191,6 +192,11 @@ TOOL_CATALOG_MEMO_ENV = 'TOOL_CATALOG_MEMO'      # `0` — the memo off (speed o
 TOOL_CATALOG_STATIC_ENV = 'TOOL_CATALOG_STATIC'  # static roots, `os.pathsep` — separated
 _STATIC_ROOTS: set = set()                       # declared roots (resolved) — see `tool_catalog_static_add`
 _CATALOG_MEMO: dict = {}                         # resolved root -> payload; declared only, reset-scoped
+# The per-file records handed to `_build` for an incremental walk, and the parts the walk
+# produced. Context-local, so two threads building different roots do not swap them; `_build`
+# keeps its two-argument signature that callers and test wrappers count.
+_BUILD_PREVIOUS = contextvars.ContextVar('tool_catalog_build_previous', default=None)
+_BUILD_PARTS = contextvars.ContextVar('tool_catalog_build_parts', default=None)
 
 # Branches the inventory does not take — the rule lives in the `file_walk` prune (`_prune_branch`):
 # a nested project (its own `.clacoto/core` layout; the un-migrated ones — the old entry) is searched
@@ -705,8 +711,12 @@ def _catalog(base: Path, package: str = '') -> list[dict]:
     The in-process memo of a declared-static tree answers first; its payload is verified by the
     same `_cache_fresh` as a disk slot, so neither the memo nor the cache goes stale: an edit
     between calls, a moved or gone stamp — and the walk runs again. The disk cache follows; a disk
-    hit is not copied into the memo — the memo remembers its own builds. Any cache failure —
-    path, rights, broken pickle — does not change the answer: a walk as with the cache off.
+    hit is not copied into the memo — the memo remembers its own builds. A payload of the current
+    version with the same root and package, whose marks moved, is reused per file: the walk
+    parses only the files whose mark changed or which are new; the unchanged files come from the
+    payload and the deleted ones drop out. An old or broken payload is not reused — the full walk
+    answers, never an error. Any cache failure — path, rights, broken pickle — does not change
+    the answer: a walk as with the cache off.
     """
     key = _memo_key(base, package)
     if key:
@@ -718,9 +728,10 @@ def _catalog(base: Path, package: str = '') -> list[dict]:
             return _mark_missing([dict(record) for record in remembered['entries']], base)
 
     path = _cache_path(base, package)
+    saved = None
     if path is not None:
         saved = _cache_load(path)
-        if saved is not None and _cache_fresh(saved, base, package):
+        if saved is not None and _cache_fresh(saved, base, package, parts=True):
             # the slot is marked as used even on a hit: the directory of roots trims
             # by the file time — the least used root goes out, not the least rebuilt one
             _cache_touch(path)
@@ -728,11 +739,30 @@ def _catalog(base: Path, package: str = '') -> list[dict]:
             # the environment (venv, paths) may have changed — the cache does not know about it
             return _mark_missing(saved['entries'], base)
 
-    records = _build(base, package)
+    previous = _saved_file_records(saved, base, package)
+    previous_token = _BUILD_PREVIOUS.set(
+        (base, package, previous) if previous is not None else None)
+    parts_token = _BUILD_PARTS.set(None)
+    try:
+        records = _build(base, package)
+        parts = _BUILD_PARTS.get()
+    finally:
+        _BUILD_PREVIOUS.reset(previous_token)
+        _BUILD_PARTS.reset(parts_token)
+
     if path is not None or key:
         dirs, files = _stamps(base)
         if path is not None:
-            _cache_store(path, base, records, dirs, files, package)   # into the cache — without marks: they come from the environment
+            if parts is None:
+                parts = _parts_from_records(files, records)
+            elif not base.is_file():
+                # The marks beside the records are the ones read before the file was parsed;
+                # a change after the read stays visible to the next freshness check.
+                for where, part in parts.items():
+                    mark = _part_mark(part)
+                    if mark is not None and where in files:
+                        files[where] = mark
+            _cache_store(path, base, records, dirs, files, package, parts)   # into the cache — without marks: they come from the environment
         if key and not _settings_pruned_floor(dirs):
             # without marks here too, and without the caller's dicts: the memo keeps its own.
             # The payload mirrors the disk slot (`_cache_store`): `_cache_fresh` reads `roots`
@@ -821,11 +851,21 @@ def _import_present(name: str, base: Path) -> bool:
 
 
 def _build(base: Path, package: str = '') -> list[dict]:
-    """The full tree walk: functions, without any cache.
+    """The tree walk: functions, reusing the previous per-file records when `_catalog` supplies them.
+
+    A direct call walks the whole tree; `_catalog` hands it the reusable per-file payload of the
+    root around the call, so unchanged files are taken without a parse. Keeping the two-argument
+    signature means the callers and test wrappers that count builds stay unchanged.
 
     Search: layer inventory, tool catalog build without cache, functions of one root.
     """
-    return _functions(base, package)
+    pending = _BUILD_PREVIOUS.get()
+    previous = None
+    if pending is not None and pending[0] == base and pending[1] == package:
+        previous = pending[2]
+    records, parts = _functions_parts(base, package, previous)
+    _BUILD_PARTS.set(parts)
+    return records
 
 
 def _cache_path(base: Path, package: str = '') -> Path | None:
@@ -904,14 +944,15 @@ def _cache_trim(path: Path) -> None:
             pass
 
 
-def _cache_fresh(saved: dict, base: Path, package: str = '') -> bool:
+def _cache_fresh(saved: dict, base: Path, package: str = '', parts: bool = False) -> bool:
     """The cache is good: the version and the root are the same, every recorded stamp holds.
 
     The check — only `stat` of the recorded folders and files, without a walk and reading bytes:
     a changed file is caught by its stamp, a new or deleted one under a folder — by the timestamp
     of the folder itself (its directory changes mtime on any addition and deletion inside).
     A stamp gone, moved, another root or version — the cache will not be good:
-    doubt is itself the reason to rebuild the inventory.
+    doubt is itself the reason to rebuild the inventory. `parts` asks the disk payload to carry
+    the per-file records beside their marks and to have them agree with the file stamps.
     """
     if not isinstance(saved, dict):
         return False
@@ -921,22 +962,130 @@ def _cache_fresh(saved: dict, base: Path, package: str = '') -> bool:
         return False
     if saved.get('package', '') != package:
         return False
-    if not isinstance(saved.get('entries'), list):
+    if not _records_valid(saved.get('entries')):
         return False
-    for rel, mtime in (saved.get('dirs') or {}).items():
+    dirs = saved.get('dirs')
+    files = saved.get('files')
+    if not isinstance(dirs, dict) or not isinstance(files, dict):
+        return False
+    if parts:
+        file_records = saved.get('file_records')
+        if not _file_records_valid(file_records):
+            return False
+        try:
+            for rel, part in file_records.items():
+                if rel in files and _part_mark(part) != _mark_pair(files[rel]):
+                    return False
+        except (TypeError, ValueError):
+            return False
+    for rel, mtime in dirs.items():
         try:
             if (base / rel).stat().st_mtime_ns != mtime:
                 return False
-        except OSError:
+        except (OSError, TypeError, ValueError):
             return False
-    for rel, mark in (saved.get('files') or {}).items():
+    for rel, mark in files.items():
+        pair = _mark_pair(mark)
+        if pair is None:
+            return False
         try:
             stat = (base / rel).stat()
-        except OSError:
+        except (OSError, TypeError, ValueError):
             return False
-        if (stat.st_mtime_ns, stat.st_size) != tuple(mark):
+        if (stat.st_mtime_ns, stat.st_size) != pair:
             return False
     return True
+
+
+_RECORD_FIELDS = frozenset(('kind', 'where', 'module', 'package', 'name', 'summary', 'text',
+                            'search', 'cli', 'subs', 'imports', 'exit', 'rare',
+                            'documentation', 'line'))
+
+
+def _mark_pair(value) -> tuple | None:
+    """A file mark as `(mtime_ns, size)`, or None when the value is not one."""
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        return None
+    if not all(isinstance(item, int) and not isinstance(item, bool) for item in value):
+        return None
+    return (value[0], value[1])
+
+
+def _part_mark(part) -> tuple | None:
+    """The mark beside one file's records, or None when it is not a valid mark."""
+    if not isinstance(part, dict):
+        return None
+    return _mark_pair(part.get('mark'))
+
+
+def _records_valid(records) -> bool:
+    """Whether a record list has the record shape the cache writes (no environment marks)."""
+    if not isinstance(records, list):
+        return False
+    try:
+        for record in records:
+            if not isinstance(record, dict):
+                return False
+            if not _RECORD_FIELDS.issubset(record.keys()):
+                return False
+            if 'missing' in record:
+                return False
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _file_records_valid(file_records) -> bool:
+    """Whether the per-file map has a valid mark and record list for every file."""
+    if not isinstance(file_records, dict):
+        return False
+    try:
+        for where, part in file_records.items():
+            if not isinstance(where, str) or not isinstance(part, dict):
+                return False
+            mark = part.get('mark')
+            if mark is not None and _mark_pair(mark) is None:
+                return False
+            if not _records_valid(part.get('records')):
+                return False
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _saved_file_records(saved: dict | None, base: Path, package: str = '') -> dict | None:
+    """The per-file records of a payload the incremental walk may reuse; None — a full build."""
+    if not isinstance(saved, dict):
+        return None
+    if saved.get('version') != TOOL_CATALOG_CACHE_VERSION:
+        return None
+    if saved.get('roots') != [str(base.resolve())]:
+        return None
+    if saved.get('package', '') != package:
+        return None
+    if not _records_valid(saved.get('entries')):
+        return None
+    if not isinstance(saved.get('dirs'), dict) or not isinstance(saved.get('files'), dict):
+        return None
+    file_records = saved.get('file_records')
+    if not _file_records_valid(file_records):
+        return None
+    return file_records
+
+
+def _parts_from_records(files: dict, records: list[dict]) -> dict:
+    """Per-file records grouped by `where` for a build whose walk was replaced by a wrapper."""
+    grouped: dict[str, list] = {}
+    for record in records:
+        if isinstance(record, dict):
+            grouped.setdefault(record.get('where', ''), []).append(record)
+    parts = {}
+    for rel, mark in files.items():
+        if isinstance(rel, str) and rel.endswith('.py'):
+            parts[rel] = {'mark': _mark_pair(mark), 'records': grouped.pop(rel, [])}
+    for rel, file_records in grouped.items():
+        parts.setdefault(rel, {'mark': None, 'records': file_records})
+    return parts
 
 
 def _stamps(base: Path) -> tuple[dict, dict]:
@@ -1010,15 +1159,18 @@ def _cache_load(path: Path) -> dict | None:
 
 
 def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files: dict,
-                 package: str = '') -> None:
+                 package: str = '', parts: dict | None = None) -> None:
     """Write the cache atomically: a temporary file and `os.replace` — the reader sees either
     the old file or the new one, but not a strip from the middle of the write. Parallel builders
     meanwhile do not disturb each other: the winner is the last, and the content of both is the same.
-    Any write failure is swallowed: the cache is an acceleration, the inventory does not depend on it.
+    `parts` is the per-file records beside their marks; `entries` shares the same record dicts so
+    the pickle stores each record once. Any write failure is swallowed: the cache is an acceleration,
+    the inventory does not depend on it.
     """
     payload = {'version': TOOL_CATALOG_CACHE_VERSION,
                'roots': [str(base.resolve())],
-               'dirs': dirs, 'files': files, 'entries': records}
+               'dirs': dirs, 'files': files, 'entries': records,
+               'file_records': parts if parts is not None else {}}
     if package:
         payload['package'] = package
     tmp = path.with_name(f'{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp')
@@ -1038,58 +1190,88 @@ def _cache_store(path: Path, base: Path, records: list[dict], dirs: dict, files:
 
 def _functions(base: Path, package: str = '') -> list[dict]:
     """Module-level public functions from all `*.py` under the root."""
+    return _functions_parts(base, package)[0]
+
+
+def _functions_parts(base: Path, package: str = '',
+                      previous: dict | None = None) -> tuple[list[dict], dict]:
+    """The functions of a root and per-file records beside their marks.
+
+    When `previous` carries the per-file records of a reusable payload, a file whose mark is
+    unchanged keeps its records without a parse; a changed or new file is parsed; a deleted or
+    newly pruned file is absent from the current walk and drops out. Files that gave no records
+    keep an empty list, so they are not parsed again while their mark holds.
+    """
     out = []
-
+    parts: dict[str, dict] = {}
+    saved_parts = previous if isinstance(previous, dict) else {}
     for path in file_walk(base, ('.py',), prune=_prune_branch):
-        if not path.is_file():  # a symlink to /dev/zero or a fifo: the read never ends
-            continue
-        try:
-            source = path.read_text(encoding='utf-8')
-            tree = ast.parse(source)
-        except (SyntaxError, UnicodeDecodeError, OSError, MemoryError):
-            continue
-
         where = path.relative_to(base).as_posix()
-        if '/' not in where and where in TOOL_CATALOG_BOOTSTRAP:
-            continue                               # the layer's path bootstrap, not a tool
-        guard, subs, called, imports = _cli_map(tree, source)
-        module_doc = ast.get_docstring(tree) or ''
-        exit_contract = tool_catalog_exit_contract(module_doc)
-        module_rare = tool_catalog_rare_doc(module_doc)
-        documentation = tool_catalog_documentation(module_doc)
-
-        for node in tree.body:
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            if node.name.startswith('_'):
-                continue
-
-            doc = (ast.get_docstring(node) or '').strip()
-            # "Reachable from the CLI" — not "the module has a __main__": the function is either reached
-            # from the `__main__` block or named like a declared subcommand.
-            cli = guard and (node.name in called
-                             or bool(tool_catalog_subcommand(where, node.name, subs)))
-            out.append({
-                'kind': 'func',
-                'where': where,
-                'module': tool_catalog_module_name(where, package),
-                'package': package,
-                'name': node.name,
-                'summary': _summary(doc),
-                'text': doc,
-                'search': _search(doc),
-                'cli': cli,
-                'subs': subs,
-                'imports': imports,
-                'exit': exit_contract,
-                'rare': module_rare,
-                'documentation': documentation,
-                'line': node.lineno,
-            })
+        mark = _file_mark(path)
+        saved = saved_parts.get(where)
+        if (mark is not None and isinstance(saved, dict)
+                and _part_mark(saved) == mark
+                and isinstance(saved.get('records'), list)):
+            records = saved['records']
+        else:
+            records = _file_functions(path, base, package)
+        parts[where] = {'mark': mark, 'records': records}
+        out.extend(records)
 
     # the order — by the path without floors: a package moving onto a floor does not change the order of records,
     # and with it the tie-breaking of equal weights in `tool_find` (the sort is stable)
     out.sort(key=lambda record: (TOOL_CATALOG_FLOOR.sub('', record['where']), record['line']))
+    return out, parts
+
+
+def _file_functions(path: Path, base: Path, package: str) -> list[dict]:
+    """The module-level public function records of one `*.py` file; [] when skipped or unparsable."""
+    if not path.is_file():  # a symlink to /dev/zero or a fifo: the read never ends
+        return []
+    try:
+        source = path.read_text(encoding='utf-8')
+        tree = ast.parse(source)
+    except (SyntaxError, UnicodeDecodeError, OSError, MemoryError):
+        return []
+
+    where = path.relative_to(base).as_posix()
+    if '/' not in where and where in TOOL_CATALOG_BOOTSTRAP:
+        return []                                  # the layer's path bootstrap, not a tool
+    guard, subs, called, imports = _cli_map(tree, source)
+    module_doc = ast.get_docstring(tree) or ''
+    exit_contract = tool_catalog_exit_contract(module_doc)
+    module_rare = tool_catalog_rare_doc(module_doc)
+    documentation = tool_catalog_documentation(module_doc)
+    out = []
+
+    for node in tree.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name.startswith('_'):
+            continue
+
+        doc = (ast.get_docstring(node) or '').strip()
+        # "Reachable from the CLI" — not "the module has a __main__": the function is either reached
+        # from the `__main__` block or named like a declared subcommand.
+        cli = guard and (node.name in called
+                         or bool(tool_catalog_subcommand(where, node.name, subs)))
+        out.append({
+            'kind': 'func',
+            'where': where,
+            'module': tool_catalog_module_name(where, package),
+            'package': package,
+            'name': node.name,
+            'summary': _summary(doc),
+            'text': doc,
+            'search': _search(doc),
+            'cli': cli,
+            'subs': subs,
+            'imports': imports,
+            'exit': exit_contract,
+            'rare': module_rare,
+            'documentation': documentation,
+            'line': node.lineno,
+        })
     return out
 
 

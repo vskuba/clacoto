@@ -135,7 +135,7 @@ def test_write_is_atomic(cache_dir, layer):
     assert len(files) == 1
     assert {x.name for x in cache_dir.iterdir()} == {files[0].name}   # no stubs left
     payload = pickle.loads(files[0].read_bytes())                # reads whole
-    assert sorted(payload) == ['dirs', 'entries', 'files', 'roots', 'version']
+    assert sorted(payload) == ['dirs', 'entries', 'file_records', 'files', 'roots', 'version']
     assert payload['version'] == tc.TOOL_CATALOG_CACHE_VERSION
     assert oct(files[0].stat().st_mode & 0o777) == '0o600'    # like the other cache files
 
