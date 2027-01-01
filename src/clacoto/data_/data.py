@@ -28,6 +28,6 @@ DATA = [
         write=_MEMORY_WRITE,
         read='cct find "release check marker"',
         read_expect='solved by hand before',
-        timeout=15.0,
+        timeout=60.0,   # the first search of a clean home builds the catalog: 9 s on an idle machine
     ),
 ]
