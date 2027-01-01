@@ -120,7 +120,7 @@ one cached log pass per repository answers every tool of that repository. The li
 `changed: {kind, at, notes}` in each tool's item meta, where
 `kind` is `new` for the seven calendar days after the birth and later when `changed` is absent or not
 later than `born + 1 day`, else `improved`. A universal or plugin tool met as new
-is listed even before its first run and stays listed (a module of the core joins by running), and
+is listed even before its first run and stays listed (a core module without a command of its own joins by running), and
 `at` is `born` of a new tool and `changed` of an improved one. `notes` are up to five commits behind
 the dates, newest first — `{at, commit, subject, body}`; the last one of a `new` tool is always its
 creating commit, marked `created: true` (without a checkout that holds the history — its date
@@ -280,9 +280,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          75c8ef67
+page          e2f3a213
 tool_stable_test_clock 48b296a7
 tool_stats    154cd643
-tool_stats_changes 06e88e66
+tool_stats_changes 258a12ce
 tool_stats_tokens 02af7c97
 -->

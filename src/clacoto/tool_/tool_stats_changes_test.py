@@ -998,18 +998,17 @@ def test_a_new_tool_is_listed_before_its_first_run_and_stays(tmp_path):
         assert (row['changed']['kind'], row['changed']['at']) == ('new', int(NOW))
 
 
-def test_an_inner_module_of_the_core_is_not_listed_before_it_runs(tmp_path):
-    """The parts of the core are not tools: a new one gets no row until the journal sees it run."""
-    import clacoto.tool_.tool_stats_changes as changes_mod
+def test_a_core_module_is_listed_as_new_only_with_its_own_command(tmp_path):
+    """The inner parts of the core are not tools: they get no row until the journal sees them run."""
     from pathlib import Path
-    ledger = tmp_path / 'dates.json'
-    ledger.write_text(json.dumps({'tool_.tool_stats_changes': {
-        'hash': 'x', 'born': int(NOW), 'changed': None, 'notes': [], 'rule': 5}}), encoding='utf-8')
-    rows = changes_mod._changes_ledger_read(ledger)
-    file = Path(changes_mod.__file__)
-    assert changes_mod._changes_mark_listed(rows, [('tool_.tool_stats_changes', file, 'layer')],
-                                            int(NOW)) is False
-    assert 'listed' not in rows['tool_.tool_stats_changes']
+
+    import clacoto.tool_.tool_stats_changes as changes_mod
+    folder = Path(changes_mod.__file__).parent
+    row = {'hash': 'x', 'born': int(NOW), 'changed': None, 'notes': [], 'rule': 5}
+    rows = {'tool_.tool_stats_changes': dict(row), 'tool_.tool_usage': dict(row)}
+    roster = [(key, folder / (key.split('.')[1] + '.py'), 'layer') for key in rows]
+    assert changes_mod._changes_mark_listed(rows, roster, int(NOW)) is True
+    assert [key for key in rows if rows[key].get('listed')] == ['tool_.tool_usage']
 
 
 def test_a_folder_met_for_the_first_time_gives_no_new_tools(tmp_path):

@@ -68,7 +68,7 @@ dates come from. A shallow repository never contributes `added`: its boundary co
 birth. The roster half still adds a never-run tool touched inside the window with `never_run` and
 its origin; the ledger records its dates on every run whether or not it ran. A tool met inside its
 first seven days is marked `listed` in the ledger and keeps a `never_run` row from then on, wherever
-its copy is installed. The core's own modules join only by running: its inner parts are not tools.
+its copy is installed. A core module without a command of its own joins only by running: an inner part is not a tool.
 A folder met for the first time (most of it unknown at once) gives no births without history.
 
 Nothing else is written: reads are read-only, the per-repo window answer is cached in-process by
@@ -246,17 +246,28 @@ def _changes_is_new(born, now) -> bool:
 def _changes_mark_listed(ledger: dict, roster_entries: list, now: int) -> bool:
     """Remember the known tools that are new now: they stay listed later. True when a row changed.
 
-    The core's own modules are left out: its inner parts are not tools, they join by running.
+    A core module without a command of its own is left out: an inner part is not a tool, it joins
+    by running.
     """
     core = Path(__file__).resolve().parents[1]
     marked = False
     for key, path, _side in roster_entries:
-        if core in path.resolve().parents:
-            continue
         row = ledger.get(key)
-        if row and not row.get('listed') and _changes_is_new(row.get('born'), now):
-            row['listed'] = marked = True
+        if not row or row.get('listed') or not _changes_is_new(row.get('born'), now):
+            continue
+        if core in path.resolve().parents and not _changes_has_command(path):
+            continue
+        row['listed'] = marked = True
     return marked
+
+
+def _changes_has_command(path: Path) -> bool:
+    """Whether a module can be started by hand: it has its `if __name__ == '__main__'` block."""
+    try:
+        text = path.read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError):
+        return False
+    return any(line.startswith('if __name__ ==') for line in text.splitlines())
 
 
 def _changes_first_met(ledger: dict, roster_entries: list) -> set:
