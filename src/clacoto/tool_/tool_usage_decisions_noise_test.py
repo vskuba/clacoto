@@ -200,6 +200,7 @@ def test_rare_by_design_declaration_suppresses(tmp_path):
 # ── Rule 5: a bench / test / fixture shown never run is not an improve ───────────────────
 
 def test_non_tools_shown_never_run_are_not_improves():
+    """A bench, a test or a fixture shown and never run makes no proposal: it is not a tool."""
     for module in ('demo_.demo_bench', 'demo_.demo_test', 'demo_.fixture_data'):
         inventory = [{'module': module, 'summary': 'x'}]
         events = [_find(NOW - i * DAY, 'bench query', hits=[module], session=f's{i}')

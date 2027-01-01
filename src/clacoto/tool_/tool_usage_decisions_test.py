@@ -178,6 +178,7 @@ def test_fix_last_error_line_from_contributed_signal():
 
 
 def test_shown_not_run_becomes_improve():
+    """A tool the search showed and nobody ran asks for better words, not for removal."""
     hello = _find(NOW - DAY, 'hello', hits=['demo_.demo_hello'], best=1.0)
     hello['weak'] = False                                   # a strong find that showed the tool
     inventory = [{'module': 'demo_.demo_hello', 'summary': 'hello'}]
