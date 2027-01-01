@@ -116,7 +116,7 @@ def test_shared_lists_stay_unchanged_by_a_search(tmp_path, monkeypatch, capsys):
     """A search never edits the shared bases, their records lists or the record dicts."""
     tools = _make_project(tmp_path / 'proj', 'widget')
     monkeypatch.chdir(tmp_path / 'proj')
-    with _semantic_off(monkeypatch), tfr._tool_find_roots_scope():
+    with _semantic_off(monkeypatch), tfr.tool_find_roots_scope():
         bases, _skipped = tfr.tool_find_roots(extra=[tools])
         snapshot = copy.deepcopy(bases)
         lists = [one['records'] for one in bases]
@@ -163,7 +163,7 @@ def test_memo_key_follows_arguments_cwd_and_env(tmp_path, monkeypatch):
     """The same scope re-resolves when the roots, the folder or TOOL_FIND_ROOTS moved."""
     tools = _make_project(tmp_path / 'a' / '.clacoto' / 'tools', 'widget')
     other = _make_project(tmp_path / 'b' / '.clacoto' / 'tools', 'sprocket')
-    with tfr._tool_find_roots_scope():
+    with tfr.tool_find_roots_scope():
         first, _ = tfr.tool_find_roots(extra=[tools])
         same, _ = tfr.tool_find_roots(extra=[tools])
         assert same is first

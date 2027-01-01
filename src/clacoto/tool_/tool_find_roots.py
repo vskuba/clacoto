@@ -66,8 +66,14 @@ _ROOTS_MEMO = contextvars.ContextVar('tool_find_roots_memo', default=None)
 
 
 @contextlib.contextmanager
-def _tool_find_roots_scope():
-    """Open (or join) the roots memo of one command; the outermost entry owns its lifetime."""
+def tool_find_roots_scope():
+    """Open (or join) the roots memo of one command; the outermost entry owns its lifetime.
+
+    Search: resolve the search roots once per command, one catalogue load per search request
+
+    A consumer that runs many searches in one process (an API service, a hooks worker, a report
+    build) wraps each request with it; the next request sees the edited tree again.
+    """
     if _ROOTS_MEMO.get() is not None:
         yield
         return
@@ -76,30 +82,6 @@ def _tool_find_roots_scope():
         yield
     finally:
         _ROOTS_MEMO.reset(token)
-
-
-def _roots_scoped(fn):
-    """Run a search entry with the command's roots memo open: nested entries join the outer one."""
-    @wraps(fn)
-    def _wrapped(*args, **kwargs):
-        with _tool_find_roots_scope():
-            return fn(*args, **kwargs)
-    return _wrapped
-
-
-def _tool_find_roots_memo_key(extra, root) -> tuple:
-    """What a roots resolution depends on besides its arguments: the folder and the env it reads."""
-    items = [extra] if isinstance(extra, (str, Path)) else list(extra or [])
-    given = tuple(str(item) for item in items if str(item).strip())
-    return (given, str(root or ''), os.getcwd(), os.environ.get(TOOL_FIND_ROOTS_ENV, ''))
-
-
-# The public door of the command scope for the consumers that run many searches in one process
-# (an API service, a hooks worker, a report build): wrap each search request with it, and the
-# request resolves the roots once while the next request sees the edited tree again. The alias
-# is a name binding, not a `def` — the catalog indexes functions, not aliases, so the corpus
-# of the search (and every ranking) stays exactly as it was.
-tool_find_roots_scope = _tool_find_roots_scope
 
 
 def tool_find_roots(extra=None, root=None) -> tuple[list[dict], list[str]]:
@@ -124,7 +106,7 @@ Search: search roots of a project, which folders the search looks at, resolve th
         the paths of the skipped **given** project roots.
     """
     # One command, one resolution: the same arguments from the same folder with the same env
-    # give the same lists to everyone (`_tool_find_roots_scope` owns the lifetime; outside a
+    # give the same lists to everyone (`tool_find_roots_scope` owns the lifetime; outside a
     # scope nothing is remembered and every call resolves, as it always did).
     memo = _ROOTS_MEMO.get()
     memo_key = None
@@ -451,3 +433,19 @@ def _member_tools_spot(default: Path) -> Path | None:
         if spot.is_dir():
             return spot
     return None
+
+
+def _roots_scoped(fn):
+    """Run a search entry with the command's roots memo open: nested entries join the outer one."""
+    @wraps(fn)
+    def _wrapped(*args, **kwargs):
+        with tool_find_roots_scope():
+            return fn(*args, **kwargs)
+    return _wrapped
+
+
+def _tool_find_roots_memo_key(extra, root) -> tuple:
+    """What a roots resolution depends on besides its arguments: the folder and the env it reads."""
+    items = [extra] if isinstance(extra, (str, Path)) else list(extra or [])
+    given = tuple(str(item) for item in items if str(item).strip())
+    return (given, str(root or ''), os.getcwd(), os.environ.get(TOOL_FIND_ROOTS_ENV, ''))
