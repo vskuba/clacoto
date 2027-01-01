@@ -249,7 +249,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
                                   'scheduled': len(group.get('days') or ()) >= TOOL_STATS_RECIPE_SCHEDULED_DAYS,
                                   'days': len(group.get('days') or ()),
                                   'dismissed': tool_recipe_candidates_forgotten(
-                                      group.get('root') or '', task)}
+                                      group.get('root') or '', task, cid)}
     for ckey, n in chain_follows.items():
         cmeta = items['chains'].get(ckey)
         if cmeta:
@@ -269,6 +269,7 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         roots.setdefault(owner, cwd)
 
     total = steps_sum = 0
+    saved_chains: dict = {}         # the saved chain, by its step refs and by its candidate id
     for owner in sorted(roots):
         # The store's owner folder IS a project root (the resolver climbed to it): the one rule says
         # which bucket it is, asked with that root in hand — a store under a tmp tree is the report's
@@ -311,12 +312,21 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
                                      'added': str(rec.get('added') or ''), 'project': proj,
                                      'path': str(rec.get('_path')
                                                  or os.path.join(folder, f'{area}.jsonl'))}
+            for mark in (tuple(str(step.get('fn') or '') for step in steps), rid):
+                saved_chains[mark] = key
             total += 1
             steps_sum += nsteps
             added = str(rec.get('added') or '')
             if added:
                 new_slot = slot(added, proj)
                 new_slot['new'] = new_slot.get('new', 0) + 1
+
+    # A saved chain is no candidate any more: its executed row names the recipe it became.
+    for meta in items['executed'].values() if saved_chains else ():
+        refs, _resolved = tool_recipe_candidates_resolve_refs(meta['tools'], meta['root'], catalog)
+        recipe = saved_chains.get(f"cand-{meta['id']}") or saved_chains.get(tuple(refs))
+        if recipe:
+            meta['saved'] = recipe
 
     # The save day itself: `recipe.saved` events from the unified journal, bucketed on the
     # event's day — a saved recipe now has a day fact beside the store snapshot.

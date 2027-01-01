@@ -71,7 +71,9 @@ are parsed — one AST parse per file, cached per process.
 
 A candidate is an executed chain the search does not assemble. `tool_recipe_candidates` owns the
 stable id (the first 12 hex of the normalized step keys), the refs resolver from run keys to
-`path.py:fn`, the forget mark in the chain project's local outcome store, and the cached-report
+`path.py:fn`, the forget mark in the chain project's local outcome store (and, under the candidate
+id, in the machine-wide `~/.cache/clacoto/usage/recipe-decisions.json`, kept as long as a tool
+decision), and the cached-report
 lookup. The report shows candidates; [Save] calls the saver by id, [Not needed] writes the forget
 mark. Same steps in the same order get the same id across reports and machines.
 
@@ -100,9 +102,9 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/recipe/tool_recipe_block_test.p
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          08c7b813
+page          0322d1b3
 tool_recipe_block 455d2b51
-tool_recipe_candidates 277765e0
+tool_recipe_candidates 54d3209e
 tool_recipe_files 7daa8bf3
 tool_recipe_live 77998d03
 tool_recipe_save 36e8203b

@@ -175,6 +175,22 @@ def test_store_backed_recipe_reads_from_outcome_store(tmp_path, monkeypatch):
     assert '.clacoto/memory/' in chain['path']
 
 
+def test_a_saved_chain_names_its_recipe(tmp_path):
+    """A candidate that was saved is no candidate after the next refresh: its row names the recipe."""
+    from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_id
+    proj = tmp_path / 'proj'
+    proj.mkdir()
+    chain = ['deploy_.deploy_precheck', 'deploy_.deploy_smoke']
+    _write_store(proj, [_recipe(rid='cand-' + tool_recipe_candidates_id(chain))])
+    events = [{'kind': 'run', 'name': name, 't': NOW - 100 + 20 * number, 'session': 's',
+               'cwd': str(proj)} for number, name in enumerate([*chain, 'web_.web_shot'])]
+    _data, items = tool_stats_recipes_collect(events[:2], [], str(proj), NOW)
+    (meta,) = items['executed'].values()
+    assert meta['tools'] == chain and items['recipes'][meta['saved']]['added'] == TODAY
+    _data, items = tool_stats_recipes_collect(events, [], str(proj), NOW)
+    assert not any('saved' in one for one in items['executed'].values())
+
+
 def test_recipe_saved_event_buckets_on_its_day(tmp_path):
     """A `recipe.saved` journal event counts `saved` on its own day, under the cwd's project,
     with its intent in the item meta — no store scan needed to date a save."""

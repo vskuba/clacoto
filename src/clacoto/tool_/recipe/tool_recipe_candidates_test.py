@@ -13,6 +13,8 @@ import os
 import subprocess
 import time
 
+import pytest
+
 from clacoto.tool_.outcome.outcome import outcome_intent_id
 from clacoto.tool_.recipe.tool_recipe_candidates import (
     TOOL_RECIPE_CANDIDATE_AUTO_MIN, tool_recipe_candidates_dismiss,
@@ -24,6 +26,12 @@ from clacoto.tool_.tool_stable_test_clock import tool_stable_test_clock_now
 
 NOW = tool_stable_test_clock_now()
 DAY = time.strftime('%Y-%m-%d', time.localtime(NOW))
+
+
+@pytest.fixture(autouse=True)
+def _own_answers(tmp_path, monkeypatch):
+    """Every test has its own machine-wide answers: one test's "not needed" is no fact of another."""
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'answers' / 'decisions.json'))
 
 
 def test_id_is_the_steps_only_and_survives_case_and_spaces():
@@ -75,11 +83,23 @@ def test_forgotten_missing_is_false(tmp_path):
     assert tool_recipe_candidates_forgotten('', 'a task') is False
 
 
-def test_dismiss_without_a_store_returns_empty(tmp_path):
-    """No `.clacoto/` project at the root — nothing to mark; the dismiss returns '' (the caller reports it)."""
-    plain = tmp_path / 'plain'
-    plain.mkdir()
-    assert tool_recipe_candidates_dismiss('ab' * 6, task='a task', root=str(plain)) == ''
+def test_dismiss_holds_when_the_project_is_gone(tmp_path, monkeypatch):
+    """A chain of a removed copy has no project to mark: the machine-wide answer holds by its id."""
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'state' / 'decisions.json'))
+    gone, cid = str(tmp_path / 'gone'), 'ab' * 6
+    assert tool_recipe_candidates_forgotten(gone, 'a task', cid) is False
+    path = tool_recipe_candidates_dismiss(cid, task='a task', root=gone, now=time.time())
+    assert path == str(tmp_path / 'state' / 'recipe-decisions.json')
+    assert tool_recipe_candidates_forgotten(gone, 'another wording', cid) is True
+    assert tool_recipe_candidates_forgotten(gone, 'a task', 'cd' * 6) is False
+    assert not os.path.exists(gone) and not (tmp_path / 'state' / 'decisions.json').exists()
+
+
+def test_an_old_answer_is_forgotten(tmp_path, monkeypatch):
+    """The answer expires as a tool decision does: the chain may be offered again."""
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'decisions.json'))
+    tool_recipe_candidates_dismiss('ab' * 6, task='a task', now=time.time() - 91 * 86400)
+    assert tool_recipe_candidates_forgotten('', 'a task', 'ab' * 6) is False
 
 
 def test_resolve_follows_the_catalog_rules(tmp_path):

@@ -25,7 +25,8 @@ buttons and the saver need to agree on lives HERE — one owner for:
 * the **forget mark** — the [Not needed] buttons land an Avoid/forget mark in the chain project's
   outcome store (`.clacoto/memory/local/<intent>.json`, the machine-local half), keyed by the task
   intent (`outcome_intent_id`). The report reads it back and hides those candidates, `--auto` skips
-  them — one store for the saved recipe and its forget mark, no separate dismissed file.
+  them. The same answer is kept machine-wide under the candidate id, so it holds when the folder
+  the chain ran in is gone.
 * the **cached-report lookup** — `tool_recipe_candidates_from_cache(cid)` and
   `tool_recipe_candidates_auto(model)`: what `tool_recipe_save --candidate/--dismiss/--auto`
   reads in `~/.cache/clacoto/report/stats.json` to rebuild a candidate without recollecting.
@@ -38,6 +39,11 @@ import hashlib
 import json
 import os
 import time
+from pathlib import Path
+
+from clacoto.tool_.tool_usage_decisions_store import (
+    tool_usage_decisions_store_state_change, tool_usage_decisions_store_state_load,
+    tool_usage_decisions_store_state_path)
 
 # `--auto` saves candidates executed at least this many times in the cached report's window.
 TOOL_RECIPE_CANDIDATE_AUTO_MIN = 5
@@ -61,17 +67,20 @@ def tool_recipe_candidates_id(steps: list) -> str:
     return hashlib.sha256(norm.encode('utf-8')).hexdigest()[:TOOL_RECIPE_CANDIDATE_ID_LEN]
 
 
-def tool_recipe_candidates_forgotten(root, task: str) -> bool:
-    """Whether the task intent carries a forget mark in the project's outcome store (local half).
+def tool_recipe_candidates_forgotten(root, task: str, cid: str = '') -> bool:
+    """Whether a candidate was answered "not needed": by its id, or by its task in the project's store.
 
     Search: forgotten recipe candidate check, not needed mark read, candidate forget lookup
 
-    The [Not needed] mark lives in `.clacoto/memory/local/<intent>.json` keyed by the task intent
+    The machine-wide answer is keyed by the candidate id `cid`. The [Not needed] mark of the project
+    lives in `.clacoto/memory/local/<intent>.json` keyed by the task intent
     (`outcome_intent_id`); a missing root, task or mark is `False` (the report must not punish a
     person for a cache glitch). Read-only and failure-soft — the same store the saved recipe uses.
     """
     from clacoto.tool_.outcome.outcome import outcome_intent_id  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome_store import outcome_store_local_load  # noqa: PLC0415
+    if cid and str(cid) in _tool_recipe_candidates_answers():
+        return True
     if not root or not str(task or '').strip():
         return False
     state = outcome_store_local_load(root, outcome_intent_id(str(task))) or {}
@@ -80,14 +89,15 @@ def tool_recipe_candidates_forgotten(root, task: str) -> bool:
 
 def tool_recipe_candidates_dismiss(cid: str, key: str = '', task: str = '',
                                   project: str = '', now: float = 0.0, root: str = '') -> str:
-    """Record a candidate as not needed — a forget mark in the outcome store; returns its path.
+    """Record a candidate as not needed, machine-wide and in its project; returns the mark's path.
 
     Search: dismiss a recipe candidate, record candidate as not needed, forget mark through the store
 
     The mark is the Avoid/forget half of the same outcome store the saved recipe uses: a machine-local
     state `.clacoto/memory/local/<intent>.json` keyed by the task intent, written under the store's
-    lock. The report and `--auto` skip a forgotten intent. No `.clacoto/` project at the root — ''
-    (nothing to mark; the caller reports it).
+    lock. The report and `--auto` skip a forgotten intent. The machine-wide answer under the
+    candidate id stands beside it: a chain often ran in a temporary copy that is gone, and no
+    project is left to hold the mark.
 
     Args:
         cid: the stable candidate id (diagnostics; the intent is what the readers match).
@@ -98,14 +108,21 @@ def tool_recipe_candidates_dismiss(cid: str, key: str = '', task: str = '',
         root: the chain project root the mark lands in; empty — `project` as a path.
 
     Returns:
-        str: the absolute path of the local mark file, or '' when there is no store to write.
+        str: the absolute path of the project's mark file, else of the machine-wide answers;
+            '' when neither could be written.
     """
     from clacoto.tool_.outcome.outcome import outcome_intent_id  # noqa: PLC0415
     from clacoto.tool_.outcome.outcome_store import (  # noqa: PLC0415
         outcome_store_dirs, outcome_store_local_load, outcome_store_local_save, outcome_store_lock)
-    dirs = outcome_store_dirs(root or project or None)
+    answers = tool_recipe_candidates_answers_path()
+    entry = {'action': 'reject', 'note': '', 'ts': int(now or time.time()),
+             'weight': 0, 'name': str(task or key or '')}
+    kept = tool_usage_decisions_store_state_change(
+        str(cid), lambda _prior: entry, path=str(answers))
+    home = str(root or project or '')
+    dirs = outcome_store_dirs(home) if os.path.isdir(home) else None
     if dirs is None:
-        return ''
+        return str(answers) if kept else ''
     store_root, _memory, local = dirs
     intent = outcome_intent_id(str(task or ''))
     with outcome_store_lock(store_root, intent):
@@ -115,6 +132,14 @@ def tool_recipe_candidates_dismiss(cid: str, key: str = '', task: str = '',
                       't': float(now or time.time())})
         outcome_store_local_save(store_root, intent, state)
     return str(local / f'{intent}.json')
+
+
+def tool_recipe_candidates_answers_path() -> Path:
+    """The machine-wide "not needed" answers, beside the settled tool decisions.
+
+    Search: recipe candidate answers file, where not needed recipes are kept
+    """
+    return tool_usage_decisions_store_state_path().with_name('recipe-decisions.json')
 
 
 def tool_recipe_candidates_task(tools: list) -> str:
@@ -227,7 +252,7 @@ def tool_recipe_candidates_scan() -> dict:
         out[cid] = {'id': cid, 'key': key, 'tools': tools, 'task': task,
                     'project': str(meta.get('project') or ''), 'root': root,
                     'count': count, 'assembled': bool(meta.get('assembled')),
-                    'dismissed': tool_recipe_candidates_forgotten(root, task),
+                    'dismissed': tool_recipe_candidates_forgotten(root, task, cid),
                     'steps': [dict(one) for one in (meta.get('steps') or [])
                               if isinstance(one, dict)]}
     return out
@@ -254,6 +279,13 @@ def tool_recipe_candidates_auto(scan: dict | None = None) -> list:
             if not c['assembled'] and not c['dismissed']
             and c['count'] >= TOOL_RECIPE_CANDIDATE_AUTO_MIN]
     return sorted(rows, key=lambda c: -c['count'])
+
+
+def _tool_recipe_candidates_answers() -> dict:
+    """The kept machine-wide answers; an answer expires as a tool decision does."""
+    from clacoto.tool_.tool_loop_answer import tool_loop_answer_keep_days  # noqa: PLC0415
+    return tool_usage_decisions_store_state_load(
+        str(tool_recipe_candidates_answers_path()), keep_days=tool_loop_answer_keep_days())
 
 
 def _tool_recipe_candidates_model() -> dict:
