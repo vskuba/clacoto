@@ -52,7 +52,7 @@ NET_SERVE_MARK = 'clacoto_tools.net_.net_serve'
 def net_serve_up(directory: str, port: int = 0) -> dict:
     """Raise an HTTP server of the directory on 127.0.0.1; a repeat call returns the live one.
 
-    Search: raise an http server of a directory, serve the folder on localhost, start a local static server repeat safe
+    Search: raise an http server of a directory, serve the folder on localhost, start a local static server repeat safe, start a local dev server on a port, restart a local dev server on a port, check the server already running on a port, serve a dev folder on localhost
 
     The child lives as a separate process (`start_new_session`), survives the shell's
     death and does not orphan itself without a trace: the pid and port are written to
@@ -166,7 +166,7 @@ def net_serve_down(directory: str = '', port: int = 0) -> dict:
 def net_serve_status(directory: str = '', port: int = 0) -> dict:
     """Whether the server is alive and at what address; only asks, changes nothing.
 
-    Search: is the local server alive, address of the running server, check the served directory url
+    Search: is the local server alive, address of the running server, check the served directory url, check a local dev server on a port, is a dev server running on this port
 
     Args:
         directory: the directory — its state is what we look for.
