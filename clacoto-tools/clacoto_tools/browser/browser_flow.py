@@ -214,7 +214,7 @@ def browser_flow_run(url: str, steps, out_dir: str, headed: bool = False, *,
     Search: open a page and record redirects; where a provider redirects after
     a cancel; hosted page with a network log; a browser flow from the CLI;
     playwright scenario click a button; record navigation network log;
-    playwright scenario click redirect network log, trace page requests and responses with timestamps
+    playwright scenario click redirect network log, trace page requests and responses with timestamps, log browser network requests with timings during a page test, record request and response times in a browser run, capture network traffic timings while testing a page, capture requests and responses with timestamps in a browser run
 
     Steps are `(flag, value)` pairs or ready-made dicts from `browser_flow_steps`;
     they go in order. After the navigation and after each step — an `NN-*.png` frame
