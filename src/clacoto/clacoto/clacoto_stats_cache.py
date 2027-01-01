@@ -244,9 +244,9 @@ def clacoto_stats_cache_spawn() -> bool:
     root = os.path.dirname(package_dir)                 # the checkout root (hooks floor, docs)
     env = dict(os.environ)
     old = [p for p in env.get('PYTHONPATH', '').split(os.pathsep) if p]
-    live = os.path.join(env.get('CLAUDE_PLUGIN_DATA', ''), 'venvs', 'current', 'bin', 'python')
-    python = live if os.path.isabs(live) and os.path.exists(live) else sys.executable
-    if python == live or clacoto_stats_cache_released_t():
+    live = _clacoto_stats_cache_live_python(env)
+    python = live or sys.executable
+    if live or clacoto_stats_cache_released_t():
         # the released environment holds its own code: a session with an older plugin copy adds nothing of it
         env['PYTHONPATH'] = os.pathsep.join(
             p for p in old if os.path.commonpath([os.path.realpath(p), root]) != root)
@@ -307,6 +307,17 @@ def clacoto_stats_cache_tick() -> dict:
     except Exception:                                       # noqa: BLE001 — the prompt goes on
         pass
     return {}
+
+
+def _clacoto_stats_cache_live_python(env: dict) -> str:
+    """The python of the released environment, or ''. A hook is told its folder; a command in a terminal is not
+    and looks in the usual place: a project's own environment knows no add-ons, and its report loses their pages."""
+    home = os.path.join(os.path.expanduser('~'), '.claude', 'plugins', 'data', 'clacoto-clacoto')
+    for folder in (env.get('CLAUDE_PLUGIN_DATA', ''), home):
+        python = os.path.join(folder, 'venvs', 'current', 'bin', 'python')
+        if os.path.isabs(python) and os.path.exists(python):
+            return python
+    return ''
 
 
 def _clacoto_stats_cache_nice() -> None:

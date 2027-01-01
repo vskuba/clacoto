@@ -175,6 +175,24 @@ def test_a_project_python_refreshes_through_the_released_environment(report, tmp
     assert calls[0][1]['env']['PYTHONPATH'] == ''
 
 
+def test_a_terminal_command_finds_the_released_environment_itself(report, tmp_path, monkeypatch):
+    """No hook names the folder in a terminal: the report is still built by the released code, add-ons included."""
+    live = tmp_path / 'home' / '.claude' / 'plugins' / 'data' / 'clacoto-clacoto' / 'venvs' / 'current' / 'bin' / 'python'
+    live.parent.mkdir(parents=True)
+    live.write_text('', encoding='utf-8')
+    monkeypatch.setenv('HOME', str(tmp_path / 'home'))
+    calls = []
+    monkeypatch.setattr(subprocess, 'Popen', lambda argv, **kw: calls.append(argv) or _Child(4242))
+    for folder in (None, str(tmp_path / 'another-plugin')):
+        monkeypatch.delenv('CLAUDE_PLUGIN_DATA', raising=False)
+        if folder:
+            monkeypatch.setenv('CLAUDE_PLUGIN_DATA', folder)
+        assert cache.clacoto_stats_cache_spawn() is True
+        cache.clacoto_stats_cache_lock_release()
+        (report / 'stats.lock').unlink(missing_ok=True)
+    assert [argv[0] for argv in calls] == [str(live)] * 2
+
+
 def test_spawn_never_twice_while_the_lock_is_fresh(report, monkeypatch):
     """A second spawn while the first lock is fresh does not fork again."""
     calls = []

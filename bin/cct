@@ -149,8 +149,6 @@ cct_plugin_name() {
     printf '%s\n' "${name:-clacoto}"
 }
 
-# Probe one interpreter once per run: it must import clacoto_tools with this layer on the
-# path. The answer is cached by path, so a candidate named twice is spawned once.
 # The layer's own universal tools answer before an installed copy: a checkout or a plugin
 # cache carries its `clacoto-tools` beside its `src`, and its rows and code must not be read
 # through a differently versioned install of the same package.
@@ -161,6 +159,8 @@ cct_tools_floor() {
     return 0
 }
 
+# Probe one interpreter once per run: it must import clacoto_tools with this layer on the
+# path. The answer is cached by path, so a candidate named twice is spawned once.
 declare -A CCT_PYTHON_PROBED=()
 
 cct_python_fits() {
