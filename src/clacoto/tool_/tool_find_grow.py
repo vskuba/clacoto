@@ -40,6 +40,7 @@ if __package__ in (None, ''):
 import clacoto.tool_.tool_find as tool_find_mod
 from clacoto_tools.ai_.ai_local import ai_local_bin
 from clacoto.tool_.tool_catalog import tool_catalog
+from clacoto.tool_.tool_find_roots import _roots_scoped
 from clacoto.tool_.tool_usage import tool_usage_load
 
 TOOL_FIND_GROW_LLM = ai_local_bin()
@@ -58,6 +59,7 @@ TOOL_FIND_GROW_HINT = ('Accepted lines go into the writable copy of the table, '
                        'the shipped tool_/tool_find_synonyms.txt is not edited here.')
 
 
+@_roots_scoped
 def tool_find_grow(days: int = 0, limit: int = TOOL_FIND_GROW_LIMIT, call=None, root=None) -> list:
     """
     Synonym table row proposals from the journal's weak queries.

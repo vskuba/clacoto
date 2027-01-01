@@ -406,21 +406,25 @@ def tool_usage_probe(inventory: list, search, limit: int = TOOL_USAGE_PROBE_LIMI
         `{module: rank (from 1) | 0}` — 0: it is not in the top `limit`. A tool without a description
         gets 0: there is nothing to search it by, and that is also a defect.
     """
+    from clacoto.tool_.tool_find_roots import tool_find_roots_scope
     ranks, was = {}, os.environ.get('TOOL_USAGE_OFF')
     os.environ['TOOL_USAGE_OFF'] = '1'  # probe queries are not people's searches: they do not go to the journal
-    try:
-        for tool in inventory:
-            summary = str(tool.get('summary') or '').strip()
-            rank = 0
-            if summary:
-                keys = _tool_usage_unique((key or tool_usage_key)(hit) for hit in search(summary, limit))[:limit]
-                rank = keys.index(tool['module']) + 1 if tool['module'] in keys else 0
-            ranks[tool['module']] = rank
-    finally:
-        if was is None:
-            os.environ.pop('TOOL_USAGE_OFF', None)
-        else:
-            os.environ['TOOL_USAGE_OFF'] = was
+    # one command: the whole probe shares the roots and the catalog the first search resolved
+    with tool_find_roots_scope():
+        try:
+            for tool in inventory:
+                summary = str(tool.get('summary') or '').strip()
+                rank = 0
+                if summary:
+                    keys = _tool_usage_unique((key or tool_usage_key)(hit)
+                                              for hit in search(summary, limit))[:limit]
+                    rank = keys.index(tool['module']) + 1 if tool['module'] in keys else 0
+                ranks[tool['module']] = rank
+        finally:
+            if was is None:
+                os.environ.pop('TOOL_USAGE_OFF', None)
+            else:
+                os.environ['TOOL_USAGE_OFF'] = was
     return ranks
 
 

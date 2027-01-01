@@ -30,6 +30,7 @@ import argparse
 import sys
 
 from clacoto.tool_.tool_find import (TOOL_FIND_WEAK, tool_find, tool_find_semantic_needed)
+from clacoto.tool_.tool_find_roots import _roots_scoped
 from clacoto.tool_.tool_find_steps import TOOL_FIND_STEPS_PER_STEP, tool_find_steps
 
 # The English set — the target language of the search. Singles: query and expected #1 —
@@ -113,6 +114,7 @@ TOOL_FIND_BENCH_TOP = 3     # how many findings to show per single query
 TOOL_FIND_BENCH_WEAK = 'weak'   # reference label: a weak answer is allowed instead of an instrument
 
 
+@_roots_scoped
 def tool_find_bench(flat=None, chains=None, weak=None, *, find=None, find_steps=None,
                     top: int = TOOL_FIND_BENCH_TOP) -> list[dict]:
     """Run all bench lines; one row per query: `query`, `expected`, `actual`, `ok`, `weak_path`.

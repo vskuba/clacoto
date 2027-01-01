@@ -76,6 +76,8 @@ import time
 from collections import Counter
 from pathlib import Path
 
+# one roots scope per report build: every decision search shares it
+from clacoto.tool_.tool_find_roots import _roots_scoped
 from clacoto.tool_.tool_usage import (TOOL_USAGE_WINDOW_MIN, tool_usage_event_live,
                                       tool_usage_event_project,
                                       tool_usage_is_crash, tool_usage_name_key, tool_usage_short_map)
@@ -334,6 +336,7 @@ def tool_usage_decisions_inventory(root: str = '') -> list:
     return out
 
 
+@_roots_scoped
 def tool_usage_decisions(events: list, inventory: list | None = None, signals: list | None = None,
                          state: dict | None = None, now: float | None = None,
                          jaccard: float | None = None,
