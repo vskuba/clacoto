@@ -22,36 +22,6 @@ CWD = '/home/x/proj'  # a non-synthetic stand-in folder, like the recipes chain 
 CHAIN = ['fake_.alpha', 'fake_.beta']
 
 
-def _chain_events(days: int, session: str = 's1') -> list:
-    """The same two-tool chain, once a day, `days` different days, in one session."""
-    events = []
-    for day in range(days):
-        events.append({'t': NOW - day * DAY - 1000, 'kind': 'run', 'session': session,
-                       'project': 'proj', 'cwd': CWD, 'name': CHAIN[0], 'rc': 0, 'sec': 0.1})
-        events.append({'t': NOW - day * DAY - 900, 'kind': 'run', 'session': session,
-                       'project': 'proj', 'cwd': CWD, 'name': CHAIN[1], 'rc': 0, 'sec': 0.1})
-    return events
-
-
-def _report(events, clear: bool = True, **kw):
-    kw.setdefault('now', NOW)
-    kw.setdefault('days', 0)
-    # The machine-wide dismiss answers live at an import-time HOME: a `done` in one test
-    # would dismiss the chain for the next, so every fresh report starts un-dismissed —
-    # unless a dismiss is meant to be read (the answer tests keep it).
-    if clear:
-        from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_answers_path
-        try:
-            tool_recipe_candidates_answers_path().unlink()
-        except FileNotFoundError:
-            pass
-    return tool_usage_decisions(events, [], [], kw.pop('state', {}), **kw)
-
-
-def _chain_decisions(report: dict) -> list:
-    return [d for d in report['decisions'] if d.get('chain_id')]
-
-
 def test_chain_on_five_days_becomes_a_create_decision_one_session():
     """Five days in one session is a create decision; its id is stable from the chain id."""
     report = _report(_chain_events(5))
@@ -161,3 +131,35 @@ def test_chain_decision_in_a_project_scope():
     assert decision['project_names'] == ['Other']
     assert _chain_decisions(_retro_scope_report(report, 'Other')) != []
     assert _chain_decisions(_retro_scope_report(report, 'proj')) == []
+
+
+def _chain_events(days: int, session: str = 's1') -> list:
+    """The same two-tool chain, once a day, `days` different days, in one session."""
+    events = []
+    for day in range(days):
+        events.append({'t': NOW - day * DAY - 1000, 'kind': 'run', 'session': session,
+                       'project': 'proj', 'cwd': CWD, 'name': CHAIN[0], 'rc': 0, 'sec': 0.1})
+        events.append({'t': NOW - day * DAY - 900, 'kind': 'run', 'session': session,
+                       'project': 'proj', 'cwd': CWD, 'name': CHAIN[1], 'rc': 0, 'sec': 0.1})
+    return events
+
+
+def _report(events, clear: bool = True, **kw):
+    kw.setdefault('now', NOW)
+    kw.setdefault('days', 0)
+    # The machine-wide dismiss answers live at an import-time HOME: a `done` in one test
+    # would dismiss the chain for the next, so every fresh report starts un-dismissed —
+    # unless a dismiss is meant to be read (the answer tests keep it).
+    if clear:
+        from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_answers_path
+        try:
+            tool_recipe_candidates_answers_path().unlink()
+        except FileNotFoundError:
+            pass
+    return tool_usage_decisions(events, [], [], kw.pop('state', {}), **kw)
+
+
+def _chain_decisions(report: dict) -> list:
+    return [d for d in report['decisions'] if d.get('chain_id')]
+
+
