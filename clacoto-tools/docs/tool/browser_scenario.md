@@ -74,7 +74,7 @@ browser_scenario 7fb18f27
 browser_scenario_edit b813c8c5
 browser_scenario_mask aaafb7bf
 browser_scenario_rows 817912bd
-browser_scenario_run fbfdfaa3
+browser_scenario_run 77cc54b6
 browser_scenario_step 79d5fc28
 browser_scenario_store 0fd61f61
 browser_scenario_trace 99c767c0
