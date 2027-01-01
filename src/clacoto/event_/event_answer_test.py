@@ -12,25 +12,6 @@ from clacoto.tool_.tool_stats_base import TOOL_STATS_HOST_BUCKET
 NOW = 1_700_100_000.0
 
 
-def _row(t, kind, payload, cwd='', project=''):
-    return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}
-
-
-def _journal():
-    """Two alerts, one repeated, one closed, one info row that is no alert."""
-    return [
-        _row(NOW - 3000, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'job fails',
-                                        'subject': 'job:alpha-addon/job'}),
-        _row(NOW - 2000, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'job fails',
-                                        'subject': 'job:alpha-addon/job'}),
-        _row(NOW - 1500, 'machine.disk', {'free_gb': 0.5, 'need_gb': 2.0}),
-        _row(NOW - 1000, 'event.note', {'area': 'Jobs', 'level': 'info',
-                                        'title': 'job works again',
-                                        'subject': 'job:beta-addon/job', 'closes': True}),
-        _row(NOW - 500, 'event.note', {'area': 'Files', 'level': 'info', 'title': 'probe'}),
-    ]
-
-
 def test_open_lists_one_row_per_subject_newest_first_with_times():
     """Repeated alerts collapse to one line; closed and info rows stay out."""
     rows = event_answer_open(_journal(), days=30, now=NOW)
@@ -142,3 +123,22 @@ def test_main_help_names_the_flags(capsys):
         _main(['--help'])
     out = capsys.readouterr().out
     assert '--days' in out and '--json' in out and '--done' in out and '--note' in out
+
+
+def _row(t, kind, payload, cwd='', project=''):
+    return {'t': t, 'kind': kind, 'payload': payload, 'cwd': cwd, 'project': project}
+
+
+def _journal():
+    """Two alerts, one repeated, one closed, one info row that is no alert."""
+    return [
+        _row(NOW - 3000, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'job fails',
+                                        'subject': 'job:alpha-addon/job'}),
+        _row(NOW - 2000, 'event.note', {'area': 'Jobs', 'level': 'bad', 'title': 'job fails',
+                                        'subject': 'job:alpha-addon/job'}),
+        _row(NOW - 1500, 'machine.disk', {'free_gb': 0.5, 'need_gb': 2.0}),
+        _row(NOW - 1000, 'event.note', {'area': 'Jobs', 'level': 'info',
+                                        'title': 'job works again',
+                                        'subject': 'job:beta-addon/job', 'closes': True}),
+        _row(NOW - 500, 'event.note', {'area': 'Files', 'level': 'info', 'title': 'probe'}),
+    ]
