@@ -98,6 +98,7 @@ CLACOTO_TOOLS_API_NAMES = (
     'clacoto_tools.config_.config_retro:config_retro_channel_match',
     'clacoto_tools.config_.config_retro:config_retro_channels_error',
     'clacoto_tools.config_.config_retro:config_retro_channels_get',
+    'clacoto_tools.config_.config_retro:config_retro_create_chain_days',
     'clacoto_tools.config_.config_retro:config_retro_matured_create',
     'clacoto_tools.config_.config_retro:config_retro_matured_improve',
     'clacoto_tools.config_.config_retro:config_retro_matured_universal',

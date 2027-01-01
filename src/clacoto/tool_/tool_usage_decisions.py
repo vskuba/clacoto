@@ -694,27 +694,6 @@ def tool_usage_decisions_member_view(decision: dict, member_id: str) -> dict:
         return view
     return decision
 
-def _chain_decision_dismiss(decision: dict | None, action: str, stamp: int) -> None:
-    """A `done` or `reject` answer of a chain decision takes the chain out of the recipes.
-
-    Search: chain decision answer dismiss, done reject chain candidate.
-
-    The dismiss goes through the existing recipe-candidate store, so the chain is a recipe
-    candidate no longer and never becomes a decision again.
-    """
-    if not decision or action not in ('done', 'reject') or not decision.get('chain_id'):
-        return
-    from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_dismiss
-    try:
-        tool_recipe_candidates_dismiss(
-            str(decision['chain_id']), key=str(decision.get('chain_key') or ''),
-            task=str(decision.get('chain_task') or decision.get('title') or ''),
-            project=str((decision.get('project_names') or [''])[0] or ''),
-            now=float(stamp), root=str(decision.get('chain_root') or ''))
-    except Exception:  # noqa: BLE001 — the answer already stands; the mark follows on the next read
-        pass
-
-
 def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', path: str = '',
                                 report: dict | None = None, now: float | None = None) -> dict:
     """Settle one decision: `accept`, `reject`, `later` or `done`; persists the state.
@@ -1937,6 +1916,27 @@ def _decision_phrases(decision: dict) -> list:
     if missing and missing not in seen:
         out.append(missing)
     return out
+
+
+def _chain_decision_dismiss(decision: dict | None, action: str, stamp: int) -> None:
+    """A `done` or `reject` answer of a chain decision takes the chain out of the recipes.
+
+    Search: chain decision answer dismiss, done reject chain candidate.
+
+    The dismiss goes through the existing recipe-candidate store, so the chain is a recipe
+    candidate no longer and never becomes a decision again.
+    """
+    if not decision or action not in ('done', 'reject') or not decision.get('chain_id'):
+        return
+    from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_dismiss
+    try:
+        tool_recipe_candidates_dismiss(
+            str(decision['chain_id']), key=str(decision.get('chain_key') or ''),
+            task=str(decision.get('chain_task') or decision.get('title') or ''),
+            project=str((decision.get('project_names') or [''])[0] or ''),
+            now=float(stamp), root=str(decision.get('chain_root') or ''))
+    except Exception:  # noqa: BLE001 — the answer already stands; the mark follows on the next read
+        pass
 
 
 def _chain_decisions(events: list, now: float, weights: dict, known_ids: set) -> list:
