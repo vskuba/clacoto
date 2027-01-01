@@ -394,17 +394,24 @@ def tool_find_memory_inventory_fingerprint(bases) -> str:
     rows (the rows themselves ride the fingerprint as records). Memoized per run by the base paths
     (the inventory is stable within a run).
     """
-    key = tuple(str(one['base']) for one in bases)
+    # The memo follows the inventory's identity, not just the paths: a command scope re-scans
+    # the roots, and a re-resolved `records` list of the same base is a different inventory —
+    # answering the old fingerprint here would keep the result cache serving a stale ranking
+    # after a tool file was edited. The lists are kept: an address of a freed list could come
+    # back as another one's (the same guard as `_outcome_catalog_modules`).
+    key = tuple((str(one['base']), id(one['records'])) for one in bases)
     saved = _FP_MEMO.get(key)
     if saved is not None:
-        return saved
+        return saved[0]
     digest = hashlib.sha256()
     for one in bases:
         digest.update(tool_find_memory_root_fingerprint(
             one['base'], one['records'], one.get('tag', '')).encode('ascii'))
         digest.update(b'\x1f')
     out = digest.hexdigest()[:32]
-    _FP_MEMO[key] = out
+    _FP_MEMO[key] = (out, [one['records'] for one in bases])
+    while len(_FP_MEMO) > 8:
+        _FP_MEMO.pop(next(iter(_FP_MEMO)))
     return out
 
 
@@ -522,7 +529,10 @@ def tool_find_memory_read(query, bases=None) -> dict:
     root = dirs[0]
     intent = outcome_intent_id(query)
     out['intent'], out['root'] = intent, root
-    roots = [one['base'] for one in bases] if bases else None
+    # The same law as in `tool_find_memory_corpus`: the bases dicts go through as they are, so
+    # the staleness check answers from their scanned `records` instead of calling `tool_catalog`
+    # for every root on every read.
+    roots = bases if bases else None
     trusted = outcome_store_trusted_one(root, intent)
     if trusted:
         gone = outcome_stale_tools(trusted, roots)

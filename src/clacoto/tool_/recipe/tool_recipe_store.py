@@ -330,7 +330,7 @@ _VIEW_MODMAP_CACHE: dict = {}
 
 def _tool_recipe_view_modmap() -> dict:
     """The module→file map of the search roots' catalogs (cached per base set): `pkg.module` → `path.py`."""
-    from clacoto.tool_.tool_catalog import tool_catalog  # noqa: PLC0415
+    from clacoto.tool_.tool_find_roots import tool_find_roots_scan  # noqa: PLC0415
     from clacoto.tool_.tool_find_roots import tool_find_roots as _roots  # noqa: PLC0415
     try:
         bases = tuple(sorted(b['base'] for b in _roots()[0]))
@@ -340,7 +340,9 @@ def _tool_recipe_view_modmap() -> dict:
         return _VIEW_MODMAP_CACHE[bases]
     modmap: dict = {}
     for base in bases:
-        for record in tool_catalog(base):
+        # the roots' scan memo, not a fresh `tool_catalog`: the same `where` fields, without
+        # re-loading (or re-walking) a tree the search has already inventoried in this command
+        for record in tool_find_roots_scan(Path(base)):
             where = str(record.get('where') or '')
             if where.endswith('.py'):
                 modmap.setdefault(where[:-3].replace('/', '.'), where)
