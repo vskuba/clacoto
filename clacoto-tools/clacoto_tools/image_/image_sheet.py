@@ -23,7 +23,7 @@ def image_sheet(files, out, cols=IMAGE_SHEET_COLS, thumb=IMAGE_SHEET_THUMB,
                 label='mtime'):
     """A grid of frames by mtime; returns {'out','n'}.
 
-    Search: grid of frames by mtime, contact sheet of frames, overview grid of screenshots
+    Search: grid of frames by mtime, contact sheet of frames, overview grid of screenshots, combine several images into one sheet, compare two screenshots next to each other
 
     The order is by time so the nightly-run branch reads left to right.
     `label`: 'mtime' | 'name' | '' — what to duplicate in the caption under the number.

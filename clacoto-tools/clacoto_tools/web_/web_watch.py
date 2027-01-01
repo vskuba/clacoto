@@ -31,7 +31,7 @@ def web_watch(src, watch, steps=(), *, login=None, init=None, chrome='',
               size=()) -> dict:
     """What the page's scripts changed and what is visible after each step — the layout's fact.
 
-    Search: what the page scripts changed per step, visible layout changes of a live page, watch the page and log its facts
+    Search: what the page scripts changed per step, visible layout changes of a live page, watch the page and log its facts, layout shift and element positions over time
 
     Args:
         src: the URL of a live page (the shell of `web_drive_page`: login from `.env`,
