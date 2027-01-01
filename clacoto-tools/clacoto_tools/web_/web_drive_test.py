@@ -177,6 +177,24 @@ def test_drive_runs_wrapper_collects_storage_and_shot(monkeypatch, tmp_path):
     assert '--remote-debugging-port=0' in ' '.join(argvs[0])
 
 
+def test_the_wait_of_the_caller_covers_every_step(monkeypatch, tmp_path):
+    """A run allowed 30 s waits 35 s for each answer, the loading included; a short run keeps the usual budget."""
+    _fake_drive(monkeypatch, tmp_path, {'eval': {'result': {'value': 1}}})
+    answers, waits = web_drive._cdp, []
+
+    def timed(sock, msg_id, method, params, console, timeout=web_drive.WEB_DRIVE_TIMEOUT):
+        waits.append(timeout)
+        return answers(sock, msg_id, method, params, console, timeout=timeout)
+    monkeypatch.setattr(web_drive, '_cdp', timed)
+
+    web_drive._drive('/bin/chrome', 'http://h/p', 'return 1', 30000, 'k', str(tmp_path / 's.png'), (100, 200))
+    assert len(waits) >= 5 and set(waits) == {35.0}, waits
+
+    waits.clear()
+    web_drive._drive('/bin/chrome', 'http://h/p', 'return 1', 1000, '', '', (100, 200))
+    assert min(waits[:3]) == web_drive.WEB_DRIVE_TIMEOUT, waits
+
+
 def test_drive_wrapper_exception_raises_runtime(monkeypatch, tmp_path):
     """The wrapper itself fell — a RuntimeError with a description, not a silent None."""
     argvs, calls = _fake_drive(monkeypatch, tmp_path,

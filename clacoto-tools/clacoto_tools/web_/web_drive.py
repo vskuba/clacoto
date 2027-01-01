@@ -126,11 +126,13 @@ def _drive(browser, url, script, wait_ms, storage, shot, size) -> dict:
     with web_headless_chrome(argv, stderr=subprocess.DEVNULL) as chrome:
         port = _wait_port(chrome.profile)
         sock = adb_ws_open(_page_target(port, url))
+        # A page which may run longer may also load longer: a busy machine answers late everywhere.
+        patience = max(WEB_DRIVE_TIMEOUT, wait_ms / 1000 + 5)
         try:
             console: list = []
-            _cdp(sock, 1, 'Runtime.enable', {}, console)
-            _cdp(sock, 2, 'Log.enable', {}, console)
-            _wait_document(sock, url, console)
+            _cdp(sock, 1, 'Runtime.enable', {}, console, timeout=patience)
+            _cdp(sock, 2, 'Log.enable', {}, console, timeout=patience)
+            _wait_document(sock, url, console, patience)
             js = _WEB_DRIVE_WRAPPER.replace('__USER__', script)
             js = js.replace('__WAIT__', str(int(wait_ms)))
             answer = _cdp(sock, 3, 'Runtime.evaluate',
@@ -146,10 +148,10 @@ def _drive(browser, url, script, wait_ms, storage, shot, size) -> dict:
             for key in ([storage] if isinstance(storage, str) else list(storage)):
                 got = _cdp(sock, 4, 'Runtime.evaluate',
                            {'expression': f'localStorage.getItem({json.dumps(key)})',
-                            'returnByValue': True}, console)
+                            'returnByValue': True}, console, timeout=patience)
                 storage_map[key] = got.get('result', {}).get('value')
             if shot:
-                page = _cdp(sock, 5, 'Page.captureScreenshot', {'format': 'png'}, console)
+                page = _cdp(sock, 5, 'Page.captureScreenshot', {'format': 'png'}, console, timeout=patience)
                 with open(shot, 'wb') as fh:
                     fh.write(base64.b64decode(page['data']))
         finally:
@@ -158,7 +160,7 @@ def _drive(browser, url, script, wait_ms, storage, shot, size) -> dict:
                 'console': console, 'storage': storage_map, 'shot': shot}
 
 
-def _wait_document(sock, url: str, console: list) -> None:
+def _wait_document(sock, url: str, console: list, timeout: float = WEB_DRIVE_TIMEOUT) -> None:
     """Waits until the requested page becomes the tab's current document.
 
     Chrome opens a tab at `about:blank`, and before the transition a script runs there:
@@ -174,7 +176,7 @@ def _wait_document(sock, url: str, console: list) -> None:
     while time.monotonic() < deadline:
         got = _cdp(sock, 90, 'Runtime.evaluate',
                    {'expression': 'location.href + "|" + document.readyState',
-                    'returnByValue': True}, console)
+                    'returnByValue': True}, console, timeout=timeout)
         where, _, state = str(got.get('result', {}).get('value') or '').rpartition('|')
         # ⚠ We compare by the address's tail, not in full: the server is entitled to lead
         # away with a redirect (`/admin` → `/login?next=…`), and that is a legitimate load.
