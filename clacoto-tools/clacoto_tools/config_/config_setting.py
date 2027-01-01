@@ -8,8 +8,16 @@ plugin registers a setting, settings extension point.
 Every knob of the ecosystem (the core's, the universal tools' and a plugin's) is declared once as
 a `ConfigSetting` row and lives in one file — `~/.config/clacoto/settings.json` — the settings
 page, `cct settings` and the `setting.set` action all read and write it, and every reader asks the
-value through `config_setting_get`. Before this module each knob kept its own corner (slots.json,
-a page constant, a bare env read); the same number was owned in two places and drifted.
+value through `config_setting_get`.
+
+The page words and place of a row: a `tab` is a page of the dashboard menu, a `group` a
+tab of that page, `order` the place inside the page; `label` is the full name in the
+details, `short` the left-list name (empty means `label`), `help` one or two sentences of
+what the value does. The pages and their tabs are the contract in
+`CONFIG_SETTING_PAGE_TABS` and `CONFIG_SETTING_PAGE_GROUPS`.
+
+Before this module each knob kept its own corner (slots.json, a page constant, a bare env
+read); the same number was owned in two places and drifted.
 
 Precedence is one rule for every key: **env > setting > default**. The env name of a row shadows
 the file (a card, a CI job, an old habit); an env value that does not parse is ignored and shown
