@@ -245,6 +245,9 @@ _LINT_API_LEVELS = {
     35: (
         'clacoto.clacoto.clacoto_hook_widgets:clacoto_hook_widgets_agent_texts',
     ),
+    # 36 froze no new name: it left the list — the dead `clacoto_report_page_refresh_s`,
+    # whose setting changed nothing since the former report page went.
+    36: (),
 }
 
 def _lint_imported_frozen_names(root):
