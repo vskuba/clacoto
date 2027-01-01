@@ -6,6 +6,7 @@ hold the wording of the defects the mark was reworked for, and the search lines 
 (06.12.2026 — «Ищут словами» with a typo in `acme-service-ai`: six such lines silently fell
 out of the output).
 """
+import ast
 import importlib.util
 import sys
 import textwrap
@@ -16,7 +17,7 @@ import pytest
 from clacoto.tool_.tool_catalog import (TOOL_CATALOG_FLOOR, TOOL_CATALOG_SUBS_SHOWN, tool_catalog,
                                 tool_catalog_cli_mark, tool_catalog_module_name,
                                 tool_catalog_search_typos, tool_catalog_subcommand,
-                                _import_present, _module_name_helper, _topics)
+                                _cli_map, _import_present, _module_name_helper, _topics)
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -106,6 +107,42 @@ def test_subs_are_declared_vocabulary(layer):
     got = _by_name(layer)
     assert got['ns_cli_doing']['subs'] == ('dispatched', 'work')
     assert got['ns_plain_run']['subs'] == ()
+
+
+def test_cli_map_source_fast_path_keeps_the_answer():
+    """The substring fast path equals the full traversal: expression calls and spare imports stay right."""
+    source = textwrap.dedent('''
+        """A module with a guard, an expression call and spare imports."""
+        import os
+
+        try:
+            import spare_mod
+        except ImportError:
+            import fallback_mod
+
+        if TYPE_CHECKING:
+            import typing_only
+
+        def mod_work(x):
+            """Work."""
+            from pypdf import PdfReader
+            return x
+
+        def _sub(parser):
+            return parser.add_parser('fold')
+
+        if __name__ == '__main__':
+            mod_work(1)
+    ''')
+    tree = ast.parse(source)
+    full = _cli_map(tree)
+    fast = _cli_map(tree, source)
+    assert fast == full
+    guard, subs, called, imports = fast
+    assert guard is True
+    assert subs == ('fold',)
+    assert called == {'mod_work'}
+    assert imports == ('fallback_mod', 'os', 'pypdf')
 
 
 def test_repo_cli_marker_is_per_function():

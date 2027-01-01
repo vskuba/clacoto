@@ -386,6 +386,149 @@ def test_under_pytest_home_untouched(layer, monkeypatch):
     assert tc._cache_path(layer) is None     # there was nowhere to write — and it did not write
 
 
+# ── per-file reuse: count the files parsed through the parser ──
+
+
+def test_edited_file_parses_only_itself(cache_dir, layer, monkeypatch):
+    """One edited file: the walk parses exactly that file and equals a build without cache."""
+    before = tool_catalog(layer)
+    parsed = _parse_counter(monkeypatch)
+
+    path = layer / 'film_' / 'film_scan.py'
+    path.write_text(textwrap.dedent(SOURCE.replace('aged film', 'fresh film')), encoding='utf-8')
+    stat = path.stat()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
+
+    after = tool_catalog(layer)
+    assert len(parsed) == 1
+    assert 'fresh' in after[0]['summary']
+    assert after != before
+    assert after == _fresh_answer(layer, monkeypatch)
+
+
+def test_new_file_parses_only_the_new_file(cache_dir, layer, monkeypatch):
+    """One new file: only the added module is parsed; the old records are reused."""
+    tool_catalog(layer)
+    parsed = _parse_counter(monkeypatch)
+
+    added = layer / 'film_' / 'film_cut.py'
+    added.write_text('def film_cut(strip):\n    """Cut the film by perforation."""\n    return strip\n',
+                     encoding='utf-8')
+
+    records = tool_catalog(layer)
+    assert len(parsed) == 1
+    assert 'film_cut' in {record['name'] for record in records if record['kind'] == 'func'}
+    assert records == _fresh_answer(layer, monkeypatch)
+
+
+def test_deleted_file_parses_nothing(cache_dir, layer, monkeypatch):
+    """One deleted file: nothing is parsed, the removed records drop out, the answer stays fresh."""
+    cut = layer / 'film_' / 'film_cut.py'
+    cut.write_text('def film_cut(strip):\n    """Cut the film."""\n    return strip\n', encoding='utf-8')
+    tool_catalog(layer)
+    parsed = _parse_counter(monkeypatch)
+
+    cut.unlink()
+    records = tool_catalog(layer)
+    assert parsed == []
+    assert 'film_cut' not in {record['name'] for record in records if record['kind'] == 'func'}
+    assert records == _fresh_answer(layer, monkeypatch)
+
+
+def test_renamed_file_parses_only_the_new_path(cache_dir, layer, monkeypatch):
+    """A renamed file: the new path is parsed once, the old records drop out."""
+    folder = layer / 'film_'
+    old = folder / 'film_scan.py'
+    new = folder / 'film_moved.py'
+    tool_catalog(layer)
+    parsed = _parse_counter(monkeypatch)
+
+    old.rename(new)
+    records = tool_catalog(layer)
+    assert len(parsed) == 1
+    assert [record['where'] for record in records] == ['film_/film_moved.py']
+    assert records == _fresh_answer(layer, monkeypatch)
+
+
+def test_pruned_branch_flip_adds_and_drops_files(cache_dir, layer, monkeypatch):
+    """A flipped prune: the branch drops out when pruned and is parsed when unpruned."""
+    branch = layer / 'section_'
+    branch.mkdir()
+    tool = branch / 'section_cut.py'
+    marker = branch / 'tool_stats_section.py'
+    tool.write_text('def section_cut(x):\n    """Cut a section."""\n    return x\n', encoding='utf-8')
+    initial = tool_catalog(layer)
+    assert 'section_cut' in {record['name'] for record in initial}
+
+    parsed = _parse_counter(monkeypatch)
+    marker.write_text('"""A stats section marker."""\n', encoding='utf-8')
+    pruned = tool_catalog(layer)
+    assert parsed == []
+    assert 'section_cut' not in {record['name'] for record in pruned}
+    assert pruned == _fresh_answer(layer, monkeypatch)
+
+    parsed.clear()
+    marker.unlink()
+    unpruned = tool_catalog(layer)
+    assert len(parsed) == 1
+    assert 'section_cut' in {record['name'] for record in unpruned}
+    assert unpruned == _fresh_answer(layer, monkeypatch)
+
+
+def test_file_without_records_is_not_parsed_again(cache_dir, layer, monkeypatch):
+    """A file that gave no records stays in the payload with an empty list and is not reparsed."""
+    empty = layer / 'empty_' / 'empty_module.py'
+    empty.parent.mkdir()
+    empty.write_text('"""Only a module docstring, no public function."""\n', encoding='utf-8')
+    tool_catalog(layer)
+    payload = pickle.loads(_cache_files(cache_dir)[0].read_bytes())
+    assert payload['file_records']['empty_/empty_module.py']['records'] == []
+
+    parsed = _parse_counter(monkeypatch)
+    edited = layer / 'film_' / 'film_scan.py'
+    edited.write_text(textwrap.dedent(SOURCE.replace('aged film', 'fresh film')), encoding='utf-8')
+    stat = edited.stat()
+    os.utime(edited, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
+    records = tool_catalog(layer)
+    assert len(parsed) == 1
+    assert records == _fresh_answer(layer, monkeypatch)
+
+
+def test_old_payload_version_is_a_full_build(cache_dir, layer, monkeypatch):
+    """An old payload version is not reused: every file is parsed and the payload is rewritten."""
+    (layer / 'film_' / 'film_cut.py').write_text(
+        'def film_cut(strip):\n    """Cut the film."""\n    return strip\n', encoding='utf-8')
+    tool_catalog(layer)
+    path = _cache_files(cache_dir)[0]
+    payload = pickle.loads(path.read_bytes())
+    payload['version'] = tc.TOOL_CATALOG_CACHE_VERSION - 1
+    path.write_bytes(pickle.dumps(payload))
+
+    parsed = _parse_counter(monkeypatch)
+    records = tool_catalog(layer)
+    assert len(parsed) == 2
+    assert pickle.loads(path.read_bytes())['version'] == tc.TOOL_CATALOG_CACHE_VERSION
+    assert records == _fresh_answer(layer, monkeypatch)
+
+
+def test_broken_payload_is_a_full_build(cache_dir, layer, monkeypatch):
+    """A broken payload of the current version is not reused: it is a full build, never an error."""
+    (layer / 'film_' / 'film_cut.py').write_text(
+        'def film_cut(strip):\n    """Cut the film."""\n    return strip\n', encoding='utf-8')
+    before = tool_catalog(layer)
+    path = _cache_files(cache_dir)[0]
+    payload = pickle.loads(path.read_bytes())
+    payload['file_records'] = {'film_/film_scan.py': 'not a per-file record'}
+    path.write_bytes(pickle.dumps(payload))
+
+    parsed = _parse_counter(monkeypatch)
+    records = tool_catalog(layer)
+    assert len(parsed) == 2
+    assert records == before
+    assert records == _fresh_answer(layer, monkeypatch)
+    assert isinstance(pickle.loads(path.read_bytes())['file_records'], dict)
+
+
 # ── the memo of the static trees: the same truth, paid once per process ──
 
 @pytest.fixture
@@ -615,6 +758,13 @@ def test_memo_hit_skips_the_disk_slot(layer, memo_box, monkeypatch, tmp_path):
         tool_catalog(layer)                # memo hits: no slot load, no walk, no re-store
     assert len(loads) == 1 and len(walked) == 1
     assert box.is_dir()                    # the slot exists for the next process all the same
+
+
+def _fresh_answer(layer, monkeypatch):
+    """The same inventory built with the cache switched off: the equality oracle."""
+    with monkeypatch.context() as patch:
+        patch.setenv(tc.TOOL_CATALOG_CACHE_ENV, '0')
+        return tool_catalog(layer)
 
 
 def _parse_counter(monkeypatch):
