@@ -16,6 +16,7 @@ proof that both are correct.
 | what in the database is shaped unlike its neighbours | `mysql_snapshot --shape` |
 | will a yoyo migration survive live data and a second run | `mysql_rehearse` |
 | will a Doctrine migration survive rollback and re-apply | `mysql_rehearse_doctrine` |
+| need a throwaway database for tests, in memory only | `mysql_temp` |
 | will a query fall on different collations | `mysql_collate` |
 | how to put long text into SQL without gluing | `sql_build` |
 | did the commit reach prod | `deploy_wait` |
@@ -33,6 +34,9 @@ PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_schema_diff --left
 PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_schema columns orders
 PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_rehearse migration.sql --dump '...' --apply '...' --reset '...'
 PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_collate orders --other '...'
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_temp up testdb --network tests-net --option=--sql-mode=NO_ENGINE_SUBSTITUTION
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_temp down testdb
+PYTHONPATH=clacoto-tools python -m clacoto_tools.mysql_.mysql_temp list
 PYTHONPATH=clacoto-tools python -m clacoto_tools.sql_.sql_build update orders --values '{"note": "long text"}' --where '{"id": 1}'
 ```
 
@@ -165,7 +169,24 @@ For `deploy_wait_run`, `--workflow` is nearly mandatory: several processes answe
 latest is usually a short notification that finishes first. A piece of the name must distinguish:
 `deploy` finds both "Deploy to Oracle Cloud" and "On Deploy Status".
 
-## 10. Known problems
+## 10. A throwaway database for tests
+
+`mysql_temp` replaces the hand copy every project starts for tests: a `docker run`
+on a tmpfs, a wait loop, a `docker rm`. `up` starts a labelled container with
+`-d --tmpfs /var/lib/mysql`, publishes it on `127.0.0.1` (docker picks a free
+port when none is given, and the real port is read back), waits until a real query
+— `SELECT 1` over TCP as the given user into the given database, inside the
+container — answers, and prints the connection url plus the `down` command that
+removes it. A server that stops is told at once, one that never answers after
+`--timeout`; a failed start leaves nothing behind and its log tail is in the error. `--network` attaches the container to a docker network (created with the
+same label when missing), and `--option` passes arguments to mysqld.
+
+`down` removes only a container carrying the `clacoto.mysql_temp=1` label, and a
+network only when it carries the label and no other container uses it; `list`
+shows only labelled containers. There is never a `prune`: a container without the
+label is someone else's, and `down` leaves it alone.
+
+## 11. Known problems
 
 - Auto-number comparison reports a difference that is not a data change. Read the sequence before
   concluding that rows differ.
@@ -178,7 +199,7 @@ latest is usually a short notification that finishes first. A piece of the name 
 - A green deploy is not code on prod. Ask the server which commit is running.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          877e7f03
+page          4ccbfc8e
 mysql_carry   46e492ba
 mysql_collate 1a562c62
 mysql_rehearse 719da869
@@ -187,5 +208,6 @@ mysql_schema  65a74797
 mysql_schema_diff 26182735
 mysql_snapshot b2c689fa
 mysql_source  ef1d02de
+mysql_temp    9a196f8d  unverified
 sql_build     ef39adb8
 -->
