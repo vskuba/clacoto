@@ -11,10 +11,12 @@ import pytest
 from clacoto_tools.config_.config_setting import config_setting_set
 from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
-    TOOL_USAGE_DECISION_REMOVE, _decision_id, tool_usage_decisions, tool_usage_decisions_decide,
-    tool_usage_decisions_format, tool_usage_decisions_state_load, tool_usage_decisions_pending,
-    tool_usage_decisions_state_save, tool_usage_decisions_task, tool_usage_decisions_top,
-    tool_usage_decisions_signals, tool_usage_decisions_signals_check, tool_usage_decisions_signals_text)
+    TOOL_USAGE_DECISION_REMOVE, _decision_id, _machine_settle_note, tool_usage_decisions,
+    tool_usage_decisions_decide, tool_usage_decisions_format, tool_usage_decisions_state_load,
+    tool_usage_decisions_pending, tool_usage_decisions_state_save,
+    tool_usage_decisions_candidate_processed_days, tool_usage_decisions_proposal_processed_days,
+    tool_usage_decisions_task, tool_usage_decisions_top, tool_usage_decisions_signals,
+    tool_usage_decisions_signals_check, tool_usage_decisions_signals_text)
 
 NOW = 1_900_000_000
 DAY = 86400
@@ -34,7 +36,8 @@ def test_an_answered_row_outlives_the_searches_behind_it(tmp_path):
         empty = _report([], state=state, now=NOW + 80 * DAY)
         kept = empty[listed]
         assert [(d['id'], d['title'], d['answer'], d['settled_t']) for d in kept] == [
-            (row['id'], row['title'], action, float(int(NOW)))]
+            (row['id'], row['title'], {'reject': 'rejected', 'done': 'done'}[action],
+             float(int(NOW)))]
         assert all(d['id'] != row['id'] for d in empty['decisions'])
         future = NOW + 91 * DAY
         fresh = [{**event, 't': event['t'] + 91 * DAY} for event in _weak_pair()]
@@ -630,7 +633,8 @@ def test_rejected_decision_stays_hidden_inside_the_keep_period(tmp_path):
     state_file = str(tmp_path / 'decisions.json')
     report = _report(_weak_pair())
     decision = report['decisions'][0]
-    tool_usage_decisions_decide(decision['id'], 'reject', path=state_file, report=report)
+    tool_usage_decisions_decide(decision['id'], 'reject', note='not needed',
+                                path=state_file, report=report)
     state = tool_usage_decisions_state_load(state_file, now=NOW + 30 * DAY)
     later = _report(_weak_pair() + [_find(NOW, 'fax to email', session='s9')],
                     state=state, now=NOW + 30 * DAY)
@@ -838,7 +842,8 @@ def test_pending_excludes_remove_and_settled(tmp_path):
               _find(NOW - 2 * DAY, 'demo hello', session='s2')]
     report = _report(events, inventory)
     create = _by_kind(report, TOOL_USAGE_DECISION_CREATE)[0]
-    tool_usage_decisions_decide(create['id'], 'reject', path=state_file, report=report)
+    tool_usage_decisions_decide(create['id'], 'reject', note='not needed',
+                                path=state_file, report=report)
     state = tool_usage_decisions_state_load(state_file)
     line = tool_usage_decisions_pending(events, inventory, state=state, cache=False)
     assert line == '0 new tool decisions (create 0, improve 0, fix 0)'   # remove never counts
@@ -1147,10 +1152,99 @@ def _signal(what):
     return {'source': 'retro', 'ts': NOW - DAY, 'session': 's9', 'project': 'alpha',
             'kind': 'searched_not_found', 'what': what, 'note': '', 'minutes': 0.0, 'card': 'card:1'}
 
+def test_processed_days_default_seven_and_clamp_to_bounds(monkeypatch):
+    """Both processed settings default to 7 and clamp into 1..90."""
+    assert tool_usage_decisions_candidate_processed_days() == 7
+    assert tool_usage_decisions_proposal_processed_days() == 7
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        {'badges.candidate_processed_days': 3,
+                         'badges.proposal_processed_days': 200}.get)
+    assert tool_usage_decisions_candidate_processed_days() == 3
+    assert tool_usage_decisions_proposal_processed_days() == 90
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        {'badges.candidate_processed_days': 0,
+                         'badges.proposal_processed_days': 'nope'}.get)
+    assert tool_usage_decisions_candidate_processed_days() == 1
+    assert tool_usage_decisions_proposal_processed_days() == 7
+
+
+def test_badge_days_carry_two_different_processed_numbers(monkeypatch):
+    """`meta.badge_days` reads each processed setting on its own."""
+    from clacoto.tool_ import tool_stats_changes as changes
+    monkeypatch.setattr('clacoto_tools.config_.config_setting.config_setting_get',
+                        {'badges.candidate_processed_days': 3,
+                         'badges.proposal_processed_days': 11}.get)
+    days = changes.tool_stats_changes_badge_days()
+    assert days['candidate_processed'] == 3 and days['proposal_processed'] == 11
+
+
+def test_done_and_reject_need_a_note_later_does_not(tmp_path):
+    """`done` and `reject` without `--note` are refused; `later` needs none."""
+    state_file = str(tmp_path / 'decisions.json')
+    fix = _by_kind(_report(_crash_pair()), TOOL_USAGE_DECISION_FIX)[0]
+    report = _report(_crash_pair())
+    assert not tool_usage_decisions_decide(fix['id'], 'done', path=state_file,
+                                           report=report)['ok']
+    assert not tool_usage_decisions_decide(fix['id'], 'reject', path=state_file,
+                                           report=report)['ok']
+    assert tool_usage_decisions_decide(fix['id'], 'later', path=state_file,
+                                       report=report)['ok']
+    assert tool_usage_decisions_decide(fix['id'], 'done', note='commit abc123',
+                                       path=state_file, report=report)['ok']
+
+
+def test_rejected_row_carries_answer_note_and_moment(tmp_path):
+    """A rejected row stands in `rejected` with answer, note and settled moment."""
+    state_file = str(tmp_path / 'decisions.json')
+    fix = _by_kind(_report(_crash_pair()), TOOL_USAGE_DECISION_FIX)[0]
+    tool_usage_decisions_decide(fix['id'], 'reject', note='not worth it',
+                                path=state_file, report=_report(_crash_pair()))
+    after = _report(_crash_pair(), state=tool_usage_decisions_state_load(state_file))
+    (row,) = [d for d in after['rejected'] if d['id'] == fix['id']]
+    assert row['answer'] == 'rejected' and row['status'] == 'rejected'
+    assert row['settle_note'] == 'not worth it' and row['settled_t'] == NOW
+
+
+def test_machine_note_names_the_tool_that_appeared():
+    """An accepted create that closed by itself leaves a machine note naming the tool."""
+    decision = {'kind': 'create', 'settle_note': '', 'suggest': {'name': 'demo_.demo_fax'}}
+    assert _machine_settle_note(decision, {'name': 'demo_.demo_fax'}) == \
+        'The tool demo_fax appeared'
+    improved = {'kind': 'improve_description', 'settle_note': '',
+                'improve_tool': 'demo_.demo_hello'}
+    assert _machine_settle_note(improved, {}) == \
+        'The description of demo_hello was changed'
+    assert _machine_settle_note({**improved, 'settle_note': 'owner words'}, {}) == 'owner words'
+
+
+def test_accepted_create_closes_done_with_machine_note_when_tool_appears(tmp_path):
+    """Once the suggested tool is in the inventory, the accept reads `done` with a machine note."""
+    state_file = str(tmp_path / 'decisions.json')
+    first = _report(_weak_pair())
+    (create,) = _by_kind(first, TOOL_USAGE_DECISION_CREATE)
+    assert tool_usage_decisions_decide(create['id'], 'accept', path=state_file,
+                                       report=first)['ok']
+    name = (create.get('suggest') or {}).get('name') or ''
+    if not name:
+        return
+    module = name if '.' in name else f'demo_.{name}'
+    after = _report(_weak_pair(), inventory=[{'module': module, 'summary': 'fax'}],
+                    state=tool_usage_decisions_state_load(state_file))
+    (row,) = [d for d in after['settled'] if d['id'] == create['id']]
+    assert row['status'] == 'done' and row['answer'] == 'done'
+    assert row['settle_note'] == f'The tool {module.split(".")[-1]} appeared'
+    assert row['settled_t'] == NOW
+
+
 def _find(t, query, project='alpha', session='s1', hits=(), best=0.0):
     return {'t': t, 'kind': 'find', 'project': project, 'session': session,
             'cwd': f'/tmp/{project}', 'query': query, 'hits': list(hits), 'n': len(hits),
             'best': best, 'weak': True}
+
+
+def _crash_pair():
+    return [_run(NOW - 2 * DAY, 'pdf_.pdf_rotate', 70, session='s1'),
+            _run(NOW - DAY, 'pdf_.pdf_rotate', 70, session='s2')]
 
 
 def _run(t, name, rc, project='alpha', session='s1'):

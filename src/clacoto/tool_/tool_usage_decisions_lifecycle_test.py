@@ -11,6 +11,7 @@ from clacoto.tool_.tool_usage_decisions import (
     TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_FIX, TOOL_USAGE_DECISION_IMPROVE,
     tool_usage_decisions, tool_usage_decisions_decide, tool_usage_decisions_format,
     tool_usage_decisions_state_load, tool_usage_decisions_top)
+from clacoto.tool_.tool_usage_decisions_test import _weak_pair
 
 NOW = 1_900_000_000
 DAY = 86400
@@ -250,11 +251,6 @@ def _run(t, name, rc, project='alpha', session='s1'):
 def _crash_pair():
     return [_run(NOW - 2 * DAY, 'pdf_.pdf_rotate', 70, session='s1'),
             _run(NOW - DAY, 'pdf_.pdf_rotate', 70, session='s2')]
-
-
-def _weak_pair():
-    return [_find(NOW - 3 * DAY, 'send a fax to email', session='s1'),
-            _find(NOW - 2 * DAY, 'fax to email', session='s2')]
 
 
 def _report(events, inventory=None, signals=None, state=None, **kw):

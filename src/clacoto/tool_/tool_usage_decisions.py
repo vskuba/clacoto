@@ -1084,19 +1084,6 @@ def tool_usage_decisions_answer_keep_days() -> int:
         return 90
 
 
-def _processed_days(setting: str) -> int:
-    """The days an answered row stays shown, clamped to the declared bounds (default 7).
-
-    Search: processed days setting, answered row shown days, badges processed days.
-    """
-    from clacoto_tools.config_.config_setting import config_setting_get
-    try:
-        number = int(config_setting_get(setting))
-    except (TypeError, ValueError):
-        number = 7
-    return max(1, min(90, number))
-
-
 def tool_usage_decisions_candidate_processed_days() -> int:
     """How many days an answered candidate stays shown (the day of the answer included).
 
@@ -1167,6 +1154,19 @@ def tool_usage_decisions_state_change_many(entry_ids, build, path: str = '',
 
 
 # ── implementation details ──
+
+def _processed_days(setting: str) -> int:
+    """The days an answered row stays shown, clamped to the declared bounds (default 7).
+
+    Search: processed days setting, answered row shown days, badges processed days.
+    """
+    from clacoto_tools.config_.config_setting import config_setting_get
+    try:
+        number = int(config_setting_get(setting))
+    except (TypeError, ValueError):
+        number = 7
+    return max(1, min(90, number))
+
 
 def _gather_signals() -> tuple:
     """Call every discovered provider, normalize, deduplicate: `(rows, provider report rows)`.
