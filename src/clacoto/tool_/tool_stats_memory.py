@@ -25,8 +25,8 @@ Fix and Forget actions write through the facade.
 How often is a record read? From its machine-local state (the read side's `_mark_read`): `reads` with
 the exact/similar/draft split and the day of the last read. A committed pattern carries no counters,
 so a teammate's record pulled from git shows zero reads here — the counters are this machine's
-evidence, and the page says so in its own words. `redundant` and `relearn` are the store's own marks:
-evidence a search recorded, not this collector's guess about the catalog.
+evidence, and the page says so in its own words. `redundant` is the store's own mark: evidence a
+search recorded, not this collector's guess about the catalog.
 """
 import os
 from datetime import datetime
@@ -144,7 +144,7 @@ def tool_stats_memory_collect(events, root='', items=None, show_queries: bool = 
                 'reads_draft': int(state.get('reads_draft') or 0),
                 'last': datetime.fromtimestamp(stamp).strftime('%Y-%m-%d') if stamp else '',
                 'last_t': stamp, 'written': _memory_written(owner, intent),
-                'redundant': bool(one.get('redundant')), 'relearn': bool(state.get('relearn')),
+                'redundant': bool(one.get('redundant')),
             }
             total += 1
     return total

@@ -61,24 +61,24 @@ A search row carries `offered`: up to three tools the agent was shown, each with
 percents come from the show record (`find.show`) of the same words within one minute; an older search
 without such a record keeps an empty list.
 
-The learned-outcome rows come from `tool_stats_memory`: it lists trusted records machine-wide,
-read-only, with reads, the exact/similar/draft split and the `redundant` and `relearn` marks.
-The `Fix` and `Forget` controls write to the record's project store. The event counts come from
-`tool_find_outcome` and the unified journal.
+The learned-outcome rows come from `tool_stats_memory`: trusted records machine-wide with reads,
+the exact/similar/draft split and the `redundant` mark. A filtered read writes nothing; the
+machine-wide refresh removes gone Do-tool records first, one info event each, then lists the rest;
+`Fix` and `Forget` write to the record's project store; event counts come from the unified journal.
 
 The memory widget rides in the `search` section; the base hands the model out (report schema
 version 43) and the plugin layout draws it. Rows are a snapshot of trusted records, not a day
 flow. `tool_stats_memory_collect` walks `tool_usage_memory_records` of each store (search cwds
 and collection root, plus the main checkout, the layer checkout and extensions, each resolved by
 `tool_recipe_store_root_of` so worktrees share one store); a project without `.clacoto/`
-contributes nothing, and the collector never writes.
+contributes nothing. The refresh forgets gone Do-tool records before rows, one info event each.
 
 Reads are counted by `_mark_read` in `tool_find_memory_read` (`reads`, `reads_exact`,
 `reads_similar`, `reads_draft`, `last_read`); a `--probe` search counts nothing. Fix calls
 `clacoto_report_memory_edit` -> `tool_usage_memory_edit` (linted with `outcome_lint`; id and local
 state stay); Forget calls `clacoto_report_memory_forget` -> `tool_usage_memory_forget`. The row's
 `root` selects the record's own store; the `/action/memory` route is checked by Origin + token.
-`redundant` and `relearn` come from `local/`, not a catalog walk; unconfirmed drafts stay CLI-side.
+`redundant` comes from `local/`, not a catalog walk; unconfirmed drafts stay CLI-side.
 
 `memory_answered` counts only trusted and similar memory answers; drafts do not count. The Search
 section's tiles read the same base model the page reads, and the `#search_memory` anchor is a
@@ -300,10 +300,10 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c5e12cea
+page          64f63d49
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
-tool_stats_memory ed61e10d
+tool_stats_memory d94ccfc6
 tool_stats_recipes 2c7216aa
 tool_stats_retro c13640f7
 tool_stats_tests 0f16488a

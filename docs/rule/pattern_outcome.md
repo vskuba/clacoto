@@ -64,8 +64,9 @@ the dir mark in the project's own `.gitignore`, once, during setup; runtime code
 
 The intent id is a stable hash of the query normalized by `tool_find`'s token/stem rules
 (`outcome_intent_id`): "Resend callbacks" and "resend callback" are one intent. The local half also
-carries the marks `redundant` (the used tool now ranks confident for the record's queries by itself,
-so the learned entry fades) and `relearn` (a Do tool went stale). An `Avoid` line that names a tool
+carries the mark `redundant` (the used tool now ranks confident for the record's queries by itself,
+so the learned entry fades). A trusted record whose Do tool goes stale is forgotten with its local
+half, not kept as a mark. An `Avoid` line that names a tool
 keys it as `<module> — <why>` (`outcome_avoid_tool` parses the token before the dash); that tool
 earns a small bounded ranking penalty for the intent, never a hide.
 
@@ -129,8 +130,8 @@ blocks a trusted write, LOOK is advice. A trusted record is written only after t
   filesystem path; a Do on an `answer-only` record is reported but not fatal.
 - The local half carries drafts, counters, evidence and timestamps; the trusted file carries none of
   them. That split is deliberate: one session must not rewrite the committed knowledge.
-- `redundant` and `relearn` are machine-local marks, not pattern fields. An `Avoid` line can lower a
-  tool's rank for this intent, never hide the tool.
+- `redundant` is a machine-local mark, not a pattern field; a stale record is forgotten rather
+  than marked. An `Avoid` line can lower a tool's rank for this intent, never hide the tool.
 - No `.clacoto/` means no store; the memory is a no-op there. A linked worktree writes the main
   checkout's store, not its own.
 

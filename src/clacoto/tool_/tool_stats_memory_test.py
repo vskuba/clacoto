@@ -93,7 +93,7 @@ def test_seeded_records_become_rows_with_their_own_root(tmp_path):
     assert row['queries'] == ['send a notification to the ops channel']
     assert row['reads'] == 4 and row['reads_exact'] == 3 and row['reads_similar'] == 0
     assert row['last'] == datetime.now().strftime('%Y-%m-%d')
-    assert row['redundant'] is False and row['relearn'] is False
+    assert row['redundant'] is False and 'relearn' not in row
     other = items['memory'][f"{proj}|{outcome_intent_id('rotate the api signing key')}"]
     assert other['reads_similar'] == 1 and other['reads_exact'] == 0 and other['last'] == ''
 

@@ -481,7 +481,7 @@ def tool_find_memory_cache_store(query, bases, limit, tests, found, verdict='') 
 def tool_find_memory_read(query, bases=None) -> dict:
     """Read the project's memory for a query's intent: trusted, similar, draft or none.
 
-    Search: read the learned memory, trusted draft none, intent lookup, stale record demotion,
+    Search: read the learned memory, trusted draft none, intent lookup, stale record forgetting,
     learned similar record, wording variant memory read.
 
     Two levels, one store. L1: the query is normalized to the intent id M1 uses
@@ -509,7 +509,7 @@ def tool_find_memory_read(query, bases=None) -> dict:
     read, when last, and by what — the record's own intent or a wording variant. A demoted record
     (gone tools, redundant) speaks, so it is not counted.
     """
-    out = {'memory': 'none', 'intent': '', 'record': None, 'relearn': False,
+    out = {'memory': 'none', 'intent': '', 'record': None,
            'learn_fp': '', 'root': None, 'gone': [], 'similar': None, 'redundant': False}
     if tool_find_memory_off():
         return out
@@ -942,17 +942,6 @@ def _cache_trim(directory: Path) -> None:
             stale.unlink()
         except OSError:
             pass
-
-
-def _mark_relearn(root, intent: str) -> None:
-    """Mark an intent for re-learning in `local/` (a stale trusted record) — failure-soft."""
-    try:
-        with outcome_store_lock(root, intent):
-            state = outcome_store_local_load(root, intent) or {}
-            state['relearn'] = True
-            outcome_store_local_save(root, intent, state)
-    except OSError:
-        pass
 
 
 def _store_learn_fp(root, intent: str, fp: str) -> None:

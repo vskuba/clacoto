@@ -147,6 +147,11 @@ the tool ranks confident alone, `tool_find_memory_redundant_mark` marks the reco
 `local/`; the read side stops showing and indexing it, and the pattern stays. The full report
 probes lazily and drops an already-redundant proposal.
 
+A trusted record whose Do module is gone is forgotten at once by a normal search or by the
+machine-wide report refresh, together with its local state and universal pool mirror; each
+forgotten record leaves one info event (`Search memory: "<need>" forgotten, its tool <module> is
+gone`). An explicit `--root` search, a `--probe` search and a bench forget nothing.
+
 A trusted own-code/shell record counts as 2 occurrences (`TOOL_USAGE_MEMORY_CREATE_TRUSTED`), so
 a single trusted record proposes a create; 3+ identical successful drafts
 (`TOOL_USAGE_MEMORY_CREATE_DRAFTS`) do the same. The place follows `tool_usage_memory_place`: a
@@ -238,7 +243,7 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          ab30614a
+page          19db41ea
 tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf

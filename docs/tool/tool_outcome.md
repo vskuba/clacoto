@@ -179,9 +179,11 @@ continues from the last slice the next time.
 
 ## 7. Report rows and improvement proposals
 
-`tool_stats_memory` lists trusted records machine-wide, read-only, in the Search section. The
-rows carry reads, the exact/similar/draft split, `redundant` and `relearn` marks. Fix and Forget
-buttons edit the record in its own project store.
+`tool_stats_memory` lists trusted records machine-wide in the Search section. A filtered report
+read is read-only; on the machine-wide refresh, records whose Do tool is gone are deleted first,
+each with one info event, and the survivors are listed after them. The rows carry reads, the
+exact/similar/draft split and the `redundant` mark. Fix and Forget buttons edit the record in its
+own project store.
 
 `tool_usage_memory` turns trusted outcomes into proposals for `cct usage`: add words to a tool's
 `Search:` line (other-tool), create a tool from repeated own code, or add a small Avoid penalty
@@ -230,12 +232,12 @@ PYTHONPATH=. python3 -m pytest src/clacoto/hook_/claude_hook/claude_hook_outcome
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          11782f08
+page          84a038d7
 outcome       fb37dc95
 outcome_base  940ccb80
 outcome_draft 71519874
 outcome_match 9b2bfcb6
 outcome_store f7683933
-tool_find_memory d66a4aa8
+tool_find_memory a4df45e4
 tool_find_outcome 3088ef83
 -->

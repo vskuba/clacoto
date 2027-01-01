@@ -121,7 +121,9 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 64  # 64: `meta.badge_days` also carries `candidate_processed` and
+TOOL_STATS_MODEL_VERSION = 65  # 65: a memory row no longer carries `relearn`: a record of a gone tool
+                               #     is forgotten;
+                               # 64: `meta.badge_days` also carries `candidate_processed` and
                                #     `proposal_processed` (the days an answered candidate or
                                #     proposal stays shown); 63: `meta.badge_days` carries `recipe` (the days a saved recipe
                                #     is new), beside `new` and `improved` (the days of a tool);

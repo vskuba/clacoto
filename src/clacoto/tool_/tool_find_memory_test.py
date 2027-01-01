@@ -78,6 +78,7 @@ def test_stale_record_is_forgotten_not_learned(proj, event_notes):
     read = mem.tool_find_memory_read(query)
     assert read['memory'] != 'trusted'
     assert read['gone'] == ['tool_.no_such_module_xyz']
+    assert 'relearn' not in read
     assert not any(line.startswith(('from memory:', 'solved by hand before:'))
                    for line in mem.tool_find_memory_lines(read))
     assert store.outcome_store_trusted_one(proj, intent) is None
@@ -118,6 +119,18 @@ def test_stale_record_is_kept_by_a_probe_and_a_bench(proj, monkeypatch):
         read = mem.tool_find_memory_read(query)
     assert read['gone'] == ['tool_.no_such_module_xyz']
     assert store.outcome_store_trusted_one(proj, intent) is not None
+
+
+def test_old_local_relearn_key_is_ignored(proj):
+    """An old local file carrying `relearn` neither hides a fresh record nor leaks into the answer."""
+    query = 'find a tool by intent in words'
+    intent = outcome_intent_id(query)
+    store.outcome_store_trusted_save(proj, intent, _record())
+    store.outcome_store_local_save(proj, intent, {'relearn': True})
+    read = mem.tool_find_memory_read(query)
+    assert read['memory'] == 'trusted' and 'relearn' not in read
+    state = store.outcome_store_local_load(proj, intent)
+    assert state and state.get('relearn') is True     # ignored, not rewritten
 
 
 def test_draft_only_prints_one_unconfirmed_line(proj):

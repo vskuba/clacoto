@@ -76,8 +76,10 @@ record prints as `solved by hand before: <do>`. The pattern fields Do, Look, Avo
 hits. A draft earns one dimmed `prior attempt (draft): …` line and never counts as answered.
 Fresh ranking is still computed underneath.
 
-When the Do tool of a trusted record is gone, the record is not shown as learned; the missing
-modules are named and the intent is marked for re-learning. A new or changed tool that ranks confident above
+When the Do tool of a trusted record is gone, the record is not shown as learned; a normal
+search forgets it at once through `tool_usage_memory_forget` (its local state and universal pool
+mirror included) and names the missing modules in the answer. An explicit `--root` search, a
+`--probe` search and a bench never forget anything. A new or changed tool that ranks confident above
 the learned one is announced first with `new since last time`. The cache of results is kept under
 `<project>/.clacoto/memory/local/find-cache/`; its key combines normalized query, project root,
 inventory fingerprint, find code version and options. `TOOL_FIND_CACHE_MAX` bounds it (default
@@ -86,8 +88,10 @@ benches bypass the cache. A cache fault changes speed, never the answer.
 
 The same read runs per step of a chain; the flat layer body, the project body and the chain text
 share `tool_find_memory_lines`. `outcome_stale_tools` names a gone module on read (the write-side
-`do_unknown` is a STOP) and marks the record `relearn`. The Search-section rates and their
-denominators are in [tool_stats_sections.md](../tool/tool_stats_sections.md) §3.
+`do_unknown` is a STOP); a normal search forgets the stale trusted record and leaves one info event
+in the event journal (`Search memory: "<need>" forgotten, its tool <module> is gone`). The
+Search-section rates and their denominators are in
+[tool_stats_sections.md](../tool/tool_stats_sections.md) §3.
 
 ## 7. Wording variants and meaning
 
@@ -132,10 +136,12 @@ the proposals and `--decide ID accept|reject|later|done` settles them.
 
 ## 9. The learned-outcome card
 
-`tool_stats_memory` lists trusted records machine-wide, read-only, in the Search section of the
-report. Rows carry reads, the exact/similar/draft split, `redundant` and `relearn` marks. The
-The Fix and Forget controls write to the record's project store. A committed pattern carries no
-counters, so a teammate's record shows zero reads until this machine reads it.
+`tool_stats_memory` lists trusted records machine-wide in the Search section of the report. Its
+filtered read stays read-only. The machine-wide refresh removes any record whose Do tool is gone,
+sending one info event per removal, before it lists the survivors. Each row shows its read counts,
+the exact/similar/draft split and the `redundant` mark. Fix and Forget edit the record's project store.
+A committed pattern carries no counters, so a teammate's record shows zero reads until this
+machine reads it.
 
 The card, its store discovery, read counters, edit/forget routes and empty-state rule are in
 [tool_stats_sections.md](../tool/tool_stats_sections.md) §3.
