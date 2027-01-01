@@ -74,6 +74,27 @@ CLACOTO_SETTINGS_WHO_MIGRATION = 'migration'
 SETTING_SET_KIND = 'setting.set'
 # The kinds a row may declare; validation and the page control key on these.
 CONFIG_SETTING_KINDS = ('bool', 'int', 'float', 'enum', 'text', 'json')
+# The settings page's tabs — each one a page of the dashboard menu — by id and title.
+CONFIG_SETTING_PAGE_TABS = {'tools': 'Tools', 'search': 'Search', 'retro': 'Retro',
+                            'tests': 'Tests', 'lekalo14': 'lekalo14', 'hooks': 'Hooks',
+                            'deploy': 'Deploy / integrate', 'dashboard': 'Dashboard',
+                            'local': 'Local'}
+# The tabs of a settings page: every group id a page carries with its title. `tokens` on the
+# dashboard page is drawn by the page itself, from the token list, not from a setting row.
+CONFIG_SETTING_PAGE_GROUPS = {
+    'tools': {'tools': 'Tools'},
+    'search': {'needs': 'Needs', 'candidates': 'Candidates', 'universal': 'Candidates: universal tools',
+               'memory': 'Memory', 'recipes': 'Recipes'},
+    'retro': {'proposals': 'Proposals', 'reports': 'Reports'},
+    'tests': {'full_run': 'Full run', 'failed_runs': 'Failed runs'},
+    'lekalo14': {'runs': 'Runs'},
+    'hooks': {'clacoto_hooks': 'Clacoto hooks', 'claude_hooks': 'Claude hooks', 'widgets': 'Widgets'},
+    'deploy': {'landings': 'Landings', 'releases': 'Releases'},
+    'dashboard': {'api': 'API', 'tokens': 'API tokens'},
+    'local': {'temporary': 'Temporary files', 'garbage': 'Project garbage'},
+}
+# The longest a left-list label may be; a longer one says too much for the narrow column.
+CONFIG_SETTING_SHORT_MAX = 26
 # The shape of a key: a lowercase namespace plus at least one lowercase member.
 _KEY_SHAPE = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$')
 # The sidecar walk of path-installed plugins (the dirs the channel ledger already documents).
@@ -104,7 +125,12 @@ class ConfigSetting:
     kind: `bool` / `int` / `float` / `enum` / `text` / `json`; it decides parsing, bounds and the page control.
     bounds: the inclusive `(low, high)` pair for numbers; choices: the allowed spellings for `enum`.
     env: the variable that shadows the stored value (its name stands registered in `config_env`).
-    tab/group/order: where the settings page shows the row (a plugin's tabs carry its own ids).
+    tab/group/order: where the settings page shows the row — a tab is a page of the dashboard menu,
+        a group a tab of that page; `order` gives the place inside the whole page, tabs and groups
+        appear in the order of their first row (a plugin's tabs carry its own ids).
+    label/short/help: the page words: `label` is the full name in the details, `short` the label of
+        the page's left list (empty means `label`; kept at most 26 characters), `help` one or two
+        plain sentences of what the value does.
     owner: the file that reads the value — the place to ask what the knob does.
     check: an optional cross-field validator, a `module:name` callable `(value, all) -> error`.
     """
@@ -114,6 +140,7 @@ class ConfigSetting:
     kind: str
     default: Any
     help: str = ''
+    short: str = ''
     bounds: Optional[tuple] = None
     choices: Optional[tuple] = None
     unit: str = ''
@@ -138,7 +165,8 @@ class ConfigSetting:
     def to_dict(self) -> dict:
         """The plain-data spelling the sidecar files and the page contract carry."""
         return {'key': self.key, 'label': self.label, 'kind': self.kind, 'default': self.default,
-                'help': self.help, 'bounds': list(self.bounds) if self.bounds else None,
+                'help': self.help, 'short': self.short,
+                'bounds': list(self.bounds) if self.bounds else None,
                 'choices': list(self.choices) if self.choices else None, 'unit': self.unit,
                 'step': self.step, 'tab': self.tab, 'group': self.group, 'order': self.order,
                 'env': self.env, 'env_invert': self.env_invert, 'owner': self.owner,
@@ -148,8 +176,8 @@ class ConfigSetting:
     def from_dict(cls, raw: dict) -> 'ConfigSetting':
         """A row out of a sidecar / extension mapping; unknown fields pass by, a bad shape raises."""
         data = raw if isinstance(raw, dict) else {}
-        known = {f: data[f] for f in ('key', 'label', 'kind', 'default', 'help', 'unit', 'step',
-                                      'tab', 'group', 'order', 'env', 'env_invert', 'owner',
+        known = {f: data[f] for f in ('key', 'label', 'kind', 'default', 'help', 'short', 'unit',
+                                      'step', 'tab', 'group', 'order', 'env', 'env_invert', 'owner',
                                       'restart', 'since', 'check') if f in data}
         for name in ('bounds', 'choices'):
             if isinstance(data.get(name), list):
@@ -278,7 +306,8 @@ def config_setting_state(keys=None, env=None) -> dict:
         dict: `{'etag', 'rows': {key: {'value', 'source': env|setting|default, 'default',
         'stored', 'env_name', 'env_raw', 'env_invalid', 'shadowed', 'valid', 'meta', 'label',
         'kind', 'bounds', 'choices', 'unit', 'step', 'tab', 'group', 'order', 'owner', 'restart',
-        'since', 'help'}}, 'tabs': [...], 'orphaned': [...], 'refused': [...]}`. `shadowed` marks
+        'since', 'help', 'short'}}, 'tabs': [...], 'orphaned': [...], 'refused': [...]}`.
+        `shadowed` marks
         a stored value the env outranks (the page says so instead of hiding it); `etag` names the
         file version — a `set` that carries a stale one is refused.
     """
@@ -294,6 +323,7 @@ def config_setting_state(keys=None, env=None) -> dict:
             continue
         state = _config_setting_effective(row, doc, env)
         out[key] = dict(state, env_name=row.env, label=row.label, kind=row.kind,
+                        short=row.short,
                         bounds=list(row.bounds) if row.bounds else None,
                         choices=list(row.choices) if row.choices else None, unit=row.unit,
                         step=row.step, tab=row.tab, group=row.group, order=row.order,
