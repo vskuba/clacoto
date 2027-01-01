@@ -189,7 +189,7 @@ trigger; a partial run never lowers the full-suite memory trend.
 
 `tool_stats_tests_callers_collect` answers who runs the tests: `by_caller` of a day and repository holds, for every session, card and the landing, the runs, the runs that did not pass, the
 seconds, the highest memory of one run, and the counts of tests and pytest workers of that largest run, reading every event, cards too, while the other numbers of the section leave them out.
-`tool_stats_tests_remarkable_collect` lists runs one by one: the latest that did not pass and the largest ones, each with its counts, memory, workers and the names of its failed tests.
+`tool_stats_tests_remarkable_collect` lists runs one by one: the latest that did not pass and the largest ones, each with its counts, memory, workers and the names of its failed tests. A run that did not pass also carries `fixed_t`: the time of the first later green run of the whole suite of the same project, or `None`. A run recorded under a monorepo root stands under the one plugin its failing ids or its cwd name, so that plugin's green runs fix it.
 
 The section reports values and their change against the previous interval; no target threshold is
 attached to suite duration, memory, coverage, slowing or slot wait; the flags report only the failed
@@ -300,12 +300,12 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          64f63d49
+page          f8d34f94
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory d94ccfc6
 tool_stats_recipes 2c7216aa
 tool_stats_retro c13640f7
-tool_stats_tests 0f16488a
+tool_stats_tests 155c9fec
 tool_stats_time e9b15aa8
 -->

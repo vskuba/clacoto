@@ -22,6 +22,7 @@ from clacoto_tools.settings_.settings import SETTINGS as TOOLS_ROWS
 _PLACES = {
     'badges.new_days': ('tools', 'tools', 10),
     'badges.improved_days': ('tools', 'tools', 20),
+    'badges.error_processed_days': ('tools', 'tools', 25),
     'unused.project_days': ('tools', 'tools', 30),
     'unused.universal_days': ('tools', 'tools', 40),
     'search.found_min_percent': ('search', 'needs', 10),

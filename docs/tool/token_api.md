@@ -1,7 +1,8 @@
 # Protected API — tokens, events and jobs behind one local service
 
 > One core service listens on 127.0.0.1; every route needs a named token with a right, every
-> event of the Events page goes through `POST /api/events`, and jobs register and report there.
+> event of the Events page goes through `POST /api/events`, and jobs register and report there; the
+> dashboard lists their cards on the Planned page.
 
 Search: API service, token rights events jobs, POST /api/events, jobs API, bearer token,
 local service port, add-on token file
@@ -12,7 +13,8 @@ The core runs one long-lived service (`clacoto.api_.api_server`) that owns the p
 the loopback interface. A token is a named secret with rights; the token store keeps only its
 SHA-256. The Events page has one ingress: `POST /api/events`, used by scripts, add-ons and
 the core's own events. Jobs register a command and schedule through the same service, which
-runs at most two at a time, keeps their last runs and sends the events they report.
+runs at most two at a time, keeps their last runs and sends the events they report; the
+dashboard's Planned page lists the job cards.
 
 ## 2. Commands
 
@@ -181,7 +183,7 @@ job that prints far more than its answer is cut to a bounded tail, so its last l
 answers; a timeout kills the whole process group.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          2b3f9a02
+page          bf3128e1
 api_handlers  7164f570  unverified
 api_outbox    ff778642  unverified
 api_routes    76d67083  unverified

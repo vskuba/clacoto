@@ -167,6 +167,13 @@ SETTINGS = (
                        'day included. A higher number keeps the badge longer.',
                   tab='tools', group='tools', order=20,
                   owner='tool_/tool_stats_changes.py'),
+    ConfigSetting(key='badges.error_processed_days', label='Processed error is shown for',
+                  kind='int', default=7, bounds=(1, 90), unit='days', short='Processed shown for',
+                  help='A tool error answered through its fix proposal carries the badge '
+                       '"processed" in the Errors table for this many days, the day of the answer '
+                       'included, then leaves. A higher number keeps it longer.',
+                  tab='tools', group='tools', order=25,
+                  owner='tool_/tool_usage_decisions.py'),
     ConfigSetting(key='unused.recipe_days', label='Recipe is unused after',
                   kind='int', default=30, bounds=(1, 3650), unit='days', short='Unused after',
                   help='A saved recipe that did not run for this many days gets the badge '

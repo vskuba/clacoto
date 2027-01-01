@@ -84,7 +84,7 @@ page          f1d12bdd
 tests_install_guard e464fd86  unverified
 tests_isolation 40661edf
 tests_isolation_adopt f09ec84d
-tests_live_home_guard 9011a7e2
+tests_live_home_guard 427ee4cf
 tests_model_guard ef87e0e1
 tests_plugin_seams 6ebe2c76
 tests_seam    81e768d8

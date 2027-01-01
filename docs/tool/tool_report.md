@@ -116,6 +116,14 @@ The legacy hook report (`tool_stats_report`, markdown) keeps its own sections: S
 Weak and empty searches, Recipes, Not found, By day. The model carries the full data; the renderer
 only lays it out. A new section is data plus a widget spec, never template code.
 
+A failed tool is **processed** in the dashboard's Errors tab when its `fix` proposal was answered
+(`done` or `rejected`) and the answer is newer than the tool's last failure; a newer failure makes
+it an ordinary failed row again. The processed row carries the `processed` badge for
+`badges.error_processed_days` days from the answer (default 7, bounds 1..90, the answer day
+included), then leaves Errors in every interval. The model carries the number in
+`meta.badge_days.error_processed`. The Errors tab count and the verdict strip count only
+non-processed tools; the failing-runs charts keep every failure.
+
 Tool dates have two records. The window fields keep their names: `added` (the first commit inside
 the window; absent from a shallow repository, whose boundary is not a birth), `commits`, `last`,
 `git` and `cids`. An installed copy without usable git (site-packages, a plugin cache, a shallow
@@ -284,9 +292,9 @@ PYTHONPATH=. python3 -m clacoto.docs_.docs_blocks --check
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e02132cd
+page          596151f6
 tool_stable_test_clock 48b296a7
 tool_stats    ff4584c6
-tool_stats_changes 8e7a8fb5
+tool_stats_changes d62de899
 tool_stats_tokens 02af7c97
 -->

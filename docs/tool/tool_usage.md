@@ -59,7 +59,13 @@ physically drops it, so a rejected need can be proposed again on new searches. `
 stays visible in the dashboard for `badges.candidate_processed_days` days (create rows) or
 `badges.proposal_processed_days` days (every other kind), default 7, bounds 1..90, counted
 from the day of the answer, so the owner can still see what was decided; the row then leaves
-the table, though the answer itself is still remembered for `loop.answer_keep_days` days.
+the table, though the answer itself is still remembered for `loop.answer_keep_days` days. A
+failed tool whose `fix` proposal was answered (`done` or `rejected`) after its latest failure
+shows as processed in the dashboard's Errors tab. The badge lives for
+`badges.error_processed_days` days (7 unless configured, 1..90, counting the answer date), after
+which the row disappears from every interval; any failure after the answer restores the ordinary
+failed row. The Errors tab number, verdict strip and table footer skip those tools, but the charts
+still include all failures.
 `--apply ID` applies
 a memory improve-description proposal: it edits the tool's `Search:` line and runs the probe
 check. `--with-synthetic` includes bench and card searches; `--weights` overrides the weight formula knobs
@@ -253,14 +259,14 @@ PYTHONPATH=. python3 -m pytest src/clacoto/tool_/tool_live_example_test.py src/c
 ```
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          be72b142
+page          b7cd4f01
 tool_crash    6b464d01  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
 tool_usage    7403e300
 tool_usage_bash dbba3e64
-tool_usage_decisions 087bb8f1
+tool_usage_decisions ce51b29b
 tool_usage_decisions_store b40a57cc  unverified
 tool_usage_journal f86a4e27
 tool_usage_memory c4fcf739

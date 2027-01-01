@@ -93,6 +93,83 @@ def test_the_remarkable_runs_name_what_failed_and_how_large_it_was(monkeypatch):
         (False, 100.0, 1, ['a_test.py::test_x']), (True, 900.0, 1, [])]
     assert rows[0]['at'] == time.strftime('%Y-%m-%dT%H:%M', time.localtime(NOW - 30))
     assert rows[0]['caller'] == 'continuous-0a1b' and rows[0]['repo'] == 'clacoto'
+    assert rows[0]['fixed_t'] == NOW - 20 and rows[1]['fixed_t'] is None
+
+
+def test_a_failed_run_is_fixed_by_the_first_later_green_whole_suite():
+    """The first later green run fixes, not the newest one; a run with no later green stays open."""
+    journal = [_run(NOW - 500, failed=1, exitstatus=1),
+               _run(NOW - 4000, failed=1, exitstatus=1),
+               _run(NOW - 3000), _run(NOW - 2000, failed=1, exitstatus=1), _run(NOW - 1000)]
+    rows = _remarkable_by_time(journal)
+    assert [(row['t'], row['fixed_t']) for row in rows] == [
+        (NOW - 4000, NOW - 3000), (NOW - 3000, None), (NOW - 2000, NOW - 1000),
+        (NOW - 1000, None), (NOW - 500, None)]
+
+
+def test_only_a_full_green_run_fixes_a_failed_run():
+    """A partial green run, a run with errors, a run with a bad exit, another project: none fix."""
+    journal = [_run(NOW - 4000, failed=1, exitstatus=1),
+               _run(NOW - 3000, suite='partial'),
+               _run(NOW - 2000, errors=1, exitstatus=1),
+               _run(NOW - 1500, exitstatus=1),
+               _run(NOW - 1000, repo='shop')]
+    rows = _remarkable_by_time(journal)
+    assert rows[0]['fixed_t'] is None and rows[0]['repo'] == 'clacoto'
+
+
+def test_a_green_run_before_a_failed_run_does_not_fix_it():
+    """Fixing looks only forward: a green run already over when the suite fails fixes nothing."""
+    rows = _remarkable_by_time([_run(NOW - 4000), _run(NOW - 3000, failed=1, exitstatus=1),
+                                _run(NOW - 2000, failed=1, exitstatus=1)])
+    assert [row['fixed_t'] for row in rows if not row['ok']] == [None, None]
+
+
+def test_a_monorepo_run_is_fixed_by_the_green_run_of_its_plugin():
+    """A failing id in one plugin folder names the plugin; its own green run then fixes the run."""
+    failed = {**_run(NOW - 3000, repo='clacoto-plugins', failed=1, exitstatus=1,
+                     failing=[{'id': 'src/clacoto_alpha/x_test.py::test_x'}]),
+              'cwd': '/home/x/clacoto-plugins'}
+    rows = _remarkable_by_time([failed, _run(NOW - 2000, repo='clacoto-alpha')])
+    assert rows[0]['repo'] == 'clacoto-alpha' and rows[0]['fixed_t'] == NOW - 2000
+
+
+def test_a_monorepo_run_naming_two_plugins_or_none_stays_under_the_root():
+    """Two plugins named, or only a bare `tests/...` id: the run keeps the root name, unfixed."""
+    ambiguous = {**_run(NOW - 3000, repo='clacoto-plugins', failed=1, exitstatus=1,
+                        failing=[{'id': 'src/clacoto_alpha/x_test.py::test_x'},
+                                 {'id': 'src/clacoto_beta/y_test.py::test_y'}]),
+                 'cwd': '/home/x/clacoto-plugins'}
+    unnamed = {**_run(NOW - 2500, repo='clacoto-plugins', failed=1, exitstatus=1,
+                      failing=[{'id': 'tests/test_x.py::test_x'}]),
+               'cwd': '/home/x/clacoto-plugins'}
+    rows = _remarkable_by_time([ambiguous, unnamed, _run(NOW - 2000, repo='clacoto-alpha'),
+                                _run(NOW - 1500, repo='clacoto-beta')])
+    failed = [row for row in rows if not row['ok']]
+    assert len(failed) == 2 and all(row['fixed_t'] is None for row in failed)
+    assert len({row['repo'] for row in failed}) == 1  # one root name, neither plugin's
+    assert failed[0]['repo'] not in ('clacoto-alpha', 'clacoto-beta')
+
+
+def test_a_monorepo_run_in_a_plugin_folder_is_that_plugin():
+    """The cwd in one plugin folder names the plugin even when no failing id does."""
+    failed = {**_run(NOW - 3000, repo='clacoto-plugins', failed=1, exitstatus=1,
+                     failing=[{'id': 'pyproject.toml::docs'}]),
+              'cwd': '/home/x/clacoto-plugins/clacoto-gamma/x'}
+    rows = _remarkable_by_time([failed, _run(NOW - 2000, repo='clacoto-gamma')])
+    assert rows[0]['repo'] == 'clacoto-gamma' and rows[0]['fixed_t'] == NOW - 2000
+
+
+def test_many_alternating_runs_keep_their_own_fixing_run():
+    """Hundreds of failed and green runs: every failed run takes the green right after it."""
+    journal = []
+    for at in range(200):
+        journal.append(_run(NOW - 10000 - at * 10, failed=1, exitstatus=1))
+        journal.append(_run(NOW - 9995 - at * 10))
+    rows = _remarkable_by_time(journal)
+    failed = [row for row in rows if not row['ok']]
+    assert len(failed) == 200
+    assert all(row['fixed_t'] == row['t'] + 5 for row in failed)
 
 
 def test_the_memory_of_another_run_is_not_taken():
@@ -623,3 +700,10 @@ def _model_with(journal_rows, tmp_path):
                             recipes_path=str(tmp_path / 'r.jsonl'),
                             missing_path=str(tmp_path / 'm.jsonl'),
                             journal_path=str(jp), tokens_cache_path=str(tmp_path / 't.json'))
+
+
+def _remarkable_by_time(journal):
+    """The remarkable rows of a journal, oldest first, for the fixed-time tests."""
+    items = {}
+    tst.tool_stats_tests_remarkable_collect(journal, items)
+    return sorted(items['remarkable'].values(), key=lambda row: row['t'])

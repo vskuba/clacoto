@@ -12,6 +12,7 @@ fixture.
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -88,6 +89,20 @@ def test_bytecode_cache_traffic_under_the_watch_is_ignored(decoy_home):
     assert not _mine(), _mine()
 
 
+def test_mkdir_of_an_existing_folder_is_not_a_write(decoy_home):
+    """Python sends `os.mkdir` even when the folder exists; only creating a new one is a write."""
+    existing = decoy_home / '.cache' / 'already-there'
+    os.mkdir(str(existing))
+    assert any('already-there' in line for line in _mine())
+    live_home_guard.tests_live_home_guard_purge('decoy')
+    with pytest.raises(FileExistsError):
+        os.mkdir(str(existing))
+    assert not _mine(), _mine()
+    fresh = decoy_home / '.cache' / 'brand-new'
+    os.mkdir(str(fresh))
+    assert any('brand-new' in line for line in _mine())
+
+
 def test_the_bytecode_exemption_is_narrow(decoy_home):
     """Everything that is not the cache's own shape stays flagged: an ordinary file inside
     `__pycache__`, a `.pyc` written outside one, and a temp not named `.pyc.<digits>`."""
@@ -98,6 +113,35 @@ def test_the_bytecode_exemption_is_narrow(decoy_home):
     (cache / 'evil.pyc.tmp').write_bytes(b'x')                              # not the `.pyc.<pid>` temp shape
     lines = '\n'.join(_mine())
     assert 'switch.log' in lines and 'loose.cpython-314.pyc' in lines and 'evil.pyc.tmp' in lines
+
+
+def test_real_os_open_touch_and_mkstemp_writes_are_flagged(decoy_home):
+    """Real writes through os.open, Path.touch and tempfile.mkstemp arrive as `open` with mode
+    None; the guard reads the write flags, not an invented `os.open` event."""
+    via_open = decoy_home / '.cache' / 'via-os-open.log'
+    fd = os.open(str(via_open), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.close(fd)
+    assert any('via-os-open.log' in line for line in _mine())
+    live_home_guard.tests_live_home_guard_purge('decoy')
+
+    touched = decoy_home / '.cache' / 'via-touch.log'
+    touched.touch()
+    assert any('via-touch.log' in line for line in _mine())
+    live_home_guard.tests_live_home_guard_purge('decoy')
+
+    fd, name = tempfile.mkstemp(dir=str(decoy_home / '.cache'), prefix='via-mkstemp-')
+    os.close(fd)
+    assert any(Path(name).name in line for line in _mine())
+
+
+def test_a_read_only_os_open_is_silent(decoy_home):
+    """An os.open with no write flag under the watched home is a read: no violation."""
+    target = decoy_home / '.cache' / 'read-only.log'
+    target.write_text('x', encoding='utf-8')
+    live_home_guard.tests_live_home_guard_purge('decoy')
+    fd = os.open(str(target), os.O_RDONLY)
+    os.close(fd)
+    assert not _mine(), _mine()
 
 
 def test_the_loader_cache_probe_is_not_a_home_leak(decoy_home):

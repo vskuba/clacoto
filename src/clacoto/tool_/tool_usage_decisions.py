@@ -1092,6 +1092,14 @@ def tool_usage_decisions_proposal_processed_days() -> int:
     return _processed_days('badges.proposal_processed_days')
 
 
+def tool_usage_decisions_error_processed_days() -> int:
+    """How many days an answered tool error stays shown in Errors (answer day included).
+
+    Search: error processed days, answered tool error shown for, badges.error_processed_days.
+    """
+    return _processed_days('badges.error_processed_days')
+
+
 def tool_usage_decisions_state_keep(state: dict, now: float | None = None,
                                     keep_days: int | None = None) -> dict:
     """The state without answers older than the keep-days setting; malformed entries stay.

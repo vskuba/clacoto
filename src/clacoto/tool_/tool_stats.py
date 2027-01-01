@@ -121,7 +121,10 @@ TOOL_STATS_SEARCH_CONFIDENCE_LEVELS = ('unknown', 'weak', 'none', 'confident')
 
 # The report model: one collection window (the journal retention horizon), per-day buckets.
 TOOL_STATS_WINDOW_DAYS = 180
-TOOL_STATS_MODEL_VERSION = 66  # 66: a crash row carries `cause` (what ended the run, from the
+TOOL_STATS_MODEL_VERSION = 67  # 67: a failed suite run carries `fixed_t` (the first later
+                               #     green run of the whole suite), `meta.badge_days` the days
+                               #     of a processed error;
+                               # 66: a crash row carries `cause` (what ended the run, from the
                                #     shared classifier), `args` when a failed run kept its command
                                #     arguments, and `worktree` when it ran in a linked copy;
                                # 65: a memory row no longer carries `relearn` (a record of a gone tool is

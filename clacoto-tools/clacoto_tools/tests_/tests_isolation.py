@@ -438,8 +438,11 @@ def tests_isolation_sessionfinish(session, exitstatus):
         config._clacoto_home_notes = list(_CLACOTO_HOME_NOTES)
         config._clacoto_mem_peaks['main'] = peak_kb
         _tests_isolation_mem_merge(config, _tests_isolation_mem_tagged(config))
+    # The home-write summary is taken BEFORE the session's own journal events: the plugin's
+    # `tests.run` write appends to the launch home's journal, which is not a test's leak.
+    home_writes = tests_live_home_guard.tests_live_home_guard_summary()
     _clacoto_tests_run_emit(session, exitstatus)
-    _clacoto_tests_home_write_emit(session)
+    _clacoto_tests_home_write_emit(session, home_writes)
     _clacoto_tests_memory_emit(session)
     # Restore the process to its pre-session state: the switch and the import hook are session
     # affairs (a long-lived process that ran pytest must not keep forbidding real models after).
@@ -1009,6 +1012,21 @@ def _clacoto_tests_main_root(cwd) -> Path:
         return Path(cwd)
 
 
+def _clacoto_tests_place(config) -> str:
+    """The folder the run belongs to: where it was launched, or pytest's own root when that is deeper.
+
+    Search: tests run project folder, plugin suite launched from the repository root.
+
+    `pytest plugin/tests/x.py` started at the root of a repository with several packages takes
+    the package's `pyproject.toml` as its root; the run is the package's, not the repository's.
+    """
+    root = Path(str(getattr(config, 'rootpath', '') or os.getcwd()))
+    launched = getattr(config, '_clacoto_tests_cwd', '')
+    if not launched or Path(launched).resolve() in root.resolve().parents:
+        return str(root)
+    return str(launched)
+
+
 def _clacoto_tests_suite_kind(config) -> str:
     """'partial' when explicit file args or a -k/-m expression narrow the run; else 'full'.
 
@@ -1091,7 +1109,7 @@ def _clacoto_tests_run_payload(session, exitstatus):
     collected = int(getattr(session, 'testscollected', 0) or 0)
     if not collected and not (passed or failed or errors or skipped):
         return None
-    cwd = getattr(config, '_clacoto_tests_cwd', '') or str(config.rootpath)
+    cwd = _clacoto_tests_place(config)
     main = _clacoto_tests_main_root(cwd)
     start = getattr(config, '_clacoto_tests_start', 0)
     slot_wait = float(getattr(config, '_clacoto_tests_slot_wait', 0) or 0)
@@ -1135,7 +1153,7 @@ def _clacoto_tests_emit(session, kind, payload) -> None:
     home = getattr(config, '_clacoto_tests_home', None)
     if home is None or _clacoto_tests_synthetic_home(home):
         return
-    cwd = getattr(config, '_clacoto_tests_cwd', '') or os.getcwd()
+    cwd = _clacoto_tests_place(config)
     tests_seam.tests_seam_emit(kind, payload, {'home': str(home), 'cwd': cwd})
 
 
@@ -1151,7 +1169,7 @@ def _clacoto_tests_run_emit(session, exitstatus) -> None:
     _clacoto_tests_emit(session, 'tests.run', payload)
 
 
-def _clacoto_tests_home_write_emit(session) -> None:
+def _clacoto_tests_home_write_emit(session, summary=None) -> None:
     """Write the one `tests.home_write` event of a real session, when a test wrote the real home.
 
     Search: emit tests home write event, journal run wrote into the home folder.
@@ -1159,14 +1177,17 @@ def _clacoto_tests_home_write_emit(session) -> None:
     One row for the whole run (not one per violation): the total count, the first five
     `~`-relative paths, the run's caller (its trigger) and its repository — the same
     hand-off as `tests.run`, so the tools package names no core module. A clean run
-    writes nothing. Failure-soft: the journal must not break the suite report.
+    writes nothing. `summary` is the home-write fact captured before the session's own
+    journal events; absent, it is read now. Failure-soft: the journal must not break the
+    suite report.
     """
     try:
-        summary = tests_live_home_guard.tests_live_home_guard_summary()
+        if summary is None:
+            summary = tests_live_home_guard.tests_live_home_guard_summary()
         if not summary.get('count'):
             return
         config = session.config
-        cwd = getattr(config, '_clacoto_tests_cwd', '') or str(config.rootpath)
+        cwd = _clacoto_tests_place(config)
         main = _clacoto_tests_main_root(cwd)
         payload = {'repo': main.name if main else Path(cwd).name,
                    'caller': getattr(config, '_clacoto_tests_trigger', 'manual'),
@@ -1306,7 +1327,7 @@ def _clacoto_tests_memory_payload(session) -> dict | None:
     if not peaks:
         return None
     workers = {nodeid: round(peak / 1024, 1) for nodeid, peak in peaks.items()}
-    cwd = getattr(config, '_clacoto_tests_cwd', '') or str(config.rootpath)
+    cwd = _clacoto_tests_place(config)
     main = _clacoto_tests_main_root(cwd)
     start = getattr(config, '_clacoto_tests_start', 0) or time.time()
     top = [{'id': nodeid, 'grow_mib': delta, 'worker': worker}

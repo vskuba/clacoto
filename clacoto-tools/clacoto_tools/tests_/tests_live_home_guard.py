@@ -207,10 +207,13 @@ def tests_live_home_guard_classify(event, args) -> str:
     Search: classify an audit event as a write outside the sandbox home, subprocess env
     without HOME detection, __pycache__ bytecode writes ignored by the guard.
 
-    Pure: reads nothing but `args` — the shape `sys.addaudithook` delivers
-    (`https://docs.python.org/3/library/audit-events.html`). Watches the write-shaped opens
-    (a mode with w/a/x/+, an os.open flag with WRITE|CREAT|APPEND|TRUNC), the destructive
-    filesystem calls (a rename counts by its DESTINATION, an unlink/rmdir/mkdir by its path),
+    Reads `args` — the shape `sys.addaudithook` delivers
+    (`https://docs.python.org/3/library/audit-events.html`) — and, for `os.mkdir`, whether
+    the destination folder already exists (an existing folder is not a write). Watches the
+    write-shaped opens (a mode with w/a/x/+, and an `open` event whose mode is None — os.open,
+    Path.touch, tempfile — by its flags: WRITE|CREAT|APPEND|TRUNC), the destructive filesystem
+    calls (a rename counts by its DESTINATION, an unlink/rmdir by
+    its path, a mkdir only when the folder is new),
     and `subprocess.Popen` envs: a child launched without `HOME` in a hand-built env resolves
     `~` through the passwd entry — the real home; a child handed the real home explicitly is
     the same leak spelled out. Bytecode-cache traffic (see `_live_home_bytecode_cache`) is
@@ -221,14 +224,18 @@ def tests_live_home_guard_classify(event, args) -> str:
         return ''
     if event == 'open':
         path, mode = args[0], args[1]
-        if mode and any(ch in str(mode) for ch in 'wax+'):
+        flags = int(args[2]) if len(args) > 2 and args[2] is not None else 0
+        write_mode = bool(mode) and any(ch in str(mode) for ch in 'wax+')
+        write_flags = mode is None and bool(flags & _WRITE_FLAGS)
+        if write_mode or write_flags:
             if _live_home_watched(path, roots):
-                return f'open({mode!r}) {path}'
-    elif event == 'os.open':
-        path, flags = args[0], int(args[1])
-        if flags & _WRITE_FLAGS and _live_home_watched(path, roots):
-            return f'os.open(flags={flags}) {path}'
-    elif event in ('os.mkdir', 'os.remove', 'os.rmdir', 'os.truncate', 'shutil.rmtree'):
+                if mode is not None:
+                    return f'open({mode!r}) {path}'
+                return f'open(flags={flags}) {path}'
+    elif event == 'os.mkdir':
+        if not os.path.isdir(args[0]) and _live_home_watched(args[0], roots):
+            return f'{event} {args[0]}'
+    elif event in ('os.remove', 'os.rmdir', 'os.truncate', 'shutil.rmtree'):
         if _live_home_watched(args[0], roots):
             return f'{event} {args[0]}'
     elif event in ('os.rename', 'os.replace'):

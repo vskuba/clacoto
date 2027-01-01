@@ -673,6 +673,112 @@ def test_home_write_emit_is_silent_for_a_clean_run(monkeypatch):
     assert seen == []
 
 
+# ── the suite's own events do not become a home-write report ──
+
+_HOME_GUARD_CHILD_CONFTEST = '''
+import atexit
+import json
+import os
+from pathlib import Path
+
+from clacoto_tools.tests_ import tests_live_home_guard as _guard
+
+_DECOY = Path(os.environ['DECOY_REAL_HOME'])
+_REPORT = Path(os.environ['GUARD_EVENT_REPORT'])
+_guard.tests_live_home_guard_real_home = lambda: str(_DECOY)
+
+pytest_plugins = ['clacoto_tools.tests_.tests_isolation']
+
+from clacoto_tools.tests_ import tests_isolation as _iso  # noqa: E402
+
+# The decoy stands for a real launch home, not a temporary one.
+_iso._clacoto_tests_synthetic_home = lambda home: False
+# The child demonstrates a real home write; the run's own verdict has its own tests.
+_iso._clacoto_live_home_foreign_guard = lambda: True
+_seen = []
+_emit = _iso._clacoto_tests_emit
+
+
+def _spy(session, kind, payload):
+    _seen.append({'kind': kind, 'payload': payload})
+    if kind != 'tests.home_write':
+        _emit(session, kind, payload)
+
+
+_iso._clacoto_tests_emit = _spy
+
+
+def _store():
+    _REPORT.write_text(json.dumps(_seen), encoding='utf-8')
+
+
+atexit.register(_store)
+'''
+
+_HOME_GUARD_CLEAN_CHILD_TEST = '''
+def test_the_run_writes_nothing():
+    assert True
+'''
+
+_HOME_GUARD_WRITING_CHILD_TEST = '''
+import os
+from pathlib import Path
+
+
+def test_a_write_into_the_real_home():
+    (Path(os.environ['DECOY_REAL_HOME']) / '.cache' / 'leak-from-test.log').write_text(
+        'leak', encoding='utf-8')
+'''
+
+
+def _home_guard_child(tmp_path, test_source):
+    """Run a child suite under a decoy real home; give back the run, the decoy and its report."""
+    foreign = tmp_path / 'guard-service'
+    foreign.mkdir()
+    decoy = tmp_path / 'decoy-real-home'
+    (decoy / '.cache' / 'clacoto' / 'journal').mkdir(parents=True)
+    report = tmp_path / 'guard-events.json'
+    (foreign / 'conftest.py').write_text(_HOME_GUARD_CHILD_CONFTEST, encoding='utf-8')
+    (foreign / 'test_guard_run.py').write_text(test_source, encoding='utf-8')
+    env = {key: os.environ[key] for key in ('PATH', 'CLACOTO_TESTS_SANDBOX',
+           'CLACOTO_TESTS_SANDBOX_REAL_HOME', 'CLACOTO_TESTS_SANDBOX_OFF') if key in os.environ}
+    paths = os.pathsep.join([str(SRC), *(os.path.abspath(one) for one in sys.path if one)])
+    env.update(HOME=str(decoy), PYTHONPATH=paths, PYTHONDONTWRITEBYTECODE='1',
+               DECOY_REAL_HOME=str(decoy), GUARD_EVENT_REPORT=str(report))
+    env.setdefault('CLACOTO_TESTS_SANDBOX', '1')
+    done = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                           str(foreign / 'test_guard_run.py')],
+                          cwd=str(foreign), env=env, capture_output=True, text=True, timeout=300)
+    return done, decoy, report
+
+
+def test_a_clean_run_emits_tests_run_without_a_home_write_event(tmp_path):
+    """A child suite under a decoy real home emits `tests.run` and no `tests.home_write`:
+    the plugin's own journal write lands after the home-write summary is taken."""
+    done, decoy, report = _home_guard_child(tmp_path, _HOME_GUARD_CLEAN_CHILD_TEST)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+    kinds = [event['kind'] for event in json.loads(report.read_text(encoding='utf-8'))]
+    assert 'tests.run' in kinds
+    assert 'tests.home_write' not in kinds
+    journal = decoy / '.cache' / 'clacoto' / 'journal' / 'events.jsonl'
+    events = [json.loads(one) for one in journal.read_text(encoding='utf-8').splitlines()
+              if one.strip()]
+    assert any(event.get('kind') == 'tests.run' for event in events)
+
+
+def test_a_write_during_the_run_is_still_reported_as_a_home_write(tmp_path):
+    """A write a test makes under the decoy real home is reported: the run emits `tests.home_write`
+    with its `~`-relative path even though the summary is captured before the plugin's own events."""
+    done, _decoy, report = _home_guard_child(tmp_path, _HOME_GUARD_WRITING_CHILD_TEST)
+    assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+    events = json.loads(report.read_text(encoding='utf-8'))
+    home_writes = [event for event in events if event['kind'] == 'tests.home_write']
+    assert len(home_writes) == 1
+    payload = home_writes[0]['payload']
+    assert payload['count'] >= 1
+    assert '~/.cache/leak-from-test.log' in payload['paths']
+
+
 # ── the plugin switches itself on nowhere: the project declares it, or it is absent ──
 
 def test_the_distribution_ships_no_pytest11_entry_point():
@@ -753,6 +859,22 @@ def test_the_own_declaration_switches_it_on(tmp_path):
     assert any('clacoto_tools.tests_.tests_isolation' in line
                for line in done.stdout.splitlines() if 'PLUGIN registered' in line), \
         'a project that declares the plugin did not get it'
+
+
+def test_a_run_from_the_repository_root_belongs_to_the_package_pytest_took_as_root(tmp_path):
+    """`pytest alpha/tests/x.py` at the root is alpha's run; a launch folder that is not above
+    pytest's root stays the place."""
+    from clacoto_tools.tests_ import tests_isolation
+    class Config:
+        """A config with the two folders the rule looks at."""
+        rootpath = tmp_path / 'alpha'
+        _clacoto_tests_cwd = str(tmp_path)
+    config = Config()
+    assert tests_isolation._clacoto_tests_place(config) == str(tmp_path / 'alpha')
+    config._clacoto_tests_cwd = str(tmp_path / 'alpha' / 'src')
+    assert tests_isolation._clacoto_tests_place(config) == str(tmp_path / 'alpha' / 'src')
+    config._clacoto_tests_cwd = ''
+    assert tests_isolation._clacoto_tests_place(config) == str(tmp_path / 'alpha')
 
 
 def test_main_root_follows_project_ownership_on_real_checkouts(tmp_path):

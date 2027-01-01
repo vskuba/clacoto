@@ -126,12 +126,22 @@ def tool_stats_tests_remarkable_collect(journal: list, items: dict) -> None:
     """Fill the item map `remarkable`: the runs a person asks about, one row each. These are the
     latest runs that did not pass and the runs that took the most memory, whoever started them.
 
-    Search: list of failed test runs, which tests failed, largest test runs by memory.
+    Search: list of failed test runs, which tests failed, largest test runs by memory,
+    failed run fixed by later whole suite, fixed_t of a failed run.
 
     A row holds `at` (local `YYYY-MM-DDTHH:MM`), the repository, the caller, `ok`, the counts, the
     seconds, the memory in MiB, the pytest workers and the names of the failed tests. The names
     are in the runs written since the event carries them; an older run has none.
+
+    A run that did not pass also holds `fixed_t`: the time of the FIRST later run of the whole
+    suite of the same project that ended with no failed test and no error (`suite` `full`,
+    `exitstatus` 0), or `None` when no such run is in the journal at all. An ok run holds `None`.
+    The state is read over every `tests.run` event, not over the rows kept below: a fixing run
+    newer than the chosen interval, or of a project the page has filtered out, still fixes.
+    One pass from newest to oldest keeps, per project, the earliest green run seen so far — a
+    failed run takes that one, and a green run then replaces it for older runs.
     """
+    fixed_by_event = _tests_fixed_times(journal)
     rows, last = [], {}
     for event in sorted(journal, key=lambda e: float(e.get('t') or 0)):
         kind, t = event.get('kind'), float(event.get('t') or 0)
@@ -146,11 +156,12 @@ def tool_stats_tests_remarkable_collect(journal: list, items: dict) -> None:
             continue
         rec = _tests_run_record(event)
         row = {'t': t, 'at': datetime.fromtimestamp(t).strftime('%Y-%m-%dT%H:%M'),
-               'repo': _tests_place(event, rec['repo']), 'caller': _tests_caller(rec, pair[0]),
+               'repo': _tests_remarkable_repo(event, rec), 'caller': _tests_caller(rec, pair[0]),
                'suite': rec['suite'], 'ok': rec['ok'], 'collected': rec['collected'],
                'failed': rec['failed'], 'errors': rec['errors'], 'seconds': rec['seconds'],
                'mib': 0.0, 'workers': 0,
-               'failing': [str(one.get('id') or '') for one in p.get('failing') or ()]}
+               'failing': [str(one.get('id') or '') for one in p.get('failing') or ()],
+               'fixed_t': fixed_by_event.get(id(event))}
         last[pair] = row
         rows.append(row)
     keep = [row for row in rows if not row['ok']][-TESTS_REMARKABLE_FAILED:]
@@ -584,6 +595,62 @@ def _tests_place(event: dict, repo: str) -> str:
             and repo not in _tool_stats_project_index(''):
         return TOOL_STATS_OTHER_BUCKET
     return repo
+
+
+def _tests_fixed_times(journal: list) -> dict:
+    """`id(event) -> fixed_t` for every `tests.run` event that did not pass, in one pass.
+
+    Search: fixed time of a failed run, first later green whole suite, one pass newest oldest.
+
+    Newest to oldest, per project the earliest green whole-suite run seen so far (a green run
+    replaces it for older runs); a failed run takes the one seen so far, or `None`. A partial
+    run, a green run of another project, and a green run before the failed one never fix it.
+    """
+    earliest_green: dict = {}
+    fixed: dict = {}
+    for event in sorted((one for one in journal if one.get('kind') == 'tests.run'),
+                        key=lambda one: float(one.get('t') or 0), reverse=True):
+        rec = _tests_run_record(event)
+        project = _tests_remarkable_repo(event, rec)
+        if rec['suite'] == 'full' and rec['ok']:
+            earliest_green[project] = float(event.get('t') or 0)
+        elif not rec['ok']:
+            fixed[id(event)] = earliest_green.get(project)
+    return fixed
+
+
+def _tests_monorepo_plugin(event: dict, rec: dict) -> str:
+    """The plugin a run recorded under its monorepo root belongs to, from facts only.
+
+    Search: clacoto-plugins run belongs to plugin, failing id names plugin, cwd names plugin.
+
+    A run written under the monorepo root has no green whole run of its own: each plugin is
+    checked under its own name. When the failing ids name one plugin folder — a `src/clacoto_*`
+    package — or the cwd stands in one, the run belongs to that plugin; when they name two, or
+    name none (a bare `tests/...` id, a `pyproject.toml` check), it stays under the root.
+    """
+    named: set = set()
+    for one in (event.get('payload') or {}).get('failing') or ():
+        nid = str(one.get('id') or '').split('::', 1)[0].split('/')
+        pkg = nid[1] if len(nid) > 1 and nid[0] == 'src' else (nid[0] if nid else '')
+        if pkg.startswith('clacoto_'):
+            named.add('clacoto-' + pkg[len('clacoto_'):].replace('_', '-'))
+    cwd_plugin = ''
+    parts = str(event.get('cwd') or '').split('/')
+    for before, part in zip(parts, parts[1:]):
+        # A plugin folder stands directly under the monorepo root folder.
+        if part.startswith('clacoto-') and before.startswith('clacoto-') and part != before:
+            cwd_plugin = part
+            break
+    if len(named) == 1:
+        only = next(iter(named))
+        return '' if cwd_plugin and cwd_plugin != only else only
+    return cwd_plugin if not named else ''
+
+
+def _tests_remarkable_repo(event: dict, rec: dict) -> str:
+    """The repository a remarkable row stands under: a monorepo run remapped by its facts."""
+    return _tests_place(event, _tests_monorepo_plugin(event, rec) or rec['repo'])
 
 
 def _tests_faillog(bucket: dict, items: dict, rec: dict) -> None:
