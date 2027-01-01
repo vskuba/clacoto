@@ -40,6 +40,7 @@ _PLACES = {
     'loop.create_min_occurrences': ('search', 'candidates', 140),
     'loop.create_min_sessions': ('search', 'candidates', 150),
     'loop.create_min_days': ('search', 'candidates', 160),
+    'loop.create_chain_days': ('search', 'candidates', 165),
     'loop.answer_later_days': ('search', 'candidates', 170),
     'loop.answer_keep_days': ('search', 'candidates', 180),
     'loop.universal_checkout': ('search', 'universal', 190),

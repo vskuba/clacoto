@@ -16,7 +16,9 @@ the details), `short` (the left-list label, empty means `label`), `help`, and `t
 the contract in `CONFIG_SETTING_PAGE_TABS` and `CONFIG_SETTING_PAGE_GROUPS`.
 
 `config_channel` is the registry of paths and ports owned by each layer ([config_channel.md](config_channel.md)). `config_retro` owns the
-settings shape for retro channels and quiet hours.
+settings shape for retro channels and quiet hours, and the create-maturity thresholds,
+including `loop.create_chain_days`: the different days a repeated chain must run on to
+become a new-tool decision of its own.
 
 The registry reads the universal tools' own `SETTINGS` directly from the same package through a
 lazy import, so those rows work without installed metadata or a checkout around them; the core
@@ -72,8 +74,8 @@ conflict. Read the state again instead of retrying blindly.
   registry itself does not enforce ownership.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          e90b4790
-config_retro  82f88c8e
+page          404e6177
+config_retro  b39a85c3
 config_setting 5db66a35
 settings      ff6de368
 -->

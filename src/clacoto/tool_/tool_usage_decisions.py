@@ -127,7 +127,8 @@ TOOL_USAGE_DECISIONS_SETTLE_ACTIONS = ('accept', 'done')
 # What an answer keeps of its row: enough to draw it after the journal forgot the searches behind it.
 _ANSWER_FIELDS = ('kind', 'key', 'title', 'query', 'weight', 'occurrences', 'sessions', 'projects', 'days',
                   'first_t', 'last_t', 'first', 'last', 'minutes', 'marks', 'evidence', 'suggest', 'nearest',
-                  'improve_tool', 'module', 'reason', 'instead', 'members', 'project_names')
+                  'improve_tool', 'module', 'reason', 'instead', 'members', 'project_names',
+                  'chain_id', 'chain_tools', 'chain_key', 'chain_root', 'chain_task')
 # The extension hook that contributes signals, and the family it lives in.
 TOOL_USAGE_SIGNALS_HOOK = 'usage_signals'
 # The signal kinds a plugin may contribute; `time_sink` carries `minutes`, the rest an intent.
@@ -446,6 +447,7 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
         decisions.extend(_idle_decisions(events, inventory, by_key, days, remove_days, now,
                                          weights, short_map))
     decisions.extend(_memory_decisions(now, weights, light, inventory))
+    decisions.extend(_chain_decisions(events, now, weights, {d['id'] for d in decisions}))
     _apply_state(decisions, state, now, inventory, events, signals, weights, threshold, short_map)
     from clacoto_tools.config_.config_retro import config_retro_archive_days
     archive_days = config_retro_archive_days()
@@ -466,13 +468,14 @@ def tool_usage_decisions(events: list, inventory: list | None = None, signals: l
                 continue                         # settled rows need no expensive lookup
             if decision['kind'] in (TOOL_USAGE_DECISION_CREATE, TOOL_USAGE_DECISION_IMPROVE):
                 decision['nearest'] = _nearest_tools(decision.get('query', ''), search)
-            if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
+            if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('chain_id'):
                 _reclassify_create(decision, inventory)
-            if decision['kind'] == TOOL_USAGE_DECISION_CREATE:
+            if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('chain_id'):
                 _create_with_ready_tool(decision, events, short_map)
             if decision['status'] != 'new':
                 continue
-            if decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest'):
+            if (decision['kind'] == TOOL_USAGE_DECISION_CREATE and not decision.get('suggest')
+                    and not decision.get('chain_id')):
                 decision['suggest'] = _suggest_name_place(decision.get('query', ''),
                                                           decision['projects'], namespaces)
     _attach_search_looks(decisions, events, short_map)
@@ -691,6 +694,27 @@ def tool_usage_decisions_member_view(decision: dict, member_id: str) -> dict:
         return view
     return decision
 
+def _chain_decision_dismiss(decision: dict | None, action: str, stamp: int) -> None:
+    """A `done` or `reject` answer of a chain decision takes the chain out of the recipes.
+
+    Search: chain decision answer dismiss, done reject chain candidate.
+
+    The dismiss goes through the existing recipe-candidate store, so the chain is a recipe
+    candidate no longer and never becomes a decision again.
+    """
+    if not decision or action not in ('done', 'reject') or not decision.get('chain_id'):
+        return
+    from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_dismiss
+    try:
+        tool_recipe_candidates_dismiss(
+            str(decision['chain_id']), key=str(decision.get('chain_key') or ''),
+            task=str(decision.get('chain_task') or decision.get('title') or ''),
+            project=str((decision.get('project_names') or [''])[0] or ''),
+            now=float(stamp), root=str(decision.get('chain_root') or ''))
+    except Exception:  # noqa: BLE001 — the answer already stands; the mark follows on the next read
+        pass
+
+
 def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', path: str = '',
                                 report: dict | None = None, now: float | None = None) -> dict:
     """Settle one decision: `accept`, `reject`, `later` or `done`; persists the state.
@@ -745,6 +769,8 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
         if 'error' in saved:
             return {'ok': False, 'id': decision_id, 'action': action,
                     'task': '', 'error': saved['error']}
+        _chain_decision_dismiss((saved or {}).get('row') if isinstance(saved, dict) else None,
+                                action, stamp)
         return {'ok': True, 'id': decision_id, 'action': action, 'task': '',
                 'state': tool_usage_decisions_state_keep(tool_usage_decisions_state_load(path),
                                                          now=stamp)}
@@ -778,6 +804,7 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
     if not saved:
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': 'no such decision in the current report'}
+    _chain_decision_dismiss(decision, action, stamp)
     task = tool_usage_decisions_task(decision) if action == 'accept' else ''
     return {'ok': True, 'id': decision_id, 'action': action, 'task': task,
             'state': tool_usage_decisions_state_keep(tool_usage_decisions_state_load(path),
@@ -831,10 +858,17 @@ def tool_usage_decisions_task(decision: dict) -> str:
         lines.append(f"Tool place: {place} (its module path is {target}).")
     else:
         lines = [f"Task: {decision['kind']} — {decision.get('title') or decision['key']}",
-                 f"Decision id: {decision['id']}  (weight {decision['weight']})",
-                 f"Suggested name: {name}", f"Suggested place: {place}",
-                 f"Scope: {suggest.get('scope', 'project')} — naming rules: docs/rule/naming.md "
-                 "(project packages keep the trailing underscore; the layer keeps it when in doubt)."]
+                 f"Decision id: {decision['id']}  (weight {decision['weight']})"]
+        if decision.get('chain_id'):
+            lines.append(f"Chain that ran: {' → '.join(decision.get('chain_tools') or [])}")
+            lines.append(f"It ran {decision.get('occurrences', 0)} times on "
+                         f"{decision.get('days', 0)} different days — the days are its threshold, "
+                         "one session is enough. Join the chain into one command: that is the tool "
+                         "to create.")
+        if not (decision.get('chain_id') and not suggest.get('name')):
+            lines += [f"Suggested name: {name}", f"Suggested place: {place}",
+                      f"Scope: {suggest.get('scope', 'project')} — naming rules: docs/rule/naming.md "
+                      "(project packages keep the trailing underscore; the layer keeps it when in doubt)."]
     nearest = decision.get('nearest') or []
     if nearest:
         lines.append('Nearest existing tools (check before writing — reuse if one fits):')
@@ -1903,6 +1937,64 @@ def _decision_phrases(decision: dict) -> list:
     if missing and missing not in seen:
         out.append(missing)
     return out
+
+
+def _chain_decisions(events: list, now: float, weights: dict, known_ids: set) -> list:
+    """A `create` decision for each repeated chain that cannot be saved as a recipe.
+
+    Search: chain decision, repeated chain new tool, chain_decision create decision.
+
+    The chain facts come from the one chain computation (`tool_stats_recipes_chain_rows`):
+    a recipe candidate with `needs_manual` true, not saved, not dismissed, run on
+    `loop.create_chain_days` different days over all time. The days are its threshold —
+    the weight, session and occurrence floors of a search need do not apply, and one
+    session repeating it is enough. The id is stable from the chain id, the title and
+    query are the chain's `<tool> then <tool>` task, and the evidence carries the chain's
+    tools, searches and runs by day.
+    """
+    from clacoto.tool_.recipe.tool_recipe_candidates import tool_recipe_candidates_task
+    from clacoto.tool_.tool_stats_recipes import tool_stats_recipes_chain_rows
+
+    decisions = []
+    for row in tool_stats_recipes_chain_rows(events, now):
+        cid = str(row.get('id') or '')
+        tools = list(row.get('tools') or [])
+        if not cid or not tools:
+            continue
+        key = f'chain:{cid}'
+        decision_id = _decision_id(TOOL_USAGE_DECISION_CREATE, key)
+        if decision_id in known_ids:
+            continue
+        known_ids.add(decision_id)
+        task = tool_recipe_candidates_task(tools)
+        projects = sorted(str(p) for p in (row.get('projects') or []) if p) \
+            or [str(row.get('project') or '')]
+        projects = [p for p in projects if p]
+        occurrences = int(row.get('count') or 0)
+        sessions = int(row.get('sessions') or 0)
+        days = int(row.get('days') or 0)
+        first_t, last_t = float(row.get('first_t') or 0), float(row.get('last_t') or 0)
+        decisions.append({
+            'id': decision_id, 'kind': TOOL_USAGE_DECISION_CREATE, 'key': key,
+            'title': task, 'query': task, 'status': 'new',
+            'occurrences': occurrences, 'sessions': sessions,
+            'projects': len(projects) or 1, 'days': days,
+            'first_t': first_t, 'last_t': last_t,
+            'first': _day(first_t), 'last': _day(last_t), 'minutes': 0.0,
+            'weight': _weight(occurrences, sessions, len(projects) or 1, last_t, 0.0,
+                              now, weights),
+            'marks': [[int(last_t), str(row.get('project') or ''), 0]],
+            'evidence': {'chain': [{
+                'tools': tools, 'count': occurrences, 'sessions': sessions, 'days': days,
+                'projects': projects, 'by_day': dict(row.get('by_day') or {}),
+                'searches': list(row.get('searches') or []),
+                'searches_more': int(row.get('searches_more') or 0),
+                'first': _day(first_t), 'last': _day(last_t)}]},
+            'nearest': [], 'suggest': {},
+            'chain_id': cid, 'chain_tools': tools,
+            'chain_key': str(row.get('key') or ''), 'chain_root': str(row.get('root') or ''),
+            'chain_task': task})
+    return decisions
 
 
 def _cluster_decision(cluster: dict, kind: str, now: float, weights: dict) -> dict:
@@ -2995,6 +3087,8 @@ def _fresh_evidence(decision: dict, events: list, signals: list, settle: float, 
     """
     kind, key = decision['kind'], decision['key']
     intent_key = decision.get('intent_key') or key
+    if decision.get('chain_id'):
+        return None                              # a chain answered once does not return
     if kind == TOOL_USAGE_DECISION_REMOVE:
         return None                              # an absence claim has no journal evidence to refresh
     if kind == TOOL_USAGE_DECISION_FIX:
@@ -3227,6 +3321,13 @@ def _evidence_lines(decision: dict) -> list:
                                  f"({best.get('score')})")
                 else:
                     lines.append(f"search: offered first {item['shown']}×, never run")
+            elif source == 'chain':
+                lines.append(f"chain: {' → '.join(item.get('tools') or [])} — "
+                             f"{item.get('count', 0)} runs on {item.get('days', 0)} days, "
+                             f"{item.get('sessions', 0)} sessions, "
+                             f"{item.get('first', '')}…{item.get('last', '')}")
+                for search in item.get('searches') or []:
+                    lines.append(f"  search: {search.get('query', '')} × {search.get('count', 0)}")
             elif source == 'run_journal':
                 err = f", last error: {item['last_error']}" if item.get('last_error') else ''
                 lines.append(f"run: {item['crashes']} crashes on {item['days']} days, "

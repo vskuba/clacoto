@@ -21,7 +21,8 @@ from pathlib import Path
 
 from clacoto.clacoto.clacoto_background import clacoto_background_lock_fresh
 from clacoto.clacoto.clacoto_stats_cache import clacoto_stats_cache_released_t
-from clacoto_tools.config_.config_retro import (config_retro_matured_create,
+from clacoto_tools.config_.config_retro import (config_retro_create_chain_days,
+                                                config_retro_matured_create,
                                                 config_retro_matured_universal)
 from clacoto_tools.config_.config_setting import config_setting_get
 
@@ -249,6 +250,16 @@ def tool_loop_verdict_build(root, project: str = '', now: float | None = None) -
     candidates = []
     for decision in owned:
         kind = decision.get('kind')
+        if decision.get('chain_id'):
+            # A chain decision's threshold is its days alone: no weight, session or
+            # occurrence floor, and one session repeating it is enough.
+            if int(decision.get('days') or 0) < config_retro_create_chain_days():
+                continue
+            row = dict(decision)
+            row.update({'loop_scope': 'project', 'loop_improve': False,
+                        'loop_target': '', 'loop_task': L.tool_usage_decisions_task(decision)})
+            candidates.append(row)
+            continue
         if kind == TOOL_USAGE_DECISION_CREATE:
             suggest = decision.get('suggest') or {}
             scope = str(suggest.get('scope') or '')

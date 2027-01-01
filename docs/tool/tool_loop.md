@@ -74,6 +74,14 @@ to 3 and warns. A project candidate must also pass `loop.min_weight` and the cre
 counters (`loop.create_min_occurrences`, `loop.create_min_sessions`, `loop.create_min_days`); a
 universal candidate uses its own counters when supplied, else those same defaults.
 
+A chain of tools that ran repeatedly but cannot be saved as a recipe — a step is a whole
+command with no known function — becomes a `create` decision of its own once it ran on
+`loop.create_chain_days` different days (default 5) over all time. The days are its
+threshold: the weight, session and occurrence counters do not apply, and one session
+repeating it is enough. Its id is stable from the chain id, and its task names the chain
+that ran, so the agent joins it into one command. Answering the decision `done` or
+`reject` also dismisses the chain in the recipe candidates, so it stands in one place only.
+
 Throttle data sits at `~/.cache/clacoto/usage/loop-asks.json`, locked and scoped by session; it
 records when the last prompt fired, recent prompt times and ids already offered. A verdict expires
 after six hours. If it is absent or the build failed, one low-priority detached worker may start
@@ -141,7 +149,7 @@ The badges `new` and `improved` have a setting each for a tool, `badges.new_days
 days by `badges.recipe_new_days` (7). The report carries the three in `meta.badge_days`.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          c9cdc519
+page          8a0a7e01
 tool_loop_answer 1e867fb0  unverified
 tool_loop_creation 21c48856  unverified
 tool_loop_drill e9c43b3b  unverified

@@ -98,6 +98,13 @@ SETTINGS = (
                   bounds=(1, 1000), step=1, unit='days', tab='search', group='candidates',
                   order=160,
                   owner='config_/config_retro.py'),
+    ConfigSetting(key='loop.create_chain_days', label='New tool: a chain seen on', kind='int',
+                  default=5, short='chain days',
+                  help='A chain of tools that cannot be saved as a recipe becomes a new tool '
+                       'when it ran on this many different days. One session repeating it is enough.',
+                  bounds=(2, 365), step=1, unit='days', tab='search', group='candidates',
+                  order=165,
+                  owner='config_/config_retro.py'),
     ConfigSetting(key='loop.improve_min_occurrences', label='Better tool: times seen',
                   kind='int', default=3, short='',
                   help='How many times the same trouble with an existing tool must appear before a '

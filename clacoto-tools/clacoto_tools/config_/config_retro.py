@@ -192,6 +192,20 @@ def config_retro_matured_create(decision: dict) -> bool:
     return occurrences >= min_occurrences and (sessions >= min_sessions or days >= min_days)
 
 
+def config_retro_create_chain_days() -> int:
+    """The different days a chain must run on to become a `create` decision of its own.
+
+    Search: chain decision days threshold, create chain days setting, repeated chain new tool days.
+
+    A chain that cannot be saved as a recipe has no weight, session or occurrence threshold of
+    its own: the days are its threshold, and one session repeating it is enough.
+    """
+    try:
+        return max(1, int(config_setting_get('loop.create_chain_days')))
+    except Exception:  # noqa: BLE001 — an undeclared or unreadable setting keeps the declared default
+        return 5
+
+
 def config_retro_universal_thresholds() -> tuple:
     """The universal maturity thresholds, resolved: a universal setting wins, 0 follows create.
 

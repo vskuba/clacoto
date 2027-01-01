@@ -57,6 +57,7 @@ from clacoto.tool_.tool_stats_base import (TOOL_STATS_OTHER_BUCKET,
                                            _tool_stats_project_for_cwd, _tool_stats_tool_label,
                                            _tool_stats_top_words, tool_stats_base_day_key)
 from clacoto.tool_.tool_usage import tool_usage_name_key
+from clacoto_tools.config_.config_retro import config_retro_create_chain_days
 
 # An executed chain: consecutive runs of one session within this gap are one chain; a new find
 # cuts it. Calibrated to the search-follow window (TOOL_USAGE_WINDOW_MIN) — ten minutes.
@@ -248,6 +249,11 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
                                   'followed': group.get('followed', 0),
                                   'scheduled': len(group.get('days') or ()) >= TOOL_STATS_RECIPE_SCHEDULED_DAYS,
                                   'days': len(group.get('days') or ()),
+                                   'count': group.get('count', 0),
+                                   'sessions': len(group.get('sessions') or ()),
+                                   'first_t': group.get('first_t', 0.0),
+                                   'last_t': group.get('last_t', 0.0),
+                                   'projects': sorted(group.get('projects') or ()),
                                   'dismissed': tool_recipe_candidates_forgotten(
                                       group.get('root') or '', task, cid)}
     for ckey, n in chain_follows.items():
@@ -328,6 +334,25 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         if recipe:
             meta['saved'] = recipe
 
+    # Runs by day, and whether the chain is a `create` decision of its own: a recipe candidate
+    # that needs manual refs (so no recipe can be saved for it) and ran on enough different
+    # days over all time — the one place that rule lives; the decisions engine and the Recipes
+    # page both read this flag instead of counting the chain a second time.
+    chain_days = config_retro_create_chain_days()
+    for key, meta in items['executed'].items():
+        by_day: dict = {}
+        for day, by_project in data.items():
+            for proj_slot in (by_project or {}).values():
+                row = ((proj_slot or {}).get('executed') or {}).get(key)
+                if row:
+                    by_day[day] = by_day.get(day, 0) + int(row[0] or 0)
+        meta['by_day'] = {day: by_day[day] for day in sorted(by_day)}
+        meta['chain_decision'] = bool(
+            meta.get('needs_manual') and not meta.get('assembled') and not meta.get('dismissed')
+            and not meta.get('saved')
+            and int(meta.get('count') or 0) >= TOOL_STATS_RECIPE_CANDIDATE_MIN
+            and int(meta.get('days') or 0) >= chain_days)
+
     # The save day itself: `recipe.saved` events from the unified journal, bucketed on the
     # event's day — a saved recipe now has a day fact beside the store snapshot.
     for event in journal or []:
@@ -365,6 +390,28 @@ def tool_stats_recipes_collect(events: list, impressions: list, root: str, now: 
         snap.setdefault('assembled', 0)
         snap.setdefault('exec_total', 0)
     return data, items
+
+
+def tool_stats_recipes_chain_rows(events: list, now: float, root: str = '',
+                                  catalog: list | None = None) -> list[dict]:
+    """The executed chains that are `create` decisions of their own, with their facts.
+
+    Search: chain rows for decisions, repeated chains needing a new tool, chain_decision rows.
+
+    The ONE chain computation (`tool_stats_recipes_collect`) decides which executed chains
+    qualify — a recipe candidate that needs manual refs, not saved and not dismissed, run
+    at least `TOOL_STATS_RECIPE_CANDIDATE_MIN` times on `loop.create_chain_days` different
+    days over all time. Each row is the collect meta plus its executed-sequence `key`;
+    callers filter on it, never recount the chain from the journal.
+    """
+    _data, items = tool_stats_recipes_collect(events, [], root, now, catalog=catalog)
+    rows = []
+    for key, meta in (items.get('executed') or {}).items():
+        if isinstance(meta, dict) and meta.get('chain_decision'):
+            row = dict(meta)
+            row['key'] = key
+            rows.append(row)
+    return rows
 
 
 # ── implementation details ──
@@ -582,7 +629,7 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
                 if proj is None:
                     return                # a synthetic temp cwd: not a project's work (like Tools)
                 _record_executed(tuple(cur), first_t, last_t, proj, preceding, originating,
-                                 root_of_cwd(first_cwd), day_of, slot, groups)
+                                 root_of_cwd(first_cwd), day_of, slot, groups, session)
                 if preceding and preceding[1]:
                     norm_q = _tool_stats_norm(preceding[1])
                     if norm_q:
@@ -618,7 +665,7 @@ def _executed_chains(events: list, impressions: list, gap: float, proj_of_cwd, d
 
 
 def _record_executed(seq: tuple, first_t: float, last_t: float, proj: str, preceding,
-                     originating, root: str, day_of, slot, groups: dict) -> None:
+                     originating, root: str, day_of, slot, groups: dict, session: str = '') -> None:
     """Bucket one executed chain occurrence and accumulate its per-sequence group.
 
     `preceding` — the chain search before the occurrence (the followed mark and the task phrase);
@@ -637,7 +684,9 @@ def _record_executed(seq: tuple, first_t: float, last_t: float, proj: str, prece
     group = groups.setdefault(key, {'tools': list(seq), 'count': 0, 'followed': 0,
                                     'projects': Counter(), 'tasks': Counter(),
                                     'searches': Counter(), 'root': root, 'last_t': 0.0,
-                                    'first_t': first_t, 'days': set()})
+                                    'first_t': first_t, 'days': set(), 'sessions': set()})
+    if session:
+        group['sessions'].add(str(session))
     group['count'] += 1
     group['followed'] += followed
     group['projects'][proj] += 1

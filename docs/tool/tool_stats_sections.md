@@ -111,6 +111,8 @@ search assembled (find show rows with two or more steps), chains actually execut
 runs in one session within the gap, cut at a new find), and saved recipes plus candidates
 (executed sequences seen the threshold times that the search does not assemble). A candidate has
 a stable id; [Save] calls `tool_recipe_save --candidate <id>`, [Not needed] writes the forget mark.
+A candidate that needs manual refs and ran on `loop.create_chain_days` days carries the
+`chain_decision` flag (runs by day in `by_day`): a `create` decision, listed as executed.
 Every save also writes a `recipe.saved` journal event, bucketed by `saved` on the event's day.
 Widgets: chain runs, repeated-not-saved candidates, saved recipes, assembled chains,
 run-as-assembled, the candidates table, chains per day and executed chains.
@@ -298,11 +300,11 @@ Known problems: a section collector that exceeds its time box shows one `unavail
 base-owned id ignores an extension replacement; without a renderer the model is still built, no page.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
-page          f61fd092
+page          c5e12cea
 tool_stats_lekalo14 fe597e42
 tool_stats_lint 431240d5
 tool_stats_memory ea661d2d
-tool_stats_recipes 65bc6252
+tool_stats_recipes 49271c42
 tool_stats_retro c13640f7
 tool_stats_tests 0f16488a
 tool_stats_time e9b15aa8
