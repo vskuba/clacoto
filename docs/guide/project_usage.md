@@ -40,7 +40,6 @@ cct usage --decide <id> accept|reject|later|done [--note TEXT]
 cct usage --apply <id>
 cct usage --pending [--json]
 cct usage --signals-check
-cct usage --remove-days N [--weights '{"half_life": 14}']
 ```
 
 - `--days` is the window; `0` means all time. `--top` caps the tables (default 10).
@@ -73,20 +72,19 @@ the project; counts and cluster sizes are safe.
 
 ## 4. Unified decisions
 
-`--decisions` folds weak clusters, crashes, untouched tools, and contributed signals into one
-ranked list (`src/clacoto/tool_/tool_usage_decisions.py`). Four kinds, each a different remedy:
+`--decisions` folds weak clusters, crashes, shown-but-never-run tools, and contributed signals into one
+ranked list (`src/clacoto/tool_/tool_usage_decisions.py`). Three kinds, each a different remedy:
 
 | Kind | Evidence | Remedy |
 |------|----------|--------|
 | `create` | a weak cluster with no same-project target; contributed `searched_not_found`/`hand_written`/`gate_block`/`suggestion` | write a new tool |
 | `improve_description` | a weak cluster whose best hit is the same project's tool; a tool the search offered first but nobody ran, whose siblings do not convert; a `create` that names an existing same-project tool | fix the docstring/`Search:` line or extend the tool |
 | `fix` | a crash: return code 70, a signal, or a declared crash code | fix the crash |
-| `remove_merge` | a tool never shown and never run for `--remove-days` (default 60), older than that window, not a bench/test/fixture | retire or merge, low priority |
 
 Each row carries a stable 12-hex `id`, a `weight` (`occurrences × max(sessions, 1) ×
 (1 + project_bonus × max(projects − 1, 0)) × 2^(−age_days / half_life) + minutes_weight × minutes_lost`;
 defaults `half_life 14`, `project_bonus 0.5`, `minutes_weight 0.1`), grouped `evidence`
-(`search_journal`, `run_journal`, `inventory`, `contributed`), `nearest` tools, and a `suggest`
+(`search_journal`, `run_journal`, `contributed`), `nearest` tools, and a `suggest`
 name and place when the naming rules can form one. A `search_journal` item carries
 `search_queries` — distinct search texts, newest first, each with its best hit and score, the
 `offered` tools (up to three, in order, each once, with their percent when recorded), and the
@@ -149,8 +147,7 @@ first. A read never rewrites the state. Writes go through `clacoto.tool_.tool_us
 one `fcntl` side-file lock and an atomic 0600 replace, so concurrent answers both land, a
 broken file answers an error and keeps its bytes, and a failed save answers `ok: False`.
 `--pending` prints one cheap line — `N new tool decisions
-(create X, improve Y, fix Z)` — for a hook; it counts only new `create`/`improve`/`fix` (never
-`remove`), always exits 0, and is cached in `~/.cache/clacoto/usage/pending.json`
+(create X, improve Y, fix Z)` — for a hook; it counts only new `create`/`improve`/`fix`, always exits 0, and is cached in `~/.cache/clacoto/usage/pending.json`
 (`TOOL_USAGE_DECISIONS_PENDING` overrides the path) keyed by the journal and state mtimes,
 the project root, the inventory stamp, and the signals fingerprint. `--pending --json` answers
 `{line, key, cached}`. The `--decide`, `--json`, `--pending`, `--apply`, and default top-list
@@ -184,7 +181,7 @@ attribution rule is in
    runs (`sibling_runs ≥ sibling_shown × TOOL_USAGE_DECISIONS_SIBLING_RATIO`, ratio `1.0`), or
    the tool declares `Rare: <reason>`. The journal's `release_` siblings (166 runs / 134 shows)
    were suppressed (for example `release_branch`); `deposit_` (22 / 97) was kept.
-5. A bench, test, or fixture module is never a retire candidate. The check matches underscore
+5. A bench, test, or fixture module is never a shown-but-never-run improve candidate. The check matches underscore
    words of the short name against `TOOL_USAGE_DECISIONS_NON_TOOL_WORDS` (`bench`, `test`, `tests`,
    `fixture`, `fixtures`), so `latest_news` is not mistaken for a test.
 6. A crash is return code 70 (`tool_run`'s unhandled exception), a signal, or a code declared
@@ -215,10 +212,8 @@ project inventory is used.
   the project root so the real catalog is used.
 - `--all-projects` treats no project as "own", so contributed signals appear only when their
   intent repeats.
-- A short `--days` window suppresses retire candidates: the "never" proof needs `days == 0` or at
-  least `remove_days`.
-- A tool younger than `remove_days` (first git commit, or file mtime when untracked) is not a
-  retire candidate yet.
+- A short `--days` window suppresses shown-but-never-run improves: the "never run" proof needs at
+  least 3 distinct days in the journal.
 
 <!-- docs_lint:synced — written by docs_lint, do not edit
 page          557edfe2

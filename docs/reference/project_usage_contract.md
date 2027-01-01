@@ -34,10 +34,10 @@ and cluster sizes are safe.
 
 ## 2. The decisions report (version 1)
 
-Top-level fields: `version`, `generated`, `days`, `scope`, `jaccard`, `remove_days`, `weights`
+Top-level fields: `version`, `generated`, `days`, `scope`, `jaccard`, `weights`
 (`half_life`, `project_bonus`, `minutes_weight`), `finds`, `counts`, `decisions` (active rows),
 `ready_to_close`, and `settled`. `counts` carries `create`, `improve_description`, `fix`,
-`remove_merge`, `active`, `new`, `new_create`, `new_improve_description`, `new_fix`,
+`active`, `new`, `new_create`, `new_improve_description`, `new_fix`,
 `ready_to_close`, `accepted`, `done`, and `settled`; `improve_reasons` and
 `new_improve_reasons` split improve rows into `misdescription` and `ranking`.
 
@@ -45,7 +45,7 @@ A decision row carries `id` (stable 12-hex hash of kind plus normalized key), `k
 `title`, `status` (`new`, or reopened with `reopened: true`), `weight`, `occurrences`, `sessions`,
 `projects`, `days`, `first_t`/`last_t`, `first`/`last`, `minutes`, `marks`, `evidence`, `nearest`,
 and `suggest` (`{name, place, scope, rule}` or `{}`). Evidence groups by `search_journal`,
-`run_journal`, `inventory`, and `contributed`; a search item carries `search_queries` (newest
+`run_journal`, and `contributed`; a search item carries `search_queries` (newest
 first, each with its best hit and score, `offered` rows, and `outcome` rows), and a contributed
 item names its source, card/session id, and date. `nearest` rows carry `key`, `summary`,
 `weight`, and `confidence`.

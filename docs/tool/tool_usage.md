@@ -45,7 +45,7 @@ cct usage --signals-check
 `--days` is the lookback (0 is all time), `--project` selects a project, `--all-projects`
 aggregates the machine journal and `--roots` restricts to cwds under the given folders. `--weak`
 shows every missing-tool cluster, `--jaccard` sets the grouping threshold (default 0.6).
-`--decisions` prints the full create/improve/fix/remove report, `--json` the versioned whole
+`--decisions` prints the full create/improve/fix report, `--json` the versioned whole
 report. `--decide ID ACTION` settles a decision (`accept`, `reject`, `later`, `done`) and
 `--note` keeps a note with it. `--decide` first looks among the rows of the
 stats page, which holds every project, then in this project's report; `--decisions --shown` lists
@@ -61,8 +61,7 @@ from the day of the answer, so the owner can still see what was decided; the row
 the table, though the answer itself is still remembered for `loop.answer_keep_days` days.
 `--apply ID` applies
 a memory improve-description proposal: it edits the tool's `Search:` line and runs the probe
-check. `--with-synthetic` includes bench and card searches; `--remove-days` sets the
-never-shown-never-run window (default 60); `--weights` overrides the weight formula knobs
+check. `--with-synthetic` includes bench and card searches; `--weights` overrides the weight formula knobs
 (`half_life`, `project_bonus`, `minutes_weight`).
 
 ## 3. Weak searches and missing tools
@@ -85,10 +84,10 @@ reader ignores legacy whole-query rows that glued a chain's steps into one strin
 ## 4. The decisions report
 
 `tool_usage_decisions` folds the signals into one ranked list: weak-search clusters, the run
-journal's crashes, the inventory's untouched tools, signals contributed by plugins
+journal's crashes, the inventory's shown-but-never-run tools, signals contributed by plugins
 (`usage_signals`) and the search-memory proposals of §5. Each decision has a stable id, a weight,
 evidence grouped by source, the nearest existing tools, and for a new tool a suggested name and
-place. Four kinds:
+place. Three kinds:
 
 * `create` — no tool covers the intent; write one. A contributed intent stands alone only when
   repeated, or when it is this project's own evidence in a project-scoped report; only a
@@ -111,10 +110,6 @@ place. Four kinds:
   the row id and every member in one atomic state change.
 * `fix` — a tool whose runs crash (exit 70, a signal, or a code its docstring declares a crash);
   repair the tool.
-* `remove_merge` — never shown and never run for the retire window; merge or retire. An absence
-  claim needs at least 3 distinct days in the journal, and a retire candidate must be older than
-  the window. The row is dated by the day the tool became a candidate (its file's first commit,
-  or mtime when untracked, plus the retire window), so a rebuild does not move it to the present.
   On the machine-wide report the inventory reads the registered projects' tool floors only —
   the home folder is never walked.
 
@@ -248,9 +243,9 @@ tool_crash    862c3bb8  unverified
 tool_live_example d611bdb1
 tool_retro_signal d667f8cf
 tool_run      475785b5
-tool_usage    7aa82871
+tool_usage    5e451752
 tool_usage_bash dbba3e64
-tool_usage_decisions 37b79556
+tool_usage_decisions 087bb8f1
 tool_usage_decisions_store b40a57cc  unverified
 tool_usage_journal f86a4e27
 tool_usage_memory c4fcf739
