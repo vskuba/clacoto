@@ -107,7 +107,8 @@ def test_done_answer_takes_the_chain_out_of_the_recipes(tmp_path):
     """`done` settles the decision and dismisses the chain; it never becomes a decision again."""
     state_file = str(tmp_path / 'decisions.json')
     (decision,) = _chain_decisions(_report(_chain_events(5)))
-    assert tool_usage_decisions_decide(decision['id'], 'done', path=state_file,
+    assert tool_usage_decisions_decide(decision['id'], 'done', note='chain written',
+                                       path=state_file,
                                        report=_report(_chain_events(5), clear=False), now=NOW)['ok']
     state = tool_usage_decisions_state_load(state_file)
     rebuilt = _report(_chain_events(5), clear=False, state=state)
@@ -120,7 +121,8 @@ def test_reject_answer_takes_the_chain_out_of_the_recipes(tmp_path):
     """`reject` answers the decision and dismisses the chain the same way."""
     state_file = str(tmp_path / 'decisions.json')
     (decision,) = _chain_decisions(_report(_chain_events(5)))
-    assert tool_usage_decisions_decide(decision['id'], 'reject', path=state_file,
+    assert tool_usage_decisions_decide(decision['id'], 'reject', note='not needed',
+                                       path=state_file,
                                        report=_report(_chain_events(5), clear=False), now=NOW)['ok']
     state = tool_usage_decisions_state_load(state_file)
     rebuilt = _report(_chain_events(5), clear=False, state=state)

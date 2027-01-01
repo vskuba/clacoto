@@ -725,6 +725,9 @@ def tool_usage_decisions_decide(decision_id: str, action: str, note: str = '', p
     if action not in ('accept', 'reject', 'later', 'done'):
         return {'ok': False, 'id': decision_id, 'action': action,
                 'task': '', 'error': 'action must be accept, reject, later or done'}
+    if action in ('done', 'reject') and not str(note or '').strip():
+        return {'ok': False, 'id': decision_id, 'action': action, 'task': '',
+                'error': f'What was done? Pass --note with what was done for {action}.'}
     report = report or {}
     decision = tool_usage_decisions_find(report, decision_id)
     stamp = int(now if now is not None else report.get('generated') or time.time())
@@ -1079,6 +1082,35 @@ def tool_usage_decisions_answer_keep_days() -> int:
         return tool_loop_answer_keep_days()
     except Exception:                        # noqa: BLE001 — a missing answer module keeps 90
         return 90
+
+
+def _processed_days(setting: str) -> int:
+    """The days an answered row stays shown, clamped to the declared bounds (default 7).
+
+    Search: processed days setting, answered row shown days, badges processed days.
+    """
+    from clacoto_tools.config_.config_setting import config_setting_get
+    try:
+        number = int(config_setting_get(setting))
+    except (TypeError, ValueError):
+        number = 7
+    return max(1, min(90, number))
+
+
+def tool_usage_decisions_candidate_processed_days() -> int:
+    """How many days an answered candidate stays shown (the day of the answer included).
+
+    Search: candidate processed days, answered candidate shown for, badges.candidate_processed_days.
+    """
+    return _processed_days('badges.candidate_processed_days')
+
+
+def tool_usage_decisions_proposal_processed_days() -> int:
+    """How many days an answered proposal stays shown (the day of the answer included).
+
+    Search: proposal processed days, answered proposal shown for, badges.proposal_processed_days.
+    """
+    return _processed_days('badges.proposal_processed_days')
 
 
 def tool_usage_decisions_state_keep(state: dict, now: float | None = None,
@@ -2984,6 +3016,32 @@ def _declarations(module: str, inventory: list | None) -> dict:
     return decl
 
 
+def _machine_settle_note(decision: dict, entry: dict) -> str:
+    """The note a machine answer leaves when the owner wrote none.
+
+    Search: machine settle note, tool appeared note, description changed note.
+
+    A create that closed because its suggested tool appeared says so; an improve that closed
+    says its description was changed; a fix that closed says its crashes stopped. A note the
+    owner already wrote wins.
+    """
+    if str(decision.get('settle_note') or '').strip():
+        return str(decision.get('settle_note') or '')
+    kind = decision.get('kind')
+    name = str(entry.get('name') or (decision.get('suggest') or {}).get('name') or '')
+    if kind == TOOL_USAGE_DECISION_CREATE and name:
+        return f'The tool {name.split(".")[-1]} appeared'
+    if kind == TOOL_USAGE_DECISION_IMPROVE:
+        target = str(decision.get('improve_tool') or decision.get('key') or name)
+        if target:
+            return f'The description of {target.split(".")[-1]} was changed'
+    if kind == TOOL_USAGE_DECISION_FIX:
+        target = str(decision.get('key') or name)
+        if target:
+            return f'The crashes of {target.split(".")[-1]} stopped'
+    return ''
+
+
 def _apply_state(decisions: list, state: dict, now: float, inventory: list | None,
                  events: list, signals: list, weights: dict, jaccard: float,
                  short_map: dict | None) -> None:
@@ -3008,7 +3066,7 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
             decision['status'] = 'rejected'
             decision['settled_t'] = float(entry.get('ts') or 0)
             decision['settled'] = _day(decision['settled_t'])
-            decision['answer'] = 'reject'
+            decision['answer'] = 'rejected'
             decision['settle_note'] = str(entry.get('note') or '')
         elif action == 'later':
             grown = decision['weight'] >= entry.get('weight', 0) * TOOL_USAGE_DECISIONS_LATER_GROWTH
@@ -3042,6 +3100,9 @@ def _apply_state(decisions: list, state: dict, now: float, inventory: list | Non
                     decision['status'] = 'ready_to_close'
                 else:
                     decision['status'] = 'accepted'
+            if decision['status'] == 'done' and action == 'accept':
+                decision['answer'] = 'done'
+                decision['settle_note'] = _machine_settle_note(decision, entry)
         else:
             decision['status'] = 'new'
 
@@ -3068,10 +3129,14 @@ def _answered_rows(state: dict | None, decisions: list, projects: set | None) ->
         if projects is not None and not set(saved.get('project_names') or []) & set(projects):
             continue
         stamp = float(entry.get('ts') or 0)
-        rows.append({**copy.deepcopy(saved), 'id': did, 'answer': action,
-                     'status': 'rejected' if action == 'reject' else 'done',
-                     'settled_t': stamp, 'settled': _day(stamp),
-                     'settle_note': str(entry.get('note') or '')})
+        row = {**copy.deepcopy(saved), 'id': did,
+               'answer': 'rejected' if action == 'reject' else 'done',
+               'status': 'rejected' if action == 'reject' else 'done',
+               'settled_t': stamp, 'settled': _day(stamp),
+               'settle_note': str(entry.get('note') or '')}
+        if row['status'] == 'done':
+            row['settle_note'] = _machine_settle_note(row, entry)
+        rows.append(row)
     return rows
 
 

@@ -121,12 +121,14 @@ def tool_stats_changes_badge_days() -> dict:
     """How many calendar days a thing carries the badges `{new, improved, recipe}` (default 7 each).
 
     Search: days of the new badge setting, how long a tool is new, improved badge days,
-    how long a recipe is new.
+    how long a recipe is new, candidate processed days, proposal processed days.
 
     `new` and `improved` are the days of a tool (settings `badges.new_days`,
     `badges.improved_days`); `recipe` is the days a saved recipe is new (setting
     `badges.recipe_new_days`). The report carries all three in `meta.badge_days`, and the
-    dashboard draws the badges from them.
+    dashboard draws the badges from them. Beside them stand `candidate_processed` and
+    `proposal_processed` — the days an answered candidate or proposal stays shown
+    (settings `badges.candidate_processed_days`, `badges.proposal_processed_days`).
     """
     stored = {'new': config_setting_get('badges.new_days'),
               'improved': config_setting_get('badges.improved_days'),
@@ -139,6 +141,10 @@ def tool_stats_changes_badge_days() -> dict:
         except (TypeError, ValueError):
             number = default
         out[kind] = max(floor, min(ceiling, number))
+    from clacoto.tool_.tool_usage_decisions import (tool_usage_decisions_candidate_processed_days,
+                                                    tool_usage_decisions_proposal_processed_days)
+    out['candidate_processed'] = tool_usage_decisions_candidate_processed_days()
+    out['proposal_processed'] = tool_usage_decisions_proposal_processed_days()
     return out
 
 

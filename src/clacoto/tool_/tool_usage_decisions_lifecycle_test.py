@@ -161,8 +161,9 @@ def test_shown_not_run_improve_closes_on_a_post_settle_run(tmp_path):
     ran = events + [_run(NOW + DAY, 'demo_.demo_hello', 0)]
     resolved = _report(ran, inventory, state=state, now=NOW + 2 * DAY)
     assert all(d['id'] != improve['id'] for d in resolved['decisions'] + resolved['ready_to_close'])
-    assert [(d['id'], d['answer']) for d in resolved['settled']] == [(improve['id'], 'accept')]
-    assert tool_usage_decisions_decide(improve['id'], 'done', path=state_file, report=resolved)['ok']
+    assert [(d['id'], d['answer']) for d in resolved['settled']] == [(improve['id'], 'done')]
+    assert tool_usage_decisions_decide(improve['id'], 'done', note='commit def456',
+                                       path=state_file, report=resolved)['ok']
     # Fresh shows with no run since the settle re-open it once they reach the threshold; one or
     # two shows are still a note (the absence claim is rebuilt from post-settle evidence only).
     shown_again = events + [_find(NOW + 2 * DAY, 'hello', hits=['demo_.demo_hello'], best=1.0)]
@@ -192,7 +193,8 @@ def test_settled_id_is_stable_across_settle_and_reopen(tmp_path):
     fresh = events + [_run(NOW + DAY, 'pdf_.pdf_rotate', 70)]
     reopened = _report(fresh, state=state, now=NOW + 2 * DAY)
     assert reopened['decisions'][0]['id'] == fix['id']
-    tool_usage_decisions_decide(fix['id'], 'done', path=state_file, report=reopened)
+    tool_usage_decisions_decide(fix['id'], 'done', note='commit ghi789', path=state_file,
+                                report=reopened)
     closed = _report(fresh, state=tool_usage_decisions_state_load(state_file), now=NOW + 2 * DAY)
     assert any(d['id'] == fix['id'] and d['status'] == 'done' for d in closed['settled'])
 
@@ -213,8 +215,8 @@ def test_ready_to_close_format_and_top_suggest_done(tmp_path):
 
 def test_decide_done_rejects_unknown_id(tmp_path):
     """An action on an unknown decision id is refused with an error."""
-    result = tool_usage_decisions_decide('ffffffffffff', 'done', path=str(tmp_path / 's.json'),
-                                         report=_report([]))
+    result = tool_usage_decisions_decide('ffffffffffff', 'done', note='commit unknown',
+                                         path=str(tmp_path / 's.json'), report=_report([]))
     assert not result['ok']
     bad = tool_usage_decisions_decide('ffffffffffff', 'maybe', report=_report([]))
     assert not bad['ok'] and 'done' in bad['error']
