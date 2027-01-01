@@ -76,7 +76,7 @@ def pipeline_joint_prepare_check(core_repo, refs, with_specs, worktree_root='', 
                             claude_home=None) -> dict:
     """Prepare and check one joint release, reporting every branch failure together.
 
-    Search: joint release check command, check several packages in one release.
+    Search: joint release check command, check several packages in one release, check the core and its plugins before pushing a release, verify core and plugins together before the push, run the joint check before a release push
     """
     from clacoto.deploy_.deploy_ship_joint import deploy_ship_joint_prepare as prepare
     data_dir = _ship_data_dir(data_dir, claude_home)
