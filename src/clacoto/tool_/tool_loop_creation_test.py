@@ -80,27 +80,23 @@ def test_creation_mode_setting_registration_declares_two_independent_switches():
     assert project['key'] == L.TOOL_LOOP_CREATE_MODE_SETTING == 'loop.create_mode'
     assert project['kind'] == 'enum' and project['default'] == 'auto'
     assert project['choices'] == ['ask', 'auto']
-    assert project['label'] == 'Create tools automatically, without asking'
-    assert 'project tools' in project['help']
-    assert 'the default' in project['help']
-    assert 'own switch' in project['help']
-    assert project['order'] < 70
+    assert project['label'] == 'How a tool is created'
+    assert 'writes the tool with its test' in project['help']
+    assert 'waits for your yes' in project['help']
+    assert (project['tab'], project['group'], project['order']) == ('search', 'candidates', 90)
     universal = rows['loop.universal_create_mode']
     assert universal['key'] == L.TOOL_LOOP_UNIVERSAL_CREATE_MODE_SETTING == (
         'loop.universal_create_mode')
     assert universal['kind'] == 'enum' and universal['default'] == 'ask'
     assert universal['choices'] == ['ask', 'auto']
-    assert universal['label'] == 'Create universal tools automatically, without asking'
-    assert 'maintainer mode' in universal['help'].lower()
-    assert 'loop.universal_checkout' in universal['help']
-    assert 'Defaults to ask' in universal['help']
-    assert 'never pushes or publishes' in universal['help']
-    assert 'publishing the public repository stays a manual step' in universal['help']
-    assert universal['order'] > 120
+    assert universal['label'] == 'How a universal tool is created'
+    assert universal['short'] == 'How a tool is created'
+    assert 'never publishes' in universal['help']
+    assert (universal['tab'], universal['group'], universal['order']) == ('search', 'universal', 200)
     answer = rows['loop.answer_later_days']
     assert answer['kind'] == 'int' and answer['default'] == 7
     assert answer['bounds'] == [1, 365]
-    assert 'never' in answer['help'] and 'yes' in answer['help']
+    assert 'later' in answer['help'] and 'hidden' in answer['help']
 
 
 def test_creation_mode_setting_round_trips_through_the_store():
