@@ -24,12 +24,6 @@ RECIPE_ARGS = [
 ]
 
 
-@pytest.fixture(autouse=True)
-def _own_answers(tmp_path, monkeypatch):
-    """Every test has its own machine-wide answers: one test's "not needed" is no fact of another."""
-    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'answers' / 'decisions.json'))
-
-
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
     """A temporary clacoto project with two live layer-shaped tools; the cwd is its root."""
@@ -332,6 +326,12 @@ def test_courtesy_refresh_never_spawns_a_detached_child_under_a_probe(monkeypatc
     monkeypatch.delenv('CLACOTO_STATS_REFRESH', raising=False)
     save_mod._tool_recipe_refresh()
     assert spawned == [1]
+
+
+@pytest.fixture(autouse=True)
+def _own_answers(tmp_path, monkeypatch):
+    """Every test has its own machine-wide answers: one test's "not needed" is no fact of another."""
+    monkeypatch.setenv('TOOL_USAGE_DECISIONS_STATE', str(tmp_path / 'answers' / 'decisions.json'))
 
 
 def _json_out(capsys):

@@ -9,10 +9,6 @@ only names what nobody used: a rare tool is normal, nothing is removed by it.
 """
 from clacoto_tools.config_.config_setting import config_setting_get
 
-TOOL_UNUSED_DAYS_SETTINGS = {
-    'recipe': 'unused.recipe_days', 'project': 'unused.project_days',
-    'universal': 'unused.universal_days', 'memory': 'unused.memory_days',
-}
 TOOL_UNUSED_DAYS = {'recipe': 30, 'project': 45, 'universal': 90, 'memory': 60}
 TOOL_UNUSED_DAYS_BOUNDS = (1, 3650)
 
@@ -22,11 +18,17 @@ def tool_unused_days() -> dict:
 
     Search: unused days per kind, read the unused settings, unused threshold of tools and recipes.
     """
+    stored = {
+        'recipe': config_setting_get('unused.recipe_days'),
+        'project': config_setting_get('unused.project_days'),
+        'universal': config_setting_get('unused.universal_days'),
+        'memory': config_setting_get('unused.memory_days'),
+    }
     floor, ceiling = TOOL_UNUSED_DAYS_BOUNDS
     out = {}
     for kind, default in TOOL_UNUSED_DAYS.items():
         try:
-            number = int(config_setting_get(TOOL_UNUSED_DAYS_SETTINGS[kind]))
+            number = int(stored[kind])
         except (TypeError, ValueError):
             number = default
         out[kind] = max(floor, min(ceiling, number))
