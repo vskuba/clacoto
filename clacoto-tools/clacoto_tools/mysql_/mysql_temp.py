@@ -52,7 +52,7 @@ def mysql_temp_up(name, *, image=MYSQL_TEMP_IMAGE, database=MYSQL_TEMP_DATABASE,
                   network='', alias='mysql', options=(), timeout=MYSQL_TEMP_TIMEOUT) -> dict:
     """Start a throwaway MySQL container and wait until a real query works inside it.
 
-    Search: start a throwaway mysql container, temporary mysql for tests on tmpfs, disposable test database up, run mysql in memory for a test
+    Search: start a throwaway mysql container, temporary mysql for tests on tmpfs, disposable test database up, run mysql in memory for a test, make a fresh throwaway mysql database, create a disposable mysql database for a test, recreate a throwaway mysql database
 
     Args:
         name: the container name; a container with this name must not exist yet.

@@ -68,6 +68,6 @@ mysql_seed_up(probe_table='dictionary', seeds_dir='migrations/seeds')
 page          88b00a79
 mysql_backup  9ad8bd73
 mysql_export  099233e0
-mysql_seed    ec08625c
+mysql_seed    1247314c
 mysql_watch   9d99b9db
 -->

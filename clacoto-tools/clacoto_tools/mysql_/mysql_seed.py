@@ -51,7 +51,7 @@ def mysql_seed_up(probe_table: str, seeds_dir: str = '') -> dict:
     """
     Apply the latest seed file if the database is empty.
 
-    Search: apply the newest seed to an empty database, seed the dev database from a file, fill an empty db with seed data
+    Search: apply the newest seed to an empty database, seed the dev database from a file, fill an empty db with seed data, seed a throwaway mysql database, fill a fresh temporary mysql database with seed data, seed a disposable mysql database, seed a recreated throwaway mysql database
 
     Args:
         probe_table: the table emptiness is measured against (see the module
